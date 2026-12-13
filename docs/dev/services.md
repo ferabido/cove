@@ -142,8 +142,14 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
 - A source scan in `crates/cove-core/src/tests/repos_access.rs` proves that every public function of
   `repos/mod.rs`, `repos/settings.rs` and `collaborators/mod.rs` calls into `access`, and classifies each
   by what it does on an archived repository.
-- `cove_test::access_matrix` checks one table of personas, credentials and visibilities over every
-  transport ([testing.md](testing.md)).
+- Organizations (E05.10, `cove_core::orgs`, decided in `orgs/policy.rs`) own repositories too: their
+  owners are admins of them (`Grants::org_owner`), and an organization the actor may not see hides its
+  repositories (`Subject::visibility_for`). The owner model is in [database.md](database.md).
+- Transfers (`repos/transfer.rs`) need `Authorized::owns` (owning user, organization owners,
+  administrators, `System`) besides `Wanted::SETTINGS`; accepting needs `access::create` for the new owner.
+  A scan in `crates/cove-core/src/tests/transfers.rs` proves every public function calls into `access`.
+- `cove_test::access_matrix` checks one table of personas, credentials and visibilities, for repositories
+  of a user, a public and a private organization, over every transport ([testing.md](testing.md)).
 
 ## A command
 

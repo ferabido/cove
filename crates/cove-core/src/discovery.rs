@@ -3,10 +3,8 @@
 //! | Search | Matches | Shows |
 //! |---|---|---|
 //! | [`search_repositories`] | the name or the description contains the text | exactly the repositories the actor may read: the list filter of the access check (`repos::access::listing`), the SQL twin of its one decision |
-//! | [`search_users`] | the name or the display name contains the text; administrators also match the e-mail address | active users; administrators and `System` also see disabled ones |
-//!
-//! Organizations (M11) get a third function, `search_organizations`, with its own query and result type
-//! and the same [`Sort`], [`SortOrder`] and cursor handling; nothing here has to change for it.
+//! | [`search_users`] | the name or the display name contains the text; administrators also match the e-mail address | active users (never organizations); administrators and `System` also see disabled ones |
+//! | [`search_organizations`] | the name or the display name contains the text | the organizations the actor may see (`orgs::policy`: public ones, limited ones to signed-in users, private ones to their members) |
 //!
 //! The text is trimmed and matched as a substring, without regard to case for ASCII letters (SQLite
 //! `LIKE`; the characters `%`, `_` and `\` in it are literal). No text matches everything. Each search
@@ -25,7 +23,7 @@
 //! is not part of the cursor: keep it the same while paging.
 
 use cove_store::Timestamp;
-use cove_store::discovery::{self as store, Key, SearchRepos, SearchUsers};
+use cove_store::discovery::{self as store, Key, SearchOrgs, SearchRepos, SearchUsers};
 use cove_store::ids::RepoId;
 use cove_store::repos::RepoRow;
 use serde::{Deserialize, Serialize};
@@ -33,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
+use crate::orgs::{self, Organization, policy as org_policy};
 use crate::page::{Cursor, Page, PageRequest};
 use crate::repos::access::{self, Db, Wanted};
 use crate::repos::{self, Repository};
@@ -40,6 +39,7 @@ use crate::users::{UserSummary, policy, summary_from_row};
 
 const REPOS_SEARCH: &str = "search_repositories";
 const USERS_SEARCH: &str = "search_users";
+const ORGS_SEARCH: &str = "search_organizations";
 
 /// The longest search text, in characters.
 pub const TEXT_MAX_LEN: usize = 100;
@@ -107,6 +107,20 @@ pub struct RepositorySearch {
 pub struct UserSearch {
     /// Text the name or the display name contains (administrators: or the e-mail address); none or
     /// empty: every user the actor may see.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// The sort; by name when not given.
+    #[serde(default)]
+    pub sort: Sort,
+    /// The direction; ascending for names, newest first for times when not given.
+    #[serde(default)]
+    pub order: Option<SortOrder>,
+}
+
+/// Input of [`search_organizations`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct OrganizationSearch {
+    /// Text the name or the display name contains; none or empty: every organization the actor may see.
     #[serde(default)]
     pub text: Option<String>,
     /// The sort; by name when not given.
@@ -239,6 +253,63 @@ pub async fn search_repositories(
         items,
         limit,
         |(position, _)| Cursor::encode(REPOS_SEARCH, position),
+        |(_, item)| item,
+    ))
+}
+
+/// Searches organizations by name and display name: those the actor may see.
+///
+/// Errors: `Unauthenticated` (an anonymous actor when the instance hides discovery or requires signing
+/// in), `Forbidden` (a token without `read:organization`); `Invalid` on `text` (`too_long`) or `cursor`.
+pub async fn search_organizations(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: OrganizationSearch,
+    page: PageRequest,
+) -> Result<Page<Organization>, Error> {
+    gate(ctx, actor)?;
+    org_policy::read(actor, ctx.instance().require_sign_in)?;
+    let text = needle(query.text.as_deref())?;
+    let order = query.order.unwrap_or_else(|| query.sort.natural_order());
+    let position: Option<Position> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(ORGS_SEARCH))
+        .transpose()?;
+    let after = position
+        .as_ref()
+        .map(|position| position.after(query.sort, order))
+        .transpose()?;
+    let limit = page.limit();
+    let rows = store::search_orgs(
+        ctx.store().reader(),
+        &SearchOrgs {
+            visible: org_policy::listing(actor),
+            viewer: org_policy::viewer(actor),
+            text: text.as_deref(),
+            sort: query.sort.to_store(),
+            descending: order == SortOrder::Desc,
+            after,
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let time = if query.sort == Sort::Created {
+                row.created_at
+            } else {
+                row.updated_at
+            };
+            let position = Position::new(query.sort, order, &row.lower_name, time, row.id.get());
+            Ok((position, orgs::output(row)?))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Page::from_probe(
+        rows,
+        limit,
+        |(position, _)| Cursor::encode(ORGS_SEARCH, position),
         |(_, item)| item,
     ))
 }

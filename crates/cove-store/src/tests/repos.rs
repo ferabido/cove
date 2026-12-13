@@ -442,6 +442,7 @@ async fn the_holders_of_tokens_restricted_to_a_repository() {
                 tokens: 2,
                 grants: RepoGrants {
                     collaborator_role: Some("read".to_owned()),
+                    ..Default::default()
                 },
             },
         ]

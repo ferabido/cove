@@ -8,7 +8,7 @@
 mod bootstrap;
 pub(crate) mod password;
 pub(crate) mod policy;
-mod rules;
+pub(crate) mod rules;
 
 use cove_store::Timestamp;
 use cove_store::ids::UserId;
@@ -224,7 +224,8 @@ const USERS_LIST: &str = "users";
 ///
 /// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `name` (`required`, `too_long`, `invalid`,
 /// `reserved`), `email`, `display_name`, `password` (`too_short`, `too_long`, `too_common`); `Conflict`
-/// with [`codes::NAME_TAKEN`] or [`codes::EMAIL_TAKEN`]. Publishes [`Event::UserCreated`].
+/// with [`codes::NAME_TAKEN`] (also when an organization has the name: one namespace) or
+/// [`codes::EMAIL_TAKEN`]. Publishes [`Event::UserCreated`].
 pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<User, Error> {
     // 1. Permission, before anything about the input is revealed.
     policy::manage(actor)?;
@@ -288,6 +289,11 @@ async fn insert_user(uow: &mut UnitOfWork, new: NewUserInput) -> Result<UserRow,
     }
     if taken.email {
         return Err(Error::conflict(codes::EMAIL_TAKEN));
+    }
+    // The name is taken back from a renamed organization that left it behind. Ported from Gitea (MIT),
+    // models/user/redirect.go (`DeleteUserRedirect` on creation), see THIRD-PARTY-NOTICES.md.
+    if taken.redirect {
+        cove_store::orgs::delete_owner_redirect(uow.tx(), &new.lower_name).await?;
     }
     let now = uow.now();
     let state = UserState::Active;

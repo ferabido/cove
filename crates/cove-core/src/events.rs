@@ -35,6 +35,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
+use crate::orgs::OrgVisibility;
 use crate::repos::{Role, Visibility};
 
 /// Something that happened and was committed. New kinds are added as their domains arrive.
@@ -66,6 +67,12 @@ pub enum Event {
     CollaboratorChanged(CollaboratorChanged),
     /// A collaborator was removed, or left.
     CollaboratorRemoved(CollaboratorRemoved),
+    /// An organization was created.
+    OrganizationCreated(OrganizationCreated),
+    /// An organization's name, display name, description, website or visibility changed.
+    OrganizationUpdated(OrganizationUpdated),
+    /// An organization was deleted.
+    OrganizationDeleted(OrganizationDeleted),
 }
 
 impl Event {
@@ -83,6 +90,9 @@ impl Event {
             Self::CollaboratorAdded(_) => "repository.collaborator_added",
             Self::CollaboratorChanged(_) => "repository.collaborator_changed",
             Self::CollaboratorRemoved(_) => "repository.collaborator_removed",
+            Self::OrganizationCreated(_) => "organization.created",
+            Self::OrganizationUpdated(_) => "organization.updated",
+            Self::OrganizationDeleted(_) => "organization.deleted",
         }
     }
 }
@@ -333,6 +343,86 @@ impl CollaboratorRemoved {
             user,
             role,
             left,
+        }
+    }
+}
+
+/// An organization was created.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationCreated {
+    /// The new organization.
+    pub organization: UserId,
+    /// Its name at creation.
+    pub name: String,
+    /// Its first owner.
+    pub owner: UserId,
+    /// Who may see it.
+    pub visibility: OrgVisibility,
+}
+
+impl OrganizationCreated {
+    pub(crate) fn new(
+        organization: UserId,
+        name: impl Into<String>,
+        owner: UserId,
+        visibility: OrgVisibility,
+    ) -> Self {
+        Self {
+            organization,
+            name: name.into(),
+            owner,
+            visibility,
+        }
+    }
+}
+
+/// An organization's settings changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationUpdated {
+    /// The organization.
+    pub organization: UserId,
+    /// Its name after the change.
+    pub name: String,
+    /// The name before a rename; `None` when it kept its name.
+    pub previous_name: Option<String>,
+    /// The fields that changed, by their input names (`name`, `display_name`, `description`, `website`,
+    /// `visibility`).
+    pub changed: Vec<&'static str>,
+}
+
+impl OrganizationUpdated {
+    pub(crate) fn new(
+        organization: UserId,
+        name: impl Into<String>,
+        previous_name: Option<String>,
+        changed: Vec<&'static str>,
+    ) -> Self {
+        Self {
+            organization,
+            name: name.into(),
+            previous_name,
+            changed,
+        }
+    }
+}
+
+/// An organization was deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationDeleted {
+    /// The deleted organization.
+    pub organization: UserId,
+    /// Its name.
+    pub name: String,
+}
+
+impl OrganizationDeleted {
+    pub(crate) fn new(organization: UserId, name: impl Into<String>) -> Self {
+        Self {
+            organization,
+            name: name.into(),
         }
     }
 }

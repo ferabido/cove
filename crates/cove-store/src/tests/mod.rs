@@ -4,6 +4,7 @@ mod basics;
 mod concurrency;
 mod counter;
 mod migrations;
+mod orgs;
 mod repos;
 
 use tempfile::TempDir;

@@ -2,9 +2,11 @@
 //! each visibility, checked over every transport.
 //!
 //! A row of the table ([`table`]) is a [`Who`]: a [`Persona`] (anonymous, an administrator of the
-//! instance, the owner, a collaborator of each [`Role`], another user) with a [`Credential`] (the user
-//! themself, or an access token with scopes, read-only, restricted). A cell is the outcome of an
-//! [`Action`] on the repository of one visibility. The table is written down, not computed from the
+//! instance, the owner, an owner of the organizations, a collaborator of each [`Role`], another user)
+//! with a [`Credential`] (the user themself, or an access token with scopes, read-only, restricted),
+//! acting on the repositories of one [`OwnerGroup`] (owned by a user, by a public organization, by a
+//! private organization, E05.10). A cell is the outcome of an [`Action`] on the repository of one
+//! visibility. The table is written down, not computed from the
 //! access check, so it is the specification the transports are held to.
 //!
 //! A transport ([`Transport`]) performs an action as someone and reports what it saw ([`Outcome`]);
@@ -31,6 +33,7 @@ use std::future::Future;
 
 use cove_core::collaborators::{self, AddCollaborator, RemoveCollaborator, Role};
 use cove_core::instance::{self, UpdateInstanceSettings};
+use cove_core::orgs::{self, CreateOrganization, OrgVisibility};
 use cove_core::repos::{
     self, CreateRepository, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility,
 };
@@ -51,8 +54,10 @@ pub enum Persona {
     Anonymous,
     /// An administrator of the instance.
     Admin,
-    /// The owner of the repositories.
+    /// The owner of the users' repositories (no part of the organizations).
     Owner,
+    /// An owner of the organizations (no part of the users' repositories).
+    OrgOwner,
     /// A collaborator of the repositories with this role.
     Collaborator(Role),
     /// A signed-in user without a role in the repositories.
@@ -64,7 +69,7 @@ pub enum Persona {
 pub enum Restriction {
     /// None.
     None,
-    /// The repositories of the matrix.
+    /// The users' repositories of the matrix ([`OwnerGroup::User`]).
     Targets,
     /// Another repository of the owner.
     Elsewhere,
@@ -122,7 +127,26 @@ pub const ACTIONS: [Action; 6] = [
     Action::AddCollaborator,
 ];
 
-/// A row of the table: who, and per visibility ([`VISIBILITIES`]) one character per action ([`ACTIONS`]):
+/// Who owns the repositories of a [`Row`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OwnerGroup {
+    /// The user [`Persona::Owner`].
+    User,
+    /// A public organization owned by [`Persona::OrgOwner`].
+    Organization,
+    /// A private organization owned by [`Persona::OrgOwner`]: it hides its repositories from everyone
+    /// but its members, the administrators and the collaborators.
+    PrivateOrganization,
+}
+
+/// The owner groups, each with every visibility.
+pub const OWNER_GROUPS: [OwnerGroup; 3] = [
+    OwnerGroup::User,
+    OwnerGroup::Organization,
+    OwnerGroup::PrivateOrganization,
+];
+
+/// A row of the table: who, on whose repositories, and per visibility ([`VISIBILITIES`]) one character per action ([`ACTIONS`]):
 /// `R`, `W`, `A` read with that permission; `Y` listed or done; `-` not listed; `N` not found, `F`
 /// forbidden, `U` unauthenticated. With "require sign-in" anonymous actors get `U` everywhere and
 /// nothing else changes.
@@ -130,13 +154,15 @@ pub const ACTIONS: [Action; 6] = [
 pub struct Row {
     /// Who acts.
     pub who: Who,
+    /// Whose repositories.
+    pub owner: OwnerGroup,
     /// The cells: public, internal, private.
     pub cells: [&'static str; 3],
 }
 
 /// The expected outcomes.
 pub fn table() -> Vec<Row> {
-    use Persona::{Admin, Anonymous, Collaborator, Other, Owner};
+    use Persona::{Admin, Anonymous, Collaborator, OrgOwner, Other, Owner};
     const ALL: &str = "AYYYYY";
     const READER: &str = "RYFFFF";
     const WRITER: &str = "WYFFFF";
@@ -157,10 +183,21 @@ pub fn table() -> Vec<Row> {
     };
     let row = |who, public, internal, private| Row {
         who,
+        owner: OwnerGroup::User,
         cells: [public, internal, private],
     };
+    let org = |who, public, internal, private| Row {
+        who,
+        owner: OwnerGroup::Organization,
+        cells: [public, internal, private],
+    };
+    let private_org = |who, cells| Row {
+        who,
+        owner: OwnerGroup::PrivateOrganization,
+        cells: [cells; 3],
+    };
     let none = Restriction::None;
-    vec![
+    let mut rows = vec![
         row(user(Anonymous), "RYUUUU", HIDDEN, HIDDEN),
         row(user(Admin), ALL, ALL, ALL),
         row(user(Owner), ALL, ALL, ALL),
@@ -219,7 +256,40 @@ pub fn table() -> Vec<Row> {
             "NFNNNN",
             "NFNNNN",
         ),
-    ]
+        row(user(OrgOwner), READER, READER, HIDDEN),
+    ];
+    // Repositories of a public organization: its owners administer them, the rest as for a user's.
+    rows.extend([
+        org(user(Anonymous), "RYUUUU", HIDDEN, HIDDEN),
+        org(user(Admin), ALL, ALL, ALL),
+        org(user(OrgOwner), ALL, ALL, ALL),
+        org(
+            token(OrgOwner, "read:repository", false, none),
+            ADMIN_READER,
+            ADMIN_READER,
+            ADMIN_READER,
+        ),
+        org(user(Collaborator(Role::Read)), READER, READER, READER),
+        org(user(Collaborator(Role::Write)), WRITER, WRITER, WRITER),
+        org(user(Collaborator(Role::Admin)), ALL, ALL, ALL),
+        org(user(Owner), READER, READER, HIDDEN),
+        org(user(Other), READER, READER, HIDDEN),
+    ]);
+    // Repositories of a private organization: hidden from all but its owners, the administrators and
+    // the collaborators, whatever their own visibility.
+    rows.extend([
+        private_org(user(Anonymous), HIDDEN),
+        private_org(user(Admin), ALL),
+        private_org(user(OrgOwner), ALL),
+        private_org(token(OrgOwner, "all", false, none), ALL),
+        private_org(user(Collaborator(Role::Read)), READER),
+        private_org(user(Collaborator(Role::Write)), WRITER),
+        private_org(user(Collaborator(Role::Admin)), ALL),
+        private_org(user(Owner), HIDDEN),
+        private_org(user(Other), HIDDEN),
+        private_org(token(Other, "all", false, none), HIDDEN),
+    ]);
+    rows
 }
 
 /// A repository of the matrix.
@@ -233,6 +303,8 @@ pub struct Target {
     pub name: String,
     /// Its visibility.
     pub visibility: Visibility,
+    /// Who owns it.
+    pub group: OwnerGroup,
 }
 
 impl Target {
@@ -267,11 +339,26 @@ pub struct World {
     newcomer: UserId,
     targets: Vec<Target>,
     /// Copies to delete, per row, visibility and "require sign-in".
-    copies: HashMap<(Who, Visibility, bool), Target>,
+    copies: HashMap<(Who, OwnerGroup, Visibility, bool), Target>,
 }
 
 /// The owner's name.
 const OWNER: &str = "owner";
+/// The public organization's name.
+const ORG: &str = "acme";
+/// The private organization's name.
+const PRIVATE_ORG: &str = "secretorg";
+
+impl OwnerGroup {
+    /// The name of the owner.
+    fn owner_name(self) -> &'static str {
+        match self {
+            OwnerGroup::User => OWNER,
+            OwnerGroup::Organization => ORG,
+            OwnerGroup::PrivateOrganization => PRIVATE_ORG,
+        }
+    }
+}
 /// The user added by [`Action::AddCollaborator`] (and removed again).
 const NEWCOMER: &str = "newcomer";
 
@@ -284,6 +371,7 @@ impl World {
         for (persona, name, is_admin) in [
             (Persona::Admin, "root", true),
             (Persona::Owner, OWNER, false),
+            (Persona::OrgOwner, "orgowner", false),
             (Persona::Collaborator(Role::Read), "reader", false),
             (Persona::Collaborator(Role::Write), "writer", false),
             (Persona::Collaborator(Role::Admin), "maintainer", false),
@@ -292,11 +380,28 @@ impl World {
             users.insert(persona, create_user(&ctx, name, is_admin).await);
         }
         let newcomer = create_user(&ctx, NEWCOMER, false).await;
+        for (name, visibility) in [
+            (ORG, OrgVisibility::Public),
+            (PRIVATE_ORG, OrgVisibility::Private),
+        ] {
+            let input = CreateOrganization {
+                owner: Some(users[&Persona::OrgOwner].into()),
+                name: name.to_owned(),
+                visibility,
+                ..Default::default()
+            };
+            orgs::create_organization(&ctx, &system, input)
+                .await
+                .expect("create an organization");
+        }
 
         // The targets, a copy per expected deletion, and a repository the restricted tokens may not see.
         let mut targets = Vec::new();
-        for visibility in VISIBILITIES {
-            targets.push(create_repo(&ctx, &format!("{visibility:?}").to_lowercase(), visibility).await);
+        for group in OWNER_GROUPS {
+            for visibility in VISIBILITIES {
+                let name = format!("{visibility:?}").to_lowercase();
+                targets.push(create_repo(&ctx, group, &name, visibility).await);
+            }
         }
         let mut copies = HashMap::new();
         let delete = ACTIONS
@@ -309,13 +414,13 @@ impl World {
                     let anonymous = require_sign_in && row.who.persona == Persona::Anonymous;
                     if cells.as_bytes()[delete] == b'Y' && !anonymous {
                         let name = format!("delete-{n}-{visibility:?}-{require_sign_in}").to_lowercase();
-                        let copy = create_repo(&ctx, &name, visibility).await;
-                        copies.insert((row.who, visibility, require_sign_in), copy);
+                        let copy = create_repo(&ctx, row.owner, &name, visibility).await;
+                        copies.insert((row.who, row.owner, visibility, require_sign_in), copy);
                     }
                 }
             }
         }
-        let elsewhere = create_repo(&ctx, "elsewhere", Visibility::Private).await;
+        let elsewhere = create_repo(&ctx, OwnerGroup::User, "elsewhere", Visibility::Private).await;
         for target in targets.iter().chain(copies.values()) {
             for role in [Role::Read, Role::Write, Role::Admin] {
                 let input = AddCollaborator {
@@ -335,9 +440,11 @@ impl World {
             let secret = create_token(&ctx, *user, "session", "all", false, None).await;
             user_tokens.insert(*persona, secret);
         }
+        // Tokens restricted to the targets act on the users' repositories only.
         let all_targets: Vec<RepoId> = targets
             .iter()
             .chain(copies.values())
+            .filter(|target| target.group == OwnerGroup::User)
             .map(|target| target.id)
             .collect();
         let mut tokens = HashMap::new();
@@ -350,6 +457,10 @@ impl World {
             else {
                 continue;
             };
+            if tokens.contains_key(&row.who) {
+                // The same token acts on the repositories of several owner groups.
+                continue;
+            }
             let repositories = match restriction {
                 Restriction::None => None,
                 Restriction::Targets => Some(all_targets.clone()),
@@ -392,12 +503,17 @@ impl World {
         (self.newcomer, NEWCOMER)
     }
 
-    /// The repository of `visibility`.
+    /// The user's repository of `visibility`.
     pub fn target(&self, visibility: Visibility) -> &Target {
+        self.target_of(OwnerGroup::User, visibility)
+    }
+
+    /// The repository of `visibility` owned by `group`.
+    pub fn target_of(&self, group: OwnerGroup, visibility: Visibility) -> &Target {
         self.targets
             .iter()
-            .find(|target| target.visibility == visibility)
-            .expect("a target per visibility")
+            .find(|target| target.group == group && target.visibility == visibility)
+            .expect("a target per owner group and visibility")
     }
 
     /// Turns "require sign-in" on or off.
@@ -436,9 +552,10 @@ async fn create_user(ctx: &Ctx, name: &str, is_admin: bool) -> UserId {
         .id
 }
 
-async fn create_repo(ctx: &Ctx, name: &str, visibility: Visibility) -> Target {
+async fn create_repo(ctx: &Ctx, group: OwnerGroup, name: &str, visibility: Visibility) -> Target {
+    let owner = group.owner_name();
     let input = CreateRepository {
-        owner: Some(UserRef::Name(OWNER.to_owned())),
+        owner: Some(UserRef::Name(owner.to_owned())),
         name: name.to_owned(),
         visibility,
         ..Default::default()
@@ -448,9 +565,10 @@ async fn create_repo(ctx: &Ctx, name: &str, visibility: Visibility) -> Target {
         .expect("create a repository");
     Target {
         id: repo.id,
-        owner: OWNER.to_owned(),
+        owner: owner.to_owned(),
         name: repo.name,
         visibility,
+        group,
     }
 }
 
@@ -597,9 +715,12 @@ pub async fn check<T: Transport>(world: &World, transport: &mut T) -> Report {
             for (cells, visibility) in row.cells.into_iter().zip(VISIBILITIES) {
                 for (action, expected) in ACTIONS.into_iter().zip(cells.chars()) {
                     let expected = if anonymous { 'U' } else { expected };
-                    let target = match world.copies.get(&(row.who, visibility, require_sign_in)) {
+                    let copy = world
+                        .copies
+                        .get(&(row.who, row.owner, visibility, require_sign_in));
+                    let target = match copy {
                         Some(copy) if action == Action::Delete && expected == 'Y' => copy,
-                        _ => world.target(visibility),
+                        _ => world.target_of(row.owner, visibility),
                     };
                     let Some(outcome) = transport.perform(world, &row.who, action, target).await else {
                         report.skipped += 1;
@@ -611,8 +732,8 @@ pub async fn check<T: Transport>(world: &World, transport: &mut T) -> Report {
                     }
                     if !outcome.matches(expected) {
                         mismatches.push(format!(
-                            "{:?} {:?} {visibility:?} {action:?} (sign-in {require_sign_in}): expected {expected}, got {outcome:?}",
-                            row.who.persona, row.who.credential
+                            "{:?} {:?} on {:?} {visibility:?} {action:?} (sign-in {require_sign_in}): expected {expected}, got {outcome:?}",
+                            row.who.persona, row.who.credential, row.owner
                         ));
                     }
                 }

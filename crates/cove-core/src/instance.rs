@@ -8,6 +8,7 @@
 //! | `discovery_requires_sign_in` | off | anonymous actors may not search repositories and users (`Unauthenticated`) |
 //! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
 //! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
+//! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
 
@@ -27,6 +28,7 @@ const REQUIRE_SIGN_IN_KEY: &str = "instance.require_sign_in";
 const DISCOVERY_SIGN_IN_KEY: &str = "instance.discovery_requires_sign_in";
 const TRASH_DAYS_KEY: &str = "repository.trash_days";
 const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
+const USERS_CREATE_ORGS_KEY: &str = "organization.users_may_create";
 
 /// The longest audit retention, in days (about ten years).
 pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
@@ -43,6 +45,8 @@ pub struct InstanceSettings {
     pub repository_trash_days: u32,
     /// Days the audit trail of tool calls is kept (0: forever).
     pub audit_retention_days: u32,
+    /// Users who are not administrators may create organizations (administrators always may).
+    pub users_may_create_organizations: bool,
 }
 
 impl Default for InstanceSettings {
@@ -52,6 +56,7 @@ impl Default for InstanceSettings {
             discovery_requires_sign_in: false,
             repository_trash_days: 7,
             audit_retention_days: 90,
+            users_may_create_organizations: true,
         }
     }
 }
@@ -71,6 +76,9 @@ pub struct UpdateInstanceSettings {
     /// Days the audit trail is kept, at most [`AUDIT_RETENTION_DAYS_MAX`]; 0 keeps it forever.
     #[serde(default)]
     pub audit_retention_days: Option<u32>,
+    /// Let users who are not administrators create organizations.
+    #[serde(default)]
+    pub users_may_create_organizations: Option<bool>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -119,6 +127,17 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             _ => {
                 return Err(CtxError::InvalidSetting {
                     key: DISCOVERY_SIGN_IN_KEY,
+                });
+            }
+        };
+    }
+    if let Some(text) = meta::get(store.reader(), USERS_CREATE_ORGS_KEY).await? {
+        settings.users_may_create_organizations = match text.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(CtxError::InvalidSetting {
+                    key: USERS_CREATE_ORGS_KEY,
                 });
             }
         };
@@ -216,6 +235,11 @@ pub async fn update_instance_settings(
     if let Some(days) = input.audit_retention_days {
         new.audit_retention_days = days;
         meta::set(uow.tx(), AUDIT_RETENTION_KEY, &days.to_string(), now).await?;
+    }
+    if let Some(may) = input.users_may_create_organizations {
+        new.users_may_create_organizations = may;
+        let text = if may { "true" } else { "false" };
+        meta::set(uow.tx(), USERS_CREATE_ORGS_KEY, text, now).await?;
     }
     uow.commit().await?;
     settings.set(new);
