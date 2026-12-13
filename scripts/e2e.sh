@@ -29,7 +29,10 @@ port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); p
 # `localhost`, not the address: WebAuthn needs a domain name as the relying party id (the passkey tests).
 base="http://localhost:$port"
 
+# One browser signs in many times in a row from one address: the limiter stays on, with room for the suite.
 COVE_DATA_DIR="$work/data" COVE_HTTP_LISTEN="127.0.0.1:$port" COVE_BASE_URL="$base" \
+    COVE_RATE_LIMIT_AUTH_BURST=1000 COVE_RATE_LIMIT_AUTH_PER_MINUTE=1000 \
+    COVE_RATE_LIMIT_SIGN_IN_ADDRESS_FREE_ATTEMPTS=1000 \
     "$bin" >"$work/server.log" 2>&1 &
 server_pid=$!
 
