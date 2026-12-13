@@ -146,6 +146,10 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
     let (status, body) = get(server.addr, "/healthz");
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert_eq!(body, "ok\n");
+    assert!(
+        data.join("control.sock").exists(),
+        "the control socket exists while the server runs"
+    );
 
     // A second instance on the same data directory is refused while the first runs.
     let second = command(&cwd, &data).output().expect("run a second rgit-cove");
@@ -166,6 +170,10 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
     for dir in ["repos", "cache", "ssh", "attachments", "backups", "trash"] {
         assert!(data.join(dir).is_dir(), "{dir}/ missing");
     }
+    assert!(
+        !data.join("control.sock").exists(),
+        "the control socket is removed at shutdown"
+    );
     // Nothing was written outside the data directory.
     assert_eq!(std::fs::read_dir(&cwd).unwrap().count(), 0);
 

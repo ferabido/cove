@@ -34,7 +34,7 @@ async fn healthz_answers() {
 ```
 
 - `TestServer::start()` runs the same wiring as the binary (`rgit_cove::Instance`): data directory, store,
-  HTTP server. Settings are built in code (`cove_test::server::test_settings`): the machine's
+  control socket (`rgit_cove::control::socket_path(server.data_dir())`), HTTP server. Settings are built in code (`cove_test::server::test_settings`): the machine's
   `config.toml` and `COVE_*` variables are never read. `TestServer::builder().settings(|s| ...)` changes
   them; `try_start()` returns the start error instead of panicking.
 - `url(path)`, `addr()`, `base_url()`, `data_dir()`, `root()` (the temporary directory, free for test

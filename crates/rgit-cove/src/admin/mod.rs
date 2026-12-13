@@ -1,0 +1,992 @@
+//! `rgit-cove admin ...` (E14.1): users and access tokens from the command line, on a stopped or a running
+//! instance.
+//!
+//! - **Stopped instance.** The command opens the data directory (taking the instance lock) and the store,
+//!   builds the service context like the server does (`app::build_ctx`), runs the operation and
+//!   exits.
+//! - **Running instance.** When the data directory is locked by a running server, the command sends the
+//!   operation over the server's control socket ([`crate::control`]) instead; the server runs it.
+//! - **Who acts.** Both ways the operation runs as `Actor::System`: the operating system user who can open
+//!   the data directory or the socket owns the instance anyway (docs/concept/08-security.md, "Local
+//!   administration").
+//! - **An interface only.** Arguments become an [`ops::AdminOp`]; results and error codes become English
+//!   text, or JSON with `--json`. The services decide everything else.
+//! - **Secrets.** Passwords are never command line arguments (they would land in the shell history and in
+//!   `ps`): `--password-file`, `--password-stdin`, or a generated one printed once. Token values are
+//!   printed once.
+
+pub mod ops;
+
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::{Args, Subcommand};
+use cove_core::users::{
+    DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN, PASSWORD_MAX_LEN, PASSWORD_MIN_LEN,
+};
+use cove_core::{Ctx, Scopes, Timestamp, TokenId};
+use cove_store::{Store, StoreOptions};
+use serde_json::{Value, json};
+
+use self::ops::{AdminOp, AdminOutput, ErrorBody, Secret, TokenView, UserInfo};
+use crate::app;
+use crate::config::{Loaded, LogSettings, Settings, Source};
+use crate::control::{self, ControlClient};
+use crate::datadir::{DataDir, DataDirError};
+use crate::logging;
+
+/// `rgit-cove admin`: the arguments.
+#[derive(Debug, Args)]
+pub struct AdminArgs {
+    /// Print JSON instead of text, for scripts.
+    #[arg(long, global = true)]
+    pub json: bool,
+    /// What to administer.
+    #[command(subcommand)]
+    pub command: AdminCommand,
+}
+
+/// The areas of `rgit-cove admin`.
+#[derive(Debug, Subcommand)]
+pub enum AdminCommand {
+    /// Manage user accounts.
+    User {
+        /// What to do.
+        #[command(subcommand)]
+        command: UserCommand,
+    },
+    /// Manage access tokens.
+    Token {
+        /// What to do.
+        #[command(subcommand)]
+        command: TokenCommand,
+    },
+}
+
+/// `rgit-cove admin user ...`
+#[derive(Debug, Subcommand)]
+pub enum UserCommand {
+    /// Create a user. Without --password-file or --password-stdin a random password is generated and
+    /// printed once.
+    Create {
+        /// The user's name.
+        name: String,
+        /// The e-mail address.
+        #[arg(long, value_name = "ADDRESS")]
+        email: String,
+        /// The display name.
+        #[arg(long, value_name = "TEXT")]
+        display_name: Option<String>,
+        /// Make the user an administrator of the instance.
+        #[arg(long)]
+        admin: bool,
+        /// Where the password comes from.
+        #[command(flatten)]
+        password: PasswordArgs,
+    },
+    /// List users ordered by name, one page at a time.
+    List {
+        /// Only users whose name starts with this text.
+        #[arg(long, value_name = "TEXT")]
+        prefix: Option<String>,
+        /// Users per page (at most 100).
+        #[arg(long, value_name = "N")]
+        limit: Option<u32>,
+        /// Continue after a previous page (its next cursor).
+        #[arg(long, value_name = "CURSOR")]
+        cursor: Option<String>,
+        /// Follow the cursors and list every user.
+        #[arg(long, conflicts_with = "cursor")]
+        all: bool,
+    },
+    /// Set a user's password. Without --password-file or --password-stdin a random password is generated
+    /// and printed once.
+    ResetPassword {
+        /// The user's name.
+        name: String,
+        /// Where the password comes from.
+        #[command(flatten)]
+        password: PasswordArgs,
+    },
+    /// Make a user an administrator of the instance, or with --revoke no longer one.
+    SetAdmin {
+        /// The user's name.
+        name: String,
+        /// Revoke the administrator flag instead.
+        #[arg(long)]
+        revoke: bool,
+    },
+    /// Disable a user's account: the user can no longer sign in.
+    Disable {
+        /// The user's name.
+        name: String,
+    },
+    /// Enable a disabled account again.
+    Enable {
+        /// The user's name.
+        name: String,
+    },
+}
+
+/// `rgit-cove admin token ...`
+#[derive(Debug, Subcommand)]
+pub enum TokenCommand {
+    /// Create an access token for a user and print its value once.
+    Create {
+        /// The owner's name.
+        user: String,
+        /// The token's name, unique among the user's tokens.
+        #[arg(long, value_name = "TEXT")]
+        name: String,
+        /// Comma-separated scopes (Gitea's names), for example `all` or `read:repository,write:issue`.
+        #[arg(long, value_name = "LIST", value_parser = parse_scopes)]
+        scopes: Scopes,
+        /// When the token stops working (RFC 3339, for example 2027-01-31T00:00:00Z).
+        #[arg(long, value_name = "TIME", value_parser = parse_time)]
+        expires_at: Option<Timestamp>,
+        /// The token may only read, whatever its scopes say.
+        #[arg(long)]
+        read_only: bool,
+    },
+    /// List a user's access tokens (without their values), oldest first.
+    List {
+        /// The owner's name.
+        user: String,
+        /// Tokens per page (at most 100).
+        #[arg(long, value_name = "N")]
+        limit: Option<u32>,
+        /// Continue after a previous page (its next cursor).
+        #[arg(long, value_name = "CURSOR")]
+        cursor: Option<String>,
+        /// Follow the cursors and list every token.
+        #[arg(long, conflicts_with = "cursor")]
+        all: bool,
+    },
+    /// Revoke an access token: it stops working at once.
+    Revoke {
+        /// The token's id (`rgit-cove admin token list <user>` shows it).
+        id: TokenId,
+    },
+}
+
+/// Where a password comes from. Never from an argument.
+#[derive(Debug, Args)]
+pub struct PasswordArgs {
+    /// Read the password from this file (one trailing newline is removed).
+    #[arg(long, value_name = "PATH", conflicts_with = "password_stdin")]
+    pub password_file: Option<PathBuf>,
+    /// Read the password from standard input (one trailing newline is removed).
+    #[arg(long)]
+    pub password_stdin: bool,
+}
+
+fn parse_scopes(text: &str) -> Result<Scopes, String> {
+    Scopes::parse(text).map_err(|e| e.to_string())
+}
+
+fn parse_time(text: &str) -> Result<Timestamp, String> {
+    text.parse::<Timestamp>()
+        .map_err(|_| format!("{text:?} is not an RFC 3339 time like 2027-01-31T00:00:00Z"))
+}
+
+/// A failure of an admin command, rendered as `error: <message>` lines.
+#[derive(Debug)]
+pub enum CliError {
+    /// The operation failed: an error of the services or of the control protocol.
+    Operation(Vec<String>),
+    /// Anything else: the data directory, the socket, a password file.
+    Other(String),
+}
+
+impl CliError {
+    fn other(message: impl Into<String>) -> Self {
+        Self::Other(message.into())
+    }
+
+    /// The lines to print after `error: `.
+    pub fn lines(&self) -> Vec<String> {
+        match self {
+            Self::Operation(lines) => lines.clone(),
+            Self::Other(message) => vec![message.clone()],
+        }
+    }
+}
+
+/// Runs `rgit-cove admin ...` with the process's standard streams and returns the exit code: 0 on
+/// success, 1 when the command failed (the reasons on stderr), 2 when logging cannot be set up.
+pub fn main(loaded: &Loaded, args: AdminArgs) -> ExitCode {
+    // Only warnings and errors unless a level was asked for: the output is for people and scripts.
+    let level = match loaded.sources.get("log.level") {
+        Some(Source::Default) | None => "warn".to_owned(),
+        Some(_) => loaded.settings.log.level.clone(),
+    };
+    if let Err(e) = logging::init(&LogSettings {
+        format: loaded.settings.log.format,
+        level,
+    }) {
+        let _ = writeln!(std::io::stderr(), "error: {e}");
+        return ExitCode::from(2);
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "error: cannot start the async runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut stdin = std::io::stdin().lock();
+    let mut out = Vec::new();
+    let result = runtime.block_on(run(&loaded.settings, args, &mut stdin, &mut out));
+    let mut stdout = std::io::stdout().lock();
+    let _ = stdout.write_all(&out);
+    let _ = stdout.flush();
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let mut stderr = std::io::stderr().lock();
+            for line in error.lines() {
+                let _ = writeln!(stderr, "error: {line}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs an admin command against the instance of `settings`: reads passwords from `stdin` when asked to,
+/// writes the result (text, or JSON with `--json`) to `out`.
+pub async fn run(
+    settings: &Settings,
+    args: AdminArgs,
+    stdin: &mut dyn Read,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
+    let json = args.json;
+    // Inputs are read before the instance is opened: a missing password file changes nothing.
+    let (op, generated) = prepare(args.command, stdin)?;
+    let mut target = Target::open(settings).await?;
+    let result = execute(&mut target, op, generated, json).await;
+    target.close().await;
+    let output = result?;
+    out.write_all(output.as_bytes())
+        .map_err(|e| CliError::other(format!("cannot write the output: {e}")))
+}
+
+/// What a command does: the first operation and how to show its result.
+enum Planned {
+    /// One operation.
+    Single(AdminOp),
+    /// A list operation, repeated with each next cursor when `all` is set.
+    List { op: AdminOp, all: bool },
+}
+
+/// Turns the arguments into the operation, reading or generating the password. Returns the generated
+/// password, which is shown once after success.
+fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Option<Secret>), CliError> {
+    let single = |op| Ok((Planned::Single(op), None));
+    match command {
+        AdminCommand::User { command } => match command {
+            UserCommand::Create {
+                name,
+                email,
+                display_name,
+                admin,
+                password,
+            } => {
+                let (password, generated) = password_from(&password, stdin)?;
+                let op = AdminOp::UserCreate {
+                    name,
+                    email,
+                    display_name,
+                    admin,
+                    password: Some(password),
+                };
+                Ok((Planned::Single(op), generated))
+            }
+            UserCommand::List {
+                prefix,
+                limit,
+                cursor,
+                all,
+            } => Ok((
+                Planned::List {
+                    op: AdminOp::UserList {
+                        prefix,
+                        cursor,
+                        limit,
+                    },
+                    all,
+                },
+                None,
+            )),
+            UserCommand::ResetPassword { name, password } => {
+                let (password, generated) = password_from(&password, stdin)?;
+                let op = AdminOp::UserResetPassword { user: name, password };
+                Ok((Planned::Single(op), generated))
+            }
+            UserCommand::SetAdmin { name, revoke } => single(AdminOp::UserSetAdmin {
+                user: name,
+                admin: !revoke,
+            }),
+            UserCommand::Disable { name } => single(AdminOp::UserDisable { user: name }),
+            UserCommand::Enable { name } => single(AdminOp::UserEnable { user: name }),
+        },
+        AdminCommand::Token { command } => match command {
+            TokenCommand::Create {
+                user,
+                name,
+                scopes,
+                expires_at,
+                read_only,
+            } => single(AdminOp::TokenCreate {
+                user,
+                name,
+                scopes,
+                expires_at,
+                read_only,
+            }),
+            TokenCommand::List {
+                user,
+                limit,
+                cursor,
+                all,
+            } => Ok((
+                Planned::List {
+                    op: AdminOp::TokenList { user, cursor, limit },
+                    all,
+                },
+                None,
+            )),
+            TokenCommand::Revoke { id } => single(AdminOp::TokenRevoke { id }),
+        },
+    }
+}
+
+/// The password from a file or standard input, or a generated one (also returned as the second value).
+fn password_from(args: &PasswordArgs, stdin: &mut dyn Read) -> Result<(Secret, Option<Secret>), CliError> {
+    let (text, source) = if let Some(path) = &args.password_file {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| CliError::other(format!("cannot read the password file {}: {e}", path.display())))?;
+        (text, "the password file")
+    } else if args.password_stdin {
+        let mut text = String::new();
+        stdin
+            .read_to_string(&mut text)
+            .map_err(|e| CliError::other(format!("cannot read the password from standard input: {e}")))?;
+        (text, "standard input")
+    } else {
+        let generated = generate_password()?;
+        return Ok((generated.clone(), Some(generated)));
+    };
+    let one = text
+        .strip_suffix('\n')
+        .map_or(text.as_str(), |t| t.strip_suffix('\r').unwrap_or(t));
+    if one.contains('\n') {
+        return Err(CliError::other(format!(
+            "{source} has more than one line; the password must be a single line"
+        )));
+    }
+    Ok((Secret::new(one), None))
+}
+
+/// The length of a generated password: 24 characters of 62 are about 143 bits.
+const GENERATED_PASSWORD_LEN: usize = 24;
+
+/// A random password of ASCII letters and digits from the system's random source.
+fn generate_password() -> Result<Secret, CliError> {
+    const ALPHABET: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut password = String::with_capacity(GENERATED_PASSWORD_LEN);
+    let mut bytes = [0u8; 64];
+    while password.len() < GENERATED_PASSWORD_LEN {
+        getrandom::fill(&mut bytes)
+            .map_err(|e| CliError::other(format!("no random bytes for a password: {e}")))?;
+        for byte in bytes {
+            // 248 = 4 * 62: larger bytes are skipped, so every character is equally likely.
+            if byte < 248 && password.len() < GENERATED_PASSWORD_LEN {
+                password.push(char::from(ALPHABET[usize::from(byte % 62)]));
+            }
+        }
+    }
+    Ok(Secret::new(password))
+}
+
+/// Where the operations run: in this process on a stopped instance, or in the running server.
+enum Target {
+    Local {
+        store: Store,
+        ctx: Ctx,
+        _data_dir: DataDir,
+    },
+    Remote(ControlClient),
+}
+
+impl Target {
+    async fn open(settings: &Settings) -> Result<Target, CliError> {
+        let path = &settings.data_dir;
+        if !path.exists() {
+            return Err(CliError::other(format!(
+                "the data directory {} does not exist; start the server once, or pass --data-dir",
+                path.display()
+            )));
+        }
+        match DataDir::open(path) {
+            Ok(data_dir) => Self::open_local(settings, data_dir).await,
+            Err(DataDirError::Locked(_)) => {
+                let socket = control::socket_path(path);
+                let client = ControlClient::connect(&socket).await.map_err(|e| {
+                    CliError::other(format!(
+                        "a running rgit-cove instance is using {}, but its control socket {} cannot be reached: {e}",
+                        path.display(),
+                        socket.display()
+                    ))
+                })?;
+                Ok(Target::Remote(client))
+            }
+            Err(e) => Err(CliError::other(e.to_string())),
+        }
+    }
+
+    async fn open_local(settings: &Settings, data_dir: DataDir) -> Result<Target, CliError> {
+        let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir()))
+            .await
+            .map_err(|e| CliError::other(chain(&e)))?;
+        if let Some(backup) = &store.migration_report().backup {
+            let _ = writeln!(
+                std::io::stderr(),
+                "database migrated to schema version {} (copy before: {})",
+                store.migration_report().schema_version,
+                backup.display()
+            );
+        }
+        match app::build_ctx(settings, &data_dir, &store).await {
+            Ok(ctx) => Ok(Target::Local {
+                store,
+                ctx,
+                _data_dir: data_dir,
+            }),
+            Err(e) => {
+                store.close().await;
+                Err(CliError::other(format!(
+                    "cannot set up the services: {}",
+                    chain(&e)
+                )))
+            }
+        }
+    }
+
+    async fn call(&mut self, op: AdminOp) -> Result<Result<AdminOutput, ErrorBody>, CliError> {
+        match self {
+            Target::Local { ctx, .. } => Ok(ops::execute(ctx, op).await),
+            Target::Remote(client) => client
+                .call(op)
+                .await
+                .map_err(|e| CliError::other(format!("the control socket failed: {e}"))),
+        }
+    }
+
+    async fn close(self) {
+        if let Target::Local { store, ctx, .. } = self {
+            if tokio::time::timeout(Duration::from_secs(30), ctx.events().wait_idle())
+                .await
+                .is_err()
+            {
+                tracing::warn!("event subscribers still running when the command ended");
+            }
+            store.close().await;
+        }
+    }
+}
+
+/// Runs the planned operation(s) and renders the result.
+async fn execute(
+    target: &mut Target,
+    planned: Planned,
+    generated: Option<Secret>,
+    json: bool,
+) -> Result<String, CliError> {
+    match planned {
+        Planned::Single(op) => {
+            let output = call(target, op.clone()).await?;
+            Ok(render(&op, output, generated.as_ref(), json))
+        }
+        Planned::List { op, all } => {
+            let mut output = call(target, op.clone()).await?;
+            if all {
+                while let Some(next) = next_page(&op, &output) {
+                    let page = call(target, next).await?;
+                    output = append_page(output, page);
+                }
+            }
+            Ok(render(&op, output, None, json))
+        }
+    }
+}
+
+/// The list operation for the page after `output`, if there is one.
+fn next_page(op: &AdminOp, output: &AdminOutput) -> Option<AdminOp> {
+    match (op, output) {
+        (AdminOp::UserList { prefix, limit, .. }, AdminOutput::Users(page)) => {
+            page.next_cursor.as_ref().map(|cursor| AdminOp::UserList {
+                prefix: prefix.clone(),
+                cursor: Some(cursor.clone()),
+                limit: *limit,
+            })
+        }
+        (AdminOp::TokenList { user, limit, .. }, AdminOutput::Tokens(page)) => {
+            page.next_cursor.as_ref().map(|cursor| AdminOp::TokenList {
+                user: user.clone(),
+                cursor: Some(cursor.clone()),
+                limit: *limit,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The items of `page` after those of `output`, with the cursor of `page`.
+fn append_page(output: AdminOutput, page: AdminOutput) -> AdminOutput {
+    match (output, page) {
+        (AdminOutput::Users(mut all), AdminOutput::Users(page)) => {
+            all.users.extend(page.users);
+            all.next_cursor = page.next_cursor;
+            AdminOutput::Users(all)
+        }
+        (AdminOutput::Tokens(mut all), AdminOutput::Tokens(page)) => {
+            all.tokens.extend(page.tokens);
+            all.next_cursor = page.next_cursor;
+            AdminOutput::Tokens(all)
+        }
+        (_, other) => other,
+    }
+}
+
+async fn call(target: &mut Target, op: AdminOp) -> Result<AdminOutput, CliError> {
+    match target.call(op.clone()).await? {
+        Ok(output) => Ok(output),
+        Err(error) => Err(CliError::Operation(describe(&op, &error))),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Output
+
+fn render(op: &AdminOp, output: AdminOutput, generated: Option<&Secret>, json: bool) -> String {
+    if json {
+        let mut value = json_output(output);
+        if let (Some(password), Value::Object(map)) = (generated, &mut value) {
+            map.insert("password".into(), Value::String(password.expose().to_owned()));
+        }
+        let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
+        text.push('\n');
+        return text;
+    }
+    let mut text = text_output(op, output);
+    if let Some(password) = generated {
+        text.push_str(&format!("password (shown once): {}\n", password.expose()));
+    }
+    text
+}
+
+fn json_output(output: AdminOutput) -> Value {
+    match output {
+        AdminOutput::User(user) => json!({ "user": user }),
+        AdminOutput::Users(page) => serde_json::to_value(page).unwrap_or_default(),
+        AdminOutput::PasswordSet { user } => json!({ "user": user }),
+        AdminOutput::TokenCreated(created) => serde_json::to_value(created).unwrap_or_default(),
+        AdminOutput::Tokens(page) => serde_json::to_value(page).unwrap_or_default(),
+        AdminOutput::TokenRevoked { id } => json!({ "revoked": id }),
+    }
+}
+
+fn text_output(op: &AdminOp, output: AdminOutput) -> String {
+    match (op, output) {
+        (AdminOp::UserCreate { .. }, AdminOutput::User(user)) => {
+            let admin = if user.is_admin == Some(true) {
+                " (administrator)"
+            } else {
+                ""
+            };
+            format!("user {} created{admin}\n", user.name)
+        }
+        (AdminOp::UserSetAdmin { .. }, AdminOutput::User(user)) => {
+            if user.is_admin == Some(true) {
+                format!("{} is an administrator\n", user.name)
+            } else {
+                format!("{} is not an administrator\n", user.name)
+            }
+        }
+        (AdminOp::UserDisable { .. }, AdminOutput::User(user)) => format!("user {} is disabled\n", user.name),
+        (AdminOp::UserEnable { .. }, AdminOutput::User(user)) => format!("user {} is enabled\n", user.name),
+        (_, AdminOutput::User(user)) => format!("user {}\n", user.name),
+        (_, AdminOutput::Users(page)) => {
+            let mut text = users_table(&page.users);
+            if let Some(cursor) = page.next_cursor {
+                text.push_str(&format!("more: --cursor {cursor}\n"));
+            }
+            text
+        }
+        (_, AdminOutput::PasswordSet { user }) => format!("password of {user} set\n"),
+        (_, AdminOutput::TokenCreated(created)) => {
+            let token = &created.token;
+            format!(
+                "access token {} ({}) created, scopes {}\naccess token (shown once): {}\n",
+                token.id,
+                token.name,
+                token.scopes,
+                created.secret.expose()
+            )
+        }
+        (_, AdminOutput::Tokens(page)) => {
+            let mut text = tokens_table(&page.tokens);
+            if let Some(cursor) = page.next_cursor {
+                text.push_str(&format!("more: --cursor {cursor}\n"));
+            }
+            text
+        }
+        (_, AdminOutput::TokenRevoked { id }) => format!("access token {id} revoked\n"),
+    }
+}
+
+fn users_table(users: &[UserInfo]) -> String {
+    if users.is_empty() {
+        return "no users\n".to_owned();
+    }
+    let rows = users
+        .iter()
+        .map(|u| {
+            vec![
+                u.id.to_string(),
+                u.name.clone(),
+                u.email.clone().unwrap_or_default(),
+                yes_no(u.is_admin),
+                u.state
+                    .map(|s| {
+                        serde_json::to_value(s)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_owned))
+                    })
+                    .unwrap_or_default()
+                    .unwrap_or_default(),
+                u.display_name.clone(),
+            ]
+        })
+        .collect::<Vec<_>>();
+    table(&["ID", "NAME", "EMAIL", "ADMIN", "STATE", "DISPLAY NAME"], &rows)
+}
+
+fn tokens_table(tokens: &[TokenView]) -> String {
+    if tokens.is_empty() {
+        return "no access tokens\n".to_owned();
+    }
+    let time = |t: Option<Timestamp>| t.map_or_else(|| "-".to_owned(), |t| t.to_string());
+    let rows = tokens
+        .iter()
+        .map(|t| {
+            vec![
+                t.id.to_string(),
+                t.name.clone(),
+                format!("{}...", t.prefix),
+                t.scopes.to_string(),
+                yes_no(Some(t.read_only)),
+                time(t.expires_at),
+                time(t.last_used_at),
+            ]
+        })
+        .collect::<Vec<_>>();
+    table(
+        &[
+            "ID",
+            "NAME",
+            "PREFIX",
+            "SCOPES",
+            "READ-ONLY",
+            "EXPIRES",
+            "LAST USED",
+        ],
+        &rows,
+    )
+}
+
+fn yes_no(flag: Option<bool>) -> String {
+    match flag {
+        Some(true) => "yes".to_owned(),
+        Some(false) => "no".to_owned(),
+        None => "-".to_owned(),
+    }
+}
+
+/// Columns padded to their widest cell, two spaces apart; the last column is not padded.
+fn table(header: &[&str], rows: &[Vec<String>]) -> String {
+    let mut widths: Vec<usize> = header.iter().map(|h| h.chars().count()).collect();
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let mut text = String::new();
+    let mut line = |cells: &mut dyn Iterator<Item = &str>| {
+        let mut out = String::new();
+        for (i, cell) in cells.enumerate() {
+            if i + 1 == widths.len() {
+                out.push_str(cell);
+            } else {
+                out.push_str(&format!("{cell:<width$}  ", width = widths[i]));
+            }
+        }
+        text.push_str(out.trim_end());
+        text.push('\n');
+    };
+    line(&mut header.iter().copied());
+    for row in rows {
+        line(&mut row.iter().map(String::as_str));
+    }
+    text
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Error messages: the codes of the services and the control protocol in English.
+
+/// The English message lines for an error of `op`.
+pub fn describe(op: &AdminOp, error: &ErrorBody) -> Vec<String> {
+    let user = op_user(op);
+    match error.code.as_str() {
+        "not_found" => vec![match op {
+            AdminOp::TokenRevoke { id } => format!("access token {id} does not exist"),
+            _ => format!("user {} does not exist", user.unwrap_or("?")),
+        }],
+        "conflict" => vec![conflict_message(op, error.conflict.as_deref())],
+        "invalid" if !error.fields.is_empty() => error
+            .fields
+            .iter()
+            .map(|f| field_message(op, &f.field, &f.code))
+            .collect(),
+        "invalid" => vec!["the input is invalid".to_owned()],
+        "forbidden" => vec![match (op, &error.message) {
+            (_, Some(message)) => message.clone(),
+            (AdminOp::TokenCreate { user, .. }, None) => {
+                format!("user {user} is disabled; enable the account first")
+            }
+            _ => "not permitted".to_owned(),
+        }],
+        "unauthenticated" => vec!["not permitted without signing in".to_owned()],
+        "rate_limited" => vec![format!(
+            "too many attempts; try again in {} seconds",
+            error.retry_after_secs.unwrap_or(1)
+        )],
+        "internal" => vec!["internal error; the server's log has the cause".to_owned()],
+        ops::BAD_REQUEST => vec![format!(
+            "the server did not understand the request: {}",
+            error.message.as_deref().unwrap_or("no details")
+        )],
+        ops::UNSUPPORTED_VERSION => vec![format!(
+            "{}; use the rgit-cove binary of the running instance",
+            error
+                .message
+                .as_deref()
+                .unwrap_or("the server speaks another control protocol version")
+        )],
+        other => vec![format!("failed: {other}")],
+    }
+}
+
+/// The user an operation is about.
+fn op_user(op: &AdminOp) -> Option<&str> {
+    match op {
+        AdminOp::UserCreate { name, .. } => Some(name),
+        AdminOp::UserResetPassword { user, .. }
+        | AdminOp::UserSetAdmin { user, .. }
+        | AdminOp::UserDisable { user }
+        | AdminOp::UserEnable { user }
+        | AdminOp::TokenCreate { user, .. }
+        | AdminOp::TokenList { user, .. } => Some(user),
+        _ => None,
+    }
+}
+
+fn conflict_message(op: &AdminOp, code: Option<&str>) -> String {
+    match (code, op) {
+        (Some("name_taken"), AdminOp::TokenCreate { user, name, .. }) => {
+            format!("user {user} has an access token named {name:?} already")
+        }
+        (Some("name_taken"), AdminOp::UserCreate { name, .. }) => format!("the name {name} is taken"),
+        (Some("email_taken"), AdminOp::UserCreate { email, .. }) => {
+            format!("the e-mail address {email} belongs to another user")
+        }
+        (Some("email_taken"), _) => "the e-mail address belongs to another user".to_owned(),
+        (Some("last_admin"), _) => "this would leave the instance without an active administrator".to_owned(),
+        (Some("already_exists"), _) => "it exists already".to_owned(),
+        (Some("reference_conflict"), _) => "it is still referenced".to_owned(),
+        (Some(other), _) => format!("conflict: {other}"),
+        (None, _) => "conflict with the current state".to_owned(),
+    }
+}
+
+fn field_message(op: &AdminOp, field: &str, code: &str) -> String {
+    let token = matches!(op, AdminOp::TokenCreate { .. });
+    let (what, max) = match field {
+        "name" if token => (
+            "the token name",
+            Some((cove_core::tokens::TOKEN_NAME_MAX_LEN, "characters")),
+        ),
+        "name" => ("the name", Some((NAME_MAX_LEN, "characters"))),
+        "email" => ("the e-mail address", Some((EMAIL_MAX_LEN, "bytes"))),
+        "display_name" => ("the display name", Some((DISPLAY_NAME_MAX_LEN, "characters"))),
+        "password" | "new" => ("the password", Some((PASSWORD_MAX_LEN, "characters"))),
+        "scopes" => ("the scopes", None),
+        "expires_at" => ("the expiry", None),
+        "cursor" => ("the cursor", None),
+        "user" => ("the user", None),
+        "repositories" => ("the repositories", None),
+        other => (other, None),
+    };
+    match code {
+        "required" => format!("{what} is required"),
+        "too_long" => match max {
+            Some((max, unit)) => format!("{what} is too long (at most {max} {unit})"),
+            None => format!("{what} is too long"),
+        },
+        "too_short" if what == "the password" => {
+            format!("the password is too short (at least {PASSWORD_MIN_LEN} characters)")
+        }
+        "too_short" => format!("{what} is too short"),
+        "too_common" => "the password is one of the most common passwords; choose another".to_owned(),
+        "reserved" => format!("{what} is reserved"),
+        "in_the_past" => format!("{what} lies in the past"),
+        "incorrect" => format!("{what} is incorrect"),
+        "out_of_range" => format!("{what} is out of range"),
+        "invalid" => match field {
+            "name" if !token => "the name may contain only ASCII letters, digits, '-', '_' and '.', and \
+                                 must start with a letter or digit"
+                .to_owned(),
+            "email" => "the e-mail address is not valid".to_owned(),
+            "cursor" => "the cursor is not valid; pass the one printed after the previous page".to_owned(),
+            _ => format!("{what} is not valid"),
+        },
+        other => format!("{what}: {other}"),
+    }
+}
+
+/// `message: cause: cause ...`
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_come_from_a_file_or_stdin_with_one_newline_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("pw");
+        std::fs::write(&file, "correct horse battery\r\n").unwrap();
+        let args = PasswordArgs {
+            password_file: Some(file.clone()),
+            password_stdin: false,
+        };
+        let (password, generated) = password_from(&args, &mut std::io::empty()).unwrap();
+        assert_eq!(password.expose(), "correct horse battery");
+        assert!(generated.is_none());
+
+        let args = PasswordArgs {
+            password_file: None,
+            password_stdin: true,
+        };
+        let (password, _) = password_from(&args, &mut "s3cret phrase \n".as_bytes()).unwrap();
+        assert_eq!(password.expose(), "s3cret phrase ");
+        let err = password_from(&args, &mut "one\ntwo\n".as_bytes()).unwrap_err();
+        assert!(err.lines()[0].contains("more than one line"), "{err:?}");
+
+        std::fs::remove_file(&file).unwrap();
+        let args = PasswordArgs {
+            password_file: Some(file),
+            password_stdin: false,
+        };
+        let err = password_from(&args, &mut std::io::empty()).unwrap_err();
+        assert!(
+            err.lines()[0].starts_with("cannot read the password file"),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn generated_passwords_are_long_and_differ() {
+        let args = PasswordArgs {
+            password_file: None,
+            password_stdin: false,
+        };
+        let (a, shown) = password_from(&args, &mut std::io::empty()).unwrap();
+        assert_eq!(shown.as_ref(), Some(&a));
+        let (b, _) = password_from(&args, &mut std::io::empty()).unwrap();
+        assert_eq!(a.expose().len(), GENERATED_PASSWORD_LEN);
+        assert!(a.expose().bytes().all(|b| b.is_ascii_alphanumeric()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn tables_align_their_columns() {
+        let text = table(
+            &["ID", "NAME"],
+            &[vec!["1".into(), "alice".into()], vec!["12".into(), "b".into()]],
+        );
+        assert_eq!(text, "ID  NAME\n1   alice\n12  b\n");
+    }
+
+    #[test]
+    fn errors_become_english_messages() {
+        let op = AdminOp::UserCreate {
+            name: "alice".into(),
+            email: "a@example.com".into(),
+            display_name: None,
+            admin: false,
+            password: None,
+        };
+        let body = |code: &str, conflict: Option<&str>, fields: &[(&str, &str)]| ErrorBody {
+            code: code.into(),
+            conflict: conflict.map(Into::into),
+            fields: fields
+                .iter()
+                .map(|(f, c)| ops::FieldErrorBody {
+                    field: (*f).into(),
+                    code: (*c).into(),
+                })
+                .collect(),
+            retry_after_secs: None,
+            message: None,
+        };
+        assert_eq!(
+            describe(&op, &body("conflict", Some("name_taken"), &[])),
+            ["the name alice is taken"]
+        );
+        assert_eq!(
+            describe(
+                &op,
+                &body(
+                    "invalid",
+                    None,
+                    &[("email", "invalid"), ("password", "too_short")]
+                )
+            ),
+            [
+                "the e-mail address is not valid",
+                "the password is too short (at least 8 characters)"
+            ]
+        );
+        let disable = AdminOp::UserDisable { user: "bob".into() };
+        assert_eq!(
+            describe(&disable, &body("not_found", None, &[])),
+            ["user bob does not exist"]
+        );
+        assert_eq!(
+            describe(&disable, &body("conflict", Some("last_admin"), &[])),
+            ["this would leave the instance without an active administrator"]
+        );
+    }
+}

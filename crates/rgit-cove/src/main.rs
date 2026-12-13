@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use rgit_cove::admin::AdminArgs;
 use rgit_cove::config::{Flags, LoadInput, Settings};
 use rgit_cove::{Instance, StartError, http, logging};
 
@@ -49,6 +50,9 @@ enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+    /// Administer users and access tokens, on a stopped instance or through the control socket of a
+    /// running one.
+    Admin(AdminArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -90,6 +94,7 @@ fn main() -> ExitCode {
             let _ = write!(std::io::stdout(), "{}", loaded.show());
             ExitCode::SUCCESS
         }
+        Command::Admin(args) => rgit_cove::admin::main(&loaded, args),
     }
 }
 
