@@ -20,12 +20,21 @@ Status: **milestone M00 (foundation) in progress**. The plan has 50 milestones, 
 | `crates/cove-transport/` | Smart HTTP and SSH git transport (from M03) |
 | `crates/cove-mcp/` | The MCP server (from M04) |
 | `crates/cove-test/` | Test harness: server in the test process, clients, fixtures |
+| `docs/dev/` | Developer documentation: build, test policy, milestone workflow, CI, commit format |
 | `docs/concept/` | The concept: goal, features by importance, architecture, MCP, git integration, web UI, compatibility, operations, security, testing and workflow, roadmap, risks |
 | `docs/adr/` | Decision records |
 | `plan/plan.txt` | Source of all milestones, epics and issues |
 | `plan/create_issues.py` | Creates the GitHub milestones, labels, epics and sub-issues from the plan (`--check`, `--dry-run`) and updates their texts (`--sync`) |
 | `plan/roadmap.py` | Generates `docs/concept/10-roadmap.md` from the plan |
 | `plan/created.json` | Issue ids created on GitHub (state of `create_issues.py`) |
+| `LICENSE` | MIT license |
+| `PROVENANCE.md` | What may be read and ported (git, Gitea, Forgejo, ...) |
+| `THIRD-PARTY-NOTICES.md` | Ported code with origin, license and copyright |
+| `deny.toml` | cargo-deny: allowed licenses, advisories, sources |
+| `justfile` | Common commands (`just` lists them) |
+| `.github/` | The CI workflow (pull requests to `main` and manual dispatch only) |
+| `scripts/` | Helper scripts, for example `check-no-processes.sh` |
+| `ci/` | Data for CI checks, for example the allow-list of the no-process check |
 | `CLAUDE.md` | Working rules for agents and contributors |
 
 ## Documentation
