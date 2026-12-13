@@ -65,9 +65,29 @@ MCP makes agents first-class users. That adds risks a classic forge does not hav
 | Resource exhaustion | Result budgets, time budgets with cancellation, rate limits per token |
 | Cross-site requests to a local server | Origin validation on the MCP endpoint, no credentials in URLs |
 
+## Rate limits, security log and headers (M31)
+
+- **Rate limits** (`rate_limit.*`, E20.1): a GCRA limiter in memory per client address (IPv6 per /64), per
+  account (sign-in backoff, exponential) and per token, by class of endpoint (auth, OAuth, MCP, API, git).
+  Over the limit the answer is 429 with `Retry-After` and `RateLimit-*` headers. Behind a reverse proxy set
+  `http.trusted_proxies`; only then `Forwarded` and `X-Forwarded-For` are believed (the rightmost address
+  that is not a trusted proxy).
+- **Security log** (E20.2): `security_events`, written in the transaction of the change; the recorded event
+  names are listed in the module documentation of `cove_core::security_log`. Views for the user (own),
+  organization owners and administrators as pages and MCP tools. Retention is `audit_retention_days`; the
+  periodic task (`maintenance.interval_secs`) purges it.
+- **Headers and user content** (E20.3): the web UI sets a strict content security policy
+  (`frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`); every other response gets a
+  restrictive one, `nosniff`, `Referrer-Policy`, COOP and CORP. HSTS is sent when `base_url` is `https://`
+  (`security.hsts_*`). Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` with the `__Host-` prefix over
+  HTTPS. Content users wrote (raw HTML, SVG) is served under `/-/user-content/` through
+  `cove_web::security::user_content_response` with `Content-Security-Policy: sandbox`; with
+  `security.user_content_host` only that host serves it, without cookies. Tests walk the route list of the
+  web UI for missing CSRF protection and try hostile redirect targets.
+
 ## Later milestones
 
-Two-factor authentication, passkeys, session management, rate limiting and the audit log (M31); external
+Two-factor authentication, passkeys (M31); external
 authentication (M39); signature verification and instance signing (M40); threat model review, fuzzing and
 the checklist review against OWASP ASVS level 2 (M49).
 

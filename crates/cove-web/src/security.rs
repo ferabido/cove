@@ -62,3 +62,60 @@ pub(crate) async fn headers(request: Request, next: Next) -> Response {
     );
     response
 }
+
+/// The path prefix of user content (raw files, attachments, rendered HTML and SVG of repositories). With
+/// `security.user_content_host` set, only that host serves it and that host serves nothing else.
+pub const USER_CONTENT_PREFIX: &str = "/-/user-content/";
+
+/// A response for content users wrote (E20.3): raw HTML, SVG, any file a browser could execute.
+/// `Content-Security-Policy: sandbox` (no scripts, no same-origin access, no forms, no plug-ins) keeps it
+/// from acting as the site even when someone opens it directly; `nosniff` keeps the browser from
+/// guessing another type. `download` adds `Content-Disposition: attachment` (the browser saves the file
+/// instead of showing it); the file name keeps only safe characters.
+pub fn user_content_response(
+    content_type: &str,
+    file_name: Option<&str>,
+    download: bool,
+    body: impl Into<axum::body::Body>,
+) -> Response {
+    let mut response = Response::new(body.into());
+    let h = response.headers_mut();
+    let content_type =
+        HeaderValue::from_str(content_type).unwrap_or(HeaderValue::from_static("application/octet-stream"));
+    h.insert(header::CONTENT_TYPE, content_type);
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=0, must-revalidate"),
+    );
+    let safe: String = file_name
+        .unwrap_or("download")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(100)
+        .collect();
+    let safe = if safe.is_empty() {
+        "download".to_owned()
+    } else {
+        safe
+    };
+    let kind = if download { "attachment" } else { "inline" };
+    if let Ok(value) = HeaderValue::from_str(&format!("{kind}; filename=\"{safe}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
+}
