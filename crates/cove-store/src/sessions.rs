@@ -73,7 +73,7 @@ pub async fn find_by_hash<'e>(
 ) -> Result<Option<SessionCandidate>, StoreError> {
     let row = sqlx::query_as(
         "SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at, u.is_admin AS owner_is_admin, \
-         u.state AS owner_state FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.session_hash = $1",
+         u.state AS owner_state FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.session_hash = $1 AND u.kind = 'user'",
     )
     .bind(session_hash)
     .fetch_optional(executor)

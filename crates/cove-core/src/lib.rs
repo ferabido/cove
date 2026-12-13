@@ -33,9 +33,9 @@ pub mod issues;
 pub mod orgs;
 mod page;
 pub mod repos;
-pub mod teams;
 pub mod sessions;
 pub mod setup;
+pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod tokens;
