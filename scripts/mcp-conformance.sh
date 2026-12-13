@@ -25,7 +25,8 @@ trap cleanup EXIT
 
 # A free port.
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-url="http://127.0.0.1:$port/mcp"
+# The users toolset is not on by default (E03.5): the URL asks for it.
+url="http://127.0.0.1:$port/mcp?toolsets=users"
 
 COVE_DATA_DIR="$work/data" \
 COVE_HTTP_LISTEN="127.0.0.1:$port" \

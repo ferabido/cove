@@ -33,6 +33,15 @@ A token never goes on a command line of the bridge (it would show in `ps` and in
 there is no `COVE_*` variable for it: `COVE_*` variables are settings of the instance, and unknown ones are
 refused.
 
+## Toolsets
+
+A session starts with the `instance` toolset only (`get_instance`, `whoami`, `list_toolsets`,
+`enable_toolset`, `disable_toolset`), so the tool list costs the client little context. The model asks for
+more during the session with `enable_toolset`, or the connection names them up front: append
+`?toolsets=users,repositories` (or `all`) to the endpoint URL of the HTTP client or the bridge, or send the
+header `X-MCP-Toolsets: users,repositories`. A local administrator session has no URL and enables its
+toolsets with `enable_toolset` ([03-mcp.md](../concept/03-mcp.md#toolsets)).
+
 ## Claude Code
 
 Over HTTP, the direct way:
@@ -154,7 +163,7 @@ endpoint:
   messages outside a request, such as `notifications/tools/list_changed`.
 - When the server no longer knows the session (it restarted), the bridge opens a new one with the
   client's `initialize`, sends the message again and tells the client that the tool list changed: the
-  session starts with the default toolsets again.
+  session starts with the toolsets of the URL again; those enabled with `enable_toolset` are gone.
 - A request the endpoint refuses (no connection, 401 for a wrong token, another status) is answered with a
   JSON-RPC error that says why, and the reason is written to standard error.
 - When the client closes standard input, the bridge waits for the answers on their way and ends the

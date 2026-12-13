@@ -6,7 +6,8 @@ use serde_json::json;
 #[tokio::test]
 async fn the_mcp_client_lists_tools_and_returns_results_or_tool_errors() {
     let server = TestServer::start().await;
-    let client = server.mcp(None).await;
+    // The users toolset is not on by default: ask for it in the URL.
+    let client = cove_test::McpClient::connect(&server.url("/mcp?toolsets=users"), None).await;
 
     let names = client.tool_names().await;
     assert!(names.iter().any(|name| name == "list_users"), "{names:?}");

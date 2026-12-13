@@ -12,7 +12,7 @@ async fn admin() -> (TestServer, support::Client) {
     let server = TestServer::start().await;
     create_user(server.services(), "root", None, true).await;
     let token = create_token(server.services(), "root", "all").await;
-    let client = connect(&server.url("/mcp"), Some(&token)).await;
+    let client = connect(&server.url("/mcp?toolsets=all"), Some(&token)).await;
     (server, client)
 }
 
@@ -33,7 +33,7 @@ async fn get_instance_and_whoami() {
     assert_eq!(me["token"]["read_only"], false);
     assert!(!me.to_string().contains("cove_"), "no token value: {me}");
 
-    let anonymous = connect(&server.url("/mcp"), None).await;
+    let anonymous = connect(&server.url("/mcp?toolsets=all"), None).await;
     let me = anonymous.call("whoami", json!({})).await.unwrap();
     assert_eq!(me["actor"], "anonymous");
     assert_eq!(me["is_admin"], false);
@@ -127,7 +127,7 @@ async fn a_user_cannot_use_the_administrator_commands() {
         )
         .await
         .unwrap();
-    let bob = connect(&server.url("/mcp"), token["secret"].as_str()).await;
+    let bob = connect(&server.url("/mcp?toolsets=all"), token["secret"].as_str()).await;
     let denied = bob
         .call("create_user", json!({"name": "eve", "email": "eve@example.org"}))
         .await
@@ -180,7 +180,7 @@ async fn token_commands_show_the_secret_once() {
     assert_eq!(bad_scope["fields"][0]["field"], "scopes");
 
     // The new token works, and whoami shows its limits.
-    let ci = connect(&server.url("/mcp"), Some(&secret)).await;
+    let ci = connect(&server.url("/mcp?toolsets=all"), Some(&secret)).await;
     let me = ci.call("whoami", json!({})).await.unwrap();
     assert_eq!(me["token"]["read_only"], true);
     // The name needs `read:user`, which this token lacks: it is left out, the rest is shown.
@@ -208,7 +208,7 @@ async fn token_commands_show_the_secret_once() {
 }
 
 async fn connect_fails(server: &TestServer, token: &str) -> bool {
-    support::try_connect(&server.url("/mcp"), Some(token))
+    support::try_connect(&server.url("/mcp?toolsets=all"), Some(token))
         .await
         .is_err()
 }
@@ -344,7 +344,7 @@ async fn scenario_user_token_repository() {
         )
         .await
         .unwrap();
-    let carol = connect(&server.url("/mcp"), token["secret"].as_str()).await;
+    let carol = connect(&server.url("/mcp?toolsets=all"), token["secret"].as_str()).await;
     let me: Value = carol.call("whoami", json!({})).await.unwrap();
     assert_eq!(me["user"], "carol");
     assert_eq!(me["is_admin"], false);
