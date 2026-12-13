@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The token's name, to confirm which token is revoked. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "token": {
+        "description": "The token's id, from create_token or list_tokens.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "token",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the revoked token.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened and how to go on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

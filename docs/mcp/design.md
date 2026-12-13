@@ -148,6 +148,11 @@ A read-only token never sees a tool whose effect mutates (E03.4).
   characters). A repeated call with the same key, by the same actor, within 24 hours returns the first
   result instead of creating again. The service keeps the keys (in `cove-core`, with the first create
   tool, E03.7); the tool only passes the key on.
+- Keys live in `cove_core::idempotency` (table `idempotency_keys`): only the id of what was created is kept,
+  never a result. `create_token` therefore cannot return its secret twice: a repeat with the same key
+  returns the token with `already_created: true` and no `secret`.
+- No tool takes or returns a password: users get tokens (`create_token`); passwords are set on the command
+  line or in the web interface.
 - Updates are written to be idempotent where possible (`set_*` replaces a value; `update_*` with the same
   fields changes nothing more) and declare it in their effect.
 

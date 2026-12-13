@@ -253,6 +253,7 @@ impl McpSession {
             progress_token: context.meta.get_progress_token(),
             cancel: context.ct.clone(),
             deadline,
+            config: self.mcp.config().clone(),
         });
         let work = cove_core::deadline::with_deadline(
             deadline,

@@ -264,7 +264,8 @@ async fn migration_0005_flags_the_tokens_that_were_restricted() {
     conn.close().await.unwrap();
 
     let store = Store::open(options).await.unwrap();
-    assert_eq!(store.migration_report().applied, vec![5]);
+    // Later migrations are applied too; this test is about 0005.
+    assert_eq!(store.migration_report().applied.first(), Some(&5));
     let flags: Vec<(i64, bool)> = sqlx::query_as("SELECT id, restricted FROM access_tokens ORDER BY id")
         .fetch_all(store.reader())
         .await

@@ -1,0 +1,410 @@
+//! The `repositories` toolset (E03.7): `create_repository`, `list_repositories`, `get_repository`,
+//! `update_repository`, `delete_repository`. Files, branches and commits come with later toolsets.
+
+use cove_core::repos::{
+    self, CreateRepository, ObjectFormat, RepoAccess, RepoRef, Repository, RepositoryQuery, UpdateRepository,
+    Visibility,
+};
+use cove_core::users::UserRef;
+use cove_core::{Access, RepoId, Scope, ScopeCategory, idempotency};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::call::ToolCall;
+use crate::error::ToolError;
+use crate::output::{Listing, ToolOutput, Untrusted};
+use crate::registry::{Budget, Effect, Registry, ToolSpec};
+use crate::tools::shared::{RepositoryArg, check_confirm};
+use crate::tools::users::UserArg;
+
+const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Repository)];
+const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Repository)];
+
+/// `create_repository`.
+pub const CREATE_REPOSITORY: ToolSpec = ToolSpec {
+    name: "create_repository",
+    title: "Create a repository",
+    description: "Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.",
+    toolset: "repositories",
+    effect: Effect::Write { idempotent: false },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `list_repositories`.
+pub const LIST_REPOSITORIES: ToolSpec = ToolSpec {
+    name: "list_repositories",
+    title: "List repositories",
+    description: "List the repositories you may see, ordered by name, one page at a time. Filter by owner, visibility or the start of the name (name_prefix). Use get_repository for one repository.",
+    toolset: "repositories",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `get_repository`.
+pub const GET_REPOSITORY: ToolSpec = ToolSpec {
+    name: "get_repository",
+    title: "Get a repository",
+    description: "Get one repository by id or by owner and name: visibility, default branch, whether it is empty, size, clone URL and what you may do with it.",
+    toolset: "repositories",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `update_repository`.
+pub const UPDATE_REPOSITORY: ToolSpec = ToolSpec {
+    name: "update_repository",
+    title: "Update a repository",
+    description: "Change a repository's name, description, visibility or default branch; fields you omit stay as they are. Renaming changes the clone URL. Needs admin access to the repository. Returns the repository.",
+    toolset: "repositories",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `delete_repository`.
+pub const DELETE_REPOSITORY: ToolSpec = ToolSpec {
+    name: "delete_repository",
+    title: "Delete a repository",
+    description: "Delete a repository. It moves to the trash and is removed for good after the instance's grace period; its name is free again at once. Give confirm as owner/name. Needs admin access to the repository.",
+    toolset: "repositories",
+    effect: Effect::Destructive { idempotent: false },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// Adds the tools.
+pub fn register(registry: &mut Registry) {
+    registry
+        .add(CREATE_REPOSITORY, create_repository)
+        .add(LIST_REPOSITORIES, list_repositories)
+        .add(GET_REPOSITORY, get_repository)
+        .add(UPDATE_REPOSITORY, update_repository)
+        .add(DELETE_REPOSITORY, delete_repository);
+}
+
+/// Who can see a repository.
+// No doc comments on the variants: the schema stays a plain `enum`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisibilityArg {
+    Public,
+    Private,
+}
+
+impl From<VisibilityArg> for Visibility {
+    fn from(value: VisibilityArg) -> Visibility {
+        match value {
+            VisibilityArg::Public => Visibility::Public,
+            VisibilityArg::Private => Visibility::Private,
+        }
+    }
+}
+
+impl From<Visibility> for VisibilityArg {
+    fn from(value: Visibility) -> VisibilityArg {
+        match value {
+            Visibility::Public => VisibilityArg::Public,
+            Visibility::Private => VisibilityArg::Private,
+        }
+    }
+}
+
+/// The hash algorithm of a repository's object names.
+// No doc comments on the variants: the schema stays a plain `enum`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjectFormatArg {
+    Sha1,
+    Sha256,
+}
+
+impl From<ObjectFormatArg> for ObjectFormat {
+    fn from(value: ObjectFormatArg) -> ObjectFormat {
+        match value {
+            ObjectFormatArg::Sha1 => ObjectFormat::Sha1,
+            ObjectFormatArg::Sha256 => ObjectFormat::Sha256,
+        }
+    }
+}
+
+impl From<ObjectFormat> for ObjectFormatArg {
+    fn from(value: ObjectFormat) -> ObjectFormatArg {
+        match value {
+            ObjectFormat::Sha1 => ObjectFormatArg::Sha1,
+            ObjectFormat::Sha256 => ObjectFormatArg::Sha256,
+        }
+    }
+}
+
+/// What you may do with a repository.
+// No doc comments on the variants: the schema stays a plain `enum`.
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Permission {
+    Read,
+    Write,
+    Admin,
+}
+
+impl From<RepoAccess> for Permission {
+    fn from(value: RepoAccess) -> Permission {
+        match value {
+            RepoAccess::Read => Permission::Read,
+            RepoAccess::Write => Permission::Write,
+            RepoAccess::Admin => Permission::Admin,
+        }
+    }
+}
+
+/// Input of `create_repository`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateRepositoryInput {
+    /// The repository's name: ASCII letters, digits, `-`, `_` and `.`, at most 100 characters, not ending
+    /// in `.git`. Unique per owner without regard to case.
+    pub name: String,
+    /// The owner: a user name or id. Administrators only; default yourself.
+    #[serde(default)]
+    pub owner: Option<UserArg>,
+    /// The description, at most 2048 characters.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `private` (default) or `public`.
+    #[serde(default)]
+    pub visibility: Option<VisibilityArg>,
+    /// `sha1` (default, what every git client reads) or `sha256`; fixed at creation.
+    #[serde(default)]
+    pub object_format: Option<ObjectFormatArg>,
+    /// The default branch; `main` when omitted.
+    #[serde(default)]
+    pub default_branch: Option<String>,
+    /// A string you choose (at most 64 characters). A repeat of this call with the same key within 24
+    /// hours returns the first repository instead of creating another.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
+}
+
+/// Input of `list_repositories`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListRepositoriesInput {
+    /// Only repositories of this user (name).
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Only public or only private repositories.
+    #[serde(default)]
+    pub visibility: Option<VisibilityArg>,
+    /// Only repositories whose name starts with this text (case does not matter).
+    #[serde(default)]
+    pub name_prefix: Option<String>,
+    /// The next_cursor of the previous page; omit for the first page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// The most repositories on the page, 1 to 100; 50 when omitted.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+/// Input of `get_repository`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GetRepositoryInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+}
+
+/// Input of `update_repository`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateRepositoryInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// A new name (the clone URL changes with it).
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A new description; an empty string removes it.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `private` or `public`.
+    #[serde(default)]
+    pub visibility: Option<VisibilityArg>,
+    /// A new default branch; it must exist unless the repository is empty.
+    #[serde(default)]
+    pub default_branch: Option<String>,
+}
+
+/// Input of `delete_repository`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteRepositoryInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The repository as `owner/name`, to confirm what is deleted. A wrong name changes nothing.
+    pub confirm: String,
+}
+
+/// A repository.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RepositoryView {
+    /// The stable id.
+    pub id: i64,
+    /// The owner's name.
+    pub owner: String,
+    /// The owner's user id.
+    pub owner_id: i64,
+    /// The repository's name.
+    pub name: String,
+    /// `owner/name`.
+    pub full_name: String,
+    /// The description (user content); absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<Untrusted>,
+    /// `public` or `private`.
+    pub visibility: VisibilityArg,
+    /// The branch HEAD points at.
+    pub default_branch: String,
+    /// `sha1` or `sha256`.
+    pub object_format: ObjectFormatArg,
+    /// Nothing was pushed yet.
+    pub empty: bool,
+    /// Bytes of the object storage, as last measured.
+    pub size_bytes: u64,
+    /// The URL to clone from over HTTP.
+    pub clone_url_http: String,
+    /// What you may do with it.
+    pub permission: Permission,
+    /// When it was created (RFC 3339, UTC).
+    pub created_at: String,
+    /// When its settings last changed (RFC 3339, UTC).
+    pub updated_at: String,
+}
+
+impl ToolOutput for RepositoryView {}
+
+impl From<Repository> for RepositoryView {
+    fn from(repo: Repository) -> RepositoryView {
+        RepositoryView {
+            id: repo.id.get(),
+            owner: repo.owner.name,
+            owner_id: repo.owner.id.get(),
+            name: repo.name,
+            full_name: repo.full_name,
+            description: Untrusted::non_empty(&repo.description),
+            visibility: repo.visibility.into(),
+            default_branch: repo.default_branch,
+            object_format: repo.object_format.into(),
+            empty: repo.empty,
+            size_bytes: repo.git_size,
+            clone_url_http: repo.clone_urls.http,
+            permission: repo.permission.into(),
+            created_at: repo.created_at.to_string(),
+            updated_at: repo.updated_at.to_string(),
+        }
+    }
+}
+
+async fn create_repository(
+    call: ToolCall,
+    input: CreateRepositoryInput,
+) -> Result<RepositoryView, ToolError> {
+    const TOOL: &str = "create_repository";
+    if let Some(key) = &input.idempotency_key
+        && let Some(id) = idempotency::find(call.ctx(), call.actor(), TOOL, key).await?
+    {
+        match repos::get_repository(call.ctx(), call.actor(), RepoRef::Id(RepoId::new(id))).await {
+            Ok(repo) => return Ok(repo.into()),
+            // Deleted since: the key no longer stands for a repository; create it again.
+            Err(cove_core::Error::NotFound) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let repo = repos::create_repository(
+        call.ctx(),
+        call.actor(),
+        CreateRepository {
+            owner: input.owner.map(UserRef::from),
+            name: input.name,
+            description: input.description,
+            visibility: input.visibility.map(Visibility::from).unwrap_or_default(),
+            object_format: input.object_format.map(ObjectFormat::from).unwrap_or_default(),
+            default_branch: input.default_branch,
+        },
+    )
+    .await?;
+    if let Some(key) = &input.idempotency_key {
+        idempotency::remember(call.ctx(), call.actor(), TOOL, key, repo.id.get()).await?;
+    }
+    Ok(repo.into())
+}
+
+async fn list_repositories(
+    call: ToolCall,
+    input: ListRepositoriesInput,
+) -> Result<Listing<RepositoryView>, ToolError> {
+    let query = RepositoryQuery {
+        owner: input.owner,
+        visibility: input.visibility.map(Visibility::from),
+        name_prefix: input.name_prefix,
+    };
+    call.page(
+        input.cursor,
+        input.limit,
+        |page| repos::list_repositories(call.ctx(), call.actor(), query.clone(), page),
+        RepositoryView::from,
+    )
+    .await
+}
+
+async fn get_repository(call: ToolCall, input: GetRepositoryInput) -> Result<RepositoryView, ToolError> {
+    let repo = repos::get_repository(call.ctx(), call.actor(), input.repository.into()).await?;
+    Ok(repo.into())
+}
+
+async fn update_repository(
+    call: ToolCall,
+    input: UpdateRepositoryInput,
+) -> Result<RepositoryView, ToolError> {
+    let mut change = UpdateRepository::of(RepoRef::from(input.repository));
+    change.name = input.name;
+    change.description = input.description;
+    change.visibility = input.visibility.map(Visibility::from);
+    change.default_branch = input.default_branch;
+    let repo = repos::update_repository(call.ctx(), call.actor(), change).await?;
+    Ok(repo.into())
+}
+
+/// The result of `delete_repository`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Deleted {
+    /// The id of the deleted repository.
+    pub id: i64,
+    /// `owner/name` of the deleted repository.
+    pub full_name: String,
+    /// What happened and how to undo it.
+    pub message: String,
+}
+
+impl ToolOutput for Deleted {}
+
+async fn delete_repository(call: ToolCall, input: DeleteRepositoryInput) -> Result<Deleted, ToolError> {
+    let repo = repos::get_repository(call.ctx(), call.actor(), input.repository.into()).await?;
+    check_confirm(&input.confirm, &repo.full_name)?;
+    repos::delete_repository(call.ctx(), call.actor(), RepoRef::Id(repo.id)).await?;
+    Ok(Deleted {
+        id: repo.id.get(),
+        message: format!(
+            "{} is in the trash and its name is free again. It is removed for good after the instance's grace period. No tool restores it: an administrator with access to the server can recover it from the trash until then.",
+            repo.full_name
+        ),
+        full_name: repo.full_name,
+    })
+}

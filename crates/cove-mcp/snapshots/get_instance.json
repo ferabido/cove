@@ -1,0 +1,46 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "base_url": {
+        "description": "The public URL of the instance, without a trailing slash.",
+        "type": "string"
+      },
+      "interfaces": {
+        "description": "The interfaces the instance offers, by name (`mcp`; more as they are added).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "mcp_url": {
+        "description": "The URL of this MCP endpoint.",
+        "type": "string"
+      },
+      "name": {
+        "description": "The product name.",
+        "type": "string"
+      },
+      "require_sign_in": {
+        "description": "Whether anonymous visitors see nothing: sign in (use a token) to see anything.",
+        "type": "boolean"
+      },
+      "version": {
+        "description": "The server's version.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "version",
+      "base_url",
+      "mcp_url",
+      "interfaces",
+      "require_sign_in"
+    ],
+    "type": "object"
+  }
+}

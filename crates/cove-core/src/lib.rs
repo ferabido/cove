@@ -24,6 +24,7 @@ mod ctx;
 pub mod deadline;
 mod error;
 pub mod events;
+pub mod idempotency;
 pub mod instance;
 mod page;
 pub mod repos;

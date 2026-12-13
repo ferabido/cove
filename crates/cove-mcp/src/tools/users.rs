@@ -1,7 +1,15 @@
-//! The `users` toolset: `list_users` and `get_user` (the sample tools of the framework, E03.3); E03.7
-//! adds the commands.
+//! The `users` toolset: `list_users` and `get_user` (the sample tools of the framework, E03.3) and the
+//! commands of E03.7: `create_user`, `update_user`, `disable_user`, `enable_user`. The token tools of the
+//! toolset are in `tokens.rs`.
+//!
+//! **No passwords over MCP.** `create_user` and `update_user` take no password: a password would travel
+//! through the model's context and the client's logs. Users get tokens (`create_token`); a password is set
+//! with the `rgit-cove` command line, or by the user in the web interface once it exists (M16).
 
-use cove_core::users::{self, User, UserPrivate, UserQuery, UserRef, UserState, UserSummary};
+use cove_core::idempotency;
+use cove_core::users::{
+    self, CreateUser, UpdateUser, User, UserPrivate, UserQuery, UserRef, UserState, UserSummary,
+};
 use cove_core::{Access, Scope, ScopeCategory, UserId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,6 +18,7 @@ use crate::call::ToolCall;
 use crate::error::ToolError;
 use crate::output::{Listing, ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
+use crate::tools::shared::check_confirm;
 
 /// The scopes that let a token see the users tools.
 const READ_SCOPES: &[Scope] = &[
@@ -41,9 +50,69 @@ pub const GET_USER: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// The scopes that let a token change users.
+const ADMIN_WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Admin)];
+
+/// `create_user`.
+pub const CREATE_USER: ToolSpec = ToolSpec {
+    name: "create_user",
+    title: "Create a user",
+    description: "Create a user account (administrators only). Sets no password: give the user a token with create_token; a password is set on the command line or in the web interface. Pass idempotency_key to make a retry safe. Returns the new profile.",
+    toolset: "users",
+    effect: Effect::Write { idempotent: false },
+    open_world: false,
+    scopes: ADMIN_WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `update_user`.
+pub const UPDATE_USER: ToolSpec = ToolSpec {
+    name: "update_user",
+    title: "Update a user",
+    description: "Change a user's display name, e-mail address or administrator flag; fields you omit stay as they are. Users may change their own display name and e-mail; the administrator flag needs an administrator. Returns the profile.",
+    toolset: "users",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: &[
+        Scope::Category(Access::Write, ScopeCategory::User),
+        Scope::Category(Access::Write, ScopeCategory::Admin),
+    ],
+    budget: Budget::DEFAULT,
+};
+
+/// `disable_user`.
+pub const DISABLE_USER: ToolSpec = ToolSpec {
+    name: "disable_user",
+    title: "Disable a user",
+    description: "Disable a user account (administrators only): the user can no longer sign in and their tokens stop working. Nothing is deleted; enable_user undoes it. The last administrator cannot be disabled. Give confirm with the user's name.",
+    toolset: "users",
+    effect: Effect::Destructive { idempotent: true },
+    open_world: false,
+    scopes: ADMIN_WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `enable_user`.
+pub const ENABLE_USER: ToolSpec = ToolSpec {
+    name: "enable_user",
+    title: "Enable a user",
+    description: "Enable a disabled user account again (administrators only). Returns the profile.",
+    toolset: "users",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: ADMIN_WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools of the toolset.
 pub fn register(registry: &mut Registry) {
-    registry.add(LIST_USERS, list_users).add(GET_USER, get_user);
+    registry
+        .add(LIST_USERS, list_users)
+        .add(GET_USER, get_user)
+        .add(CREATE_USER, create_user)
+        .add(UPDATE_USER, update_user)
+        .add(DISABLE_USER, disable_user)
+        .add(ENABLE_USER, enable_user);
 }
 
 /// Input of `list_users`.
@@ -197,5 +266,113 @@ async fn list_users(call: ToolCall, input: ListUsersInput) -> Result<Listing<Use
 
 async fn get_user(call: ToolCall, input: GetUserInput) -> Result<UserProfile, ToolError> {
     let user = users::get_user(call.ctx(), call.actor(), input.user.into()).await?;
+    Ok(UserProfile::from(user))
+}
+
+/// Input of `create_user`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateUserInput {
+    /// The name: ASCII letters, digits, `-`, `_` and `.`, starting with a letter or digit, at most 40
+    /// characters. Unique without regard to case.
+    pub name: String,
+    /// The e-mail address; unique.
+    pub email: String,
+    /// The display name; omit for none.
+    #[serde(default)]
+    pub display_name: Option<String>,
+    /// Make the user an administrator; default false.
+    #[serde(default)]
+    pub is_admin: bool,
+    /// A string you choose (at most 64 characters). A repeat of this call with the same key within 24
+    /// hours returns the first user instead of creating another.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
+}
+
+/// Input of `update_user`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateUserInput {
+    /// The user: the name (case does not matter) or the numeric id.
+    pub user: UserArg,
+    /// A new display name; an empty string removes it.
+    #[serde(default)]
+    pub display_name: Option<String>,
+    /// A new e-mail address.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Grant or revoke the administrator flag (administrators only).
+    #[serde(default)]
+    pub is_admin: Option<bool>,
+}
+
+/// Input of `disable_user`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DisableUserInput {
+    /// The user: the name (case does not matter) or the numeric id.
+    pub user: UserArg,
+    /// The user's name, to confirm which account is disabled. A wrong name changes nothing.
+    pub confirm: String,
+}
+
+/// Input of `enable_user`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EnableUserInput {
+    /// The user: the name (case does not matter) or the numeric id.
+    pub user: UserArg,
+}
+
+async fn create_user(call: ToolCall, input: CreateUserInput) -> Result<UserProfile, ToolError> {
+    const TOOL: &str = "create_user";
+    if let Some(key) = &input.idempotency_key
+        && let Some(id) = idempotency::find(call.ctx(), call.actor(), TOOL, key).await?
+    {
+        // The first call's user, read again (it is never deleted).
+        match users::get_user(call.ctx(), call.actor(), UserRef::Id(UserId::new(id))).await {
+            Ok(user) => return Ok(UserProfile::from(user)),
+            Err(cove_core::Error::NotFound) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let user = users::create_user(
+        call.ctx(),
+        call.actor(),
+        CreateUser {
+            name: input.name,
+            email: input.email,
+            display_name: input.display_name,
+            is_admin: input.is_admin,
+            password: None,
+        },
+    )
+    .await?;
+    if let Some(key) = &input.idempotency_key {
+        idempotency::remember(call.ctx(), call.actor(), TOOL, key, user.id.get()).await?;
+    }
+    Ok(UserProfile::from(user))
+}
+
+async fn update_user(call: ToolCall, input: UpdateUserInput) -> Result<UserProfile, ToolError> {
+    let mut change = UpdateUser::of(UserRef::from(input.user));
+    change.display_name = input.display_name;
+    change.email = input.email;
+    change.is_admin = input.is_admin;
+    let user = users::update_user(call.ctx(), call.actor(), change).await?;
+    Ok(UserProfile::from(user))
+}
+
+async fn disable_user(call: ToolCall, input: DisableUserInput) -> Result<UserProfile, ToolError> {
+    let target: UserRef = input.user.into();
+    let user = users::get_user(call.ctx(), call.actor(), target.clone()).await?;
+    check_confirm(&input.confirm, &user.name)?;
+    let user = users::disable_user(call.ctx(), call.actor(), UserRef::Id(user.id)).await?;
+    Ok(UserProfile::from(user))
+}
+
+async fn enable_user(call: ToolCall, input: EnableUserInput) -> Result<UserProfile, ToolError> {
+    let user = users::enable_user(call.ctx(), call.actor(), input.user.into()).await?;
     Ok(UserProfile::from(user))
 }
