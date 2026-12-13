@@ -11,11 +11,16 @@ publish.workspace = true
 workspace = true
 
 # The test harness: starts the server inside the test process (docs/dev/testing.md).
+# It must not depend on rgit directly (tests/architecture.rs); `cove-git` is the way to the library.
 [dependencies]
 rgit-cove.workspace = true
 cove-store.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 scraper.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+
+[dev-dependencies]
+cove-git.workspace = true

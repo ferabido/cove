@@ -1,2 +1,63 @@
 //! Test harness: a server inside the test process on a random port with a temporary data directory,
 //! clients, fixtures and isolation from the machine's git configuration (E24.1, docs/dev/testing.md).
+//!
+//! ```no_run
+//! use cove_test::TestServer;
+//!
+//! # async fn example() {
+//! let server = TestServer::start().await;
+//! let client = server.client();
+//! let (response, queries) = server.count_queries(client.get("/healthz")).await;
+//! response.assert_status(200);
+//! assert_eq!(response.text(), "ok\n");
+//! assert_eq!(queries, 0);
+//! server.assert_no_child_processes();
+//! server.shutdown().await;
+//! # }
+//! ```
+//!
+//! | Need | Use |
+//! |---|---|
+//! | A server | [`TestServer::start`], [`TestServer::builder`] |
+//! | Direct access | [`TestServer::store`] (the services follow in M02) |
+//! | HTTP | [`TestServer::client`] → [`TestClient`], [`TestResponse`], CSRF in [`csrf`] |
+//! | HTML assertions | [`Page`] |
+//! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |
+//! | Repositories with history | [`RepoFixture`] |
+//! | Query budgets | [`count_queries`], [`assert_query_budget`], [`TestServer::count_queries`] |
+//! | Processes of the server | [`TestServer::assert_no_child_processes`], [`processes`] |
+
+pub mod clients;
+pub mod csrf;
+pub mod fixtures;
+pub mod html;
+pub mod http;
+pub mod processes;
+pub mod server;
+
+use std::future::Future;
+
+pub use clients::{Client, ClientCommand, ClientEnv, ClientOutput, GitClient, RgitClient, RunningClient};
+pub use cove_store::{QueryCounter, count_queries, propagate_query_scope};
+pub use fixtures::{FixtureRepo, RepoFixture};
+pub use html::Page;
+pub use http::{TestClient, TestResponse};
+pub use processes::ChildProcess;
+pub use server::{TestServer, TestServerBuilder};
+
+/// Runs `future`, asserts that it ran at most `budget` queries and returns its output.
+///
+/// Counts with [`count_queries`]: the queries of the current task and of work wrapped in
+/// [`propagate_query_scope`]. For HTTP requests use [`TestServer::count_queries`].
+#[track_caller]
+pub fn assert_query_budget<F: Future>(budget: u64, future: F) -> impl Future<Output = F::Output> {
+    let caller = std::panic::Location::caller();
+    async move {
+        let (output, queries) = count_queries(future).await;
+        assert!(
+            queries <= budget,
+            "query budget exceeded at {caller}: {queries} queries, budget {budget}"
+        );
+        output
+    }
+}
