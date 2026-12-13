@@ -5,6 +5,7 @@
 //! | Setting | Default | Meaning |
 //! |---|---|---|
 //! | `require_sign_in` | off | anonymous actors see nothing, not even public repositories |
+//! | `discovery_requires_sign_in` | off | anonymous actors may not search repositories and users (`Unauthenticated`) |
 //! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
 //! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
 //!
@@ -23,6 +24,7 @@ use crate::error::{Error, Validation, codes};
 pub const REPOSITORY_TRASH_DAYS_MAX: u32 = 3650;
 
 const REQUIRE_SIGN_IN_KEY: &str = "instance.require_sign_in";
+const DISCOVERY_SIGN_IN_KEY: &str = "instance.discovery_requires_sign_in";
 const TRASH_DAYS_KEY: &str = "repository.trash_days";
 const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
 
@@ -35,6 +37,8 @@ pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
 pub struct InstanceSettings {
     /// Anonymous actors see nothing: every service answers them `Unauthenticated`.
     pub require_sign_in: bool,
+    /// Anonymous actors may not search (`discovery`), though they may still read what is public.
+    pub discovery_requires_sign_in: bool,
     /// Days a deleted repository stays in the trash (0: until the next run of the purge job).
     pub repository_trash_days: u32,
     /// Days the audit trail of tool calls is kept (0: forever).
@@ -45,6 +49,7 @@ impl Default for InstanceSettings {
     fn default() -> Self {
         Self {
             require_sign_in: false,
+            discovery_requires_sign_in: false,
             repository_trash_days: 7,
             audit_retention_days: 90,
         }
@@ -57,6 +62,9 @@ pub struct UpdateInstanceSettings {
     /// Require signing in to see anything.
     #[serde(default)]
     pub require_sign_in: Option<bool>,
+    /// Hide discovery (searching repositories and users) from anonymous actors.
+    #[serde(default)]
+    pub discovery_requires_sign_in: Option<bool>,
     /// Days a deleted repository stays in the trash, at most [`REPOSITORY_TRASH_DAYS_MAX`].
     #[serde(default)]
     pub repository_trash_days: Option<u32>,
@@ -100,6 +108,17 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             _ => {
                 return Err(CtxError::InvalidSetting {
                     key: REQUIRE_SIGN_IN_KEY,
+                });
+            }
+        };
+    }
+    if let Some(text) = meta::get(store.reader(), DISCOVERY_SIGN_IN_KEY).await? {
+        settings.discovery_requires_sign_in = match text.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(CtxError::InvalidSetting {
+                    key: DISCOVERY_SIGN_IN_KEY,
                 });
             }
         };
@@ -184,6 +203,11 @@ pub async fn update_instance_settings(
         new.require_sign_in = require;
         let text = if require { "true" } else { "false" };
         meta::set(uow.tx(), REQUIRE_SIGN_IN_KEY, text, now).await?;
+    }
+    if let Some(require) = input.discovery_requires_sign_in {
+        new.discovery_requires_sign_in = require;
+        let text = if require { "true" } else { "false" };
+        meta::set(uow.tx(), DISCOVERY_SIGN_IN_KEY, text, now).await?;
     }
     if let Some(days) = input.repository_trash_days {
         new.repository_trash_days = days;

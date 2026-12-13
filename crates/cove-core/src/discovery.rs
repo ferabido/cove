@@ -1,0 +1,307 @@
+//! Discovery (E05.8): searching repositories and users by name and description.
+//!
+//! | Search | Matches | Shows |
+//! |---|---|---|
+//! | [`search_repositories`] | the name or the description contains the text | exactly the repositories the actor may read: the list filter of the access check (`repos::access::listing`), the SQL twin of its one decision |
+//! | [`search_users`] | the name or the display name contains the text; administrators also match the e-mail address | active users; administrators and `System` also see disabled ones |
+//!
+//! Organizations (M11) get a third function, `search_organizations`, with its own query and result type
+//! and the same [`Sort`], [`SortOrder`] and cursor handling; nothing here has to change for it.
+//!
+//! The text is trimmed and matched as a substring, without regard to case for ASCII letters (SQLite
+//! `LIKE`; the characters `%`, `_` and `\` in it are literal). No text matches everything. Each search
+//! is one query on the reader, however many rows exist: the sorts are served by indexes
+//! (`0010_discovery.sql`), so a page costs the page, not the table.
+//!
+//! The instance setting `discovery_requires_sign_in` ([`crate::instance`]) refuses anonymous actors with
+//! `Unauthenticated`; `require_sign_in` does so for repositories already.
+//!
+//! # Order and cursors
+//!
+//! [`Sort::Name`] (default, ascending), [`Sort::Updated`] and [`Sort::Created`] (default newest first),
+//! ascending or descending ([`SortOrder`]). The cursor holds the sort, the order, the key of the last item
+//! and its id; the next page starts after exactly that `(key, id)`, so it is stable while items are added
+//! or changed. A cursor of another sort or order, or of another list, is `Invalid` on `cursor`. The text
+//! is not part of the cursor: keep it the same while paging.
+
+use cove_store::Timestamp;
+use cove_store::discovery::{self as store, Key, SearchRepos, SearchUsers};
+use cove_store::ids::RepoId;
+use cove_store::repos::RepoRow;
+use serde::{Deserialize, Serialize};
+
+use crate::actor::Actor;
+use crate::ctx::Ctx;
+use crate::error::{Error, codes};
+use crate::page::{Cursor, Page, PageRequest};
+use crate::repos::access::{self, RepoAccess};
+use crate::repos::{self, Repository};
+use crate::users::{UserSummary, policy, summary_from_row};
+
+const REPOS_SEARCH: &str = "search_repositories";
+const USERS_SEARCH: &str = "search_users";
+
+/// The longest search text, in characters.
+pub const TEXT_MAX_LEN: usize = 100;
+
+/// What a search is ordered by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    /// By name, without regard to case.
+    #[default]
+    Name,
+    /// By the time of the last change.
+    Updated,
+    /// By creation time.
+    Created,
+}
+
+/// The direction of a sort.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    /// Smallest key first (A to Z, oldest first).
+    Asc,
+    /// Largest key first (Z to A, newest first).
+    Desc,
+}
+
+impl Sort {
+    /// The direction when none is asked for: names ascending, times newest first.
+    fn natural_order(self) -> SortOrder {
+        match self {
+            Sort::Name => SortOrder::Asc,
+            Sort::Updated | Sort::Created => SortOrder::Desc,
+        }
+    }
+
+    fn to_store(self) -> store::Sort {
+        match self {
+            Sort::Name => store::Sort::Name,
+            Sort::Updated => store::Sort::Updated,
+            Sort::Created => store::Sort::Created,
+        }
+    }
+}
+
+/// Input of [`search_repositories`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct RepositorySearch {
+    /// Text the name or the description contains; none or empty: every repository the actor may see.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Only repositories of this user (name, without regard to case).
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// The sort; by name when not given.
+    #[serde(default)]
+    pub sort: Sort,
+    /// The direction; ascending for names, newest first for times when not given.
+    #[serde(default)]
+    pub order: Option<SortOrder>,
+}
+
+/// Input of [`search_users`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct UserSearch {
+    /// Text the name or the display name contains (administrators: or the e-mail address); none or
+    /// empty: every user the actor may see.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// The sort; by name when not given.
+    #[serde(default)]
+    pub sort: Sort,
+    /// The direction; ascending for names, newest first for times when not given.
+    #[serde(default)]
+    pub order: Option<SortOrder>,
+}
+
+/// The key of the last item of a page.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+enum CursorKey {
+    Name(String),
+    Time(i64),
+}
+
+/// What a cursor of a search holds.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Position {
+    sort: Sort,
+    order: SortOrder,
+    key: CursorKey,
+    id: i64,
+}
+
+impl Position {
+    fn new(sort: Sort, order: SortOrder, name: &str, time: Timestamp, id: i64) -> Self {
+        let key = match sort {
+            Sort::Name => CursorKey::Name(name.to_owned()),
+            Sort::Updated | Sort::Created => CursorKey::Time(time.as_unix_millis()),
+        };
+        Self { sort, order, key, id }
+    }
+
+    /// The store's position, after checking that the cursor belongs to this sort and order.
+    fn after(&self, sort: Sort, order: SortOrder) -> Result<store::After<'_>, Error> {
+        let key = match (&self.key, sort) {
+            (CursorKey::Name(name), Sort::Name) => Key::Text(name),
+            (CursorKey::Time(millis), Sort::Updated | Sort::Created) => {
+                Key::Time(Timestamp::from_unix_millis(*millis))
+            }
+            _ => return Err(Error::invalid("cursor", codes::INVALID)),
+        };
+        if self.sort != sort || self.order != order {
+            return Err(Error::invalid("cursor", codes::INVALID));
+        }
+        Ok((key, self.id))
+    }
+}
+
+/// The trimmed lowercase text, `None` when empty. `Invalid` on `text` when it is longer than
+/// [`TEXT_MAX_LEN`].
+fn needle(text: Option<&str>) -> Result<Option<String>, Error> {
+    let text = text.map(str::trim).unwrap_or_default();
+    if text.chars().count() > TEXT_MAX_LEN {
+        return Err(Error::invalid("text", codes::TOO_LONG));
+    }
+    Ok((!text.is_empty()).then(|| text.to_ascii_lowercase()))
+}
+
+/// Anonymous actors on an instance that hides discovery from them.
+fn gate(ctx: &Ctx, actor: &Actor) -> Result<(), Error> {
+    if ctx.instance().discovery_requires_sign_in && matches!(actor, Actor::Anonymous) {
+        return Err(Error::Unauthenticated);
+    }
+    Ok(())
+}
+
+/// Searches repositories by name and description, showing exactly those the actor may read.
+///
+/// Errors: `Unauthenticated` (an anonymous actor when the instance requires signing in, or hides
+/// discovery), `Forbidden` (a token without `read:repository`); `Invalid` on `text` (`too_long`) or
+/// `cursor`.
+pub async fn search_repositories(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: RepositorySearch,
+    page: PageRequest,
+) -> Result<Page<Repository>, Error> {
+    gate(ctx, actor)?;
+    let require_sign_in = ctx.instance().require_sign_in;
+    let listing = access::listing(actor, require_sign_in)?;
+    let text = needle(query.text.as_deref())?;
+    let order = query.order.unwrap_or_else(|| query.sort.natural_order());
+    let position: Option<Position> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(REPOS_SEARCH))
+        .transpose()?;
+    let after = position
+        .as_ref()
+        .map(|position| position.after(query.sort, order))
+        .transpose()?;
+    let owner = query.owner.as_deref().map(str::to_ascii_lowercase);
+    let limit = page.limit();
+
+    let rows = store::search_repos(
+        ctx.store().reader(),
+        &SearchRepos {
+            visible: listing.visible,
+            only: listing.only.as_deref(),
+            owner_lower_name: owner.as_deref(),
+            is_private: None,
+            text: text.as_deref(),
+            sort: query.sort.to_store(),
+            descending: order == SortOrder::Desc,
+            after,
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    // The filter in SQL and the check agree (tested); the check runs on every row all the same.
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let position = repo_position(&row, query.sort, order);
+        let id: RepoId = row.id;
+        match access::authorize(actor, require_sign_in, Some(row), RepoAccess::Read) {
+            Ok(granted) => items.push((position, repos::output(ctx, &granted)?)),
+            Err(_) => tracing::error!(repo = %id, "the search filter showed a repository the check refuses"),
+        }
+    }
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(position, _)| Cursor::encode(REPOS_SEARCH, position),
+        |(_, item)| item,
+    ))
+}
+
+fn repo_position(row: &RepoRow, sort: Sort, order: SortOrder) -> Position {
+    let time = if sort == Sort::Created {
+        row.created_at
+    } else {
+        row.updated_at
+    };
+    Position::new(sort, order, &row.lower_name, time, row.id.get())
+}
+
+/// Searches users by name and display name (administrators: and e-mail address). Disabled users are
+/// shown to administrators and `System` only.
+///
+/// Errors: `Unauthenticated` (an anonymous actor when the instance hides discovery), `Forbidden` (a
+/// token without `read:user`); `Invalid` on `text` (`too_long`) or `cursor`.
+pub async fn search_users(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: UserSearch,
+    page: PageRequest,
+) -> Result<Page<UserSummary>, Error> {
+    gate(ctx, actor)?;
+    policy::read(actor)?;
+    let text = needle(query.text.as_deref())?;
+    let order = query.order.unwrap_or_else(|| query.sort.natural_order());
+    let position: Option<Position> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(USERS_SEARCH))
+        .transpose()?;
+    let after = position
+        .as_ref()
+        .map(|position| position.after(query.sort, order))
+        .transpose()?;
+    let all = policy::sees_all(actor);
+    let limit = page.limit();
+
+    let rows = store::search_users(
+        ctx.store().reader(),
+        &SearchUsers {
+            text: text.as_deref(),
+            match_email: all,
+            include_disabled: all,
+            sort: query.sort.to_store(),
+            descending: order == SortOrder::Desc,
+            after,
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let time = if query.sort == Sort::Created {
+                row.created_at
+            } else {
+                row.updated_at
+            };
+            let position = Position::new(query.sort, order, &row.lower_name, time, row.id.get());
+            Ok((position, summary_from_row(row, actor)?))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Page::from_probe(
+        rows,
+        limit,
+        |(position, _)| Cursor::encode(USERS_SEARCH, position),
+        |(_, item)| item,
+    ))
+}

@@ -60,6 +60,17 @@ pub(crate) fn sees_private(actor: &Actor, user: UserId) -> bool {
     }
 }
 
+/// Whether the actor sees every account, with disabled ones and e-mail addresses, in searches
+/// (discovery): administrators, `System` and an administrator's token with `read:admin`.
+pub(crate) fn sees_all(actor: &Actor) -> bool {
+    match actor {
+        Actor::System => true,
+        Actor::User(user) => user.is_admin(),
+        Actor::Token(token) => token.is_admin() && token.permits(ScopeCategory::Admin, Access::Read),
+        Actor::Anonymous => false,
+    }
+}
+
 /// Changing anything needs a signed-in actor: `Unauthenticated` for anonymous ones, checked before the
 /// target is looked up.
 pub(crate) fn signed_in(actor: &Actor) -> Result<(), Error> {

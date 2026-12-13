@@ -26,7 +26,7 @@ macro_rules! repo_columns {
 }
 
 /// [`repo_columns!`] as a constant, for the queries built at run time.
-const REPO_COLUMNS: &str = repo_columns!();
+pub(crate) const REPO_COLUMNS: &str = repo_columns!();
 
 /// A repository as stored, with its owner's name.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -347,30 +347,7 @@ pub async fn list<'e>(
     let mut query = QueryBuilder::<Sqlite>::new(format!(
         "SELECT {REPO_COLUMNS} FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1"
     ));
-    match filter.visible {
-        Visible::All => {}
-        Visible::Public => {
-            query.push(" AND r.is_private = 0");
-        }
-        Visible::PublicOrOwnedBy(owner) => {
-            query
-                .push(" AND (r.is_private = 0 OR r.owner_id = ")
-                .push_bind(owner)
-                .push(")");
-        }
-    }
-    if let Some(only) = filter.only {
-        if only.is_empty() {
-            query.push(" AND 1 = 0");
-        } else {
-            query.push(" AND r.id IN (");
-            let mut ids = query.separated(", ");
-            for id in only {
-                ids.push_bind(*id);
-            }
-            query.push(")");
-        }
-    }
+    push_visibility(&mut query, filter.visible, filter.only);
     if let Some(owner) = filter.owner_lower_name {
         query.push(" AND u.lower_name = ").push_bind(owner);
     }
@@ -396,4 +373,34 @@ pub async fn list<'e>(
         .push_bind(i64::from(filter.limit));
     let rows = query.build_query_as().fetch_all(executor).await?;
     Ok(rows)
+}
+
+/// Appends the conditions that restrict a query over `repositories r` to what an actor may see (the SQL
+/// twin of the access decision, see `cove_core::repos`): shared by [`list`] and the discovery searches, so
+/// no list has a rule of its own.
+pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible, only: Option<&[RepoId]>) {
+    match visible {
+        Visible::All => {}
+        Visible::Public => {
+            query.push(" AND r.is_private = 0");
+        }
+        Visible::PublicOrOwnedBy(owner) => {
+            query
+                .push(" AND (r.is_private = 0 OR r.owner_id = ")
+                .push_bind(owner)
+                .push(")");
+        }
+    }
+    if let Some(only) = only {
+        if only.is_empty() {
+            query.push(" AND 1 = 0");
+        } else {
+            query.push(" AND r.id IN (");
+            let mut ids = query.separated(", ");
+            for id in only {
+                ids.push_bind(*id);
+            }
+            query.push(")");
+        }
+    }
 }

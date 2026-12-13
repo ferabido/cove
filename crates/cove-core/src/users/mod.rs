@@ -7,7 +7,7 @@
 
 mod bootstrap;
 pub(crate) mod password;
-mod policy;
+pub(crate) mod policy;
 mod rules;
 
 use cove_store::Timestamp;
@@ -641,7 +641,7 @@ fn user_from_row(row: UserRow, actor: &Actor) -> Result<User, Error> {
     })
 }
 
-fn summary_from_row(row: UserRow, actor: &Actor) -> Result<UserSummary, Error> {
+pub(crate) fn summary_from_row(row: UserRow, actor: &Actor) -> Result<UserSummary, Error> {
     let private = private_from_row(&row, actor)?;
     Ok(UserSummary {
         id: row.id,

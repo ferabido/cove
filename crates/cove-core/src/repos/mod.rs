@@ -39,7 +39,7 @@
 //! creating the directory and the commit leaves a directory no row names: the next repository with that
 //! id moves it to the trash before it is created (`RepoStorage::init`).
 
-mod access;
+pub(crate) mod access;
 mod rules;
 mod settings;
 
@@ -743,7 +743,7 @@ fn git_failed(what: &'static str, repo: RepoId, error: &GitError) -> Error {
 }
 
 /// The output of a repository the actor was granted access to.
-fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Error> {
+pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Error> {
     let row = granted.row();
     Ok(Repository {
         id: row.id,
