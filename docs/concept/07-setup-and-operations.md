@@ -10,15 +10,19 @@ rgit-cove 0.1.0
   data      ./data (created)
   http      http://0.0.0.0:3000   MCP at /mcp
   ssh       0.0.0.0:2222
-  no administrator yet - create one:  rgit-cove admin user create --admin <name>
+  no administrator yet - create one:  rgit-cove admin user create --admin --email <address> <name>
 
-$ ./rgit-cove admin user create --admin florian
+$ ./rgit-cove admin user create --admin --email florian@example.com florian
   user florian created (administrator)
+  password (shown once): ...
   access token (shown once): cove_...
   connect an MCP client:  claude mcp add --transport http rgit http://localhost:3000/mcp --header "Authorization: Bearer cove_..."
 ```
 
-In a container the administrator comes from bootstrap environment variables. From M19 on a browser shows a
+In a container the administrator comes from bootstrap environment variables (`COVE_BOOTSTRAP_ADMIN_NAME`,
+`COVE_BOOTSTRAP_ADMIN_EMAIL`, `COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE`, `COVE_BOOTSTRAP_TOKEN_FILE`): at start,
+while the instance has no administrator, it is created and its access token is written to the token file
+(mode 0600), never to the log; once an administrator exists the variables are ignored. From M19 on a browser shows a
 setup page instead, protected by a one-time token printed at start. Until an administrator exists nothing
 but the health endpoint and the setup path answers.
 

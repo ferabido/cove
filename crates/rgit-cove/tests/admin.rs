@@ -481,9 +481,13 @@ async fn control_protocol_is_versioned_and_refuses_what_it_does_not_know() {
         &[r#"{"v":1,"op":"user_create","name":"gina","email":"gina@example.com","password":"gina's long passphrase"}"#],
     )
     .await;
-    assert_eq!(answers[0]["ok"]["kind"], "user");
-    assert_eq!(answers[0]["ok"]["name"], "gina");
-    assert!(answers[0]["ok"].get("password").is_none());
+    assert_eq!(answers[0]["ok"]["kind"], "user_created");
+    assert_eq!(answers[0]["ok"]["user"]["name"], "gina");
+    assert!(answers[0]["ok"]["user"].get("password").is_none());
+    assert!(
+        answers[0]["ok"].get("token").is_none(),
+        "no administrator, no token"
+    );
     sign_in(&server, "gina", "gina's long passphrase").await.unwrap();
 
     // A line over the limit is refused and the connection closed.
@@ -523,4 +527,210 @@ async fn a_stale_control_socket_is_replaced_at_start() {
     assert_eq!(answers[0]["ok"]["kind"], "users");
     server.shutdown().await;
     assert!(!socket.exists());
+}
+
+// -------------------------------------------------------------------------------------------------------
+// The first administrator (E04.3)
+
+#[tokio::test]
+async fn bootstrap_from_an_empty_data_directory_to_an_authenticated_service_call() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cwd = tmp.path().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+
+    let created = admin(
+        &cwd,
+        &data,
+        &["user", "create", "--admin", "--email", "root@example.com", "root"],
+        None,
+    )
+    .success();
+    let lines: Vec<String> = created.stdout().lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines[0], "user root created (administrator)");
+    assert!(lines[1].starts_with("password (shown once): "), "{lines:?}");
+    let token = created.line_value("access token (shown once): ");
+    assert!(token.starts_with("cove_"), "{token}");
+
+    // More administrators are fine, but only the first gets a token.
+    let second = admin(
+        &cwd,
+        &data,
+        &[
+            "user",
+            "create",
+            "--admin",
+            "--email",
+            "second@example.com",
+            "second",
+        ],
+        None,
+    )
+    .success();
+    assert!(!second.stdout().contains("access token"), "{}", second.stdout());
+
+    let server = TestServer::builder()
+        .settings(|s| s.data_dir = data.clone())
+        .start()
+        .await;
+    let actor = tokens::authenticate_token(server.services(), &token)
+        .await
+        .unwrap();
+    let list = users::list_users(
+        server.services(),
+        &actor,
+        users::UserQuery::default(),
+        cove_core::PageRequest::first(),
+    )
+    .await
+    .unwrap();
+    let names: Vec<&str> = list.items.iter().map(|u| u.name.as_str()).collect();
+    assert_eq!(names, ["root", "second"]);
+    assert!(
+        list.items[0].private.is_some(),
+        "the bootstrap token acts as the administrator"
+    );
+
+    // A second bootstrap is refused.
+    let again = users::bootstrap_admin(
+        server.services(),
+        &Actor::System,
+        users::CreateUser {
+            name: "third".into(),
+            email: "third@example.com".into(),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(
+        again.unwrap_err(),
+        Error::conflict(cove_core::codes::ADMIN_EXISTS)
+    );
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn bootstrap_through_the_control_socket_of_a_running_instance() {
+    let server = TestServer::start().await;
+    let data = server.data_dir().to_owned();
+    let cwd = server.root().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+    let created = admin_async(
+        &cwd,
+        &data,
+        &[
+            "user",
+            "create",
+            "--admin",
+            "--email",
+            "root@example.com",
+            "root",
+            "--json",
+        ],
+        None,
+    )
+    .await
+    .success()
+    .json();
+    assert_eq!(created["user"]["is_admin"], true);
+    assert_eq!(created["token"]["token"]["name"], "bootstrap");
+    assert_eq!(created["token"]["token"]["scopes"], "all");
+    let secret = created["token"]["secret"].as_str().unwrap();
+    let actor = tokens::authenticate_token(server.services(), secret)
+        .await
+        .unwrap();
+    users::get_user(server.services(), &actor, "root".into())
+        .await
+        .unwrap();
+    server.shutdown().await;
+}
+
+/// Settings for the bootstrap from files below `dir`.
+fn bootstrap_settings(dir: &Path, name: &str) -> rgit_cove::config::BootstrapSettings {
+    let password = dir.join("admin-password");
+    std::fs::write(&password, "a container passphrase\n").unwrap();
+    rgit_cove::config::BootstrapSettings {
+        admin_name: Some(name.into()),
+        admin_email: Some(format!("{name}@example.com")),
+        admin_password_file: Some(password),
+        token_file: Some(dir.join("token")),
+    }
+}
+
+#[tokio::test]
+async fn bootstrap_settings_create_the_administrator_at_start_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let bootstrap = bootstrap_settings(tmp.path(), "admin");
+    let token_file = tmp.path().join("token");
+
+    let server = TestServer::builder()
+        .settings(|s| {
+            s.data_dir = data.clone();
+            s.bootstrap = bootstrap.clone();
+        })
+        .start()
+        .await;
+    let mode = std::fs::metadata(&token_file).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    let token = std::fs::read_to_string(&token_file).unwrap();
+    let token = token.trim_end();
+    let actor = tokens::authenticate_token(server.services(), token)
+        .await
+        .unwrap();
+    let me = users::get_user(server.services(), &actor, "admin".into())
+        .await
+        .unwrap();
+    assert!(me.private.unwrap().is_admin);
+    sign_in(&server, "admin", "a container passphrase").await.unwrap();
+    server.shutdown().await;
+
+    // The next start ignores the settings: the token file and the users stay as they are.
+    let server = TestServer::builder()
+        .settings(|s| {
+            s.data_dir = data.clone();
+            s.bootstrap = bootstrap_settings(tmp.path(), "other");
+        })
+        .start()
+        .await;
+    assert_eq!(std::fs::read_to_string(&token_file).unwrap().trim_end(), token);
+    assert_eq!(
+        users::get_user(server.services(), &Actor::System, "other".into()).await,
+        Err(Error::NotFound)
+    );
+    tokens::authenticate_token(server.services(), token)
+        .await
+        .unwrap();
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn bootstrap_settings_that_cannot_work_stop_the_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut bootstrap = bootstrap_settings(tmp.path(), "admin");
+    bootstrap.token_file = None;
+    let error = TestServer::builder()
+        .settings(|s| s.bootstrap = bootstrap.clone())
+        .try_start()
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("bootstrap.token_file is not"),
+        "{error}"
+    );
+
+    let mut bootstrap = bootstrap_settings(tmp.path(), "admin");
+    bootstrap.admin_email = Some("not an address".into());
+    let error = TestServer::builder()
+        .settings(|s| s.bootstrap = bootstrap)
+        .try_start()
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "cannot create the administrator from the bootstrap settings: the e-mail address is not valid"
+    );
+    assert!(!tmp.path().join("token").exists(), "no token file is left");
 }

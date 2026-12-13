@@ -280,6 +280,17 @@ pub async fn other_active_admin_exists<'e>(
     Ok(exists)
 }
 
+/// Whether any active administrator exists.
+pub async fn active_admin_exists<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+) -> Result<bool, StoreError> {
+    let exists =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND state = 'active')")
+            .fetch_one(executor)
+            .await?;
+    Ok(exists)
+}
+
 /// Whether a user other than `except` has the lowercase e-mail address.
 pub async fn email_taken<'e>(
     executor: impl Executor<'e, Database = Sqlite>,

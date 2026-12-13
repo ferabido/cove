@@ -581,15 +581,24 @@ fn render(op: &AdminOp, output: AdminOutput, generated: Option<&Secret>, json: b
         text.push('\n');
         return text;
     }
+    // The secrets come last: the password, then the bootstrap token (docs/concept/07).
+    let token = match &output {
+        AdminOutput::UserCreated(created) => created.token.clone(),
+        _ => None,
+    };
     let mut text = text_output(op, output);
     if let Some(password) = generated {
         text.push_str(&format!("password (shown once): {}\n", password.expose()));
+    }
+    if let Some(token) = token {
+        text.push_str(&format!("access token (shown once): {}\n", token.secret.expose()));
     }
     text
 }
 
 fn json_output(output: AdminOutput) -> Value {
     match output {
+        AdminOutput::UserCreated(created) => serde_json::to_value(created).unwrap_or_default(),
         AdminOutput::User(user) => json!({ "user": user }),
         AdminOutput::Users(page) => serde_json::to_value(page).unwrap_or_default(),
         AdminOutput::PasswordSet { user } => json!({ "user": user }),
@@ -601,13 +610,13 @@ fn json_output(output: AdminOutput) -> Value {
 
 fn text_output(op: &AdminOp, output: AdminOutput) -> String {
     match (op, output) {
-        (AdminOp::UserCreate { .. }, AdminOutput::User(user)) => {
-            let admin = if user.is_admin == Some(true) {
+        (_, AdminOutput::UserCreated(created)) => {
+            let admin = if created.user.is_admin == Some(true) {
                 " (administrator)"
             } else {
                 ""
             };
-            format!("user {} created{admin}\n", user.name)
+            format!("user {} created{admin}\n", created.user.name)
         }
         (AdminOp::UserSetAdmin { .. }, AdminOutput::User(user)) => {
             if user.is_admin == Some(true) {
@@ -815,6 +824,7 @@ fn conflict_message(op: &AdminOp, code: Option<&str>) -> String {
         }
         (Some("email_taken"), _) => "the e-mail address belongs to another user".to_owned(),
         (Some("last_admin"), _) => "this would leave the instance without an active administrator".to_owned(),
+        (Some("admin_exists"), _) => "the instance has an administrator already".to_owned(),
         (Some("already_exists"), _) => "it exists already".to_owned(),
         (Some("reference_conflict"), _) => "it is still referenced".to_owned(),
         (Some(other), _) => format!("conflict: {other}"),

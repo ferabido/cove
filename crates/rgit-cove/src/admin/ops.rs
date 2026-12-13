@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-use cove_core::tokens::{self, CreateToken, TokenInfo, TokenQuery};
+use cove_core::tokens::{self, CreateToken, CreatedToken, TokenInfo, TokenQuery};
 use cove_core::users::{
     self, CreateUser, Password, SetPassword, UpdateUser, User, UserQuery, UserRef, UserState, UserSummary,
 };
@@ -158,7 +158,9 @@ impl AdminOp {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AdminOutput {
-    /// One user (create, set-admin, disable, enable).
+    /// A created user (create).
+    UserCreated(CreatedUserInfo),
+    /// One user (set-admin, disable, enable).
     User(UserInfo),
     /// A page of users (list).
     Users(UserPage),
@@ -237,6 +239,16 @@ impl From<UserSummary> for UserInfo {
     }
 }
 
+/// A created user and, for the first administrator of an instance, the bootstrap token with its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatedUserInfo {
+    /// The user.
+    pub user: UserInfo,
+    /// The bootstrap token, shown once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<CreatedTokenInfo>,
+}
+
 /// One page of users.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserPage {
@@ -299,6 +311,15 @@ pub struct CreatedTokenInfo {
     pub token: TokenView,
     /// Its value.
     pub secret: Secret,
+}
+
+impl From<CreatedToken> for CreatedTokenInfo {
+    fn from(created: CreatedToken) -> Self {
+        Self {
+            token: created.token.into(),
+            secret: Secret::new(created.secret.expose()),
+        }
+    }
 }
 
 /// One page of tokens.
@@ -411,7 +432,19 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
                 password: password.map(Secret::into_password),
                 ..CreateUser::default()
             };
-            AdminOutput::User(users::create_user(ctx, system, input).await?.into())
+            if admin {
+                // The first administrator also gets the bootstrap token (E04.3).
+                let created = users::create_admin(ctx, system, input).await?;
+                AdminOutput::UserCreated(CreatedUserInfo {
+                    user: created.user.into(),
+                    token: created.token.map(CreatedTokenInfo::from),
+                })
+            } else {
+                AdminOutput::UserCreated(CreatedUserInfo {
+                    user: users::create_user(ctx, system, input).await?.into(),
+                    token: None,
+                })
+            }
         }
         AdminOp::UserList {
             prefix,
@@ -472,10 +505,7 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
                 ..CreateToken::default()
             };
             let created = tokens::create_token(ctx, system, input).await?;
-            AdminOutput::TokenCreated(CreatedTokenInfo {
-                token: created.token.into(),
-                secret: Secret::new(created.secret.expose()),
-            })
+            AdminOutput::TokenCreated(created.into())
         }
         AdminOp::TokenList { user, cursor, limit } => {
             let query = TokenQuery {

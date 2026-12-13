@@ -29,6 +29,8 @@ pub struct Settings {
     pub http: HttpSettings,
     /// Interfaces switched on.
     pub interfaces: InterfaceSettings,
+    /// The first administrator, created at start (for containers).
+    pub bootstrap: BootstrapSettings,
 }
 
 impl Default for Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             log: LogSettings::default(),
             http: HttpSettings::default(),
             interfaces: InterfaceSettings::default(),
+            bootstrap: BootstrapSettings::default(),
         }
     }
 }
@@ -117,6 +120,24 @@ impl Default for InterfaceSettings {
             api: true,
         }
     }
+}
+
+/// The first administrator, created at start when `admin_name` is set and the instance has no
+/// administrator yet (for containers; elsewhere `rgit-cove admin user create --admin`). Ignored, with a log
+/// line, once an administrator exists.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BootstrapSettings {
+    /// The administrator's name.
+    pub admin_name: Option<String>,
+    /// The administrator's e-mail address.
+    pub admin_email: Option<String>,
+    /// A file holding the administrator's password (one line). Without it the administrator has no
+    /// password and acts through the bootstrap token.
+    pub admin_password_file: Option<PathBuf>,
+    /// Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with
+    /// `admin_name`.
+    pub token_file: Option<PathBuf>,
 }
 
 /// Description of one setting: the single table the loader, `config show` and the generated docs use.
@@ -210,6 +231,30 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Serve the REST API at `/api/v1`."
+    ),
+    key!(
+        "bootstrap.admin_name",
+        None,
+        "string",
+        "Name of the first administrator, created at start when the instance has none (for containers). Ignored once an administrator exists."
+    ),
+    key!(
+        "bootstrap.admin_email",
+        None,
+        "string",
+        "E-mail address of the first administrator."
+    ),
+    key!(
+        "bootstrap.admin_password_file",
+        None,
+        "path",
+        "File holding the first administrator's password (one line). Without it the administrator has no password and acts through the bootstrap token."
+    ),
+    key!(
+        "bootstrap.token_file",
+        None,
+        "path",
+        "Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with `bootstrap.admin_name`."
     ),
 ];
 
@@ -376,6 +421,12 @@ type Table = toml::map::Map<String, toml::Value>;
 fn sample_table() -> Table {
     let s = Settings {
         base_url: Some(String::new()),
+        bootstrap: BootstrapSettings {
+            admin_name: Some(String::new()),
+            admin_email: Some(String::new()),
+            admin_password_file: Some(PathBuf::new()),
+            token_file: Some(PathBuf::new()),
+        },
         ..Settings::default()
     };
     match toml::Value::try_from(&s) {
@@ -788,6 +839,29 @@ mod tests {
         let l = Settings::load(&i).unwrap();
         assert_eq!(l.settings.data_dir, PathBuf::from("/x"));
         assert_eq!(l.config_file, Some(named));
+    }
+
+    #[test]
+    fn bootstrap_settings_come_from_the_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut i = input(&dir);
+        i.env = env(&[
+            ("COVE_BOOTSTRAP_ADMIN_NAME", "root"),
+            ("COVE_BOOTSTRAP_ADMIN_EMAIL", "root@example.com"),
+            ("COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE", "/run/secrets/password"),
+            ("COVE_BOOTSTRAP_TOKEN_FILE", "/data/bootstrap-token"),
+        ]);
+        let l = Settings::load(&i).unwrap();
+        assert_eq!(
+            l.settings.bootstrap,
+            BootstrapSettings {
+                admin_name: Some("root".into()),
+                admin_email: Some("root@example.com".into()),
+                admin_password_file: Some(PathBuf::from("/run/secrets/password")),
+                token_file: Some(PathBuf::from("/data/bootstrap-token")),
+            }
+        );
+        assert!(l.show().contains("(env COVE_BOOTSTRAP_TOKEN_FILE)"));
     }
 
     #[test]

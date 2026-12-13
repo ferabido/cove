@@ -74,6 +74,11 @@ and `actor.is_read_only()`. Tokens are created, listed and revoked by `cove_core
 presented value to `Actor::Token`). Only a SHA-256 hash and an 8-character lookup prefix are stored, and the
 value is never logged.
 
+The first administrator of an instance gets an access token `bootstrap` with the scope `all`, created in the
+same transaction (`users::bootstrap_admin`, `System` only, refused with `admin_exists` once an active
+administrator exists; `users::create_admin` does the same for the first administrator and creates further
+administrators without a token). `users::admin_exists` says whether the bootstrap is over.
+
 ## Permissions: one helper per domain
 
 Each domain has one module that decides who may do what, for example `users/policy.rs`. Its module

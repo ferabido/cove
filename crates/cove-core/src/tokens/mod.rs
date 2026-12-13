@@ -23,6 +23,7 @@ use crate::actor::{Access, Actor, Scopes, TokenActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::page::{Cursor, Page, PageRequest};
+use crate::uow::UnitOfWork;
 use crate::users::UserRef;
 
 /// The longest token name, in characters.
@@ -196,48 +197,85 @@ pub async fn create_token(ctx: &Ctx, actor: &Actor, input: CreateToken) -> Resul
     v.finish()?;
     policy::may_grant(actor, input.scopes, repositories.as_deref())?;
 
+    let mut uow = ctx.write(actor).await?;
+    let created = insert_token(
+        &mut uow,
+        NewTokenInput {
+            owner: owner.id,
+            name,
+            scopes: input.scopes,
+            read_only: input.read_only,
+            expires_at: input.expires_at,
+            repositories,
+        },
+    )
+    .await?;
+    uow.commit().await?;
+    tracing::debug!(token = %created.token.id, user = %owner.id, "access token created");
+    Ok(created)
+}
+
+/// A validated new token: [`create_token`] and the bootstrap of the first administrator insert it.
+pub(crate) struct NewTokenInput<'a> {
+    /// The owner, an active user.
+    pub(crate) owner: UserId,
+    /// The name, valid and trimmed.
+    pub(crate) name: &'a str,
+    /// The scopes, not empty.
+    pub(crate) scopes: Scopes,
+    /// Read only.
+    pub(crate) read_only: bool,
+    /// The expiry, in the future.
+    pub(crate) expires_at: Option<Timestamp>,
+    /// The repository restriction, sorted, without duplicates, not empty.
+    pub(crate) repositories: Option<Vec<RepoId>>,
+}
+
+/// Generates the value of a validated token and inserts the token inside a command's transaction.
+///
+/// Errors: `Conflict` with [`codes::NAME_TAKEN`].
+pub(crate) async fn insert_token(
+    uow: &mut UnitOfWork,
+    new: NewTokenInput<'_>,
+) -> Result<CreatedToken, Error> {
     let secret = TokenSecret::generate()?;
     let hash = hash_value(secret.expose());
     let prefix = lookup_prefix(secret.expose()).to_owned();
-    let lower_name = name.to_lowercase();
-    let scopes_text = input.scopes.to_string();
+    let lower_name = new.name.to_lowercase();
+    let scopes_text = new.scopes.to_string();
 
-    let mut uow = ctx.write(actor).await?;
-    if store::name_taken(uow.tx(), owner.id, &lower_name).await? {
+    if store::name_taken(uow.tx(), new.owner, &lower_name).await? {
         return Err(Error::conflict(codes::NAME_TAKEN));
     }
     let now = uow.now();
     let id = store::insert(
         uow.tx(),
         &NewToken {
-            user_id: owner.id,
-            name,
+            user_id: new.owner,
+            name: new.name,
             lower_name: &lower_name,
             prefix: &prefix,
             token_hash: &hash,
             scopes: &scopes_text,
-            read_only: input.read_only,
-            expires_at: input.expires_at,
+            read_only: new.read_only,
+            expires_at: new.expires_at,
             now,
         },
     )
     .await?;
-    if let Some(list) = &repositories {
+    if let Some(list) = &new.repositories {
         store::insert_repositories(uow.tx(), id, list).await?;
     }
-    uow.commit().await?;
-    tracing::debug!(token = %id, user = %owner.id, "access token created");
-
     Ok(CreatedToken {
         token: TokenInfo {
             id,
-            user: owner.id,
-            name: name.to_owned(),
+            user: new.owner,
+            name: new.name.to_owned(),
             prefix: display_prefix(&prefix),
-            scopes: input.scopes,
-            read_only: input.read_only,
-            repositories,
-            expires_at: input.expires_at,
+            scopes: new.scopes,
+            read_only: new.read_only,
+            repositories: new.repositories,
+            expires_at: new.expires_at,
             created_at: now,
             last_used_at: None,
         },
