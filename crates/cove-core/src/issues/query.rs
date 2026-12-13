@@ -1,0 +1,314 @@
+//! Issue queries (E10.2): [`list_issues`] and [`count_issues`], for one repository or across every
+//! repository the actor may read ("my issues").
+//!
+//! # What is shown
+//!
+//! - **One repository** (`repo` set): the access check of the repository for the unit of `kind` (as for
+//!   [`super::get_issue`]); a repository that may not be read or whose unit is off is `NotFound`.
+//! - **Across repositories** (`repo` not set): exactly the issues of the repositories the actor may read
+//!   (`repos::access::Resolver::listing`, the SQL twin of the access decision) whose issues unit is on;
+//!   a token needs `read:issue` (`read:repository` for pull requests) and keeps its repository
+//!   restriction. Anonymous actors see the public ones, unless the instance requires signing in.
+//!
+//! # Filters
+//!
+//! `kind` (issues by default), `state` (open by default), `author` (a user name), `text` (a substring of
+//! the title or body, case-insensitive for ASCII, `%`, `_` and `\` literal; at most [`TEXT_MAX_LEN`]
+//! characters), `created_from`/`created_until` and `updated_from`/`updated_until` (from inclusive, until
+//! exclusive). All given filters apply together. Text search is a `LIKE` over title and body (not an FTS5
+//! index): measured with 100,000 issues in one repository it stays far inside the budget of the tests
+//! (`tests/issues.rs`), and an index would have to be kept in step with every edit.
+//!
+//! # Order and cursors
+//!
+//! [`IssueSort`] (`updated` by default, also `created` and `comments`) in the direction [`SortOrder`]
+//! (newest or largest first by default). The cursor holds the sort, the direction and the key and id of
+//! the last item; the next page starts after exactly that `(key, id)`, so it is stable while issues are
+//! added or changed. A cursor of another sort or direction, or of another list, is `Invalid` on `cursor`.
+//! The filters are not part of the cursor: keep them the same while paging.
+//!
+//! # Cost
+//!
+//! A page of one repository is two queries (the repository with the actor's grants, the page); a page
+//! across repositories is one. [`count_issues`] answers the number of open and of closed issues for the
+//! same filters (the state ignored), in the same number of queries.
+
+use cove_store::Timestamp;
+use cove_store::ids::{IssueId, RepoId};
+use cove_store::issues::{self as store, IssueFilter, ListIssues, ListedIssue as StoredIssue, Where};
+use serde::{Deserialize, Serialize};
+
+use super::{Issue, IssueKind, issue_from_row};
+use crate::actor::{Access, Actor, Scope};
+use crate::ctx::Ctx;
+use crate::discovery::SortOrder;
+use crate::error::{Error, codes};
+use crate::page::{Cursor, Page, PageRequest};
+use crate::repos::RepoRef;
+use crate::repos::access::{self, Db, Wanted};
+
+/// The list name inside the cursors of [`list_issues`].
+const ISSUES_LIST: &str = "issues";
+
+/// The longest search text, in characters.
+pub const TEXT_MAX_LEN: usize = 100;
+
+/// Which issues by state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StateFilter {
+    /// Open ones. The default.
+    #[default]
+    Open,
+    /// Closed ones.
+    Closed,
+    /// Both.
+    All,
+}
+
+/// What a list is ordered by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueSort {
+    /// By creation time.
+    Created,
+    /// By the time of the last change of the issue or its timeline. The default.
+    #[default]
+    Updated,
+    /// By the number of comments.
+    Comments,
+}
+
+/// What [`list_issues`] and [`count_issues`] select. Every field narrows the result. Later work adds
+/// fields (labels, milestone, assignee, mentions); a missing field in JSON is its default.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct IssueQuery {
+    /// One repository; `None`: every repository the actor may read.
+    pub repo: Option<RepoRef>,
+    /// Issues (the default) or pull requests.
+    pub kind: IssueKind,
+    /// The state; open by default.
+    pub state: StateFilter,
+    /// Only issues opened by this user (by name, without regard to case).
+    pub author: Option<String>,
+    /// Only issues whose title or body contains this text.
+    pub text: Option<String>,
+    /// Created at or after this time.
+    pub created_from: Option<Timestamp>,
+    /// Created before this time.
+    pub created_until: Option<Timestamp>,
+    /// Last changed at or after this time.
+    pub updated_from: Option<Timestamp>,
+    /// Last changed before this time.
+    pub updated_until: Option<Timestamp>,
+    /// The sort key ([`list_issues`] only).
+    pub sort: IssueSort,
+    /// The direction; `None`: descending (newest or largest first).
+    pub order: Option<SortOrder>,
+}
+
+impl Default for IssueQuery {
+    fn default() -> Self {
+        Self {
+            repo: None,
+            kind: IssueKind::Issue,
+            state: StateFilter::Open,
+            author: None,
+            text: None,
+            created_from: None,
+            created_until: None,
+            updated_from: None,
+            updated_until: None,
+            sort: IssueSort::Updated,
+            order: None,
+        }
+    }
+}
+
+/// The repository of a listed issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueRepository {
+    /// The id.
+    pub id: RepoId,
+    /// The name of its owner.
+    pub owner: String,
+    /// Its name.
+    pub name: String,
+}
+
+/// An issue of a list, with its repository.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ListedIssue {
+    /// The repository.
+    pub repository: IssueRepository,
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: Issue,
+}
+
+/// The numbers of open and closed issues for a query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct IssueCounts {
+    /// Open issues.
+    pub open: u64,
+    /// Closed issues.
+    pub closed: u64,
+}
+
+/// The cursor key: sort, direction, sort key and id of the last item.
+#[derive(Serialize, Deserialize)]
+struct Position(IssueSort, bool, i64, i64);
+
+/// The query checked and turned into what the store needs, but for the scope.
+struct Prepared {
+    author: Option<String>,
+    text: Option<String>,
+}
+
+fn prepare(query: &IssueQuery) -> Result<Prepared, Error> {
+    let text = query.text.as_deref().map(str::trim).unwrap_or_default();
+    if text.chars().count() > TEXT_MAX_LEN {
+        return Err(Error::invalid("text", codes::TOO_LONG));
+    }
+    let author = query.author.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    Ok(Prepared {
+        author: author.map(str::to_ascii_lowercase),
+        text: (!text.is_empty()).then(|| text.to_owned()),
+    })
+}
+
+fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> IssueFilter<'a> {
+    let mut filter = IssueFilter::new(scope, query.kind.as_db());
+    filter.closed = match query.state {
+        StateFilter::Open => Some(false),
+        StateFilter::Closed => Some(true),
+        StateFilter::All => None,
+    };
+    filter.author_lower_name = prepared.author.as_deref();
+    filter.text = prepared.text.as_deref();
+    filter.created_from = query.created_from;
+    filter.created_until = query.created_until;
+    filter.updated_from = query.updated_from;
+    filter.updated_until = query.updated_until;
+    filter
+}
+
+/// Runs `run` with the scope of the query: the checked repository, or the listing of the actor.
+async fn scoped<T>(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: &IssueQuery,
+    run: impl AsyncFnOnce(Where<'_>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    match &query.repo {
+        Some(repo) => {
+            let row = resolver.load(Db::Reader(ctx.store()), repo).await?;
+            let granted = resolver
+                .authorize(Db::Reader(ctx.store()), row, Wanted::read(query.kind.unit()))
+                .await?;
+            run(Where::Repository(granted.row().id)).await
+        }
+        None => {
+            if matches!(actor, Actor::Token(_)) {
+                let category = query.kind.unit().scope_category();
+                actor.require_scope(Scope::Category(Access::Read, category))?;
+            }
+            let listing = resolver.listing()?;
+            run(Where::Visible {
+                visible: listing.visible,
+                only: listing.only.as_deref(),
+            })
+            .await
+        }
+    }
+}
+
+/// One page of issues, in the order of the query: those of one repository, or of every repository the
+/// actor may read.
+///
+/// Errors: `NotFound` (one repository: it, or its unit, may not be seen), `Unauthenticated`, `Forbidden`
+/// (a token without `read:issue`); `Invalid` on `text` (`too_long`) or `cursor`.
+pub async fn list_issues(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: IssueQuery,
+    page: PageRequest,
+) -> Result<Page<ListedIssue>, Error> {
+    let prepared = prepare(&query)?;
+    let descending = query.order.is_none_or(|order| order == SortOrder::Desc);
+    let after = match &page.cursor {
+        Some(cursor) => {
+            let Position(sort, desc, key, id) = cursor.decode(ISSUES_LIST)?;
+            if sort != query.sort || desc != descending {
+                return Err(Error::invalid("cursor", codes::INVALID));
+            }
+            Some((key, IssueId::new(id)))
+        }
+        None => None,
+    };
+    let limit = page.limit();
+    let rows = scoped(ctx, actor, &query, async |scope| {
+        let rows = store::list(
+            ctx.store().reader(),
+            &ListIssues {
+                filter: filter(&query, &prepared, scope),
+                sort: match query.sort {
+                    IssueSort::Created => store::Sort::Created,
+                    IssueSort::Updated => store::Sort::Updated,
+                    IssueSort::Comments => store::Sort::Comments,
+                },
+                descending,
+                after,
+                limit: limit + 1,
+            },
+        )
+        .await?;
+        Ok(rows)
+    })
+    .await?;
+    let sort = query.sort;
+    let key_of = |row: &StoredIssue| match sort {
+        IssueSort::Created => row.issue.created_at.as_unix_millis(),
+        IssueSort::Updated => row.issue.updated_at.as_unix_millis(),
+        IssueSort::Comments => row.issue.comment_count,
+    };
+    let positions: Vec<i64> = rows.iter().map(key_of).collect();
+    let items = rows
+        .into_iter()
+        .zip(positions)
+        .map(|(row, key)| {
+            let id = row.issue.id.get();
+            let repository = IssueRepository {
+                id: row.issue.repository_id,
+                owner: row.owner_name,
+                name: row.repository_name,
+            };
+            issue_from_row(row.issue).map(|issue| ((key, id), ListedIssue { repository, issue }))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |((key, id), _)| Cursor::encode(ISSUES_LIST, &Position(sort, descending, *key, *id)),
+        |(_, item)| item,
+    ))
+}
+
+/// The numbers of open and of closed issues for the filters of `query` (`state`, `sort` and `order` are
+/// ignored), with the same visibility as [`list_issues`].
+///
+/// Errors: as for [`list_issues`] but for the cursor.
+pub async fn count_issues(ctx: &Ctx, actor: &Actor, query: IssueQuery) -> Result<IssueCounts, Error> {
+    let prepared = prepare(&query)?;
+    let (open, closed) = scoped(ctx, actor, &query, async |scope| {
+        let counts = store::count_by_state(ctx.store().reader(), &filter(&query, &prepared, scope)).await?;
+        Ok(counts)
+    })
+    .await?;
+    Ok(IssueCounts { open, closed })
+}
