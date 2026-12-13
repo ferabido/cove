@@ -6,17 +6,25 @@
 //! keyed by repository id. [`repo_path`] is the one place that knows where a repository lives on disk.
 //!
 //! Handles are opened through [`rgit::OpenOptions::isolated`]: they read neither the process environment
-//! nor the machine's git configuration. [`GitRepo`] is the first, synchronous handle API (used where no
-//! runtime exists yet); new operations are added as typed functions on top of
-//! [`GitExecutor::with_repo`].
+//! nor the machine's git configuration.
+//!
+//! The forge reaches repositories only through typed operations: [`RepoStorage`] (create, facts, default
+//! branch, trash and purge, by repository id). They are built on the executor's `with_repo` and `run`,
+//! which take closures over `rgit` types and are therefore private to this crate: no caller outside it
+//! can run a library call of its own. [`GitRepo`] is a synchronous handle API with types of this crate,
+//! for code without a runtime (start-up, tests). A new operation is a typed function here.
 
 mod cache;
 mod executor;
+mod storage;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 
 pub use cache::{CacheStats, RepoCache};
 pub use executor::{Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
+pub use storage::{InitRepository, ObjectFormat, PurgeReport, RepoFacts, RepoStorage, TrashEntry};
 
 /// Errors of the git layer. The rgit error is kept as text so its type does not leak to callers.
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +55,10 @@ pub enum GitError {
     /// The executor is closed ([`GitExecutor::close`]) or the runtime is shutting down.
     #[error("git executor closed")]
     Closed,
+    /// The repository has references but not the branch an operation needs (setting the default
+    /// branch).
+    #[error("no such branch")]
+    NoSuchBranch,
     /// Any other failure of a library call, as text.
     #[error("git operation failed: {0}")]
     Library(String),

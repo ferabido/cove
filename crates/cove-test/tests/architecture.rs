@@ -6,6 +6,8 @@
 //!    workspace crates on `cove-core` only (tests may also use `cove-test`), and never on sqlx,
 //!    `cove-store`, `cove-git` or rgit.
 //! 3. The sources of the interfaces contain no SQL and no path into sqlx, `cove-store`, `cove-git` or rgit.
+//! 4. The sources of `cove-core` contain no path into rgit: the services call the typed operations of
+//!    `cove-git` (`RepoStorage`), never the library (and `cove-git` re-exports none of its types).
 //!
 //! Each check is also run on a planted violation, so a rule that silently matches nothing fails.
 
@@ -428,6 +430,22 @@ fn looks_like_sql(text: &str) -> bool {
         || words.contains(&"PRAGMA")
 }
 
+/// The rgit crates, as paths in Rust code.
+const RGIT_PATHS: &[&str] = &["rgit", "rgit_lib", "rgit_server"];
+
+/// Paths into rgit in one source file of `cove-core`, as `line: what`.
+fn scan_core_source(source: &str) -> Vec<String> {
+    tokens(source)
+        .into_iter()
+        .filter_map(|token| match token {
+            Token::Ident(word, line) if RGIT_PATHS.contains(&word.as_str()) => {
+                Some(format!("{line}: path into `{word}`"))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// Violations in one source file, as `line: what`.
 fn scan_source(source: &str) -> Vec<String> {
     let mut found = Vec::new();
@@ -498,6 +516,48 @@ fn interface_sources_hold_no_sql_and_no_lower_layers() {
         "interface crates translate only: no SQL, no sqlx, cove-store, cove-git or rgit:\n{}",
         found.join("\n")
     );
+}
+
+#[test]
+fn cove_core_calls_no_rgit() {
+    let dir = workspace_root().join("crates").join("cove-core");
+    let files = source_files(&dir);
+    assert!(
+        files.len() >= 5,
+        "no cove-core sources found under {}",
+        dir.display()
+    );
+    let mut found = Vec::new();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        for violation in scan_core_source(&source) {
+            found.push(format!(
+                "crates/cove-core/{}:{violation}",
+                file.strip_prefix(&dir).unwrap().display()
+            ));
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "cove-core calls the typed operations of cove-git, never rgit:\n{}",
+        found.join("\n")
+    );
+
+    // The scan catches planted paths and ignores comments and strings.
+    let planted = r#"
+//! Never rgit::Repository (comments are fine).
+use cove_git::RepoStorage;
+fn f(path: &str) {
+    let name = "rgit-cove and rgit::open";
+    let repo = rgit::Repository::open(path);
+    let lib = rgit_lib::Repository::open(path);
+}
+"#;
+    let lines: Vec<String> = scan_core_source(planted)
+        .into_iter()
+        .map(|f| f.split(':').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(lines, ["6", "7"]);
 }
 
 #[test]

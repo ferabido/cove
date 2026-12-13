@@ -341,7 +341,7 @@ pub async fn list<'e>(
 
 /// A `LIKE` pattern matching values that start with `prefix`, with `%`, `_` and `\` escaped (for
 /// `ESCAPE '\'`).
-fn like_prefix(prefix: &str) -> String {
+pub(crate) fn like_prefix(prefix: &str) -> String {
     let mut pattern = String::with_capacity(prefix.len() + 1);
     for c in prefix.chars() {
         if matches!(c, '%' | '_' | '\\') {

@@ -209,3 +209,15 @@ Statements:
 
 The few SQLite-specific statements of the store itself (`sqlite_schema`, `VACUUM INTO`, `PRAGMA` in
 tests) live in `src/migrate.rs` and tests, which get a PostgreSQL counterpart in M47.
+
+## Known gaps
+
+- **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in
+  0003, before `repositories` (0004). SQLite cannot add a foreign key to an existing table without
+  rebuilding it, and a rebuild was not worth it for this alone. Deleting a repository therefore leaves
+  its rows in `access_token_repositories`, on purpose: a token without rows is not restricted, so
+  removing the rows of a token restricted to the deleted repository only would widen it to every
+  repository of its user. The rows that stay admit nothing, because repository ids are never reused
+  (`AUTOINCREMENT`). A foreign key with `ON DELETE CASCADE` would have the same widening effect. Before
+  rows are ever cleaned up (or a foreign key added in a rebuild), the token needs its own "restricted"
+  flag, so that "restricted to nothing" stays different from "not restricted".
