@@ -1,0 +1,17 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ heading }}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="box box-danger box-body form" id="confirm">
+<h2>{{ heading }}</h2>
+{%- if let Some(chip) = chip %}<p><span class="label-chip {{ chip.class }}">{{ chip.name }}</span></p>{%- endif %}
+<p>{{ text }}</p>
+<form method="post" action="{{ action }}" class="form-actions">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn btn-danger-solid" type="submit" id="confirm-delete">{{ crate::i18n::t("issues.delete") }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</form>
+</div>
+{% endblock %}

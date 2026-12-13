@@ -1,0 +1,29 @@
+{#- The label form. The page struct has `form: LabelForm`. -#}
+{% import "layout/macros.html" as m %}
+{%- if let Some(error) = form.errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="form label-form" method="post" action="{{ form.action }}" id="{{ form.id }}">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="{{ form.id }}-name">{{ crate::i18n::t("labels.name") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="{{ form.id }}-name" name="name" value="{{ form.name }}" required maxlength="50" autocomplete="off"{% if form.errors.get("name").is_some() %} aria-invalid="true"{% endif %}>
+{%- if let Some(error) = form.errors.get("name") %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="{{ form.id }}-description">{{ crate::i18n::t("labels.description") }}</label>
+<input class="input" id="{{ form.id }}-description" name="description" value="{{ form.description }}" maxlength="200" autocomplete="off">
+{%- if let Some(error) = form.errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="{{ form.id }}-color">{{ crate::i18n::t("labels.color") }}</label>
+<input class="input input-color" type="color" id="{{ form.id }}-color" name="color" value="{{ form.color }}">
+{%- if let Some(error) = form.errors.get("color") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<label class="check"><input type="checkbox" name="exclusive" value="1"{% if form.exclusive %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("labels.exclusive") }}</span><span class="hint">{{ crate::i18n::t("labels.exclusive_hint") }}</span></span></label>
+{%- if let Some(error) = form.errors.get("exclusive") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ form.submit }}</button>
+{%- if let Some(url) = form.cancel_url %}<a class="btn" href="{{ url }}">{{ crate::i18n::t("issues.cancel") }}</a>{%- endif %}
+</div>
+</form>
