@@ -33,9 +33,9 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M18 MCP authorization with OAuth 2.1](#m18) | Remote MCP clients connect without a pasted token: they discover the authorization server, the user signs in and consents on minimal built-in pages; third-party applications sign in through OAuth2 and OpenID Connect. | 5 |  | 4 | 1 |  |
 | **Phase 2: the web UI** | The second interface over the same services. Nothing in this phase adds a business rule. | | | | | |
 | [M19 Web shell and sign-in](#m19) | The web UI exists as a thin adapter over the services: design system, sign-in, first-run setup, dashboard, new repository, user settings, in English and German, light and dark. | 10 | 1 | 8 | 1 |  |
-| [M20 Web: code browsing](#m20) | Repository home, directory and file pages with highlighting, README rendering and raw downloads meet the page budgets on the reference repositories. | 8 | 1 | 4 | 3 |  |
+| [M20 Web: code browsing](#m20) | Repository home, directory and file pages with highlighting, README rendering and raw downloads meet the page budgets on the reference repositories. | 6 | 1 | 3 | 2 |  |
 | [M21 Web: history, diffs, blame, compare](#m21) | Commit lists, commit pages with unified and split diffs, branches, tags, blame and compare work on large repositories within the budgets. | 8 | 1 | 6 | 1 |  |
-| [M22 Web: issues](#m22) | Issue lists, issue pages with a Markdown editor, labels and milestones in the browser. | 4 | 1 | 1 | 2 |  |
+| [M22 Web: issues](#m22) | Issue lists, issue pages with a Markdown editor, labels and milestones in the browser. | 6 | 1 | 2 | 3 |  |
 | [M23 Web: pull requests and reviews](#m23) | Creating, reading, reviewing and merging pull requests in the browser. | 6 |  | 4 | 2 |  |
 | [M24 Web: profiles, organizations, settings](#m24) | Profile and explore pages, organization and team pages, repository settings including protection and webhooks. | 4 | 1 | 2 | 1 |  |
 | [M25 Web: administration](#m25) | Version 0.3, the forge with its web UI: the admin panel completes the browser coverage of versions 0.1 and 0.2. | 5 | 1 | 3 | 1 |  |
@@ -390,14 +390,12 @@ Repository home, directory and file pages with highlighting, README rendering an
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #170 | E07.13 | Markdown rendering | L | E07 | #171 |
-| #171 | E07.14 | Syntax highlighting engine | M | E07 | #164 |
-| #172 | E07.15 | Web: repository home and tree view | L | E07 | #75, #80, #170 |
-| #173 | E07.16 | Web: ref switcher, clone widget, empty repository page | M | E07 | #172 |
-| #174 | E07.17 | Web: file view | L | E07 | #76, #171 |
-| #175 | E07.18 | Raw and media endpoints | M | E07 | #76 |
-| #176 | E07.19 | Language statistics | M | E07 | #73, #172 |
-| #177 | E24.8 | Page budgets | S | E24 | #172, #82 |
+| #170 | E07.15 | Web: repository home and tree view | L | E07 | #75, #80, #184 |
+| #171 | E07.16 | Web: ref switcher, clone widget, empty repository page | M | E07 | #170 |
+| #172 | E07.17 | Web: file view | L | E07 | #76, #185 |
+| #173 | E07.18 | Raw and media endpoints | M | E07 | #76 |
+| #174 | E07.19 | Language statistics | M | E07 | #73, #170 |
+| #175 | E24.8 | Page budgets | S | E24 | #170, #82 |
 
 <a id="m21"></a>
 ### M21 Web: history, diffs, blame, compare
@@ -406,14 +404,14 @@ Commit lists, commit pages with unified and split diffs, branches, tags, blame a
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #178 | E07.20 | Web: commit list | M | E07 | #77, #172 |
-| #179 | E07.21 | Web: diff rendering | L | E07 | #78, #171 |
-| #180 | E07.22 | Web: commit page | M | E07 | #179 |
-| #181 | E07.23 | Web: changed-files tree and diff navigation | M | E07 | #179 |
-| #182 | E07.24 | Commit references in text | S | E07 | #170 |
-| #183 | E07.25 | Web: branches and tags pages | M | E07 | #75, #84 |
-| #184 | E07.26 | Web: blame view | M | E07 | #77, #174 |
-| #185 | E07.27 | Web: compare view | M | E07 | #179, #178 |
+| #176 | E07.20 | Web: commit list | M | E07 | #77, #170 |
+| #177 | E07.21 | Web: diff rendering | L | E07 | #78, #185 |
+| #178 | E07.22 | Web: commit page | M | E07 | #177 |
+| #179 | E07.23 | Web: changed-files tree and diff navigation | M | E07 | #177 |
+| #180 | E07.24 | Commit references in text | S | E07 | #184 |
+| #181 | E07.25 | Web: branches and tags pages | M | E07 | #75, #84 |
+| #182 | E07.26 | Web: blame view | M | E07 | #77, #172 |
+| #183 | E07.27 | Web: compare view | M | E07 | #177, #176 |
 
 <a id="m22"></a>
 ### M22 Web: issues
@@ -422,8 +420,10 @@ Issue lists, issue pages with a Markdown editor, labels and milestones in the br
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
+| #184 | E07.13 | Markdown rendering | L | E07 | #185 |
+| #185 | E07.14 | Syntax highlighting engine | M | E07 | #164 |
 | #186 | E10.10 | Web: issue list | L | E10 | #116, #164 |
-| #187 | E10.11 | Web: issue page and Markdown editor | L | E10 | #117, #170 |
+| #187 | E10.11 | Web: issue page and Markdown editor | L | E10 | #117, #184 |
 | #188 | E10.12 | Web: labels and milestones pages | M | E10 | #118, #119 |
 | #189 | E10.13 | Web: your issues | S | E10 | #186 |
 
@@ -434,8 +434,8 @@ Creating, reading, reviewing and merging pull requests in the browser.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #190 | E11.22 | Web: create pull request | M | E11 | #125, #185 |
-| #191 | E11.23 | Web: pull request page | L | E11 | #129, #179, #187 |
+| #190 | E11.22 | Web: create pull request | M | E11 | #125, #183 |
+| #191 | E11.23 | Web: pull request page | L | E11 | #129, #177, #187 |
 | #192 | E11.24 | Web: merge box | M | E11 | #127, #150 |
 | #193 | E11.25 | Web: inline comments and reviews | L | E11 | #133, #191 |
 | #194 | E11.26 | Web: review experience | M | E11 | #193 |
@@ -532,7 +532,7 @@ Files are created, edited, uploaded, renamed and deleted in the browser on top o
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #232 | E07.28 | Web: file editor | L | E07 | #83, #174 |
+| #232 | E07.28 | Web: file editor | L | E07 | #83, #172 |
 | #233 | E07.29 | Web: new file, upload, delete, rename | M | E07 | #232 |
 | #234 | E07.30 | Web: initialization options | S | E07 | #85, #168 |
 
@@ -563,7 +563,7 @@ Global search, indexed code search, command palette, keyboard shortcuts and inst
 | #244 | E09.12 | API: search | S | E09 | #245 |
 | #245 | E16.1 | Global search | M | E16 | #116, #108 |
 | #246 | E16.2 | Indexed code search across repositories | L | E16 | #79, #73 |
-| #247 | E16.3 | Web: code search page | M | E16 | #246, #171 |
+| #247 | E16.3 | Web: code search page | M | E16 | #246, #185 |
 
 <a id="m33"></a>
 ### M33 Issues II
@@ -590,8 +590,8 @@ Git-backed wiki with editing, history and search.
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #257 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #105 |
-| #258 | E17.2 | Web: wiki pages and editing | M | E17 | #257, #170, #232 |
-| #259 | E17.3 | Wiki history | M | E17 | #257, #179 |
+| #258 | E17.2 | Web: wiki pages and editing | M | E17 | #257, #184, #232 |
+| #259 | E17.3 | Wiki history | M | E17 | #257, #177 |
 | #260 | E17.4 | Wiki search and API | S | E17 | #257 |
 
 <a id="m35"></a>
@@ -647,7 +647,7 @@ Git LFS batch API, locks, UI and mirror support pass the git-lfs client tests.
 | #280 | E19.1 | Batch API and transfers | L | E19 | #226, #54 |
 | #281 | E19.2 | LFS over SSH | M | E19 | #280, #91 |
 | #282 | E19.3 | Locks | M | E19 | #280 |
-| #283 | E19.4 | LFS in the code services and the UI | M | E19 | #280, #174 |
+| #283 | E19.4 | LFS in the code services and the UI | M | E19 | #280, #172 |
 | #284 | E19.5 | LFS in mirrors, migration and archives | M | E19 | #280, #271 |
 | #285 | E19.6 | Client test matrix | S | E19 | #281 |
 
@@ -802,7 +802,7 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | #347 | E08.9 | Responsive and mobile polish | M | E08 | #164 |
 | #348 | E08.10 | Translations | M | E08 | #166 |
 | #349 | E20.8 | Security review | L | E20 | #241 |
-| #350 | E20.9 | Fuzzing | M | E20 | #170 |
+| #350 | E20.9 | Fuzzing | M | E20 | #184 |
 | #351 | E24.9 | Performance gate | L | E24 | #103 |
 | #352 | E24.10 | Documentation complete | M | E24 | #104 |
 | #353 | E24.11 | 1.0 release checklist | S | E24 | #349, #351, #345 |
