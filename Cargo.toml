@@ -33,7 +33,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "http2"
 tower = { version = "0.5", features = ["util", "timeout"] }
 tower-http = { version = "0.6", features = ["trace", "request-id", "catch-panic", "timeout", "compression-zstd", "compression-br", "compression-gzip", "util"] }
 hyper = { version = "1" }
-hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "service", "http1", "http2"] }
 http = "1"
 
 # Database
