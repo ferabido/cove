@@ -16,6 +16,7 @@ async fn start(app: Router, timeout: u64, grace: u64) -> Running {
         listen: "127.0.0.1:0".parse().unwrap(),
         request_timeout_secs: timeout,
         shutdown_grace_secs: grace,
+        ..HttpSettings::default()
     };
     let server = http::Server::bind(&settings).await.unwrap();
     let addr = server.local_addr().unwrap();

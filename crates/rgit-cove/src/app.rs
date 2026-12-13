@@ -38,7 +38,9 @@ use crate::config::{ConfigError, Settings};
 use crate::control::ControlServer;
 use crate::datadir::{DataDir, DataDirError};
 use crate::http;
+use crate::limits;
 use crate::logging::LoggingError;
+use crate::proxy::TrustedProxies;
 
 /// Why an instance could not start. The messages name the path or address involved; the cause is the
 /// [`source`](std::error::Error::source), so print the whole chain (`error: <message>: <cause>`).
@@ -213,7 +215,19 @@ impl Instance {
         if settings.interfaces.web || settings.interfaces.mcp {
             routes = routes.merge(auth.router());
         }
-        let router = http::router(routes, &settings.http);
+        let proxies = match TrustedProxies::parse(&settings.http.trusted_proxies) {
+            Ok(proxies) => proxies,
+            Err(message) => {
+                store.close().await;
+                return Err(StartError::Config(ConfigError::InvalidValue {
+                    key: "http.trusted_proxies".to_owned(),
+                    origin: crate::config::Source::Default,
+                    message,
+                }));
+            }
+        };
+        let guard = Arc::new(limits::Guard::new(proxies, &settings.rate_limit));
+        let router = http::router_with(routes, &settings.http, Some(guard));
         let (stop, stopped) = oneshot::channel::<()>();
         // The shutdown future completes on `shutdown` and also when the handle is dropped.
         let serve = tokio::spawn(server.serve(router, async move {
@@ -340,7 +354,8 @@ pub(crate) async fn build_ctx(
     let mut builder = Ctx::builder(store.clone())
         .repositories(repos)
         .fallback_base_url(base_url(settings, addr))
-        .events(event_bus());
+        .events(event_bus())
+        .sign_in_limits(sign_in_limits(settings));
     if settings
         .base_url
         .as_deref()
@@ -353,6 +368,17 @@ pub(crate) async fn build_ctx(
     }
     let ctx = builder.build().await?;
     Ok((ctx, git))
+}
+
+/// The sign-in throttle limits from `rate_limit.sign_in_*`.
+fn sign_in_limits(settings: &Settings) -> cove_core::sessions::SignInLimits {
+    let r = &settings.rate_limit;
+    cove_core::sessions::SignInLimits {
+        account_free: r.sign_in_account_free_attempts,
+        address_free: r.sign_in_address_free_attempts,
+        base_delay: std::time::Duration::from_secs(r.sign_in_base_delay_secs.max(1)),
+        max_delay: std::time::Duration::from_secs(r.sign_in_max_delay_secs.max(1)),
+    }
 }
 
 /// The token of the first-run setup page, when the instance has no administrator yet.

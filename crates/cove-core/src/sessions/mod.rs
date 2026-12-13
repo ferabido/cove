@@ -50,6 +50,7 @@
 mod policy;
 pub mod throttle;
 
+pub use throttle::SignInLimits;
 pub(crate) use throttle::SignInThrottle;
 
 use std::fmt;

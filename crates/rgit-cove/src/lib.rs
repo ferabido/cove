@@ -10,8 +10,10 @@ pub mod config;
 pub mod control;
 pub mod datadir;
 pub mod http;
+pub mod limits;
 pub mod logging;
 pub mod mcp;
+pub mod proxy;
 
 pub use app::{Instance, StartError, StartOptions};
 

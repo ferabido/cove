@@ -12,7 +12,7 @@ use crate::events::EventBus;
 use crate::instance::{self, InstanceSettings, Settings};
 use crate::oauth::ClientMetadataFetcher;
 use crate::oauth::clients::RegistrationThrottle;
-use crate::sessions::SignInThrottle;
+use crate::sessions::{SignInLimits, SignInThrottle};
 use crate::uow::UnitOfWork;
 use crate::users::PasswordParams;
 use crate::users::password::{self, Passwords};
@@ -68,6 +68,7 @@ impl Ctx {
             clock: Arc::new(SystemClock),
             initial_password_params: PasswordParams::DEFAULT,
             metadata_fetcher: None,
+            sign_in_limits: SignInLimits::default(),
         }
     }
 
@@ -183,6 +184,7 @@ pub struct CtxBuilder {
     clock: Arc<dyn Clock>,
     initial_password_params: PasswordParams,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
+    sign_in_limits: SignInLimits,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -242,6 +244,12 @@ impl CtxBuilder {
         self
     }
 
+    /// The limits of the failed sign-in throttle (default [`SignInLimits::default`]).
+    pub fn sign_in_limits(mut self, limits: SignInLimits) -> Self {
+        self.sign_in_limits = limits;
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -278,7 +286,7 @@ impl CtxBuilder {
                 clock: self.clock,
                 passwords: Passwords::new(params),
                 settings: Settings::new(settings),
-                sign_ins: SignInThrottle::default(),
+                sign_ins: SignInThrottle::new(self.sign_in_limits),
                 registrations: RegistrationThrottle::default(),
                 metadata_fetcher: self.metadata_fetcher,
             }),
