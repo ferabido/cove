@@ -23,6 +23,7 @@ Collected by issue E01.4 and answered on 2026-12-13.
 | 2026-12-13 | MSRV 1.94 instead of rgit's 1.88 | sqlx 0.9 needs it, and only sqlx 0.9 bundles an SQLite with the fix for RUSTSEC-2026-0459 (ADR 0004) |
 | 2026-12-13 | The repository issues E05.1, E05.2, E05.3 and E06.1 moved from M03 to M02; M03 is now "Git over HTTP" only. Order of work: M02, M04, then M01 and M03 | M01 needs commits in the public rgit repository, and publishing them waits for the owner and for rgit's own integration; M04 depends only on the repository service, not on git transport. Decided by the lead while the owner was away |
 | 2026-12-13 | While M01 waits, the work continues with M10, M11 and M12, which need no library work. Deploy keys (E05.7) moved to M08 and build on access check v1; closing keywords from commits (E10.8) moved to M13. M10 tests the access function over MCP, the transports test it in M03 and M08 | Every milestone after M04 except M10–M12 needs rgit library work (M01 or M05); E05.7 needs git over SSH and E10.8 the receive hooks of M03 |
+| 2026-12-13 | The owner asked for the web UI earlier and for parallel work: M12 (issues) and M19 (web shell and sign-in) run in parallel with M11, each on its own branch, merged in the order M11, M12, M19. Sessions (E03.16) moved from M18 to M19, which needs them for sign-in. The order of work is written in `plan/plan.txt` (`! order`) and the issue check follows it | A visible UI before the git transport exists; the services are ready for it |
 
 ## Decided later
 

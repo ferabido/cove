@@ -30,9 +30,9 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M15 Forks](#m15) | Forks share objects with their network; pull requests across forks work. | 5 | 2 | 1 | 2 |  |
 | [M16 Webhooks and commit statuses](#m16) | Gitea-compatible webhooks are delivered reliably; commit statuses are stored and combined; agents follow an event feed. | 5 |  | 3 | 2 |  |
 | [M17 Branch protection](#m17) | Version 0.2, a headless team forge: protected branches and tags are enforced for pushes and merges; the agent workflow scenarios pass through MCP alone. | 7 | 1 | 5 | 1 |  |
-| [M18 MCP authorization with OAuth 2.1](#m18) | Remote MCP clients connect without a pasted token: they discover the authorization server, the user signs in and consents on minimal built-in pages; third-party applications sign in through OAuth2 and OpenID Connect. | 6 |  | 5 | 1 |  |
+| [M18 MCP authorization with OAuth 2.1](#m18) | Remote MCP clients connect without a pasted token: they discover the authorization server, the user signs in and consents on minimal built-in pages; third-party applications sign in through OAuth2 and OpenID Connect. | 5 |  | 4 | 1 |  |
 | **Phase 2: the web UI** | The second interface over the same services. Nothing in this phase adds a business rule. | | | | | |
-| [M19 Web shell and sign-in](#m19) | The web UI exists as a thin adapter over the services: design system, sign-in, first-run setup, dashboard, new repository, user settings, in English and German, light and dark. | 9 | 1 | 7 | 1 |  |
+| [M19 Web shell and sign-in](#m19) | The web UI exists as a thin adapter over the services: design system, sign-in, first-run setup, dashboard, new repository, user settings, in English and German, light and dark. | 10 | 1 | 8 | 1 |  |
 | [M20 Web: code browsing](#m20) | Repository home, directory and file pages with highlighting, README rendering and raw downloads meet the page budgets on the reference repositories. | 8 | 1 | 4 | 3 |  |
 | [M21 Web: history, diffs, blame, compare](#m21) | Commit lists, commit pages with unified and split diffs, branches, tags, blame and compare work on large repositories within the budgets. | 8 | 1 | 6 | 1 |  |
 | [M22 Web: issues](#m22) | Issue lists, issue pages with a Markdown editor, labels and milestones in the browser. | 4 | 1 | 1 | 2 |  |
@@ -359,12 +359,11 @@ Remote MCP clients connect without a pasted token: they discover the authorizati
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #155 | E03.14 | OAuth 2.1 authorization server | L | E03 | #45, #157 |
+| #155 | E03.14 | OAuth 2.1 authorization server | L | E03 | #45, #160 |
 | #156 | E03.15 | MCP authorization | M | E03 | #155, #59 |
-| #157 | E03.16 | Sessions and minimal sign-in and consent pages | M | E03 | #44 |
-| #158 | E03.17 | Grants and connected applications | M | E03 | #155 |
-| #159 | E03.18 | Remote client verification | M | E03 | #156 |
-| #160 | E04.4 | OpenID Connect discovery and userinfo | M | E04 | #155 |
+| #157 | E03.17 | Grants and connected applications | M | E03 | #155 |
+| #158 | E03.18 | Remote client verification | M | E03 | #156 |
+| #159 | E04.4 | OpenID Connect discovery and userinfo | M | E04 | #155 |
 
 <a id="m19"></a>
 ### M19 Web shell and sign-in
@@ -373,7 +372,8 @@ The web UI exists as a thin adapter over the services: design system, sign-in, f
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #161 | E04.5 | Web: sign-in, sign-out and first-run setup | M | E04 | #157, #165 |
+| #160 | E03.16 | Sessions and minimal sign-in and consent pages | M | E03 | #44 |
+| #161 | E04.5 | Web: sign-in, sign-out and first-run setup | M | E04 | #160, #165 |
 | #162 | E04.6 | Registration and sign-up policy | M | E04 | #161 |
 | #163 | E04.7 | Web: user settings | M | E04 | #161, #164 |
 | #164 | E08.1 | Design system and base layout | L | E08 | #33 |
@@ -506,7 +506,7 @@ Issues, pull requests, organizations, hooks and statuses over REST; an unmodifie
 | #219 | E09.8 | API: pull requests and reviews | L | E09 | #212, #133 |
 | #220 | E09.9 | API: hooks, statuses, branch protection, forks | M | E09 | #212, #146, #148 |
 | #221 | E09.10 | API: notifications, stars, watch | S | E09 | #212, #206 |
-| #222 | E12.5 | Woodpecker end-to-end test | M | E12 | #160, #145, #220 |
+| #222 | E12.5 | Woodpecker end-to-end test | M | E12 | #159, #145, #220 |
 | #223 | E12.6 | Integration notes for Jenkins, Drone and Renovate | S | E12 | #222 |
 
 <a id="m29"></a>
@@ -543,9 +543,9 @@ TOTP, passkeys, session management, rate limiting, audit log, hardened headers.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #235 | E04.8 | Two-factor authentication with TOTP | M | E04 | #157 |
+| #235 | E04.8 | Two-factor authentication with TOTP | M | E04 | #160 |
 | #236 | E04.9 | Passkeys and security keys | L | E04 | #235 |
-| #237 | E04.10 | Sessions and devices | M | E04 | #157 |
+| #237 | E04.10 | Sessions and devices | M | E04 | #160 |
 | #238 | E04.11 | Account deletion and data export | S | E04 | #163 |
 | #239 | E20.1 | Rate limiting | M | E20 | #33 |
 | #240 | E20.2 | Audit log | M | E20 | #64 |
