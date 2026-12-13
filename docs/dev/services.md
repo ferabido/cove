@@ -180,8 +180,8 @@ nothing but userinfo). They are stored with the request, the code and the grant 
   metadata plus `jwks_uri`, `userinfo_endpoint`, `subject_types_supported`, `claims_supported` and
   `id_token_signing_alg_values_supported`. Key set: `GET /login/oauth/keys`. Userinfo:
   `GET`/`POST /login/oauth/userinfo` with `Authorization: Bearer`.
-- **ID tokens** are signed with ES256 (ECDSA P-256, `p256`; RS256 would need the `rsa` crate, which has an
-  unfixed advisory, RUSTSEC-2023-0071, and is slow to generate keys). Claims: `iss`, `sub` (user id as text),
+- **ID tokens** are signed with ES256 (ECDSA P-256 via `ring`, key stored as PKCS#8; RS256 is missing: `ring`
+  cannot generate RSA keys and the `rsa` crate has RUSTSEC-2023-0071, see docs/concept/11). Claims: `iss`, `sub` (user id as text),
   `aud` (client id), `exp`, `iat`, `auth_time`, `nonce`, `at_hash`; by scope `name`, `preferred_username`,
   `picture`, `profile`, `updated_at` / `email`, `email_verified` / `groups` (`org` and `org:team` of the
   team memberships). A refresh issues a new ID token without `nonce`; it cannot narrow the identity scopes.

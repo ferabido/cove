@@ -82,7 +82,6 @@ url = "2"
 base64ct = { version = "1.8", features = ["alloc"] }
 
 # ID token signatures (ES256, E04.4): pure Rust (RustCrypto), MIT or Apache-2.0.
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 
 # An independent verifier of ID token signatures in the tests (already in the tree through rustls).
 ring = { version = "0.17", default-features = false }

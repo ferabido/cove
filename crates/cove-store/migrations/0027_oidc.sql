@@ -3,7 +3,7 @@
 
 -- The keys ID tokens are signed with. Exactly one key is active (`retired_at` NULL); after a rotation the
 -- previous key stays published (and so verifies tokens signed with it) until the overlap has passed.
--- `private_key` is the raw secret scalar of the ES256 key: the instance has no secret to encrypt it with,
+-- `private_key` is the ES256 key as PKCS#8 DER: the instance has no secret to encrypt it with,
 -- so it is protected like the database file itself and never leaves the process.
 CREATE TABLE oidc_keys (
     id          INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,

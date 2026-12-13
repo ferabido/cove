@@ -512,7 +512,7 @@ async fn private_keys_never_appear_in_a_response_or_a_debug_print() {
     );
     for row in &stored {
         let secret = &row.private_key;
-        assert_eq!(secret.len(), 32);
+        assert!(secret.len() > 32);
         let hex: String = secret.iter().map(|b| format!("{b:02x}")).collect();
         for form in [hex, b64(secret), format!("{secret:?}")] {
             assert!(!everything.contains(&form), "a private key is printed");
