@@ -37,3 +37,13 @@ pub enum TimelineMarker {}
 pub type TimelineId = Id<TimelineMarker>;
 /// The id of a comment: a comment is an entry of the timeline of kind `comment`.
 pub type CommentId = TimelineId;
+
+/// Marker of the labels of a repository (table `labels`, migration 0018).
+pub enum LabelMarker {}
+/// The id of a label.
+pub type LabelId = Id<LabelMarker>;
+
+/// Marker of the milestones of a repository (table `milestones`, migration 0018).
+pub enum MilestoneMarker {}
+/// The id of a milestone.
+pub type MilestoneId = Id<MilestoneMarker>;

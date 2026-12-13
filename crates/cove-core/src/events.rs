@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::{CommentId, IssueId, RepoId, TeamId, UserId};
+use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, TeamId, UserId};
 use serde::Serialize;
 use tokio::sync::Notify;
 
@@ -116,6 +116,19 @@ pub enum Event {
     IssueCommentEdited(IssueCommentChange),
     /// A comment of an issue was deleted.
     IssueCommentDeleted(IssueCommentChange),
+    /// A label was put on an issue.
+    IssueLabelAdded(IssueLabelChange),
+    /// A label was taken off an issue.
+    IssueLabelRemoved(IssueLabelChange),
+    /// An issue got another milestone, or none.
+    IssueMilestoneChanged(IssueMilestoneChanged),
+    /// A user was assigned to an issue.
+    IssueAssigned(IssueAssigneeChange),
+    /// A user was taken off an issue.
+    IssueUnassigned(IssueAssigneeChange),
+    /// A user was mentioned (`@name`) in an issue or a comment for the first time in that text and may
+    /// read the issue. Notifications (later) listen to this.
+    UserMentioned(UserMentioned),
 }
 
 impl Event {
@@ -156,6 +169,12 @@ impl Event {
             Self::IssueCommentCreated(_) => "issue.comment_created",
             Self::IssueCommentEdited(_) => "issue.comment_edited",
             Self::IssueCommentDeleted(_) => "issue.comment_deleted",
+            Self::IssueLabelAdded(_) => "issue.label_added",
+            Self::IssueLabelRemoved(_) => "issue.label_removed",
+            Self::IssueMilestoneChanged(_) => "issue.milestone_changed",
+            Self::IssueAssigned(_) => "issue.assigned",
+            Self::IssueUnassigned(_) => "issue.unassigned",
+            Self::UserMentioned(_) => "user.mentioned",
         }
     }
 }
@@ -761,6 +780,78 @@ pub struct IssueCommentChange {
 impl IssueCommentChange {
     pub(crate) fn new(issue: IssueChange, comment: CommentId) -> Self {
         Self { issue, comment }
+    }
+}
+
+/// A label was put on or taken off an issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueLabelChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The label.
+    pub label: LabelId,
+}
+
+impl IssueLabelChange {
+    pub(crate) fn new(issue: IssueChange, label: LabelId) -> Self {
+        Self { issue, label }
+    }
+}
+
+/// The milestone of an issue changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueMilestoneChanged {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The milestone before; `None`: none.
+    pub from: Option<MilestoneId>,
+    /// The milestone after; `None`: none.
+    pub to: Option<MilestoneId>,
+}
+
+impl IssueMilestoneChanged {
+    pub(crate) fn new(issue: IssueChange, from: Option<MilestoneId>, to: Option<MilestoneId>) -> Self {
+        Self { issue, from, to }
+    }
+}
+
+/// A user was assigned to or taken off an issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueAssigneeChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The user.
+    pub user: UserId,
+}
+
+impl IssueAssigneeChange {
+    pub(crate) fn new(issue: IssueChange, user: UserId) -> Self {
+        Self { issue, user }
+    }
+}
+
+/// A user was mentioned in the body of an issue (`comment` `None`) or in a comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct UserMentioned {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The comment; `None`: the body of the issue.
+    pub comment: Option<CommentId>,
+    /// The mentioned user.
+    pub user: UserId,
+}
+
+impl UserMentioned {
+    pub(crate) fn new(issue: IssueChange, comment: Option<CommentId>, user: UserId) -> Self {
+        Self { issue, comment, user }
     }
 }
 

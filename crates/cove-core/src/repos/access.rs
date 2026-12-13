@@ -93,7 +93,7 @@ use cove_store::{Store, WriteTx};
 use serde::{Deserialize, Serialize};
 
 use super::{RepoRef, rules};
-use crate::actor::{Access, Actor, Scope, ScopeCategory};
+use crate::actor::{Access, Actor, Scope, ScopeCategory, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::orgs::OrgVisibility;
@@ -823,6 +823,30 @@ pub(crate) fn purge_trash(actor: &Actor) -> Result<(), Error> {
         }
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
+}
+
+/// Whether the user `user` (an administrator of the instance or not) would be allowed `wanted` on the
+/// repository `row`, by the level they hold (no token): who may be assigned to an issue, who may be
+/// mentioned. Reads the user's grants unless the level does not depend on them.
+pub(crate) async fn user_may(
+    db: Db<'_>,
+    row: &RepoRow,
+    user: UserId,
+    is_admin: bool,
+    wanted: Wanted,
+) -> Result<bool, Error> {
+    let subject = Subject::of(row)?;
+    let grants = if is_admin || user == subject.owner {
+        Grants::default()
+    } else {
+        let stored: RepoGrants = match db {
+            Db::Reader(store) => store::grants(store.reader(), row.id, Some(user)).await?,
+            Db::Tx(tx) => store::grants(tx, row.id, Some(user)).await?,
+        };
+        Grants::from_store(&stored)?
+    };
+    let actor = Actor::User(UserActor::new(user, is_admin));
+    Ok(decide(&actor, false, Some((subject, &grants)), wanted).is_ok())
 }
 
 /// Whether `listing` shows `repo`, with the grants of the listing's user on it (the SQL filter's

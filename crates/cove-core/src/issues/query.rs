@@ -15,7 +15,8 @@
 //! `kind` (issues by default), `state` (open by default), `author` (a user name), `text` (a substring of
 //! the title or body, case-insensitive for ASCII, `%`, `_` and `\` literal; at most [`TEXT_MAX_LEN`]
 //! characters), `created_from`/`created_until` and `updated_from`/`updated_until` (from inclusive, until
-//! exclusive). All given filters apply together. Text search is a `LIKE` over title and body (not an FTS5
+//! exclusive), `labels` (all of them, by name), `milestone` (by title) or `no_milestone`, `assignee` or
+//! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6). All given filters apply together. Text search is a `LIKE` over title and body (not an FTS5
 //! index): measured with 100,000 issues in one repository it stays far inside the budget of the tests
 //! (`tests/issues.rs`), and an index would have to be kept in step with every edit.
 //!
@@ -103,6 +104,19 @@ pub struct IssueQuery {
     pub updated_from: Option<Timestamp>,
     /// Last changed before this time.
     pub updated_until: Option<Timestamp>,
+    /// Only issues that carry every one of these labels (by name, without regard to case; in a list
+    /// across repositories each repository's label of that name counts).
+    pub labels: Vec<String>,
+    /// Only issues in the milestone with this title (without regard to case).
+    pub milestone: Option<String>,
+    /// Only issues without a milestone (`milestone` is then ignored).
+    pub no_milestone: bool,
+    /// Only issues assigned to this user (by name, without regard to case).
+    pub assignee: Option<String>,
+    /// Only issues with no assignee (`assignee` is then ignored).
+    pub no_assignee: bool,
+    /// Only issues that mention this user (by name) in the body or a comment, who could read them.
+    pub mentioned: Option<String>,
     /// The sort key ([`list_issues`] only).
     pub sort: IssueSort,
     /// The direction; `None`: descending (newest or largest first).
@@ -121,6 +135,12 @@ impl Default for IssueQuery {
             created_until: None,
             updated_from: None,
             updated_until: None,
+            labels: Vec::new(),
+            milestone: None,
+            no_milestone: false,
+            assignee: None,
+            no_assignee: false,
+            mentioned: None,
             sort: IssueSort::Updated,
             order: None,
         }
@@ -167,6 +187,18 @@ struct Position(IssueSort, bool, i64, i64);
 struct Prepared {
     author: Option<String>,
     text: Option<String>,
+    labels: Vec<String>,
+    milestone: Option<String>,
+    assignee: Option<String>,
+    mentioned: Option<String>,
+}
+
+/// A name filter: trimmed, lowercase, `None` when empty.
+fn lower(name: &Option<String>) -> Option<String> {
+    name.as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_lowercase)
 }
 
 fn prepare(query: &IssueQuery) -> Result<Prepared, Error> {
@@ -178,6 +210,15 @@ fn prepare(query: &IssueQuery) -> Result<Prepared, Error> {
     Ok(Prepared {
         author: author.map(str::to_ascii_lowercase),
         text: (!text.is_empty()).then(|| text.to_owned()),
+        labels: query
+            .labels
+            .iter()
+            .map(|label| label.trim().to_lowercase())
+            .filter(|label| !label.is_empty())
+            .collect(),
+        milestone: lower(&query.milestone),
+        assignee: lower(&query.assignee).map(|name| name.to_ascii_lowercase()),
+        mentioned: lower(&query.mentioned).map(|name| name.to_ascii_lowercase()),
     })
 }
 
@@ -194,6 +235,12 @@ fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> I
     filter.created_until = query.created_until;
     filter.updated_from = query.updated_from;
     filter.updated_until = query.updated_until;
+    filter.labels = &prepared.labels;
+    filter.milestone_lower_title = prepared.milestone.as_deref().filter(|_| !query.no_milestone);
+    filter.no_milestone = query.no_milestone;
+    filter.assignee_lower_name = prepared.assignee.as_deref().filter(|_| !query.no_assignee);
+    filter.no_assignee = query.no_assignee;
+    filter.mentioned_lower_name = prepared.mentioned.as_deref();
     filter
 }
 

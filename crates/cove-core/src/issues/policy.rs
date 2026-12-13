@@ -12,6 +12,7 @@
 //! | Open an issue, comment | every signed-in user who may read the unit (Gitea's rule: a reader may take part) |
 //! | Edit the title or body of an issue, close or reopen it | its author (while they may read the unit), and whoever may write the unit |
 //! | Edit or delete a comment | its author (while they may read the unit), and whoever may write the unit |
+//! | Manage labels and milestones, set labels, milestone and assignees of an issue | whoever may write the unit (Gitea: writers; the author of an issue has no part in this) |
 //! | Switch the issues unit on or off | admins of the repository (the settings) |
 //!
 //! - **Tokens** need `write:issue` and must not be read-only for everything but reading
@@ -75,6 +76,18 @@ pub(crate) fn change(
     may_change(actor, unit)?;
     let own = author.is_some() && actor.user_id() == author;
     if !own && !writes(granted, unit) {
+        return Err(Error::Forbidden);
+    }
+    not_archived(granted)
+}
+
+/// Manage what organizes the issues of `unit` (labels, milestones) and set it on an issue (labels,
+/// milestone, assignees): whoever writes the unit. The author of an issue gets no part in this.
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden`, `Conflict` [`codes::REPOSITORY_ARCHIVED`].
+pub(crate) fn organize(actor: &Actor, granted: &Authorized, unit: Unit) -> Result<(), Error> {
+    may_change(actor, unit)?;
+    if !writes(granted, unit) {
         return Err(Error::Forbidden);
     }
     not_archived(granted)
