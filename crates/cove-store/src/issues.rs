@@ -42,7 +42,7 @@ macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
          t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, \
-         t.milestone_id, t.subject_user_id, s.name AS subject_name, s.display_name AS subject_display_name \
+         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
     };
@@ -284,6 +284,10 @@ pub struct TimelineRow {
     pub subject_name: Option<String>,
     /// Their display name.
     pub subject_display_name: Option<String>,
+    /// `referenced`: the issue whose text mentions this one.
+    pub ref_issue_id: Option<IssueId>,
+    /// `referenced`: the comment that mentions this issue (`None`: the body of `ref_issue_id`).
+    pub ref_comment_id: Option<TimelineId>,
 }
 
 /// A new timeline entry for [`insert_entry`].
@@ -547,8 +551,8 @@ pub struct IssueFilter<'a> {
     pub closed: Option<bool>,
     /// Only issues of the user with this lowercase name.
     pub author_lower_name: Option<&'a str>,
-    /// Only issues whose title or body contains this text (case-insensitive for ASCII; the wildcards of
-    /// `LIKE` in it are literal).
+    /// Only issues whose title, body or a comment has every word of this text (as a prefix; see
+    /// [`search_expression`]).
     pub text: Option<&'a str>,
     /// Created at or after this time.
     pub created_from: Option<Timestamp>,
@@ -593,6 +597,23 @@ impl<'a> IssueFilter<'a> {
             no_assignee: false,
             mentioned_lower_name: None,
         }
+    }
+}
+
+/// The FTS5 match expression for the user's search text: its words (runs of letters and digits, as the
+/// tokenizer of the index splits them), each as a quoted prefix term, all of which must match. Nothing of
+/// the text reaches the expression but those words, so the syntax of FTS5 (`AND`, `NEAR`, `-`, `:`, `"`,
+/// `*`, ...) cannot be injected. `None`: the text has no word.
+pub fn search_expression(text: &str) -> Option<String> {
+    let terms: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| format!("\"{word}\"*"))
+        .collect();
+    if terms.is_empty() {
+        None
+    } else {
+        Some(terms.join(" "))
     }
 }
 
@@ -660,13 +681,23 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
             .push(")");
     }
     if let Some(text) = filter.text {
-        let pattern = crate::users::like_contains(text);
-        query
-            .push(" AND (i.title LIKE ")
-            .push_bind(pattern.clone())
-            .push(" ESCAPE '\\' OR i.body LIKE ")
-            .push_bind(pattern)
-            .push(" ESCAPE '\\')");
+        match search_expression(text) {
+            Some(expression) => {
+                query
+                    .push(" AND i.id IN (SELECT rowid FROM issue_search WHERE issue_search MATCH ")
+                    .push_bind(expression.clone())
+                    .push(
+                        " UNION SELECT t.issue_id FROM issue_comment_search s \
+                         JOIN issue_timeline t ON t.id = s.rowid WHERE issue_comment_search MATCH ",
+                    )
+                    .push_bind(expression)
+                    .push(")");
+            }
+            // Nothing a search could look for (only punctuation): nothing matches.
+            None => {
+                query.push(" AND 0 = 1");
+            }
+        }
     }
     for label in filter.labels {
         query
@@ -811,4 +842,109 @@ pub async fn list_participants<'e>(
     .fetch_all(executor)
     .await?;
     Ok(rows)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// References (E10.7)
+
+/// A new `referenced` entry for [`insert_reference`].
+#[derive(Clone, Copy, Debug)]
+pub struct NewReference {
+    /// The issue that is referenced (whose timeline gets the entry).
+    pub target: IssueId,
+    /// The issue whose text mentions it.
+    pub source: IssueId,
+    /// The comment that mentions it; `None`: the body of `source`.
+    pub comment: Option<CommentId>,
+    /// Who wrote the text.
+    pub actor_id: Option<UserId>,
+    /// Creation time.
+    pub now: Timestamp,
+}
+
+/// Appends a `referenced` entry to the timeline of `target`. Does not touch the issue.
+pub async fn insert_reference(tx: &mut WriteTx, reference: &NewReference) -> Result<TimelineId, StoreError> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO issue_timeline (issue_id, kind, actor_id, body, created_at, updated_at, ref_issue_id, \
+         ref_comment_id) VALUES ($1, 'referenced', $2, '', $3, $3, $4, $5) RETURNING id",
+    )
+    .bind(reference.target)
+    .bind(reference.actor_id)
+    .bind(reference.now)
+    .bind(reference.source)
+    .bind(reference.comment)
+    .fetch_one(tx)
+    .await?;
+    Ok(id)
+}
+
+/// The entries `(id, target issue)` that record the references of the body of `source` (`comment`
+/// `None`) or of one of its comments.
+pub async fn list_references_of<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    source: IssueId,
+    comment: Option<CommentId>,
+) -> Result<Vec<(TimelineId, IssueId)>, StoreError> {
+    let rows = match comment {
+        Some(comment) => {
+            sqlx::query_as(
+                "SELECT id, issue_id FROM issue_timeline WHERE kind = 'referenced' AND ref_issue_id = $1 \
+                 AND ref_comment_id = $2",
+            )
+            .bind(source)
+            .bind(comment)
+            .fetch_all(executor)
+            .await?
+        }
+        None => {
+            sqlx::query_as(
+                "SELECT id, issue_id FROM issue_timeline WHERE kind = 'referenced' AND ref_issue_id = $1 \
+                 AND ref_comment_id IS NULL",
+            )
+            .bind(source)
+            .fetch_all(executor)
+            .await?
+        }
+    };
+    Ok(rows)
+}
+
+/// An issue as the source of a reference shows: where it is and what it is called.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct SourceRow {
+    /// The issue.
+    pub id: IssueId,
+    /// Its repository.
+    pub repository_id: RepoId,
+    /// The owner of the repository.
+    pub owner_name: String,
+    /// The repository.
+    pub repository_name: String,
+    /// The number.
+    pub number: i64,
+    /// `issue` or `pull_request`.
+    pub kind: String,
+    /// The title.
+    pub title: String,
+}
+
+/// The issues `ids` with their repositories (the sources of the references of one page).
+pub async fn sources<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    ids: &[IssueId],
+) -> Result<Vec<SourceRow>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT i.id, i.repository_id, u.name AS owner_name, r.name AS repository_name, i.number, i.kind, \
+         i.title FROM issues i JOIN repositories r ON r.id = i.repository_id \
+         JOIN users u ON u.id = r.owner_id WHERE i.id IN (",
+    );
+    let mut separated = query.separated(", ");
+    for id in ids {
+        separated.push_bind(*id);
+    }
+    query.push(")");
+    Ok(query.build_query_as().fetch_all(executor).await?)
 }
