@@ -61,7 +61,15 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
         ("repositories,users", &["instance", "users", "repositories"][..]),
         (
             "all",
-            &["instance", "users", "repositories", "access", "search", "admin"][..],
+            &[
+                "instance",
+                "users",
+                "repositories",
+                "access",
+                "search",
+                "organizations",
+                "admin",
+            ][..],
         ),
         ("", &["instance"][..]),
     ] {

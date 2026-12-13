@@ -1,0 +1,69 @@
+{
+  "input": {
+    "$defs": {
+      "OrgArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter; an old name of a renamed organization leads to it).",
+            "type": "string"
+          }
+        ],
+        "description": "An organization given by name or by id."
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "organization": {
+        "$ref": "#/$defs/OrgArg",
+        "description": "The organization: the name or the numeric id."
+      },
+      "public": {
+        "description": "True lists the membership publicly, false conceals it.",
+        "type": "boolean"
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The member: the name or the numeric id; yourself when omitted."
+      }
+    },
+    "required": [
+      "organization",
+      "public"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "is_public": {
+        "description": "Whether the membership is public now.",
+        "type": "boolean"
+      },
+      "organization": {
+        "description": "The organization's name.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "organization",
+      "is_public"
+    ],
+    "type": "object"
+  }
+}

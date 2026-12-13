@@ -5,11 +5,14 @@ pub mod admin;
 pub mod collaborators;
 pub mod discovery;
 pub mod instance;
+pub mod orgs;
 pub mod repositories;
 pub mod search;
 pub mod settings;
 mod shared;
+pub mod teams;
 pub mod tokens;
+pub mod transfers;
 pub mod users;
 
 use crate::registry::{Registry, Toolset};
@@ -56,6 +59,14 @@ pub const SEARCH: Toolset = Toolset {
     default: false,
 };
 
+/// `organizations`: organizations, teams, membership and transfers of repositories (E05.14).
+pub const ORGANIZATIONS: Toolset = Toolset {
+    name: "organizations",
+    title: "Organizations",
+    description: "Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners.",
+    default: false,
+};
+
 /// `admin`: tools for administrators of the instance; not enabled by default (E03.9).
 pub const ADMIN: Toolset = Toolset {
     name: "admin",
@@ -88,6 +99,7 @@ pub fn registry() -> Registry {
         .toolset(REPOSITORIES)
         .toolset(ACCESS)
         .toolset(SEARCH)
+        .toolset(ORGANIZATIONS)
         .toolset(ADMIN);
     instance::register(&mut registry);
     discovery::register(&mut registry);
@@ -97,6 +109,9 @@ pub fn registry() -> Registry {
     collaborators::register(&mut registry);
     settings::register(&mut registry);
     search::register(&mut registry);
+    orgs::register(&mut registry);
+    teams::register(&mut registry);
+    transfers::register(&mut registry);
     admin::register(&mut registry);
     registry
 }

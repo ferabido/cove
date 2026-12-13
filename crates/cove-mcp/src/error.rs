@@ -170,6 +170,13 @@ impl From<Error> for ToolError {
             Error::Invalid { fields } if fields.iter().any(|f| f.field == "cursor") => {
                 "The cursor does not belong to this list or is damaged. Start again without a cursor."
             }
+            Error::Invalid { fields }
+                if fields
+                    .iter()
+                    .any(|f| f.field == "new_owner" && f.code == codes::IS_OWNER) =>
+            {
+                "The repository belongs to this owner already. Choose another new owner."
+            }
             Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::IS_OWNER) => {
                 "The user owns the repository and has full access already; an owner is never a collaborator."
             }
@@ -227,6 +234,32 @@ fn conflict_message(code: &str) -> &'static str {
         codes::NOT_COLLABORATOR => {
             "The user is not a collaborator of this repository. list_collaborators shows who is."
         }
+        codes::LAST_OWNER => {
+            "This would leave the organization without an owner. Add another owner to the owners team first."
+        }
+        codes::OWNERS_TEAM => {
+            "The owners team keeps its name, role, units and reach and cannot be deleted; only its description and members change."
+        }
+        codes::TEAM_MEMBER_EXISTS => "The user is in the team already. list_team_members shows who is.",
+        codes::NOT_TEAM_MEMBER => "The user is not in this team. list_team_members shows who is.",
+        codes::NOT_MEMBER => {
+            "The user is not a member of this organization. list_organization_members shows who is."
+        }
+        codes::TEAM_REPOSITORY_EXISTS => {
+            "The repository is in the team's list already. list_team_repositories shows the list."
+        }
+        codes::NOT_TEAM_REPOSITORY => {
+            "The repository is not in the team's list. list_team_repositories shows the list."
+        }
+        codes::INCLUDES_ALL_REPOSITORIES => {
+            "The team covers every repository of the organization and has no list. Turn includes_all_repositories off with update_team to use a list."
+        }
+        codes::HAS_REPOSITORIES => {
+            "The organization still owns repositories. Transfer them (start_transfer) or delete them first."
+        }
+        codes::TRANSFER_PENDING => {
+            "The repository has a pending transfer. Accept, decline or cancel it first (get_transfer shows it)."
+        }
         _ => {
             "The call contradicts the current state (see `conflict`). Read the current state and decide again."
         }
@@ -277,6 +310,26 @@ mod tests {
             let error = ToolError::from(error);
             assert_eq!(error.code(), code);
             assert!(!error.message().is_empty());
+        }
+    }
+
+    #[test]
+    fn organization_conflicts_say_what_to_do() {
+        for code in [
+            codes::LAST_OWNER,
+            codes::OWNERS_TEAM,
+            codes::TEAM_MEMBER_EXISTS,
+            codes::NOT_TEAM_MEMBER,
+            codes::NOT_MEMBER,
+            codes::TEAM_REPOSITORY_EXISTS,
+            codes::NOT_TEAM_REPOSITORY,
+            codes::INCLUDES_ALL_REPOSITORIES,
+            codes::HAS_REPOSITORIES,
+            codes::TRANSFER_PENDING,
+        ] {
+            let error = ToolError::from(Error::conflict(code));
+            assert_eq!(error.conflict(), Some(code));
+            assert!(!error.message().starts_with("The call contradicts"), "{code}");
         }
     }
 
