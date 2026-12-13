@@ -647,3 +647,155 @@ async fn changing_the_password_ends_other_sessions_and_keeps_this_browser_signed
     elsewhere.get("/user/settings").await.assert_status(303);
     server.shutdown().await;
 }
+
+// ---------------------------------------------------------------------------------------------------
+// E04.11: account deletion and data export
+
+#[tokio::test]
+async fn the_account_can_be_deleted_after_the_form_and_signing_in_cancels_it() {
+    let server = instance().await;
+    let client = signed_in(&server, "bob").await;
+    let page = "/user/settings/account";
+    client
+        .get_page(page)
+        .await
+        .assert_exists("#danger-zone #delete-form")
+        .assert_missing("#delete-blockers");
+
+    // A wrong name or password changes nothing and says why.
+    let wrong_name = post(
+        &client,
+        page,
+        "/user/settings/account/delete",
+        &[("confirm", "alice"), ("password", PASSWORD)],
+    )
+    .await;
+    wrong_name.assert_status(303);
+    assert_eq!(
+        wrong_name.location(),
+        Some("/user/settings/account?delete_error=confirm#danger-zone")
+    );
+    client
+        .get_page("/user/settings/account?delete_error=confirm")
+        .await
+        .assert_exists("#delete-error");
+    let wrong_password = post(
+        &client,
+        page,
+        "/user/settings/account/delete",
+        &[("confirm", "bob"), ("password", "nope")],
+    )
+    .await;
+    assert!(
+        wrong_password
+            .location()
+            .unwrap()
+            .contains("delete_error=password")
+    );
+    client
+        .get_page("/user/settings")
+        .await
+        .assert_exists("#avatar-section");
+
+    let done = post(
+        &client,
+        page,
+        "/user/settings/account/delete",
+        &[("confirm", "Bob"), ("password", PASSWORD)],
+    )
+    .await;
+    done.assert_status(303);
+    assert_eq!(done.location(), Some("/user/login"));
+    assert!(done.header("set-cookie").unwrap().contains("Max-Age=0"));
+    let pending =
+        users::account_deletion_status(server.services(), &Actor::System, UserRef::Name("bob".into()))
+            .await
+            .unwrap();
+    assert!(pending.is_some());
+    client.get("/user/settings").await.assert_status(303);
+
+    // Signing in during the grace period cancels the deletion.
+    let again = server.client();
+    sign_in(&again, "bob", PASSWORD).await.assert_status(303);
+    again
+        .get_page("/user/settings")
+        .await
+        .assert_exists("#avatar-section");
+    let pending =
+        users::account_deletion_status(server.services(), &Actor::System, UserRef::Name("bob".into()))
+            .await
+            .unwrap();
+    assert_eq!(pending, None);
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn owning_a_repository_blocks_the_deletion_form() {
+    let server = instance().await;
+    let ctx = server.services();
+    let alice = users::user_actor(ctx, &Actor::System, "alice".into())
+        .await
+        .unwrap();
+    cove_core::repos::create_repository(
+        ctx,
+        &alice,
+        cove_core::repos::CreateRepository {
+            name: "keep-me".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let client = signed_in(&server, "alice").await;
+    let page = client.get_page("/user/settings/account").await;
+    page.assert_exists("#delete-blockers")
+        .assert_count(".blocker-repository", 1)
+        .assert_missing("#delete-form");
+    assert_eq!(page.text(".blocker-repository"), "keep-me");
+    // Posting anyway is refused by the service.
+    let refused = post(
+        &client,
+        "/user/settings/account",
+        "/user/settings/account/delete",
+        &[("confirm", "alice"), ("password", PASSWORD)],
+    )
+    .await;
+    assert!(refused.location().unwrap().contains("delete_error=blocked"));
+    client
+        .get_page("/user/settings")
+        .await
+        .assert_exists("#avatar-section");
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_data_export_is_a_json_download_without_secrets() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    client
+        .get_page("/user/settings/account")
+        .await
+        .assert_exists("#export-link[href='/user/settings/account/export']");
+    let response = client.get("/user/settings/account/export").await;
+    response.assert_status(200);
+    assert_eq!(response.header("content-type"), Some("application/json"));
+    assert!(
+        response
+            .header("content-disposition")
+            .unwrap()
+            .starts_with("attachment")
+    );
+    assert_eq!(response.header("cache-control"), Some("no-store"));
+    let text = response.text();
+    let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(doc["account"]["name"], "alice");
+    assert!(!text.contains(PASSWORD));
+    assert!(!text.contains("argon2"));
+    // Anonymous visitors are sent to sign in.
+    server
+        .client()
+        .get("/user/settings/account/export")
+        .await
+        .assert_status(303);
+    server.shutdown().await;
+}

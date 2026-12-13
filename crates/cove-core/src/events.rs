@@ -132,6 +132,12 @@ pub enum Event {
     /// A user signed in from a device none of their current sessions has been used from (E04.10). A mail
     /// to the user follows with M26.
     NewDeviceSignIn(NewDeviceSignIn),
+    /// A user asked to delete the account: it is disabled until the deletion is due (E04.11).
+    AccountDeletionRequested(AccountChange),
+    /// A pending account deletion was cancelled (the user signed in, or an administrator cancelled).
+    AccountDeletionCancelled(AccountChange),
+    /// An account was deleted for good; what it wrote stays with the ghost as author.
+    AccountDeleted(AccountChange),
 }
 
 impl Event {
@@ -179,6 +185,9 @@ impl Event {
             Self::IssueUnassigned(_) => "issue.unassigned",
             Self::UserMentioned(_) => "user.mentioned",
             Self::NewDeviceSignIn(_) => "user.new_device_sign_in",
+            Self::AccountDeletionRequested(_) => "user.deletion_requested",
+            Self::AccountDeletionCancelled(_) => "user.deletion_cancelled",
+            Self::AccountDeleted(_) => "user.deleted",
         }
     }
 }
@@ -1115,5 +1124,23 @@ impl NewDeviceSignIn {
             device,
             address,
         }
+    }
+}
+
+/// A step of an account deletion.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct AccountChange {
+    /// The account.
+    pub user: UserId,
+    /// Its name.
+    pub name: String,
+    /// When the deletion is due (only for a request).
+    pub due_at: Option<Timestamp>,
+}
+
+impl AccountChange {
+    pub(crate) fn new(user: UserId, name: String, due_at: Option<Timestamp>) -> Self {
+        Self { user, name, due_at }
     }
 }

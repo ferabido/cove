@@ -1,6 +1,7 @@
 //! The pages, one module per area. Each module has its template structs (templates under
 //! `templates/pages/<area>/`) and handlers, and adds its routes in [`routes`].
 
+mod account_data;
 pub(crate) mod avatar;
 mod dashboard;
 mod editor;
@@ -29,6 +30,7 @@ use cove_core::Ctx;
 /// The routes of all pages.
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
+        .merge(account_data::routes())
         .merge(dashboard::routes())
         .merge(editor::routes())
         .merge(issue_page::routes())

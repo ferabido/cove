@@ -13,6 +13,7 @@
 #[macro_use]
 mod grants;
 
+pub mod account;
 pub mod audit;
 pub mod collaborators;
 mod count;

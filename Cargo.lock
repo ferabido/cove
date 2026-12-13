@@ -757,6 +757,7 @@ dependencies = [
  "cove-markup",
  "cove-test",
  "flate2",
+ "futures-core",
  "http",
  "image",
  "serde",
