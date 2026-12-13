@@ -6,7 +6,7 @@ interfaces are decoupled: everything the forge can do is a service function, the
 functions is an extensive **MCP server** for agents, the web UI comes second, a Gitea-compatible REST API
 third. It is meant to be very fast and to run from one binary with no configuration.
 
-Status: **milestone M00 (foundation) in progress**. The plan has 50 milestones, 24 epics and 329 issues.
+Status: **milestone M00 (foundation) under review**: `rgit-cove` starts with no configuration on an empty data directory and answers `/healthz`; no forge function yet. The plan has 50 milestones, 24 epics and 329 issues.
 
 ## Directory
 
