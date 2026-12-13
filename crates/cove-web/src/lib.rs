@@ -9,27 +9,84 @@
 //! Every response of these routes carries the security headers of [`security`].
 
 pub mod assets;
+mod auth_style;
 pub mod error_pages;
 pub mod i18n;
 mod pages;
 mod render;
 pub mod security;
 
-use axum::Router;
-use axum::routing::get;
-use cove_core::Ctx;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use axum::Router;
+use axum::extract::{Request, State};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::get;
+use cove_auth_web::AuthWeb;
+use cove_core::Ctx;
+use cove_core::setup::{self, SetupToken};
+
+pub use auth_style::styled;
 pub use render::render;
 
-/// The routes of the web UI, with the security headers. Mount at `/`.
-pub fn router(ctx: Ctx) -> Router {
+/// What the handlers need besides the service context.
+#[derive(Clone)]
+pub(crate) struct WebState {
+    /// The sessions: the cookies of a new session.
+    pub(crate) auth: AuthWeb,
+    /// The token of the first-run setup page; `None` when the instance needs no setup.
+    pub(crate) setup: Option<Arc<SetupToken>>,
+}
+
+/// The routes of the web UI, with the security headers. Mount at `/`, behind `auth.protect(..)` (it hands
+/// the pages the viewer and checks CSRF). `auth` should be the one [`styled`] returned, so the sign-in
+/// pages share the design. `setup` is the one-time token of the first-run setup (while the instance has no
+/// administrator): every page but the assets and the UI's own `/-/` routes leads to `/-/setup` then.
+pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
+    let setup = setup.map(Arc::new);
+    let guard = SetupGuard {
+        ctx: ctx.clone(),
+        open: setup.is_some(),
+        finished: Arc::new(AtomicBool::new(false)),
+    };
     Router::new()
         .route("/assets/{*path}", get(assets::serve))
         .merge(pages::routes())
+        .layer(axum::Extension(WebState { auth, setup }))
         .fallback(error_pages::not_found)
-        // Innermost first: error pages see the locale, the security headers cover everything.
+        // Innermost first: the setup redirect, the error pages (they see the locale), the locale, and the
+        // security headers around everything.
+        .layer(axum::middleware::from_fn_with_state(guard, setup_guard))
         .layer(axum::middleware::from_fn(error_pages::layer))
         .layer(axum::middleware::from_fn(i18n::layer))
         .layer(axum::middleware::from_fn(security::headers))
         .with_state(ctx)
+}
+
+#[derive(Clone)]
+struct SetupGuard {
+    ctx: Ctx,
+    /// This instance has a setup token.
+    open: bool,
+    /// An administrator exists: the setup is over, nothing to look up any more.
+    finished: Arc<AtomicBool>,
+}
+
+/// While the instance has no administrator, every page leads to the setup page.
+async fn setup_guard(State(guard): State<SetupGuard>, request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let exempt = path.starts_with("/assets/") || path.starts_with("/-/");
+    if guard.open && !exempt && !guard.finished.load(Ordering::Relaxed) {
+        match setup::setup_needed(&guard.ctx).await {
+            Ok(true) => return Redirect::to(pages::SETUP_PATH).into_response(),
+            Ok(false) => guard.finished.store(true, Ordering::Relaxed),
+            Err(error) => {
+                tracing::error!(%error, "cannot tell whether the setup is open");
+                return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    }
+    next.run(request).await
 }

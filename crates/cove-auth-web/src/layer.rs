@@ -99,7 +99,7 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
         let valid = token.is_some_and(|token| sessions::csrf_valid(&binding, &token));
         if cross_site || !valid {
             tracing::info!(method = %parts.method, path = %parts.uri.path(), "request refused: CSRF check failed");
-            let mut response = pages::csrf_failed(&parts.headers);
+            let mut response = pages::csrf_failed(&auth, &parts.headers);
             if let Some(seed) = &new_seed {
                 append_cookie(&mut response, mode.set_cookie(mode.seed_cookie(), seed, None));
             }

@@ -1,0 +1,14 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ texts.sign_in_title }}{% endblock %}
+{% block page %}
+<div class="box box-body empty">
+<div class="empty-icon">{{ m::icon("circle-check") }}</div>
+<p id="signed-in">{{ texts.signed_in_as }}</p>
+<form method="post" action="/user/logout" id="sign-out">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn" type="submit">{{ m::icon("log-out") }}{{ texts.sign_out_button }}</button>
+</form>
+<a href="/">{{ crate::i18n::t("auth.to_dashboard") }}</a>
+</div>
+{% endblock %}

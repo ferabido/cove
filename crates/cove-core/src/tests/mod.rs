@@ -17,6 +17,7 @@ mod repos_access;
 mod repos_settings;
 mod teams;
 mod sessions;
+mod setup;
 mod tokens;
 mod transfers;
 mod users;

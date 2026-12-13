@@ -158,3 +158,26 @@ A handler answers a bare 403, 404, 500 or 503 (no content type); the router turn
 when `Accept` prefers JSON, `{"error": {"code", "message", "detail", "request_id"}}` (the request id on 500
 and 503). A response with its own content type is left alone. The router's fallback answers 404, so unknown
 paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses for tests.
+
+## Application pages, sign-in and first-run setup
+
+- **Layout.** Application pages extend `layout/app.html` (the base layout plus instance name, navigation and
+  user menu) and fill the block `page`. The struct has a field `shell: pages::shell::Shell`, built by
+  `Shell::new(ctx, &viewer, path, active)` (one query: the user's name) or `Shell::minimal` (no
+  navigation: setup, sign-in, consent). Icons come from the macros of `layout/macros.html`
+  (`{{ m::icon("plus") }}`).
+- **Sessions.** `cove_web::router(ctx, auth, setup_token)` is mounted behind `auth.protect(..)`; handlers
+  take `Viewer` or `SignedInUser`. `cove_web::styled(auth)` gives the `AuthWeb` a `PageRenderer`, so
+  `/user/login`, sign-out and consent are rendered with the design system (templates in
+  `templates/pages/auth/`, same forms and element ids as the plain pages of `cove-auth-web`).
+- **First-run setup.** While the instance has no administrator and `setup_token` is `Some`, every page
+  except `/assets/` and `/-/` redirects to `/-/setup`. The token is made at start (`SetupToken::generate`),
+  printed in the serve banner and kept in memory only; the page calls `cove_core::setup::complete_setup`
+  (administrator through `users::bootstrap_admin`, instance name and base URL in `meta`), signs the
+  administrator in and redirects to `/`. Afterwards `/-/setup` answers `404`. The cookie mode of the
+  sessions follows the base URL given at start, so a changed scheme or host is complete after a restart.
+- **Dashboard** (`/`) and **new repository** (`/repo/new`): searches and creates through
+  `discovery::search_repositories` and `repos::create_repository`; filter, sort and cursor in the URL
+  (`q`, `sort=<field>-<asc|desc>`, `cursor`); field errors are the service's codes, written by
+  `i18n::error_text`. A created repository leads to `/?created=<owner>/<name>` until the repository page
+  exists.

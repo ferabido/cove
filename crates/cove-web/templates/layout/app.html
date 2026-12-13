@@ -1,0 +1,48 @@
+{#- The layout of the signed-in and signed-out application pages: the base layout plus the instance name,
+    the main navigation and the user menu in the header. A page struct has a field `shell: Shell` (and
+    `i18n` keys) and extends this file; it fills `title` and `page` (inside the content container). -#}
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as m %}
+
+{% block brand_instance %}{% if shell.instance_name != "rgit-cove" %}<span class="app-brand-instance">{{ shell.instance_name }}</span>{% endif %}{% endblock %}
+
+{% block header_nav %}
+{%- if !shell.minimal %}
+{%- if shell.user.is_some() %}
+<nav class="app-nav" aria-label="{{ crate::i18n::t("app.nav_main") }}">
+<a href="/"{% if shell.active == "dashboard" %} aria-current="page"{% endif %}>{{ m::icon("house") }}{{ crate::i18n::t("app.nav_dashboard") }}</a>
+</nav>
+{%- else %}
+<span class="app-nav"></span>
+{%- endif %}
+<div class="app-header-actions">
+{%- if let Some(user) = shell.user %}
+<details class="menu">
+<summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::t("app.nav_create") }}">{{ m::icon("plus") }}{{ m::icon_sm("chevron-down") }}</summary>
+<div class="menu-panel">
+<a class="menu-item" href="/repo/new">{{ m::icon("book-marked") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
+</div>
+</details>
+<details class="menu">
+<summary class="btn btn-ghost btn-icon" aria-label="{{ crate::i18n::t("app.nav_user_menu") }}"><span class="avatar avatar-sm">{{ user.initial }}</span></summary>
+<div class="menu-panel">
+<div class="menu-header">{{ crate::i18n::t("app.nav_signed_in_as") }} <strong>{{ user.name }}</strong></div>
+<hr class="menu-separator">
+<form method="post" action="/user/logout" id="sign-out">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button type="submit" class="menu-item">{{ m::icon("log-out") }}{{ crate::i18n::t("app.nav_sign_out") }}</button>
+</form>
+</div>
+</details>
+{%- else %}
+<a class="btn btn-primary btn-sm" href="{{ shell.sign_in_url }}">{{ m::icon("log-in") }}{{ crate::i18n::t("app.sign_in") }}</a>
+{%- endif %}
+</div>
+{%- endif %}
+{% endblock %}
+
+{% block content %}
+<div class="container app-main{% if shell.narrow %} container-narrow{% endif %}">
+{% block page %}{% endblock %}
+</div>
+{% endblock %}

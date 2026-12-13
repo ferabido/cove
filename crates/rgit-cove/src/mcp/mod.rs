@@ -177,7 +177,7 @@ async fn local_stopped(
             return Err(format!("cannot set up the services: {}", chain(&e)));
         }
     };
-    let mcp = app::build_mcp(settings, &ctx, settings.http.listen);
+    let mcp = app::build_mcp(settings, &ctx);
     let session = mcp.serve_stream(
         Caller::Fixed(Actor::System),
         tokio::io::stdin(),

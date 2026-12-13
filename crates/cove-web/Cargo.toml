@@ -15,6 +15,7 @@ workspace = true
 # An interface crate: it depends on cove-core and on nothing below it (ADR 0003, ADR 0005).
 [dependencies]
 cove-core.workspace = true
+cove-auth-web.workspace = true
 askama.workspace = true
 axum.workspace = true
 http.workspace = true
@@ -22,6 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 tokio.workspace = true
+serde_urlencoded.workspace = true
 tracing.workspace = true
 
 # The asset pipeline (build.rs): content hashes, the import map's CSP hash, gzip and brotli variants.
