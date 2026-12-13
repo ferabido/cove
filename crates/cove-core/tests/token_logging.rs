@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use cove_core::tokens::{self, CreateToken, TokenQuery};
 use cove_core::users::{self, CreateUser, PasswordParams};
-use cove_core::{Actor, Ctx, ManualClock, PageRequest, RepoId, Scopes, Timestamp};
+use cove_core::{Actor, Ctx, ManualClock, PageRequest, Scopes, Timestamp};
 use cove_store::{Store, StoreOptions};
 use tracing_subscriber::fmt::MakeWriter;
 
@@ -80,7 +80,6 @@ async fn the_token_value_never_appears_in_logs() {
             user: Some(alice.into()),
             name: "logged".into(),
             scopes: Scopes::parse("write:repository,read:user").unwrap(),
-            repositories: Some(vec![RepoId::new(1)]),
             expires_at: start.checked_add(Duration::from_secs(60)),
             ..Default::default()
         },
