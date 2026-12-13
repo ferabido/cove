@@ -40,6 +40,10 @@
 //! read scope (or a read-only token) only its reading part (an admin's read token reads the settings,
 //! writes nothing; the level it shows is read), without either nothing.
 //!
+//! A **unit switched off** for the repository (so far only the issues unit, `repositories.issues_enabled`)
+//! does not exist: every request for it, reading or writing, is `NotFound` for everyone, administrators and
+//! `System` included (Gitea answers 404 too). The settings switch it back on.
+//!
 //! An **archived** repository is read-only on every path: writing to a content unit is refused with the
 //! conflict [`codes::REPOSITORY_ARCHIVED`] even for those who may write, while admins still change its
 //! settings (and unarchive or delete it).
@@ -52,6 +56,7 @@
 //! |---|---|
 //! | anonymous, the instance requires signing in (whether the repository exists or not) | `Unauthenticated` |
 //! | the repository does not exist | `NotFound` |
+//! | the unit is switched off | `NotFound` |
 //! | no level for the unit, and the repository is not public | `NotFound` (never `Forbidden`) |
 //! | a token restricted to other repositories, public or not | `NotFound` |
 //! | anonymous, may see it but wants more | `Unauthenticated` |
@@ -282,6 +287,8 @@ pub(crate) struct Subject {
     pub(crate) owner_visibility: OrgVisibility,
     pub(crate) visibility: Visibility,
     pub(crate) archived: bool,
+    /// The issues unit is on (E10.1).
+    pub(crate) issues_enabled: bool,
 }
 
 impl Subject {
@@ -292,7 +299,17 @@ impl Subject {
             owner_visibility: OrgVisibility::from_db(&row.owner_visibility)?,
             visibility: Visibility::from_db(&row.visibility)?,
             archived: row.archived,
+            issues_enabled: row.issues_enabled,
         })
+    }
+
+    /// Whether `unit` is switched on for the repository (only the issues unit can be switched off so
+    /// far; M13 adds pull requests).
+    pub(crate) fn unit_enabled(self, unit: Unit) -> bool {
+        match unit {
+            Unit::Issues => self.issues_enabled,
+            _ => true,
+        }
     }
 
     /// The visibility that counts for someone who is a member of the owning organization or not: an
@@ -425,6 +442,10 @@ pub(crate) fn decide(
     let Some((repo, grants)) = repo else {
         return Err(Error::NotFound);
     };
+    // A unit that is switched off does not exist, for everyone (Gitea answers 404 too).
+    if !repo.unit_enabled(wanted.unit) {
+        return Err(Error::NotFound);
+    }
     let visibility = repo.visibility_for(grants.member());
     let level = level_of(actor, repo, visibility, grants, wanted.unit);
     if let Some((own, most)) = level
@@ -875,6 +896,7 @@ mod tests {
             owner_visibility: OrgVisibility::Public,
             visibility,
             archived: false,
+            issues_enabled: true,
         }
     }
 
@@ -1092,6 +1114,26 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_switched_off_does_not_exist() {
+        let off = Subject {
+            issues_enabled: false,
+            ..subject(Visibility::Public)
+        };
+        for (name, actor) in actors() {
+            let grants = grants_of(actor.user_id());
+            let got = row(&actor, false, off, &grants);
+            let on = row(&actor, false, subject(Visibility::Public), &grants);
+            // Issues read and write are not found; every other unit is as before.
+            assert_eq!(&got[2..4], "NN", "{name}");
+            assert_eq!(&got[..2], &on[..2], "{name}");
+            assert_eq!(&got[4..], &on[4..], "{name}");
+            if actor == Actor::Anonymous {
+                assert_eq!(row(&actor, true, off, &grants), "UUUUUUUUUUUU");
+            }
+        }
+    }
+
+    #[test]
     fn team_grants_count_per_unit() {
         let other = user(OTHER, false);
         let write_all = TeamGrant {
@@ -1212,6 +1254,7 @@ mod tests {
                             owner_visibility,
                             visibility,
                             archived: false,
+                            issues_enabled: true,
                         })
                 })
             })

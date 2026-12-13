@@ -1,0 +1,1053 @@
+//! Issues (E10.1): the per-repository numbering shared with pull requests, issues with a title, a body,
+//! an author and an open or closed state, their comments, a typed timeline of what happened, the history
+//! of edited content, and the per-repository switch of the issues unit.
+//!
+//! | Function | What |
+//! |---|---|
+//! | [`create_issue`], [`get_issue`], [`update_issue`] | open, read, edit the title and body |
+//! | [`close_issue`], [`reopen_issue`] | the state, with a [`StateReason`] when closing |
+//! | [`create_comment`], [`edit_comment`], [`delete_comment`] | comments (entries of the timeline) |
+//! | [`list_timeline`] | the timeline, oldest first, cursor-paginated |
+//! | [`list_content_versions`] | the stored versions of an edited body or comment, newest first |
+//! | [`issues_enabled`], [`set_issues_enabled`] | the switch of the unit |
+//!
+//! Who may do what is decided in `policy.rs` (its module documentation has the table) on top of the access
+//! check of `repos/access.rs`; a scan in `tests/issues.rs` proves that every public function here calls
+//! into both.
+//!
+//! # Numbers
+//!
+//! Every repository has one sequence of numbers for issues and pull requests (`IssueKind`), given out in
+//! the creating transaction by one upsert of `issue_indexes` (ported from Gitea's resource index). Numbers
+//! start at 1, are never given out twice and are not reused when an issue is deleted (M33). Issues are
+//! addressed by [`IssueRef`]: the repository and the number.
+//!
+//! # Content
+//!
+//! Titles, bodies and comments are user content: stored as given (a title is trimmed), never interpreted
+//! here (Markdown is rendered by the interfaces). The first edit of a body or comment stores its original
+//! as a version too, so [`list_content_versions`] shows the complete history; content never edited has
+//! none. A body may be empty, a comment may not.
+//!
+//! # Timeline
+//!
+//! What happened after an issue was opened is its timeline: [`TimelineEntry`] with a [`TimelineEvent`]
+//! (a comment, closed, reopened, title changed; later work adds labels, milestones, assignees, references
+//! as new variants). The order is by time, then by id. Deleting a comment removes its entry and its
+//! versions and lowers the comment count; the other entries and the cursors of the list stay valid.
+//!
+//! # Events
+//!
+//! [`Event::IssueOpened`], [`Event::IssueEdited`], [`Event::IssueClosed`], [`Event::IssueReopened`],
+//! [`Event::IssueCommentCreated`], [`Event::IssueCommentEdited`], [`Event::IssueCommentDeleted`]; the
+//! switch publishes [`Event::RepositoryUpdated`] with `issues_enabled`. A call that changes nothing
+//! (closing a closed issue, an edit to the same text) publishes nothing.
+
+mod policy;
+
+use cove_store::Timestamp;
+use cove_store::ids::{CommentId, IssueId, RepoId, TimelineId, UserId};
+use cove_store::issues::{
+    self as store, IssueRow, ListTimeline, ListVersions, NewEntry, NewIssue, NewVersion, TimelineRow,
+    VersionRow,
+};
+use cove_store::repos as repo_store;
+use serde::{Deserialize, Serialize};
+
+use crate::actor::Actor;
+use crate::ctx::Ctx;
+use crate::error::{Error, Validation, codes};
+use crate::events::{Event, IssueChange, IssueClosed, IssueCommentChange, IssueEdited, RepositoryUpdated};
+use crate::page::{Cursor, Page, PageRequest};
+use crate::repos::access::{self, Authorized, Db, Resolver, Wanted};
+use crate::repos::{RepoRef, Unit};
+use crate::uow::UnitOfWork;
+
+/// The longest title, in characters (Gitea's limit).
+pub const TITLE_MAX_LEN: usize = 255;
+/// The longest body of an issue or comment, in characters.
+pub const BODY_MAX_LEN: usize = 65_536;
+
+/// The list name inside the cursors of [`list_timeline`].
+const TIMELINE_LIST: &str = "issue_timeline";
+/// The list name inside the cursors of [`list_content_versions`].
+const VERSIONS_LIST: &str = "issue_content_versions";
+
+/// An issue of a repository: the repository and the number. In JSON `{"repo": ..., "number": 7}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct IssueRef {
+    /// The repository.
+    pub repo: RepoRef,
+    /// The number in the repository.
+    pub number: i64,
+}
+
+impl IssueRef {
+    /// The issue `number` of `repo`.
+    pub fn new(repo: impl Into<RepoRef>, number: i64) -> Self {
+        Self {
+            repo: repo.into(),
+            number,
+        }
+    }
+}
+
+/// What a numbered item of a repository is. Both share the numbers of the repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum IssueKind {
+    /// An issue.
+    Issue,
+    /// A pull request (M13).
+    PullRequest,
+}
+
+impl IssueKind {
+    fn as_db(self) -> &'static str {
+        match self {
+            Self::Issue => "issue",
+            Self::PullRequest => "pull_request",
+        }
+    }
+
+    fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "issue" => Ok(Self::Issue),
+            "pull_request" => Ok(Self::PullRequest),
+            other => {
+                tracing::error!(kind = other, "unknown issue kind in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
+
+    /// The unit whose permission and switch apply.
+    pub fn unit(self) -> Unit {
+        match self {
+            Self::Issue => Unit::Issues,
+            Self::PullRequest => Unit::PullRequests,
+        }
+    }
+}
+
+/// Open or closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueState {
+    /// Open.
+    Open,
+    /// Closed.
+    Closed,
+}
+
+/// Why an issue was closed (GitHub's state reasons; Gitea has none).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StateReason {
+    /// Done. The default.
+    #[default]
+    Completed,
+    /// Will not be done.
+    NotPlanned,
+    /// Another issue covers it.
+    Duplicate,
+}
+
+impl StateReason {
+    fn as_db(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::NotPlanned => "not_planned",
+            Self::Duplicate => "duplicate",
+        }
+    }
+
+    fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "completed" => Ok(Self::Completed),
+            "not_planned" => Ok(Self::NotPlanned),
+            "duplicate" => Ok(Self::Duplicate),
+            other => {
+                tracing::error!(reason = other, "unknown state reason in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
+}
+
+/// A user as shown with issues, comments and timeline entries.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueUser {
+    /// The id.
+    pub id: UserId,
+    /// The name.
+    pub name: String,
+    /// The display name; empty when not given.
+    pub display_name: String,
+}
+
+impl IssueUser {
+    /// The user of stored columns; `None` when the account is gone (or for the server).
+    fn of(id: Option<UserId>, name: Option<String>, display_name: Option<String>) -> Option<Self> {
+        id.map(|id| Self {
+            id,
+            name: name.unwrap_or_default(),
+            display_name: display_name.unwrap_or_default(),
+        })
+    }
+}
+
+/// An issue (or, from M13, a pull request as an issue).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Issue {
+    /// The id.
+    pub id: IssueId,
+    /// The repository.
+    pub repository: RepoId,
+    /// The number in the repository.
+    pub number: i64,
+    /// Issue or pull request.
+    pub kind: IssueKind,
+    /// The title.
+    pub title: String,
+    /// The latest version of the body (user content).
+    pub body: String,
+    /// The author; `None` when the account is gone.
+    pub author: Option<IssueUser>,
+    /// Open or closed.
+    pub state: IssueState,
+    /// While closed: when.
+    pub closed_at: Option<Timestamp>,
+    /// While closed: by whom (`None` also when the server closed it or the account is gone).
+    pub closed_by: Option<IssueUser>,
+    /// While closed: why.
+    pub state_reason: Option<StateReason>,
+    /// The number of comments.
+    pub comment_count: u64,
+    /// When it was opened.
+    pub created_at: Timestamp,
+    /// The last change of the issue or its timeline.
+    pub updated_at: Timestamp,
+    /// The last edit of the title or body; `None` when never edited.
+    pub edited_at: Option<Timestamp>,
+}
+
+/// A comment of an issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Comment {
+    /// The id (also the id of its timeline entry).
+    pub id: CommentId,
+    /// The issue.
+    pub issue: IssueId,
+    /// The author; `None` when the account is gone.
+    pub author: Option<IssueUser>,
+    /// The latest version of the text (user content).
+    pub body: String,
+    /// When it was written.
+    pub created_at: Timestamp,
+    /// The last change.
+    pub updated_at: Timestamp,
+    /// The last edit; `None` when never edited.
+    pub edited_at: Option<Timestamp>,
+}
+
+/// An entry of an issue's timeline.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TimelineEntry {
+    /// The id; for a comment also the comment's id.
+    pub id: TimelineId,
+    /// Who did it; `None`: the server, or an account that is gone.
+    pub actor: Option<IssueUser>,
+    /// When.
+    pub created_at: Timestamp,
+    /// What happened.
+    #[serde(flatten)]
+    pub event: TimelineEvent,
+}
+
+/// What a timeline entry records. In JSON the field `kind` names the variant. Later issues add
+/// variants (labels, milestones, assignees, references, reviews, ...); clients ignore kinds they do not
+/// know.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum TimelineEvent {
+    /// A comment.
+    Comment {
+        /// The latest version of the text (user content).
+        body: String,
+        /// The last change.
+        updated_at: Timestamp,
+        /// The last edit; `None` when never edited.
+        edited_at: Option<Timestamp>,
+    },
+    /// The issue was closed.
+    Closed {
+        /// Why.
+        reason: StateReason,
+    },
+    /// The issue was reopened.
+    Reopened,
+    /// The title changed.
+    TitleChanged {
+        /// The title before.
+        from: String,
+        /// The title after.
+        to: String,
+    },
+}
+
+/// The stored kinds of [`TimelineEvent`].
+mod kinds {
+    pub(super) const COMMENT: &str = "comment";
+    pub(super) const CLOSED: &str = "closed";
+    pub(super) const REOPENED: &str = "reopened";
+    pub(super) const TITLE_CHANGED: &str = "title_changed";
+}
+
+/// A version of an edited body or comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ContentVersion {
+    /// Who wrote this version; `None`: the server, or an account that is gone.
+    pub editor: Option<IssueUser>,
+    /// The text.
+    pub body: String,
+    /// When it was written.
+    pub created_at: Timestamp,
+}
+
+/// Input of [`create_issue`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CreateIssue {
+    /// The repository.
+    pub repo: RepoRef,
+    /// The title: 1 to 255 characters after trimming, on one line.
+    pub title: String,
+    /// The body: at most 65,536 characters; may be empty.
+    #[serde(default)]
+    pub body: String,
+}
+
+/// Input of [`update_issue`]: the fields to change.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct UpdateIssue {
+    /// The issue.
+    pub issue: IssueRef,
+    /// A new title.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// A new body.
+    #[serde(default)]
+    pub body: Option<String>,
+}
+
+/// Input of [`create_comment`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CreateComment {
+    /// The issue.
+    pub issue: IssueRef,
+    /// The text: not empty, at most 65,536 characters.
+    pub body: String,
+}
+
+/// Input of [`edit_comment`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct EditComment {
+    /// The issue.
+    pub issue: IssueRef,
+    /// The comment.
+    pub comment: CommentId,
+    /// The new text: not empty, at most 65,536 characters.
+    pub body: String,
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Validation
+
+/// A title: trimmed, 1 to [`TITLE_MAX_LEN`] characters, no control characters (one line).
+fn check_title(title: &str) -> Result<(), &'static str> {
+    if title.is_empty() {
+        Err(codes::REQUIRED)
+    } else if title.chars().count() > TITLE_MAX_LEN {
+        Err(codes::TOO_LONG)
+    } else if title.chars().any(char::is_control) {
+        Err(codes::INVALID)
+    } else {
+        Ok(())
+    }
+}
+
+/// A body: at most [`BODY_MAX_LEN`] characters, no NUL (which PostgreSQL text cannot hold).
+fn check_body(body: &str) -> Result<(), &'static str> {
+    if body.chars().count() > BODY_MAX_LEN {
+        Err(codes::TOO_LONG)
+    } else if body.contains('\0') {
+        Err(codes::INVALID)
+    } else {
+        Ok(())
+    }
+}
+
+/// A comment: a body that is not blank.
+fn check_comment(body: &str) -> Result<(), &'static str> {
+    if body.trim().is_empty() {
+        Err(codes::REQUIRED)
+    } else {
+        check_body(body)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Loading and output
+
+/// The repository `repo` checked for reading the issues unit, inside a command.
+async fn authorize_repo(
+    uow: &mut UnitOfWork,
+    resolver: &mut Resolver<'_>,
+    repo: &RepoRef,
+) -> Result<Authorized, Error> {
+    let row = resolver.load(Db::Tx(uow.tx()), repo).await?;
+    resolver
+        .authorize(Db::Tx(uow.tx()), row, Wanted::read(Unit::Issues))
+        .await
+}
+
+/// The issue `issue` names and its repository checked for reading the unit of the issue's kind, inside a
+/// command. A repository that may not be read, a unit switched off, a number that does not exist: all
+/// `NotFound` (or the refusal of the repository).
+async fn load_issue(
+    uow: &mut UnitOfWork,
+    resolver: &mut Resolver<'_>,
+    issue: &IssueRef,
+) -> Result<(Authorized, IssueRow, IssueKind), Error> {
+    let row = resolver.load(Db::Tx(uow.tx()), &issue.repo).await?;
+    let found = match &row {
+        Some(repo) if issue.number > 0 => store::get_by_number(uow.tx(), repo.id, issue.number).await?,
+        _ => None,
+    };
+    finish_load(resolver, Db::Tx(uow.tx()), row, found).await
+}
+
+/// [`load_issue`] for queries, on the reader pool.
+async fn read_issue(
+    ctx: &Ctx,
+    resolver: &mut Resolver<'_>,
+    issue: &IssueRef,
+) -> Result<(Authorized, IssueRow, IssueKind), Error> {
+    let row = resolver.load(Db::Reader(ctx.store()), &issue.repo).await?;
+    let found = match &row {
+        Some(repo) if issue.number > 0 => {
+            store::get_by_number(ctx.store().reader(), repo.id, issue.number).await?
+        }
+        _ => None,
+    };
+    finish_load(resolver, Db::Reader(ctx.store()), row, found).await
+}
+
+/// Checks the repository for the unit of the issue's kind (the issues unit when there is no issue, so a
+/// missing number is only revealed to those who may read issues).
+async fn finish_load(
+    resolver: &mut Resolver<'_>,
+    db: Db<'_>,
+    row: Option<repo_store::RepoRow>,
+    found: Option<IssueRow>,
+) -> Result<(Authorized, IssueRow, IssueKind), Error> {
+    let kind = found
+        .as_ref()
+        .map(|issue| IssueKind::from_db(&issue.kind))
+        .transpose()?;
+    let unit = kind.unwrap_or(IssueKind::Issue).unit();
+    let granted = resolver.authorize(db, row, Wanted::read(unit)).await?;
+    match (found, kind) {
+        (Some(issue), Some(kind)) => Ok((granted, issue, kind)),
+        _ => Err(Error::NotFound),
+    }
+}
+
+fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {
+    Ok(Issue {
+        id: row.id,
+        repository: row.repository_id,
+        number: row.number,
+        kind: IssueKind::from_db(&row.kind)?,
+        title: row.title,
+        body: row.body,
+        author: IssueUser::of(row.author_id, row.author_name, row.author_display_name),
+        state: if row.is_closed {
+            IssueState::Closed
+        } else {
+            IssueState::Open
+        },
+        closed_at: row.closed_at,
+        closed_by: IssueUser::of(row.closed_by_id, row.closed_by_name, row.closed_by_display_name),
+        state_reason: row
+            .state_reason
+            .as_deref()
+            .map(StateReason::from_db)
+            .transpose()?,
+        comment_count: u64::try_from(row.comment_count).unwrap_or(0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        edited_at: row.edited_at,
+    })
+}
+
+fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
+    let event = match row.kind.as_str() {
+        kinds::COMMENT => TimelineEvent::Comment {
+            body: row.body,
+            updated_at: row.updated_at,
+            edited_at: row.edited_at,
+        },
+        kinds::CLOSED => TimelineEvent::Closed {
+            reason: StateReason::from_db(row.new_value.as_deref().unwrap_or("completed"))?,
+        },
+        kinds::REOPENED => TimelineEvent::Reopened,
+        kinds::TITLE_CHANGED => TimelineEvent::TitleChanged {
+            from: row.old_value.unwrap_or_default(),
+            to: row.new_value.unwrap_or_default(),
+        },
+        other => {
+            tracing::error!(kind = other, "unknown timeline kind in the database");
+            return Err(Error::Internal);
+        }
+    };
+    Ok(TimelineEntry {
+        id: row.id,
+        actor: IssueUser::of(row.actor_id, row.actor_name, row.actor_display_name),
+        created_at: row.created_at,
+        event,
+    })
+}
+
+fn comment_from_row(row: TimelineRow) -> Comment {
+    Comment {
+        id: row.id,
+        issue: row.issue_id,
+        author: IssueUser::of(row.actor_id, row.actor_name, row.actor_display_name),
+        body: row.body,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        edited_at: row.edited_at,
+    }
+}
+
+fn version_from_row(row: VersionRow) -> ContentVersion {
+    ContentVersion {
+        editor: IssueUser::of(row.editor_id, row.editor_name, row.editor_display_name),
+        body: row.body,
+        created_at: row.created_at,
+    }
+}
+
+/// The issue as stored now, inside the command (after its changes).
+async fn reload(uow: &mut UnitOfWork, repo: RepoId, number: i64) -> Result<Issue, Error> {
+    let row = store::get_by_number(uow.tx(), repo, number)
+        .await?
+        .ok_or(Error::Internal)?;
+    issue_from_row(row)
+}
+
+/// Stores the new version of an edited content; on its first edit the original first.
+async fn keep_version(
+    uow: &mut UnitOfWork,
+    issue: IssueId,
+    comment: Option<CommentId>,
+    original: (&str, Option<UserId>, Timestamp),
+    new: (&str, Option<UserId>),
+) -> Result<(), Error> {
+    let now = uow.now();
+    if !store::has_versions(uow.tx(), issue, comment).await? {
+        let (body, editor_id, created_at) = original;
+        store::insert_version(
+            uow.tx(),
+            &NewVersion {
+                issue_id: issue,
+                comment_id: comment,
+                editor_id,
+                body,
+                created_at,
+            },
+        )
+        .await?;
+    }
+    store::insert_version(
+        uow.tx(),
+        &NewVersion {
+            issue_id: issue,
+            comment_id: comment,
+            editor_id: new.1,
+            body: new.0,
+            created_at: now,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Issues
+
+/// Opens an issue in a repository. Every signed-in user who may read the issues may open one.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (of the repository, `policy.rs`); `Conflict`
+/// [`codes::REPOSITORY_ARCHIVED`]; `Invalid` on `title` (`required`, `too_long`, `invalid`) and `body`
+/// (`too_long`, `invalid`). Publishes [`Event::IssueOpened`].
+pub async fn create_issue(ctx: &Ctx, actor: &Actor, input: CreateIssue) -> Result<Issue, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let granted = authorize_repo(&mut uow, &mut resolver, &input.repo).await?;
+    let author = policy::participate(actor, &granted, Unit::Issues)?;
+    let title = input.title.trim();
+    let mut v = Validation::new();
+    v.check("title", check_title(title));
+    v.check("body", check_body(&input.body));
+    v.finish()?;
+
+    let repo = granted.row().id;
+    let now = uow.now();
+    let number = store::next_number(uow.tx(), repo).await?;
+    let id = store::insert(
+        uow.tx(),
+        &NewIssue {
+            repository_id: repo,
+            number,
+            kind: IssueKind::Issue.as_db(),
+            title,
+            body: &input.body,
+            author_id: Some(author),
+            now,
+        },
+    )
+    .await?;
+    uow.publish(Event::IssueOpened(IssueChange::new(repo, id, number)));
+    let issue = reload(&mut uow, repo, number).await?;
+    uow.commit().await?;
+    Ok(issue)
+}
+
+/// The issue `issue` names.
+///
+/// Errors: `NotFound` (also for a number that does not exist), `Unauthenticated`, `Forbidden`.
+pub async fn get_issue(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Result<Issue, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
+    issue_from_row(row)
+}
+
+/// Changes the title and/or the body of an issue: its author or a writer. A changed title is recorded in
+/// the timeline; a changed body keeps its earlier version. Fields equal to the stored ones change nothing.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`];
+/// `Invalid` on `title` and `body` as for [`create_issue`]. Publishes [`Event::IssueEdited`] when
+/// something changed.
+pub async fn update_issue(ctx: &Ctx, actor: &Actor, input: UpdateIssue) -> Result<Issue, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &input.issue).await?;
+    policy::change(actor, &granted, kind.unit(), row.author_id)?;
+    let title = input.title.as_deref().map(str::trim);
+    let mut v = Validation::new();
+    if let Some(title) = title {
+        v.check("title", check_title(title));
+    }
+    if let Some(body) = &input.body {
+        v.check("body", check_body(body));
+    }
+    v.finish()?;
+
+    let new_title = title.filter(|title| *title != row.title);
+    let new_body = input.body.as_deref().filter(|body| *body != row.body);
+    let mut changed = Vec::new();
+    if new_title.is_some() {
+        changed.push("title");
+    }
+    if new_body.is_some() {
+        changed.push("body");
+    }
+    if changed.is_empty() {
+        return issue_from_row(row);
+    }
+    let now = uow.now();
+    let editor = actor.user_id();
+    if let Some(body) = new_body {
+        keep_version(
+            &mut uow,
+            row.id,
+            None,
+            (&row.body, row.author_id, row.created_at),
+            (body, editor),
+        )
+        .await?;
+    }
+    if let Some(title) = new_title {
+        store::insert_entry(
+            uow.tx(),
+            &NewEntry {
+                issue_id: row.id,
+                kind: kinds::TITLE_CHANGED,
+                actor_id: editor,
+                body: "",
+                old_value: Some(&row.title),
+                new_value: Some(title),
+                now,
+            },
+        )
+        .await?;
+    }
+    store::update_content(
+        uow.tx(),
+        row.id,
+        new_title.unwrap_or(&row.title),
+        new_body.unwrap_or(&row.body),
+        now,
+    )
+    .await?;
+    let change = IssueChange::new(row.repository_id, row.id, row.number);
+    uow.publish(Event::IssueEdited(IssueEdited::new(change, changed)));
+    let issue = reload(&mut uow, row.repository_id, row.number).await?;
+    uow.commit().await?;
+    Ok(issue)
+}
+
+/// Closes an issue for `reason`: its author or a writer. Closing a closed issue changes nothing (also
+/// not its reason).
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`].
+/// Publishes [`Event::IssueClosed`] when it was open.
+pub async fn close_issue(
+    ctx: &Ctx,
+    actor: &Actor,
+    issue: IssueRef,
+    reason: StateReason,
+) -> Result<Issue, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
+    policy::change(actor, &granted, kind.unit(), row.author_id)?;
+    if row.is_closed {
+        return issue_from_row(row);
+    }
+    let now = uow.now();
+    let by = actor.user_id();
+    store::set_state(
+        uow.tx(),
+        row.id,
+        store::IssueState::Closed {
+            by,
+            reason: reason.as_db(),
+        },
+        now,
+    )
+    .await?;
+    store::insert_entry(
+        uow.tx(),
+        &NewEntry {
+            issue_id: row.id,
+            kind: kinds::CLOSED,
+            actor_id: by,
+            body: "",
+            old_value: None,
+            new_value: Some(reason.as_db()),
+            now,
+        },
+    )
+    .await?;
+    let change = IssueChange::new(row.repository_id, row.id, row.number);
+    uow.publish(Event::IssueClosed(IssueClosed::new(change, reason)));
+    let issue = reload(&mut uow, row.repository_id, row.number).await?;
+    uow.commit().await?;
+    Ok(issue)
+}
+
+/// Reopens a closed issue: its author or a writer. Reopening an open issue changes nothing.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`].
+/// Publishes [`Event::IssueReopened`] when it was closed.
+pub async fn reopen_issue(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Result<Issue, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
+    policy::change(actor, &granted, kind.unit(), row.author_id)?;
+    if !row.is_closed {
+        return issue_from_row(row);
+    }
+    let now = uow.now();
+    store::set_state(uow.tx(), row.id, store::IssueState::Open, now).await?;
+    store::insert_entry(
+        uow.tx(),
+        &NewEntry {
+            issue_id: row.id,
+            kind: kinds::REOPENED,
+            actor_id: actor.user_id(),
+            body: "",
+            old_value: None,
+            new_value: None,
+            now,
+        },
+    )
+    .await?;
+    let change = IssueChange::new(row.repository_id, row.id, row.number);
+    uow.publish(Event::IssueReopened(change));
+    let issue = reload(&mut uow, row.repository_id, row.number).await?;
+    uow.commit().await?;
+    Ok(issue)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Comments
+
+/// Comments on an issue. Every signed-in user who may read the issue may comment, also on a closed one.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`];
+/// `Invalid` on `body` (`required`, `too_long`, `invalid`). Publishes [`Event::IssueCommentCreated`].
+pub async fn create_comment(ctx: &Ctx, actor: &Actor, input: CreateComment) -> Result<Comment, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &input.issue).await?;
+    let author = policy::participate(actor, &granted, kind.unit())?;
+    let mut v = Validation::new();
+    v.check("body", check_comment(&input.body));
+    v.finish()?;
+    let now = uow.now();
+    let id = store::insert_entry(
+        uow.tx(),
+        &NewEntry {
+            issue_id: row.id,
+            kind: kinds::COMMENT,
+            actor_id: Some(author),
+            body: &input.body,
+            old_value: None,
+            new_value: None,
+            now,
+        },
+    )
+    .await?;
+    store::touch(uow.tx(), row.id, 1, now).await?;
+    let change = IssueChange::new(row.repository_id, row.id, row.number);
+    uow.publish(Event::IssueCommentCreated(IssueCommentChange::new(change, id)));
+    let comment = load_comment(&mut uow, row.id, id).await?;
+    uow.commit().await?;
+    Ok(comment)
+}
+
+/// The comment `id` of the issue `issue` (an entry of another kind is no comment: `NotFound`).
+async fn load_comment_row(uow: &mut UnitOfWork, issue: IssueId, id: CommentId) -> Result<TimelineRow, Error> {
+    store::get_entry(uow.tx(), issue, id)
+        .await?
+        .filter(|entry| entry.kind == kinds::COMMENT)
+        .ok_or(Error::NotFound)
+}
+
+async fn load_comment(uow: &mut UnitOfWork, issue: IssueId, id: CommentId) -> Result<Comment, Error> {
+    load_comment_row(uow, issue, id).await.map(comment_from_row)
+}
+
+/// Changes the text of a comment: its author or a writer. The earlier version is kept; the same text
+/// again changes nothing.
+///
+/// Errors: `NotFound` (also a comment of another issue), `Unauthenticated`, `Forbidden`; `Conflict`
+/// [`codes::REPOSITORY_ARCHIVED`]; `Invalid` on `body` as for [`create_comment`]. Publishes
+/// [`Event::IssueCommentEdited`] when the text changed.
+pub async fn edit_comment(ctx: &Ctx, actor: &Actor, input: EditComment) -> Result<Comment, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, issue, kind) = load_issue(&mut uow, &mut resolver, &input.issue).await?;
+    let comment = load_comment_row(&mut uow, issue.id, input.comment).await?;
+    policy::change(actor, &granted, kind.unit(), comment.actor_id)?;
+    let mut v = Validation::new();
+    v.check("body", check_comment(&input.body));
+    v.finish()?;
+    if input.body == comment.body {
+        return Ok(comment_from_row(comment));
+    }
+    let now = uow.now();
+    keep_version(
+        &mut uow,
+        issue.id,
+        Some(comment.id),
+        (&comment.body, comment.actor_id, comment.created_at),
+        (&input.body, actor.user_id()),
+    )
+    .await?;
+    store::update_comment(uow.tx(), comment.id, &input.body, now).await?;
+    store::touch(uow.tx(), issue.id, 0, now).await?;
+    let change = IssueChange::new(issue.repository_id, issue.id, issue.number);
+    uow.publish(Event::IssueCommentEdited(IssueCommentChange::new(
+        change, comment.id,
+    )));
+    let edited = load_comment(&mut uow, issue.id, comment.id).await?;
+    uow.commit().await?;
+    Ok(edited)
+}
+
+/// Deletes a comment: its author or a writer. Its timeline entry and its versions go with it; the rest
+/// of the timeline stays as it was.
+///
+/// Errors: `NotFound` (also a comment of another issue), `Unauthenticated`, `Forbidden`; `Conflict`
+/// [`codes::REPOSITORY_ARCHIVED`]. Publishes [`Event::IssueCommentDeleted`].
+pub async fn delete_comment(
+    ctx: &Ctx,
+    actor: &Actor,
+    issue: IssueRef,
+    comment: CommentId,
+) -> Result<(), Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (granted, issue, kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
+    let comment = load_comment_row(&mut uow, issue.id, comment).await?;
+    policy::change(actor, &granted, kind.unit(), comment.actor_id)?;
+    let now = uow.now();
+    store::delete_entry(uow.tx(), comment.id).await?;
+    store::touch(uow.tx(), issue.id, -1, now).await?;
+    let change = IssueChange::new(issue.repository_id, issue.id, issue.number);
+    uow.publish(Event::IssueCommentDeleted(IssueCommentChange::new(
+        change, comment.id,
+    )));
+    uow.commit().await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Lists
+
+/// The timeline of an issue, oldest first (by time, then id), one page at a time.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `cursor`.
+pub async fn list_timeline(
+    ctx: &Ctx,
+    actor: &Actor,
+    issue: IssueRef,
+    page: PageRequest,
+) -> Result<Page<TimelineEntry>, Error> {
+    let after: Option<(Timestamp, TimelineId)> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(TIMELINE_LIST))
+        .transpose()?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
+    let limit = page.limit();
+    let rows = store::list_timeline(
+        ctx.store().reader(),
+        &ListTimeline {
+            issue_id: row.id,
+            after,
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    let items = rows
+        .into_iter()
+        .map(|row| {
+            let key = (row.created_at, row.id);
+            entry_from_row(row).map(|entry| (key, entry))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(key, _)| Cursor::encode(TIMELINE_LIST, key),
+        |(_, item)| item,
+    ))
+}
+
+/// The stored versions of the body of an issue (`comment` `None`) or of one of its comments, newest
+/// first, one page at a time. Content never edited has none (its current text is the only version).
+///
+/// Errors: `NotFound` (also a comment of another issue), `Unauthenticated`, `Forbidden`; `Invalid` on
+/// `cursor`.
+pub async fn list_content_versions(
+    ctx: &Ctx,
+    actor: &Actor,
+    issue: IssueRef,
+    comment: Option<CommentId>,
+    page: PageRequest,
+) -> Result<Page<ContentVersion>, Error> {
+    let before: Option<(Timestamp, i64)> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(VERSIONS_LIST))
+        .transpose()?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
+    if let Some(comment) = comment {
+        store::get_entry(ctx.store().reader(), row.id, comment)
+            .await?
+            .filter(|entry| entry.kind == kinds::COMMENT)
+            .ok_or(Error::NotFound)?;
+    }
+    let limit = page.limit();
+    let rows = store::list_versions(
+        ctx.store().reader(),
+        &ListVersions {
+            issue_id: row.id,
+            comment_id: comment,
+            before,
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    Ok(Page::from_probe(
+        rows,
+        limit,
+        |row| Cursor::encode(VERSIONS_LIST, &(row.created_at, row.id)),
+        version_from_row,
+    ))
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The unit switch
+
+/// Whether the issues unit of a repository is on. Whoever may see the repository may ask.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (of the repository).
+pub async fn issues_enabled(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<bool, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Reader(ctx.store()), row, Wanted::REPOSITORY)
+        .await?;
+    Ok(granted.row().issues_enabled)
+}
+
+/// Switches the issues unit of a repository on or off (admins of the repository; also while archived).
+/// Off, every issue service answers `NotFound` for it; the issues stay stored. Setting the current state
+/// changes nothing.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (of the repository). Publishes
+/// [`Event::RepositoryUpdated`] with `issues_enabled` when it changed.
+pub async fn set_issues_enabled(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    enabled: bool,
+) -> Result<bool, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Tx(uow.tx()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Tx(uow.tx()), row, Wanted::SETTINGS)
+        .await?;
+    let row = granted.into_row();
+    if row.issues_enabled == enabled {
+        return Ok(enabled);
+    }
+    let now = uow.now();
+    repo_store::set_issues_enabled(uow.tx(), row.id, enabled, now).await?;
+    uow.publish(Event::RepositoryUpdated(RepositoryUpdated::new(
+        row.id,
+        row.owner_id,
+        row.name,
+        None,
+        vec!["issues_enabled"],
+    )));
+    uow.commit().await?;
+    Ok(enabled)
+}

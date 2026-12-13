@@ -29,7 +29,7 @@ macro_rules! repo_columns {
     () => {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
-         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.created_at, r.updated_at"
+         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.created_at, r.updated_at"
     };
 }
 
@@ -97,6 +97,8 @@ pub struct RepoRow {
     pub archived: bool,
     /// When it was archived; `None` while it is not.
     pub archived_at: Option<Timestamp>,
+    /// The issues unit is on (`0016_repository_issues_unit.sql`).
+    pub issues_enabled: bool,
     /// Creation time.
     pub created_at: Timestamp,
     /// Time of the last change.
@@ -388,6 +390,26 @@ pub async fn set_visibility(
     let done = sqlx::query("UPDATE repositories SET visibility = $2, updated_at = $3 WHERE id = $1")
         .bind(id)
         .bind(visibility)
+        .bind(now)
+        .execute(tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Switches the issues unit of a repository on or off, as a change at `now`. [`StoreError::NotFound`]
+/// when there is no such repository.
+pub async fn set_issues_enabled(
+    tx: &mut WriteTx,
+    id: RepoId,
+    enabled: bool,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query("UPDATE repositories SET issues_enabled = $2, updated_at = $3 WHERE id = $1")
+        .bind(id)
+        .bind(enabled)
         .bind(now)
         .execute(tx)
         .await?;

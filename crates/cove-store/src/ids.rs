@@ -25,3 +25,15 @@ pub type RepoId = Id<RepoMarker>;
 pub enum TeamMarker {}
 /// The id of a team.
 pub type TeamId = Id<TeamMarker>;
+
+/// Marker of the issues and pull requests (table `issues`, migration 0015).
+pub enum IssueMarker {}
+/// The id of an issue (or pull request). Inside a repository it also has a number.
+pub type IssueId = Id<IssueMarker>;
+
+/// Marker of the timeline entries of issues (table `issue_timeline`, migration 0015).
+pub enum TimelineMarker {}
+/// The id of an entry of an issue's timeline.
+pub type TimelineId = Id<TimelineMarker>;
+/// The id of a comment: a comment is an entry of the timeline of kind `comment`.
+pub type CommentId = TimelineId;

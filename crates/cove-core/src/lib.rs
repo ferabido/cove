@@ -14,7 +14,7 @@
 //! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
 //! - [`deadline`]: the deadline of the request a service answers, handed to its library calls.
-//! - Domains: [`users`], [`tokens`], [`repos`], [`orgs`], [`teams`]; the run-time instance settings in [`instance`].
+//! - Domains: [`users`], [`tokens`], [`repos`], [`orgs`], [`teams`], [`issues`]; the run-time instance settings in [`instance`].
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
@@ -29,6 +29,7 @@ mod error;
 pub mod events;
 pub mod idempotency;
 pub mod instance;
+pub mod issues;
 pub mod orgs;
 mod page;
 pub mod repos;
@@ -44,7 +45,7 @@ mod tests;
 
 pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor};
 pub use clock::{Clock, ManualClock, SystemClock};
-pub use cove_store::ids::{RepoId, TeamId, TokenId, UserId};
+pub use cove_store::ids::{CommentId, IssueId, RepoId, TeamId, TimelineId, TokenId, UserId};
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError};
 pub use error::{Error, FieldError, codes};

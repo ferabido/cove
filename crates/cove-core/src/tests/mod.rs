@@ -6,6 +6,7 @@ mod collaborators;
 mod discovery;
 mod events;
 mod instance;
+mod issues;
 mod orgs;
 mod passwords;
 mod repos;

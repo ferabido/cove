@@ -30,11 +30,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::{RepoId, TeamId, UserId};
+use cove_store::ids::{CommentId, IssueId, RepoId, TeamId, UserId};
 use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
+use crate::issues::StateReason;
 use crate::orgs::OrgVisibility;
 use crate::repos::{Role, Visibility};
 
@@ -101,6 +102,20 @@ pub enum Event {
     OrganizationMemberRemoved(OrganizationMemberRemoved),
     /// A member made their membership of an organization public or concealed it.
     OrganizationMemberVisibilityChanged(OrganizationMemberVisibility),
+    /// An issue was opened.
+    IssueOpened(IssueChange),
+    /// An issue's title or body was edited.
+    IssueEdited(IssueEdited),
+    /// An issue was closed.
+    IssueClosed(IssueClosed),
+    /// A closed issue was reopened.
+    IssueReopened(IssueChange),
+    /// A comment was added to an issue.
+    IssueCommentCreated(IssueCommentChange),
+    /// A comment of an issue was edited.
+    IssueCommentEdited(IssueCommentChange),
+    /// A comment of an issue was deleted.
+    IssueCommentDeleted(IssueCommentChange),
 }
 
 impl Event {
@@ -134,6 +149,13 @@ impl Event {
             Self::TeamRepositoryRemoved(_) => "team.repository_removed",
             Self::OrganizationMemberRemoved(_) => "organization.member_removed",
             Self::OrganizationMemberVisibilityChanged(_) => "organization.member_visibility_changed",
+            Self::IssueOpened(_) => "issue.opened",
+            Self::IssueEdited(_) => "issue.edited",
+            Self::IssueClosed(_) => "issue.closed",
+            Self::IssueReopened(_) => "issue.reopened",
+            Self::IssueCommentCreated(_) => "issue.comment_created",
+            Self::IssueCommentEdited(_) => "issue.comment_edited",
+            Self::IssueCommentDeleted(_) => "issue.comment_deleted",
         }
     }
 }
@@ -666,6 +688,79 @@ impl RepositoryTransferred {
             previous_owner,
             owner,
         }
+    }
+}
+
+/// Something happened to an issue (opened, reopened).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueChange {
+    /// The repository.
+    pub repository: RepoId,
+    /// The issue.
+    pub issue: IssueId,
+    /// Its number in the repository.
+    pub number: i64,
+}
+
+impl IssueChange {
+    pub(crate) fn new(repository: RepoId, issue: IssueId, number: i64) -> Self {
+        Self {
+            repository,
+            issue,
+            number,
+        }
+    }
+}
+
+/// An issue's title or body was edited.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueEdited {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The fields that changed: `title`, `body`.
+    pub changed: Vec<&'static str>,
+}
+
+impl IssueEdited {
+    pub(crate) fn new(issue: IssueChange, changed: Vec<&'static str>) -> Self {
+        Self { issue, changed }
+    }
+}
+
+/// An issue was closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueClosed {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// Why.
+    pub reason: StateReason,
+}
+
+impl IssueClosed {
+    pub(crate) fn new(issue: IssueChange, reason: StateReason) -> Self {
+        Self { issue, reason }
+    }
+}
+
+/// A comment of an issue was created, edited or deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueCommentChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The comment.
+    pub comment: CommentId,
+}
+
+impl IssueCommentChange {
+    pub(crate) fn new(issue: IssueChange, comment: CommentId) -> Self {
+        Self { issue, comment }
     }
 }
 
