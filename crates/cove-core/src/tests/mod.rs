@@ -5,6 +5,7 @@ mod events;
 mod instance;
 mod passwords;
 mod repos;
+mod repos_access;
 mod tokens;
 mod users;
 
