@@ -31,6 +31,10 @@ pub struct Settings {
     pub interfaces: InterfaceSettings,
     /// The MCP server.
     pub mcp: McpSettings,
+    /// Rate limiting (E20.1).
+    pub rate_limit: RateLimitSettings,
+    /// Security headers and user content (E20.3).
+    pub security: SecuritySettings,
     /// The first administrator, created at start (for containers).
     pub bootstrap: BootstrapSettings,
 }
@@ -44,6 +48,8 @@ impl Default for Settings {
             http: HttpSettings::default(),
             interfaces: InterfaceSettings::default(),
             mcp: McpSettings::default(),
+            rate_limit: RateLimitSettings::default(),
+            security: SecuritySettings::default(),
             bootstrap: BootstrapSettings::default(),
         }
     }
@@ -91,6 +97,9 @@ pub struct HttpSettings {
     pub request_timeout_secs: u64,
     /// Longest time, in seconds, a shutdown waits for requests in flight before it closes them.
     pub shutdown_grace_secs: u64,
+    /// Reverse proxies whose `X-Forwarded-For` / `Forwarded` headers are believed, as addresses or CIDR
+    /// ranges (`10.0.0.0/8`, `192.0.2.7`, `fd00::/8`). Empty: the socket address is the client.
+    pub trusted_proxies: Vec<String>,
 }
 
 impl Default for HttpSettings {
@@ -99,6 +108,105 @@ impl Default for HttpSettings {
             listen: SocketAddr::from(([0, 0, 0, 0], 3000)),
             request_timeout_secs: 60,
             shutdown_grace_secs: 30,
+            trusted_proxies: Vec::new(),
+        }
+    }
+}
+
+/// Rate limiting (E20.1; docs/concept/08-security.md). Limits are per client address (IPv6 by its /64),
+/// per access token, and for sign-ins per account. Every limit is "N per minute on average, `burst` at
+/// once".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RateLimitSettings {
+    /// Switch rate limiting off (tests, or a proxy that does it).
+    pub enabled: bool,
+    /// The most keys (addresses, tokens) each limiter remembers; the stalest are dropped beyond it.
+    pub max_keys: u32,
+    /// Sign-in, sign-up, setup and consent pages, per address: requests per minute.
+    pub auth_per_minute: u32,
+    /// The same, requests at once.
+    pub auth_burst: u32,
+    /// OAuth token, revocation, registration and user info endpoints, per address.
+    pub oauth_per_minute: u32,
+    /// The same, requests at once.
+    pub oauth_burst: u32,
+    /// The MCP endpoint, per address.
+    pub mcp_per_minute: u32,
+    /// The same, requests at once.
+    pub mcp_burst: u32,
+    /// The REST API (`/api/`), per address.
+    pub api_per_minute: u32,
+    /// The same, requests at once.
+    pub api_burst: u32,
+    /// Git over HTTP, per address.
+    pub git_per_minute: u32,
+    /// The same, requests at once.
+    pub git_burst: u32,
+    /// Requests presenting a bearer token to MCP, API or git, per token.
+    pub token_per_minute: u32,
+    /// The same, requests at once.
+    pub token_burst: u32,
+    /// Failed sign-ins of one account before it is blocked with growing delays.
+    pub sign_in_account_free_attempts: u32,
+    /// Failed sign-ins from one address before it is blocked with growing delays.
+    pub sign_in_address_free_attempts: u32,
+    /// The block after the first failure beyond the free ones, in seconds; it doubles with each failure.
+    pub sign_in_base_delay_secs: u64,
+    /// The longest sign-in block, in seconds.
+    pub sign_in_max_delay_secs: u64,
+}
+
+impl Default for RateLimitSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_keys: 10_000,
+            auth_per_minute: 60,
+            auth_burst: 20,
+            oauth_per_minute: 120,
+            oauth_burst: 40,
+            mcp_per_minute: 1200,
+            mcp_burst: 300,
+            api_per_minute: 1200,
+            api_burst: 300,
+            git_per_minute: 1200,
+            git_burst: 300,
+            token_per_minute: 1200,
+            token_burst: 300,
+            sign_in_account_free_attempts: 5,
+            sign_in_address_free_attempts: 20,
+            sign_in_base_delay_secs: 2,
+            sign_in_max_delay_secs: 15 * 60,
+        }
+    }
+}
+
+/// Security headers and the host for user content (E20.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SecuritySettings {
+    /// `max-age` of the `Strict-Transport-Security` header, in seconds, sent when `base_url` is
+    /// `https://`. 0 turns the header off.
+    pub hsts_max_age_secs: u64,
+    /// Add `includeSubDomains` to the HSTS header.
+    pub hsts_include_subdomains: bool,
+    /// Add `preload` to the HSTS header (only when you submitted the domain to the preload list).
+    pub hsts_preload: bool,
+    /// A separate host name that serves user content (raw files, attachments) so scripts in it never run
+    /// on the origin of the sign-in session, for example `usercontent.example.org`. Requests with this
+    /// `Host` reach only the user content routes. Empty: user content is served from the main host
+    /// (sandboxed).
+    pub user_content_host: Option<String>,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        Self {
+            hsts_max_age_secs: 31_536_000,
+            hsts_include_subdomains: false,
+            hsts_preload: false,
+            user_content_host: None,
         }
     }
 }
@@ -252,6 +360,12 @@ pub const KEYS: &[KeyInfo] = &[
         "Longest time a shutdown waits for requests in flight before it closes them."
     ),
     key!(
+        "http.trusted_proxies",
+        None,
+        "list of addresses or CIDR ranges (comma-separated in the environment)",
+        "Reverse proxies whose `Forwarded` and `X-Forwarded-For` headers are believed, like `10.0.0.0/8` or `fd00::/8`. A request from any other peer is attributed to its socket address. Empty: no proxy is trusted."
+    ),
+    key!(
         "interfaces.mcp",
         None,
         "boolean",
@@ -293,6 +407,138 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "Time limit of one MCP tool call. It becomes the deadline of the services and library calls the tool makes; a call over it is stopped and answered with `deadline_exceeded`."
+    ),
+    key!(
+        "rate_limit.enabled",
+        None,
+        "boolean",
+        "Rate limiting of the HTTP endpoints. Turn it off only when a proxy in front does it."
+    ),
+    key!(
+        "rate_limit.max_keys",
+        None,
+        "integer",
+        "The most addresses or tokens each limiter remembers; beyond it the stalest are forgotten, so memory stays bounded."
+    ),
+    key!(
+        "rate_limit.auth_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one client address (IPv6: one /64 network) may make to sign-in, sign-up, setup and consent pages. Over it the answer is 429 with `Retry-After` and `RateLimit-*` headers."
+    ),
+    key!(
+        "rate_limit.auth_burst",
+        None,
+        "integer (requests)",
+        "Requests one client address may make at once to sign-in, sign-up, setup and consent pages before the per-minute rate applies."
+    ),
+    key!(
+        "rate_limit.oauth_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one client address (IPv6: one /64 network) may make to OAuth token, revocation, registration and user info endpoints. Over it the answer is 429 with `Retry-After` and `RateLimit-*` headers."
+    ),
+    key!(
+        "rate_limit.oauth_burst",
+        None,
+        "integer (requests)",
+        "Requests one client address may make at once to OAuth token, revocation, registration and user info endpoints before the per-minute rate applies."
+    ),
+    key!(
+        "rate_limit.mcp_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one client address (IPv6: one /64 network) may make to the MCP endpoint. Over it the answer is 429 with `Retry-After` and `RateLimit-*` headers."
+    ),
+    key!(
+        "rate_limit.mcp_burst",
+        None,
+        "integer (requests)",
+        "Requests one client address may make at once to the MCP endpoint before the per-minute rate applies."
+    ),
+    key!(
+        "rate_limit.api_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one client address (IPv6: one /64 network) may make to the REST API under `/api/`. Over it the answer is 429 with `Retry-After` and `RateLimit-*` headers."
+    ),
+    key!(
+        "rate_limit.api_burst",
+        None,
+        "integer (requests)",
+        "Requests one client address may make at once to the REST API under `/api/` before the per-minute rate applies."
+    ),
+    key!(
+        "rate_limit.git_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one client address (IPv6: one /64 network) may make to git over HTTP. Over it the answer is 429 with `Retry-After` and `RateLimit-*` headers."
+    ),
+    key!(
+        "rate_limit.git_burst",
+        None,
+        "integer (requests)",
+        "Requests one client address may make at once to git over HTTP before the per-minute rate applies."
+    ),
+    key!(
+        "rate_limit.token_per_minute",
+        None,
+        "integer (requests per minute)",
+        "Average requests per minute one access token may make to MCP, the API or git, whatever address they come from."
+    ),
+    key!(
+        "rate_limit.token_burst",
+        None,
+        "integer (requests)",
+        "Requests one access token may make at once."
+    ),
+    key!(
+        "rate_limit.sign_in_account_free_attempts",
+        None,
+        "integer",
+        "Failed sign-ins of one account (whether or not it exists) that cost nothing; each further failure blocks the account for twice as long as the one before."
+    ),
+    key!(
+        "rate_limit.sign_in_address_free_attempts",
+        None,
+        "integer",
+        "The same per client address (IPv6: per /64 network)."
+    ),
+    key!(
+        "rate_limit.sign_in_base_delay_secs",
+        None,
+        "integer (seconds)",
+        "The block after the first failure beyond the free ones. It doubles with every further failure."
+    ),
+    key!(
+        "rate_limit.sign_in_max_delay_secs",
+        None,
+        "integer (seconds)",
+        "The longest sign-in block."
+    ),
+    key!(
+        "security.hsts_max_age_secs",
+        None,
+        "integer (seconds)",
+        "`max-age` of the `Strict-Transport-Security` header. It is sent only when `base_url` is `https://`. 0 turns it off."
+    ),
+    key!(
+        "security.hsts_include_subdomains",
+        None,
+        "boolean",
+        "Add `includeSubDomains` to the HSTS header."
+    ),
+    key!(
+        "security.hsts_preload",
+        None,
+        "boolean",
+        "Add `preload` to the HSTS header. Set it only when the domain is on the browsers' preload list."
+    ),
+    key!(
+        "security.user_content_host",
+        None,
+        "string (host name)",
+        "A separate host name for user content (raw files, attachments), like `usercontent.example.org`; point it at the same server. Requests with this `Host` reach only the user content routes and carry no session cookie. Unset: user content is served from the main host with `Content-Security-Policy: sandbox`."
     ),
     key!(
         "bootstrap.admin_name",
@@ -483,6 +729,10 @@ type Table = toml::map::Map<String, toml::Value>;
 fn sample_table() -> Table {
     let s = Settings {
         base_url: Some(String::new()),
+        security: SecuritySettings {
+            user_content_host: Some(String::new()),
+            ..SecuritySettings::default()
+        },
         bootstrap: BootstrapSettings {
             admin_name: Some(String::new()),
             admin_email: Some(String::new()),
@@ -666,6 +916,17 @@ impl Settings {
                     origin: Source::Default,
                     message: e.message().to_owned(),
                 })?;
+        if let Err(message) = crate::proxy::TrustedProxies::parse(&settings.http.trusted_proxies) {
+            return Err(ConfigError::InvalidValue {
+                key: "http.trusted_proxies".to_owned(),
+                origin: b
+                    .sources
+                    .get("http.trusted_proxies")
+                    .cloned()
+                    .unwrap_or(Source::Default),
+                message,
+            });
+        }
         Ok(Loaded {
             settings,
             sources: Sources(b.sources),

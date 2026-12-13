@@ -10,7 +10,7 @@ use std::sync::Arc;
 use cove_core::Ctx;
 use cove_core::oauth::ClientMetadataFetcher;
 use cove_store::Store;
-use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, Settings};
+use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings};
 use rgit_cove::{Instance, StartError, StartOptions};
 use tempfile::TempDir;
 
@@ -31,7 +31,17 @@ pub fn test_settings(root: &Path) -> Settings {
             shutdown_grace_secs: 5,
             ..HttpSettings::default()
         },
+        // Many tests make more requests than a client may in production; the tests of the limits switch
+        // them on again.
+        rate_limit: rate_limit_off(),
         ..Settings::default()
+    }
+}
+
+fn rate_limit_off() -> RateLimitSettings {
+    RateLimitSettings {
+        enabled: false,
+        ..RateLimitSettings::default()
     }
 }
 

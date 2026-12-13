@@ -9,7 +9,8 @@
 //!
 //! Protocols: HTTP/1.1 and HTTP/2 over cleartext (prior knowledge) on the same port.
 //! Middleware, outermost first: request id (`x-request-id`, generated when absent, echoed in the response),
-//! trace span with the request id, compression (zstd, br, gzip), panic to 500, request timeout (503).
+//! trace span with the request id, client address and rate limits ([`crate::limits`], when a guard is
+//! given), compression (zstd, br, gzip), panic to 500, request timeout (503).
 
 use crate::config::HttpSettings;
 use axum::extract::ConnectInfo;
@@ -57,9 +58,23 @@ impl MakeRequestId for RandomRequestId {
 ///
 /// The request timeout comes from `settings.request_timeout_secs` and is answered with 503.
 pub fn router(app_routes: Router, settings: &HttpSettings) -> Router {
+    router_with(app_routes, settings, None)
+}
+
+/// Like [`router`], with the guard (client address and rate limits, [`crate::limits`]).
+pub fn router_with(
+    app_routes: Router,
+    settings: &HttpSettings,
+    guard: Option<std::sync::Arc<crate::limits::Guard>>,
+) -> Router {
     let health = Router::new().route("/healthz", get(healthz));
     let timeout = Duration::from_secs(settings.request_timeout_secs);
-    app_routes.merge(health).layer(
+    let mut routes = app_routes.merge(health);
+    if let Some(guard) = guard {
+        // Innermost, so the response of a refusal still gets the request id and the compression.
+        routes = routes.layer(axum::middleware::from_fn_with_state(guard, crate::limits::layer));
+    }
+    routes.layer(
         ServiceBuilder::new()
             .layer(SetRequestIdLayer::new(REQUEST_ID_HEADER, RandomRequestId))
             .layer(TraceLayer::new_for_http().make_span_with(|req: &Request<_>| {

@@ -20,6 +20,7 @@
 
 mod actor;
 pub mod audit;
+pub mod client;
 mod clock;
 pub mod collaborators;
 mod ctx;
@@ -33,6 +34,7 @@ pub mod issues;
 pub mod oauth;
 pub mod orgs;
 mod page;
+pub mod ratelimit;
 pub mod repos;
 pub mod sessions;
 pub mod setup;

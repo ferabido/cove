@@ -17,11 +17,9 @@
 //!
 //! [`InstanceSettings::oauth_dynamic_registration`]: crate::instance::InstanceSettings
 
-use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::net::IpAddr;
 use std::pin::Pin;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use cove_store::Timestamp;
@@ -34,6 +32,7 @@ use super::rules;
 use super::secret;
 use crate::actor::Actor;
 use crate::ctx::Ctx;
+use crate::ratelimit::{Limiter, Quota, address_key};
 
 /// A self-registered client nobody used for this long is deleted.
 pub const UNUSED_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -461,62 +460,46 @@ pub async fn purge_unused_clients(ctx: &Ctx) -> Result<u64, crate::error::Error>
 
 // ---- The rate limit -----------------------------------------------------------------------------------
 
-/// Counts registrations in a sliding window, in memory: per client address and for the whole instance.
-#[derive(Debug, Default)]
+/// Limits registrations (E20.1 framework): per client address and for the whole instance, in memory.
+#[derive(Debug)]
 pub(crate) struct RegistrationThrottle {
-    state: Mutex<ThrottleState>,
+    all: Limiter<()>,
+    by_address: Limiter<IpAddr>,
 }
 
-#[derive(Debug, Default)]
-struct ThrottleState {
-    all: VecDeque<i64>,
-    by_address: HashMap<IpAddr, VecDeque<i64>>,
-}
-
-/// The most addresses kept.
-const ADDRESSES_MAX: usize = 10_000;
-
-fn window_millis() -> i64 {
-    i64::try_from(REGISTRATION_WINDOW.as_millis()).unwrap_or(i64::MAX)
-}
-
-fn trim(times: &mut VecDeque<i64>, now: i64) {
-    while times.front().is_some_and(|at| now - *at >= window_millis()) {
-        times.pop_front();
+impl Default for RegistrationThrottle {
+    fn default() -> Self {
+        Self {
+            all: Limiter::new(
+                Quota::per_period(
+                    u32::try_from(REGISTRATIONS_PER_WINDOW).unwrap_or(u32::MAX),
+                    REGISTRATION_WINDOW,
+                ),
+                1,
+            ),
+            by_address: Limiter::new(
+                Quota::per_period(
+                    u32::try_from(REGISTRATIONS_PER_ADDRESS).unwrap_or(u32::MAX),
+                    REGISTRATION_WINDOW,
+                ),
+                10_000,
+            ),
+        }
     }
 }
 
 impl RegistrationThrottle {
     /// Whether one more registration is within the limits; if so it is counted.
     pub(crate) fn admit(&self, source: Option<IpAddr>, now: i64) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        trim(&mut state.all, now);
-        if state.all.len() >= REGISTRATIONS_PER_WINDOW {
+        if !self.all.would_allow(&(), now) {
             return false;
         }
-        if let Some(address) = source {
-            let address = match address {
-                IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) & !((1u128 << 64) - 1)).into()),
-                v4 => v4,
-            };
-            if state.by_address.len() >= ADDRESSES_MAX && !state.by_address.contains_key(&address) {
-                state.by_address.retain(|_, times| {
-                    trim(times, now);
-                    !times.is_empty()
-                });
-                if state.by_address.len() >= ADDRESSES_MAX {
-                    return false;
-                }
-            }
-            let times = state.by_address.entry(address).or_default();
-            trim(times, now);
-            if times.len() >= REGISTRATIONS_PER_ADDRESS {
-                return false;
-            }
-            times.push_back(now);
+        if let Some(address) = source
+            && !self.by_address.check(&address_key(address), now).allowed
+        {
+            return false;
         }
-        state.all.push_back(now);
-        true
+        self.all.check(&(), now).allowed
     }
 }
 
@@ -608,7 +591,13 @@ mod tests {
         }
         assert!(!throttle.admit(Some(a), 1), "the address is used up");
         assert!(throttle.admit(Some(b), 1), "another address is not");
-        assert!(throttle.admit(Some(a), window_millis() + 1), "the window passed");
+        assert!(
+            throttle.admit(
+                Some(a),
+                i64::try_from(REGISTRATION_WINDOW.as_millis()).unwrap() + 1
+            ),
+            "the window passed"
+        );
         let throttle = RegistrationThrottle::default();
         for _ in 0..REGISTRATIONS_PER_WINDOW {
             assert!(throttle.admit(None, 0));

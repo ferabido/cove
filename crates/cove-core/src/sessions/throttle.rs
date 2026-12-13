@@ -11,7 +11,8 @@
 //! hashing time.
 //!
 //! The counters live in the process: a restart forgets them, and several processes would count apart.
-//! Full rate limiting (and a store-backed variant) follows in M31. Behind a reverse proxy every client has
+//! The general limits (E20.1) are in [`ratelimit`](crate::ratelimit) and the HTTP layer; this throttle is the
+//! per-account backoff and is configurable through [`SignInLimits`]. Behind a reverse proxy every client has
 //! the proxy's address, so the per-address limit is generous.
 
 use std::collections::HashMap;
@@ -21,6 +22,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use cove_store::Timestamp;
+
+use crate::ratelimit::address_key;
 
 /// Failures of one account before it is blocked.
 pub const ACCOUNT_FREE: u32 = 5;
@@ -35,6 +38,30 @@ pub const WINDOW: Duration = Duration::from_secs(60 * 60);
 /// The most keys of each kind kept; beyond it the stalest are dropped.
 const MAX_KEYS: usize = 10_000;
 
+/// The limits of the sign-in throttle (settings `rate_limit.sign_in_*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignInLimits {
+    /// Failures of one account before it is blocked.
+    pub account_free: u32,
+    /// Failures from one client address before it is blocked.
+    pub address_free: u32,
+    /// The block after the first failure beyond the free ones; it doubles with every further failure.
+    pub base_delay: Duration,
+    /// The longest block.
+    pub max_delay: Duration,
+}
+
+impl Default for SignInLimits {
+    fn default() -> Self {
+        Self {
+            account_free: ACCOUNT_FREE,
+            address_free: ADDRESS_FREE,
+            base_delay: BASE_DELAY,
+            max_delay: MAX_DELAY,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Entry {
     failures: u32,
@@ -45,13 +72,17 @@ struct Entry {
 #[derive(Debug)]
 struct Counters<K> {
     free: u32,
+    base: Duration,
+    max: Duration,
     entries: HashMap<K, Entry>,
 }
 
 impl<K: Hash + Eq + Clone> Counters<K> {
-    fn new(free: u32) -> Self {
+    fn new(free: u32, base: Duration, max: Duration) -> Self {
         Self {
             free,
+            base,
+            max,
             entries: HashMap::new(),
         }
     }
@@ -87,9 +118,9 @@ impl<K: Hash + Eq + Clone> Counters<K> {
         entry.last_failure = now;
         if entry.failures > self.free {
             let doublings = (entry.failures - self.free - 1).min(20);
-            let delay = millis(BASE_DELAY)
+            let delay = millis(self.base)
                 .saturating_mul(1_i64 << doublings)
-                .min(millis(MAX_DELAY));
+                .min(millis(self.max));
             entry.blocked_until = now + delay;
         }
     }
@@ -101,20 +132,6 @@ impl<K: Hash + Eq + Clone> Counters<K> {
 
 fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
-}
-
-/// The key of a client address: IPv4 as it is, IPv6 by its /64 network (IPv4-mapped addresses as IPv4).
-fn address_key(address: IpAddr) -> IpAddr {
-    match address {
-        IpAddr::V4(_) => address,
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
-            Some(v4) => IpAddr::V4(v4),
-            None => {
-                let bits = u128::from(v6) & !((1u128 << 64) - 1);
-                IpAddr::V6(bits.into())
-            }
-        },
-    }
 }
 
 /// The failed sign-in counters of an instance; part of the [`Ctx`](crate::Ctx).
@@ -131,16 +148,21 @@ struct State {
 
 impl Default for SignInThrottle {
     fn default() -> Self {
-        Self {
-            state: Mutex::new(State {
-                accounts: Counters::new(ACCOUNT_FREE),
-                addresses: Counters::new(ADDRESS_FREE),
-            }),
-        }
+        Self::new(SignInLimits::default())
     }
 }
 
 impl SignInThrottle {
+    /// A throttle with these limits.
+    pub(crate) fn new(limits: SignInLimits) -> Self {
+        Self {
+            state: Mutex::new(State {
+                accounts: Counters::new(limits.account_free, limits.base_delay, limits.max_delay),
+                addresses: Counters::new(limits.address_free, limits.base_delay, limits.max_delay),
+            }),
+        }
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -229,18 +251,6 @@ mod tests {
         assert_eq!(
             t.check("someone", Some("192.0.2.8".parse().unwrap()), at(0)),
             Ok(())
-        );
-    }
-
-    #[test]
-    fn ipv6_counts_by_network() {
-        assert_eq!(
-            address_key("2001:db8:1:2:3:4:5:6".parse().unwrap()),
-            "2001:db8:1:2::".parse::<IpAddr>().unwrap()
-        );
-        assert_eq!(
-            address_key("::ffff:192.0.2.1".parse().unwrap()),
-            "192.0.2.1".parse::<IpAddr>().unwrap()
         );
     }
 }
