@@ -35,6 +35,7 @@ mod page;
 pub mod repos;
 pub mod teams;
 pub mod sessions;
+pub mod setup;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod tokens;
@@ -48,7 +49,7 @@ pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scope
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{CommentId, IssueId, RepoId, SessionId, TeamId, TimelineId, TokenId, UserId};
 pub use cove_store::{Id, Timestamp};
-pub use ctx::{Ctx, CtxBuilder, CtxError};
+pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME};
 pub use error::{Error, FieldError, codes};
 pub use events::{Event, EventBus, EventBusBuilder};
 pub use page::{Cursor, Page, PageRequest};

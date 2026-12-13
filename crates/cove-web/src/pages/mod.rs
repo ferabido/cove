@@ -2,11 +2,17 @@
 //! `templates/pages/<area>/`) and handlers, and adds its routes in [`routes`].
 
 mod sample;
+mod setup;
+pub(crate) mod shell;
+
+pub(crate) use setup::SETUP_PATH;
 
 use axum::Router;
 use cove_core::Ctx;
 
 /// The routes of all pages.
 pub(crate) fn routes() -> Router<Ctx> {
-    Router::new().merge(sample::routes())
+    Router::new()
+        .merge(sample::routes())
+        .merge(setup::routes())
 }

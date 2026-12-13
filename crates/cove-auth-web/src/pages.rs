@@ -16,6 +16,7 @@ use serde::Deserialize;
 use crate::consent::ConsentOutcome;
 use crate::extract::{CsrfToken, SignedInUser};
 use crate::layer::{Resolved, append_cookie};
+use crate::renderer::AuthPage;
 use crate::texts::{self, Texts};
 use crate::{AuthWeb, CONSENT_PATH, REDIRECT_PARAMETER, SIGN_IN_PATH, SIGN_OUT_PATH};
 
@@ -48,21 +49,26 @@ pub(crate) fn escape(text: &str) -> String {
 }
 
 /// A whole page with the security headers. `form_action_self` limits where forms may post (not on the
-/// consent page, whose decision may redirect to the client).
-fn page(status: StatusCode, t: &Texts, title: &str, body: &str, form_action_self: bool) -> Response {
-    let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <meta name=\"referrer\" content=\"same-origin\">\
-         <title>{title} · rgit-cove</title><style>{STYLE}</style></head>\
-         <body><main class=\"auth\"><h1>{title}</h1>\n{body}</main></body></html>\n",
-        lang = t.lang,
-        title = escape(title),
-    );
-    let csp = if form_action_self {
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-    } else {
-        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+/// consent page, whose decision may redirect to the client). With a [`PageRenderer`](crate::PageRenderer)
+/// the styled page replaces the built-in one.
+fn page(
+    renderer: Option<&dyn crate::PageRenderer>,
+    status: StatusCode,
+    view: AuthPage<'_>,
+    form_action_self: bool,
+) -> Response {
+    let t = view.texts();
+    let (html, csp) = match renderer.and_then(|r| r.render(&view, form_action_self)) {
+        Some(rendered) => (rendered.html, rendered.csp),
+        None => (
+            builtin(t, view.title(), &builtin_body(&view)),
+            if form_action_self {
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+            } else {
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+            }
+            .to_owned(),
+        ),
     };
     let mut response = (status, html).into_response();
     let headers = response.headers_mut();
@@ -70,7 +76,9 @@ fn page(status: StatusCode, t: &Texts, title: &str, body: &str, form_action_self
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(csp));
+    if let Ok(csp) = HeaderValue::from_str(&csp) {
+        headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -81,27 +89,72 @@ fn page(status: StatusCode, t: &Texts, title: &str, body: &str, form_action_self
     response
 }
 
+fn builtin(t: &Texts, title: &str, body: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <meta name=\"referrer\" content=\"same-origin\">\
+         <title>{title} · rgit-cove</title><style>{STYLE}</style></head>\
+         <body><main class=\"auth\"><h1>{title}</h1>\n{body}</main></body></html>\n",
+        lang = t.lang,
+        title = escape(title),
+    )
+}
+
+fn builtin_body(view: &AuthPage<'_>) -> String {
+    match view {
+        AuthPage::SignIn {
+            texts,
+            csrf,
+            login,
+            redirect_to,
+            error,
+        } => sign_in_form(texts, csrf, login, redirect_to, *error),
+        AuthPage::SignedIn { texts, csrf } => sign_out_form(texts, csrf),
+        AuthPage::Consent {
+            texts,
+            csrf,
+            request_id,
+            request,
+        } => consent_body(texts, csrf, request_id, request),
+        AuthPage::Message { id, text, error, .. } => {
+            if *error {
+                format!("<p class=\"error\" id=\"{id}\">{}</p>\n", escape(text))
+            } else {
+                format!("<p id=\"{id}\">{}</p>\n", escape(text))
+            }
+        }
+    }
+}
+
 /// The answer to a request whose CSRF check failed: `403` with a short page.
-pub(crate) fn csrf_failed(headers: &HeaderMap) -> Response {
+pub(crate) fn csrf_failed(auth: &AuthWeb, headers: &HeaderMap) -> Response {
     let t = texts::for_request(headers);
     page(
+        auth.renderer(),
         StatusCode::FORBIDDEN,
-        t,
-        t.csrf_title,
-        &format!(
-            "<p class=\"error\" id=\"csrf-error\">{}</p>\n",
-            escape(t.csrf_text)
-        ),
+        AuthPage::Message {
+            texts: t,
+            title: t.csrf_title,
+            id: "csrf-error",
+            text: t.csrf_text,
+            error: true,
+        },
         true,
     )
 }
 
-fn not_found(t: &Texts) -> Response {
+fn not_found(auth: &AuthWeb, t: &'static Texts) -> Response {
     page(
+        auth.renderer(),
         StatusCode::NOT_FOUND,
-        t,
-        t.not_found_title,
-        &format!("<p id=\"not-found\">{}</p>\n", escape(t.not_found_text)),
+        AuthPage::Message {
+            texts: t,
+            title: t.not_found_title,
+            id: "not-found",
+            text: t.not_found_text,
+            error: false,
+        },
         true,
     )
 }
@@ -171,7 +224,7 @@ fn sign_out_form(t: &Texts, csrf: &CsrfToken) -> String {
 }
 
 /// `GET /user/login`: the form, or for a signed-in user the way back (or a sign-out button).
-pub(crate) async fn sign_in_page(State(_auth): State<AuthWeb>, request: Request) -> Response {
+pub(crate) async fn sign_in_page(State(auth): State<AuthWeb>, request: Request) -> Response {
     let (parts, _) = request.into_parts();
     let t = texts::for_request(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>() else {
@@ -183,10 +236,25 @@ pub(crate) async fn sign_in_page(State(_auth): State<AuthWeb>, request: Request)
         if back.is_some() {
             return Redirect::to(&safe_redirect(back.as_deref())).into_response();
         }
-        return page(StatusCode::OK, t, t.sign_in_title, &sign_out_form(t, &csrf), true);
+        return page(
+            auth.renderer(),
+            StatusCode::OK,
+            AuthPage::SignedIn {
+                texts: t,
+                csrf: &csrf,
+            },
+            true,
+        );
     }
-    let body = sign_in_form(t, &csrf, "", &safe_redirect(back.as_deref()), None);
-    page(StatusCode::OK, t, t.sign_in_title, &body, true)
+    let redirect_to = safe_redirect(back.as_deref());
+    let view = AuthPage::SignIn {
+        texts: t,
+        csrf: &csrf,
+        login: "",
+        redirect_to: &redirect_to,
+        error: None,
+    };
+    page(auth.renderer(), StatusCode::OK, view, true)
 }
 
 #[derive(Deserialize)]
@@ -252,8 +320,14 @@ pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Re
                 Error::RateLimited { .. } => (StatusCode::TOO_MANY_REQUESTS, t.too_many_attempts),
                 _ => (StatusCode::INTERNAL_SERVER_ERROR, t.failed),
             };
-            let body = sign_in_form(t, &csrf, &login, &redirect_to, Some(message));
-            let mut response = page(status, t, t.sign_in_title, &body, true);
+            let view = AuthPage::SignIn {
+                texts: t,
+                csrf: &csrf,
+                login: &login,
+                redirect_to: &redirect_to,
+                error: Some(message),
+            };
+            let mut response = page(auth.renderer(), status, view, true);
             if let Error::RateLimited { retry_after } = error
                 && let Ok(value) = HeaderValue::from_str(&retry_after.as_secs().max(1).to_string())
             {
@@ -324,16 +398,21 @@ fn consent_body(t: &Texts, csrf: &CsrfToken, request_id: &str, request: &crate::
     body
 }
 
-fn consent_error(t: &Texts, error: &Error) -> Response {
+fn consent_error(auth: &AuthWeb, t: &'static Texts, error: &Error) -> Response {
     match error {
-        Error::NotFound | Error::Unauthenticated | Error::Forbidden => not_found(t),
+        Error::NotFound | Error::Unauthenticated | Error::Forbidden => not_found(auth, t),
         other => {
             tracing::error!(error = %other, "the consent handler failed");
             page(
+                auth.renderer(),
                 StatusCode::INTERNAL_SERVER_ERROR,
-                t,
-                t.consent_title,
-                &format!("<p class=\"error\">{}</p>", escape(t.failed)),
+                AuthPage::Message {
+                    texts: t,
+                    title: t.consent_title,
+                    id: "consent-error",
+                    text: t.failed,
+                    error: true,
+                },
                 false,
             )
         }
@@ -350,17 +429,21 @@ pub(crate) async fn consent_page(
     let t = texts::for_request(&headers);
     let (Some(handler), Some(request_id)) = (&auth.inner.consent, query_field(query.as_deref(), "request"))
     else {
-        return not_found(t);
+        return not_found(&auth, t);
     };
     match handler.pending(auth.ctx(), user.actor(), &request_id).await {
         Ok(request) => page(
+            auth.renderer(),
             StatusCode::OK,
-            t,
-            t.consent_title,
-            &consent_body(t, user.csrf(), &request_id, &request),
+            AuthPage::Consent {
+                texts: t,
+                csrf: user.csrf(),
+                request_id: &request_id,
+                request: &request,
+            },
             false,
         ),
-        Err(error) => consent_error(t, &error),
+        Err(error) => consent_error(&auth, t, &error),
     }
 }
 
@@ -379,7 +462,7 @@ pub(crate) async fn consent_decide(
 ) -> Response {
     let t = texts::for_request(&headers);
     let Some(handler) = &auth.inner.consent else {
-        return not_found(t);
+        return not_found(&auth, t);
     };
     let Ok(form) = serde_urlencoded::from_bytes::<ConsentForm>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -399,14 +482,19 @@ pub(crate) async fn consent_decide(
                 ("consent-denied", t.denied)
             };
             page(
+                auth.renderer(),
                 StatusCode::OK,
-                t,
-                t.consent_title,
-                &format!("<p id=\"{id}\">{}</p>\n", escape(text)),
+                AuthPage::Message {
+                    texts: t,
+                    title: t.consent_title,
+                    id,
+                    text,
+                    error: false,
+                },
                 false,
             )
         }
-        Err(error) => consent_error(t, &error),
+        Err(error) => consent_error(&auth, t, &error),
     }
 }
 

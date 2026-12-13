@@ -25,6 +25,17 @@ pub fn content_security_policy() -> &'static str {
     })
 }
 
+/// The policy for a page whose form may lead to another origin (`form_action_self` false: the consent
+/// decision redirects to the client): the same without `form-action`.
+pub fn content_security_policy_for(form_action_self: bool) -> String {
+    let policy = content_security_policy();
+    if form_action_self {
+        policy.to_owned()
+    } else {
+        policy.replace(" form-action 'self';", "")
+    }
+}
+
 /// Adds the headers (an axum middleware for the web router).
 pub(crate) async fn headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;

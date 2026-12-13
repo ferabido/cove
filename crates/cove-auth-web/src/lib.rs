@@ -51,6 +51,7 @@ mod cookies;
 mod extract;
 mod layer;
 mod pages;
+mod renderer;
 mod texts;
 
 use std::sync::Arc;
@@ -63,6 +64,8 @@ pub use consent::{BoxFuture, ConsentHandler, ConsentOutcome, ConsentRequest};
 pub use cookies::CookieMode;
 pub use extract::{CsrfToken, SignedInUser, Viewer};
 pub use layer::{CSRF_FIELD, CSRF_HEADER, CSRF_META};
+pub use renderer::{AuthPage, PageRenderer, RenderedPage};
+pub use texts::Texts;
 
 /// The path of the sign-in page (`GET` shows it, `POST` signs in). Gitea's path.
 pub const SIGN_IN_PATH: &str = "/user/login";
@@ -100,6 +103,7 @@ struct Inner {
     ctx: Ctx,
     config: AuthWebConfig,
     consent: Option<Arc<dyn ConsentHandler>>,
+    renderer: Option<Arc<dyn PageRenderer>>,
 }
 
 impl std::fmt::Debug for AuthWeb {
@@ -119,6 +123,7 @@ impl AuthWeb {
                 ctx,
                 config,
                 consent: None,
+                renderer: None,
             }),
         }
     }
@@ -131,8 +136,26 @@ impl AuthWeb {
                 ctx: self.inner.ctx.clone(),
                 config: self.inner.config.clone(),
                 consent: Some(handler),
+                renderer: self.inner.renderer.clone(),
             }),
         }
+    }
+
+    /// The same, with the renderer of styled pages (the web UI's design system) instead of the plain
+    /// built-in ones.
+    pub fn with_renderer(self, renderer: Arc<dyn PageRenderer>) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                ctx: self.inner.ctx.clone(),
+                config: self.inner.config.clone(),
+                consent: self.inner.consent.clone(),
+                renderer: Some(renderer),
+            }),
+        }
+    }
+
+    pub(crate) fn renderer(&self) -> Option<&dyn PageRenderer> {
+        self.inner.renderer.as_deref()
     }
 
     /// The service context.

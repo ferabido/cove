@@ -59,7 +59,8 @@ async fn sign_in(client: &TestClient, login: &str, password: &str) -> TestRespon
 }
 
 fn no_scripts(page: &Page) {
-    page.assert_missing("script");
+    // The styled pages carry the web UI's import map and module script; no other inline script.
+    page.assert_missing("script:not([src]):not([type=importmap])");
     for handler in ["onclick=", "onsubmit=", "onload=", "javascript:"] {
         assert!(!page.source().contains(handler), "no inline script: {handler}");
     }

@@ -61,6 +61,19 @@ const ACCEPT_HTML: &[(&str, &str)] = &[("accept", "text/html,application/xhtml+x
 #[tokio::test]
 async fn every_error_status_has_a_page_and_a_json_form_in_both_languages() {
     let server = TestServer::start().await;
+    // Once the instance has an administrator its pages answer; before that they lead to the setup page.
+    cove_core::users::bootstrap_admin(
+        server.services(),
+        &cove_core::Actor::System,
+        cove_core::users::CreateUser {
+            name: "root".into(),
+            email: "root@example.com".into(),
+            password: Some(cove_core::users::Password::new("a long setup passphrase")),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
     let client = server.client();
     // (path, status, code, English title, German title)
     let cases = [

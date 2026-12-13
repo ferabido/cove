@@ -21,6 +21,7 @@ use std::path::PathBuf;
 
 use axum::Router;
 use cove_auth_web::{AuthWeb, AuthWebConfig, CookieMode};
+use cove_core::setup::SetupToken;
 use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 use cove_mcp::{Mcp, McpConfig};
@@ -58,6 +59,9 @@ pub enum StartError {
     /// The first administrator could not be created from the `bootstrap.*` settings.
     #[error("cannot create the administrator from the bootstrap settings: {0}")]
     Bootstrap(String),
+    /// The first-run setup could not be prepared.
+    #[error("cannot prepare the first-run setup: {0}")]
+    Setup(#[source] cove_core::Error),
     /// The HTTP listener could not be bound.
     #[error("cannot listen on {addr}")]
     Bind {
@@ -94,6 +98,9 @@ pub struct Instance {
     // sessions over the control socket. Stopped first at shutdown, so open event streams and sessions do
     // not hold the HTTP server's drain.
     mcp: Mcp,
+    // The one-time token of the first-run setup page: in memory only, while the instance has no
+    // administrator and serves the web UI.
+    setup_token: Option<SetupToken>,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -141,7 +148,7 @@ impl Instance {
             store.close().await;
             return Err(StartError::Bootstrap(message));
         }
-        let mcp = build_mcp(settings, &ctx, local_addr);
+        let mcp = build_mcp(settings, &ctx);
         let control = match ControlServer::start(data_dir.root(), ctx.clone(), mcp.clone()) {
             Ok(control) => control,
             Err(source) => {
@@ -157,11 +164,23 @@ impl Instance {
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }
-        let auth = build_auth_web(settings, &ctx, local_addr);
+        #[cfg_attr(not(feature = "web"), allow(unused_mut))]
+        let mut auth = build_auth_web(&ctx);
+        #[cfg_attr(not(feature = "web"), allow(unused_mut))]
+        let mut setup_token = None;
         #[cfg(feature = "web")]
         if settings.interfaces.web {
+            match new_setup_token(&ctx).await {
+                Ok(token) => setup_token = token,
+                Err(error) => {
+                    store.close().await;
+                    return Err(StartError::Setup(error));
+                }
+            }
             // The web UI behind the session layer, which gives its pages the viewer and checks CSRF.
-            routes = routes.merge(auth.protect(cove_web::router(ctx.clone())));
+            auth = cove_web::styled(auth);
+            let web = cove_web::router(ctx.clone(), auth.clone(), setup_token.clone());
+            routes = routes.merge(auth.protect(web));
         }
         // Sign-in, sign-out and consent: for the web UI and for OAuth of MCP clients (M18).
         if settings.interfaces.web || settings.interfaces.mcp {
@@ -189,11 +208,18 @@ impl Instance {
             ctx,
             git,
             mcp,
+            setup_token,
             stop: Some(stop),
             serve: Some(serve),
             control: Some(control),
             data_dir,
         })
+    }
+
+    /// The one-time token of the first-run setup page; `None` when the instance has an administrator or
+    /// serves no web UI. Kept in memory only: the banner prints it, nothing stores it.
+    pub fn setup_token(&self) -> Option<&str> {
+        self.setup_token.as_ref().map(SetupToken::expose)
     }
 
     /// The address the HTTP server is bound to (with the real port when port 0 was configured).
@@ -282,13 +308,30 @@ pub(crate) async fn build_ctx(
 ) -> Result<(Ctx, GitExecutor), CtxError> {
     let git = GitExecutor::new(ExecutorOptions::default());
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
-    let ctx = Ctx::builder(store.clone())
+    // A configured base URL wins; else the one the web setup stored; else one derived from the address.
+    let mut builder = Ctx::builder(store.clone())
         .repositories(repos)
-        .base_url(base_url(settings, addr))
-        .events(event_bus())
-        .build()
-        .await?;
+        .fallback_base_url(base_url(settings, addr))
+        .events(event_bus());
+    if settings
+        .base_url
+        .as_deref()
+        .is_some_and(|url| !url.trim_end_matches('/').is_empty())
+    {
+        builder = builder.base_url(base_url(settings, addr));
+    }
+    let ctx = builder.build().await?;
     Ok((ctx, git))
+}
+
+/// The token of the first-run setup page, when the instance has no administrator yet.
+#[cfg(feature = "web")]
+async fn new_setup_token(ctx: &Ctx) -> Result<Option<SetupToken>, cove_core::Error> {
+    if cove_core::setup::setup_needed(ctx).await? {
+        Ok(Some(SetupToken::generate()?))
+    } else {
+        Ok(None)
+    }
 }
 
 /// The public URL of the instance: `base_url` from the settings (without a trailing `/`), or derived from
@@ -311,15 +354,15 @@ fn base_url(settings: &Settings, local_addr: SocketAddr) -> String {
 /// The MCP server of an instance on its service context: the server's endpoint `/mcp`, the local
 /// administrator session over the control socket and `rgit-cove mcp --local` on a stopped instance (with
 /// the configured listen address) all serve this one, so they offer the same tools.
-pub(crate) fn build_mcp(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -> Mcp {
-    Mcp::builder(ctx.clone(), mcp_config(settings, addr)).build()
+pub(crate) fn build_mcp(settings: &Settings, ctx: &Ctx) -> Mcp {
+    Mcp::builder(ctx.clone(), mcp_config(settings, ctx.base_url())).build()
 }
 
 /// Browser sessions over HTTP (`cove-auth-web`): the session layer and the built-in sign-in pages. Warns
 /// when the instance is served over plain HTTP under a name browsers do not treat as secure, where the
 /// session cookie cannot be `Secure`.
-pub(crate) fn build_auth_web(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -> AuthWeb {
-    let base_url = base_url(settings, addr);
+pub(crate) fn build_auth_web(ctx: &Ctx) -> AuthWeb {
+    let base_url = ctx.base_url();
     let config = AuthWebConfig::for_base_url(&base_url);
     if config.cookies == CookieMode::Insecure {
         tracing::warn!(
@@ -332,9 +375,9 @@ pub(crate) fn build_auth_web(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -
 }
 
 /// The settings of the MCP server from the instance settings.
-fn mcp_config(settings: &Settings, local_addr: SocketAddr) -> McpConfig {
+fn mcp_config(settings: &Settings, base_url: String) -> McpConfig {
     let mcp = &settings.mcp;
-    let mut config = McpConfig::new(base_url(settings, local_addr));
+    let mut config = McpConfig::new(base_url);
     config.allowed_origins = mcp.allowed_origins.clone();
     config.max_request_bytes = usize::try_from(mcp.max_request_bytes).unwrap_or(usize::MAX);
     config.max_sessions = usize::try_from(mcp.max_sessions).unwrap_or(usize::MAX);

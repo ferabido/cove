@@ -1,0 +1,8 @@
+{#- Small building blocks shared by the page templates. `{% import "layout/macros.html" as m %}` -#}
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro icon_sm(name) -%}
+<svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-{{ name }}"></use></svg>
+{%- endmacro %}

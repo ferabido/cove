@@ -1,10 +1,10 @@
 //! The service context: what every service needs, built once at start.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use cove_git::{GitExecutor, RepoStorage};
-use cove_store::{Store, StoreError, Timestamp};
+use cove_store::{Store, StoreError, Timestamp, meta};
 
 use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
@@ -26,7 +26,8 @@ pub struct Ctx {
 struct Inner {
     store: Store,
     repos: RepoStorage,
-    base_url: String,
+    base_url: RwLock<String>,
+    instance_name: RwLock<String>,
     events: EventBus,
     clock: Arc<dyn Clock>,
     passwords: Passwords,
@@ -39,7 +40,8 @@ impl fmt::Debug for Ctx {
         f.debug_struct("Ctx")
             .field("store", &self.inner.store)
             .field("repos", &self.inner.repos)
-            .field("base_url", &self.inner.base_url)
+            .field("base_url", &self.base_url())
+            .field("instance_name", &self.instance_name())
             .field("events", &self.inner.events)
             .field("clock", &self.inner.clock)
             .field("passwords", &self.inner.passwords)
@@ -56,6 +58,7 @@ impl Ctx {
             store,
             repos: None,
             base_url: None,
+            fallback_base_url: None,
             events: EventBus::default(),
             clock: Arc::new(SystemClock),
             initial_password_params: PasswordParams::DEFAULT,
@@ -87,9 +90,37 @@ impl Ctx {
         &self.inner.repos
     }
 
-    /// The public URL of the instance, without a trailing `/` (clone URLs, links).
-    pub(crate) fn base_url(&self) -> &str {
-        &self.inner.base_url
+    /// The public URL of the instance, without a trailing `/` (clone URLs, links): the one the wiring
+    /// gave, else the one the setup stored, else the wiring's fallback.
+    pub fn base_url(&self) -> String {
+        self.inner
+            .base_url
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// The name of the instance, as the setup stored it ([`DEFAULT_INSTANCE_NAME`] before).
+    pub fn instance_name(&self) -> String {
+        self.inner
+            .instance_name
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Replaces the identity after the setup stored it.
+    pub(crate) fn set_identity(&self, name: Option<&str>, base_url: Option<&str>) {
+        if let Some(name) = name {
+            *self
+                .inner
+                .instance_name
+                .write()
+                .unwrap_or_else(|e| e.into_inner()) = name.to_owned();
+        }
+        if let Some(url) = base_url {
+            *self.inner.base_url.write().unwrap_or_else(|e| e.into_inner()) = url.to_owned();
+        }
     }
 
     /// The current instance settings.
@@ -120,7 +151,10 @@ impl Ctx {
     }
 }
 
-/// The base URL when the wiring gives none.
+/// The name of an instance whose setup stored none.
+pub const DEFAULT_INSTANCE_NAME: &str = "rgit-cove";
+
+/// The base URL when nothing gives one.
 const DEFAULT_BASE_URL: &str = "http://localhost:3000";
 
 /// Builds a [`Ctx`]; from [`Ctx::builder`].
@@ -128,6 +162,7 @@ pub struct CtxBuilder {
     store: Store,
     repos: Option<RepoStorage>,
     base_url: Option<String>,
+    fallback_base_url: Option<String>,
     events: EventBus,
     clock: Arc<dyn Clock>,
     initial_password_params: PasswordParams,
@@ -152,6 +187,13 @@ impl CtxBuilder {
     /// trailing `/` is removed.
     pub fn base_url(mut self, url: impl Into<String>) -> Self {
         self.base_url = Some(url.into());
+        self
+    }
+
+    /// The public URL to use when no [`base_url`](Self::base_url) is given and the setup stored none (for
+    /// example one derived from the listen address).
+    pub fn fallback_base_url(mut self, url: impl Into<String>) -> Self {
+        self.fallback_base_url = Some(url.into());
         self
     }
 
@@ -190,17 +232,23 @@ impl CtxBuilder {
                 .unwrap_or_default();
             RepoStorage::new(GitExecutor::default(), data.join("repos"), data.join("trash"))
         });
+        let stored_url = meta::get(self.store.reader(), crate::setup::BASE_URL_KEY).await?;
+        let instance_name = meta::get(self.store.reader(), crate::setup::NAME_KEY)
+            .await?
+            .unwrap_or_else(|| DEFAULT_INSTANCE_NAME.to_owned());
         let base_url = self
             .base_url
-            .as_deref()
-            .unwrap_or(DEFAULT_BASE_URL)
+            .or(stored_url)
+            .or(self.fallback_base_url)
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_owned())
             .trim_end_matches('/')
             .to_owned();
         Ok(Ctx {
             inner: Arc::new(Inner {
                 store: self.store,
                 repos,
-                base_url,
+                base_url: RwLock::new(base_url),
+                instance_name: RwLock::new(instance_name),
                 events: self.events,
                 clock: self.clock,
                 passwords: Passwords::new(params),

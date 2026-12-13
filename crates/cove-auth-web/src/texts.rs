@@ -4,31 +4,55 @@ use http::{HeaderMap, header};
 
 /// The texts of one language.
 #[derive(Debug)]
-pub(crate) struct Texts {
-    pub(crate) lang: &'static str,
-    pub(crate) sign_in_title: &'static str,
-    pub(crate) login_label: &'static str,
-    pub(crate) password_label: &'static str,
-    pub(crate) sign_in_button: &'static str,
-    pub(crate) wrong_credentials: &'static str,
-    pub(crate) account_disabled: &'static str,
-    pub(crate) too_many_attempts: &'static str,
-    pub(crate) failed: &'static str,
-    pub(crate) signed_in_as: &'static str,
-    pub(crate) sign_out_button: &'static str,
-    pub(crate) csrf_title: &'static str,
-    pub(crate) csrf_text: &'static str,
-    pub(crate) consent_title: &'static str,
-    pub(crate) consent_intro: &'static str,
-    pub(crate) consent_scopes: &'static str,
-    pub(crate) consent_repositories: &'static str,
-    pub(crate) consent_all_repositories: &'static str,
-    pub(crate) approve_button: &'static str,
-    pub(crate) deny_button: &'static str,
-    pub(crate) approved: &'static str,
-    pub(crate) denied: &'static str,
-    pub(crate) not_found_title: &'static str,
-    pub(crate) not_found_text: &'static str,
+pub struct Texts {
+    /// The language tag of the page (`en`, `de`).
+    pub lang: &'static str,
+    /// Text of the built-in pages.
+    pub sign_in_title: &'static str,
+    /// Text of the built-in pages.
+    pub login_label: &'static str,
+    /// Text of the built-in pages.
+    pub password_label: &'static str,
+    /// Text of the built-in pages.
+    pub sign_in_button: &'static str,
+    /// Text of the built-in pages.
+    pub wrong_credentials: &'static str,
+    /// Text of the built-in pages.
+    pub account_disabled: &'static str,
+    /// Text of the built-in pages.
+    pub too_many_attempts: &'static str,
+    /// Text of the built-in pages.
+    pub failed: &'static str,
+    /// Text of the built-in pages.
+    pub signed_in_as: &'static str,
+    /// Text of the built-in pages.
+    pub sign_out_button: &'static str,
+    /// Text of the built-in pages.
+    pub csrf_title: &'static str,
+    /// Text of the built-in pages.
+    pub csrf_text: &'static str,
+    /// Text of the built-in pages.
+    pub consent_title: &'static str,
+    /// Text of the built-in pages.
+    pub consent_intro: &'static str,
+    /// Text of the built-in pages.
+    pub consent_scopes: &'static str,
+    /// Text of the built-in pages.
+    pub consent_repositories: &'static str,
+    /// Text of the built-in pages.
+    pub consent_all_repositories: &'static str,
+    /// Text of the built-in pages.
+    pub approve_button: &'static str,
+    /// Text of the built-in pages.
+    pub deny_button: &'static str,
+    /// Text of the built-in pages.
+    pub approved: &'static str,
+    /// Text of the built-in pages.
+    pub denied: &'static str,
+    /// Text of the built-in pages.
+    pub not_found_title: &'static str,
+    /// Text of the built-in pages.
+    pub not_found_text: &'static str,
 }
 
 pub(crate) const EN: Texts = Texts {

@@ -1,0 +1,57 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("setup.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("setup.title") }}</h1></div>
+<p class="muted">{{ crate::i18n::t("setup.intro") }}</p>
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="setup-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/setup" id="setup" autocomplete="off">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="token">{{ crate::i18n::t("setup.token") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input input-mono" id="token" name="token" required autofocus spellcheck="false" autocapitalize="characters"{% if errors.token.is_some() %} aria-invalid="true" aria-describedby="token-error"{% endif %}>
+{%- if let Some(error) = errors.token %}<p class="field-error" id="token-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("setup.token_hint") }}</p>
+</div>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("setup.admin") }}</legend>
+<div class="field">
+<label class="label" for="name">{{ crate::i18n::t("setup.name") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="name" name="name" value="{{ name }}" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40"{% if errors.name.is_some() %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+{%- if let Some(error) = errors.name %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="email">{{ crate::i18n::t("setup.email") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="email" name="email" type="email" value="{{ email }}" required autocomplete="email"{% if errors.email.is_some() %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+{%- if let Some(error) = errors.email %}<p class="field-error" id="email-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="password">{{ crate::i18n::t("setup.password") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="password" name="password" type="password" required autocomplete="new-password"{% if errors.password.is_some() %} aria-invalid="true" aria-describedby="password-error"{% endif %}>
+{%- if let Some(error) = errors.password %}<p class="field-error" id="password-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="password_confirm">{{ crate::i18n::t("setup.password_confirm") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="password_confirm" name="password_confirm" type="password" required autocomplete="new-password"{% if errors.password_confirm.is_some() %} aria-invalid="true" aria-describedby="password_confirm-error"{% endif %}>
+{%- if let Some(error) = errors.password_confirm %}<p class="field-error" id="password_confirm-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+</fieldset>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("setup.instance") }}</legend>
+<div class="field">
+<label class="label" for="instance_name">{{ crate::i18n::t("setup.instance_name") }}</label>
+<input class="input" id="instance_name" name="instance_name" value="{{ instance_name }}" maxlength="60"{% if errors.instance_name.is_some() %} aria-invalid="true" aria-describedby="instance_name-error"{% endif %}>
+{%- if let Some(error) = errors.instance_name %}<p class="field-error" id="instance_name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="base_url">{{ crate::i18n::t("setup.base_url") }}</label>
+<input class="input input-mono" id="base_url" name="base_url" value="{{ base_url }}" inputmode="url" spellcheck="false"{% if errors.base_url.is_some() %} aria-invalid="true" aria-describedby="base_url-error"{% endif %}>
+{%- if let Some(error) = errors.base_url %}<p class="field-error" id="base_url-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("setup.base_url_hint") }}</p>
+</div>
+</fieldset>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("setup.submit") }}</button></div>
+</form>
+{% endblock %}

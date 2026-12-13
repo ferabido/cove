@@ -1,0 +1,37 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ texts.consent_title }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ texts.consent_title }}</h1></div>
+<form class="box" method="post" action="/user/consent" id="consent">
+<div class="box-header"><h2 id="consent-client"><strong>{{ request.client_name }}</strong> {{ texts.consent_intro }}</h2></div>
+<div class="box-body stack">
+<div>
+<h3>{{ texts.consent_scopes }}</h3>
+<ul id="consent-scopes">
+{%- for scope in request.scopes %}
+<li><code>{{ scope }}</code></li>
+{%- endfor %}
+</ul>
+</div>
+{%- if request.repositories.is_empty() %}
+<p class="muted" id="consent-all-repositories">{{ texts.consent_all_repositories }}</p>
+{%- else %}
+<div>
+<h3>{{ texts.consent_repositories }}</h3>
+<ul id="consent-repositories">
+{%- for repo in request.repositories %}
+<li>{{ repo }}</li>
+{%- endfor %}
+</ul>
+</div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="request" value="{{ request_id }}">
+<div class="form-actions">
+<button class="btn btn-primary" type="submit" name="decision" value="approve" id="approve">{{ texts.approve_button }}</button>
+<button class="btn" type="submit" name="decision" value="deny" id="deny">{{ texts.deny_button }}</button>
+</div>
+</div>
+</form>
+{% endblock %}
