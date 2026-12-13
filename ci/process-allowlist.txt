@@ -1,0 +1,6 @@
+# Documented exceptions to scripts/check-no-processes.sh.
+#
+# Format, one entry per line:
+#   <path relative to the repository root>:<fixed string that occurs on the offending line>  # <reason>
+# The reason after '#' is mandatory. The string is matched literally, not as a pattern.
+# The list is empty on purpose: the server starts no programs (CLAUDE.md, "No child processes").
