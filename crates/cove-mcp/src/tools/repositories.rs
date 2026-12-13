@@ -174,7 +174,8 @@ pub struct CreateRepositoryInput {
     /// The repository's name: ASCII letters, digits, `-`, `_` and `.`, at most 100 characters, not ending
     /// in `.git`. Unique per owner without regard to case.
     pub name: String,
-    /// The owner: a user name or id. Administrators only; default yourself.
+    /// The owner: a user or organization, by name or id. Another user only for administrators; an
+    /// organization for its owners and members of a team that may create repositories; default yourself.
     #[serde(default)]
     pub owner: Option<UserArg>,
     /// The description, at most 2048 characters.

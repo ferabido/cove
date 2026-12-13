@@ -56,7 +56,7 @@
       },
       "owner": {
         "$ref": "#/$defs/UserArg",
-        "description": "The owner: a user name or id. Administrators only; default yourself."
+        "description": "The owner: a user or organization, by name or id. Another user only for administrators; an\norganization for its owners and members of a team that may create repositories; default yourself."
       },
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",

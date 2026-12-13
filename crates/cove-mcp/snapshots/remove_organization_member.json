@@ -1,0 +1,74 @@
+{
+  "input": {
+    "$defs": {
+      "OrgArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter; an old name of a renamed organization leads to it).",
+            "type": "string"
+          }
+        ],
+        "description": "An organization given by name or by id."
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The user's name (or the id you gave), to confirm whose membership ends. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "organization": {
+        "$ref": "#/$defs/OrgArg",
+        "description": "The organization: the name or the numeric id."
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "organization",
+      "user",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened and how to undo it.",
+        "type": "string"
+      },
+      "organization": {
+        "description": "The organization's name.",
+        "type": "string"
+      },
+      "user": {
+        "description": "The user whose membership ended; absent for `leave_organization` and `delete_organization`.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "organization",
+      "message"
+    ],
+    "type": "object"
+  }
+}

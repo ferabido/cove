@@ -15,7 +15,8 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
-| `search` | no | `search_repositories`, `search_users` | Search repositories and users by text, sorted and paged; shows only what you may see. |
+| `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
+| `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
@@ -410,7 +411,7 @@ Arguments:
 | `description` | string | no | The description, at most 2048 characters. |
 | `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first repository instead of creating another. |
 | `object_format` | `"sha1"`, `"sha256"` | no | `sha1` (default, what every git client reads) or `sha256`; fixed at creation. |
-| `owner` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
+| `owner` | integer or string | no | The owner: a user or organization, by name or id. Another user only for administrators; an organization for its owners and members of a team that may create repositories; default yourself. |
 | `visibility` | `"public"`, `"internal"`, `"private"` | no | `private` (default: the owner, collaborators and administrators), `internal` (every signed-in user) or `public` (everyone). |
 
 Result:
@@ -926,6 +927,813 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/search_users.json`](../../crates/cove-mcp/snapshots/search_users.json)
+
+### `search_organizations`: Search organizations
+
+Search the organizations you may see by text in the name or display name, sorted by name (default), updated or created time, one page at a time. Use list_organizations to filter by name prefix or membership.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
+| `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
+| `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
+| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `text` | string | no | Text the name or display name contains (case does not matter, at most 100 characters); omit for every organization you may see. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of OrganizationView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/search_organizations.json`](../../crates/cove-mcp/snapshots/search_organizations.json)
+
+## Toolset `organizations`: Organizations
+
+Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners.
+
+### `list_organizations`: List organizations
+
+List the organizations you may see, ordered by name, one page at a time. Filter by the start of the name (name_prefix) or mine (only those you belong to). Use search_organizations for free text.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most organizations on the page, 1 to 100; 50 when omitted. |
+| `mine` | boolean | no | Only organizations you belong to (are in one of their teams); false when omitted. |
+| `name_prefix` | string | no | Only organizations whose name starts with this text (case does not matter). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of OrganizationView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_organizations.json`](../../crates/cove-mcp/snapshots/list_organizations.json)
+
+### `get_organization`: Get an organization
+
+Get one organization by name or id: display name, description, website, visibility and whether you own it. Its repositories are list_repositories with owner; its teams are list_teams.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `is_owner` | boolean | yes | Whether you own it. |
+| `name` | string | yes | The name (shared with users, unique without regard to case). |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"limited"`, `"private"` | yes | `public` (everyone), `limited` (signed-in users) or `private` (members and administrators). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `display_name` | Untrusted | no | The display name (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/get_organization.json`](../../crates/cove-mcp/snapshots/get_organization.json)
+
+### `create_organization`: Create an organization
+
+Create an organization; you become its first owner (the owners team). The name is shared with users. Instances may limit this to administrators. Returns the organization.
+
+- Effect: writes
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The name: ASCII letters, digits, `-`, `_` and `.`; unique among users and organizations. |
+| `description` | string | no | The description. |
+| `display_name` | string | no | The display name. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first organization instead of creating another. |
+| `owner` | integer or string | no | The first owner: a user name or id. Administrators only; default yourself. |
+| `visibility` | `"public"`, `"limited"`, `"private"` | no | `public` (default), `limited` or `private`. |
+| `website` | string | no | The website, an http or https URL. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `is_owner` | boolean | yes | Whether you own it. |
+| `name` | string | yes | The name (shared with users, unique without regard to case). |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"limited"`, `"private"` | yes | `public` (everyone), `limited` (signed-in users) or `private` (members and administrators). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `display_name` | Untrusted | no | The display name (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/create_organization.json`](../../crates/cove-mcp/snapshots/create_organization.json)
+
+### `update_organization`: Update an organization
+
+Change an organization's name, display name, description, website or visibility; omitted fields stay. A rename keeps the old name as a redirect; a new visibility applies to its repositories at once. Owners only. Returns the organization.
+
+- Effect: writes, idempotent
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `display_name` | string | no | A new display name; an empty string removes it. |
+| `name` | string | no | A new name; the old one stays as a redirect. |
+| `visibility` | `"public"`, `"limited"`, `"private"` | no | `public`, `limited` or `private`. |
+| `website` | string | no | A new website; an empty string removes it. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `is_owner` | boolean | yes | Whether you own it. |
+| `name` | string | yes | The name (shared with users, unique without regard to case). |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"limited"`, `"private"` | yes | `public` (everyone), `limited` (signed-in users) or `private` (members and administrators). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `display_name` | Untrusted | no | The display name (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/update_organization.json`](../../crates/cove-mcp/snapshots/update_organization.json)
+
+### `delete_organization`: Delete an organization
+
+Delete an organization with its teams and memberships. It must own no repository: transfer or delete them first (conflict has_repositories). Give confirm with the organization's name. Owners only; nothing restores it.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The organization's name (or the id you gave), to confirm which one. A wrong name changes nothing. |
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `organization` | string | yes | The organization's name. |
+| `user` | string | no | The user whose membership ended; absent for `leave_organization` and `delete_organization`. |
+
+Schemas: [`snapshots/delete_organization.json`](../../crates/cove-mcp/snapshots/delete_organization.json)
+
+### `list_organization_members`: List organization members
+
+List the members of an organization (users in one of its teams), ordered by name, one page at a time. Members and administrators see everyone; others see the public memberships only.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most members on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of MemberView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_organization_members.json`](../../crates/cove-mcp/snapshots/list_organization_members.json)
+
+### `remove_organization_member`: Remove an organization member
+
+Take a user out of an organization and all its teams: they lose the access the teams gave. Give confirm with the user's name. Owners only. Fails for the last owner (conflict last_owner). add_team_member takes them back.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The user's name (or the id you gave), to confirm whose membership ends. A wrong name changes nothing. |
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `organization` | string | yes | The organization's name. |
+| `user` | string | no | The user whose membership ended; absent for `leave_organization` and `delete_organization`. |
+
+Schemas: [`snapshots/remove_organization_member.json`](../../crates/cove-mcp/snapshots/remove_organization_member.json)
+
+### `leave_organization`: Leave an organization
+
+Leave an organization and all its teams; you lose the access they gave and an owner has to add you again. Give confirm with the organization's name. The last owner cannot leave (conflict last_owner).
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The organization's name (or the id you gave), to confirm which one. A wrong name changes nothing. |
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `organization` | string | yes | The organization's name. |
+| `user` | string | no | The user whose membership ended; absent for `leave_organization` and `delete_organization`. |
+
+Schemas: [`snapshots/leave_organization.json`](../../crates/cove-mcp/snapshots/leave_organization.json)
+
+### `set_membership_visibility`: Set a membership's visibility
+
+Make a membership of an organization public (everyone who sees the organization lists the user) or concealed (members only). Yourself by default; owners may conceal another member's.
+
+- Effect: writes, idempotent
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `public` | boolean | yes | True lists the membership publicly, false conceals it. |
+| `user` | integer or string | no | The member: the name or the numeric id; yourself when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `is_public` | boolean | yes | Whether the membership is public now. |
+| `organization` | string | yes | The organization's name. |
+
+Schemas: [`snapshots/set_membership_visibility.json`](../../crates/cove-mcp/snapshots/set_membership_visibility.json)
+
+### `list_teams`: List teams
+
+List the teams of an organization, ordered by name, one page at a time; mine limits it to your teams. Members of the organization and administrators see all teams; others none.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most teams on the page, 1 to 100; 50 when omitted. |
+| `mine` | boolean | no | Only teams you are in; false when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TeamView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_teams.json`](../../crates/cove-mcp/snapshots/list_teams.json)
+
+### `get_team`: Get a team
+
+Get one team by id or by organization and name: its role, its access per unit (code, issues, pull_requests, releases, wiki), whether it covers every repository and whether you are in it.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `can_create_repositories` | boolean | yes | Whether its members may create repositories owned by the organization. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `includes_all_repositories` | boolean | yes | Whether the team covers every repository of the organization, present and future. |
+| `is_member` | boolean | yes | Whether you are in the team. |
+| `is_owners_team` | boolean | yes | Whether this is the owners team. |
+| `name` | string | yes | The team's name (unique in the organization). |
+| `organization` | string | yes | The organization's name. |
+| `organization_id` | integer | yes | The organization's id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`: the most the team may do. |
+| `units` | UnitsArg | yes | The access per unit. |
+| `updated_at` | string | yes | When it last changed (RFC 3339, UTC). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/get_team.json`](../../crates/cove-mcp/snapshots/get_team.json)
+
+### `create_team`: Create a team
+
+Create a team in an organization with a role (read, write, admin) and optionally the access per unit; by default every unit at the role. The team sees only the repositories of its list (add_team_repository) unless includes_all_repositories. Owners only. Returns the team.
+
+- Effect: writes
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The team's name: ASCII letters, digits, `-`, `_` and `.`; unique in the organization. |
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`: the most the team may do. An admin team has every unit at `write`. |
+| `can_create_repositories` | boolean | no | Let its members create repositories owned by the organization; false when omitted. |
+| `description` | string | no | The description, at most 255 characters. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first team instead of creating another. |
+| `includes_all_repositories` | boolean | no | Cover every repository of the organization, also future ones; false when omitted. |
+| `units` | UnitsArg | no | The access per unit (units left out are `none`); every unit at the role when omitted. At least one unit, none above the role. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `can_create_repositories` | boolean | yes | Whether its members may create repositories owned by the organization. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `includes_all_repositories` | boolean | yes | Whether the team covers every repository of the organization, present and future. |
+| `is_member` | boolean | yes | Whether you are in the team. |
+| `is_owners_team` | boolean | yes | Whether this is the owners team. |
+| `name` | string | yes | The team's name (unique in the organization). |
+| `organization` | string | yes | The organization's name. |
+| `organization_id` | integer | yes | The organization's id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`: the most the team may do. |
+| `units` | UnitsArg | yes | The access per unit. |
+| `updated_at` | string | yes | When it last changed (RFC 3339, UTC). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/create_team.json`](../../crates/cove-mcp/snapshots/create_team.json)
+
+### `update_team`: Update a team
+
+Change a team's name, description, role, access per unit or flags (includes_all_repositories, can_create_repositories); omitted fields stay. units replaces all five units. The owners team keeps everything but its description. Owners only. Returns the team.
+
+- Effect: writes, idempotent
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+| `can_create_repositories` | boolean | no | Let its members create repositories owned by the organization. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `includes_all_repositories` | boolean | no | Cover every repository of the organization. |
+| `name` | string | no | A new name. |
+| `role` | `"read"`, `"write"`, `"admin"` | no | A new role. Without units, every unit gets the new role's access. |
+| `units` | UnitsArg | no | The new access per unit; replaces all five (units left out become `none`). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `can_create_repositories` | boolean | yes | Whether its members may create repositories owned by the organization. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `includes_all_repositories` | boolean | yes | Whether the team covers every repository of the organization, present and future. |
+| `is_member` | boolean | yes | Whether you are in the team. |
+| `is_owners_team` | boolean | yes | Whether this is the owners team. |
+| `name` | string | yes | The team's name (unique in the organization). |
+| `organization` | string | yes | The organization's name. |
+| `organization_id` | integer | yes | The organization's id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`: the most the team may do. |
+| `units` | UnitsArg | yes | The access per unit. |
+| `updated_at` | string | yes | When it last changed (RFC 3339, UTC). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/update_team.json`](../../crates/cove-mcp/snapshots/update_team.json)
+
+### `delete_team`: Delete a team
+
+Delete a team: its members lose the access it gave, and those left without a team leave the organization. Give confirm with the team's name. Owners only; the owners team cannot be deleted. create_team makes a new one.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The team's name, to confirm which one. A wrong name changes nothing. |
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `team` | string | yes | The team's name. |
+| `team_id` | integer | yes | The team's id. |
+| `repository` | string | no | `owner/name` of the repository concerned (repository tools only). |
+| `user` | string | no | The user concerned; absent for `leave_team`, `delete_team` and the repository tools. |
+
+Schemas: [`snapshots/delete_team.json`](../../crates/cove-mcp/snapshots/delete_team.json)
+
+### `list_team_members`: List team members
+
+List the members of a team, ordered by name, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most members on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TeamMemberView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_team_members.json`](../../crates/cove-mcp/snapshots/list_team_members.json)
+
+### `add_team_member`: Add a team member
+
+Put an active user into a team; they join the organization if they are not a member yet and get the team's access. Owners only. Fails when they are in the team already (conflict team_member_exists).
+
+- Effect: writes
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the user joined the team (RFC 3339, UTC). |
+| `team_id` | integer | yes | The team's id. |
+| `user` | string | yes | The user's name. |
+| `user_id` | integer | yes | The user's id. |
+| `display_name` | Untrusted | no | The user's display name (user content); absent when none. |
+
+Schemas: [`snapshots/add_team_member.json`](../../crates/cove-mcp/snapshots/add_team_member.json)
+
+### `remove_team_member`: Remove a team member
+
+Take a user out of a team: they lose the access it gave, and leave the organization when it was their last team. Give confirm with the user's name. Owners only. Fails for the last owner (conflict last_owner). add_team_member undoes it.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The user's name (or the id you gave), to confirm whose access is removed. A wrong name changes nothing. |
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `team` | string | yes | The team's name. |
+| `team_id` | integer | yes | The team's id. |
+| `repository` | string | no | `owner/name` of the repository concerned (repository tools only). |
+| `user` | string | no | The user concerned; absent for `leave_team`, `delete_team` and the repository tools. |
+
+Schemas: [`snapshots/remove_team_member.json`](../../crates/cove-mcp/snapshots/remove_team_member.json)
+
+### `leave_team`: Leave a team
+
+Leave a team you are in; you lose the access it gave, and leave the organization when it was your last team. Give confirm with the team's name. The last owner cannot leave the owners team.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The team's name, to confirm which one. A wrong name changes nothing. |
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `team` | string | yes | The team's name. |
+| `team_id` | integer | yes | The team's id. |
+| `repository` | string | no | `owner/name` of the repository concerned (repository tools only). |
+| `user` | string | no | The user concerned; absent for `leave_team`, `delete_team` and the repository tools. |
+
+Schemas: [`snapshots/leave_team.json`](../../crates/cove-mcp/snapshots/leave_team.json)
+
+### `list_team_repositories`: List a team's repositories
+
+List the repositories a team gives access to that you may see, ordered by name, one page at a time. A team with includes_all_repositories covers every repository of the organization.
+
+- Effect: read-only
+- Token scopes: `read:organization` or `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most repositories on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of RepositoryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_team_repositories.json`](../../crates/cove-mcp/snapshots/list_team_repositories.json)
+
+### `add_team_repository`: Add a repository to a team
+
+Give a team access to a repository of its organization, at the team's role and units. Owners only. Fails for a team with includes_all_repositories (conflict includes_all_repositories) or a repository in the list already.
+
+- Effect: writes
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`; it belongs to the team's organization. |
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `team` | string | yes | The team's name. |
+| `team_id` | integer | yes | The team's id. |
+| `repository` | string | no | `owner/name` of the repository concerned (repository tools only). |
+| `user` | string | no | The user concerned; absent for `leave_team`, `delete_team` and the repository tools. |
+
+Schemas: [`snapshots/add_team_repository.json`](../../crates/cove-mcp/snapshots/add_team_repository.json)
+
+### `remove_team_repository`: Remove a repository from a team
+
+Take a repository out of a team's list: its members lose the access the team gave to it. Give confirm as owner/name of the repository. Owners only. add_team_repository undoes it.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository as `owner/name`, to confirm which one. A wrong name changes nothing. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `team` | integer or TeamName | yes | The team: its numeric id, or `{"organization": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to undo it. |
+| `team` | string | yes | The team's name. |
+| `team_id` | integer | yes | The team's id. |
+| `repository` | string | no | `owner/name` of the repository concerned (repository tools only). |
+| `user` | string | no | The user concerned; absent for `leave_team`, `delete_team` and the repository tools. |
+
+Schemas: [`snapshots/remove_team_repository.json`](../../crates/cove-mcp/snapshots/remove_team_repository.json)
+
+### `start_transfer`: Transfer a repository
+
+Move a repository you own to another user or an organization. When you may create repositories for the new owner it moves at once (status completed); otherwise the new owner has to accept (status pending). Collaborators the new owner's access replaces are removed. Give confirm as owner/name. Owner only.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository as `owner/name`, to confirm which one moves. A wrong name changes nothing. |
+| `new_owner` | integer or string | yes | The new owner: a user or organization, by name or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what comes next. |
+| `status` | string | yes | `completed` (the repository moved) or `pending` (the new owner has to accept). |
+| `repository` | RepositoryView | no | The repository after a completed transfer. |
+| `transfer` | TransferView | no | The pending transfer. |
+
+Schemas: [`snapshots/start_transfer.json`](../../crates/cove-mcp/snapshots/start_transfer.json)
+
+### `accept_transfer`: Accept a repository transfer
+
+Accept a pending transfer offered to you or to an organization you own: the repository belongs to the new owner from now on. list_incoming_transfers shows what waits. Returns the repository.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/accept_transfer.json`](../../crates/cove-mcp/snapshots/accept_transfer.json)
+
+### `decline_transfer`: Decline a repository transfer
+
+Decline a pending transfer offered to you or to an organization you own; the repository stays with its owner.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `full_name` | string | yes | `owner/name` of the repository. |
+| `message` | string | yes | What happened. |
+| `repository_id` | integer | yes | The repository's id. |
+
+Schemas: [`snapshots/decline_transfer.json`](../../crates/cove-mcp/snapshots/decline_transfer.json)
+
+### `cancel_transfer`: Cancel a repository transfer
+
+Withdraw a pending transfer from the repository's side: whoever started it, or the owner. The repository stays where it is.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `full_name` | string | yes | `owner/name` of the repository. |
+| `message` | string | yes | What happened. |
+| `repository_id` | integer | yes | The repository's id. |
+
+Schemas: [`snapshots/cancel_transfer.json`](../../crates/cove-mcp/snapshots/cancel_transfer.json)
+
+### `get_transfer`: Get a repository's pending transfer
+
+Say whether a repository has a pending transfer and to whom (pending false when none).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `pending` | boolean | yes | Whether a transfer is pending. |
+| `transfer` | TransferView | no | The pending transfer. |
+
+Schemas: [`snapshots/get_transfer.json`](../../crates/cove-mcp/snapshots/get_transfer.json)
+
+### `list_incoming_transfers`: List incoming transfers
+
+List the pending transfers you may accept: to you or to an organization you own, oldest first, one page at a time. Accept with accept_transfer.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most transfers on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TransferView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_incoming_transfers.json`](../../crates/cove-mcp/snapshots/list_incoming_transfers.json)
 
 ## Toolset `admin`: Administration
 
