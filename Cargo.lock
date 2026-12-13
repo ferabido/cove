@@ -2101,6 +2101,7 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
+ "reqwest",
  "serde",
  "strsim",
  "tempfile",
