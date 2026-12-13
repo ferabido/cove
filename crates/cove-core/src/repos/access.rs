@@ -252,3 +252,252 @@ pub(crate) fn purge_trash(actor: &Actor) -> Result<(), Error> {
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }
+
+/// Whether `listing` shows `repo` (the SQL filter's meaning, for the test that compares it with
+/// [`decide`]).
+#[cfg(test)]
+pub(crate) fn listing_shows(listing: &Listing, repo: Subject) -> bool {
+    let visible = match listing.visible {
+        Visible::All => true,
+        Visible::Public => !repo.private,
+        Visible::PublicOrOwnedBy(owner) => !repo.private || repo.owner == owner,
+    };
+    visible && listing.only.as_ref().is_none_or(|only| only.contains(&repo.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::actor::{Scopes, TokenActor, UserActor};
+    use crate::{RepoId, TokenId, UserId};
+
+    const OWNER: UserId = UserId::new(1);
+    const OTHER: UserId = UserId::new(2);
+    const ADMIN: UserId = UserId::new(3);
+    const REPO: RepoId = RepoId::new(10);
+    const ELSEWHERE: RepoId = RepoId::new(11);
+
+    fn user(id: UserId, is_admin: bool) -> Actor {
+        Actor::User(UserActor::new(id, is_admin))
+    }
+
+    fn token(id: UserId, is_admin: bool, scopes: &str, repos: Option<&[RepoId]>, read_only: bool) -> Actor {
+        Actor::Token(TokenActor::new(
+            id,
+            is_admin,
+            TokenId::new(99),
+            Scopes::parse(scopes).unwrap(),
+            repos.map(Arc::from),
+            read_only,
+        ))
+    }
+
+    /// Every kind of actor the decision distinguishes, by name.
+    fn actors() -> Vec<(&'static str, Actor)> {
+        vec![
+            ("system", Actor::System),
+            ("anonymous", Actor::Anonymous),
+            ("owner", user(OWNER, false)),
+            ("other", user(OTHER, false)),
+            ("admin", user(ADMIN, true)),
+            (
+                "owner token write",
+                token(OWNER, false, "write:repository", None, false),
+            ),
+            (
+                "owner token read",
+                token(OWNER, false, "read:repository", None, false),
+            ),
+            ("owner token read-only", token(OWNER, false, "all", None, true)),
+            (
+                "owner token no scope",
+                token(OWNER, false, "write:user,write:issue", None, false),
+            ),
+            (
+                "owner token this repo",
+                token(OWNER, false, "all", Some(&[REPO]), false),
+            ),
+            (
+                "owner token other repo",
+                token(OWNER, false, "all", Some(&[ELSEWHERE]), false),
+            ),
+            (
+                "other token write",
+                token(OTHER, false, "write:repository", None, false),
+            ),
+            (
+                "admin token write",
+                token(ADMIN, true, "write:repository", None, false),
+            ),
+            (
+                "admin token admin scope",
+                token(ADMIN, true, "write:admin", None, false),
+            ),
+        ]
+    }
+
+    /// `A` admin, `W` write, `R` read granted; `N` not found, `F` forbidden, `U` unauthenticated.
+    fn code(result: Result<RepoAccess, Error>) -> char {
+        match result {
+            Ok(RepoAccess::Admin) => 'A',
+            Ok(RepoAccess::Write) => 'W',
+            Ok(RepoAccess::Read) => 'R',
+            Err(Error::NotFound) => 'N',
+            Err(Error::Forbidden) => 'F',
+            Err(Error::Unauthenticated) => 'U',
+            Err(other) => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_access_matrix() {
+        // (actor, public, private) for read, write, admin; without and with "require sign-in".
+        #[rustfmt::skip]
+        let expected: &[(&str, &str, &str, &str, &str)] = &[
+            // actor                      open: public private   sign-in required: public private
+            ("system",                    "AAA", "AAA",          "AAA", "AAA"),
+            ("anonymous",                 "RUU", "NNN",          "UUU", "UUU"),
+            ("owner",                     "AAA", "AAA",          "AAA", "AAA"),
+            ("other",                     "RFF", "NNN",          "RFF", "NNN"),
+            ("admin",                     "AAA", "AAA",          "AAA", "AAA"),
+            ("owner token write",         "AAA", "AAA",          "AAA", "AAA"),
+            ("owner token read",          "RFF", "RFF",          "RFF", "RFF"),
+            ("owner token read-only",     "RFF", "RFF",          "RFF", "RFF"),
+            ("owner token no scope",      "FFF", "NNN",          "FFF", "NNN"),
+            ("owner token this repo",     "AAA", "AAA",          "AAA", "AAA"),
+            ("owner token other repo",    "FFF", "NNN",          "FFF", "NNN"),
+            ("other token write",         "RFF", "NNN",          "RFF", "NNN"),
+            ("admin token write",         "AAA", "AAA",          "AAA", "AAA"),
+            ("admin token admin scope",   "FFF", "NNN",          "FFF", "NNN"),
+        ];
+        let actors = actors();
+        assert_eq!(actors.len(), expected.len());
+        for ((name, actor), (row, open_public, open_private, closed_public, closed_private)) in
+            actors.iter().zip(expected)
+        {
+            assert_eq!(name, row);
+            for (require_sign_in, private, want) in [
+                (false, false, open_public),
+                (false, true, open_private),
+                (true, false, closed_public),
+                (true, true, closed_private),
+            ] {
+                let repo = Subject {
+                    id: REPO,
+                    owner: OWNER,
+                    private,
+                };
+                let got: String = [RepoAccess::Read, RepoAccess::Write, RepoAccess::Admin]
+                    .into_iter()
+                    .map(|wanted| code(decide(actor, require_sign_in, Some(repo), wanted)))
+                    .collect();
+                assert_eq!(
+                    &got, want,
+                    "{name}, private {private}, require sign-in {require_sign_in}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_missing_repository_is_not_found_unless_anonymous_must_sign_in() {
+        for (name, actor) in actors() {
+            for require_sign_in in [false, true] {
+                let want = if require_sign_in && actor == Actor::Anonymous {
+                    Error::Unauthenticated
+                } else {
+                    Error::NotFound
+                };
+                assert_eq!(
+                    decide(&actor, require_sign_in, None, RepoAccess::Read),
+                    Err(want),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lists_show_exactly_what_the_check_lets_read() {
+        let repos: Vec<Subject> = [OWNER, OTHER, ADMIN]
+            .into_iter()
+            .flat_map(|owner| {
+                [(REPO, false), (REPO, true), (ELSEWHERE, false), (ELSEWHERE, true)]
+                    .into_iter()
+                    .map(move |(id, private)| Subject { id, owner, private })
+            })
+            .collect();
+        for (name, actor) in actors() {
+            for require_sign_in in [false, true] {
+                match listing(&actor, require_sign_in) {
+                    Ok(listing) => {
+                        for repo in &repos {
+                            let readable =
+                                decide(&actor, require_sign_in, Some(*repo), RepoAccess::Read).is_ok();
+                            assert_eq!(
+                                listing_shows(&listing, *repo),
+                                readable,
+                                "{name}, {repo:?}, require sign-in {require_sign_in}"
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        // Refused as a whole: then no single repository is readable either.
+                        for repo in &repos {
+                            assert!(
+                                decide(&actor, require_sign_in, Some(*repo), RepoAccess::Read).is_err(),
+                                "{name} lists nothing ({error:?}) but may read {repo:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(listing(&Actor::Anonymous, true), Err(Error::Unauthenticated));
+        let no_scope = token(OWNER, false, "write:user", None, false);
+        assert_eq!(listing(&no_scope, false), Err(Error::Forbidden));
+    }
+
+    #[test]
+    fn who_may_create_and_purge() {
+        #[rustfmt::skip]
+        let expected: &[(&str, char, char, char, char)] = &[
+            // actor                  any owner (before it is known), own, another user's; purge
+            ("system",                  'y', 'y', 'y', 'y'),
+            ("anonymous",               'U', 'U', 'U', 'U'),
+            ("owner",                   'y', 'y', 'F', 'F'),
+            ("other",                   'y', 'y', 'F', 'F'),
+            ("admin",                   'y', 'y', 'y', 'y'),
+            ("owner token write",       'y', 'y', 'F', 'F'),
+            ("owner token read",        'F', 'F', 'F', 'F'),
+            ("owner token read-only",   'F', 'F', 'F', 'F'),
+            ("owner token no scope",    'F', 'F', 'F', 'F'),
+            ("owner token this repo",   'F', 'F', 'F', 'F'),
+            ("owner token other repo",  'F', 'F', 'F', 'F'),
+            ("other token write",       'y', 'y', 'F', 'F'),
+            ("admin token write",       'y', 'y', 'y', 'F'),
+            ("admin token admin scope", 'F', 'F', 'F', 'y'),
+        ];
+        let short = |result: Result<(), Error>| match result {
+            Ok(()) => 'y',
+            Err(Error::Forbidden) => 'F',
+            Err(Error::Unauthenticated) => 'U',
+            Err(other) => panic!("unexpected {other:?}"),
+        };
+        for ((name, actor), (row, any, own, others, purge)) in actors().iter().zip(expected) {
+            assert_eq!(name, row);
+            let me = actor.user_id().unwrap_or(OWNER);
+            let someone_else = if me == OTHER { OWNER } else { OTHER };
+            assert_eq!(short(create(actor, None)), *any, "{name}: any");
+            assert_eq!(short(create(actor, Some(me))), *own, "{name}: own");
+            assert_eq!(
+                short(create(actor, Some(someone_else))),
+                *others,
+                "{name}: another's"
+            );
+            assert_eq!(short(purge_trash(actor)), *purge, "{name}: purge");
+        }
+    }
+}

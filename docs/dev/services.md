@@ -111,6 +111,13 @@ let private = policy::sees_private(actor, user_id);
 - Fields only some actors may see are an `Option` in the output (`User::private`), filled by the helper's
   decision.
 
+Repositories go one step further (E05.3): `access::authorize(actor, require_sign_in, row, wanted)` is the
+only way to an `Authorized` value, and the output of every repository service is built from one, so a
+service cannot hand out a repository it did not check. Lists filter in SQL with
+`access::listing(actor, require_sign_in)`, and tests compare that filter with the check for every kind of
+actor. A source scan in `crates/cove-core/src/tests/repos_access.rs` proves that every public function of
+`repos/mod.rs` calls into `access`.
+
 ## A command
 
 A command checks permission, validates, changes state in one transaction and publishes its events after
