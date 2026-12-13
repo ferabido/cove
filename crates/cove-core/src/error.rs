@@ -176,6 +176,9 @@ pub mod codes {
     pub const IN_THE_PAST: &str = "in_the_past";
     /// The value names something that does not exist (the owner of a new repository, a branch).
     pub const UNKNOWN: &str = "unknown";
+    /// A repository does not exist or may not be seen by the one it is meant for (one code for both, so
+    /// nothing is revealed).
+    pub const UNKNOWN_REPOSITORY: &str = "unknown_repository";
 
     // Conflict codes.
 

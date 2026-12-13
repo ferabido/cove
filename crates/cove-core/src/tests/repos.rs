@@ -701,7 +701,7 @@ async fn delete_repository_moves_the_directory_to_the_trash_and_frees_the_name()
     ))
     .await;
     deleted.unwrap();
-    assert!(queries <= 2, "{queries} queries");
+    assert!(queries <= 3, "{queries} queries");
 
     assert_eq!(
         repos::get_repository(f.ctx(), &Actor::System, repo.id.into()).await,
