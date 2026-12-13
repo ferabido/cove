@@ -1,0 +1,75 @@
+/* Application pages: dashboard, forms outside a box, sign-in and setup. Requires tokens, base and components. */
+
+.dashboard-filter {
+  margin-bottom: var(--space-6);
+  align-items: stretch;
+}
+
+.dashboard-filter .input-search {
+  flex: 1;
+  min-width: 220px;
+}
+
+.dashboard-list .list > li {
+  align-items: flex-start;
+}
+
+.dashboard-list .list > li > .badge {
+  margin-top: var(--space-2);
+}
+
+.dashboard-list .list-meta .icon {
+  vertical-align: -2px;
+}
+
+.pager {
+  border-top: 1px solid var(--color-border);
+  justify-content: flex-end;
+}
+
+.alert + .page-header,
+.alert + form {
+  margin-top: var(--space-6);
+}
+
+.alert {
+  margin-bottom: var(--space-6);
+}
+
+.menu-panel form {
+  margin: 0;
+}
+
+.menu-panel form .menu-item {
+  width: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.container-narrow .fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.dashboard-filter .select {
+  width: auto;
+  min-width: 180px;
+}
+
+.dashboard-filter .btn {
+  height: auto;
+}
+
+.input-group > .select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 140px;
+  max-width: 45%;
+}
+
+#welcome {
+  margin-bottom: var(--space-6);
+}

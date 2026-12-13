@@ -1,0 +1,75 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("dashboard.title") }}{% endblock %}
+{% block page %}
+{%- if let Some(created) = created %}
+<div class="alert alert-success" role="status" id="created">{{ m::icon("circle-check") }}<div>{{ crate::i18n::tf("dashboard.created", "name", created) }}</div></div>
+{%- endif %}
+{%- if signed_in %}
+<div class="page-header">
+<h1>{{ crate::i18n::t("dashboard.heading") }}</h1>
+<a class="btn btn-primary" href="/repo/new" id="new-repository">{{ m::icon("plus") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
+</div>
+{%- else %}
+<div class="box" id="welcome">
+<div class="box-body empty">
+<div class="empty-icon">{{ m::icon("git-fork") }}</div>
+<h1>{{ crate::i18n::tf("dashboard.welcome", "name", shell.instance_name) }}</h1>
+<p>{{ crate::i18n::t("dashboard.welcome_text") }}</p>
+<a class="btn btn-primary" href="{{ shell.sign_in_url }}" id="sign-in-prompt">{{ m::icon("log-in") }}{{ crate::i18n::t("app.sign_in") }}</a>
+</div>
+</div>
+{%- endif %}
+{%- if show_list %}
+<form class="cluster dashboard-filter" method="get" action="/" data-swap="repo-list" id="repo-filter" role="search">
+<div class="input-search">
+{{ m::icon("search") }}
+<input class="input" type="search" name="q" value="{{ q }}" placeholder="{{ crate::i18n::t("dashboard.filter") }}" aria-label="{{ crate::i18n::t("dashboard.filter") }}" maxlength="100">
+</div>
+<select class="select" name="sort" aria-label="{{ crate::i18n::t("dashboard.sort") }}">
+{%- for option in sorts %}
+<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+{%- endfor %}
+</select>
+<button class="btn" type="submit">{{ crate::i18n::t("dashboard.apply") }}</button>
+</form>
+<section id="repo-list" class="box dashboard-list" aria-label="{{ crate::i18n::t("dashboard.heading") }}">
+{%- if repos.is_empty() %}
+<div class="empty" id="empty">
+<div class="empty-icon">{{ m::icon("book-marked") }}</div>
+{%- if filtered %}
+<h3>{{ crate::i18n::t("dashboard.no_match") }}</h3>
+<p>{{ crate::i18n::t("dashboard.no_match_text") }}</p>
+<a class="btn" href="/">{{ crate::i18n::t("dashboard.clear") }}</a>
+{%- else if signed_in %}
+<h3>{{ crate::i18n::t("dashboard.empty") }}</h3>
+<p>{{ crate::i18n::t("dashboard.empty_text") }}</p>
+<a class="btn btn-primary" href="/repo/new">{{ m::icon("plus") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
+{%- else %}
+<h3>{{ crate::i18n::t("dashboard.explore_empty") }}</h3>
+{%- endif %}
+</div>
+{%- else %}
+<ul class="list">
+{%- for repo in repos %}
+<li>
+<span class="muted">{% if repo.visibility_class == "private" %}{{ m::icon("lock") }}{% else %}{{ m::icon("book-marked") }}{% endif %}</span>
+<div class="list-main">
+<a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.owner }}/{{ repo.name }}</a>
+{%- if !repo.description.is_empty() %}<div class="list-meta">{{ repo.description }}</div>{%- endif %}
+<div class="list-meta">{{ crate::i18n::tf("dashboard.updated", "when", repo.updated.as_str()) }}{% if !repo.empty %} · {{ m::icon_sm("git-branch") }} <span class="mono">{{ repo.default_branch }}</span>{% else %} · {{ crate::i18n::t("dashboard.empty_repo") }}{% endif %}</div>
+</div>
+<span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
+</li>
+{%- endfor %}
+</ul>
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}" data-swap="repo-list">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("dashboard.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" data-swap="repo-list" id="next-page">{{ crate::i18n::t("dashboard.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</section>
+{%- endif %}
+{% endblock %}
