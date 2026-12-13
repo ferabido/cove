@@ -20,7 +20,7 @@ Working rules for contributors and agents. The short version of the rules is in
 
 ## Build and run
 
-Rust 1.94 or newer (`rust-version` in `Cargo.toml`, checked by CI), edition 2024. The common commands are in
+The toolchain of `rust-toolchain.toml` (Rust 1.100.1, which rustup installs on first use; the minimum supported version, 1.94, is `rust-version` in `Cargo.toml` and checked by CI), edition 2024. The common commands are in
 the `justfile` (`just` lists them); each is a plain `cargo` call.
 
 ```

@@ -45,9 +45,17 @@ impl ManualClock {
     /// Moves the time forward by `by` (saturating).
     pub fn advance(&self, by: Duration) {
         let by = i64::try_from(by.as_millis()).unwrap_or(i64::MAX);
-        let _ = self
-            .millis
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |m| Some(m.saturating_add(by)));
+        // A compare-and-swap loop: `fetch_update` is deprecated on newer compilers, and its replacement
+        // `try_update` is newer than the minimum supported Rust version.
+        let mut current = self.millis.load(Ordering::SeqCst);
+        while let Err(actual) = self.millis.compare_exchange_weak(
+            current,
+            current.saturating_add(by),
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        ) {
+            current = actual;
+        }
     }
 }
 

@@ -23,6 +23,10 @@ makes a newer push to the pull request cancel the run in progress.
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
 
+The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1) and in the workflow, so a new Rust release
+cannot turn a run red with a new lint or deprecation; move both together and on purpose. The `msrv` job
+checks the minimum supported version with `cargo +1.94`, which wins over the file.
+
 `RUSTFLAGS=-D warnings` is set for all jobs. The build cache is Swatinem/rust-cache, keyed by the
 toolchain, the `Cargo.lock` and the job name. When the MSRV changes, change `rust-version` in `Cargo.toml`
 and the toolchain in the `msrv` job together.

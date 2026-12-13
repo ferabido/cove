@@ -1,0 +1,7 @@
+# The toolchain for building, linting and testing, locally and in CI (docs/dev/ci.md). Moved deliberately:
+# change it here and in .github/workflows/ci.yml together. The minimum supported version is `rust-version`
+# in Cargo.toml and is checked by the `msrv` CI job.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
