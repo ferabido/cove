@@ -1,0 +1,21 @@
+[package]
+name = "cove-test"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The test harness: starts the server inside the test process (docs/dev/testing.md).
+[dependencies]
+rgit-cove.workspace = true
+cove-store.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+scraper.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
