@@ -18,6 +18,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
@@ -2260,6 +2261,194 @@ Result:
 | `message` | string | yes | What was deleted. |
 
 Schemas: [`snapshots/delete_milestone.json`](../../crates/cove-mcp/snapshots/delete_milestone.json)
+
+## Toolset `applications`: Applications
+
+OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them.
+
+### `list_oauth_applications`: List OAuth applications
+
+List the OAuth applications (clients) of a user, an organization or the instance, oldest first, one page at a time. Default: your own. Organization owners see their organization's, administrators the instance's. Never shows secrets.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:organization` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most applications on the page, 1 to 100; 50 when omitted. |
+| `owner` | OwnerArg | no | Whose applications; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ApplicationView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_oauth_applications.json`](../../crates/cove-mcp/snapshots/list_oauth_applications.json)
+
+### `create_oauth_application`: Register an OAuth application
+
+Register an OAuth application (client) for yourself, an organization you own, or the instance (administrators). A confidential application gets a client secret, returned once in `secret` and never readable again: hand it to its owner at once. Redirect addresses are matched exactly. Pass idempotency_key to make a retry safe; a retry returns the application without its secret.
+
+- Effect: writes
+- Token scopes: `write:user` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The name users see when they are asked to approve the application; at most 100 characters; unique per owner without regard to case. |
+| `redirect_uris` | array of string | yes | The redirect addresses, 1 to 10: `https`, `http` to a loopback address (`http://127.0.0.1/cb` accepts any port) or an app's own scheme; no fragment. Matched exactly. |
+| `confidential` | boolean | no | A confidential application has a secret and authenticates with it; a public one (a command-line or desktop tool that cannot keep a secret) relies on PKCE alone. Default false. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours does not register another application and does not return the secret again. |
+| `owner` | OwnerArg | no | Whose application; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `already_created` | boolean | yes | True when the call repeated an earlier one (same idempotency_key): the application already existed and the secret is not available; rotate it to get a new one. |
+| `application` | ApplicationView | yes | The application. |
+| `secret` | string | no | SECRET: the client secret of a confidential application. Shown only in this result, never again; do not log or repeat it, give it to its owner. Absent for a public client and when this call repeated an earlier one with the same idempotency_key. |
+
+Schemas: [`snapshots/create_oauth_application.json`](../../crates/cove-mcp/snapshots/create_oauth_application.json)
+
+### `update_oauth_application`: Change an OAuth application
+
+Change the name or the redirect addresses of an OAuth application. Grants and tokens already issued stay valid. A public application cannot become confidential: register another.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `application` | integer | yes | The application's id. |
+| `name` | string | no | A new name. |
+| `redirect_uris` | array of string | no | The new complete list of redirect addresses (1 to 10). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `client_id` | string | yes | The public client id, for the client's configuration. |
+| `confidential` | boolean | yes | Whether it has a secret (a confidential client). |
+| `created_at` | string | yes | When it was registered (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | Untrusted | yes | The name (user content). |
+| `owner_kind` | string | yes | `user`, `organization` or `instance`. |
+| `redirect_uris` | array of string | yes | The registered redirect addresses. |
+| `updated_at` | string | yes | When it was last changed (RFC 3339, UTC). |
+| `owner_id` | integer | no | The owning user or organization's id; absent for the instance. |
+
+Schemas: [`snapshots/update_oauth_application.json`](../../crates/cove-mcp/snapshots/update_oauth_application.json)
+
+### `rotate_oauth_application_secret`: Rotate an OAuth client secret
+
+Make a new client secret for a confidential OAuth application. The old secret stops working at once; the new one is returned once in `secret` and cannot be read again. Tokens already issued stay valid.
+
+- Effect: writes
+- Token scopes: `write:user` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `application` | integer | yes | The application's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `already_created` | boolean | yes | True when the call repeated an earlier one (same idempotency_key): the application already existed and the secret is not available; rotate it to get a new one. |
+| `application` | ApplicationView | yes | The application. |
+| `secret` | string | no | SECRET: the client secret of a confidential application. Shown only in this result, never again; do not log or repeat it, give it to its owner. Absent for a public client and when this call repeated an earlier one with the same idempotency_key. |
+
+Schemas: [`snapshots/rotate_oauth_application_secret.json`](../../crates/cove-mcp/snapshots/rotate_oauth_application_secret.json)
+
+### `delete_oauth_application`: Delete an OAuth application
+
+Delete an OAuth application with every grant users gave it: all its access and refresh tokens stop working at once. Cannot be undone. Give confirm with the application's name.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `application` | integer | yes | The application's id. |
+| `confirm` | string | yes | The application's name, to confirm which one is deleted. A wrong name changes nothing. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted application or revoked grant. |
+| `message` | string | yes | What happened and how to go on. |
+
+Schemas: [`snapshots/delete_oauth_application.json`](../../crates/cove-mcp/snapshots/delete_oauth_application.json)
+
+### `list_oauth_grants`: List connected applications
+
+List the OAuth grants (connected applications) of a user, oldest first, one page at a time: which application may act for the user with which scopes. Default: your own; administrators may name another user. Use revoke_oauth_grant to end one.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most grants on the page, 1 to 100; 50 when omitted. |
+| `user` | integer or string | no | Whose grants: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of GrantView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_oauth_grants.json`](../../crates/cove-mcp/snapshots/list_oauth_grants.json)
+
+### `revoke_oauth_grant`: Revoke a connected application
+
+Revoke an OAuth grant: every access and refresh token the application got through it stops working at once, and the application has to ask the user again. Give confirm with the application's name. Revoking the grant you are connected with ends your access.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The application's name, to confirm which grant is revoked. A wrong name changes nothing. |
+| `grant` | integer | yes | The grant's id, from list_oauth_grants. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted application or revoked grant. |
+| `message` | string | yes | What happened and how to go on. |
+
+Schemas: [`snapshots/revoke_oauth_grant.json`](../../crates/cove-mcp/snapshots/revoke_oauth_grant.json)
 
 ## Toolset `admin`: Administration
 

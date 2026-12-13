@@ -51,6 +51,11 @@ tokens at once.
 
 ## Toolsets
 
+The `applications` toolset (not default) has the OAuth tools: `list_oauth_grants` and `revoke_oauth_grant` for
+connected applications, and `list/create/update/delete_oauth_application` and `rotate_oauth_application_secret`
+for the clients of a user, an organization (owners) or the instance (administrators). A client secret is
+returned once.
+
 A session starts with the `instance` toolset only (`get_instance`, `whoami`, `list_toolsets`,
 `enable_toolset`, `disable_toolset`), so the tool list costs the client little context. The model asks for
 more during the session with `enable_toolset`, or the connection names them up front: append

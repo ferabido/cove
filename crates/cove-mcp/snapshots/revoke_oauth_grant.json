@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The application's name, to confirm which grant is revoked. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "grant": {
+        "description": "The grant's id, from list_oauth_grants.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "grant",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the deleted application or revoked grant.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened and how to go on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

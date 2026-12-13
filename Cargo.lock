@@ -688,6 +688,7 @@ name = "cove-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64ct",
  "cove-core",
  "cove-test",
  "http",
@@ -696,6 +697,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tokio-util",

@@ -455,3 +455,80 @@ async fn administrators_may_pick_the_admin_scope() {
     let _: &Ctx = server.services();
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn oauth_applications_and_connected_applications_are_managed_on_the_page() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = "/user/settings/applications";
+    client
+        .get_page(page)
+        .await
+        .assert_exists("#grants-empty")
+        .assert_exists("#apps-empty");
+
+    // A bad redirect address is a field error; the form keeps the name.
+    let bad = post(
+        &client,
+        page,
+        "/user/settings/applications/oauth",
+        &[("name", "Agent"), ("redirect_uris", "http://evil.example/cb")],
+    )
+    .await;
+    bad.assert_status(422);
+    bad.page().assert_exists("#app-redirects-error");
+    assert_eq!(bad.page().attr("#app-name", "value").as_deref(), Some("Agent"));
+
+    let created = post(
+        &client,
+        page,
+        "/user/settings/applications/oauth",
+        &[
+            ("name", "Agent"),
+            ("redirect_uris", "https://client.example/cb\nhttp://127.0.0.1/cb"),
+            ("confidential", "1"),
+        ],
+    )
+    .await;
+    created.assert_status(200);
+    assert_eq!(created.header("cache-control"), Some("no-store"));
+    let secret = created.page().text("#new-client-secret");
+    assert!(secret.starts_with("cove_cs_"), "{secret}");
+    let listed = client.get_page(page).await;
+    listed.assert_missing("#new-client-secret");
+    assert_eq!(listed.count(".app-row"), 1);
+    assert!(!listed.source().contains(&secret));
+
+    let href = listed.attr(".app-row a", "href").unwrap();
+    let id: i64 = href.rsplit('/').next().unwrap().parse().unwrap();
+    let edit = format!("/user/settings/applications/oauth/{id}");
+    client.get_page(&edit).await.assert_exists("#app-rotate-form");
+    let saved = post(
+        &client,
+        &edit,
+        &edit,
+        &[
+            ("name", "Agent 2"),
+            ("redirect_uris", "https://client.example/cb"),
+        ],
+    )
+    .await;
+    saved.assert_status(303);
+
+    // Another user neither sees nor changes it.
+    let bob = signed_in(&server, "bob").await;
+    bob.get(&edit).await.assert_status(404);
+    post(&bob, page, &format!("{edit}/delete"), &[])
+        .await
+        .assert_status(404);
+
+    let rotated = post(&client, &edit, &format!("{edit}/secret"), &[]).await;
+    rotated.assert_status(200);
+    assert_ne!(rotated.page().text("#new-client-secret"), secret);
+
+    post(&client, &edit, &format!("{edit}/delete"), &[])
+        .await
+        .assert_status(303);
+    client.get_page(page).await.assert_exists("#apps-empty");
+    server.shutdown().await;
+}

@@ -1,0 +1,43 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("settings.applications") }}{% endblock %}
+{% block section %}
+{%- if let Some(created) = new_secret %}
+<div class="alert alert-success" role="status" id="new-secret-box">{{ m::icon("circle-check") }}<div><p>{{ crate::i18n::t("settings.app_rotated") }}</p>
+{%- if let Some(secret) = created.secret %}
+<p>{{ crate::i18n::t("settings.app_secret_once") }}</p><p><code id="new-client-secret">{{ secret }}</code></p>
+{%- endif %}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}" id="app-edit-form">
+<h2>{{ app.name }}</h2>
+<p>{{ crate::i18n::t("settings.app_client_id") }}: <code id="app-client-id">{{ app.client_id }}</code> ({% if app.confidential %}{{ crate::i18n::t("settings.app_confidential") }}{% else %}{{ crate::i18n::t("settings.app_public") }}{% endif %})</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="app-name">{{ crate::i18n::t("settings.app_name") }}</label>
+<input class="input" id="app-name" name="name" value="{{ name }}" required maxlength="100" autocomplete="off"{% if errors.name.is_some() %} aria-invalid="true" aria-describedby="app-name-error"{% endif %}>
+{%- if let Some(error) = errors.name %}<p class="field-error" id="app-name-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="app-redirects">{{ crate::i18n::t("settings.app_redirects") }}</label>
+<textarea class="input" id="app-redirects" name="redirect_uris" rows="4" required spellcheck="false"{% if errors.redirect_uris.is_some() %} aria-invalid="true" aria-describedby="app-redirects-error"{% endif %}>{{ redirect_uris }}</textarea>
+<p class="muted">{{ crate::i18n::t("settings.app_redirects_hint") }}</p>
+{%- if let Some(error) = errors.redirect_uris %}<p class="field-error" id="app-redirects-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.app_save") }}</button></div>
+</form>
+{%- if app.confidential %}
+<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/secret" id="app-rotate-form">
+<h2>{{ crate::i18n::t("settings.app_secret") }}</h2>
+<p class="muted">{{ crate::i18n::t("settings.app_rotate_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("settings.app_rotate") }}</button></div>
+</form>
+{%- endif %}
+<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/delete" id="app-delete-form">
+<h2>{{ crate::i18n::t("settings.app_delete_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("settings.app_delete_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("settings.app_delete") }}</button></div>
+</form>
+<p><a href="/user/settings/applications">{{ crate::i18n::t("settings.app_back") }}</a></p>
+{% endblock %}

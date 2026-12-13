@@ -6,7 +6,8 @@
 //! | `/user/settings/account` | password |
 //! | `/user/settings/appearance` | language and theme |
 //! | `/user/settings/keys` | SSH keys (a placeholder until M08) |
-//! | `/user/settings/applications` | access tokens, connected applications (a placeholder until M18) |
+//! | `/user/settings/applications` | access tokens, connected applications (OAuth grants) with revoke, the user's own OAuth applications |
+//! | `/user/settings/applications/oauth/{id}` | edit, rotate the secret of and delete an OAuth application |
 //!
 //! A saved form redirects to its page with `?saved=1`; a refused one shows the field errors (status 422).
 //! The avatar form is `multipart/form-data`, so its CSRF token travels in the query string of its action.
@@ -19,12 +20,18 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::SignedInUser;
+use cove_core::oauth::{
+    self, ApplicationInfo, ApplicationQuery, CreateApplication, GrantInfo, GrantQuery, UpdateApplication,
+};
 use cove_core::tokens::{self, CreateToken, TokenQuery};
 use cove_core::users::{
     self, AVATAR_MAX_UPLOAD_BYTES, Password, SetPassword, Theme, UpdatePreferences, UpdateProfile,
     UpdateUser, UserRef,
 };
-use cove_core::{Access, Ctx, Error, PageRequest, Scope, ScopeCategory, Scopes, Timestamp, TokenId, codes};
+use cove_core::{
+    Access, ApplicationId, Ctx, Error, GrantId, PageRequest, Scope, ScopeCategory, Scopes, Timestamp,
+    TokenId, codes,
+};
 use serde::Deserialize;
 
 use super::avatar;
@@ -54,6 +61,23 @@ pub(crate) fn routes() -> Router<Ctx> {
             get(applications_page).post(token_create),
         )
         .route("/user/settings/applications/{id}/revoke", post(token_revoke))
+        .route(
+            "/user/settings/applications/grants/{id}/revoke",
+            post(grant_revoke),
+        )
+        .route("/user/settings/applications/oauth", post(oauth_create))
+        .route(
+            "/user/settings/applications/oauth/{id}",
+            get(oauth_edit_page).post(oauth_update),
+        )
+        .route(
+            "/user/settings/applications/oauth/{id}/secret",
+            post(oauth_rotate),
+        )
+        .route(
+            "/user/settings/applications/oauth/{id}/delete",
+            post(oauth_delete),
+        )
 }
 
 #[derive(Default, Deserialize)]
@@ -486,12 +510,28 @@ struct ApplicationsPage {
     tokens: Vec<TokenRow>,
     /// The value of a token created just now: shown this once.
     new_token: Option<String>,
+    /// The connected applications (OAuth grants) of the user.
+    grants: Vec<GrantRow>,
+    /// The user's own OAuth applications.
+    apps: Vec<AppRow>,
+    /// The client secret shown once after creating an application.
+    new_secret: Option<NewSecret>,
+    app_form: AppForm,
+    app_errors: AppErrors,
     name: String,
     choices: Vec<ScopeChoice>,
     read_only: bool,
     expiry_days: i64,
     expiry_options: [i64; 5],
     errors: TokenErrors,
+}
+
+/// The OAuth parts of the page that differ from request to request.
+#[derive(Default)]
+struct OauthState {
+    new_secret: Option<NewSecret>,
+    form: AppForm,
+    errors: AppErrors,
 }
 
 async fn applications_view(
@@ -501,6 +541,7 @@ async fn applications_view(
     new_token: Option<String>,
     errors: TokenErrors,
     form: &TokenForm,
+    oauth_state: OauthState,
 ) -> Response {
     let listed = tokens::list_tokens(
         ctx,
@@ -510,6 +551,23 @@ async fn applications_view(
     )
     .await;
     let Ok(listed) = listed else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let grants = oauth::list_grants(
+        ctx,
+        user.actor(),
+        GrantQuery::default(),
+        PageRequest::first().with_limit(MAX_TOKENS),
+    )
+    .await;
+    let apps = oauth::list_applications(
+        ctx,
+        user.actor(),
+        ApplicationQuery::default(),
+        PageRequest::first().with_limit(MAX_TOKENS),
+    )
+    .await;
+    let (Ok(grants), Ok(apps)) = (grants, apps) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let is_admin = users::get_user(ctx, user.actor(), UserRef::Id(user.id()))
@@ -529,8 +587,11 @@ async fn applications_view(
             },
         })
         .collect();
-    let failed = errors.name.is_some() || errors.scopes.is_some() || errors.expires.is_some();
-    let secret = new_token.is_some();
+    let failed = errors.name.is_some()
+        || errors.scopes.is_some()
+        || errors.expires.is_some()
+        || oauth_state.errors.any();
+    let secret = new_token.is_some() || oauth_state.new_secret.is_some();
     let mut response = render(&ApplicationsPage {
         shell: Shell::new(ctx, user.viewer(), "/user/settings/applications", "settings").await,
         saved,
@@ -550,6 +611,11 @@ async fn applications_view(
             })
             .collect(),
         new_token,
+        grants: grants.items.into_iter().map(GrantRow::from).collect(),
+        apps: apps.items.into_iter().map(AppRow::from).collect(),
+        new_secret: oauth_state.new_secret,
+        app_form: oauth_state.form,
+        app_errors: oauth_state.errors,
         name: form.name.clone(),
         choices,
         read_only: form.read_only.is_some(),
@@ -625,6 +691,7 @@ async fn applications_page(
         None,
         TokenErrors::default(),
         &TokenForm::default(),
+        OauthState::default(),
     )
     .await
 }
@@ -662,6 +729,7 @@ async fn token_create(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -
                 Some(secret),
                 TokenErrors::default(),
                 &TokenForm::default(),
+                OauthState::default(),
             )
             .await;
         }
@@ -682,7 +750,7 @@ async fn token_create(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
-    applications_view(&ctx, &user, false, None, errors, &form).await
+    applications_view(&ctx, &user, false, None, errors, &form, OauthState::default()).await
 }
 
 async fn token_revoke(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
@@ -690,6 +758,319 @@ async fn token_revoke(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path
         Ok(()) | Err(Error::NotFound) => Redirect::to("/user/settings/applications?saved=1").into_response(),
         Err(error) => {
             tracing::warn!(%error, "the token could not be revoked");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// OAuth: connected applications (grants) and the user's own applications
+
+struct GrantRow {
+    id: i64,
+    application: String,
+    scopes: String,
+    repositories: Option<i64>,
+    created: i64,
+}
+
+impl From<GrantInfo> for GrantRow {
+    fn from(grant: GrantInfo) -> Self {
+        GrantRow {
+            id: grant.id.get(),
+            application: grant.application.name,
+            scopes: grant.scopes.to_string(),
+            repositories: grant
+                .repositories
+                .map(|list| i64::try_from(list.len()).unwrap_or(i64::MAX)),
+            created: grant.created_at.as_unix_millis() / 1000,
+        }
+    }
+}
+
+struct AppRow {
+    id: i64,
+    name: String,
+    client_id: String,
+    confidential: bool,
+}
+
+impl From<ApplicationInfo> for AppRow {
+    fn from(app: ApplicationInfo) -> Self {
+        AppRow {
+            id: app.id.get(),
+            name: app.name,
+            client_id: app.client_id,
+            confidential: app.confidential,
+        }
+    }
+}
+
+/// The client id, and for a confidential client the secret, shown once.
+struct NewSecret {
+    name: String,
+    client_id: String,
+    secret: Option<String>,
+}
+
+/// The form of a new or changed application. `redirect_uris` is the text of the textarea, one per line.
+#[derive(Default)]
+struct AppForm {
+    name: String,
+    redirect_uris: String,
+    confidential: bool,
+}
+
+#[derive(Default)]
+struct AppErrors {
+    name: Option<String>,
+    redirect_uris: Option<String>,
+}
+
+impl AppErrors {
+    fn any(&self) -> bool {
+        self.name.is_some() || self.redirect_uris.is_some()
+    }
+
+    fn from_error(error: &Error) -> Option<AppErrors> {
+        let mut errors = AppErrors::default();
+        match error {
+            Error::Conflict { code } if *code == codes::NAME_TAKEN => errors.name = text_for(code),
+            Error::Invalid { fields } => {
+                for field in fields {
+                    match field.field.as_ref() {
+                        "name" => errors.name = text_for(field.code),
+                        "redirect_uris" => errors.redirect_uris = text_for(field.code),
+                        _ => {}
+                    }
+                }
+            }
+            _ => return None,
+        }
+        errors.any().then_some(errors)
+    }
+}
+
+fn parse_app_form(body: &[u8]) -> Result<AppForm, serde_urlencoded::de::Error> {
+    let pairs: Vec<(String, String)> = serde_urlencoded::from_bytes(body)?;
+    let mut form = AppForm::default();
+    for (key, value) in pairs {
+        match key.as_str() {
+            "name" => form.name = value,
+            "redirect_uris" => form.redirect_uris = value,
+            "confidential" => form.confidential = true,
+            _ => {}
+        }
+    }
+    Ok(form)
+}
+
+fn uris_of(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+async fn oauth_create(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {
+    if body.len() > MAX_BODY_BYTES {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let Ok(form) = parse_app_form(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let input = CreateApplication {
+        name: form.name.clone(),
+        redirect_uris: uris_of(&form.redirect_uris),
+        confidential: form.confidential,
+        ..Default::default()
+    };
+    let state = match oauth::create_application(&ctx, user.actor(), input).await {
+        Ok(created) => OauthState {
+            new_secret: Some(NewSecret {
+                name: created.application.name,
+                client_id: created.application.client_id,
+                secret: created.secret.map(|secret| secret.expose().to_owned()),
+            }),
+            ..Default::default()
+        },
+        Err(error) => match AppErrors::from_error(&error) {
+            Some(errors) => OauthState {
+                form,
+                errors,
+                ..Default::default()
+            },
+            None => {
+                tracing::warn!(%error, "the application could not be created");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        },
+    };
+    applications_view(
+        &ctx,
+        &user,
+        false,
+        None,
+        TokenErrors::default(),
+        &TokenForm::default(),
+        state,
+    )
+    .await
+}
+
+async fn grant_revoke(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    match oauth::revoke_grant(&ctx, user.actor(), GrantId::new(id)).await {
+        Ok(()) | Err(Error::NotFound) => Redirect::to("/user/settings/applications?saved=1").into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the grant could not be revoked");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "pages/settings/application_edit.html")]
+struct ApplicationEditPage {
+    shell: Shell,
+    saved: bool,
+    general_error: Option<String>,
+    section: &'static str,
+    app: AppRow,
+    new_secret: Option<NewSecret>,
+    name: String,
+    redirect_uris: String,
+    errors: AppErrors,
+}
+
+async fn oauth_edit_view(
+    ctx: &Ctx,
+    user: &SignedInUser,
+    app: ApplicationInfo,
+    saved: bool,
+    new_secret: Option<NewSecret>,
+    form: Option<AppForm>,
+    errors: AppErrors,
+) -> Response {
+    let secret = new_secret.is_some();
+    let failed = errors.any();
+    let (name, redirect_uris) = match form {
+        Some(form) => (form.name, form.redirect_uris),
+        None => (app.name.clone(), app.redirect_uris.join("\n")),
+    };
+    let mut response = render(&ApplicationEditPage {
+        shell: Shell::new(ctx, user.viewer(), "/user/settings/applications", "settings").await,
+        saved,
+        general_error: None,
+        section: "applications",
+        app: AppRow::from(app),
+        new_secret,
+        name,
+        redirect_uris,
+        errors,
+    });
+    if secret {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    if failed { unprocessable(response) } else { response }
+}
+
+async fn oauth_edit_page(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path(id): Path<i64>,
+    Query(q): Query<SavedQuery>,
+) -> Response {
+    match oauth::get_application(&ctx, user.actor(), ApplicationId::new(id)).await {
+        Ok(app) => {
+            oauth_edit_view(
+                &ctx,
+                &user,
+                app,
+                q.saved.is_some(),
+                None,
+                None,
+                AppErrors::default(),
+            )
+            .await
+        }
+        Err(Error::NotFound | Error::Forbidden) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the application could not be read");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+async fn oauth_update(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> Response {
+    if body.len() > MAX_BODY_BYTES {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let Ok(form) = parse_app_form(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let application = ApplicationId::new(id);
+    let input = UpdateApplication {
+        application,
+        name: Some(form.name.clone()),
+        redirect_uris: Some(uris_of(&form.redirect_uris)),
+    };
+    match oauth::update_application(&ctx, user.actor(), input).await {
+        Ok(_) => Redirect::to(&format!("/user/settings/applications/oauth/{id}?saved=1")).into_response(),
+        Err(Error::NotFound | Error::Forbidden) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => match AppErrors::from_error(&error) {
+            Some(errors) => match oauth::get_application(&ctx, user.actor(), application).await {
+                Ok(app) => oauth_edit_view(&ctx, &user, app, false, None, Some(form), errors).await,
+                Err(_) => StatusCode::NOT_FOUND.into_response(),
+            },
+            None => {
+                tracing::warn!(%error, "the application could not be changed");
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
+        },
+    }
+}
+
+async fn oauth_rotate(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    match oauth::rotate_application_secret(&ctx, user.actor(), ApplicationId::new(id)).await {
+        Ok(created) => {
+            let secret = NewSecret {
+                name: created.application.name.clone(),
+                client_id: created.application.client_id.clone(),
+                secret: created.secret.map(|secret| secret.expose().to_owned()),
+            };
+            oauth_edit_view(
+                &ctx,
+                &user,
+                created.application,
+                false,
+                Some(secret),
+                None,
+                AppErrors::default(),
+            )
+            .await
+        }
+        Err(Error::NotFound | Error::Forbidden) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the secret could not be rotated");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+async fn oauth_delete(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    match oauth::delete_application(&ctx, user.actor(), ApplicationId::new(id)).await {
+        Ok(()) => Redirect::to("/user/settings/applications?saved=1").into_response(),
+        Err(Error::NotFound | Error::Forbidden) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the application could not be deleted");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
