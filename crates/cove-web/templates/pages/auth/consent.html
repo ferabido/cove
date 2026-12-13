@@ -11,7 +11,11 @@
 <h3>{{ texts.consent_scopes }}</h3>
 <ul id="consent-scopes">
 {%- for scope in request.scopes %}
+{%- if let Some(text) = texts.identity_scope(scope) %}
+<li><code>{{ scope }}</code> {{ text }}</li>
+{%- else %}
 <li><code>{{ scope }}</code></li>
+{%- endif %}
 {%- endfor %}
 </ul>
 </div>

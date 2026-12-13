@@ -11,6 +11,7 @@ use cove_store::users as user_store;
 use subtle::ConstantTimeEq;
 
 use super::error::OAuthError;
+use super::oidc::{self, IdToken, IdTokenInput, IdentityScopes};
 use super::rules::{self, STATE_MAX_LEN};
 use super::secret::{self, AuthorizationCode, RefreshSecret};
 use super::{
@@ -49,6 +50,11 @@ pub struct AuthorizeRequest {
     pub code_challenge_method: Option<String>,
     /// `resource`: this instance or its MCP endpoint.
     pub resource: Option<String>,
+    /// `nonce` (OpenID Connect): put into the ID token unchanged.
+    pub nonce: Option<String>,
+    /// When the user signed in (the `auth_time` of the ID token); the interface passes the session's
+    /// start. `None`: the time of the request.
+    pub auth_time: Option<Timestamp>,
     /// `repository` (repeatable), `owner/name`: restrict the grant to these repositories.
     pub repositories: Vec<String>,
 }
@@ -169,11 +175,20 @@ pub async fn begin_authorization(
     let Some(scope) = request.scope.as_deref() else {
         return Err(fail(OAuthError::invalid_scope("scope is required")));
     };
-    let Ok(scopes) = rules::parse_scope_parameter(scope) else {
+    let Ok((scopes, identity)) = rules::parse_scope_request(scope) else {
         return Err(fail(OAuthError::invalid_scope(
             "the scope is empty or names an unknown scope",
         )));
     };
+    if request
+        .nonce
+        .as_deref()
+        .is_some_and(|nonce| !oidc::valid_nonce(nonce))
+    {
+        return Err(fail(OAuthError::invalid_request(
+            "the nonce is empty, too long or malformed",
+        )));
+    }
     if rules::has_admin(scopes) && !user.is_admin() {
         return Err(fail(OAuthError::invalid_scope(
             "the administration scopes may be granted by administrators only",
@@ -229,6 +244,9 @@ pub async fn begin_authorization(
             code_challenge: challenge,
             scopes: &scopes.to_string(),
             repositories: repositories.as_deref().map(join_ids).as_deref(),
+            identity_scopes: &identity.to_string(),
+            nonce: request.nonce.as_deref(),
+            auth_time: Some(request.auth_time.unwrap_or(now)),
             now,
             expires_at: after(now, REQUEST_LIFETIME),
         },
@@ -275,6 +293,8 @@ pub struct PendingAuthorization {
     pub redirect_host: String,
     /// The scopes asked for.
     pub scopes: Scopes,
+    /// The OpenID Connect scopes asked for.
+    pub identity_scopes: IdentityScopes,
     /// The repositories the grant would be restricted to (`owner/name`); `None` when not restricted.
     pub repositories: Option<Vec<String>>,
 }
@@ -324,6 +344,7 @@ pub async fn pending_authorization(
         application_name: application.name,
         redirect_host: rules::redirect_label(&row.redirect_uri),
         scopes: Scopes::parse(&row.scopes).map_err(|_| Error::Internal)?,
+        identity_scopes: IdentityScopes::parse_stored(&row.identity_scopes),
         repositories,
     })
 }
@@ -412,6 +433,9 @@ pub async fn decide_authorization(
             code_challenge: &row.code_challenge,
             scopes: &row.scopes,
             repositories: row.repositories.as_deref(),
+            identity_scopes: &row.identity_scopes,
+            nonce: row.nonce.as_deref(),
+            auth_time: row.auth_time,
             now,
             expires_at: after(now, CODE_LIFETIME),
         },
@@ -507,12 +531,16 @@ pub struct IssuedTokens {
     pub refresh_token: RefreshSecret,
     /// The scopes of the access token.
     pub scopes: Scopes,
+    /// The OpenID Connect scopes of the grant.
+    pub identity_scopes: IdentityScopes,
+    /// The ID token, when the grant includes `openid`.
+    pub id_token: Option<IdToken>,
 }
 
 impl IssuedTokens {
     /// The scopes as the `scope` field of the response (space-separated).
     pub fn scope(&self) -> String {
-        rules::scope_parameter(self.scopes)
+        rules::scope_parameter(self.scopes, self.identity_scopes)
     }
 }
 
@@ -643,6 +671,8 @@ async fn exchange_code(
             application_id: row.application_id,
             scopes: &scopes.to_string(),
             restricted: repositories.is_some(),
+            identity_scopes: &row.identity_scopes,
+            auth_time: row.auth_time,
             now,
         },
     )
@@ -651,9 +681,48 @@ async fn exchange_code(
         store::insert_grant_repositories(uow.tx(), grant, ids).await?;
     }
     store::mark_code_used(uow.tx(), row.id, grant, now).await?;
-    let issued = issue_for_grant(&mut uow, grant, user.id, scopes, repositories, now).await?;
+    let identity = IdentityScopes::parse_stored(&row.identity_scopes);
+    let mut issued = issue_for_grant(&mut uow, grant, user.id, scopes, identity, repositories, now).await?;
     uow.commit().await?;
+    add_id_token(
+        ctx,
+        &mut issued,
+        user.id,
+        &client.application.client_id,
+        row.nonce.as_deref(),
+        row.auth_time,
+    )
+    .await?;
     Ok(issued)
+}
+
+/// Adds the ID token to the response when the grant includes `openid`. The key is made on first use, so
+/// this runs after the transaction that issued the tokens.
+async fn add_id_token(
+    ctx: &Ctx,
+    issued: &mut IssuedTokens,
+    user: UserId,
+    client_id: &str,
+    nonce: Option<&str>,
+    auth_time: Option<Timestamp>,
+) -> Result<(), OAuthError> {
+    if !issued.identity_scopes.openid {
+        return Ok(());
+    }
+    let token = oidc::issue_id_token(
+        ctx,
+        IdTokenInput {
+            user,
+            client_id,
+            scopes: issued.identity_scopes,
+            nonce,
+            auth_time,
+            access_token: issued.access_token.expose(),
+        },
+    )
+    .await?;
+    issued.id_token = Some(token);
+    Ok(())
 }
 
 /// Makes the access token and the refresh token of a grant inside a transaction.
@@ -662,6 +731,7 @@ async fn issue_for_grant(
     grant: GrantId,
     user: UserId,
     scopes: Scopes,
+    identity_scopes: IdentityScopes,
     repositories: Option<Vec<RepoId>>,
     now: Timestamp,
 ) -> Result<IssuedTokens, OAuthError> {
@@ -692,6 +762,8 @@ async fn issue_for_grant(
         expires_in: ACCESS_TOKEN_LIFETIME.as_secs(),
         refresh_token: refresh,
         scopes,
+        identity_scopes,
+        id_token: None,
     })
 }
 
@@ -732,15 +804,18 @@ async fn refresh(
         return Err(invalid);
     };
     let granted = Scopes::parse(&grant.scopes).map_err(|_| OAuthError::server_error())?;
+    // The identity scopes belong to the grant; a refresh may not narrow them (the userinfo endpoint
+    // answers by the grant), only name some of them.
+    let identity = IdentityScopes::parse_stored(&grant.identity_scopes);
     let scopes = match request.scope.as_deref() {
         None => granted,
         Some(text) => {
-            let Ok(wanted) = rules::parse_scope_parameter(text) else {
+            let Ok((wanted, wanted_identity)) = rules::parse_scope_request(text) else {
                 return Err(OAuthError::invalid_scope(
                     "the scope is empty or names an unknown scope",
                 ));
             };
-            if !granted.contains(wanted) {
+            if !granted.contains(wanted) || !identity.contains(wanted_identity) {
                 return Err(OAuthError::invalid_scope("the scope is wider than the grant"));
             }
             wanted
@@ -753,8 +828,19 @@ async fn refresh(
     };
     store::mark_refresh_rotated(uow.tx(), row.id, now).await?;
     store::delete_expired_grant_tokens(uow.tx(), grant.id, now).await?;
-    let issued = issue_for_grant(&mut uow, grant.id, user.id, scopes, repositories, now).await?;
+    let mut issued =
+        issue_for_grant(&mut uow, grant.id, user.id, scopes, identity, repositories, now).await?;
     uow.commit().await?;
+    let auth_time = grant.auth_time;
+    add_id_token(
+        ctx,
+        &mut issued,
+        user.id,
+        &client.application.client_id,
+        None,
+        auth_time,
+    )
+    .await?;
     Ok(issued)
 }
 

@@ -346,12 +346,16 @@ pub struct GrantRow {
     pub restricted: bool,
     /// When the user consented.
     pub created_at: Timestamp,
+    /// The identity scopes (`openid profile email groups`, space-separated); empty for none.
+    pub identity_scopes: String,
+    /// When the user signed in (the `auth_time` of ID tokens); `None` when unknown.
+    pub auth_time: Option<Timestamp>,
 }
 
 macro_rules! grant_columns {
     () => {
         "g.id, g.user_id, g.application_id, a.name AS application_name, a.client_id, \
-         g.scopes, g.restricted, g.created_at"
+         g.scopes, g.restricted, g.created_at, g.identity_scopes, g.auth_time"
     };
 }
 
@@ -366,6 +370,10 @@ pub struct NewGrant<'a> {
     pub scopes: &'a str,
     /// Whether the grant is restricted to repositories (inserted with [`insert_grant_repositories`]).
     pub restricted: bool,
+    /// The identity scopes, space-separated.
+    pub identity_scopes: &'a str,
+    /// When the user signed in.
+    pub auth_time: Option<Timestamp>,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -373,14 +381,16 @@ pub struct NewGrant<'a> {
 /// Inserts a grant and returns its id.
 pub async fn insert_grant(tx: &mut WriteTx, grant: &NewGrant<'_>) -> Result<GrantId, StoreError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO oauth_grants (user_id, application_id, scopes, restricted, created_at) \
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO oauth_grants (user_id, application_id, scopes, restricted, created_at, identity_scopes, \
+         auth_time) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(grant.user_id)
     .bind(grant.application_id)
     .bind(grant.scopes)
     .bind(grant.restricted)
     .bind(grant.now)
+    .bind(grant.identity_scopes)
+    .bind(grant.auth_time)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -576,6 +586,12 @@ pub struct RequestRow {
     pub scopes: String,
     /// The repositories as comma-separated ids; `None` when not restricted.
     pub repositories: Option<String>,
+    /// The identity scopes, space-separated.
+    pub identity_scopes: String,
+    /// The client's `nonce`.
+    pub nonce: Option<String>,
+    /// When the user signed in.
+    pub auth_time: Option<Timestamp>,
     /// When the request expires.
     pub expires_at: Timestamp,
 }
@@ -601,6 +617,12 @@ pub struct NewRequest<'a> {
     pub scopes: &'a str,
     /// The repositories as comma-separated ids.
     pub repositories: Option<&'a str>,
+    /// The identity scopes, space-separated.
+    pub identity_scopes: &'a str,
+    /// The client's `nonce`.
+    pub nonce: Option<&'a str>,
+    /// When the user signed in.
+    pub auth_time: Option<Timestamp>,
     /// Creation time.
     pub now: Timestamp,
     /// When it expires.
@@ -611,8 +633,8 @@ pub struct NewRequest<'a> {
 pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO oauth_authorization_requests (request_hash, user_id, application_id, redirect_uri, \
-         redirect_given, state, code_challenge, scopes, repositories, created_at, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         redirect_given, state, code_challenge, scopes, repositories, created_at, expires_at, identity_scopes, \
+         nonce, auth_time) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(request.request_hash)
     .bind(request.user_id)
@@ -625,6 +647,9 @@ pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Resul
     .bind(request.repositories)
     .bind(request.now)
     .bind(request.expires_at)
+    .bind(request.identity_scopes)
+    .bind(request.nonce)
+    .bind(request.auth_time)
     .execute(tx)
     .await?;
     Ok(())
@@ -637,7 +662,7 @@ pub async fn find_request<'e>(
 ) -> Result<Option<RequestRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT id, user_id, application_id, redirect_uri, redirect_given, state, code_challenge, scopes, \
-         repositories, expires_at FROM oauth_authorization_requests WHERE request_hash = $1",
+         repositories, identity_scopes, nonce, auth_time, expires_at FROM oauth_authorization_requests WHERE request_hash = $1",
     )
     .bind(request_hash)
     .fetch_optional(executor)
@@ -695,6 +720,12 @@ pub struct CodeRow {
     pub scopes: String,
     /// The repositories as comma-separated ids; `None` when not restricted.
     pub repositories: Option<String>,
+    /// The identity scopes, space-separated.
+    pub identity_scopes: String,
+    /// The `nonce` of the authorization request.
+    pub nonce: Option<String>,
+    /// When the user signed in.
+    pub auth_time: Option<Timestamp>,
     /// When the code expires.
     pub expires_at: Timestamp,
     /// When it was exchanged; `None` while it was not.
@@ -722,6 +753,12 @@ pub struct NewCode<'a> {
     pub scopes: &'a str,
     /// The repositories as comma-separated ids.
     pub repositories: Option<&'a str>,
+    /// The identity scopes, space-separated.
+    pub identity_scopes: &'a str,
+    /// The `nonce` of the authorization request.
+    pub nonce: Option<&'a str>,
+    /// When the user signed in.
+    pub auth_time: Option<Timestamp>,
     /// Creation time.
     pub now: Timestamp,
     /// When it expires.
@@ -732,8 +769,8 @@ pub struct NewCode<'a> {
 pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO oauth_codes (code_hash, user_id, application_id, redirect_uri, redirect_given, \
-         code_challenge, scopes, repositories, created_at, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+         code_challenge, scopes, repositories, created_at, expires_at, identity_scopes, nonce, auth_time) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(code.code_hash)
     .bind(code.user_id)
@@ -745,6 +782,9 @@ pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), Sto
     .bind(code.repositories)
     .bind(code.now)
     .bind(code.expires_at)
+    .bind(code.identity_scopes)
+    .bind(code.nonce)
+    .bind(code.auth_time)
     .execute(tx)
     .await?;
     Ok(())
@@ -757,7 +797,7 @@ pub async fn find_code<'e>(
 ) -> Result<Option<CodeRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT id, user_id, application_id, redirect_uri, redirect_given, code_challenge, scopes, \
-         repositories, expires_at, used_at, grant_id FROM oauth_codes WHERE code_hash = $1",
+         repositories, identity_scopes, nonce, auth_time, expires_at, used_at, grant_id FROM oauth_codes WHERE code_hash = $1",
     )
     .bind(code_hash)
     .fetch_optional(executor)

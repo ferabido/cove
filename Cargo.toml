@@ -81,6 +81,12 @@ url = "2"
 # Encoding (cursors); also a dependency of argon2's PHC strings.
 base64ct = { version = "1.8", features = ["alloc"] }
 
+# ID token signatures (ES256, E04.4): pure Rust (RustCrypto), MIT or Apache-2.0.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+
+# An independent verifier of ID token signatures in the tests (already in the tree through rustls).
+ring = { version = "0.17", default-features = false }
+
 # Password hashing (Argon2id, PHC strings). Salts come from `getrandom`.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 

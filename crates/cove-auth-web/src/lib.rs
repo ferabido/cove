@@ -198,6 +198,21 @@ impl AuthWeb {
                 core_oauth::REVOKE_PATH,
                 axum::routing::post(oauth::revoke).options(oauth::preflight),
             )
+            .route(
+                core_oauth::oidc::USERINFO_PATH,
+                get(oauth::userinfo)
+                    .post(oauth::userinfo)
+                    .options(oauth::userinfo_preflight),
+            )
+            .route(core_oauth::oidc::JWKS_PATH, get(oauth::jwks))
+            .route(
+                core_oauth::oidc::OPENID_CONFIGURATION_PATH,
+                get(oauth::openid_configuration),
+            )
+            .route(
+                &format!("{}/{{*issuer_path}}", core_oauth::oidc::OPENID_CONFIGURATION_PATH),
+                get(oauth::openid_configuration),
+            )
             .route(core_oauth::METADATA_PATH, get(oauth::metadata))
             .route(
                 &format!("{}/{{*issuer_path}}", core_oauth::METADATA_PATH),

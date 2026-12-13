@@ -677,3 +677,180 @@ async fn revocation_and_metadata() {
     assert_eq!(options.header("access-control-allow-origin"), Some("*"));
     server.shutdown().await;
 }
+
+// ---- OpenID Connect (E04.4) ---------------------------------------------------------------------------
+
+/// What a relying party does with an ID token: the key by `kid` from the published key set, the ES256
+/// signature checked with ring, the claims returned.
+fn verify_id_token(jwt: &str, jwks: &Value) -> Value {
+    use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+    let decode = |text: &str| Base64UrlUnpadded::decode_vec(text).unwrap();
+    let [header, payload, signature] = jwt.split('.').collect::<Vec<_>>()[..] else {
+        panic!("not a compact JWS")
+    };
+    let header: Value = serde_json::from_slice(&decode(header)).unwrap();
+    let key = jwks["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|key| key["kid"] == header["kid"])
+        .expect("the key is published");
+    let mut point = vec![4u8];
+    point.extend(decode(key["x"].as_str().unwrap()));
+    point.extend(decode(key["y"].as_str().unwrap()));
+    let signed = jwt.rsplit_once('.').unwrap().0;
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point)
+        .verify(signed.as_bytes(), &decode(signature))
+        .expect("the signature verifies");
+    serde_json::from_slice(&decode(payload)).unwrap()
+}
+
+#[tokio::test]
+async fn a_relying_party_signs_a_user_in_with_discovery_id_token_and_userinfo() {
+    let server = TestServer::start().await;
+    user(server.services(), "alice").await;
+    let app = app(server.services(), "alice", "Jenkins", false).await;
+    let id = app.application.client_id.clone();
+    let alice = browser(&server, "alice").await;
+    let client = program(&server);
+    let base = server.base_url();
+    let base = base.trim_end_matches('/');
+
+    // Discovery, and the key set it points to.
+    let discovery = client.get("/.well-known/openid-configuration").await;
+    discovery.assert_status(200);
+    assert_eq!(discovery.header("access-control-allow-origin"), Some("*"));
+    let discovery = json(&discovery);
+    assert_eq!(discovery["issuer"], base);
+    assert_eq!(discovery["jwks_uri"], format!("{base}/login/oauth/keys"));
+    assert_eq!(
+        discovery["userinfo_endpoint"],
+        format!("{base}/login/oauth/userinfo")
+    );
+    assert_eq!(
+        discovery["id_token_signing_alg_values_supported"],
+        serde_json::json!(["ES256"])
+    );
+    client
+        .get("/.well-known/openid-configuration/other")
+        .await
+        .assert_status(404);
+
+    // The consent page describes the identity scopes.
+    let path = authorize_path(
+        &id,
+        &[("scope", "openid profile email"), ("nonce", "n-0S6_WzA2Mj")],
+    );
+    let response = alice.get(&path).await;
+    response.assert_status(303);
+    let consent = response.location().unwrap().to_owned();
+    let page = alice.get_page(&consent).await;
+    page.assert_count("#consent-scopes li", 3);
+    assert!(
+        page.source().contains("Read your email address"),
+        "{}",
+        page.source()
+    );
+    let german = alice
+        .send(
+            alice
+                .reqwest()
+                .get(alice.url(&consent))
+                .header("accept-language", "de"),
+        )
+        .await;
+    assert!(german.text().contains("Ihre E-Mail-Adresse lesen"));
+
+    let token = alice.csrf_token(&consent).await;
+    let request = param(&consent, "request").unwrap();
+    let done = alice
+        .post_form_csrf(
+            "/user/consent",
+            &token,
+            &[("request", &request), ("decision", "approve")],
+        )
+        .await;
+    let code = param(done.location().unwrap(), "code").unwrap();
+    let response = client
+        .post_form("/login/oauth/access_token", &token_form(&id, &code, VERIFIER))
+        .await;
+    response.assert_status(200);
+    let body = json(&response);
+    assert_eq!(body["scope"], "openid profile email");
+    let jwks = client.get("/login/oauth/keys").await;
+    jwks.assert_status(200);
+    let jwks = json(&jwks);
+    let claims = verify_id_token(body["id_token"].as_str().unwrap(), &jwks);
+    assert_eq!(claims["iss"], base);
+    assert_eq!(claims["aud"], id.as_str());
+    assert_eq!(claims["nonce"], "n-0S6_WzA2Mj");
+    assert_eq!(claims["email"], "alice@example.com");
+    assert_eq!(claims["preferred_username"], "alice");
+    assert!(claims.get("groups").is_none());
+    // `auth_time` is when the user signed in (the session), not when the code was made.
+    assert!(claims["auth_time"].as_i64().unwrap() <= claims["iat"].as_i64().unwrap());
+
+    // Userinfo with the access token; without or with a wrong one it asks for a token.
+    let access = body["access_token"].as_str().unwrap();
+    let info = client
+        .send(
+            client
+                .reqwest()
+                .get(client.url("/login/oauth/userinfo"))
+                .bearer_auth(access),
+        )
+        .await;
+    info.assert_status(200);
+    let info = json(&info);
+    assert_eq!(info["sub"], claims["sub"]);
+    assert_eq!(info["email"], "alice@example.com");
+    client.get("/login/oauth/userinfo").await.assert_status(401);
+    let wrong = client
+        .send(
+            client
+                .reqwest()
+                .get(client.url("/login/oauth/userinfo"))
+                .bearer_auth("nope"),
+        )
+        .await;
+    wrong.assert_status(401);
+    assert!(
+        wrong
+            .header("www-authenticate")
+            .unwrap()
+            .contains("invalid_token")
+    );
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn userinfo_without_openid_in_the_grant_is_forbidden() {
+    let server = TestServer::start().await;
+    user(server.services(), "alice").await;
+    let app = app(server.services(), "alice", "Agent", false).await;
+    let id = app.application.client_id.clone();
+    let alice = browser(&server, "alice").await;
+    let client = program(&server);
+    let code = param(&approve(&alice, &authorize_path(&id, &[])).await, "code").unwrap();
+    let body = json(
+        &client
+            .post_form("/login/oauth/access_token", &token_form(&id, &code, VERIFIER))
+            .await,
+    );
+    assert!(body.get("id_token").is_none());
+    let info = client
+        .send(
+            client
+                .reqwest()
+                .get(client.url("/login/oauth/userinfo"))
+                .bearer_auth(body["access_token"].as_str().unwrap()),
+        )
+        .await;
+    info.assert_status(403);
+    assert!(
+        info.header("www-authenticate")
+            .unwrap()
+            .contains("insufficient_scope")
+    );
+    server.shutdown().await;
+}

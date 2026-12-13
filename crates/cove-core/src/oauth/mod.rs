@@ -43,6 +43,7 @@ mod error;
 pub mod flow;
 pub mod grants;
 mod metadata;
+pub mod oidc;
 mod policy;
 mod rules;
 mod secret;
@@ -62,6 +63,7 @@ pub use self::flow::{
 };
 pub use self::grants::{GrantApplication, GrantInfo, GrantQuery, get_grant, list_grants, revoke_grant};
 pub use self::metadata::{authorization_server_metadata, issuer, metadata_path, supported_scopes};
+pub use self::oidc::{IdToken, IdentityScopes, KeyInfo, UserinfoError};
 pub use self::rules::{APPLICATION_NAME_MAX_LEN, REDIRECT_URI_MAX_LEN, REDIRECT_URIS_MAX};
 pub use self::secret::{AuthorizationCode, ClientSecret, RefreshSecret};
 

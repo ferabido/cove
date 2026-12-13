@@ -367,7 +367,14 @@ fn consent_body(t: &Texts, csrf: &CsrfToken, request_id: &str, request: &crate::
         escape(t.consent_scopes),
     );
     for scope in &request.scopes {
-        let _ = writeln!(body, "<li><code>{}</code></li>", escape(scope));
+        match t.identity_scope(scope) {
+            Some(text) => {
+                let _ = writeln!(body, "<li><code>{}</code> {}</li>", escape(scope), escape(text));
+            }
+            None => {
+                let _ = writeln!(body, "<li><code>{}</code></li>", escape(scope));
+            }
+        }
     }
     body.push_str("</ul>\n");
     if request.repositories.is_empty() {

@@ -19,7 +19,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
+| `admin` | no | `list_tool_calls`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
 
@@ -2483,3 +2483,48 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_tool_calls.json`](../../crates/cove-mcp/snapshots/list_tool_calls.json)
+
+### `list_oidc_signing_keys`: List OpenID Connect signing keys
+
+List the keys the instance signs OpenID Connect ID tokens with: the active key first, then the replaced ones that are still published so tokens signed with them stay verifiable. Shows key id, algorithm and times, never a private key. Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `keys` | array of KeyView | yes | The keys, the active one first. |
+
+Schemas: [`snapshots/list_oidc_signing_keys.json`](../../crates/cove-mcp/snapshots/list_oidc_signing_keys.json)
+
+### `rotate_oidc_signing_key`: Rotate the OpenID Connect signing key
+
+Make a new signing key for OpenID Connect ID tokens. New tokens are signed with it at once; the old key stays published for seven days, so tokens signed with it stay verifiable. Relying parties pick the new key up from the key set. Administrators only.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active` | boolean | yes | Whether it is the key new tokens are signed with. |
+| `algorithm` | string | yes | The signature algorithm, `ES256`. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `kid` | string | yes | The key id (`kid`) of ID tokens and of the key set. |
+| `published` | boolean | yes | Whether the key set still publishes it. |
+| `retired_at` | string | no | When it was replaced (RFC 3339, UTC); absent for the active key. |
+
+Schemas: [`snapshots/rotate_oidc_signing_key.json`](../../crates/cove-mcp/snapshots/rotate_oidc_signing_key.json)

@@ -168,6 +168,34 @@ the instance as `authorization_servers`. Restricting a grant to repositories use
 parameter `repository=owner/name` (repeatable); the consent page lists them. Dynamic client registration is
 not offered: applications are registered by people (settings page or MCP tools).
 
+## OpenID Connect
+
+`cove_core::oauth::oidc` (E04.4, migration 0027) lets third-party applications such as CI servers sign users
+in. It rides on the authorization code flow: the scopes `openid`, `profile`, `email` and `groups`
+(`IdentityScopes`) are asked for in `scope`, next to the API scopes or alone (the access token then opens
+nothing but userinfo). They are stored with the request, the code and the grant (`identity_scopes`, plus the
+`nonce` and the `auth_time` of the user's sign-in). With `openid` the token response carries an `id_token`.
+
+- **Discovery** `GET /.well-known/openid-configuration` (also with the issuer's path inserted): the RFC 8414
+  metadata plus `jwks_uri`, `userinfo_endpoint`, `subject_types_supported`, `claims_supported` and
+  `id_token_signing_alg_values_supported`. Key set: `GET /login/oauth/keys`. Userinfo:
+  `GET`/`POST /login/oauth/userinfo` with `Authorization: Bearer`.
+- **ID tokens** are signed with ES256 (ECDSA P-256, `p256`; RS256 would need the `rsa` crate, which has an
+  unfixed advisory, RUSTSEC-2023-0071, and is slow to generate keys). Claims: `iss`, `sub` (user id as text),
+  `aud` (client id), `exp`, `iat`, `auth_time`, `nonce`, `at_hash`; by scope `name`, `preferred_username`,
+  `picture`, `profile`, `updated_at` / `email`, `email_verified` / `groups` (`org` and `org:team` of the
+  team memberships). A refresh issues a new ID token without `nonce`; it cannot narrow the identity scopes.
+- **Keys** are generated on first use and stored in `oidc_keys` (the instance has no secret to encrypt them
+  with; they are as protected as the database file). One is active; `rotate_signing_key` (administrators; MCP
+  tools `list_oidc_signing_keys` and `rotate_oidc_signing_key` in the `admin` toolset) retires it, and a
+  retired key stays in the key set for seven days so tokens signed with it still verify. The `kid` is the RFC
+  7638 thumbprint. Private keys are in no response, error or debug print (tested).
+- Userinfo answers `401 invalid_token` for an unknown, expired or revoked token and `403 insufficient_scope`
+  when the token's grant lacks `openid` (and for tokens made by hand).
+
+Tests: `crates/cove-core/src/tests/oidc.rs` (verifies ID tokens with `ring`, a different implementation from
+the one that signs), `crates/cove-auth-web/tests/oauth.rs`, `crates/cove-mcp/tests/oidc_tools.rs`.
+
 ## Permissions: one helper per domain
 
 Each domain has one module that decides who may do what, for example `users/policy.rs` and

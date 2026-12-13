@@ -37,6 +37,14 @@ pub struct Texts {
     pub consent_intro: &'static str,
     /// Text of the built-in pages.
     pub consent_scopes: &'static str,
+    /// Text of the built-in pages: what the scope `openid` lets the application do.
+    pub scope_openid: &'static str,
+    /// Text of the built-in pages: what the scope `profile` lets the application do.
+    pub scope_profile: &'static str,
+    /// Text of the built-in pages: what the scope `email` lets the application do.
+    pub scope_email: &'static str,
+    /// Text of the built-in pages: what the scope `groups` lets the application do.
+    pub scope_groups: &'static str,
     /// Text of the built-in pages.
     pub consent_repositories: &'static str,
     /// Text of the built-in pages.
@@ -78,6 +86,10 @@ pub(crate) const EN: Texts = Texts {
     consent_title: "Authorize access",
     consent_intro: "wants to access your account.",
     consent_scopes: "Permissions",
+    scope_openid: "Sign you in and identify you",
+    scope_profile: "Read your name, user name and picture",
+    scope_email: "Read your email address",
+    scope_groups: "Read your organizations and teams",
     consent_repositories: "Only these repositories",
     consent_all_repositories: "All repositories you can access",
     approve_button: "Approve",
@@ -108,6 +120,10 @@ pub(crate) const DE: Texts = Texts {
     consent_title: "Zugriff erlauben",
     consent_intro: "möchte auf Ihr Konto zugreifen.",
     consent_scopes: "Berechtigungen",
+    scope_openid: "Sie anmelden und identifizieren",
+    scope_profile: "Ihren Namen, Benutzernamen und Ihr Bild lesen",
+    scope_email: "Ihre E-Mail-Adresse lesen",
+    scope_groups: "Ihre Organisationen und Teams lesen",
     consent_repositories: "Nur diese Repositorys",
     consent_all_repositories: "Alle Repositorys, auf die Sie zugreifen können",
     approve_button: "Erlauben",
@@ -120,6 +136,19 @@ pub(crate) const DE: Texts = Texts {
     not_found_title: "Nicht gefunden",
     not_found_text: "Diese Anfrage gibt es nicht oder sie ist abgelaufen.",
 };
+
+impl Texts {
+    /// What an identity scope means, for the consent page; `None` for the API scopes (shown by name).
+    pub fn identity_scope(&self, scope: &str) -> Option<&'static str> {
+        match scope {
+            "openid" => Some(self.scope_openid),
+            "profile" => Some(self.scope_profile),
+            "email" => Some(self.scope_email),
+            "groups" => Some(self.scope_groups),
+            _ => None,
+        }
+    }
+}
 
 /// German when the most preferred of English and German in `Accept-Language` is German, else English.
 pub(crate) fn for_request(headers: &HeaderMap) -> &'static Texts {
