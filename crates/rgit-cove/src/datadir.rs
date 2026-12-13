@@ -95,6 +95,7 @@ impl fmt::Debug for SecretKey {
 #[derive(Debug)]
 pub struct DataDir {
     root: PathBuf,
+    created: bool,
     secret: SecretKey,
     // Closing the file releases the lock.
     _lock: File,
@@ -144,7 +145,7 @@ impl DataDir {
             Err(e) => return Err(io("cannot lock", &lock_path)(e)),
         }
 
-        check_or_write_version(&root)?;
+        let created = check_or_write_version(&root)?;
         for sub in SUBDIRS {
             let dir = root.join(sub);
             DirBuilder::new()
@@ -156,6 +157,7 @@ impl DataDir {
         let secret = load_or_create_secret(&root.join(SECRET_FILE))?;
         Ok(Self {
             root,
+            created,
             secret,
             _lock: lock,
         })
@@ -164,6 +166,11 @@ impl DataDir {
     /// The data directory itself.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Whether this open created the layout: the directory was missing or empty (no `VERSION` file).
+    pub fn created(&self) -> bool {
+        self.created
     }
 
     /// The SQLite database file; created by the database layer.
@@ -207,7 +214,8 @@ impl DataDir {
     }
 }
 
-fn check_or_write_version(root: &Path) -> Result<(), DataDirError> {
+/// Checks the layout version stamp, or writes it when it is missing. Returns whether it was written.
+fn check_or_write_version(root: &Path) -> Result<bool, DataDirError> {
     let path = root.join(VERSION_FILE);
     match fs::read_to_string(&path) {
         Ok(text) => {
@@ -222,13 +230,14 @@ fn check_or_write_version(root: &Path) -> Result<(), DataDirError> {
                     supported: LAYOUT_VERSION,
                 });
             }
-            Ok(())
+            Ok(false)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             // Write to a temporary file and rename, so a crash never leaves a partial stamp.
             let tmp = root.join("VERSION.tmp");
             fs::write(&tmp, format!("{LAYOUT_VERSION}\n")).map_err(io("cannot write", &tmp))?;
-            fs::rename(&tmp, &path).map_err(io("cannot write", &path))
+            fs::rename(&tmp, &path).map_err(io("cannot write", &path))?;
+            Ok(true)
         }
         Err(e) => Err(io("cannot read", &path)(e)),
     }
@@ -290,6 +299,7 @@ mod tests {
         let root = tmp.path().join("a/b/data");
         let d = DataDir::open(&root).unwrap();
         assert_eq!(d.root(), root);
+        assert!(d.created());
         for dir in [
             d.repos_dir(),
             d.cache_dir(),
@@ -313,6 +323,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let first = *DataDir::open(tmp.path()).unwrap().secret_key().as_bytes();
         let d = DataDir::open(tmp.path()).unwrap();
+        assert!(!d.created());
         assert_eq!(&first, d.secret_key().as_bytes());
         assert_ne!(first, [0u8; 32]);
         assert_eq!(format!("{:?}", d.secret_key()), "SecretKey(..)");
