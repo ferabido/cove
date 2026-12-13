@@ -282,13 +282,30 @@ async fn repository_tools() {
     let updated = client
         .call(
             "update_repository",
-            json!({"repository": id, "visibility": "public", "name": "web"}),
+            json!({"repository": id, "name": "web", "website": "https://example.com/web"}),
         )
         .await
         .unwrap();
     assert_eq!(updated["full_name"], "root/web");
-    assert_eq!(updated["visibility"], "public");
+    assert_eq!(updated["website"]["text"], "https://example.com/web");
+    assert_eq!(updated["archived"], false);
+    // The old name still leads to it.
+    let old = client
+        .call(
+            "get_repository",
+            json!({"repository": {"owner": "root", "name": "site"}}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(old["full_name"], "root/web");
 
+    client
+        .call(
+            "create_repository",
+            json!({"name": "open", "visibility": "public"}),
+        )
+        .await
+        .unwrap();
     client
         .call("create_repository", json!({"name": "other"}))
         .await
@@ -303,7 +320,7 @@ async fn repository_tools() {
         .iter()
         .map(|r| r["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["web"]);
+    assert_eq!(names, ["open"]);
     let all = client
         .call("list_repositories", json!({"limit": 1}))
         .await

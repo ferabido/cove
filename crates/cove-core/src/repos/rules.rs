@@ -1,9 +1,11 @@
-//! The forms of repository names, descriptions and branch names, compatible with Gitea (E05.1).
+//! The forms of repository names, descriptions, websites and branch names, compatible with Gitea (E05.1,
+//! E05.6).
 //!
 //! Ported from Gitea (MIT), v1.27.3: `models/repo/repo.go` (`IsUsableRepoName`: the valid and invalid name
 //! patterns, `reservedRepoNames`, `reservedRepoNamePatterns`), `models/db/name.go` (`IsUsableName`),
-//! `modules/git/ref.go` (`IsValidRefPattern`) and the length limits of `services/forms/repo_form.go`
-//! (`CreateRepoForm`). See THIRD-PARTY-NOTICES.md.
+//! `modules/git/ref.go` (`IsValidRefPattern`), `modules/validation/helpers.go` (`IsValidURL`) and the
+//! length limits of `services/forms/repo_form.go` (`CreateRepoForm`, `RepoSettingForm`). See
+//! THIRD-PARTY-NOTICES.md.
 
 use crate::error::codes;
 
@@ -13,6 +15,8 @@ pub const REPO_NAME_MAX_LEN: usize = 100;
 pub const DESCRIPTION_MAX_LEN: usize = 2048;
 /// The longest default branch name, in bytes (Gitea: `MaxSize(100)`).
 pub const BRANCH_MAX_LEN: usize = 100;
+/// The longest website, in characters (Gitea's `RepoSettingForm`: `MaxSize(1024)`).
+pub const WEBSITE_MAX_LEN: usize = 1024;
 
 /// Names Gitea reserves for repositories (`reservedRepoNames`), compared in lowercase.
 const RESERVED_NAMES: &[&str] = &[".", "..", "-"];
@@ -66,6 +70,48 @@ pub(crate) fn check_description(description: &str) -> Result<(), &'static str> {
         return Err(codes::INVALID);
     }
     Ok(())
+}
+
+/// Checks a website: empty (none), or an absolute `http` or `https` URL of at most [`WEBSITE_MAX_LEN`]
+/// characters (Gitea's `ValidUrl`: `IsValidURL`, the scheme in any case, a port of digits only).
+///
+/// rgit-cove refuses in addition: white space and control characters anywhere, a URL without a host, and
+/// a user name or password in it (it is shown to everyone who may read the repository).
+///
+/// Codes: `too_long`, `invalid`.
+pub(crate) fn check_website(website: &str) -> Result<(), &'static str> {
+    if website.is_empty() {
+        return Ok(());
+    }
+    if website.chars().count() > WEBSITE_MAX_LEN {
+        return Err(codes::TOO_LONG);
+    }
+    // rgit-cove, not Gitea: the form first, since the URL parser would also read `http:example.com` or
+    // `http:/x` as http URLs; no white space anywhere.
+    let Some((scheme, rest)) = website.split_once("://") else {
+        return Err(codes::INVALID);
+    };
+    let http = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+    // Neither `https:///path` nor backslashes, which the parser would take for `/`.
+    if !http
+        || rest.starts_with('/')
+        || website.contains('\\')
+        || website.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(codes::INVALID);
+    }
+    match url::Url::parse(website) {
+        Ok(url)
+            if matches!(url.scheme(), "http" | "https")
+                // rgit-cove, not Gitea: a host, and no credentials.
+                && url.host_str().is_some_and(|host| !host.is_empty())
+                && url.username().is_empty()
+                && url.password().is_none() =>
+        {
+            Ok(())
+        }
+        _ => Err(codes::INVALID),
+    }
 }
 
 /// Checks a branch name (the short name, `main`): Gitea's `IsValidRefPattern` and its `MaxSize(100)`.
@@ -163,6 +209,49 @@ mod tests {
         assert_eq!(check_description(&"é".repeat(2048)), Ok(()));
         assert_eq!(check_description(&"é".repeat(2049)), Err(codes::TOO_LONG));
         assert_eq!(check_description("bell\u{7}"), Err(codes::INVALID));
+    }
+
+    #[test]
+    fn websites() {
+        let longest = format!("https://example.com/{}", "a".repeat(WEBSITE_MAX_LEN - 20));
+        for website in [
+            "",
+            "http://example.com",
+            "https://example.com/",
+            "HTTPS://Example.COM/path?q=1#top",
+            "http://example.com:8080/x",
+            "http://[::1]:3000/",
+            "http://192.168.1.10",
+            "https://bücher.example/",
+            "https://example.com/a%20b",
+            longest.as_str(),
+        ] {
+            assert_eq!(check_website(website), Ok(()), "{website:?}");
+        }
+        let too_long = format!("{longest}a");
+        assert_eq!(check_website(&too_long), Err(codes::TOO_LONG));
+        for website in [
+            "example.com",
+            "ftp://example.com",
+            "javascript:alert(1)",
+            "mailto:a@example.com",
+            "http:example.com",
+            "http:/example.com",
+            "http://",
+            "https:///path",
+            "http://exa mple.com",
+            "http://example.com/a b",
+            " http://example.com",
+            "http://example.com\n",
+            "http://example.com:80a/",
+            "http://user:secret@example.com/",
+            "http://user@example.com/",
+            "http://[::1/",
+            "http://example.com\\path",
+            "http:\\\\example.com",
+        ] {
+            assert_eq!(check_website(website), Err(codes::INVALID), "{website:?}");
+        }
     }
 
     #[test]

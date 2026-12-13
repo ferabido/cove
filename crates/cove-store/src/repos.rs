@@ -1,8 +1,10 @@
-//! The `repositories` table (migration `0004_repositories.sql`).
+//! The `repositories` table (migrations `0004_repositories.sql`, `0009_repository_settings.sql`) and the
+//! redirects of old repository names (`repository_redirects`, 0009).
 //!
-//! Rules (name forms, who may see or change what, the order of database and disk work) live in
-//! `cove-core`; this module only stores and finds rows. Rows are read together with their owner's name.
-//! Names are looked up by their lowercase form, which the caller computes.
+//! Rules (name forms, who may see or change what, when a redirect is written or dropped, the order of
+//! database and disk work) live in `cove-core`; this module only stores and finds rows. Rows are read
+//! together with their owner's name. Names are looked up by their lowercase form, which the caller
+//! computes.
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
@@ -14,8 +16,17 @@ use crate::time::Timestamp;
 use crate::users::like_prefix;
 
 /// The columns of [`RepoRow`], in its order, for `FROM repositories r JOIN users u ON u.id = r.owner_id`.
-const REPO_COLUMNS: &str = "r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, \
-     r.is_private, r.default_branch, r.object_format, r.is_empty, r.git_size, r.created_at, r.updated_at";
+/// A macro, so the queries that are not built at run time stay `&'static str` (`concat!`).
+macro_rules! repo_columns {
+    () => {
+        "r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, r.website, \
+         r.is_private, r.default_branch, r.object_format, r.is_empty, r.git_size, r.is_archived, \
+         r.archived_at, r.created_at, r.updated_at"
+    };
+}
+
+/// [`repo_columns!`] as a constant, for the queries built at run time.
+const REPO_COLUMNS: &str = repo_columns!();
 
 /// A repository as stored, with its owner's name.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -32,6 +43,8 @@ pub struct RepoRow {
     pub lower_name: String,
     /// The description, empty when not given.
     pub description: String,
+    /// The website (an http or https URL), empty when not given.
+    pub website: String,
     /// Private (visible to the owner and administrators only) or public.
     pub is_private: bool,
     /// The short name of the default branch.
@@ -42,6 +55,11 @@ pub struct RepoRow {
     pub is_empty: bool,
     /// Bytes of the object storage, as last measured.
     pub git_size: i64,
+    /// Archived: read-only on every path.
+    #[sqlx(rename = "is_archived")]
+    pub archived: bool,
+    /// When it was archived; `None` while it is not.
+    pub archived_at: Option<Timestamp>,
     /// Creation time.
     pub created_at: Timestamp,
     /// Time of the last change.
@@ -114,34 +132,95 @@ pub async fn get<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     id: RepoId,
 ) -> Result<Option<RepoRow>, StoreError> {
-    let row = sqlx::query_as(
-        "SELECT r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, r.is_private, \
-         r.default_branch, r.object_format, r.is_empty, r.git_size, r.created_at, r.updated_at \
-         FROM repositories r JOIN users u ON u.id = r.owner_id WHERE r.id = $1",
-    )
+    let row = sqlx::query_as(concat!(
+        "SELECT ",
+        repo_columns!(),
+        " FROM repositories r JOIN users u ON u.id = r.owner_id WHERE r.id = $1"
+    ))
     .bind(id)
     .fetch_optional(executor)
     .await?;
     Ok(row)
 }
 
-/// The repository `lower_name` of the user `owner_lower_name` (both lowercase).
+/// The repository `lower_name` of the user `owner_lower_name` (both lowercase): the repository of that
+/// name, or else the one an old name of that owner redirects to ([`add_redirect`]). The row has the
+/// current names; the caller sees a redirect by comparing them with what it asked for. One query.
 pub async fn get_by_name<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     owner_lower_name: &str,
     lower_name: &str,
 ) -> Result<Option<RepoRow>, StoreError> {
-    let row = sqlx::query_as(
-        "SELECT r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, r.is_private, \
-         r.default_branch, r.object_format, r.is_empty, r.git_size, r.created_at, r.updated_at \
-         FROM repositories r JOIN users u ON u.id = r.owner_id \
-         WHERE u.lower_name = $1 AND r.lower_name = $2",
-    )
+    let row = sqlx::query_as(concat!(
+        "SELECT ",
+        repo_columns!(),
+        " FROM repositories r JOIN users u ON u.id = r.owner_id \
+         WHERE r.id = COALESCE(\
+           (SELECT n.id FROM repositories n JOIN users o ON o.id = n.owner_id \
+             WHERE o.lower_name = $1 AND n.lower_name = $2), \
+           (SELECT d.repository_id FROM repository_redirects d JOIN users o ON o.id = d.owner_id \
+             WHERE o.lower_name = $1 AND d.lower_name = $2))"
+    ))
     .bind(owner_lower_name)
     .bind(lower_name)
     .fetch_optional(executor)
     .await?;
     Ok(row)
+}
+
+/// Lets the old name `lower_name` of `owner` lead to `repository` (after a rename, or a transfer in M11),
+/// replacing a redirect of that name to another repository.
+// Ported from Gitea (MIT), models/repo/redirect.go (`NewRedirect`), see THIRD-PARTY-NOTICES.md.
+pub async fn add_redirect(
+    tx: &mut WriteTx,
+    owner: UserId,
+    lower_name: &str,
+    repository: RepoId,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO repository_redirects (owner_id, lower_name, repository_id, created_at) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (owner_id, lower_name) \
+         DO UPDATE SET repository_id = excluded.repository_id, created_at = excluded.created_at",
+    )
+    .bind(owner)
+    .bind(lower_name)
+    .bind(repository)
+    .bind(now)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Drops the redirect of the old name `lower_name` of `owner`, if there is one (the name is taken by a
+/// repository again). Returns whether there was one.
+// Ported from Gitea (MIT), models/repo/redirect.go (`DeleteRedirect`), see THIRD-PARTY-NOTICES.md.
+pub async fn delete_redirect(tx: &mut WriteTx, owner: UserId, lower_name: &str) -> Result<bool, StoreError> {
+    let done = sqlx::query("DELETE FROM repository_redirects WHERE owner_id = $1 AND lower_name = $2")
+        .bind(owner)
+        .bind(lower_name)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// The old names that lead to `repository`, as `(owner's lowercase name, lowercase name)`, ordered; at
+/// most `limit`.
+pub async fn redirects_to<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repository: RepoId,
+    limit: u32,
+) -> Result<Vec<(String, String)>, StoreError> {
+    let rows = sqlx::query_as(
+        "SELECT o.lower_name, d.lower_name FROM repository_redirects d JOIN users o ON o.id = d.owner_id \
+         WHERE d.repository_id = $1 ORDER BY o.lower_name, d.lower_name LIMIT $2",
+    )
+    .bind(repository)
+    .bind(i64::from(limit))
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
 }
 
 /// The changeable fields of a repository, written together by [`update`].
@@ -153,6 +232,8 @@ pub struct RepoUpdate<'a> {
     pub lower_name: &'a str,
     /// The description.
     pub description: &'a str,
+    /// The website.
+    pub website: &'a str,
     /// Private or public.
     pub is_private: bool,
     /// The short name of the default branch.
@@ -165,13 +246,14 @@ pub struct RepoUpdate<'a> {
 /// repository, [`StoreError::Conflict`] when the owner has another repository with the new name.
 pub async fn update(tx: &mut WriteTx, id: RepoId, repo: &RepoUpdate<'_>) -> Result<(), StoreError> {
     let done = sqlx::query(
-        "UPDATE repositories SET name = $2, lower_name = $3, description = $4, is_private = $5, \
-         default_branch = $6, updated_at = $7 WHERE id = $1",
+        "UPDATE repositories SET name = $2, lower_name = $3, description = $4, website = $5, \
+         is_private = $6, default_branch = $7, updated_at = $8 WHERE id = $1",
     )
     .bind(id)
     .bind(repo.name)
     .bind(repo.lower_name)
     .bind(repo.description)
+    .bind(repo.website)
     .bind(repo.is_private)
     .bind(repo.default_branch)
     .bind(repo.now)
@@ -183,9 +265,33 @@ pub async fn update(tx: &mut WriteTx, id: RepoId, repo: &RepoUpdate<'_>) -> Resu
     Ok(())
 }
 
+/// Archives a repository at `archived_at` (`Some`) or takes it out of the archive (`None`), as a change
+/// at `now`. [`StoreError::NotFound`] when there is no such repository.
+pub async fn set_archived(
+    tx: &mut WriteTx,
+    id: RepoId,
+    archived_at: Option<Timestamp>,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE repositories SET is_archived = $2, archived_at = $3, updated_at = $4 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(archived_at.is_some())
+    .bind(archived_at)
+    .bind(now)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
 /// Deletes a repository's row. [`StoreError::NotFound`] when there is no such repository.
 ///
-/// Also deletes the rows of `access_token_repositories` naming it. That is safe: a token's restriction is
+/// Its redirects go with it (`ON DELETE CASCADE`). Also deletes the rows of `access_token_repositories`
+/// naming it. That is safe: a token's restriction is
 /// decided by its `restricted` flag, so a token restricted to this repository only admits nothing.
 pub async fn delete(tx: &mut WriteTx, id: RepoId) -> Result<(), StoreError> {
     sqlx::query("DELETE FROM access_token_repositories WHERE repository_id = $1")

@@ -265,3 +265,40 @@ pub async fn repositories_of<'e>(
     query.push(") ORDER BY token_id, repository_id");
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
+
+/// A user holding access tokens restricted to a repository (see [`restricted_to`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct RestrictedHolder {
+    /// The user.
+    pub user_id: UserId,
+    /// Whether the user is an administrator.
+    pub is_admin: bool,
+    /// How many of the user's tokens are restricted to the repository.
+    pub tokens: i64,
+}
+
+/// The active users with tokens restricted to `repository` that have not expired at `now`, ordered by
+/// user id; at most `limit` users. For the preview of a visibility change: which of these tokens stop
+/// working is decided by `cove-core`.
+pub async fn restricted_to<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repository: RepoId,
+    now: Timestamp,
+    limit: u32,
+) -> Result<Vec<RestrictedHolder>, StoreError> {
+    let rows = sqlx::query_as(
+        "SELECT t.user_id, u.is_admin, count(*) AS tokens \
+         FROM access_token_repositories r \
+         JOIN access_tokens t ON t.id = r.token_id \
+         JOIN users u ON u.id = t.user_id \
+         WHERE r.repository_id = $1 AND t.restricted = 1 AND u.state = 'active' \
+         AND (t.expires_at IS NULL OR t.expires_at > $2) \
+         GROUP BY t.user_id, u.is_admin ORDER BY t.user_id LIMIT $3",
+    )
+    .bind(repository)
+    .bind(now)
+    .bind(i64::from(limit))
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
+}

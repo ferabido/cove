@@ -48,8 +48,14 @@ pub enum Event {
     UserCreated(UserCreated),
     /// A repository was created.
     RepositoryCreated(RepositoryCreated),
-    /// A repository's name, description, visibility or default branch changed.
+    /// A repository's name, description, website or default branch changed.
     RepositoryUpdated(RepositoryUpdated),
+    /// A repository's visibility changed.
+    RepositoryVisibilityChanged(RepositoryVisibilityChanged),
+    /// A repository was archived (it is read-only now).
+    RepositoryArchived(RepositoryArchiveState),
+    /// A repository was taken out of the archive.
+    RepositoryUnarchived(RepositoryArchiveState),
     /// A repository was deleted (its directory went to the trash).
     RepositoryDeleted(RepositoryDeleted),
     /// References of a repository were updated by a push (published by the git transport, M03).
@@ -63,6 +69,9 @@ impl Event {
             Self::UserCreated(_) => "user.created",
             Self::RepositoryCreated(_) => "repository.created",
             Self::RepositoryUpdated(_) => "repository.updated",
+            Self::RepositoryVisibilityChanged(_) => "repository.visibility_changed",
+            Self::RepositoryArchived(_) => "repository.archived",
+            Self::RepositoryUnarchived(_) => "repository.unarchived",
             Self::RepositoryDeleted(_) => "repository.deleted",
             Self::RepositoryPushed(_) => "repository.pushed",
         }
@@ -130,7 +139,7 @@ pub struct RepositoryUpdated {
     pub name: String,
     /// The name before a rename; `None` when it kept its name.
     pub previous_name: Option<String>,
-    /// The fields that changed, by their input names (`name`, `description`, `visibility`,
+    /// The fields that changed, by their input names (`name`, `description`, `website`,
     /// `default_branch`).
     pub changed: Vec<&'static str>,
 }
@@ -149,6 +158,63 @@ impl RepositoryUpdated {
             name: name.into(),
             previous_name,
             changed,
+        }
+    }
+}
+
+/// A repository's visibility changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryVisibilityChanged {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name.
+    pub name: String,
+    /// The visibility before.
+    pub from: Visibility,
+    /// The visibility now.
+    pub to: Visibility,
+}
+
+impl RepositoryVisibilityChanged {
+    pub(crate) fn new(
+        repository: RepoId,
+        owner: UserId,
+        name: impl Into<String>,
+        from: Visibility,
+        to: Visibility,
+    ) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            from,
+            to,
+        }
+    }
+}
+
+/// A repository went into the archive or out of it ([`Event::RepositoryArchived`],
+/// [`Event::RepositoryUnarchived`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryArchiveState {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name.
+    pub name: String,
+}
+
+impl RepositoryArchiveState {
+    pub(crate) fn new(repository: RepoId, owner: UserId, name: impl Into<String>) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
         }
     }
 }

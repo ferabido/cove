@@ -68,17 +68,38 @@ THE SOFTWARE.
 - Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/repo/repo.go`
   (`IsUsableRepoName`: the valid and invalid name patterns, `reservedRepoNames`,
   `reservedRepoNamePatterns`), `models/db/name.go` (`IsUsableName`), `modules/git/ref.go`
-  (`IsValidRefPattern`), `modules/validation/binding.go` (the `GitRefName` rule) and the length limits of
-  `services/forms/repo_form.go` (`CreateRepoForm`: `MaxSize(100)` for names, `MaxSize(2048)` for
-  descriptions, `MaxSize(100)` for the default branch)
+  (`IsValidRefPattern`), `modules/validation/binding.go` (the `GitRefName` and `ValidUrl` rules),
+  `modules/validation/helpers.go` (`IsValidURL`) and the length limits of `services/forms/repo_form.go`
+  (`CreateRepoForm`: `MaxSize(100)` for names, `MaxSize(2048)` for descriptions, `MaxSize(100)` for the
+  default branch; `RepoSettingForm`: `MaxSize(1024)` for the website)
 - License: MIT
 - Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
 - Used in: `crates/cove-core/src/repos/rules.rs`
 - Changes: rewritten in Rust without regular expressions; for default branches rgit-cove also refuses a
-  leading `-` and the name `HEAD` (marked separately in the code).
+  leading `-` and the name `HEAD`; a website is parsed with the `url` crate instead of Go's
+  `url.ParseRequestURI`, and rgit-cove also refuses white space, a missing host and a user name or
+  password in it (marked separately in the code).
 
 The license text is the one of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above.
+
+### Redirects of renamed repositories (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/repo/redirect.go` (the table
+  `repo_redirect` keyed by owner and lowercase name, pointing at the repository id; `NewRedirect`, which
+  first drops a redirect of the new name and then records the old one; `DeleteRedirect`, called when a
+  repository is created with a name)
+- License: MIT
+- Copyright: Copyright (c) 2017 The Gitea Authors
+- Used in: `crates/cove-store/migrations/0009_repository_settings.sql`, `crates/cove-store/src/repos.rs`
+  (`add_redirect`, `delete_redirect`, the redirect in `get_by_name`), `crates/cove-core/src/repos/mod.rs`
+  (`create_repository`, `update_repository`)
+- Changes: written in Rust and portable SQL; the lookup follows a redirect in the same query as the name;
+  a change of case only records no redirect; the redirects of a deleted repository go with it through a
+  foreign key.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.
 
 ### List of common passwords (SecLists)
 

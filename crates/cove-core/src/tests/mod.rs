@@ -7,6 +7,7 @@ mod instance;
 mod passwords;
 mod repos;
 mod repos_access;
+mod repos_settings;
 mod tokens;
 mod users;
 

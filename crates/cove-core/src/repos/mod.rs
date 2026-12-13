@@ -1,9 +1,19 @@
-//! Repositories (E05.1, E05.2, E05.3): create, get, list, update and delete repositories, and empty the
-//! trash of deleted ones.
+//! Repositories (E05.1, E05.2, E05.3, E05.6): create, get, list, update and delete repositories, and empty
+//! the trash of deleted ones. The settings that need more than a field change (visibility with its
+//! consequences, archiving) are in `settings.rs`.
 //!
-//! Who may do what is decided in `access.rs` and nowhere else; every public function here calls it (a
-//! test in `tests/repos_access.rs` scans this file to prove it). The forms of names, descriptions and branch
-//! names (Gitea's rules) are in `rules.rs`.
+//! Who may do what is decided in `access.rs` and nowhere else; every public function here and in
+//! `settings.rs` calls it (a test in `tests/repos_access.rs` scans both files to prove it). The forms of
+//! names, descriptions, websites and branch names (Gitea's rules) are in `rules.rs`.
+//!
+//! # Names and redirects
+//!
+//! A rename leaves the old name behind as a redirect to the repository (by id, so a chain of renames
+//! leads to the current name). Every service that takes `owner/name` ([`RepoRef::Name`]) follows it, and
+//! its output carries the current name ([`Repository::full_name`]). A name is taken back as soon as a
+//! repository gets it: creating a repository or renaming one to that name drops the redirect, and renaming
+//! back to an old name works. Deleting a repository drops its redirects. Redirects belong to the owner the
+//! old name lived under, so a transfer (M11) can leave one behind as well.
 //!
 //! # Storage
 //!
@@ -31,6 +41,7 @@
 
 mod access;
 mod rules;
+mod settings;
 
 use std::time::Duration;
 
@@ -43,7 +54,11 @@ use serde::{Deserialize, Serialize};
 
 use self::access::Authorized;
 pub use self::access::RepoAccess;
-pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN};
+pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
+pub use self::settings::{
+    Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
+    preview_visibility_change, unarchive_repository,
+};
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
 use crate::deadline::library_deadline;
@@ -139,6 +154,8 @@ pub struct Repository {
     pub full_name: String,
     /// The description; empty when not given.
     pub description: String,
+    /// The website (an http or https URL); empty when not given.
+    pub website: String,
     /// Public or private.
     pub visibility: Visibility,
     /// The branch `HEAD` points at (short name).
@@ -149,6 +166,10 @@ pub struct Repository {
     pub empty: bool,
     /// Bytes of the object storage (loose objects and packs), as last measured.
     pub git_size: u64,
+    /// Archived: read-only on every path until it is taken out of the archive.
+    pub archived: bool,
+    /// When it was archived; `None` while it is not.
+    pub archived_at: Option<Timestamp>,
     /// Where to clone it from.
     pub clone_urls: CloneUrls,
     /// What the actor may do with it.
@@ -177,8 +198,8 @@ pub struct CloneUrls {
     pub http: String,
 }
 
-/// Which repository: by id, or by owner name and repository name (both without regard to case). In
-/// JSON a number or `{"owner": ..., "name": ...}`.
+/// Which repository: by id, or by owner name and repository name (both without regard to case; an old
+/// name of a renamed repository leads to it). In JSON a number or `{"owner": ..., "name": ...}`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum RepoRef {
@@ -249,20 +270,22 @@ pub struct RepositoryQuery {
     pub name_prefix: Option<String>,
 }
 
-/// Input of [`update_repository`]: fields left `None` stay as they are.
+/// Input of [`update_repository`]: fields left `None` stay as they are. The visibility changes through
+/// [`preview_visibility_change`] and [`change_visibility`], archiving through [`archive_repository`].
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct UpdateRepository {
     /// The repository to change.
     pub repo: RepoRef,
-    /// A new name; the directory stays where it is.
+    /// A new name; the directory stays where it is and the old name redirects to the repository.
     #[serde(default)]
     pub name: Option<String>,
     /// A new description (empty removes it).
     #[serde(default)]
     pub description: Option<String>,
-    /// Public or private.
+    /// A new website: an http or https URL of at most [`WEBSITE_MAX_LEN`] characters (empty removes
+    /// it); spaces around it are removed.
     #[serde(default)]
-    pub visibility: Option<Visibility>,
+    pub website: Option<String>,
     /// A new default branch; it must exist unless the repository is empty.
     #[serde(default)]
     pub default_branch: Option<String>,
@@ -275,7 +298,7 @@ impl UpdateRepository {
             repo: repo.into(),
             name: None,
             description: None,
-            visibility: None,
+            website: None,
             default_branch: None,
         }
     }
@@ -335,6 +358,9 @@ pub async fn create_repository(
     if store::name_taken(uow.tx(), owner, &lower_name, None).await? {
         return Err(Error::conflict(codes::NAME_TAKEN));
     }
+    // The name is taken back from a renamed repository that left it behind. Ported from Gitea (MIT),
+    // models/repo/redirect.go (`DeleteRedirect` on creation), see THIRD-PARTY-NOTICES.md.
+    store::delete_redirect(uow.tx(), owner, &lower_name).await?;
     let now = uow.now();
     let new = NewRepo {
         owner_id: owner,
@@ -384,23 +410,14 @@ pub async fn create_repository(
     output(ctx, &granted)
 }
 
-/// A repository by id or by owner and name (without regard to case).
+/// A repository by id or by owner and name (without regard to case; an old name of a renamed repository
+/// leads to it, and the output has the current name).
 ///
 /// Errors: `NotFound` (also for a private repository the actor may not read), `Unauthenticated` (an
 /// anonymous actor when the instance requires signing in), `Forbidden` (a token without
 /// `read:repository` or restricted to other repositories, on a public repository).
 pub async fn get_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<Repository, Error> {
-    let row = match &repo {
-        RepoRef::Id(id) => store::get(ctx.store().reader(), *id).await?,
-        RepoRef::Name { owner, name } => {
-            store::get_by_name(
-                ctx.store().reader(),
-                &owner.to_ascii_lowercase(),
-                &rules::lower_name(name),
-            )
-            .await?
-        }
-    };
+    let row = load(ctx, &repo).await?;
     let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Read)?;
     output(ctx, &granted)
 }
@@ -457,25 +474,32 @@ pub async fn list_repositories(
     ))
 }
 
-/// Changes a repository's name, description, visibility or default branch. Needs admin access (the
-/// owner, administrators, `System`). A rename keeps the directory; a new default branch must exist
-/// unless the repository is empty.
+/// Changes a repository's name, description, website or default branch. Needs admin access (the
+/// owner, administrators, `System`); allowed on an archived repository too.
 ///
-/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `name`, `description`,
-/// `default_branch` (also `unknown`: no such branch); `Conflict` with [`codes::NAME_TAKEN`]. Publishes
-/// [`Event::RepositoryUpdated`] when something changed.
+/// A rename keeps the directory and leaves the old name as a redirect (see "Names and redirects" in the
+/// module documentation). A new default branch must exist unless the repository is empty; `HEAD` of
+/// the repository on disk points at it afterwards.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `name`, `description`, `website`
+/// (`too_long`, `invalid`), `default_branch` (also `unknown`: no such branch); `Conflict` with
+/// [`codes::NAME_TAKEN`]. Publishes [`Event::RepositoryUpdated`] when something changed.
 pub async fn update_repository(
     ctx: &Ctx,
     actor: &Actor,
     input: UpdateRepository,
 ) -> Result<Repository, Error> {
     let description = input.description.as_deref().map(str::trim);
+    let website = input.website.as_deref().map(str::trim);
     let mut v = Validation::new();
     if let Some(name) = &input.name {
         v.check("name", rules::check_name(name));
     }
     if let Some(description) = description {
         v.check("description", rules::check_description(description));
+    }
+    if let Some(website) = website {
+        v.check("website", rules::check_website(website));
     }
     if let Some(branch) = &input.default_branch {
         v.check("default_branch", rules::check_branch(branch));
@@ -502,9 +526,9 @@ pub async fn update_repository(
         new.description = description.to_owned();
         changed.push("description");
     }
-    if let Some(visibility) = input.visibility.filter(|v| v.is_private() != old.is_private) {
-        new.is_private = visibility.is_private();
-        changed.push("visibility");
+    if let Some(website) = website.filter(|w| *w != old.website) {
+        new.website = website.to_owned();
+        changed.push("website");
     }
     if let Some(branch) = input.default_branch.filter(|b| *b != old.default_branch) {
         new.default_branch = branch;
@@ -521,12 +545,22 @@ pub async fn update_repository(
             name: &new.name,
             lower_name: &new.lower_name,
             description: &new.description,
+            website: &new.website,
             is_private: new.is_private,
             default_branch: &new.default_branch,
             now: new.updated_at,
         },
     )
     .await?;
+    if new.name != old.name {
+        // The new name is this repository's now; the old one leads to it. Ported from Gitea (MIT),
+        // models/repo/redirect.go (`NewRedirect`), see THIRD-PARTY-NOTICES.md. rgit-cove: a change of
+        // case only leaves nothing behind.
+        store::delete_redirect(uow.tx(), old.owner_id, &new.lower_name).await?;
+        if new.lower_name != old.lower_name {
+            store::add_redirect(uow.tx(), old.owner_id, &old.lower_name, old.id, new.updated_at).await?;
+        }
+    }
     let head_moved = new.default_branch != old.default_branch;
     if head_moved {
         match ctx
@@ -563,8 +597,9 @@ pub async fn update_repository(
     output(ctx, &granted)
 }
 
-/// Deletes a repository: its row goes at once (its name is free again), its directory to the trash,
-/// where it stays for the grace period. Needs admin access (the owner, administrators, `System`).
+/// Deletes a repository: its row goes at once (its name is free again, its old names no longer lead
+/// anywhere), its directory to the trash, where it stays for the grace period. Needs admin access (the
+/// owner, administrators, `System`); allowed on an archived repository too.
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`. Publishes [`Event::RepositoryDeleted`].
 pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<(), Error> {
@@ -651,7 +686,23 @@ async fn load_user(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserId, Error
         .ok_or_else(|| Error::invalid("owner", codes::UNKNOWN))
 }
 
-/// The repository a [`RepoRef`] names, inside a command's transaction (`None`: not found).
+/// The repository a [`RepoRef`] names, following the redirect of an old name (`None`: not found).
+async fn load(ctx: &Ctx, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
+    let row = match repo {
+        RepoRef::Id(id) => store::get(ctx.store().reader(), *id).await?,
+        RepoRef::Name { owner, name } => {
+            store::get_by_name(
+                ctx.store().reader(),
+                &owner.to_ascii_lowercase(),
+                &rules::lower_name(name),
+            )
+            .await?
+        }
+    };
+    Ok(row)
+}
+
+/// [`load`] inside a command's transaction.
 async fn load_in(uow: &mut UnitOfWork, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
     let row = match repo {
         RepoRef::Id(id) => store::get(uow.tx(), *id).await?,
@@ -703,11 +754,14 @@ fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Error> {
         name: row.name.clone(),
         full_name: format!("{}/{}", row.owner_name, row.name),
         description: row.description.clone(),
+        website: row.website.clone(),
         visibility: Visibility::of(row.is_private),
         default_branch: row.default_branch.clone(),
         object_format: ObjectFormat::from_db(&row.object_format)?,
         empty: row.is_empty,
         git_size: u64::try_from(row.git_size).unwrap_or(0),
+        archived: row.archived,
+        archived_at: row.archived_at,
         clone_urls: CloneUrls {
             http: format!("{}/{}/{}.git", ctx.base_url(), row.owner_name, row.name),
         },

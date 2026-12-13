@@ -70,11 +70,11 @@ impl Fixture {
         &self.t.ctx
     }
 
-    fn storage(&self) -> &RepoStorage {
+    pub(super) fn storage(&self) -> &RepoStorage {
         self.t.ctx.repos()
     }
 
-    fn take_events(&self) -> Vec<Envelope> {
+    pub(super) fn take_events(&self) -> Vec<Envelope> {
         std::mem::take(&mut *self.events.lock().unwrap())
     }
 
@@ -127,7 +127,7 @@ pub(super) fn token(
     ))
 }
 
-fn invalid(fields: &[(&'static str, &'static str)]) -> Error {
+pub(super) fn invalid(fields: &[(&'static str, &'static str)]) -> Error {
     Error::Invalid {
         fields: fields
             .iter()
@@ -511,33 +511,35 @@ async fn update_repository_renames_without_moving_the_directory() {
     let input = UpdateRepository {
         name: Some("Renamed".into()),
         description: Some("  New text ".into()),
-        visibility: Some(Visibility::Public),
+        website: Some(" https://example.com/demo ".into()),
         ..UpdateRepository::of(RepoRef::name("alice", "DEMO"))
     };
     let (updated, queries) =
         count_queries(repos::update_repository(f.ctx(), &user(f.alice, false), input)).await;
     let updated = updated.unwrap();
-    assert!(queries <= 4, "{queries} queries");
+    assert!(queries <= 6, "{queries} queries");
     assert_eq!(updated.id, repo.id);
     assert_eq!(updated.full_name, "alice/Renamed");
     assert_eq!(updated.description, "New text");
-    assert_eq!(updated.visibility, Visibility::Public);
+    assert_eq!(updated.website, "https://example.com/demo");
+    assert_eq!(updated.visibility, Visibility::Private);
     assert_eq!(updated.clone_urls.http, "http://localhost:3000/alice/Renamed.git");
     assert_eq!(updated.created_at, T0);
     assert!(updated.updated_at > T0);
     assert!(path.join("objects").is_dir(), "the directory stayed");
 
     assert_eq!(
-        repos::get_repository(f.ctx(), &Actor::Anonymous, RepoRef::name("alice", "renamed"))
+        repos::get_repository(f.ctx(), &Actor::System, RepoRef::name("alice", "renamed"))
             .await
             .unwrap()
             .id,
         repo.id
     );
-    assert_eq!(
-        repos::get_repository(f.ctx(), &Actor::System, RepoRef::name("alice", "demo")).await,
-        Err(Error::NotFound)
-    );
+    // The old name leads to the repository (the redirects are tested in `repos_settings.rs`).
+    let old = repos::get_repository(f.ctx(), &Actor::System, RepoRef::name("alice", "demo"))
+        .await
+        .unwrap();
+    assert_eq!((old.id, old.full_name.as_str()), (repo.id, "alice/Renamed"));
 
     let events = f.take_events();
     assert_eq!(events.len(), 1);
@@ -546,7 +548,7 @@ async fn update_repository_renames_without_moving_the_directory() {
             assert_eq!(event.repository, repo.id);
             assert_eq!(event.name, "Renamed");
             assert_eq!(event.previous_name.as_deref(), Some("demo"));
-            assert_eq!(event.changed, ["name", "description", "visibility"]);
+            assert_eq!(event.changed, ["name", "description", "website"]);
         }
         other => panic!("unexpected event {other:?}"),
     }
@@ -555,7 +557,7 @@ async fn update_repository_renames_without_moving_the_directory() {
     let same = UpdateRepository {
         name: Some("Renamed".into()),
         description: Some("New text".into()),
-        visibility: Some(Visibility::Public),
+        website: Some("https://example.com/demo".into()),
         default_branch: Some("main".into()),
         ..UpdateRepository::of(repo.id)
     };
@@ -605,6 +607,12 @@ async fn update_repository_moves_head_to_the_new_default_branch() {
         (got.default_branch.as_str(), got.description.as_str()),
         ("develop", "")
     );
+    let facts = f
+        .storage()
+        .facts(repo.id.get(), Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert_eq!(facts.head_branch.as_deref(), Some("develop"), "HEAD stayed");
     assert!(f.take_events().is_empty());
 }
 
@@ -647,6 +655,7 @@ async fn update_repository_errors() {
     assert_eq!(result, Err(invalid(&[("name", codes::INVALID)])));
     let input = UpdateRepository {
         description: Some("\u{7}".into()),
+        website: Some("ftp://example.com".into()),
         default_branch: Some("-x".into()),
         ..rename("x.git")
     };
@@ -656,9 +665,16 @@ async fn update_repository_errors() {
         Err(invalid(&[
             ("name", codes::RESERVED),
             ("description", codes::INVALID),
+            ("website", codes::INVALID),
             ("default_branch", codes::INVALID),
         ]))
     );
+    let input = UpdateRepository {
+        website: Some(format!("https://example.com/{}", "a".repeat(1010))),
+        ..UpdateRepository::of(repo.id)
+    };
+    let result = repos::update_repository(f.ctx(), &alice, input).await;
+    assert_eq!(result, Err(invalid(&[("website", codes::TOO_LONG)])));
     let result = repos::update_repository(f.ctx(), &alice, rename("OTHER")).await;
     assert_eq!(result, Err(Error::conflict(codes::NAME_TAKEN)));
     // A change of case only is a rename of the repository itself.

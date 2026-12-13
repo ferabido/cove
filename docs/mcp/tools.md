@@ -415,6 +415,7 @@ Result:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
@@ -429,7 +430,9 @@ Result:
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/create_repository.json`](../../crates/cove-mcp/snapshots/create_repository.json)
 
@@ -479,6 +482,7 @@ Result:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
@@ -493,13 +497,15 @@ Result:
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/get_repository.json`](../../crates/cove-mcp/snapshots/get_repository.json)
 
 ### `update_repository`: Update a repository
 
-Change a repository's name, description, visibility or default branch; fields you omit stay as they are. Renaming changes the clone URL. Needs admin access to the repository. Returns the repository.
+Change a repository's name, description, website or default branch; fields you omit stay as they are. Renaming changes the clone URL; the old name keeps leading to the repository until another repository takes it. Visibility and archiving are not changed here. Needs admin access to the repository. Returns the repository.
 
 - Effect: writes, idempotent
 - Token scopes: `write:repository`
@@ -513,12 +519,13 @@ Arguments:
 | `default_branch` | string | no | A new default branch; it must exist unless the repository is empty. |
 | `description` | string | no | A new description; an empty string removes it. |
 | `name` | string | no | A new name (the clone URL changes with it). |
-| `visibility` | `"public"`, `"private"` | no | `private` or `public`. |
+| `website` | string | no | A new website: an http or https URL, at most 1024 characters; an empty string removes it. |
 
 Result:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
@@ -533,7 +540,9 @@ Result:
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/update_repository.json`](../../crates/cove-mcp/snapshots/update_repository.json)
 

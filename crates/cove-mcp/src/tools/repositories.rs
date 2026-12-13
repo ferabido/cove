@@ -60,7 +60,7 @@ pub const GET_REPOSITORY: ToolSpec = ToolSpec {
 pub const UPDATE_REPOSITORY: ToolSpec = ToolSpec {
     name: "update_repository",
     title: "Update a repository",
-    description: "Change a repository's name, description, visibility or default branch; fields you omit stay as they are. Renaming changes the clone URL. Needs admin access to the repository. Returns the repository.",
+    description: "Change a repository's name, description, website or default branch; fields you omit stay as they are. Renaming changes the clone URL; the old name keeps leading to the repository until another repository takes it. Visibility and archiving are not changed here. Needs admin access to the repository. Returns the repository.",
     toolset: "repositories",
     effect: Effect::Write { idempotent: true },
     open_world: false,
@@ -234,9 +234,9 @@ pub struct UpdateRepositoryInput {
     /// A new description; an empty string removes it.
     #[serde(default)]
     pub description: Option<String>,
-    /// `private` or `public`.
+    /// A new website: an http or https URL, at most 1024 characters; an empty string removes it.
     #[serde(default)]
-    pub visibility: Option<VisibilityArg>,
+    pub website: Option<String>,
     /// A new default branch; it must exist unless the repository is empty.
     #[serde(default)]
     pub default_branch: Option<String>,
@@ -268,8 +268,16 @@ pub struct RepositoryView {
     /// The description (user content); absent when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<Untrusted>,
+    /// The website (user content); absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub website: Option<Untrusted>,
     /// `public` or `private`.
     pub visibility: VisibilityArg,
+    /// Archived: read-only until it is taken out of the archive.
+    pub archived: bool,
+    /// When it was archived (RFC 3339, UTC); absent when it is not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<String>,
     /// The branch HEAD points at.
     pub default_branch: String,
     /// `sha1` or `sha256`.
@@ -299,7 +307,10 @@ impl From<Repository> for RepositoryView {
             name: repo.name,
             full_name: repo.full_name,
             description: Untrusted::non_empty(&repo.description),
+            website: Untrusted::non_empty(&repo.website),
             visibility: repo.visibility.into(),
+            archived: repo.archived,
+            archived_at: repo.archived_at.map(|at| at.to_string()),
             default_branch: repo.default_branch,
             object_format: repo.object_format.into(),
             empty: repo.empty,
@@ -376,7 +387,7 @@ async fn update_repository(
     let mut change = UpdateRepository::of(RepoRef::from(input.repository));
     change.name = input.name;
     change.description = input.description;
-    change.visibility = input.visibility.map(Visibility::from);
+    change.website = input.website;
     change.default_branch = input.default_branch;
     let repo = repos::update_repository(call.ctx(), call.actor(), change).await?;
     Ok(repo.into())
