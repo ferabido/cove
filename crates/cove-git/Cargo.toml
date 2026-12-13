@@ -15,6 +15,11 @@ workspace = true
 rgit.workspace = true
 rgit-server.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# The isolated git client for tests that need history (docs/dev/testing.md). A dev-dependency cycle
+# (cove-test depends on the server, which depends on this crate) that cargo allows for tests.
+cove-test.workspace = true

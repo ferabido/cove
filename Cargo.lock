@@ -443,10 +443,13 @@ version = "0.1.0"
 name = "cove-git"
 version = "0.1.0"
 dependencies = [
+ "cove-test",
  "rgit-lib",
  "rgit-server",
  "tempfile",
  "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
