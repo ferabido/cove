@@ -1,4 +1,5 @@
-//! The session tools of the `users` toolset (E04.10): `list_sessions`, `revoke_session`.
+//! The session tools of the `users` toolset (E04.10): `list_sessions`, `revoke_session`; and
+//! `delete_account` (E04.11).
 //!
 //! Browser sessions of a user with their device and address; a session's value is never shown.
 
@@ -53,7 +54,8 @@ pub const REVOKE_SESSION: ToolSpec = ToolSpec {
 pub fn register(registry: &mut Registry) {
     registry
         .add(LIST_SESSIONS, list_sessions)
-        .add(REVOKE_SESSION, revoke_session);
+        .add(REVOKE_SESSION, revoke_session)
+        .add(DELETE_ACCOUNT, delete_account);
 }
 
 /// Input of `list_sessions`.
@@ -146,5 +148,103 @@ async fn revoke_session(call: ToolCall, input: RevokeSessionInput) -> Result<Ses
     Ok(SessionRevoked {
         id: id.get(),
         message: "The session is ended; its browser is signed out at the next request.".to_owned(),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Account deletion (E04.11)
+
+/// `delete_account`.
+pub const DELETE_ACCOUNT: ToolSpec = ToolSpec {
+    name: "delete_account",
+    title: "Delete an account",
+    description: "Delete your own account (or another user's as an administrator). The account is disabled at once and deleted after a grace period (7 days by default) unless the user signs in again; what the user wrote in issues and comments stays under the name ghost. Blocked while the user owns repositories or is the only owner of an organization: the result then lists them (status blocked) and nothing changes. Give confirm with the account's name.",
+    toolset: "users",
+    effect: Effect::Destructive { idempotent: true },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// Input of `delete_account`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteAccountInput {
+    /// The account's name, to confirm which account is deleted. A wrong name changes nothing.
+    pub confirm: String,
+    /// Whose account: a user name or id. Administrators only; default yourself.
+    #[serde(default)]
+    pub user: Option<UserArg>,
+}
+
+/// A repository or organization that blocks a deletion.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct BlockerView {
+    /// The id.
+    pub id: i64,
+    /// The name (user content).
+    pub name: Untrusted,
+}
+
+/// The result of `delete_account`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AccountDeletionView {
+    /// `scheduled` (the account is disabled and will be deleted) or `blocked` (nothing changed).
+    pub status: &'static str,
+    /// From when the account is deleted (RFC 3339, UTC); only when scheduled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<String>,
+    /// Repositories the user owns and has to transfer or delete first; only when blocked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<BlockerView>,
+    /// Organizations the user alone owns and has to hand over first; only when blocked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub organizations: Vec<BlockerView>,
+    /// What happened and how to go on.
+    pub message: String,
+}
+
+impl ToolOutput for AccountDeletionView {}
+
+async fn delete_account(call: ToolCall, input: DeleteAccountInput) -> Result<AccountDeletionView, ToolError> {
+    use cove_core::users::{RequestAccountDeletion, account_deletion_blockers, request_account_deletion};
+    let user = match input.user {
+        Some(user) => UserRef::from(user),
+        None => UserRef::Id(
+            call.actor()
+                .user_id()
+                .ok_or_else(|| ToolError::invalid("user", cove_core::codes::REQUIRED))?,
+        ),
+    };
+    let blockers = account_deletion_blockers(call.ctx(), call.actor(), user.clone()).await?;
+    if !blockers.is_empty() {
+        return Ok(AccountDeletionView {
+            status: "blocked",
+            due_at: None,
+            repositories: blockers
+                .repositories
+                .into_iter()
+                .map(|r| BlockerView { id: r.id.get(), name: Untrusted::new(r.name) })
+                .collect(),
+            organizations: blockers
+                .organizations
+                .into_iter()
+                .map(|o| BlockerView { id: o.id.get(), name: Untrusted::new(o.name) })
+                .collect(),
+            message: "The account cannot be deleted yet: transfer or delete the repositories and hand over the organizations listed, then call again.".to_owned(),
+        });
+    }
+    let scheduled = request_account_deletion(
+        call.ctx(),
+        call.actor(),
+        RequestAccountDeletion::new(user, input.confirm),
+    )
+    .await?;
+    Ok(AccountDeletionView {
+        status: "scheduled",
+        due_at: Some(scheduled.due_at.to_string()),
+        repositories: Vec::new(),
+        organizations: Vec::new(),
+        message: "The account is disabled and its sessions ended. It is deleted from the due time on unless the user signs in again or an administrator cancels.".to_owned(),
     })
 }

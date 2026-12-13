@@ -6,6 +6,8 @@
 //! addresses (Gitea's rules) are in `rules.rs`; passwords in `password.rs`.
 
 mod bootstrap;
+pub(crate) mod deletion;
+mod export;
 pub(crate) mod password;
 pub(crate) mod policy;
 mod profile;
@@ -19,6 +21,13 @@ use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
 pub use self::bootstrap::{BOOTSTRAP_TOKEN_NAME, CreatedAdmin, admin_exists, bootstrap_admin, create_admin};
+pub use self::deletion::{
+    DEFAULT_GRACE_DAYS, DeletionBlockers, MAX_GRACE_DAYS, OwnedRepository, PurgeReport,
+    RequestAccountDeletion, ScheduledDeletion, SoleOwnedOrganization, account_deletion_blockers,
+    account_deletion_grace_days, account_deletion_status, cancel_account_deletion, purge_deleted_accounts,
+    request_account_deletion, set_account_deletion_grace_days,
+};
+pub use self::export::{AccountExport, EXPORT_ITEMS_MAX, export_account};
 pub use self::password::{PASSWORD_MAX_LEN, PASSWORD_MIN_LEN, Password, PasswordParams};
 pub use self::profile::{
     AVATAR_MAX_UPLOAD_BYTES, AVATAR_PIXELS, Avatar, BIOGRAPHY_MAX_LEN, Preferences, Profile, Theme,
@@ -450,7 +459,8 @@ pub async fn disable_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<Use
     set_state(ctx, actor, user, UserState::Disabled).await
 }
 
-/// Enables a disabled account again. Administrators and `System` only.
+/// Enables a disabled account again; a pending deletion of the account is cancelled. Administrators and
+/// `System` only.
 ///
 /// Errors: `Unauthenticated`, `Forbidden`, `NotFound`.
 pub async fn enable_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<User, Error> {
@@ -474,6 +484,8 @@ async fn set_state(ctx: &Ctx, actor: &Actor, user: UserRef, state: UserState) ->
     if state == UserState::Active {
         // Enabling a sign-up that waits for approval approves it.
         cove_store::registration::remove_pending(uow.tx(), row.id).await?;
+        // And enabling an account whose deletion is pending cancels the deletion.
+        cove_store::account::set_deletion_due(uow.tx(), row.id, None).await?;
     }
     uow.commit().await?;
     user_from_row(row, actor)
@@ -561,9 +573,19 @@ pub async fn authenticate(ctx: &Ctx, actor: &Actor, input: Credentials) -> Resul
     let (Some(login), password::Verified::Match { rehash }) = (found, outcome) else {
         return Err(Error::Unauthenticated);
     };
-    let row = login.user;
+    let mut row = login.user;
     if UserState::from_db(&row.state)? == UserState::Disabled {
-        return Err(Error::Forbidden);
+        // The right password during the grace period of an account deletion cancels the deletion (E04.11).
+        if cove_store::account::deletion_due(ctx.store().reader(), row.id)
+            .await?
+            .is_none()
+        {
+            return Err(Error::Forbidden);
+        }
+        let mut uow = ctx.write(&Actor::System).await?;
+        deletion::cancel_in(&mut uow, row.clone()).await?;
+        uow.commit().await?;
+        row.state = UserState::Active.as_db().to_owned();
     }
     if rehash && let Some(old) = login.password_hash.as_deref() {
         rehash_password(ctx, row.id, old, password).await;

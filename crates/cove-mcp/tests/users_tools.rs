@@ -287,3 +287,65 @@ async fn sessions_are_listed_and_revoked_through_the_tools() {
     client.close().await;
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn delete_account_is_blocked_by_repositories_and_then_scheduled() {
+    use cove_core::Actor;
+    use cove_core::repos::{self, CreateRepository};
+
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    create_user(ctx, "alice", None, false).await;
+    let token = create_token(ctx, "alice", "all").await;
+    let alice = cove_core::users::user_actor(ctx, &Actor::System, "alice".into())
+        .await
+        .unwrap();
+    repos::create_repository(
+        ctx,
+        &alice,
+        CreateRepository {
+            name: "mine".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let client = connect(&server.url("/mcp?toolsets=users"), Some(&token)).await;
+
+    let blocked = client
+        .call("delete_account", json!({"confirm": "alice"}))
+        .await
+        .unwrap();
+    assert_eq!(blocked["status"], "blocked", "{blocked}");
+    assert!(blocked["repositories"].to_string().contains("mine"));
+
+    repos::delete_repository(
+        ctx,
+        &alice,
+        repos::RepoRef::Name {
+            owner: "alice".into(),
+            name: "mine".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let wrong = client
+        .call("delete_account", json!({"confirm": "nope"}))
+        .await
+        .unwrap_err();
+    assert_eq!(wrong["fields"][0]["field"], "confirm");
+    let scheduled = client
+        .call("delete_account", json!({"confirm": "Alice"}))
+        .await
+        .unwrap();
+    assert_eq!(scheduled["status"], "scheduled", "{scheduled}");
+    assert!(scheduled["due_at"].as_str().is_some());
+    // The account is disabled: the token stops working.
+    assert!(
+        support::try_connect(&server.url("/mcp?toolsets=users"), Some(&token))
+            .await
+            .is_err()
+    );
+    client.close().await;
+    server.shutdown().await;
+}

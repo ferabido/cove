@@ -1,4 +1,5 @@
 {% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("settings.account") }}{% endblock %}
 {% block section %}
 <form class="box box-body form" method="post" action="/user/settings/account" id="password-form">
@@ -24,5 +25,38 @@
 <section class="box box-body">
 <h2>{{ crate::i18n::t("settings.email") }}</h2>
 <p id="account-email"><code>{{ email }}</code></p>
+</section>
+<section class="box box-body" id="export-section">
+<h2>{{ crate::i18n::t("settings.export") }}</h2>
+<p class="muted">{{ crate::i18n::t("settings.export_text") }}</p>
+<p><a class="btn" id="export-link" href="/user/settings/account/export">{{ crate::i18n::t("settings.export_download") }}</a></p>
+</section>
+<section class="box box-body" id="danger-zone">
+<h2>{{ crate::i18n::t("settings.delete") }}</h2>
+<p>{{ danger.text }}</p>
+{%- if let Some(error) = danger.error %}
+<div class="alert alert-danger" role="alert" id="delete-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if !danger.repositories.is_empty() || !danger.organizations.is_empty() %}
+<div class="alert alert-info" id="delete-blockers">{{ m::icon("info") }}<div>
+<p>{{ crate::i18n::t("settings.delete_blocked") }}</p>
+<ul>
+{%- for name in danger.repositories %}<li class="blocker-repository"><code>{{ name }}</code></li>{%- endfor %}
+{%- for name in danger.organizations %}<li class="blocker-organization"><code>{{ name }}</code> ({{ crate::i18n::t("settings.delete_only_owner") }})</li>{%- endfor %}
+</ul></div></div>
+{%- else %}
+<form class="form" method="post" action="/user/settings/account/delete" id="delete-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="delete-confirm">{{ crate::i18n::tf("settings.delete_confirm", "name", danger.name) }}</label>
+<input class="input" id="delete-confirm" name="confirm" required autocomplete="off">
+</div>
+<div class="field">
+<label class="label" for="delete-password">{{ crate::i18n::t("settings.current_password") }}</label>
+<input class="input" id="delete-password" name="password" type="password" required autocomplete="current-password">
+</div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("settings.delete_submit") }}</button></div>
+</form>
+{%- endif %}
 </section>
 {% endblock %}

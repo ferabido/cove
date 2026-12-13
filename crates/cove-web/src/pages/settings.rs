@@ -3,7 +3,7 @@
 //! | Path | Section |
 //! |---|---|
 //! | `/user/settings` | profile: display name, biography, website, avatar |
-//! | `/user/settings/account` | password |
+//! | `/user/settings/account` | password, data export and account deletion (`account_data.rs`) |
 //! | `/user/settings/sessions` | signed-in devices and connected applications, revoke (`sessions.rs`) |
 //! | `/user/settings/appearance` | language and theme |
 //! | `/user/settings/keys` | SSH keys (a placeholder until M08) |
@@ -85,6 +85,9 @@ pub(crate) fn routes() -> Router<Ctx> {
 pub(super) struct SavedQuery {
     #[serde(default)]
     pub(super) saved: Option<String>,
+    /// Why the account deletion form was refused: `confirm`, `password`, `blocked`, `last_admin`.
+    #[serde(default)]
+    delete_error: Option<String>,
 }
 
 fn unprocessable(mut response: Response) -> Response {
@@ -291,6 +294,22 @@ struct AccountPage {
     section: &'static str,
     email: String,
     errors: PasswordErrors,
+    danger: DangerZone,
+}
+
+/// The state of the "delete account" section (E04.11).
+#[derive(Default)]
+struct DangerZone {
+    /// The explanation, with the grace period.
+    text: String,
+    /// Repositories that block the deletion.
+    repositories: Vec<String>,
+    /// Organizations the user alone owns.
+    organizations: Vec<String>,
+    /// The error of the last attempt.
+    error: Option<String>,
+    /// The name to type.
+    name: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -303,7 +322,44 @@ struct PasswordForm {
     password_confirm: String,
 }
 
+async fn danger_zone(ctx: &Ctx, user: &SignedInUser, error: Option<&str>) -> DangerZone {
+    let days = users::account_deletion_grace_days(ctx)
+        .await
+        .unwrap_or(users::DEFAULT_GRACE_DAYS);
+    let blockers = users::account_deletion_blockers(ctx, user.actor(), UserRef::Id(user.id()))
+        .await
+        .unwrap_or_default();
+    let name = users::get_user(ctx, user.actor(), UserRef::Id(user.id()))
+        .await
+        .map(|u| u.name)
+        .unwrap_or_default();
+    let error = error.and_then(|code| match code {
+        "confirm" => Some(i18n::t("settings.delete_error_confirm").into_owned()),
+        "password" => Some(i18n::t("settings.delete_error_password").into_owned()),
+        "blocked" => Some(i18n::t("settings.delete_error_blocked").into_owned()),
+        "last_admin" => Some(i18n::t("settings.delete_error_last_admin").into_owned()),
+        _ => None,
+    });
+    DangerZone {
+        text: i18n::tn("settings.delete_text", i64::from(days)),
+        repositories: blockers.repositories.into_iter().map(|r| r.name).collect(),
+        organizations: blockers.organizations.into_iter().map(|o| o.name).collect(),
+        error,
+        name,
+    }
+}
+
 async fn account_view(ctx: &Ctx, user: &SignedInUser, saved: bool, errors: PasswordErrors) -> Response {
+    account_view_with(ctx, user, saved, errors, None).await
+}
+
+async fn account_view_with(
+    ctx: &Ctx,
+    user: &SignedInUser,
+    saved: bool,
+    errors: PasswordErrors,
+    delete_error: Option<&str>,
+) -> Response {
     let email = users::get_user(ctx, user.actor(), UserRef::Id(user.id()))
         .await
         .ok()
@@ -317,12 +373,20 @@ async fn account_view(ctx: &Ctx, user: &SignedInUser, saved: bool, errors: Passw
         section: "account",
         email,
         errors,
+        danger: danger_zone(ctx, user, delete_error).await,
     });
     if failed { unprocessable(response) } else { response }
 }
 
 async fn account_page(State(ctx): State<Ctx>, user: SignedInUser, Query(q): Query<SavedQuery>) -> Response {
-    account_view(&ctx, &user, q.saved.is_some(), PasswordErrors::default()).await
+    account_view_with(
+        &ctx,
+        &user,
+        q.saved.is_some(),
+        PasswordErrors::default(),
+        q.delete_error.as_deref(),
+    )
+    .await
 }
 
 async fn password_save(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {

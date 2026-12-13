@@ -226,6 +226,8 @@ pub mod codes {
     /// The change would leave the organization without an owner (the last member of its owners team
     /// leaves or is removed).
     pub const LAST_OWNER: &str = "last_owner";
+    /// The account owns repositories: transfer or delete them before deleting the account.
+    pub const OWNS_REPOSITORIES: &str = "owns_repositories";
     /// The owners team keeps its name, role, units and reach and cannot be deleted; only its description
     /// and members change.
     pub const OWNERS_TEAM: &str = "owners_team";

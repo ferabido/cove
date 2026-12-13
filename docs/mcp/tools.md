@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -463,6 +463,33 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/revoke_session.json`](../../crates/cove-mcp/snapshots/revoke_session.json)
+
+### `delete_account`: Delete an account
+
+Delete your own account (or another user's as an administrator). The account is disabled at once and deleted after a grace period (7 days by default) unless the user signs in again; what the user wrote in issues and comments stays under the name ghost. Blocked while the user owns repositories or is the only owner of an organization: the result then lists them (status blocked) and nothing changes. Give confirm with the account's name.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The account's name, to confirm which account is deleted. A wrong name changes nothing. |
+| `user` | integer or string | no | Whose account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and how to go on. |
+| `status` | string | yes | `scheduled` (the account is disabled and will be deleted) or `blocked` (nothing changed). |
+| `due_at` | string | no | From when the account is deleted (RFC 3339, UTC); only when scheduled. |
+| `organizations` | array of BlockerView | no | Organizations the user alone owns and has to hand over first; only when blocked. |
+| `repositories` | array of BlockerView | no | Repositories the user owns and has to transfer or delete first; only when blocked. |
+
+Schemas: [`snapshots/delete_account.json`](../../crates/cove-mcp/snapshots/delete_account.json)
 
 ## Toolset `repositories`: Repositories
 

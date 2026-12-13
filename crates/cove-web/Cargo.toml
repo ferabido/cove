@@ -17,6 +17,7 @@ workspace = true
 cove-core.workspace = true
 cove-auth-web.workspace = true
 cove-markup.workspace = true
+futures-core.workspace = true
 askama.workspace = true
 # `multipart`: the avatar upload of the settings page.
 axum = { workspace = true, features = ["multipart"] }
