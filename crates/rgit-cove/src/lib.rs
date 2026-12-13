@@ -12,6 +12,7 @@ pub mod datadir;
 pub mod http;
 pub mod limits;
 pub mod logging;
+pub mod maintenance;
 pub mod mcp;
 pub mod proxy;
 

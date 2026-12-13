@@ -563,6 +563,12 @@ pub async fn revoke_sessions_except(
     policy::access(actor, owner)?;
     let mut uow = ctx.write(actor).await?;
     let ended = store::delete_of_user_except(uow.tx(), owner, keep).await?;
+    uow.audit(
+        NewEntry::new(kinds::SESSIONS_REVOKED)
+            .subject(owner)
+            .detail("ended", ended)
+            .detail("kept_one", keep.is_some()),
+    );
     uow.commit().await?;
     tracing::debug!(user = %owner, ended, "other sessions of a user revoked");
     Ok(ended)
@@ -596,6 +602,11 @@ pub async fn rotate_sessions_of(
     policy::access(actor, owner)?;
     let mut uow = ctx.write(actor).await?;
     let rotated = rotate_in(uow.tx(), owner, keep).await?;
+    uow.audit(
+        NewEntry::new(kinds::SESSIONS_ROTATED)
+            .subject(owner)
+            .detail("ended", rotated.ended),
+    );
     uow.commit().await?;
     Ok(rotated)
 }
