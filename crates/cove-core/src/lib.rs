@@ -19,6 +19,7 @@
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
 mod actor;
+pub mod audit;
 mod clock;
 mod ctx;
 pub mod deadline;

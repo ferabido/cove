@@ -1,5 +1,6 @@
 //! Tests of the services against temporary databases.
 
+mod audit;
 mod bootstrap;
 mod events;
 mod instance;

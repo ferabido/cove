@@ -14,6 +14,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `instance` | yes | `get_instance`, `whoami` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | yes | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts: list and look up users; administrators create, change and disable them. |
 | `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
 
@@ -490,3 +491,37 @@ Result:
 | `message` | string | yes | What happened and how to undo it. |
 
 Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)
+
+## Toolset `admin`: Administration
+
+Administration of the instance, for administrators: the audit trail of tool calls.
+
+### `list_tool_calls`: List tool calls (audit trail)
+
+List the audit trail of tool calls, newest first, one page at a time: who (user, token) called which tool, on what target, with which outcome (ok or an error code), how long it took and with which arguments (secrets are never recorded). Filter by user_id, tool, outcome and a time range (since inclusive, until exclusive, RFC 3339). Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most calls on the page, 1 to 100; 50 when omitted. |
+| `outcome` | string | no | Only calls with this outcome: `ok` or an error code such as `forbidden`, `not_found`, `invalid`. |
+| `since` | string | no | Only calls at or after this time (RFC 3339, for example 2026-12-13T00:00:00Z). |
+| `tool` | string | no | Only calls of this tool (exact name). |
+| `until` | string | no | Only calls before this time (RFC 3339). |
+| `user_id` | integer | no | Only calls of this user (numeric id), also those through the user's tokens. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ToolCallItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_tool_calls.json`](../../crates/cove-mcp/snapshots/list_tool_calls.json)

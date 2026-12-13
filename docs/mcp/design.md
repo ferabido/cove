@@ -208,3 +208,15 @@ Schemas are snapshotted (`crates/cove-mcp/snapshots/`); every difference fails t
 optional argument or a result field is compatible; renaming or removing one, making an argument
 required, or changing a type or the meaning of a value is breaking and needs a decision in its issue.
 The surface is frozen under a versioning policy at 1.0 (M49).
+
+## Audit trail
+
+Every tool call is recorded after it ended (`cove_core::audit`, the `tool_calls` table, queried by
+administrators with `list_tool_calls` of the `admin` toolset): actor, token id, tool, target, outcome, duration
+and the arguments. A tool that is about one thing declares it with `ToolCall::set_target("repository:42")`.
+Arguments are stored redacted: the value of a field whose name says secret (`password`, `token`, `api_key`,
+`secret`, ...) is replaced by `"[redacted]"`, and so is every input field a tool marks with
+`#[schemars(extend("x-secret" = true))]`; long strings are cut. A tool that takes a secret under an ordinary
+name must carry that marker. Results are never recorded. Entries older than the instance setting
+`audit_retention_days` (default 90, 0 keeps them) are removed by `cove_core::audit::purge_tool_calls`, which
+the purge job calls (M06).

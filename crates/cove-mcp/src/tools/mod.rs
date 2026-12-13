@@ -1,6 +1,7 @@
 //! The built-in tools, by toolset. Each toolset module has a `register` function that adds its tools to
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
+pub mod admin;
 pub mod instance;
 pub mod repositories;
 mod shared;
@@ -33,13 +34,26 @@ pub const REPOSITORIES: Toolset = Toolset {
     default: true,
 };
 
+/// `admin`: tools for administrators of the instance; not enabled by default (E03.9).
+pub const ADMIN: Toolset = Toolset {
+    name: "admin",
+    title: "Administration",
+    description: "Administration of the instance, for administrators: the audit trail of tool calls.",
+    default: false,
+};
+
 /// The toolsets and tools of the server.
 pub fn registry() -> Registry {
     let mut registry = Registry::new();
-    registry.toolset(INSTANCE).toolset(USERS).toolset(REPOSITORIES);
+    registry
+        .toolset(INSTANCE)
+        .toolset(USERS)
+        .toolset(REPOSITORIES)
+        .toolset(ADMIN);
     instance::register(&mut registry);
     users::register(&mut registry);
     tokens::register(&mut registry);
     repositories::register(&mut registry);
+    admin::register(&mut registry);
     registry
 }

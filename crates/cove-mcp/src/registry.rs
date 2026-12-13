@@ -191,6 +191,7 @@ pub struct RegisteredTool {
     spec: ToolSpec,
     definition: Arc<Tool>,
     handler: Arc<dyn Handler>,
+    secret_fields: Arc<[String]>,
 }
 
 impl std::fmt::Debug for RegisteredTool {
@@ -210,6 +211,12 @@ impl RegisteredTool {
     /// The definition as `tools/list` shows it (name, title, description, schemas, annotations).
     pub fn definition(&self) -> &Tool {
         &self.definition
+    }
+
+    /// The input fields the tool declares secret (`#[schemars(extend("x-secret" = true))]`), at any depth.
+    /// The audit trail never stores their values, besides those of fields whose names say secret.
+    pub fn secret_fields(&self) -> &[String] {
+        &self.secret_fields
     }
 
     /// The JSON Schema of the input.
@@ -315,12 +322,15 @@ impl Registry {
             Some(&Value::String("object".into())),
             "the output of tool {name:?} must be a JSON object"
         );
+        let mut secret_fields = Vec::new();
+        collect_secret_fields(&Value::Object((*input_schema).clone()), &mut secret_fields);
         let definition = Tool::new(spec.name, spec.description, input_schema)
             .with_title(spec.title)
             .with_raw_output_schema(output_schema)
             .with_annotations(spec.effect.annotations(spec.title, spec.open_world));
         self.by_name.insert(name, self.tools.len());
         self.tools.push(RegisteredTool {
+            secret_fields: secret_fields.into(),
             spec,
             definition: Arc::new(definition),
             handler: Arc::new(FnHandler {
@@ -488,6 +498,26 @@ fn valid_toolset_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+/// The names of the properties marked `"x-secret": true` anywhere in a schema.
+fn collect_secret_fields(schema: &Value, found: &mut Vec<String>) {
+    match schema {
+        Value::Object(object) => {
+            if let Some(Value::Object(properties)) = object.get("properties") {
+                for (name, property) in properties {
+                    if property.get("x-secret") == Some(&Value::Bool(true)) && !found.contains(name) {
+                        found.push(name.clone());
+                    }
+                }
+            }
+            object
+                .values()
+                .for_each(|value| collect_secret_fields(value, found));
+        }
+        Value::Array(items) => items.iter().for_each(|value| collect_secret_fields(value, found)),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
