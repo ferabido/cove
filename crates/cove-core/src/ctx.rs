@@ -9,6 +9,8 @@ use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
 use crate::uow::UnitOfWork;
+use crate::users::PasswordParams;
+use crate::users::password::{self, Passwords};
 
 /// The context of the services: the store, the event bus, the clock and the instance parameters the
 /// services need. Built once at start by the wiring (`rgit-cove`'s `app.rs`) with [`Ctx::builder`] and
@@ -22,6 +24,7 @@ struct Inner {
     store: Store,
     events: EventBus,
     clock: Arc<dyn Clock>,
+    passwords: Passwords,
 }
 
 impl fmt::Debug for Ctx {
@@ -30,6 +33,7 @@ impl fmt::Debug for Ctx {
             .field("store", &self.inner.store)
             .field("events", &self.inner.events)
             .field("clock", &self.inner.clock)
+            .field("passwords", &self.inner.passwords)
             .finish()
     }
 }
@@ -41,6 +45,7 @@ impl Ctx {
             store,
             events: EventBus::default(),
             clock: Arc::new(SystemClock),
+            initial_password_params: PasswordParams::DEFAULT,
         }
     }
 
@@ -57,6 +62,11 @@ impl Ctx {
     /// The store. Only services use it; interfaces have no way to the database.
     pub(crate) fn store(&self) -> &Store {
         &self.inner.store
+    }
+
+    /// The password hasher with the instance's parameters.
+    pub(crate) fn passwords(&self) -> &Passwords {
+        &self.inner.passwords
     }
 
     /// Starts the unit of work of a command by `actor`: a write transaction (waiting while another is
@@ -77,6 +87,7 @@ pub struct CtxBuilder {
     store: Store,
     events: EventBus,
     clock: Arc<dyn Clock>,
+    initial_password_params: PasswordParams,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -98,13 +109,25 @@ impl CtxBuilder {
         self
     }
 
-    /// Builds the context. Reads the instance parameters the services need from the database.
+    /// The password hashing parameters a new instance starts with (default
+    /// [`PasswordParams::DEFAULT`]). Used only when the database has none yet; afterwards the stored ones
+    /// apply. Tests pass cheap ones.
+    pub fn initial_password_params(mut self, params: PasswordParams) -> Self {
+        self.initial_password_params = params;
+        self
+    }
+
+    /// Builds the context. Reads the instance parameters the services need from the database, storing
+    /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
+        let params =
+            password::load_params(&self.store, self.initial_password_params, self.clock.now()).await?;
         Ok(Ctx {
             inner: Arc::new(Inner {
                 store: self.store,
                 events: self.events,
                 clock: self.clock,
+                passwords: Passwords::new(params),
             }),
         })
     }
@@ -117,4 +140,10 @@ pub enum CtxError {
     /// The database failed.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// An instance setting stored in the database cannot be read or is out of range.
+    #[error("the instance setting {key} in the database is invalid")]
+    InvalidSetting {
+        /// The `meta` key.
+        key: &'static str,
+    },
 }

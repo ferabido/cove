@@ -207,7 +207,10 @@ of work and delivered after the commit by the in-process `EventBus` (no external
   `..Default::default()`, so a new optional field does not break them.
 - Outputs are `Serialize` and `#[non_exhaustive]` (only `cove-core` builds them); interfaces read them.
 - Ids are typed (`UserId`); times are `Timestamp` (RFC 3339 in serde).
-- Secrets (passwords, tokens) are input only and never part of an output, a log line or an event.
+- Secrets (passwords, tokens) are input only and never part of an output, a log line or an event. A
+  password is a `users::Password`: its `Debug` prints `Password(***)`, it has no `Display` and no
+  `Serialize`.
+- Slow work (password hashing, git) runs before the unit of work starts, never while it holds the writer.
 
 ## Tests
 

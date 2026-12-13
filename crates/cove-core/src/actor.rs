@@ -34,7 +34,6 @@ pub struct UserActor {
 }
 
 impl UserActor {
-    #[allow(dead_code, reason = "made when a password is checked (E04.1)")]
     pub(crate) fn new(id: UserId, is_admin: bool) -> Self {
         Self { id, is_admin }
     }

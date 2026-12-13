@@ -5,7 +5,11 @@
 //! |---|---|
 //! | Read profiles, list users | everyone; a token needs `read:user` (or `read:admin` as an administrator) |
 //! | See private fields (e-mail, administrator flag, state) | the user themself and administrators; tokens need `read:user` for their own account, `read:admin` for others |
-//! | Manage users (create, ...) | administrators and `System`; a token needs `write:admin` and an administrator |
+//! | Change the own profile and password | the user; a token needs `write:user` |
+//! | Manage users (create, disable, enable, administrator flag, set passwords, hashing parameters) | administrators and `System`; a token needs `write:admin` and an administrator |
+//! | Act as another user | `System` only |
+//!
+//! Signing in needs no permission: the password decides.
 
 use cove_store::ids::UserId;
 
@@ -50,5 +54,34 @@ pub(crate) fn sees_private(actor: &Actor, user: UserId) -> bool {
             (token.user() == user && token.permits(ScopeCategory::User, Access::Read))
                 || (token.is_admin() && token.permits(ScopeCategory::Admin, Access::Read))
         }
+    }
+}
+
+/// Changing anything needs a signed-in actor: `Unauthenticated` for anonymous ones, checked before the
+/// target is looked up.
+pub(crate) fn signed_in(actor: &Actor) -> Result<(), Error> {
+    match actor {
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::User(_) | Actor::Token(_) | Actor::System => Ok(()),
+    }
+}
+
+/// Change `user`'s profile or password: the user themself, or whoever may [`manage`] users.
+pub(crate) fn update(actor: &Actor, user: UserId) -> Result<(), Error> {
+    match actor {
+        Actor::User(own) if own.id() == user => Ok(()),
+        Actor::Token(token) if token.user() == user && token.permits(ScopeCategory::User, Access::Write) => {
+            Ok(())
+        }
+        _ => manage(actor),
+    }
+}
+
+/// Obtain the actor of another user.
+pub(crate) fn act_for_others(actor: &Actor) -> Result<(), Error> {
+    match actor {
+        Actor::System => Ok(()),
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }

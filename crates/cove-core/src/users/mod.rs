@@ -1,20 +1,27 @@
-//! User accounts: the sample command [`create_user`] and the sample query [`list_users`] of the service
-//! conventions (docs/dev/services.md).
+//! User accounts (E04.1): create, get, list, update, disable and enable users, passwords and signing in.
+//!
+//! [`create_user`] and [`list_users`] are the sample command and query of the service conventions
+//! (docs/dev/services.md). Who may do what is decided in `policy.rs`; the forms of names and e-mail
+//! addresses (Gitea's rules) are in `rules.rs`; passwords in `password.rs`.
 
+pub(crate) mod password;
 mod policy;
 mod rules;
 
 use cove_store::Timestamp;
 use cove_store::ids::UserId;
-use cove_store::users::{self as store, ListUsers, NewUser, UserRow};
+use cove_store::meta;
+use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
+pub use self::password::{PASSWORD_MAX_LEN, PASSWORD_MIN_LEN, Password, PasswordParams};
 pub use self::rules::{DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN};
-use crate::actor::Actor;
+use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, UserCreated};
 use crate::page::{Cursor, Page, PageRequest};
+use crate::uow::UnitOfWork;
 
 /// The state of an account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -90,11 +97,40 @@ pub struct UserSummary {
     pub private: Option<UserPrivate>,
 }
 
+/// Which user: by id or by name (without regard to case). In JSON a number or a string.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum UserRef {
+    /// By id.
+    Id(UserId),
+    /// By name.
+    Name(String),
+}
+
+impl From<UserId> for UserRef {
+    fn from(id: UserId) -> Self {
+        Self::Id(id)
+    }
+}
+
+impl From<&str> for UserRef {
+    fn from(name: &str) -> Self {
+        Self::Name(name.to_owned())
+    }
+}
+
+impl From<String> for UserRef {
+    fn from(name: String) -> Self {
+        Self::Name(name)
+    }
+}
+
 /// Input of [`create_user`]. Build it with `..Default::default()` so new optional fields do not break
 /// callers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct CreateUser {
-    /// The name: letters, digits, `-`, `_` and `.`; at most [`NAME_MAX_LEN`] characters.
+    /// The name (Gitea's rules): ASCII letters, digits, `-`, `_` and `.`, starting with a letter or digit,
+    /// at most [`NAME_MAX_LEN`] characters, not reserved.
     pub name: String,
     /// The e-mail address, at most [`EMAIL_MAX_LEN`] bytes.
     pub email: String,
@@ -104,6 +140,9 @@ pub struct CreateUser {
     /// Make the user an administrator of the instance.
     #[serde(default)]
     pub is_admin: bool,
+    /// The password; without one the user cannot sign in with a password until one is set.
+    #[serde(default)]
+    pub password: Option<Password>,
 }
 
 /// Filter of [`list_users`].
@@ -114,12 +153,74 @@ pub struct UserQuery {
     pub name_prefix: Option<String>,
 }
 
+/// Input of [`update_user`]: fields left `None` stay as they are.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct UpdateUser {
+    /// The user to change.
+    pub user: UserRef,
+    /// A new display name (empty removes it).
+    #[serde(default)]
+    pub display_name: Option<String>,
+    /// A new e-mail address.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Grant or revoke the administrator flag (administrators only).
+    #[serde(default)]
+    pub is_admin: Option<bool>,
+}
+
+impl UpdateUser {
+    /// A change of `user` that changes nothing yet.
+    pub fn of(user: impl Into<UserRef>) -> Self {
+        Self {
+            user: user.into(),
+            display_name: None,
+            email: None,
+            is_admin: None,
+        }
+    }
+}
+
+/// Input of [`set_password`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SetPassword {
+    /// Whose password.
+    pub user: UserRef,
+    /// The current password: required when users change their own password, not when an
+    /// administrator or `System` sets it.
+    #[serde(default)]
+    pub current: Option<Password>,
+    /// The new password.
+    pub new: Password,
+}
+
+/// Input of [`authenticate`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Credentials {
+    /// The user's name or e-mail address (without regard to case).
+    pub login: String,
+    /// The password.
+    pub password: Password,
+}
+
+/// The result of [`authenticate`]: the user and the actor to act as from now on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Authenticated {
+    /// The user, with the private fields.
+    pub user: User,
+    /// The actor of the signed-in user.
+    pub actor: Actor,
+}
+
 /// The list name inside the cursors of [`list_users`].
 const USERS_LIST: &str = "users";
 
-/// Creates a user account. Administrators and `System` only.
+/// Creates a user account. Administrators and `System` only. A password is hashed before the
+/// transaction starts.
 ///
-/// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `name`, `email`, `display_name`; `Conflict`
+/// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `name` (`required`, `too_long`, `invalid`,
+/// `reserved`), `email`, `display_name`, `password` (`too_short`, `too_long`, `too_common`); `Conflict`
 /// with [`codes::NAME_TAKEN`] or [`codes::EMAIL_TAKEN`]. Publishes [`Event::UserCreated`].
 pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<User, Error> {
     // 1. Permission, before anything about the input is revealed.
@@ -131,9 +232,17 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
     v.check("name", rules::check_name(&input.name));
     v.check("email", rules::check_email(&input.email));
     v.check("display_name", rules::check_display_name(display_name));
+    if let Some(password) = &input.password {
+        v.check("password", password::check_password(password));
+    }
     v.finish()?;
     let lower_name = rules::lower_name(&input.name);
     let lower_email = rules::lower_email(&input.email);
+    // Slow work happens before the transaction, so the writer is never held while hashing.
+    let password_hash = match &input.password {
+        Some(password) => Some(ctx.passwords().hash(password).await?),
+        None => None,
+    };
 
     // 3. One transaction: check, write, record the event.
     let mut uow = ctx.write(actor).await?;
@@ -156,7 +265,7 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
             display_name,
             is_admin: input.is_admin,
             state: state.as_db(),
-            password_hash: None,
+            password_hash: password_hash.as_deref(),
             now,
         },
     )
@@ -179,6 +288,15 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
         created_at: now,
         updated_at: now,
     };
+    user_from_row(row, actor)
+}
+
+/// A user's profile; the private fields only as [`User::private`] allows.
+///
+/// Errors: `NotFound`, `Forbidden` (a token without `read:user`).
+pub async fn get_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<User, Error> {
+    policy::read(actor)?;
+    let row = load(ctx, &user).await?;
     user_from_row(row, actor)
 }
 
@@ -220,6 +338,253 @@ pub async fn list_users(
         |(key, _)| Cursor::encode(USERS_LIST, key),
         |(_, item)| item,
     ))
+}
+
+/// Changes a user's display name, e-mail address or administrator flag. Users change their own profile;
+/// administrators and `System` change anyone's, and only they change the administrator flag.
+///
+/// Errors: `Unauthenticated`, `NotFound`, `Forbidden`; `Invalid` on `display_name`, `email`; `Conflict`
+/// with [`codes::EMAIL_TAKEN`] or [`codes::LAST_ADMIN`] (revoking the flag of the last active
+/// administrator).
+pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<User, Error> {
+    policy::signed_in(actor)?;
+    let display_name = input.display_name.as_deref().map(str::trim);
+    let mut v = Validation::new();
+    if let Some(display_name) = display_name {
+        v.check("display_name", rules::check_display_name(display_name));
+    }
+    if let Some(email) = &input.email {
+        v.check("email", rules::check_email(email));
+    }
+
+    let mut uow = ctx.write(actor).await?;
+    let mut row = load_in(&mut uow, &input.user).await?;
+    policy::update(actor, row.id)?;
+    if input.is_admin.is_some_and(|flag| flag != row.is_admin) {
+        policy::manage(actor)?;
+    }
+    v.finish()?;
+
+    if let Some(email) = input.email {
+        let lower_email = rules::lower_email(&email);
+        if lower_email != row.lower_email && store::email_taken(uow.tx(), &lower_email, row.id).await? {
+            return Err(Error::conflict(codes::EMAIL_TAKEN));
+        }
+        row.email = email;
+        row.lower_email = lower_email;
+    }
+    if let Some(display_name) = display_name {
+        row.display_name = display_name.to_owned();
+    }
+    if let Some(is_admin) = input.is_admin {
+        if row.is_admin && !is_admin && UserState::from_db(&row.state)? == UserState::Active {
+            ensure_other_admin(&mut uow, row.id).await?;
+        }
+        row.is_admin = is_admin;
+    }
+    row.updated_at = uow.now();
+    write_row(&mut uow, &row).await?;
+    uow.commit().await?;
+    user_from_row(row, actor)
+}
+
+/// Disables an account: the user can no longer sign in. Administrators and `System` only. Disabling a
+/// disabled account changes nothing.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`; `Conflict` with [`codes::LAST_ADMIN`].
+pub async fn disable_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<User, Error> {
+    set_state(ctx, actor, user, UserState::Disabled).await
+}
+
+/// Enables a disabled account again. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`.
+pub async fn enable_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<User, Error> {
+    set_state(ctx, actor, user, UserState::Active).await
+}
+
+async fn set_state(ctx: &Ctx, actor: &Actor, user: UserRef, state: UserState) -> Result<User, Error> {
+    policy::manage(actor)?;
+    let mut uow = ctx.write(actor).await?;
+    let mut row = load_in(&mut uow, &user).await?;
+    let current = UserState::from_db(&row.state)?;
+    if current == state {
+        return user_from_row(row, actor);
+    }
+    if state == UserState::Disabled && row.is_admin {
+        ensure_other_admin(&mut uow, row.id).await?;
+    }
+    row.state = state.as_db().to_owned();
+    row.updated_at = uow.now();
+    write_row(&mut uow, &row).await?;
+    uow.commit().await?;
+    user_from_row(row, actor)
+}
+
+/// Sets a user's password. Users (administrators too) change their own with the current password;
+/// administrators and `System` set other users' passwords without it.
+///
+/// Errors: `Unauthenticated`, `NotFound`, `Forbidden`; `Invalid` on `current` (`required`, `incorrect`)
+/// and `new` (`too_short`, `too_long`, `too_common`).
+pub async fn set_password(ctx: &Ctx, actor: &Actor, input: SetPassword) -> Result<(), Error> {
+    policy::signed_in(actor)?;
+    let row = load(ctx, &input.user).await?;
+    policy::update(actor, row.id)?;
+    let mut v = Validation::new();
+    v.check("new", password::check_password(&input.new));
+    v.finish()?;
+
+    if actor.user_id() == Some(row.id) {
+        // Changing the own password needs the current one, so a stolen session cannot lock the user out.
+        let Some(current) = &input.current else {
+            return Err(Error::invalid("current", codes::REQUIRED));
+        };
+        let stored = store::password_hash(ctx.store().reader(), row.id)
+            .await?
+            .ok_or(Error::NotFound)?;
+        let outcome = ctx.passwords().verify(current, stored.as_deref()).await?;
+        if !matches!(outcome, password::Verified::Match { .. }) {
+            return Err(Error::invalid("current", codes::INCORRECT));
+        }
+    }
+
+    let hash = ctx.passwords().hash(&input.new).await?;
+    let mut uow = ctx.write(actor).await?;
+    let now = uow.now();
+    store::set_password_hash(uow.tx(), row.id, Some(&hash), now).await?;
+    uow.commit().await?;
+    Ok(())
+}
+
+/// Signs in with a name or e-mail address and a password, and returns the user and the actor to act as.
+/// The actor asking does not matter (usually [`Actor::Anonymous`]).
+///
+/// The work is the same whether the user exists or not: an unknown user, and one without a password,
+/// is verified against a dummy hash with the instance's parameters. A hash made with older parameters is
+/// replaced by one with the current parameters after a successful sign-in.
+///
+/// Errors: `Unauthenticated` (unknown user or wrong password, not told apart); `Forbidden` (the password
+/// is right but the account is disabled).
+pub async fn authenticate(ctx: &Ctx, actor: &Actor, input: Credentials) -> Result<Authenticated, Error> {
+    let _ = actor;
+    let password = &input.password;
+    if input.login.is_empty() || password.expose().len() > password::PASSWORD_MAX_BYTES {
+        // Neither can match a user; refused without looking anyone up.
+        return Err(Error::Unauthenticated);
+    }
+    let found = store::find_login(ctx.store().reader(), &input.login.to_lowercase()).await?;
+    let stored = found.as_ref().and_then(|login| login.password_hash.as_deref());
+    let outcome = ctx.passwords().verify(password, stored).await?;
+    let (Some(login), password::Verified::Match { rehash }) = (found, outcome) else {
+        return Err(Error::Unauthenticated);
+    };
+    let row = login.user;
+    if UserState::from_db(&row.state)? == UserState::Disabled {
+        return Err(Error::Forbidden);
+    }
+    if rehash && let Some(old) = login.password_hash.as_deref() {
+        rehash_password(ctx, row.id, old, password).await;
+    }
+    let actor = Actor::User(UserActor::new(row.id, row.is_admin));
+    let user = user_from_row(row, &actor)?;
+    Ok(Authenticated { user, actor })
+}
+
+/// Replaces a hash made with older parameters. A failure is logged; the sign-in still succeeds.
+async fn rehash_password(ctx: &Ctx, user: UserId, old: &str, password: &Password) {
+    let result = async {
+        let new = ctx.passwords().hash(password).await?;
+        let mut tx = ctx.store().write().await?;
+        store::replace_password_hash(&mut tx, user, old, &new).await?;
+        tx.commit().await?;
+        Ok::<_, Error>(())
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(user = %user, error = %error, "could not rehash a password with the new parameters");
+    }
+}
+
+/// The actor of a user, for `System` only: local administration acting for a user, jobs, tests. Sessions
+/// and tokens get their actors when they are resolved.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (any actor but `System`, and a disabled user), `NotFound`.
+pub async fn user_actor(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<Actor, Error> {
+    policy::act_for_others(actor)?;
+    let row = load(ctx, &user).await?;
+    if UserState::from_db(&row.state)? == UserState::Disabled {
+        return Err(Error::Forbidden);
+    }
+    Ok(Actor::User(UserActor::new(row.id, row.is_admin)))
+}
+
+/// The instance's password hashing parameters. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn password_params(ctx: &Ctx, actor: &Actor) -> Result<PasswordParams, Error> {
+    policy::manage(actor)?;
+    Ok(ctx.passwords().params())
+}
+
+/// Changes the instance's password hashing parameters. New hashes use them at once; existing hashes are
+/// replaced at their user's next sign-in. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `memory_kib`, `iterations`, `parallelism`
+/// (`out_of_range`, see the bounds of [`PasswordParams`]).
+pub async fn set_password_params(ctx: &Ctx, actor: &Actor, params: PasswordParams) -> Result<(), Error> {
+    policy::manage(actor)?;
+    params.validate()?;
+    let mut uow = ctx.write(actor).await?;
+    let now = uow.now();
+    meta::set(uow.tx(), password::PARAMS_KEY, &params.to_meta(), now).await?;
+    uow.commit().await?;
+    ctx.passwords().set_params(params);
+    Ok(())
+}
+
+/// Loads the user a [`UserRef`] names from the last commit, or `NotFound`.
+async fn load(ctx: &Ctx, user: &UserRef) -> Result<UserRow, Error> {
+    let reader = ctx.store().reader();
+    let row = match user {
+        UserRef::Id(id) => store::get(reader, *id).await?,
+        UserRef::Name(name) => store::get_by_lower_name(reader, &rules::lower_name(name)).await?,
+    };
+    row.ok_or(Error::NotFound)
+}
+
+/// Loads the user a [`UserRef`] names inside a command's transaction, or `NotFound`.
+async fn load_in(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserRow, Error> {
+    let row = match user {
+        UserRef::Id(id) => store::get(uow.tx(), *id).await?,
+        UserRef::Name(name) => store::get_by_lower_name(uow.tx(), &rules::lower_name(name)).await?,
+    };
+    row.ok_or(Error::NotFound)
+}
+
+/// `Conflict { last_admin }` unless an active administrator other than `user` exists.
+async fn ensure_other_admin(uow: &mut UnitOfWork, user: UserId) -> Result<(), Error> {
+    if store::other_active_admin_exists(uow.tx(), user).await? {
+        Ok(())
+    } else {
+        Err(Error::conflict(codes::LAST_ADMIN))
+    }
+}
+
+async fn write_row(uow: &mut UnitOfWork, row: &UserRow) -> Result<(), Error> {
+    store::update(
+        uow.tx(),
+        row.id,
+        &UserUpdate {
+            email: &row.email,
+            lower_email: &row.lower_email,
+            display_name: &row.display_name,
+            is_admin: row.is_admin,
+            state: &row.state,
+            now: row.updated_at,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn private_from_row(row: &UserRow, actor: &Actor) -> Result<Option<UserPrivate>, Error> {

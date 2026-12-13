@@ -1,6 +1,7 @@
 //! Tests of the services against temporary databases.
 
 mod events;
+mod passwords;
 mod users;
 
 use std::sync::Arc;
@@ -8,12 +9,20 @@ use std::sync::Arc;
 use cove_store::{Store, StoreOptions, Timestamp};
 use tempfile::TempDir;
 
+use crate::users::PasswordParams;
 use crate::{Ctx, EventBus, ManualClock};
 
 /// The time the manual clock of a test context starts at: 2026-12-13T12:00:00Z.
 pub(crate) const T0: Timestamp = Timestamp::from_unix_millis(1_797_163_200_000);
 
-/// A context on a store in a new temporary directory, with a manual clock at [`T0`].
+/// Cheap hashing parameters for tests (64 KiB, one pass); the defaults are tested once on their own.
+pub(crate) const TEST_PARAMS: PasswordParams = PasswordParams {
+    memory_kib: 64,
+    iterations: 1,
+    parallelism: 1,
+};
+
+/// A context on a store in a new temporary directory, with a manual clock at [`T0`] and [`TEST_PARAMS`].
 pub(crate) struct TestCtx {
     pub ctx: Ctx,
     pub store: Store,
@@ -33,6 +42,7 @@ impl TestCtx {
         let ctx = Ctx::builder(store.clone())
             .events(events)
             .clock(clock.clone())
+            .initial_password_params(TEST_PARAMS)
             .build()
             .await
             .unwrap();

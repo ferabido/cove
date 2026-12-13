@@ -25,4 +25,74 @@ Entry format:
 
 ## Entries
 
-None yet.
+### User name rules, reserved names and e-mail address form (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `modules/validation/helpers.go`
+  (`IsValidUsername`: the valid and invalid name patterns), `models/user/user.go` (`reservedUsernames`,
+  `reservedUserPatterns`, `IsUsableUsername`, the e-mail pattern), `models/db/name.go` (`IsUsableName`),
+  `models/user/email_address.go` (`validateEmailBasic`), and the length limits of `services/forms`
+  (`MaxSize(40)` for names, `MaxSize(254)` for e-mail addresses, `MaxSize(100)` for full names,
+  `MaxSize(255)` for passwords)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-core/src/users/rules.rs`, `crates/cove-core/src/users/password.rs`
+- Changes: rewritten in Rust without regular expressions; the e-mail check leaves out the `,` that the range
+  `+-/` of Gitea's pattern admits and adds the dot rules of Go's address parser; rgit-cove reserves
+  `healthz` and `mcp` in addition (marked separately in the code).
+
+```
+Copyright (c) 2016 The Gitea Authors
+Copyright (c) 2015 The Gogs Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### List of common passwords (SecLists)
+
+- Origin: SecLists, https://github.com/danielmiessler/SecLists, commit
+  9cfd326edb28835f4f3413dfc3532063b483be10, `Passwords/Common-Credentials/10k-most-common.txt`
+- License: MIT
+- Copyright: Copyright (c) 2018 Daniel Miessler
+- Used in: `crates/cove-core/data/common-passwords.txt` (read by `crates/cove-core/src/users/password.rs`)
+- Changes: only the 2,087 entries of at least 8 characters (the minimum password length), sorted, without
+  duplicates.
+
+```
+MIT License
+
+Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
