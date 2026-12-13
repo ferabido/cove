@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use cove_core::Actor;
+use cove_core::users;
 use rgit_cove::admin::AdminArgs;
 use rgit_cove::config::{Flags, LoadInput, Settings};
 use rgit_cove::{Instance, StartError, http, logging};
@@ -124,7 +126,10 @@ fn serve(settings: &Settings) -> ExitCode {
         };
         // Installed before the banner: whoever reads the banner may send SIGTERM right away.
         let signal = http::shutdown_signal();
-        print_banner(settings, &instance);
+        let admin_exists = users::admin_exists(instance.ctx(), &Actor::System)
+            .await
+            .unwrap_or(true);
+        print_banner(settings, &instance, admin_exists);
         signal.await;
         match instance.shutdown().await {
             Ok(()) => ExitCode::SUCCESS,
@@ -137,7 +142,7 @@ fn serve(settings: &Settings) -> ExitCode {
 }
 
 /// The start banner of docs/concept/07-setup-and-operations.md, limited to the interfaces that exist.
-fn print_banner(settings: &Settings, instance: &Instance) {
+fn print_banner(settings: &Settings, instance: &Instance, admin_exists: bool) {
     let mut text = format!("rgit-cove {}\n", rgit_cove::VERSION);
     let created = if instance.data_dir().created() {
         " (created)"
@@ -154,6 +159,12 @@ fn print_banner(settings: &Settings, instance: &Instance) {
         ));
     }
     text.push_str(&format!("  http      {}\n", instance.http_url()));
+    if !admin_exists {
+        text.push_str(&format!(
+            "  no administrator yet - create one:  {}\n",
+            rgit_cove::bootstrap::admin_hint(settings)
+        ));
+    }
     let mut out = std::io::stdout().lock();
     let _ = out.write_all(text.as_bytes());
     let _ = out.flush();

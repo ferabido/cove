@@ -187,6 +187,8 @@ pub mod codes {
     pub const EMAIL_TAKEN: &str = "email_taken";
     /// The change would leave the instance without an active administrator.
     pub const LAST_ADMIN: &str = "last_admin";
+    /// The instance has an active administrator already: the bootstrap of the first one is over.
+    pub const ADMIN_EXISTS: &str = "admin_exists";
 }
 
 #[cfg(test)]

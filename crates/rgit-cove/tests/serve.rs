@@ -18,6 +18,14 @@ struct Server {
     child: Child,
     banner: Vec<String>,
     addr: SocketAddr,
+    lines: mpsc::Receiver<String>,
+}
+
+impl Server {
+    /// The next line of stdout after the banner's `http` line.
+    fn next_line(&self) -> String {
+        self.lines.recv_timeout(TIMEOUT).expect("another line on stdout")
+    }
 }
 
 impl Drop for Server {
@@ -69,7 +77,12 @@ fn start(cwd: &Path, data: &Path) -> Server {
                         .strip_prefix("http://")
                         .and_then(|a| a.parse().ok())
                         .unwrap_or_else(|| panic!("bad http line in banner: {line:?}"));
-                    return Server { child, banner, addr };
+                    return Server {
+                        child,
+                        banner,
+                        addr,
+                        lines: rx,
+                    };
                 }
             }
             Err(_) => {
@@ -141,6 +154,15 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
         server.banner.iter().any(|l| l.trim() == data_line),
         "{:?}",
         server.banner
+    );
+
+    // Without an administrator the banner says what to run (E04.3).
+    assert_eq!(
+        server.next_line().trim(),
+        format!(
+            "no administrator yet - create one:  rgit-cove --data-dir {} admin user create --admin --email <address> <name>",
+            data.display()
+        )
     );
 
     let (status, body) = get(server.addr, "/healthz");

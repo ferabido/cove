@@ -3,7 +3,8 @@
 //!
 //! [`Instance::start`] opens the data directory (taking the instance lock), opens the store (applying the
 //! migrations), builds the service context ([`Ctx`]: store, event bus with its subscribers, clock; built
-//! by `build_ctx`, which the admin command line shares), opens the control socket ([`crate::control`]),
+//! by `build_ctx`, which the admin command line shares), creates the first administrator from the
+//! bootstrap settings ([`crate::bootstrap`]), opens the control socket ([`crate::control`]),
 //! binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
 //! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
@@ -21,6 +22,7 @@ use cove_store::{Store, StoreError, StoreOptions};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
+use crate::bootstrap;
 use crate::config::{ConfigError, Settings};
 use crate::control::ControlServer;
 use crate::datadir::{DataDir, DataDirError};
@@ -47,6 +49,9 @@ pub enum StartError {
     /// The service context could not be built (its instance parameters could not be read).
     #[error("cannot set up the services")]
     Services(#[from] CtxError),
+    /// The first administrator could not be created from the `bootstrap.*` settings.
+    #[error("cannot create the administrator from the bootstrap settings: {0}")]
+    Bootstrap(String),
     /// The HTTP listener could not be bound.
     #[error("cannot listen on {addr}")]
     Bind {
@@ -100,6 +105,10 @@ impl Instance {
                 return Err(error.into());
             }
         };
+        if let Err(message) = bootstrap::at_start(settings, &ctx).await {
+            store.close().await;
+            return Err(StartError::Bootstrap(message));
+        }
 
         let server = match http::Server::bind(&settings.http).await {
             Ok(server) => server,

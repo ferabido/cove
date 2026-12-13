@@ -8,6 +8,9 @@
 //! | Change the own profile and password | the user; a token needs `write:user` |
 //! | Manage users (create, disable, enable, administrator flag, set passwords, hashing parameters) | administrators and `System`; a token needs `write:admin` and an administrator |
 //! | Act as another user | `System` only |
+//! | Create an administrator ([`create_admin`](super::create_admin); on an instance without one it is the bootstrap, with a token) | administrators and `System` (as managing users) |
+//! | Bootstrap the first administrator ([`bootstrap_admin`](super::bootstrap_admin)) | `System` only: the wiring and local administration |
+//! | Ask whether an administrator exists | everyone: a fresh instance shows its setup page to anyone |
 //!
 //! Signing in needs no permission: the password decides.
 
@@ -84,4 +87,9 @@ pub(crate) fn act_for_others(actor: &Actor) -> Result<(), Error> {
         Actor::Anonymous => Err(Error::Unauthenticated),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
+}
+
+/// Bootstrap the first administrator.
+pub(crate) fn bootstrap(actor: &Actor) -> Result<(), Error> {
+    act_for_others(actor)
 }

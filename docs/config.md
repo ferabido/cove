@@ -28,5 +28,9 @@ effective value and its source.
 | `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. |
 | `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
+| `bootstrap.admin_name` | `COVE_BOOTSTRAP_ADMIN_NAME` | - | string | unset | Name of the first administrator, created at start when the instance has none (for containers). Ignored once an administrator exists. |
+| `bootstrap.admin_email` | `COVE_BOOTSTRAP_ADMIN_EMAIL` | - | string | unset | E-mail address of the first administrator. |
+| `bootstrap.admin_password_file` | `COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE` | - | path | unset | File holding the first administrator's password (one line). Without it the administrator has no password and acts through the bootstrap token. |
+| `bootstrap.token_file` | `COVE_BOOTSTRAP_TOKEN_FILE` | - | path | unset | Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with `bootstrap.admin_name`. |
 
 `--config <path>` is a flag without a setting; the file is read before the settings are merged.

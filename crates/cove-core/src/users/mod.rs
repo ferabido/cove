@@ -1,9 +1,11 @@
-//! User accounts (E04.1): create, get, list, update, disable and enable users, passwords and signing in.
+//! User accounts (E04.1): create, get, list, update, disable and enable users, passwords and signing in;
+//! the first administrator of an instance (E04.3, `bootstrap.rs`).
 //!
 //! [`create_user`] and [`list_users`] are the sample command and query of the service conventions
 //! (docs/dev/services.md). Who may do what is decided in `policy.rs`; the forms of names and e-mail
 //! addresses (Gitea's rules) are in `rules.rs`; passwords in `password.rs`.
 
+mod bootstrap;
 pub(crate) mod password;
 mod policy;
 mod rules;
@@ -14,6 +16,7 @@ use cove_store::meta;
 use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
+pub use self::bootstrap::{BOOTSTRAP_TOKEN_NAME, CreatedAdmin, admin_exists, bootstrap_admin, create_admin};
 pub use self::password::{PASSWORD_MAX_LEN, PASSWORD_MIN_LEN, Password, PasswordParams};
 pub use self::rules::{DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN};
 use crate::actor::{Actor, UserActor};
@@ -226,27 +229,60 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
     // 1. Permission, before anything about the input is revealed.
     policy::manage(actor)?;
 
-    // 2. Validation: every field, all errors at once.
-    let display_name = input.display_name.as_deref().unwrap_or("").trim();
+    // 2. Validation (every field, all errors at once) and the slow hashing, before the transaction.
+    let new = prepare_user(ctx, input).await?;
+
+    // 3. One transaction: check, write, record the event.
+    let mut uow = ctx.write(actor).await?;
+    let row = insert_user(&mut uow, new).await?;
+
+    // 4. Commit; the events are delivered after it.
+    uow.commit().await?;
+
+    // 5. Typed output, as this actor may see it.
+    user_from_row(row, actor)
+}
+
+/// A validated new user with its password hashed: [`create_user`] and the bootstrap prepare it before
+/// their transaction.
+struct NewUserInput {
+    input: CreateUser,
+    display_name: String,
+    lower_name: String,
+    lower_email: String,
+    password_hash: Option<String>,
+}
+
+/// Validates every field of `input` (all errors at once) and hashes the password. The hashing happens
+/// here, before the transaction, so the writer is never held while hashing.
+async fn prepare_user(ctx: &Ctx, input: CreateUser) -> Result<NewUserInput, Error> {
+    let display_name = input.display_name.as_deref().unwrap_or("").trim().to_owned();
     let mut v = Validation::new();
     v.check("name", rules::check_name(&input.name));
     v.check("email", rules::check_email(&input.email));
-    v.check("display_name", rules::check_display_name(display_name));
+    v.check("display_name", rules::check_display_name(&display_name));
     if let Some(password) = &input.password {
         v.check("password", password::check_password(password));
     }
     v.finish()?;
-    let lower_name = rules::lower_name(&input.name);
-    let lower_email = rules::lower_email(&input.email);
-    // Slow work happens before the transaction, so the writer is never held while hashing.
     let password_hash = match &input.password {
         Some(password) => Some(ctx.passwords().hash(password).await?),
         None => None,
     };
+    Ok(NewUserInput {
+        lower_name: rules::lower_name(&input.name),
+        lower_email: rules::lower_email(&input.email),
+        display_name,
+        password_hash,
+        input,
+    })
+}
 
-    // 3. One transaction: check, write, record the event.
-    let mut uow = ctx.write(actor).await?;
-    let taken = store::taken(uow.tx(), &lower_name, &lower_email, None).await?;
+/// Inserts a prepared user inside a command's transaction and records [`Event::UserCreated`].
+///
+/// Errors: `Conflict` with [`codes::NAME_TAKEN`] or [`codes::EMAIL_TAKEN`].
+async fn insert_user(uow: &mut UnitOfWork, new: NewUserInput) -> Result<UserRow, Error> {
+    let taken = store::taken(uow.tx(), &new.lower_name, &new.lower_email, None).await?;
     if taken.name {
         return Err(Error::conflict(codes::NAME_TAKEN));
     }
@@ -255,40 +291,35 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
     }
     let now = uow.now();
     let state = UserState::Active;
+    let input = new.input;
     let id = store::insert(
         uow.tx(),
         &NewUser {
             name: &input.name,
-            lower_name: &lower_name,
+            lower_name: &new.lower_name,
             email: &input.email,
-            lower_email: &lower_email,
-            display_name,
+            lower_email: &new.lower_email,
+            display_name: &new.display_name,
             is_admin: input.is_admin,
             state: state.as_db(),
-            password_hash: password_hash.as_deref(),
+            password_hash: new.password_hash.as_deref(),
             now,
         },
     )
     .await?;
     uow.publish(Event::UserCreated(UserCreated::new(id, &input.name)));
-
-    // 4. Commit; the events are delivered after it.
-    uow.commit().await?;
-
-    // 5. Typed output, as this actor may see it.
-    let row = UserRow {
+    Ok(UserRow {
         id,
         name: input.name,
-        lower_name,
+        lower_name: new.lower_name,
         email: input.email,
-        lower_email,
-        display_name: display_name.to_owned(),
+        lower_email: new.lower_email,
+        display_name: new.display_name,
         is_admin: input.is_admin,
         state: state.as_db().to_owned(),
         created_at: now,
         updated_at: now,
-    };
-    user_from_row(row, actor)
+    })
 }
 
 /// A user's profile; the private fields only as [`User::private`] allows.
