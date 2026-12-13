@@ -658,3 +658,69 @@ async fn a_transferred_repository_leaves_the_team_lists() {
         .unwrap();
     assert!(page.items.is_empty());
 }
+
+#[tokio::test]
+async fn issue_lists_across_repositories_honour_team_grants() {
+    use crate::issues::{self, CreateIssue, IssueQuery};
+    let f = Fixture::new().await;
+    let acme = org(&f, OrgVisibility::Private).await;
+    let private = &acme.repos[2];
+    let carol = make_user(&f, "carol").await; // in a team with every unit
+    let dave = make_user(&f, "dave").await; // in a team with issues only, no code
+    let erin = make_user(&f, "erin").await; // in a team without issues access
+    let mallory = make_user(&f, "mallory").await; // not a member
+    let input = CreateIssue {
+        repo: private.id.into(),
+        title: "secret".to_owned(),
+        body: String::new(),
+    };
+    issues::create_issue(f.ctx(), &alice(&f), input).await.unwrap();
+
+    let all = team(&f, CreateTeam::new("acme", "all", Role::Read)).await;
+    let issues_only = team(
+        &f,
+        CreateTeam {
+            units: Some(TeamUnits {
+                issues: UnitAccess::Read,
+                ..TeamUnits::default()
+            }),
+            ..CreateTeam::new("acme", "triage", Role::Read)
+        },
+    )
+    .await;
+    let code_only = team(
+        &f,
+        CreateTeam {
+            units: Some(TeamUnits {
+                code: UnitAccess::Read,
+                ..TeamUnits::default()
+            }),
+            ..CreateTeam::new("acme", "readers", Role::Read)
+        },
+    )
+    .await;
+    for (team, member) in [(all, carol), (issues_only, dave), (code_only, erin)] {
+        add_repo(&f, team, private).await;
+        add(&f, team, member).await;
+    }
+
+    let seen = |who: UserId| {
+        let f = &f;
+        async move {
+            issues::list_issues(
+                f.ctx(),
+                &user(who, false),
+                IssueQuery::default(),
+                PageRequest::first(),
+            )
+            .await
+            .unwrap()
+            .items
+            .len()
+        }
+    };
+    assert_eq!(seen(carol).await, 1);
+    assert_eq!(seen(dave).await, 1);
+    assert_eq!(seen(erin).await, 0);
+    assert_eq!(seen(mallory).await, 0);
+}

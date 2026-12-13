@@ -17,7 +17,7 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::grants::{push_grant_columns, push_org_member, push_org_owner, push_team_reads_code};
+use crate::grants::{TeamUnit, push_grant_columns, push_org_member, push_org_owner, push_team_reads_unit};
 use crate::ids::{RepoId, TeamId, UserId};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
@@ -579,6 +579,17 @@ pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite>
 // Owner visibility ported from Gitea (MIT), models/organization/org.go (`HasOrgOrUserVisible`), see
 // THIRD-PARTY-NOTICES.md.
 pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible, only: Option<&[RepoId]>) {
+    push_visibility_for(query, visible, only, TeamUnit::Code);
+}
+
+/// [`push_visibility`] where a team grants sight through its access to `team_unit` (the issue lists: a
+/// team with issues access sees the issues of a private repository even without access to its code).
+pub(crate) fn push_visibility_for(
+    query: &mut QueryBuilder<Sqlite>,
+    visible: Visible,
+    only: Option<&[RepoId]>,
+    team_unit: TeamUnit,
+) {
     match visible {
         Visible::All => {}
         Visible::Public => {
@@ -601,7 +612,7 @@ pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible
                 .push(") OR");
             push_org_owner(query, "r.owner_id", user);
             query.push(" OR");
-            push_team_reads_code(query, user);
+            push_team_reads_unit(query, user, team_unit);
             query.push(")");
         }
     }

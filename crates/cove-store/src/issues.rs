@@ -10,8 +10,9 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
+use crate::grants::TeamUnit;
 use crate::ids::{CommentId, IssueId, RepoId, TimelineId, UserId};
-use crate::repos::{Visible, push_visibility};
+use crate::repos::{Visible, push_visibility_for};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 
@@ -530,7 +531,7 @@ pub async fn list_versions<'e>(
 pub enum Where<'a> {
     /// One repository; the caller has checked that it may be read.
     Repository(RepoId),
-    /// Every repository the filter shows (the SQL twin of the access decision, `push_visibility`) whose
+    /// Every repository the filter shows (the SQL twin of the access decision, `push_visibility_for`) whose
     /// issues unit is on.
     Visible {
         /// The repositories the actor may see.
@@ -666,7 +667,12 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
             query.push(" AND i.repository_id = ").push_bind(repo);
         }
         Where::Visible { visible, only } => {
-            push_visibility(query, visible, only);
+            let unit = if filter.kind == "pull_request" {
+                TeamUnit::PullRequests
+            } else {
+                TeamUnit::Issues
+            };
+            push_visibility_for(query, visible, only, unit);
             // Only the issues unit can be switched off so far (pull requests have no switch yet).
             query.push(" AND (i.kind <> 'issue' OR r.issues_enabled = 1)");
         }
