@@ -11,6 +11,7 @@
 //! | [`cove_core::audit::purge_tool_calls`] | tool calls older than `audit_retention_days` |
 //! | [`cove_core::security_log::purge_security_log`] | security log entries older than `audit_retention_days` |
 //! | [`cove_core::oauth::purge_unused_clients`] | dynamically registered clients nobody used |
+//! | [`cove_core::twofa::purge_expired`] | expired pending sign-ins and ceremonies |
 //! | [`cove_core::repos::purge_trash`] | deleted repositories whose trash period is over |
 //!
 //! A failing purge is logged and does not stop the others.

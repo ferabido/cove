@@ -16,7 +16,7 @@
 //!    [`is_security_event`] selects is recorded automatically by the unit of work, with its payload as
 //!    `details`. The selection is by kind: the list [`EVENT_KINDS`] and the prefixes [`EVENT_PREFIXES`]
 //!    (`auth.`, `session.`, `totp.`, `two_factor.`, `passkey.`, `webauthn.`, `account.`, `ssh_key.`,
-//!    `gpg_key.`, `deploy_key.`, `token.`, `user.password`, `user.email`, `user.deleted`, `user.disabled`,
+//!    `gpg_key.`, `deploy_key.`, `token.`, `user.password`, `user.two_factor`, `user.email`, `user.deleted`, `user.disabled`,
 //!    `user.enabled`). Services of later features (two-factor, passkeys, sessions, account deletion) only
 //!    publish events with such names and are logged without further work. Fields named `user`,
 //!    `organization` and `repository` of the payload become the subject, organization and repository of
@@ -105,6 +105,7 @@ pub const EVENT_PREFIXES: &[&str] = &[
     "deploy_key.",
     "token.",
     "user.password",
+    "user.two_factor",
     "user.email",
     "user.deleted",
     "user.disabled",
@@ -512,6 +513,8 @@ mod tests {
             "team.member_added",
             "repository.transferred",
             "totp.enabled",
+            "user.two_factor_enabled",
+            "user.two_factor_disabled",
             "passkey.registered",
             "session.revoked",
             "user.password_changed",

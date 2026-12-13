@@ -69,8 +69,8 @@ use crate::actor::{Actor, ActorRef, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::events::{Event, NewDeviceSignIn};
-use crate::twofa::{self, PendingSignIn, SecondFactorAnswer};
 use crate::security_log::{self, NewEntry, Outcome, kinds};
+use crate::twofa::{self, PendingSignIn, SecondFactorAnswer};
 use crate::users::{self, Credentials, User, UserRef};
 
 /// A session ends this long after the sign-in at the latest.
@@ -317,9 +317,78 @@ pub async fn complete_second_factor(
     user_agent: Option<&str>,
     previous: Option<&str>,
 ) -> Result<SignedIn, Error> {
-    let user = twofa::answer_challenge(ctx, token, answer, client).await?;
+    // The account's backoff and the limit of five answers per pending sign-in are in `twofa`; failures
+    // are logged here.
+    let user = match twofa::answer_challenge(ctx, token, answer, client).await {
+        Ok(user) => user,
+        Err(error @ (Error::Unauthenticated | Error::RateLimited { .. })) => {
+            let (outcome, reason) = match error {
+                Error::Unauthenticated => (Outcome::Failed, "wrong_answer"),
+                _ => (Outcome::Blocked, "backoff"),
+            };
+            security_log::record(
+                ctx,
+                &Actor::Anonymous,
+                NewEntry::new(kinds::SIGN_IN)
+                    .outcome(outcome)
+                    .detail("reason", reason)
+                    .detail("step", "second_factor"),
+            )
+            .await;
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
     let authenticated = users::authenticated_for(ctx, user).await?;
     start_session(ctx, authenticated, previous, client, user_agent).await
+}
+
+/// Runs a sign-in step that answers a secret (a passkey) under the sign-in backoff: after
+/// repeated failures from one client address the step is refused with `RateLimited` without being tried,
+/// every failure is written into the security log, and a success clears the failures. The throttle key is
+/// the step's name plus the address, since the account is not known before the answer is right.
+async fn guarded_step<T>(
+    ctx: &Ctx,
+    step: &str,
+    client: Option<IpAddr>,
+    attempt: impl std::future::Future<Output = Result<T, Error>>,
+) -> Result<T, Error> {
+    let key = format!(
+        "\u{1}{step}:{}",
+        client.map(|c| c.to_string()).unwrap_or_default()
+    );
+    let throttle = ctx.sign_ins();
+    if let Err(retry_after) = throttle.check(&key, client, ctx.now()) {
+        security_log::record(
+            ctx,
+            &Actor::Anonymous,
+            NewEntry::new(kinds::SIGN_IN)
+                .outcome(Outcome::Blocked)
+                .detail("step", step),
+        )
+        .await;
+        return Err(Error::RateLimited { retry_after });
+    }
+    match attempt.await {
+        Ok(value) => {
+            throttle.succeeded(&key);
+            Ok(value)
+        }
+        Err(Error::Unauthenticated) => {
+            throttle.failed(&key, client, ctx.now());
+            security_log::record(
+                ctx,
+                &Actor::Anonymous,
+                NewEntry::new(kinds::SIGN_IN)
+                    .outcome(Outcome::Failed)
+                    .detail("reason", "wrong_answer")
+                    .detail("step", step),
+            )
+            .await;
+            Err(Error::Unauthenticated)
+        }
+        Err(other) => Err(other),
+    }
 }
 
 /// Signs in with a passkey (no password, no further step): `ceremony` and `response` are the token and the
@@ -334,7 +403,13 @@ pub async fn sign_in_with_passkey(
     user_agent: Option<&str>,
     previous: Option<&str>,
 ) -> Result<SignedIn, Error> {
-    let user = twofa::finish_passkey_sign_in(ctx, ceremony, response).await?;
+    let user = guarded_step(
+        ctx,
+        "passkey",
+        client,
+        twofa::finish_passkey_sign_in(ctx, ceremony, response),
+    )
+    .await?;
     let authenticated = users::authenticated_for(ctx, user).await?;
     start_session(ctx, authenticated, previous, client, user_agent).await
 }

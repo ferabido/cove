@@ -12,14 +12,14 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
-| `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
+| `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
 ## Toolset `instance`: Instance
 
@@ -490,6 +490,35 @@ Result:
 | `repositories` | array of BlockerView | no | Repositories the user owns and has to transfer or delete first; only when blocked. |
 
 Schemas: [`snapshots/delete_account.json`](../../crates/cove-mcp/snapshots/delete_account.json)
+
+### `list_security_log`: List your security log
+
+List the security log of your own account, newest first, one page at a time: sign-ins (also failed ones), changes of password and tokens, applications and sessions, and what other people did to your account or in your name (added to a team, made a collaborator). Each entry has a kind, an outcome (ok, failed, blocked), the actor, the client address when known and a few facts. Filter by kind, outcome and a time range (since inclusive, until exclusive, RFC 3339).
+
+- Effect: read-only
+- Token scopes: `read:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kind` | string | no | Only this kind, for example `auth.sign_in`, `token.created`, `user.password_changed`. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `outcome` | `"ok"`, `"failed"`, `"blocked"` | no | Only this outcome. |
+| `since` | string | no | Only entries at or after this time (RFC 3339, for example 2026-12-13T00:00:00Z). |
+| `until` | string | no | Only entries before this time (RFC 3339). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SecurityLogItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_security_log.json`](../../crates/cove-mcp/snapshots/list_security_log.json)
 
 ## Toolset `repositories`: Repositories
 
@@ -1836,6 +1865,36 @@ Result:
 
 Schemas: [`snapshots/list_incoming_transfers.json`](../../crates/cove-mcp/snapshots/list_incoming_transfers.json)
 
+### `list_organization_security_log`: List the security log of an organization
+
+List the security log of an organization, newest first, one page at a time: changes of the organization, its teams, memberships, repository permissions and transfers. Owners of the organization and administrators only. Filters as in list_security_log.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization: the name or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kind` | string | no | Only this kind, for example `team.member_added`. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `outcome` | `"ok"`, `"failed"`, `"blocked"` | no | Only this outcome. |
+| `since` | string | no | Only entries at or after this time (RFC 3339). |
+| `until` | string | no | Only entries before this time (RFC 3339). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SecurityLogItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_organization_security_log.json`](../../crates/cove-mcp/snapshots/list_organization_security_log.json)
+
 ## Toolset `issues`: Issues
 
 Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones.
@@ -2525,7 +2584,7 @@ Schemas: [`snapshots/revoke_oauth_grant.json`](../../crates/cove-mcp/snapshots/r
 
 ## Toolset `admin`: Administration
 
-Administration of the instance, for administrators: the audit trail of tool calls.
+Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance.
 
 ### `list_tool_calls`: List tool calls (audit trail)
 
@@ -2578,6 +2637,35 @@ Result:
 | `require_two_factor` | boolean | yes | Whether every user must have a second factor. |
 
 Schemas: [`snapshots/set_two_factor_policy.json`](../../crates/cove-mcp/snapshots/set_two_factor_policy.json)
+
+### `list_instance_security_log`: List the security log of the instance
+
+List the security log of the whole instance, newest first, one page at a time: every sign-in (also failed and blocked ones), change of password, token, permission and membership, deletion, transfer and administrative action. Administrators only. Filters as in list_security_log.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kind` | string | no | Only this kind, for example `auth.sign_in`, `token.created`, `user.password_changed`. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `outcome` | `"ok"`, `"failed"`, `"blocked"` | no | Only this outcome. |
+| `since` | string | no | Only entries at or after this time (RFC 3339, for example 2026-12-13T00:00:00Z). |
+| `until` | string | no | Only entries before this time (RFC 3339). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SecurityLogItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_instance_security_log.json`](../../crates/cove-mcp/snapshots/list_instance_security_log.json)
 
 ### `list_oidc_signing_keys`: List OpenID Connect signing keys
 
