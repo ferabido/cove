@@ -26,9 +26,10 @@ cleanup() {
 trap cleanup EXIT
 
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-base="http://127.0.0.1:$port"
+# `localhost`, not the address: WebAuthn needs a domain name as the relying party id (the passkey tests).
+base="http://localhost:$port"
 
-COVE_DATA_DIR="$work/data" COVE_HTTP_LISTEN="127.0.0.1:$port" \
+COVE_DATA_DIR="$work/data" COVE_HTTP_LISTEN="127.0.0.1:$port" COVE_BASE_URL="$base" \
     "$bin" >"$work/server.log" 2>&1 &
 server_pid=$!
 
