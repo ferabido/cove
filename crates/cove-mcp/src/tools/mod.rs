@@ -6,6 +6,7 @@ pub mod collaborators;
 pub mod discovery;
 pub mod instance;
 pub mod orgs;
+pub mod issues;
 pub mod repositories;
 pub mod search;
 pub mod settings;
@@ -67,6 +68,14 @@ pub const ORGANIZATIONS: Toolset = Toolset {
     default: false,
 };
 
+/// `issues`: issues, comments, labels and milestones (E10.9).
+pub const ISSUES: Toolset = Toolset {
+    name: "issues",
+    title: "Issues",
+    description: "Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones.",
+    default: false,
+};
+
 /// `admin`: tools for administrators of the instance; not enabled by default (E03.9).
 pub const ADMIN: Toolset = Toolset {
     name: "admin",
@@ -100,6 +109,7 @@ pub fn registry() -> Registry {
         .toolset(ACCESS)
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
+        .toolset(ISSUES)
         .toolset(ADMIN);
     instance::register(&mut registry);
     discovery::register(&mut registry);
@@ -112,6 +122,7 @@ pub fn registry() -> Registry {
     orgs::register(&mut registry);
     teams::register(&mut registry);
     transfers::register(&mut registry);
+    issues::register(&mut registry);
     admin::register(&mut registry);
     registry
 }

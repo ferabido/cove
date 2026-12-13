@@ -17,6 +17,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
@@ -1734,6 +1735,505 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_incoming_transfers.json`](../../crates/cove-mcp/snapshots/list_incoming_transfers.json)
+
+## Toolset `issues`: Issues
+
+Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones.
+
+### `list_issues`: List issues
+
+List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `assignee` | string | no | Only issues assigned to this user name. |
+| `author` | string | no | Only issues opened by this user name. |
+| `created_from` | string | no | Opened at or after this time (RFC 3339). |
+| `created_until` | string | no | Opened before this time (RFC 3339). |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep the filters the same. |
+| `labels` | array of string | no | Only issues that carry all of these labels (names). |
+| `limit` | integer | no | The most issues on the page, 1 to 100; 50 when omitted. |
+| `mentioned` | string | no | Only issues that mention this user name in the body or a comment. |
+| `milestone` | string | no | Only issues in the milestone with this title. |
+| `no_assignee` | boolean | no | Only issues without an assignee. |
+| `no_milestone` | boolean | no | Only issues without a milestone. |
+| `order` | `"asc"`, `"desc"` | no | `desc` (default: newest or largest first) or `asc`. |
+| `repository` | integer or RepositoryName | no | One repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit for every repository you may read. |
+| `sort` | `"created"`, `"updated"`, `"comments"` | no | `updated` (default), `created` or `comments`. |
+| `state` | `"open"`, `"closed"`, `"all"` | no | `open` (default), `closed` or `all`. |
+| `text` | string | no | Word-prefix search over titles, bodies and comments: every word of the text must start a word of the issue (at most 100 characters). |
+| `updated_from` | string | no | Changed at or after this time (RFC 3339). |
+| `updated_until` | string | no | Changed before this time (RFC 3339). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of IssueItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_issues.json`](../../crates/cove-mcp/snapshots/list_issues.json)
+
+### `get_issue`: Get an issue
+
+Get one issue by repository and number: state, labels, assignees, milestone, participants and the first page of its timeline (comments and changes, oldest first; pass next_cursor of the timeline as timeline_cursor for more). Long texts are cut; total_bytes gives the whole size.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `timeline_cursor` | string | no | The next_cursor of the timeline of the previous result; omit for its start. |
+| `timeline_limit` | integer | no | The most timeline entries, 1 to 10; 10 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | The user names of the assignees. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `id` | integer | yes | The issue's id. |
+| `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `number` | integer | yes | The number in the repository. |
+| `participants` | array of string | yes | The user names of the people who took part (author, commenters, assignees, mentioned), up to 30. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `repository_id` | integer | yes | The repository's id. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `timeline` | Listing | yes | The timeline, oldest first; `next_cursor` continues it (pass it as timeline_cursor). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
+
+Schemas: [`snapshots/get_issue.json`](../../crates/cove-mcp/snapshots/get_issue.json)
+
+### `create_issue`: Create an issue
+
+Open an issue in a repository, optionally with labels, assignees and a milestone in the same call (all must exist; assignees need write access). Returns the issue with its number. Pass idempotency_key to make a retry safe: a repeat returns the first issue and applies the labels, assignees and milestone again.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `title` | string | yes | The title: 1 to 255 characters on one line. |
+| `assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the repository. |
+| `body` | string | no | The body, at most 65,536 characters; may be left out. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first issue instead of opening another. |
+| `labels` | array of integer or string | no | Labels to put on the issue, by name or id; they must exist (list_labels). |
+| `milestone` | integer or string | no | A milestone, by title or id; it must exist (list_milestones). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | The user names of the assignees. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `id` | integer | yes | The issue's id. |
+| `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `number` | integer | yes | The number in the repository. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `repository_id` | integer | yes | The repository's id. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
+
+Schemas: [`snapshots/create_issue.json`](../../crates/cove-mcp/snapshots/create_issue.json)
+
+### `update_issue`: Update an issue
+
+Change an issue: title, body, state (closed with a reason, or open again), labels to add or remove, assignees to add or remove, and the milestone (or clear_milestone). Only the given fields change. The parts run in that order; when one fails the earlier ones stay done, and repeating the call is safe. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `add_assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the repository. |
+| `add_labels` | array of integer or string | no | Labels to put on the issue, by name or id. |
+| `body` | string | no | A new body. |
+| `clear_milestone` | boolean | no | Take the issue out of its milestone (ignored when milestone is given). |
+| `milestone` | integer or string | no | Put the issue into this milestone, by title or id. |
+| `remove_assignees` | array of integer or string | no | Users to take off, by name or id. |
+| `remove_labels` | array of integer or string | no | Labels to take off the issue, by name or id. |
+| `state` | `"open"`, `"closed"` | no | `closed` closes the issue, `open` reopens it. |
+| `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | Why it is closed: `completed` (default), `not_planned` or `duplicate`. Only with state `closed`. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | The user names of the assignees. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `id` | integer | yes | The issue's id. |
+| `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `number` | integer | yes | The number in the repository. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `repository_id` | integer | yes | The repository's id. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
+
+Schemas: [`snapshots/update_issue.json`](../../crates/cove-mcp/snapshots/update_issue.json)
+
+### `comment_on_issue`: Comment on an issue
+
+Add a comment to an issue. @name mentions notify nobody yet but make the issue show up in mentioned filters. Returns the comment with its id (for edit_comment and delete_comment).
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | string | yes | The text: not empty, at most 65,536 characters. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The text (user content), cut when long. |
+| `created_at` | string | yes | When it was written (RFC 3339, UTC). |
+| `id` | integer | yes | The comment's id. |
+| `issue_number` | integer | yes | The issue's number. |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `edited_at` | string | no | The last edit (RFC 3339, UTC), when edited. |
+
+Schemas: [`snapshots/comment_on_issue.json`](../../crates/cove-mcp/snapshots/comment_on_issue.json)
+
+### `edit_comment`: Edit a comment
+
+Replace the text of a comment of an issue: its author or a writer may. The earlier text is kept as a version. Returns the comment.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | string | yes | The new text: not empty, at most 65,536 characters. |
+| `comment` | integer | yes | The comment's id (from comment_on_issue or the timeline of get_issue). |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The text (user content), cut when long. |
+| `created_at` | string | yes | When it was written (RFC 3339, UTC). |
+| `id` | integer | yes | The comment's id. |
+| `issue_number` | integer | yes | The issue's number. |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `edited_at` | string | no | The last edit (RFC 3339, UTC), when edited. |
+
+Schemas: [`snapshots/edit_comment.json`](../../crates/cove-mcp/snapshots/edit_comment.json)
+
+### `delete_comment`: Delete a comment
+
+Delete a comment of an issue for good: its author or a writer may. Give confirm with the comment's id as text. Nothing restores it.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `comment` | integer | yes | The comment's id. |
+| `confirm` | string | yes | The comment's id as text, to confirm which comment goes. A wrong value changes nothing. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_comment.json`](../../crates/cove-mcp/snapshots/delete_comment.json)
+
+### `list_labels`: List labels
+
+List the labels of a repository, ordered by name, with the number of open and closed issues that carry each, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most labels on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of LabelView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_labels.json`](../../crates/cove-mcp/snapshots/list_labels.json)
+
+### `create_label`: Create a label
+
+Create a label in a repository: a name of at most 50 characters, a colour as #rrggbb, an optional description. A name like scope/item can be exclusive: an issue then carries one label of that scope. Fails when the name is taken.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | string | yes | The colour as `#rrggbb` or `#rgb`. |
+| `name` | string | yes | The name: 1 to 50 characters. `scope/item` gives it a scope. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `description` | string | no | A description of at most 200 characters. |
+| `exclusive` | boolean | no | Exclusive within its scope (the name needs a scope): an issue carries one label of the scope. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues with the label. |
+| `color` | string | yes | The colour, `#rrggbb`. |
+| `exclusive` | boolean | yes | Exclusive within its scope. |
+| `id` | integer | yes | The id. |
+| `name` | string | yes | The name. |
+| `open_issues` | integer | yes | Open issues with the label. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `scope` | string | no | The scope of a `scope/item` name; absent without one. |
+
+Schemas: [`snapshots/create_label.json`](../../crates/cove-mcp/snapshots/create_label.json)
+
+### `update_label`: Update a label
+
+Change the name, colour, description or exclusivity of a label, given by name or id. Only the given fields change. Issues keep the label. Returns the label.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `label` | integer or string | yes | The label, by name or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `color` | string | no | A new colour as `#rrggbb` or `#rgb`. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `exclusive` | boolean | no | Exclusive within its scope or not. |
+| `name` | string | no | A new name. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues with the label. |
+| `color` | string | yes | The colour, `#rrggbb`. |
+| `exclusive` | boolean | yes | Exclusive within its scope. |
+| `id` | integer | yes | The id. |
+| `name` | string | yes | The name. |
+| `open_issues` | integer | yes | Open issues with the label. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `scope` | string | no | The scope of a `scope/item` name; absent without one. |
+
+Schemas: [`snapshots/update_label.json`](../../crates/cove-mcp/snapshots/update_label.json)
+
+### `delete_label`: Delete a label
+
+Delete a label and take it off every issue. Give confirm with the label's name. Nothing restores it; create_label makes a new one.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The label's name, to confirm which label goes. A wrong name changes nothing. |
+| `label` | integer or string | yes | The label, by name or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_label.json`](../../crates/cove-mcp/snapshots/delete_label.json)
+
+### `list_milestones`: List milestones
+
+List the milestones of a repository in the order they were created, optionally only open or closed ones, with progress and due date, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most milestones on the page, 1 to 100; 50 when omitted. |
+| `state` | `"open"`, `"closed"` | no | Only `open` or only `closed` milestones; both when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of MilestoneView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_milestones.json`](../../crates/cove-mcp/snapshots/list_milestones.json)
+
+### `create_milestone`: Create a milestone
+
+Create a milestone in a repository with a title, an optional description and an optional due date (RFC 3339). Fails when the title is taken.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `title` | string | yes | The title: 1 to 255 characters on one line. |
+| `description` | string | no | A description, at most 65,536 characters. |
+| `due_at` | string | no | The due date (RFC 3339, e.g. 2026-12-31T00:00:00Z). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues in it. |
+| `id` | integer | yes | The id. |
+| `open_issues` | integer | yes | Open issues in it. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `progress_percent` | integer | yes | The share of closed issues in percent. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+
+Schemas: [`snapshots/create_milestone.json`](../../crates/cove-mcp/snapshots/create_milestone.json)
+
+### `update_milestone`: Update a milestone
+
+Change the title, description or due date (or clear_due_at) of a milestone, given by title or id, and close or reopen it with state. Its issues stay in it. Returns the milestone.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `milestone` | integer or string | yes | The milestone, by title or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `clear_due_at` | boolean | no | Remove the due date (ignored when due_at is given). |
+| `description` | string | no | A new description; an empty string removes it. |
+| `due_at` | string | no | A new due date (RFC 3339). |
+| `state` | `"open"`, `"closed"` | no | `closed` closes the milestone, `open` reopens it; its issues stay in it. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues in it. |
+| `id` | integer | yes | The id. |
+| `open_issues` | integer | yes | Open issues in it. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `progress_percent` | integer | yes | The share of closed issues in percent. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+
+Schemas: [`snapshots/update_milestone.json`](../../crates/cove-mcp/snapshots/update_milestone.json)
+
+### `delete_milestone`: Delete a milestone
+
+Delete a milestone; its issues lose it but stay open or closed as they were. Give confirm with the milestone's title. Nothing restores it.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The milestone's title, to confirm which one goes. A wrong title changes nothing. |
+| `milestone` | integer or string | yes | The milestone, by title or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_milestone.json`](../../crates/cove-mcp/snapshots/delete_milestone.json)
 
 ## Toolset `admin`: Administration
 
