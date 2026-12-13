@@ -6,6 +6,13 @@
 mod cache;
 mod highlight;
 mod language;
+mod links;
+mod markdown;
+mod references;
+mod sanitize;
 
 pub use highlight::{Fallback, HighlightedCode, Highlighter, Limits};
 pub use language::{Language, detect};
+pub use links::RepoLinks;
+pub use markdown::{MarkdownRenderer, Mode, RenderContext, Rendered, TocEntry};
+pub use references::{Reference, link_references};

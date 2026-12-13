@@ -22,7 +22,6 @@ cove-mcp = { path = "crates/cove-mcp" }
 cove-web = { path = "crates/cove-web" }
 cove-auth-web = { path = "crates/cove-auth-web" }
 cove-test = { path = "crates/cove-test" }
-cove-markup = { path = "crates/cove-markup" }
 rgit-cove = { path = "crates/rgit-cove" }
 
 # rgit, pinned by revision (E01.5). Only `cove-git` may depend on these two.
@@ -109,6 +108,11 @@ tree-sitter-toml-ng = "0.7"
 tree-sitter-yaml = "0.7"
 tree-sitter-css = "0.25"
 tree-sitter-html = "0.23"
+
+# Markdown (E07.13): comrak (BSD-2-Clause) with emoji shortcodes, and the allow-list sanitizer ammonia
+# (MIT or Apache-2.0). Without comrak's default features: no syntect, no command line.
+comrak = { version = "1.4", default-features = false, features = ["shortcodes"] }
+ammonia = "4"
 
 # Tests
 tempfile = "3"

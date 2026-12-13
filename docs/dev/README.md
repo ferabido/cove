@@ -13,6 +13,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [services.md](services.md) | The service layer: `Ctx`, `Actor` and scopes, permissions, errors, pagination, events |
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
+| [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [../config.md](../config.md) | The configuration reference (generated) |
 | [../../PROVENANCE.md](../../PROVENANCE.md) | What may be read and ported |
