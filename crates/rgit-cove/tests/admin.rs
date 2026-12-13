@@ -513,7 +513,12 @@ async fn control_protocol_is_versioned_and_refuses_what_it_does_not_know() {
 async fn a_stale_control_socket_is_replaced_at_start() {
     let tmp = tempfile::tempdir().unwrap();
     let data: PathBuf = tmp.path().join("data");
-    drop(rgit_cove::datadir::DataDir::open(&data).unwrap());
+    // A data directory of an earlier run, made by hand: opening it here would take the instance lock in
+    // this process, and a child process that another test forks at that moment keeps the lock until it
+    // execs, so the server below could find it still held.
+    std::fs::create_dir(&data).unwrap();
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(data.join("VERSION"), "1\n").unwrap();
     // A crashed server leaves its socket file behind.
     let socket = control::socket_path(&data);
     drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
