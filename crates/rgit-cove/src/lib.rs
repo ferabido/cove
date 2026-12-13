@@ -10,8 +10,8 @@ pub mod logging;
 pub const VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (commit ",
-    env!("COVE_COMMIT"),
+    env!("COVE_BUILD_GIT_COMMIT"),
     ", rgit ",
-    env!("COVE_RGIT_REVISION"),
+    env!("COVE_BUILD_RGIT_REVISION"),
     ")"
 );
