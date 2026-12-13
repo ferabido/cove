@@ -96,6 +96,9 @@ fn short(entries: &[TimelineEntry]) -> Vec<String> {
             TimelineEvent::Closed { reason } => format!("closed:{reason:?}"),
             TimelineEvent::Reopened => "reopened".to_owned(),
             TimelineEvent::TitleChanged { from, to } => format!("title:{from}>{to}"),
+            TimelineEvent::Referenced { source } => {
+                format!("ref:{}/{}#{}", source.owner, source.repository, source.number)
+            }
             other => format!("{other:?}"),
         })
         .collect()

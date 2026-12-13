@@ -50,6 +50,8 @@ mod mentions;
 mod milestones;
 mod policy;
 mod query;
+mod references;
+mod refs;
 
 pub use query::{
     IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, StateFilter, TEXT_MAX_LEN,
@@ -362,6 +364,31 @@ pub enum TimelineEvent {
         /// The user; `None` once the account is gone.
         assignee: Option<IssueUser>,
     },
+    /// Another issue or pull request mentions this one (`#123`, `owner/repo#123`; see `references.rs`).
+    /// Only shown to actors who may read the source.
+    Referenced {
+        /// Where the mention is.
+        source: ReferenceSource,
+    },
+}
+
+/// The issue or pull request that mentions another one, and where.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReferenceSource {
+    /// The issue.
+    pub issue: IssueId,
+    /// The name of the owner of its repository.
+    pub owner: String,
+    /// The name of its repository.
+    pub repository: String,
+    /// Its number.
+    pub number: i64,
+    /// Issue or pull request.
+    pub kind: IssueKind,
+    /// Its title.
+    pub title: String,
+    /// The comment that mentions; `None`: the body.
+    pub comment: Option<CommentId>,
 }
 
 /// The stored kinds of [`TimelineEvent`].
@@ -376,6 +403,7 @@ mod kinds {
     pub(super) const DEMILESTONED: &str = "demilestoned";
     pub(super) const ASSIGNED: &str = "assigned";
     pub(super) const UNASSIGNED: &str = "unassigned";
+    pub(super) const REFERENCED: &str = "referenced";
 }
 
 /// A version of an edited body or comment.
@@ -617,6 +645,8 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         kinds::UNASSIGNED => TimelineEvent::Unassigned {
             assignee: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
         },
+        // Built by `list_timeline`, which knows the sources and who may see them.
+        kinds::REFERENCED => return Err(Error::Internal),
         other => {
             tracing::error!(kind = other, "unknown timeline kind in the database");
             return Err(Error::Internal);
@@ -745,6 +775,12 @@ pub async fn create_issue(ctx: &Ctx, actor: &Actor, input: CreateIssue) -> Resul
         },
     )
     .await?;
+    if input.body.contains('#') {
+        let row = store::get_by_number(uow.tx(), repo, number)
+            .await?
+            .ok_or(Error::Internal)?;
+        references::sync(&mut uow, &mut resolver, actor, &row, None, &input.body).await?;
+    }
     let issue = reload(&mut uow, repo, number).await?;
     uow.commit().await?;
     Ok(issue)
@@ -842,6 +878,7 @@ pub async fn update_issue(ctx: &Ctx, actor: &Actor, input: UpdateIssue) -> Resul
             },
         )
         .await?;
+        references::sync(&mut uow, &mut resolver, actor, &row, None, body).await?;
     }
     let change = IssueChange::new(row.repository_id, row.id, row.number);
     uow.publish(Event::IssueEdited(IssueEdited::new(change, changed)));
@@ -964,6 +1001,9 @@ pub async fn create_comment(ctx: &Ctx, actor: &Actor, input: CreateComment) -> R
     )
     .await?;
     store::touch(uow.tx(), row.id, 1, now).await?;
+    if input.body.contains('#') {
+        references::sync(&mut uow, &mut resolver, actor, &row, Some(id), &input.body).await?;
+    }
     let change = IssueChange::new(row.repository_id, row.id, row.number);
     uow.publish(Event::IssueCommentCreated(IssueCommentChange::new(change, id)));
     mentions::record_mentions(
@@ -1040,6 +1080,15 @@ pub async fn edit_comment(ctx: &Ctx, actor: &Actor, input: EditComment) -> Resul
         },
     )
     .await?;
+    references::sync(
+        &mut uow,
+        &mut resolver,
+        actor,
+        &issue,
+        Some(comment.id),
+        &input.body,
+    )
+    .await?;
     let change = IssueChange::new(issue.repository_id, issue.id, issue.number);
     uow.publish(Event::IssueCommentEdited(IssueCommentChange::new(
         change, comment.id,
@@ -1105,19 +1154,31 @@ pub async fn list_timeline(
         },
     )
     .await?;
+    let sources = references::visible_sources(ctx, &mut resolver, &rows).await?;
+    // Entries the actor may not see stay out of the page but still count for its position, so the
+    // cursors and the end of the list are those of the unfiltered timeline (a page may be short).
     let items = rows
         .into_iter()
         .map(|row| {
             let key = (row.created_at, row.id);
-            entry_from_row(row).map(|entry| (key, entry))
+            let entry = if row.kind == kinds::REFERENCED {
+                references::referenced_entry(row, &sources)
+            } else {
+                entry_from_row(row).map(Some)
+            };
+            entry.map(|entry| (key, entry))
         })
         .collect::<Result<Vec<_>, Error>>()?;
-    Ok(Page::from_probe(
+    let page = Page::from_probe(
         items,
         limit,
         |(key, _)| Cursor::encode(TIMELINE_LIST, key),
         |(_, item)| item,
-    ))
+    );
+    Ok(Page {
+        items: page.items.into_iter().flatten().collect(),
+        next_cursor: page.next_cursor,
+    })
 }
 
 /// The stored versions of the body of an issue (`comment` `None`) or of one of its comments, newest

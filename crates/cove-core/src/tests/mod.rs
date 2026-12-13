@@ -7,6 +7,7 @@ mod discovery;
 mod events;
 mod instance;
 mod issue_queries;
+mod issue_references;
 mod issues;
 mod issues_organize;
 mod orgs;
