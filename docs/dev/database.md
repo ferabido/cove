@@ -296,6 +296,27 @@ filters and cursors).
   condition to `push_filter` in the store, a field to `IssueQuery` (it has `Default`; JSON fields may
   be missing) and set it in `query.rs::filter`; the counters use the same function.
 
+### Labels, milestones, assignees, mentions (E10.4 to E10.6)
+
+Migration `0018_labels_milestones_assignees.sql`; queries in `cove_store::{labels, milestones,
+issue_links}`, rules in `cove_core::issues::{labels, milestones, assignees, mentions}` (permissions:
+`policy::organize`, writers of the unit).
+
+| Table | Holds |
+|---|---|
+| `labels` | per repository: `name`/`lower_name` (unique), `#rrggbb` colour, description, `is_exclusive` (needs a `scope/` in the name) |
+| `issue_labels (issue_id, label_id)` | labels on an issue; cascades from both sides |
+| `milestones` | per repository: unique `lower_title`, description, `due_at`, `is_closed`, `closed_at`; progress and overdue are computed |
+| `issues.milestone_id` | the milestone of an issue; `ON DELETE SET NULL` |
+| `issue_assignees (issue_id, user_id)` | assignees (write access to the unit is checked when assigning) |
+| `issue_mentions` | resolved `@name` mentions of the body (`comment_id` NULL) or a comment: only users who may read the issue |
+| `issue_timeline.{label_id, milestone_id, subject_user_id}` | what entries `label_added/removed`, `milestoned/demilestoned`, `assigned/unassigned` point at (`SET NULL`); the name is also kept in `new_value` |
+
+The list filters (`labels`, `milestone`, `no_milestone`, `assignee`, `no_assignee`, `mentioned`) are
+conditions in `push_filter` and resolve names in SQL, so they cost no extra query. Filters by id for other
+callers: `cove_store::{labels::push_has_label, milestones::push_in_milestone,
+issue_links::push_assigned_to, issue_links::push_mentioning}` (query over `issues i`).
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

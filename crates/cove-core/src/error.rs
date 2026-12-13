@@ -190,6 +190,9 @@ pub mod codes {
     /// The value names the repository's owner, who cannot be its collaborator (nor the new owner of a
     /// transfer).
     pub const IS_OWNER: &str = "is_owner";
+    /// The value names a user who may not take part in the issues of the repository, so they cannot be
+    /// assigned (E10.6).
+    pub const NOT_ASSIGNABLE: &str = "not_assignable";
 
     // Conflict codes.
 

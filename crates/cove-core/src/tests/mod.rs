@@ -8,6 +8,7 @@ mod events;
 mod instance;
 mod issue_queries;
 mod issues;
+mod issues_organize;
 mod orgs;
 mod passwords;
 mod repos;

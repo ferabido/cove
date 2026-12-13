@@ -36,12 +36,15 @@ macro_rules! issue_columns {
     };
 }
 
-/// The columns of [`TimelineRow`], for `FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id`.
+/// The columns of [`TimelineRow`], for `FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id LEFT
+/// JOIN users s ON s.id = t.subject_user_id`.
 macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
-         t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at \
-         FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id"
+         t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, \
+         t.milestone_id, t.subject_user_id, s.name AS subject_name, s.display_name AS subject_display_name \
+         FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
+         LEFT JOIN users s ON s.id = t.subject_user_id"
     };
 }
 
@@ -271,6 +274,16 @@ pub struct TimelineRow {
     pub updated_at: Timestamp,
     /// A comment's last edit.
     pub edited_at: Option<Timestamp>,
+    /// The label of `label_added` and `label_removed` entries (`None` once it is deleted).
+    pub label_id: Option<crate::ids::LabelId>,
+    /// The milestone of `milestoned` and `demilestoned` entries (`None` once it is deleted).
+    pub milestone_id: Option<crate::ids::MilestoneId>,
+    /// The user of `assigned` and `unassigned` entries (`None` once the account is gone).
+    pub subject_user_id: Option<UserId>,
+    /// Their name.
+    pub subject_name: Option<String>,
+    /// Their display name.
+    pub subject_display_name: Option<String>,
 }
 
 /// A new timeline entry for [`insert_entry`].
@@ -545,6 +558,19 @@ pub struct IssueFilter<'a> {
     pub updated_from: Option<Timestamp>,
     /// Last changed before this time.
     pub updated_until: Option<Timestamp>,
+    /// Only issues that carry every one of these labels (lowercase names; a label is found by its name in
+    /// the repository of the issue).
+    pub labels: &'a [String],
+    /// Only issues in the milestone with this lowercase title (of the issue's repository).
+    pub milestone_lower_title: Option<&'a str>,
+    /// Only issues without a milestone.
+    pub no_milestone: bool,
+    /// Only issues assigned to the user with this lowercase name.
+    pub assignee_lower_name: Option<&'a str>,
+    /// Only issues with no assignee.
+    pub no_assignee: bool,
+    /// Only issues that mention the user with this lowercase name (body or a comment).
+    pub mentioned_lower_name: Option<&'a str>,
 }
 
 impl<'a> IssueFilter<'a> {
@@ -560,6 +586,12 @@ impl<'a> IssueFilter<'a> {
             created_until: None,
             updated_from: None,
             updated_until: None,
+            labels: &[],
+            milestone_lower_title: None,
+            no_milestone: false,
+            assignee_lower_name: None,
+            no_assignee: false,
+            mentioned_lower_name: None,
         }
     }
 }
@@ -635,6 +667,48 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
             .push(" ESCAPE '\\' OR i.body LIKE ")
             .push_bind(pattern)
             .push(" ESCAPE '\\')");
+    }
+    for label in filter.labels {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM issue_labels fl JOIN labels fk ON fk.id = fl.label_id \
+                 WHERE fl.issue_id = i.id AND fk.lower_name = ",
+            )
+            .push_bind(label.clone())
+            .push(")");
+    }
+    if let Some(title) = filter.milestone_lower_title {
+        query
+            .push(
+                " AND i.milestone_id IN (SELECT fm.id FROM milestones fm \
+                 WHERE fm.repository_id = i.repository_id AND fm.lower_title = ",
+            )
+            .push_bind(title.to_owned())
+            .push(")");
+    }
+    if filter.no_milestone {
+        query.push(" AND i.milestone_id IS NULL");
+    }
+    if let Some(user) = filter.assignee_lower_name {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM issue_assignees fa WHERE fa.issue_id = i.id AND fa.user_id = \
+                 (SELECT id FROM users WHERE lower_name = ",
+            )
+            .push_bind(user.to_owned())
+            .push("))");
+    }
+    if filter.no_assignee {
+        query.push(" AND NOT EXISTS (SELECT 1 FROM issue_assignees fa WHERE fa.issue_id = i.id)");
+    }
+    if let Some(user) = filter.mentioned_lower_name {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM issue_mentions fm WHERE fm.issue_id = i.id AND fm.user_id = \
+                 (SELECT id FROM users WHERE lower_name = ",
+            )
+            .push_bind(user.to_owned())
+            .push("))");
     }
     for (column, op, bound) in [
         ("i.created_at", ">=", filter.created_from),

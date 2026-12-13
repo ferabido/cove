@@ -44,6 +44,10 @@
 //! switch publishes [`Event::RepositoryUpdated`] with `issues_enabled`. A call that changes nothing
 //! (closing a closed issue, an edit to the same text) publishes nothing.
 
+mod assignees;
+mod labels;
+mod mentions;
+mod milestones;
 mod policy;
 mod query;
 
@@ -52,8 +56,21 @@ pub use query::{
     count_issues, list_issues,
 };
 
+pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};
+pub use labels::{
+    CreateLabel, DefaultLabel, Label, LabelRef, UpdateLabel, add_issue_label, create_default_labels,
+    create_label, default_labels, delete_label, get_label, list_issue_labels, list_labels,
+    remove_issue_label, update_label,
+};
+pub use mentions::{MENTIONS_MAX, extract_mentions, resolve_mentions};
+pub use milestones::{
+    CreateMilestone, Milestone, MilestoneRef, UpdateMilestone, close_milestone, create_milestone,
+    delete_milestone, get_milestone, issue_milestone, list_milestones, reopen_milestone, set_issue_milestone,
+    update_milestone,
+};
+
 use cove_store::Timestamp;
-use cove_store::ids::{CommentId, IssueId, RepoId, TimelineId, UserId};
+use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, TimelineId, UserId};
 use cove_store::issues::{
     self as store, IssueRow, ListTimeline, ListVersions, NewEntry, NewIssue, NewVersion, TimelineRow,
     VersionRow,
@@ -307,6 +324,44 @@ pub enum TimelineEvent {
         /// The title after.
         to: String,
     },
+    /// A label was put on the issue (E10.4).
+    LabelAdded {
+        /// The name of the label when it was put on.
+        label: String,
+        /// The label; `None` once it is deleted.
+        label_id: Option<LabelId>,
+    },
+    /// A label was taken off the issue (E10.4).
+    LabelRemoved {
+        /// The name of the label when it was taken off.
+        label: String,
+        /// The label; `None` once it is deleted.
+        label_id: Option<LabelId>,
+    },
+    /// The issue was put into a milestone (E10.5).
+    Milestoned {
+        /// The title of the milestone when it was set.
+        milestone: String,
+        /// The milestone; `None` once it is deleted.
+        milestone_id: Option<MilestoneId>,
+    },
+    /// The issue was taken out of a milestone (E10.5).
+    Demilestoned {
+        /// The title of the milestone when it was taken out.
+        milestone: String,
+        /// The milestone; `None` once it is deleted.
+        milestone_id: Option<MilestoneId>,
+    },
+    /// A user was assigned (E10.6).
+    Assigned {
+        /// The assignee; `None` once the account is gone.
+        assignee: Option<IssueUser>,
+    },
+    /// A user was taken off (E10.6).
+    Unassigned {
+        /// The user; `None` once the account is gone.
+        assignee: Option<IssueUser>,
+    },
 }
 
 /// The stored kinds of [`TimelineEvent`].
@@ -315,6 +370,12 @@ mod kinds {
     pub(super) const CLOSED: &str = "closed";
     pub(super) const REOPENED: &str = "reopened";
     pub(super) const TITLE_CHANGED: &str = "title_changed";
+    pub(super) const LABEL_ADDED: &str = "label_added";
+    pub(super) const LABEL_REMOVED: &str = "label_removed";
+    pub(super) const MILESTONED: &str = "milestoned";
+    pub(super) const DEMILESTONED: &str = "demilestoned";
+    pub(super) const ASSIGNED: &str = "assigned";
+    pub(super) const UNASSIGNED: &str = "unassigned";
 }
 
 /// A version of an edited body or comment.
@@ -425,6 +486,20 @@ async fn authorize_repo(
         .await
 }
 
+/// The repository `repo` checked for organizing its issues (labels, milestones): whoever writes the
+/// issues unit (`policy::organize`), inside a command.
+async fn authorize_organize(
+    uow: &mut UnitOfWork,
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: &RepoRef,
+) -> Result<Authorized, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let granted = authorize_repo(uow, &mut resolver, repo).await?;
+    policy::organize(actor, &granted, Unit::Issues)?;
+    Ok(granted)
+}
+
 /// The issue `issue` names and its repository checked for reading the unit of the issue's kind, inside a
 /// command. A repository that may not be read, a unit switched off, a number that does not exist: all
 /// `NotFound` (or the refusal of the repository).
@@ -519,6 +594,28 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         kinds::TITLE_CHANGED => TimelineEvent::TitleChanged {
             from: row.old_value.unwrap_or_default(),
             to: row.new_value.unwrap_or_default(),
+        },
+        kinds::LABEL_ADDED => TimelineEvent::LabelAdded {
+            label: row.new_value.unwrap_or_default(),
+            label_id: row.label_id,
+        },
+        kinds::LABEL_REMOVED => TimelineEvent::LabelRemoved {
+            label: row.new_value.unwrap_or_default(),
+            label_id: row.label_id,
+        },
+        kinds::MILESTONED => TimelineEvent::Milestoned {
+            milestone: row.new_value.unwrap_or_default(),
+            milestone_id: row.milestone_id,
+        },
+        kinds::DEMILESTONED => TimelineEvent::Demilestoned {
+            milestone: row.new_value.unwrap_or_default(),
+            milestone_id: row.milestone_id,
+        },
+        kinds::ASSIGNED => TimelineEvent::Assigned {
+            assignee: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
+        },
+        kinds::UNASSIGNED => TimelineEvent::Unassigned {
+            assignee: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
         },
         other => {
             tracing::error!(kind = other, "unknown timeline kind in the database");
@@ -634,6 +731,20 @@ pub async fn create_issue(ctx: &Ctx, actor: &Actor, input: CreateIssue) -> Resul
     )
     .await?;
     uow.publish(Event::IssueOpened(IssueChange::new(repo, id, number)));
+    mentions::record_mentions(
+        &mut uow,
+        granted.row(),
+        &mentions::Text {
+            issue: id,
+            number,
+            unit: Unit::Issues,
+            comment: None,
+            text: &input.body,
+            author: Some(author),
+            replace: false,
+        },
+    )
+    .await?;
     let issue = reload(&mut uow, repo, number).await?;
     uow.commit().await?;
     Ok(issue)
@@ -716,6 +827,22 @@ pub async fn update_issue(ctx: &Ctx, actor: &Actor, input: UpdateIssue) -> Resul
         now,
     )
     .await?;
+    if let Some(body) = new_body {
+        mentions::record_mentions(
+            &mut uow,
+            granted.row(),
+            &mentions::Text {
+                issue: row.id,
+                number: row.number,
+                unit: kind.unit(),
+                comment: None,
+                text: body,
+                author: editor,
+                replace: true,
+            },
+        )
+        .await?;
+    }
     let change = IssueChange::new(row.repository_id, row.id, row.number);
     uow.publish(Event::IssueEdited(IssueEdited::new(change, changed)));
     let issue = reload(&mut uow, row.repository_id, row.number).await?;
@@ -839,6 +966,20 @@ pub async fn create_comment(ctx: &Ctx, actor: &Actor, input: CreateComment) -> R
     store::touch(uow.tx(), row.id, 1, now).await?;
     let change = IssueChange::new(row.repository_id, row.id, row.number);
     uow.publish(Event::IssueCommentCreated(IssueCommentChange::new(change, id)));
+    mentions::record_mentions(
+        &mut uow,
+        granted.row(),
+        &mentions::Text {
+            issue: row.id,
+            number: row.number,
+            unit: kind.unit(),
+            comment: Some(id),
+            text: &input.body,
+            author: Some(author),
+            replace: false,
+        },
+    )
+    .await?;
     let comment = load_comment(&mut uow, row.id, id).await?;
     uow.commit().await?;
     Ok(comment)
@@ -885,6 +1026,20 @@ pub async fn edit_comment(ctx: &Ctx, actor: &Actor, input: EditComment) -> Resul
     .await?;
     store::update_comment(uow.tx(), comment.id, &input.body, now).await?;
     store::touch(uow.tx(), issue.id, 0, now).await?;
+    mentions::record_mentions(
+        &mut uow,
+        granted.row(),
+        &mentions::Text {
+            issue: issue.id,
+            number: issue.number,
+            unit: kind.unit(),
+            comment: Some(comment.id),
+            text: &input.body,
+            author: actor.user_id(),
+            replace: true,
+        },
+    )
+    .await?;
     let change = IssueChange::new(issue.repository_id, issue.id, issue.number);
     uow.publish(Event::IssueCommentEdited(IssueCommentChange::new(
         change, comment.id,
