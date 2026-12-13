@@ -1,0 +1,233 @@
+//! Migrations at start: from an empty file, re-open, copy before pending migrations, newer schema.
+
+use std::path::{Path, PathBuf};
+
+use sqlx::migrate::{MigrateError, Migration, MigrationType, Migrator};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use sqlx::{Connection, SqlSafeStr};
+
+use super::set;
+use crate::store::MIGRATOR;
+use crate::{Store, StoreError, StoreOptions, meta};
+
+fn embedded_versions() -> Vec<i64> {
+    MIGRATOR.iter().map(|migration| migration.version).collect()
+}
+
+fn newest_embedded() -> i64 {
+    *embedded_versions().last().unwrap()
+}
+
+/// The embedded migrations plus one more, as a newer binary would have them.
+fn newer_migrator() -> Migrator {
+    let mut migrations: Vec<Migration> = MIGRATOR.iter().cloned().collect();
+    migrations.push(Migration::new(
+        newest_embedded() + 1,
+        "test only".into(),
+        MigrationType::Simple,
+        "CREATE TABLE test_extra (id INTEGER NOT NULL PRIMARY KEY)".into_sql_str(),
+        false,
+    ));
+    Migrator::with_migrations(migrations)
+}
+
+fn backups(dir: &Path) -> Vec<PathBuf> {
+    match std::fs::read_dir(dir) {
+        Ok(entries) => entries.map(|entry| entry.unwrap().path()).collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => panic!("{error}"),
+    }
+}
+
+async fn table_exists(conn: &mut SqliteConnection, name: &str) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = $1)")
+        .bind(name)
+        .fetch_one(conn)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn migrates_an_empty_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    std::fs::File::create(&options.db_path).unwrap();
+
+    let store = Store::open(options.clone()).await.unwrap();
+    let report = store.migration_report();
+    assert_eq!(report.applied, embedded_versions());
+    assert_eq!(report.backup, None);
+    assert_eq!(report.schema_version, newest_embedded());
+    assert!(backups(&options.backup_dir).is_empty());
+
+    set(&store, "instance", "test").await;
+    assert_eq!(
+        meta::get(store.reader(), "instance").await.unwrap().as_deref(),
+        Some("test")
+    );
+    store.close().await;
+}
+
+#[tokio::test]
+async fn creates_a_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+
+    let store = Store::open(options.clone()).await.unwrap();
+    assert!(options.db_path.is_file());
+    assert_eq!(store.migration_report().applied, embedded_versions());
+    assert_eq!(store.migration_report().backup, None);
+    store.close().await;
+}
+
+#[tokio::test]
+async fn a_missing_directory_is_an_open_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path().join("missing"));
+    let error = Store::open(options).await.unwrap_err();
+    assert!(matches!(error, StoreError::Open { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn reopening_applies_nothing_and_copies_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let store = Store::open(options.clone()).await.unwrap();
+    set(&store, "kept", "yes").await;
+    store.close().await;
+
+    let store = Store::open(options.clone()).await.unwrap();
+    let report = store.migration_report();
+    assert!(report.applied.is_empty());
+    assert_eq!(report.backup, None);
+    assert_eq!(report.schema_version, newest_embedded());
+    assert!(backups(&options.backup_dir).is_empty());
+    assert_eq!(
+        meta::get(store.reader(), "kept").await.unwrap().as_deref(),
+        Some("yes")
+    );
+    store.close().await;
+}
+
+#[tokio::test]
+async fn a_pending_migration_copies_the_database_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let store = Store::open(options.clone()).await.unwrap();
+    set(&store, "kept", "yes").await;
+    store.close().await;
+
+    let next = newest_embedded() + 1;
+    let store = Store::open_with(options.clone(), &newer_migrator())
+        .await
+        .unwrap();
+    let report = store.migration_report().clone();
+    assert_eq!(report.applied, vec![next]);
+    assert_eq!(report.schema_version, next);
+    let backup = report.backup.expect("a copy before the migration");
+    assert_eq!(backups(&options.backup_dir), vec![backup.clone()]);
+    let name = backup.file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("rgit-cove-"), "{name}");
+    assert!(name.ends_with(&format!("Z-before-{next:04}.db")), "{name}");
+
+    // The live database has the new table and the data.
+    let mut tx = store.read().await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM test_extra")
+        .fetch_one(&mut tx)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    tx.finish().await.unwrap();
+    assert_eq!(
+        meta::get(store.reader(), "kept").await.unwrap().as_deref(),
+        Some("yes")
+    );
+    store.close().await;
+
+    // The copy is the database as it was before: the data, the old schema version, no new table.
+    let mut copy =
+        SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&backup).read_only(true))
+            .await
+            .unwrap();
+    assert_eq!(
+        meta::get(&mut copy, "kept").await.unwrap().as_deref(),
+        Some("yes")
+    );
+    assert!(!table_exists(&mut copy, "test_extra").await);
+    let version: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+        .fetch_one(&mut copy)
+        .await
+        .unwrap();
+    assert_eq!(version, newest_embedded());
+    copy.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_new_database_is_not_copied() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let store = Store::open_with(options.clone(), &newer_migrator())
+        .await
+        .unwrap();
+    assert_eq!(
+        store.migration_report().applied.len(),
+        embedded_versions().len() + 1
+    );
+    assert_eq!(store.migration_report().backup, None);
+    assert!(backups(&options.backup_dir).is_empty());
+    store.close().await;
+}
+
+#[tokio::test]
+async fn refuses_a_database_from_a_newer_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let store = Store::open_with(options.clone(), &newer_migrator())
+        .await
+        .unwrap();
+    set(&store, "kept", "yes").await;
+    store.close().await;
+
+    let error = Store::open(options.clone()).await.unwrap_err();
+    match error {
+        StoreError::NewerSchema { applied, known } => {
+            assert_eq!(applied, newest_embedded() + 1);
+            assert_eq!(known, newest_embedded());
+        }
+        other => panic!("expected NewerSchema, got {other:?}"),
+    }
+    assert!(backups(&options.backup_dir).is_empty());
+
+    // The database is untouched: the newer binary still opens it.
+    let store = Store::open_with(options, &newer_migrator()).await.unwrap();
+    assert!(store.migration_report().applied.is_empty());
+    assert_eq!(
+        meta::get(store.reader(), "kept").await.unwrap().as_deref(),
+        Some("yes")
+    );
+    store.close().await;
+}
+
+#[tokio::test]
+async fn refuses_a_changed_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    Store::open(options.clone()).await.unwrap().close().await;
+
+    let mut migrations: Vec<Migration> = MIGRATOR.iter().cloned().collect();
+    let first = migrations[0].version;
+    migrations[0] = Migration::new(
+        first,
+        migrations[0].description.clone(),
+        MigrationType::Simple,
+        "CREATE TABLE changed (id INTEGER NOT NULL PRIMARY KEY)".into_sql_str(),
+        false,
+    );
+    let error = Store::open_with(options, &Migrator::with_migrations(migrations))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, StoreError::Migrate(MigrateError::VersionMismatch(version)) if version == first),
+        "{error:?}"
+    );
+}
