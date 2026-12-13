@@ -19,5 +19,5 @@ Details: [09-testing-and-workflow.md](../concept/09-testing-and-workflow.md).
 - Few CI runs, each meaningful; the workstation stays free of long test runs.
 - Integration problems appear at the end of a milestone, so milestones must stay small (at most about ten
   issues) and every issue needs good targeted tests.
-- Unpushed work exists only locally until the milestone is done; a backup that is not a push covers this
-  ([11](../concept/11-risks-and-open-questions.md), question 10).
+- Unpushed work exists only locally until the milestone is done. The owner decided that no separate backup
+  is made: milestones are small and the workstation's normal backup applies.

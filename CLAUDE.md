@@ -1,4 +1,4 @@
-# rgit-server: working rules
+# rgit-cove: working rules
 
 A Gitea-class forge in Rust on the rgit library: functions first, MCP first, then web UI, then REST.
 Concept in `docs/concept/` (start with `00-overview.md`), decisions in `docs/adr/`, the plan in
@@ -20,25 +20,25 @@ commit messages: English.
 
 ## Order of work inside an issue (ADR 0003)
 
-1. Service function in `rgs-core` with permission check, validation, events and tests.
-2. MCP tool in `rgs-mcp` (follow `docs/mcp/design.md`), with a test through the MCP client of the harness.
-3. Web page in `rgs-web`, if the issue has one.
-4. REST endpoint in `rgs-api`, if the issue has one.
+1. Service function in `cove-core` with permission check, validation, events and tests.
+2. MCP tool in `cove-mcp` (follow `docs/mcp/design.md`), with a test through the MCP client of the harness.
+3. Web page in `cove-web`, if the issue has one.
+4. REST endpoint in `cove-api`, if the issue has one.
 
 ## Hard rules
 
 - **No child processes.** The server never starts `git`, `rgit` or any other program. If the rgit library
   lacks something, do not work around it: it becomes an issue of epic E02 (work in the rgit repository).
-- **Interfaces hold no rules.** `rgs-mcp`, `rgs-web`, `rgs-api`, `rgs-transport` and the CLI depend on
-  `rgs-core` only: no SQL, no rgit call, no permission decision. `rgs-git` is the only crate that depends
-  on rgit; `rgs-store` the only one with SQL.
+- **Interfaces hold no rules.** `cove-mcp`, `cove-web`, `cove-api`, `cove-transport` and the CLI depend on
+  `cove-core` only: no SQL, no rgit call, no permission decision. `cove-git` is the only crate that depends
+  on rgit; `cove-store` the only one with SQL.
 - Every service takes an `Actor`. Private things answer "not found" to those without access.
 - Every list is cursor-paginated and bounded. No unbounded history walk in a request; pass a `Cancel` and a
   deadline to library calls.
 - Services return codes and structured data, never texts or HTML. Web texts exist in English and German.
 - MCP: every tool has typed input and output, annotations, a test and a schema snapshot; destructive tools
   need confirmation; user-written content is returned as delimited data.
-- Tests use the harness (`rgs-test`): temporary data directory, random port, isolated `HOME`,
+- Tests use the harness (`cove-test`): temporary data directory, random port, isolated `HOME`,
   `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` inside the temporary directory. **No test
   may read or write the machine's git configuration.**
 - No secrets in the repository, in logs or in tool results.
@@ -56,23 +56,25 @@ commit messages: English.
 - Pinned by revision in the workspace `Cargo.toml`. A local `[patch]` override for work on both
   repositories is never committed.
 - Library work (epic E02, milestones M01 and M05) happens in `~/Work/rgit` under that repository's rules.
-- Filing issues in the public rgit repository needs the owner's approval.
+- Issues in the public rgit repository are allowed when worded neutrally: the library function only, no
+  mention of this private project.
 
 ## Plan files
 
 - `plan/plan.txt` is the source. After a change: `python3 plan/create_issues.py --check` and
   `python3 plan/roadmap.py`.
-- `plan/create_issues.py` only creates what is not in `plan/created.json`; it never edits existing issues.
-  Changes to existing issues are made on GitHub and mirrored in `plan.txt`.
+- `plan/create_issues.py` creates what is not in `plan/created.json`. With `--sync` it rewrites title and
+  body of existing issues from the plan, so change issue texts in `plan.txt`, never by hand on GitHub
+  (comments are untouched).
 
 ## Architecture in brief
 
 ```
-rgs (binary rgit-server, CLI)
-  interfaces:  rgs-mcp   rgs-web   rgs-api   rgs-transport (smart HTTP, SSH)
-  functions:   rgs-core  (services, Actor, permissions, events)
-  foundations: rgs-store (SQLite)   rgs-git (rgit library)   rgs-jobs
-  tests:       rgs-test  (harness)
+rgit-cove (binary, CLI, wiring)
+  interfaces:  cove-mcp   cove-web   cove-api   cove-transport (smart HTTP, SSH)
+  functions:   cove-core  (services, Actor, permissions, events)
+  foundations: cove-store (SQLite)   cove-git (rgit library)   cove-jobs
+  tests:       cove-test  (harness)
 ```
 
 Benchmarks run on the workstation or on titan, never in CI.

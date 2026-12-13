@@ -5,17 +5,17 @@ Goal: from download to a working instance in under a minute, with nothing instal
 ## First start
 
 ```
-$ ./rgit-server
-rgit-server 0.1.0
+$ ./rgit-cove
+rgit-cove 0.1.0
   data      ./data (created)
   http      http://0.0.0.0:3000   MCP at /mcp
   ssh       0.0.0.0:2222
-  no administrator yet - create one:  rgit-server admin user create --admin <name>
+  no administrator yet - create one:  rgit-cove admin user create --admin <name>
 
-$ ./rgit-server admin user create --admin florian
+$ ./rgit-cove admin user create --admin florian
   user florian created (administrator)
-  access token (shown once): rgs_...
-  connect an MCP client:  claude mcp add --transport http rgit http://localhost:3000/mcp --header "Authorization: Bearer rgs_..."
+  access token (shown once): cove_...
+  connect an MCP client:  claude mcp add --transport http rgit http://localhost:3000/mcp --header "Authorization: Bearer cove_..."
 ```
 
 In a container the administrator comes from bootstrap environment variables. From M19 on a browser shows a
@@ -25,13 +25,13 @@ but the health endpoint and the setup path answers.
 ## Configuration
 
 Nothing is required. Values are layered: built-in defaults, then an optional `config.toml`, then
-environment variables `RGS_*`, then command line flags. `rgit-server config show` prints every effective
+environment variables `COVE_*`, then command line flags. `rgit-cove config show` prints every effective
 value with its source. Unknown keys are errors.
 
 ```toml
 # config.toml - every line is optional
 base_url = "https://git.example.org"
-data_dir = "/var/lib/rgit-server"
+data_dir = "/var/lib/rgit-cove"
 
 [http]
 listen = "0.0.0.0:3000"
@@ -54,7 +54,7 @@ in the file or the environment is shown read-only with its source.
 
 ```
 data/
-  rgit-server.db        SQLite database (WAL)
+  rgit-cove.db        SQLite database (WAL)
   VERSION               layout version
   lock                  held by the running instance
   secret.key            instance secret, mode 0600
@@ -74,22 +74,22 @@ Everything the instance owns is here. Moving the directory moves the instance.
 
 | Task | How | Milestone |
 |---|---|---|
-| Backup | `rgit-server backup <file>` on the running server: database snapshot, then repositories and files | M09 |
-| Restore | `rgit-server restore <file>` into an empty data directory | M09 |
+| Backup | `rgit-cove backup <file>` on the running server: database snapshot, then repositories and files | M09 |
+| Restore | `rgit-cove restore <file>` into an empty data directory | M09 |
 | Upgrade | Replace the binary and start it. Migrations run automatically after a copy of the database. A database from a newer version is refused | M09 |
-| Check | `rgit-server doctor` compares database and disk and repairs simple findings | M09 |
+| Check | `rgit-cove doctor` compares database and disk and repairs simple findings | M09 |
 | HTTPS | Built in: certificate files or ACME | M09 |
-| Service | `rgit-server service install` writes a hardened systemd unit | M09 |
+| Service | `rgit-cove service install` writes a hardened systemd unit | M09 |
 | Container | Image from scratch, non-root, volume `/data` | M09 |
 | Reverse proxy | Trusted proxy setting; examples for Caddy, nginx, Traefik; sub-path hosting | M09 |
 | Maintenance | Scheduled gc, repack, commit-graph and bitmaps through the library; never blocks pushes | M09 |
 | Monitoring | `/healthz`, `/readyz`, protected Prometheus metrics | M09 |
-| Administration | Everything through `rgit-server admin ...` and the `admin` MCP toolset; pages in M25 | M02, M09, M25 |
+| Administration | Everything through `rgit-cove admin ...` and the `admin` MCP toolset; pages in M25 | M02, M09, M25 |
 
 ## Requirements
 
-Linux x86_64 or aarch64 (static musl binary), macOS for development. Windows as a server platform is an
-open question ([11](11-risks-and-open-questions.md)). Targets: start in under 100 ms, under 50 MB idle
+Linux x86_64 or aarch64 (static musl binary), macOS for development. Windows as a server platform is
+decided after 0.3 ([11](11-risks-and-open-questions.md)). Targets: start in under 100 ms, under 50 MB idle
 memory, a binary of a few tens of megabytes.
 
 ## Scale

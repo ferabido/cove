@@ -6,44 +6,44 @@
             MCP clients        browsers          REST clients, CI        git and rgit clients
                  │                 │                    │                        │
            ┌─────▼─────┐     ┌─────▼─────┐        ┌─────▼─────┐          ┌───────▼────────┐
-interfaces │  rgs-mcp  │     │  rgs-web  │        │  rgs-api  │          │ rgs-transport  │  + CLI (rgs)
+interfaces │ cove-mcp  │     │ cove-web  │        │ cove-api  │          │ cove-transport │  + CLI (rgit-cove)
            │ tools,    │     │ pages,    │        │ /api/v1   │          │ smart HTTP,    │
            │ resources │     │ templates │        │ (Gitea)   │          │ SSH, LFS       │
            └─────┬─────┘     └─────┬─────┘        └─────┬─────┘          └───────┬────────┘
                  └────────────┬────┴────────────────────┴────────────────────────┘
                               ▼
 functions            ┌─────────────────┐   every business rule: commands, queries,
-                     │    rgs-core     │   permission checks, validation, events
-                     └───┬────┬────┬───┘
-                         │    │    │
-foundations      ┌───────▼┐ ┌─▼────────┐ ┌▼─────────┐
-                 │rgs-store│ │ rgs-git  │ │ rgs-jobs │
-                 │ SQLite  │ │ rgit lib │ │ queue    │
-                 └─────────┘ └──────────┘ └──────────┘
+                     │    cove-core    │   permission checks, validation, events
+                     └────────┬────────┘
+              ┌───────────────┼───────────────┐
+foundations ┌─▼──────────┐ ┌──▼───────┐ ┌─────▼─────┐
+            │ cove-store │ │ cove-git │ │ cove-jobs │
+            │ SQLite     │ │ rgit lib │ │ queue     │
+            └────────────┘ └──────────┘ └───────────┘
 ```
 
 Dependencies point downwards only. The rule that keeps functions and interfaces apart
 ([ADR 0003](../adr/0003-functions-first-mcp-first.md)) is enforced by a test: an interface crate depends on
-`rgs-core` and on nothing below it, and contains no SQL and no rgit call.
+`cove-core` and on nothing below it, and contains no SQL and no rgit call.
 
 ## Crates
 
 | Crate | Content | Added in |
 |---|---|---|
-| `rgs` | The binary `rgit-server`: command line (clap), wiring, `admin`, `backup`, `doctor`, `mcp` subcommands | M00 |
-| `rgs-core` | Services: commands and queries per domain, `Actor`, permission model, typed errors, events | M00, M02 |
-| `rgs-store` | Database access (sqlx, SQLite), migrations, typed ids | M00 |
-| `rgs-git` | The only crate that depends on rgit: executor, repository cache, forge-level git operations | M00, M03 |
-| `rgs-jobs` | Persistent job queue, workers, scheduler | M00, M06 |
-| `rgs-transport` | Smart HTTP, built-in SSH server, later LFS | M03, M08 |
-| `rgs-mcp` | MCP server: transports, authorization, tool framework, toolsets, resources, prompts | M04 |
-| `rgs-web` | Web UI: templates, assets, page handlers | M19 |
-| `rgs-markup` | Markdown, sanitizer, syntax highlighting, HTML rendering of diffs | M20 |
-| `rgs-api` | REST API v1 | M27 |
-| `rgs-test` | Test harness: server in the test process, clients, fixtures | M00 |
+| `rgit-cove` | The binary: command line (clap), wiring, `admin`, `backup`, `doctor`, `mcp` subcommands | M00 |
+| `cove-core` | Services: commands and queries per domain, `Actor`, permission model, typed errors, events | M00, M02 |
+| `cove-store` | Database access (sqlx, SQLite), migrations, typed ids | M00 |
+| `cove-git` | The only crate that depends on rgit: executor, repository cache, forge-level git operations | M00, M03 |
+| `cove-jobs` | Persistent job queue, workers, scheduler | M00, M06 |
+| `cove-transport` | Smart HTTP, built-in SSH server, later LFS | M03, M08 |
+| `cove-mcp` | MCP server: transports, authorization, tool framework, toolsets, resources, prompts | M04 |
+| `cove-web` | Web UI: templates, assets, page handlers | M19 |
+| `cove-markup` | Markdown, sanitizer, syntax highlighting, HTML rendering of diffs | M20 |
+| `cove-api` | REST API v1 | M27 |
+| `cove-test` | Test harness: server in the test process, clients, fixtures | M00 |
 
-Later subsystems (`rgs-actions`, `rgs-registry`) get their own crates when their milestones start.
-Each interface can be switched off by a setting; `rgs-web` and `rgs-api` are also cargo features, so a
+Later subsystems (`cove-actions`, `cove-registry`) get their own crates when their milestones start.
+Each interface can be switched off by a setting; `cove-web` and `cove-api` are also cargo features, so a
 headless binary can be built.
 
 ## The service layer
@@ -67,7 +67,7 @@ The interfaces only translate: arguments in, results out, in their own format.
 
 ## Sync library in an async server
 
-rgit is synchronous and its `Repository` handle is `Send + Sync`. `rgs-git` bridges:
+rgit is synchronous and its `Repository` handle is `Send + Sync`. `cove-git` bridges:
 
 - Short reads run on a bounded blocking pool behind a semaphore, with a deadline that triggers `rgit::Cancel`.
 - Streaming operations (upload-pack, receive-pack, archives, large blobs) run on a dedicated blocking thread
@@ -97,7 +97,7 @@ retries with backoff and a scheduler for periodic tasks. There is no external br
 | Technique | Where |
 |---|---|
 | No process creation, no parsing of command output | every git operation |
-| One shared repository handle with mapped packs and caches | `rgs-git` |
+| One shared repository handle with mapped packs and caches | `cove-git` |
 | Immutable caches keyed by object id | last-commit maps, highlighted blobs, rendered Markdown, diffs, archives, mergeability |
 | Cursor (keyset) pagination, never a count of an unbounded history | all list queries |
 | Query budget per call, asserted in tests | services and pages |

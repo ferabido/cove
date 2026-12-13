@@ -37,8 +37,8 @@ Set by the owner ([ADR 0006](../adr/0006-delivery-and-test-policy.md)):
 
 | Just written | Run locally |
 |---|---|
-| A service function | `cargo test -p rgs-core <module>::<function>` |
-| An MCP tool | the test of that tool in `rgs-mcp` |
+| A service function | `cargo test -p cove-core <module>::<function>` |
+| An MCP tool | the test of that tool in `cove-mcp` |
 | A page or endpoint | its integration test |
 | A migration | the migration test |
 | Always before a commit | `cargo fmt`, `cargo clippy` for the touched crates |

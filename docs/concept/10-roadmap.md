@@ -69,7 +69,7 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 ## Order of work
 
 - One milestone at a time, in the order of the table. The two milestones in the rgit repository (M01, M05)
-  may be worked on while the neighbouring rgit-server milestone is in progress, because they live in
+  may be worked on while the neighbouring rgit-cove milestone is in progress, because they live in
   another repository; each is still delivered and tested as a whole.
 - Inside a milestone the issues are worked in dependency order (column "After"); independent issues may
   be given to parallel agents that commit locally. Nothing is pushed before the milestone is complete.
@@ -812,7 +812,7 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | # | Epic | Area | Issues | Milestones | Goal |
 |---:|---|---|---:|---|---|
 | #1 | E01: Project foundation | infra | 11 | M00–M06 | A workspace, a delivery pipeline and the runtime core (configuration, data directory, database, HTTP server, events, jobs) that every later issue builds on. |
-| #2 | E02: rgit library prerequisites | rgit-lib | 14 | M01–M36 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-server waits for it. |
+| #2 | E02: rgit library prerequisites | rgit-lib | 14 | M01–M36 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
 | #3 | E03: Service layer and MCP server | mcp | 20 | M02–M49 | Functions and interfaces are decoupled. Every capability of the forge is a service function with permission checks and tests, and the Model Context Protocol server is the first and most complete interface to those functions: an extensive, well-designed tool set that lets an agent operate the whole forge. |
 | #4 | E04: Accounts and authentication | auth | 16 | M02–M39 | People and agents identify themselves to MCP, to git, to the web UI and to the API in every way a self-hosted forge needs, with safe defaults. |
 | #5 | E05: Repositories, permissions, organizations, forks | repo | 22 | M03–M25 | Repositories belong to users and organizations, are stored so that renames and transfers are cheap, and every access goes through one permission model. |
@@ -828,7 +828,7 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | #15 | E15: Releases, attachments, archives | content | 6 | M29 | Files that are not source code have a place: release assets, attachments and source archives. |
 | #16 | E16: Search | search | 3 | M32 | Finding repositories, people, issues and code is instant for people and for agents. |
 | #17 | E17: Wiki, activity and social | community | 11 | M34–M48 | The parts around the code that make a forge a place to work: documentation, activity and discovery. |
-| #18 | E18: Mirrors, import and migration | migrate | 10 | M36–M37 | Moving to rgit-server is easy: single repositories, whole projects with their history of issues and reviews, and complete Gitea instances. |
+| #18 | E18: Mirrors, import and migration | migrate | 10 | M36–M37 | Moving to rgit-cove is easy: single repositories, whole projects with their history of issues and reviews, and complete Gitea instances. |
 | #19 | E19: Git LFS | lfs | 6 | M38 | Large files work as they do on Gitea. |
 | #20 | E20: Security and signing | security | 9 | M31–M49 | The server is safe by default, including against the risks that come with an agent interface, and proves the origin of commits. |
 | #21 | E21: Projects | projects | 4 | M41 | Lightweight planning boards on top of issues. |

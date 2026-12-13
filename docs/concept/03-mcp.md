@@ -1,6 +1,6 @@
 # 03 – The MCP server
 
-The Model Context Protocol server is the first interface of rgit-server
+The Model Context Protocol server is the first interface of rgit-cove
 ([ADR 0003](../adr/0003-functions-first-mcp-first.md)). The aim is an extensive tool set with which an agent
 can operate the whole forge: set it up, host code, read and change code without cloning, track issues, open,
 review and merge pull requests, and administer the instance. The web UI arrives later and adds no function.
@@ -13,8 +13,8 @@ built on the official Rust SDK (`rmcp`).
 | Transport | Use |
 |---|---|
 | Streamable HTTP at `/mcp` | The normal case: local and remote clients connect to the running server |
-| stdio, `rgit-server mcp --url <server> --token-file <file>` | A bridge for clients that only start local processes |
-| stdio, `rgit-server mcp --local` | Administrator session through the control socket of the instance on the same machine; no token needed, permissions of the operating system user |
+| stdio, `rgit-cove mcp --url <server> --token-file <file>` | A bridge for clients that only start local processes |
+| stdio, `rgit-cove mcp --local` | Administrator session through the control socket of the instance on the same machine; no token needed, permissions of the operating system user |
 
 ## Authorization
 
@@ -49,7 +49,7 @@ or a query parameter on the URL).
 | later | notifications, releases, search, wiki, projects, actions, packages | M26– |
 
 Beside tools the server offers **resources** (files and directories at a revision,
-`rgit://{owner}/{repo}/{ref}/{path}`, with subscriptions from M16) and **prompts** for common workflows
+`cove://{owner}/{repo}/{ref}/{path}`, with subscriptions from M16) and **prompts** for common workflows
 (review a pull request, triage issues, summarize a repository, draft release notes; M14).
 
 ## Tool design rules

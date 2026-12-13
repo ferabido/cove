@@ -76,7 +76,7 @@ are different milestones; from M26 on they are one.
 
 ## Deliberately different from Gitea
 
-| Gitea | rgit-server | Why |
+| Gitea | rgit-cove | Why |
 |---|---|---|
 | Starts `git` for every operation | rgit library in-process | Speed, no installation, cancellation, one address space for caches |
 | Web UI first, API second | Services first; MCP, web and REST are adapters | Agents are first-class users; no logic is written twice |

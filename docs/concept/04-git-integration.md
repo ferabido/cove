@@ -1,7 +1,7 @@
 # 04 – git through the rgit library
 
 Rule ([ADR 0002](../adr/0002-git-through-the-rgit-library.md)): every git operation is a call into the rgit
-library inside the server process. The server starts no `git`, no `rgit` and no helper program. `rgs-git` is
+library inside the server process. The server starts no `git`, no `rgit` and no helper program. `cove-git` is
 the only crate with a dependency on rgit.
 
 ## What rgit offers today
@@ -80,11 +80,12 @@ memory. No temporary clone is created, nothing is checked out, no index file is 
 - The work is done in the rgit repository with rgit's rules: clean room (git's sources are not read;
   behaviour comes from documentation and from experiments with the git program), its conformance gate, its
   own branches and CI.
-- rgit-server pins rgit by revision. For work on both repositories at once a local `[patch]` override is
+- rgit-cove pins rgit by revision. For work on both repositories at once a local `[patch]` override is
   documented in `docs/dev/` (M00) and never committed.
-- The tracking issues live here (area `rgit-lib`). Filing matching issues in the public rgit repository
-  needs the owner's approval, because this repository is private.
-- A library issue is closed here when rgit-server pins a revision that contains the change.
+- The tracking issues live here (area `rgit-lib`). Matching issues may be filed in the public rgit
+  repository when worded neutrally: they describe the library function and do not mention this private
+  project (owner, 2026-12-13).
+- A library issue is closed here when rgit-cove pins a revision that contains the change.
 
 ## Tests
 

@@ -1,11 +1,10 @@
 # 00 – Overview
 
-Status: 2026-12-13, planning. Decisions marked *proposed* wait for the owner; the others were set by the
-owner on that day.
+Status: 2026-12-13, planning. All decisions below were set or confirmed by the owner on that day.
 
 ## Goal
 
-rgit-server is a software forge in the class of Gitea, written in Rust. It differs from Gitea in four ways:
+rgit-cove is a software forge in the class of Gitea, written in Rust. It differs from Gitea in four ways:
 
 1. **git is a library.** Every git operation is a call into the [rgit](https://github.com/BaamStudios/rgit)
    library inside the server process. No `git` (or `rgit`) program is installed or started.
@@ -27,7 +26,7 @@ protocol, and an importer for whole Gitea instances.
 
 | Principle | Consequence |
 |---|---|
-| Functions first | A feature is done in this order: service in `rgs-core` with permission checks and tests, MCP tools, web page, REST endpoint. A test proves the interface crates hold no SQL and no rgit call. |
+| Functions first | A feature is done in this order: service in `cove-core` with permission checks and tests, MCP tools, web page, REST endpoint. A test proves the interface crates hold no SQL and no rgit call. |
 | MCP first | The forge is complete and operable without the web UI (versions 0.1 and 0.2 are headless). Tools are designed for agents: task-oriented, bounded results, clear confirmation rules, scoped tokens. |
 | One process, no helpers | No child processes (one documented, opt-in exception: custom hook scripts), no external services. |
 | Bounded work | Cursor pagination everywhere, no unbounded history walks in a request, time budgets with `Cancel`, result size budgets. |
@@ -48,13 +47,13 @@ protocol, and an importer for whole Gitea instances.
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](../adr/0001-scope-and-compatibility.md) | A Gitea-class forge with its own data model; compatible at the protocol and API level, not drop-in | proposed |
+| [0001](../adr/0001-scope-and-compatibility.md) | A Gitea-class forge with its own data model; compatible at the protocol and API level, not drop-in | accepted (owner) |
 | [0002](../adr/0002-git-through-the-rgit-library.md) | git only through the rgit library, in-process | accepted (owner) |
 | [0003](../adr/0003-functions-first-mcp-first.md) | Service layer; MCP first, web UI second, REST third | accepted (owner) |
-| [0004](../adr/0004-stack.md) | tokio, axum, SQLite through sqlx, one binary | proposed |
-| [0005](../adr/0005-web-ui.md) | Server-rendered pages with small scripts, no frontend build step | proposed |
+| [0004](../adr/0004-stack.md) | tokio, axum, SQLite through sqlx, one binary | accepted (owner) |
+| [0005](../adr/0005-web-ui.md) | Server-rendered pages with small scripts, no frontend build step | accepted (owner) |
 | [0006](../adr/0006-delivery-and-test-policy.md) | One milestone at a time; targeted local tests; complete suite in CI on the milestone pull request | accepted (owner) |
-| [0007](../adr/0007-naming-and-provenance.md) | Crates `rgs-*`, binary `rgit-server`; Gitea may be read, Forgejo from v9 may not | proposed |
+| [0007](../adr/0007-naming-and-provenance.md) | Name `rgit-cove`, crates `cove-*`; Gitea may be read, Forgejo from v9 may not | accepted (owner) |
 
 ## Plan
 
@@ -81,11 +80,11 @@ protocol, and an importer for whole Gitea instances.
 | [08-security.md](08-security.md) | Security model, including the agent interface |
 | [09-testing-and-workflow.md](09-testing-and-workflow.md) | Test layers, the milestone workflow, CI |
 | [10-roadmap.md](10-roadmap.md) | Milestones, issues and epics (generated) |
-| [11-risks-and-open-questions.md](11-risks-and-open-questions.md) | Risks and what the owner still has to decide |
+| [11-risks-and-open-questions.md](11-risks-and-open-questions.md) | Risks, the owner's decisions and what is decided later |
 
 ## Related
 
-[rgit-cove](https://github.com/FloMaetschke/rgit-cove) is the earlier plan (2026-12-03) for a drop-in
-replacement of Gitea with Gitea's schema and frontend. rgit-server takes the opposite approach in those two
-points. Its inventory of Gitea v1.27.3 (routes, API operations, tables, git call sites) remains a useful
-reference. Whether rgit-cove continues is an open owner decision.
+[rgit-cove-dropin](https://github.com/FloMaetschke/rgit-cove-dropin) (archived) is the earlier plan of
+2026-12-03 under the same name: a drop-in replacement of Gitea with Gitea's schema and frontend. This
+project takes the opposite approach in those two points. The inventory of Gitea v1.27.3 in that repository
+(routes, API operations, tables, git call sites) remains a useful reference.

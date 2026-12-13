@@ -1,6 +1,6 @@
 # ADR 0001: Scope and compatibility
 
-Status: proposed (2026-12-13)
+Status: accepted (owner, 2026-12-13)
 
 ## Context
 
@@ -11,10 +11,13 @@ different interface or a simpler setup.
 
 ## Decision
 
-rgit-server covers Gitea's feature set with its own data model, configuration and interfaces. It is
+rgit-cove covers Gitea's feature set with its own data model, configuration and interfaces. It is
 compatible where other software depends on it: git protocols, Gitea's REST API for the operations
 implemented, Gitea's webhook payloads and OAuth2 paths, the act_runner protocol, package and LFS clients.
 Moving from Gitea happens through an importer, not by starting on Gitea's data.
+
+The REST API is the third interface and arrives in M27 and M28, after MCP and the web UI; until then CI
+integration works through webhooks and MCP. The owner confirmed this order.
 
 Features are delivered by importance ([01-features.md](../concept/01-features.md)); the long tail of Gitea
 is planned but can be cut.

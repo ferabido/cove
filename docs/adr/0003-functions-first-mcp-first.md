@@ -11,10 +11,10 @@ tool set: MCP first, then the UI.
 
 ## Decision
 
-1. **Service layer.** Every capability is a function in `rgs-core`: it takes an actor and typed input,
+1. **Service layer.** Every capability is a function in `cove-core`: it takes an actor and typed input,
    checks permission, validates, changes or reads state and returns typed output or a typed error. All
    business rules live there and only there.
-2. **Interfaces are adapters.** `rgs-mcp`, `rgs-web`, `rgs-api`, the git transport and the command line
+2. **Interfaces are adapters.** `cove-mcp`, `cove-web`, `cove-api`, the git transport and the command line
    translate between their format and the services. They contain no SQL, no rgit call and no rule. A test
    enforces the dependency direction and scans for violations.
 3. **Order of interfaces.** For every feature: service, then MCP tools, then web pages, then REST

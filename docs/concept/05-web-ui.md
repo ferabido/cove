@@ -10,7 +10,7 @@ Modern, calm and fast: dense where people read code, generous where they write; 
 decoration that costs time. Light and dark themes follow the system and can be fixed per user. It works on a
 phone, with a keyboard alone and with a screen reader.
 
-## Technique ([ADR 0005](../adr/0005-web-ui.md), proposed)
+## Technique ([ADR 0005](../adr/0005-web-ui.md))
 
 | Topic | Choice |
 |---|---|
@@ -27,7 +27,7 @@ phone, with a keyboard alone and with a screen reader.
 
 ## Rules
 
-1. `rgs-web` depends on `rgs-core` only. No SQL, no rgit call, no permission decision in a handler or a
+1. `cove-web` depends on `cove-core` only. No SQL, no rgit call, no permission decision in a handler or a
    template. A test enforces it.
 2. Every user-visible text comes from the catalogues. Services return error codes, never texts.
 3. A page states its budget (server time, queries, response size); the budget is tested.

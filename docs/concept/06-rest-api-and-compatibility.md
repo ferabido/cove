@@ -1,6 +1,6 @@
 # 06 – REST API and compatibility
 
-rgit-server is not a drop-in replacement for Gitea ([ADR 0001](../adr/0001-scope-and-compatibility.md)).
+rgit-cove is not a drop-in replacement for Gitea ([ADR 0001](../adr/0001-scope-and-compatibility.md)).
 It keeps compatibility where existing software depends on it.
 
 | Surface | Compatible with | Since |
@@ -24,7 +24,7 @@ scripts in repositories.
 The REST API is the third interface. It exists for the ecosystem (tea, SDKs, Renovate, CI servers, editor
 plugins, the Terraform provider), not as the way the forge's own interfaces talk to it.
 
-- `rgs-api` is a thin adapter over the services, like `rgs-mcp` and `rgs-web`.
+- `cove-api` is a thin adapter over the services, like `cove-mcp` and `cove-web`.
 - Gitea's OpenAPI document (MIT) is vendored at a pinned version. A contract check validates the responses
   of every implemented operation against Gitea's schemas and reports each operation as implemented, missing
   or deliberately not applicable. The report is the progress counter.

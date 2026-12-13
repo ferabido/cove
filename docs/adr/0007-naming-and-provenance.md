@@ -1,13 +1,19 @@
 # ADR 0007: Naming and provenance
 
-Status: proposed (2026-12-13)
+Status: accepted (owner, 2026-12-13)
 
 ## Naming
 
-The product and its binary are called `rgit-server`. The rgit workspace already contains a crate named
-`rgit-server` (the wire protocol: upload-pack, receive-pack). To avoid a clash, the crates of this
-workspace use the prefix `rgs-` and the binary package is `rgs`. Whether rgit's crate is renamed is an open
-question for the owner.
+The product, its repository and its binary are called `rgit-cove`. The owner chose the name on 2026-12-03
+and confirmed it on 2026-12-13, after the project had been planned for a few hours under the working name
+"rgit-cove". That working name is not used: the rgit workspace contains a crate `rgit-cove` (the wire
+protocol: upload-pack, receive-pack), and the two would be confused.
+
+The crates of this workspace use the prefix `cove-`; the binary package is `rgit-cove`. Environment
+variables start with `COVE_`, access tokens with `cove_`, resource URIs use the scheme `cove://`.
+
+The earlier plan with the same name, a drop-in replacement of Gitea, lives on as the archived repository
+`rgit-cove-dropin`.
 
 ## Provenance
 

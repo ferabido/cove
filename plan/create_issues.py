@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: MIT
 """Create the GitHub milestones, labels, epics and issues of plan/plan.txt.
 
-Usage: python3 plan/create_issues.py [--dry-run | --check]
+Usage: python3 plan/create_issues.py [--dry-run | --check | --sync]
 
   --check    parse and validate the plan, print the counts
   --dry-run  additionally print every issue with its computed number
+  --sync     rewrite title and body of the existing issues and the milestone
+             descriptions where they differ from the plan (the plan is the
+             source; text edited by hand on GitHub is overwritten)
 
 Issue numbers are computed before creation (the repository must have had no
 issues or pull requests before): the epics first, then the sub-issues in
@@ -20,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO = "FloMaetschke/rgit-server"
+REPO = "FloMaetschke/rgit-cove"
 HERE = Path(__file__).parent
 STATE = HERE / "created.json"
 SIZES = {"S": "under a day", "M": "1-2 days", "L": "3-5 days", "XL": "more than a week; split when started"}
@@ -121,9 +124,9 @@ def items(milestones, epics, nums):
             b += ["## Depends on", ""] + [f"- #{nums[d]}" for d in i["deps"]] + [""]
         if i["area"] == "rgit-lib":
             b += ["## Where", "", "This work is carried out in the rgit repository (BaamStudios/rgit) under rgit's rules "
-                  "(clean room, conformance gate). This issue tracks it because a milestone of rgit-server waits for it; "
-                  "it is closed when rgit-server pins an rgit revision that contains the change.", ""]
-        b += ["Rules: `CLAUDE.md`. Functions first: the service in `rgs-core`, then the MCP tool, then pages and REST. "
+                  "(clean room, conformance gate). This issue tracks it because a milestone of rgit-cove waits for it; "
+                  "it is closed when rgit-cove pins an rgit revision that contains the change.", ""]
+        b += ["Rules: `CLAUDE.md`. Functions first: the service in `cove-core`, then the MCP tool, then pages and REST. "
               "Test what this issue adds locally and in a targeted way; the complete suite runs in CI on the milestone pull request."]
         out.append((i["key"], i["title"], "\n".join(b), i["ms"], labels_of(i), i["epic"]))
     return out
@@ -163,6 +166,35 @@ def ensure_labels(epics):
             time.sleep(0.5)
 
 
+def sync(milestones, todo, nums):
+    """Bring titles, bodies and milestone descriptions on GitHub in line with the plan."""
+    have = {i["number"]: i for page in api_all(f"repos/{REPO}/issues?state=all&per_page=100") for i in page
+            if "pull_request" not in i}
+    changed = 0
+    for key, title, body, _ms, _labels, _parent in todo:
+        cur = have.get(nums[key])
+        if cur is None:
+            raise SystemExit(f"{key}: issue #{nums[key]} does not exist - create the issues first")
+        if cur["title"] == title and (cur["body"] or "").replace("\r\n", "\n") == body:
+            continue
+        gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{nums[key]}", "--input", "-",
+           inp=json.dumps({"title": title, "body": body}))
+        changed += 1
+        print(f"updated #{nums[key]} {key}", flush=True)
+        time.sleep(1)
+    for page in api_all(f"repos/{REPO}/milestones?state=all&per_page=100"):
+        for m in page:
+            want = milestones[m["title"].split(" ")[0]]
+            title = f"{want['key']} {want['title']}"
+            if m["title"] != title or (m["description"] or "") != want["accept"]:
+                gh("api", "-X", "PATCH", f"repos/{REPO}/milestones/{m['number']}", "-f", f"title={title}",
+                   "-f", f"description={want['accept']}")
+                changed += 1
+                print(f"updated milestone {title}", flush=True)
+                time.sleep(1)
+    print(f"{changed} updated")
+
+
 def main():
     milestones, epics = parse()
     nums = number(epics)
@@ -174,6 +206,9 @@ def main():
         for key, title, _body, ms, labels, _parent in todo:
             print(f"#{nums[key]:>3} {key:<7} {ms} {','.join(labels):<32} {title}")
         print("\n--- sample ---\n" + todo[len(epics) + 40][2])
+        return
+    if "--sync" in sys.argv:
+        sync(milestones, todo, nums)
         return
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     ensure_milestones(milestones)

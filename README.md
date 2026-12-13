@@ -1,4 +1,4 @@
-# rgit-server
+# rgit-cove
 
 A software forge in the class of Gitea, written in Rust. Every git operation runs in-process through the
 [rgit](https://github.com/BaamStudios/rgit) library; no git program is installed or started. Functions and
@@ -16,12 +16,12 @@ starts with milestone M00.
 | `docs/concept/` | The concept: goal, features by importance, architecture, MCP, git integration, web UI, compatibility, operations, security, testing and workflow, roadmap, risks |
 | `docs/adr/` | Decision records |
 | `plan/plan.txt` | Source of all milestones, epics and issues |
-| `plan/create_issues.py` | Creates the GitHub milestones, labels, epics and sub-issues from the plan (`--check`, `--dry-run`) |
+| `plan/create_issues.py` | Creates the GitHub milestones, labels, epics and sub-issues from the plan (`--check`, `--dry-run`) and updates their texts (`--sync`) |
 | `plan/roadmap.py` | Generates `docs/concept/10-roadmap.md` from the plan |
 | `plan/created.json` | Issue ids created on GitHub (state of `create_issues.py`) |
 | `CLAUDE.md` | Working rules for agents and contributors |
 
-The Cargo workspace (`crates/rgs-*`, binary `rgit-server`) is created by the first milestone.
+The Cargo workspace (`crates/cove-*`, binary `rgit-cove`) is created by the first milestone.
 
 ## Documentation
 
@@ -35,7 +35,7 @@ Start with [docs/concept/00-overview.md](docs/concept/00-overview.md).
 | What rgit still needs | [04-git-integration.md](docs/concept/04-git-integration.md) |
 | How work is delivered and tested | [09-testing-and-workflow.md](docs/concept/09-testing-and-workflow.md) |
 | Milestones and issues | [10-roadmap.md](docs/concept/10-roadmap.md) |
-| Open decisions | [11-risks-and-open-questions.md](docs/concept/11-risks-and-open-questions.md) |
+| Risks and decisions | [11-risks-and-open-questions.md](docs/concept/11-risks-and-open-questions.md) |
 
 ## Workflow in one paragraph
 

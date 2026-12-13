@@ -15,7 +15,7 @@ Every git operation is a call into the rgit library inside the server process, o
 `Repository` handle. The server starts no `git`, no `rgit` and no other program. A CI check enforces this;
 the only exception is the opt-in feature "custom hook scripts" (M48).
 
-`rgs-git` is the only crate that depends on rgit. rgit is pinned by revision.
+`cove-git` is the only crate that depends on rgit. rgit is pinned by revision.
 
 What the library lacks (in-process serving, tree editor and `commit_tree`, last commit per path, archives,
 in-memory picks, patch application, a pluggable connector) is added to rgit, in the rgit repository and
