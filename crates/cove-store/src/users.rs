@@ -121,6 +121,179 @@ pub async fn taken<'e>(
     Ok(taken)
 }
 
+/// The user with this id.
+pub async fn get<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: UserId,
+) -> Result<Option<UserRow>, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
+         updated_at FROM users WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// The user with this lowercase name.
+pub async fn get_by_lower_name<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    lower_name: &str,
+) -> Result<Option<UserRow>, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
+         updated_at FROM users WHERE lower_name = $1",
+    )
+    .bind(lower_name)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// A user with the password hash, for signing in.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct LoginRow {
+    /// The user.
+    #[sqlx(flatten)]
+    pub user: UserRow,
+    /// The PHC string, `None` when the user has no password.
+    pub password_hash: Option<String>,
+}
+
+/// The user whose lowercase name or lowercase e-mail address is `lower_login`, with the password hash.
+/// A name match wins (names cannot contain `@`, addresses must, so both cannot match different users of
+/// valid data).
+pub async fn find_login<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    lower_login: &str,
+) -> Result<Option<LoginRow>, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
+         updated_at, password_hash FROM users WHERE lower_name = $1 OR lower_email = $1 \
+         ORDER BY CASE WHEN lower_name = $1 THEN 0 ELSE 1 END LIMIT 1",
+    )
+    .bind(lower_login)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// The password hash of a user: `None` when there is no such user, `Some(None)` when it has no password.
+pub async fn password_hash<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: UserId,
+) -> Result<Option<Option<String>>, StoreError> {
+    let hash = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(hash)
+}
+
+/// The changeable fields of a user, written together by [`update`].
+#[derive(Clone, Copy, Debug)]
+pub struct UserUpdate<'a> {
+    /// The e-mail address as given.
+    pub email: &'a str,
+    /// The e-mail address in lowercase.
+    pub lower_email: &'a str,
+    /// The display name, empty when not given.
+    pub display_name: &'a str,
+    /// Administrator of the instance.
+    pub is_admin: bool,
+    /// `active` or `disabled`.
+    pub state: &'a str,
+    /// The time of the change.
+    pub now: Timestamp,
+}
+
+/// Writes the changeable fields of a user. [`StoreError::NotFound`] when there is no such user.
+pub async fn update(tx: &mut WriteTx, id: UserId, user: &UserUpdate<'_>) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE users SET email = $2, lower_email = $3, display_name = $4, is_admin = $5, state = $6, \
+         updated_at = $7 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(user.email)
+    .bind(user.lower_email)
+    .bind(user.display_name)
+    .bind(user.is_admin)
+    .bind(user.state)
+    .bind(user.now)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Sets (or with `None` removes) the password hash of a user and marks the change.
+/// [`StoreError::NotFound`] when there is no such user.
+pub async fn set_password_hash(
+    tx: &mut WriteTx,
+    id: UserId,
+    hash: Option<&str>,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query("UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1")
+        .bind(id)
+        .bind(hash)
+        .bind(now)
+        .execute(tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Replaces the password hash `old` by `new` (the same password with new hashing parameters) if it is
+/// still `old`. Not a change of the account: `updated_at` stays. Returns whether it was replaced.
+pub async fn replace_password_hash(
+    tx: &mut WriteTx,
+    id: UserId,
+    old: &str,
+    new: &str,
+) -> Result<bool, StoreError> {
+    let done = sqlx::query("UPDATE users SET password_hash = $3 WHERE id = $1 AND password_hash = $2")
+        .bind(id)
+        .bind(old)
+        .bind(new)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Whether an active administrator other than `except` exists.
+pub async fn other_active_admin_exists<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    except: UserId,
+) -> Result<bool, StoreError> {
+    let exists = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND state = 'active' AND id <> $1)",
+    )
+    .bind(except)
+    .fetch_one(executor)
+    .await?;
+    Ok(exists)
+}
+
+/// Whether a user other than `except` has the lowercase e-mail address.
+pub async fn email_taken<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    lower_email: &str,
+    except: UserId,
+) -> Result<bool, StoreError> {
+    let taken = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE lower_email = $1 AND id <> $2)")
+        .bind(lower_email)
+        .bind(except)
+        .fetch_one(executor)
+        .await?;
+    Ok(taken)
+}
+
 /// The filter and position of [`list`].
 #[derive(Clone, Copy, Debug)]
 pub struct ListUsers<'a> {

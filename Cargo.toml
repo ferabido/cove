@@ -61,6 +61,9 @@ getrandom = "0.3"
 # Encoding (cursors); also a dependency of argon2's PHC strings.
 base64ct = { version = "1.8", features = ["alloc"] }
 
+# Password hashing (Argon2id, PHC strings). Salts come from `getrandom`.
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+
 # Tests
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "http2"] }
@@ -86,6 +89,14 @@ debug = false
 
 [profile.test]
 debug = "line-tables-only"
+
+# Password hashing (Argon2id at the production parameters) is unbearably slow unoptimized; tests and
+# debug builds hash too. (`test` inherits these from `dev`.)
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 # `panic` stays "unwind": the HTTP server turns a panic in a handler into a 500 response.
 [profile.release]

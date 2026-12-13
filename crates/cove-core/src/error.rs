@@ -168,6 +168,10 @@ pub mod codes {
     pub const RESERVED: &str = "reserved";
     /// The number is outside the allowed range.
     pub const OUT_OF_RANGE: &str = "out_of_range";
+    /// The password is one of the most common passwords.
+    pub const TOO_COMMON: &str = "too_common";
+    /// The value does not match (the current password when changing it).
+    pub const INCORRECT: &str = "incorrect";
 
     // Conflict codes.
 
@@ -179,6 +183,8 @@ pub mod codes {
     pub const NAME_TAKEN: &str = "name_taken";
     /// A user with this e-mail address exists (compared without regard to case).
     pub const EMAIL_TAKEN: &str = "email_taken";
+    /// The change would leave the instance without an active administrator.
+    pub const LAST_ADMIN: &str = "last_admin";
 }
 
 #[cfg(test)]
