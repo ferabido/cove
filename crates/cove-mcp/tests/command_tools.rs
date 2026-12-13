@@ -310,6 +310,31 @@ async fn repository_tools() {
         .call("create_repository", json!({"name": "other"}))
         .await
         .unwrap();
+    // Internal: every signed-in user (E05.4).
+    let team = client
+        .call(
+            "create_repository",
+            json!({"name": "team", "visibility": "internal"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(team["visibility"], "internal");
+    let internal = client
+        .call("list_repositories", json!({"visibility": "internal"}))
+        .await
+        .unwrap();
+    assert_eq!(internal["items"][0]["full_name"], "root/team");
+    assert_eq!(internal["items"].as_array().unwrap().len(), 1);
+    let anonymous = support::connect(&server.url("/mcp?toolsets=all"), None).await;
+    let hidden = anonymous
+        .call(
+            "get_repository",
+            json!({"repository": {"owner": "root", "name": "team"}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(hidden["code"], "not_found");
+    anonymous.close().await;
     let list = client
         .call("list_repositories", json!({"visibility": "public"}))
         .await

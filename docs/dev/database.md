@@ -166,7 +166,7 @@ Types and columns:
 - Column types are `INTEGER` (64 bits), `TEXT`, `BLOB` and, rarely, `REAL` (never for money or counts).
   No other type names (`VARCHAR`, `BOOLEAN`, `DATETIME`, `JSON`).
 - Booleans are `INTEGER NOT NULL` holding 0 or 1, with `CHECK (flag IN (0, 1))`; bind Rust `bool`.
-  Compare explicitly: `WHERE is_private = 1`, not `WHERE is_private`.
+  Compare explicitly: `WHERE read_only = 1`, not `WHERE read_only`.
 - Timestamps are `INTEGER` unix milliseconds in UTC (`Timestamp`), set from Rust. No `CURRENT_TIMESTAMP`,
   `datetime()`, `strftime()` or `now()`.
 - Columns are `NOT NULL` unless `NULL` means something. A primary key is declared `NOT NULL` too (SQLite

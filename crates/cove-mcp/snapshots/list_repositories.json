@@ -5,6 +5,7 @@
         "description": "Who can see a repository.",
         "enum": [
           "public",
+          "internal",
           "private"
         ],
         "type": "string"
@@ -32,7 +33,7 @@
       },
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",
-        "description": "Only public or only private repositories."
+        "description": "Only repositories of this visibility: `public`, `internal` or `private`."
       }
     },
     "type": "object"
@@ -126,7 +127,7 @@
           },
           "visibility": {
             "$ref": "#/$defs/VisibilityArg",
-            "description": "`public` or `private`."
+            "description": "`public`, `internal` or `private`."
           },
           "website": {
             "$ref": "#/$defs/Untrusted",
@@ -205,6 +206,7 @@
         "description": "Who can see a repository.",
         "enum": [
           "public",
+          "internal",
           "private"
         ],
         "type": "string"

@@ -7,10 +7,12 @@ use cove_store::count_queries;
 
 use super::T0;
 use super::repos::{Fixture, invalid, token, user};
+use super::repos_access::{collaborate, make_user};
 use crate::events::Event;
 use crate::instance::{self, UpdateInstanceSettings};
 use crate::repos::{
-    self, Audience, ChangeVisibility, RepoRef, Repository, UpdateRepository, Visibility, VisibilityChange,
+    self, Audience, ChangeVisibility, RepoRef, Repository, Role, UpdateRepository, Visibility,
+    VisibilityChange,
 };
 use crate::tokens::{self, CreateToken};
 use crate::{Actor, Error, RepoId, Scopes, UserId, codes};
@@ -327,6 +329,86 @@ async fn the_preview_lists_who_loses_access_and_the_tokens_that_stop_working() {
         resolve(&f, &user(f.bob, false), "alice", "demo").await,
         Err(Error::NotFound)
     );
+}
+
+#[tokio::test]
+async fn the_preview_knows_every_visibility_and_spares_the_collaborators() {
+    use Audience::{Anonymous as A, SignedInUsers as S};
+    use Visibility::{Internal, Private, Public};
+    let f = Fixture::new().await;
+    let carol = make_user(&f, "carol").await;
+    let alice = user(f.alice, false);
+    // (from, to, gains, loses, tokens losing access): Bob collaborates (read) and has a token restricted to
+    // the repository, which keeps working; Carol has one too where she can read the repository, and it
+    // stops working when signed-in users lose access.
+    /// From, to, who gains, who loses, tokens losing access.
+    type Case = (
+        Visibility,
+        Visibility,
+        &'static [Audience],
+        &'static [Audience],
+        u64,
+    );
+    let cases: [Case; 6] = [
+        (Public, Internal, &[], &[A], 0),
+        (Public, Private, &[], &[A, S], 1),
+        (Internal, Public, &[A], &[], 0),
+        (Internal, Private, &[], &[S], 1),
+        (Private, Internal, &[S], &[], 0),
+        (Private, Public, &[A, S], &[], 0),
+    ];
+    for require_sign_in in [false, true] {
+        set_require_sign_in(&f, require_sign_in).await;
+        for (n, (from, to, gains, loses, tokens)) in cases.into_iter().enumerate() {
+            let name = format!("r{n}-{require_sign_in}");
+            let repo = f.create(f.alice, &name, from).await;
+            collaborate(&f, repo.id, f.bob, Role::Read).await;
+            restricted_token(&f, f.bob, &name, repo.id, None).await;
+            if from != Private {
+                restricted_token(&f, carol, &name, repo.id, None).await;
+            }
+            let previewed = preview(&f, &alice, repo.id, to).await.unwrap();
+            // Anonymous visitors read nothing while the instance requires signing in.
+            let without_anonymous = |audiences: &[Audience]| -> Vec<Audience> {
+                audiences
+                    .iter()
+                    .copied()
+                    .filter(|audience| !require_sign_in || *audience != A)
+                    .collect()
+            };
+            assert_eq!(
+                (
+                    previewed.from,
+                    previewed.to,
+                    previewed.gains_read.clone(),
+                    previewed.loses_read.clone(),
+                    previewed.tokens_losing_access
+                ),
+                (
+                    from,
+                    to,
+                    without_anonymous(gains),
+                    without_anonymous(loses),
+                    tokens
+                ),
+                "{from:?} -> {to:?}, sign-in {require_sign_in}"
+            );
+            // The change does what the preview said: the collaborator keeps reading, Carol reads exactly
+            // when signed-in users without a role do.
+            change(&f, &alice, repo.id, to, &previewed.confirm).await.unwrap();
+            assert!(resolve(&f, &user(f.bob, false), "alice", &name).await.is_ok());
+            assert_eq!(
+                resolve(&f, &user(carol, false), "alice", &name).await.is_ok(),
+                to != Private,
+                "{from:?} -> {to:?}"
+            );
+            assert_eq!(
+                resolve(&f, &Actor::Anonymous, "alice", &name).await.is_ok(),
+                to == Public && !require_sign_in,
+                "{from:?} -> {to:?}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

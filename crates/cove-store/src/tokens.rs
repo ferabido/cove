@@ -8,6 +8,7 @@ use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, TokenId, UserId};
+use crate::repos::RepoGrants;
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 
@@ -267,7 +268,7 @@ pub async fn repositories_of<'e>(
 }
 
 /// A user holding access tokens restricted to a repository (see [`restricted_to`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
 pub struct RestrictedHolder {
     /// The user.
     pub user_id: UserId,
@@ -275,6 +276,9 @@ pub struct RestrictedHolder {
     pub is_admin: bool,
     /// How many of the user's tokens are restricted to the repository.
     pub tokens: i64,
+    /// What the user holds on the repository besides owning it (their collaborator role).
+    #[sqlx(flatten)]
+    pub grants: RepoGrants,
 }
 
 /// The active users with tokens restricted to `repository` that have not expired at `now`, ordered by
@@ -287,7 +291,9 @@ pub async fn restricted_to<'e>(
     limit: u32,
 ) -> Result<Vec<RestrictedHolder>, StoreError> {
     let rows = sqlx::query_as(
-        "SELECT t.user_id, u.is_admin, count(*) AS tokens \
+        "SELECT t.user_id, u.is_admin, count(*) AS tokens, \
+         (SELECT c.role FROM repository_collaborators c WHERE c.repository_id = $1 AND c.user_id = t.user_id) \
+         AS collaborator_role \
          FROM access_token_repositories r \
          JOIN access_tokens t ON t.id = r.token_id \
          JOIN users u ON u.id = t.user_id \

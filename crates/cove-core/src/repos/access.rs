@@ -1,36 +1,61 @@
-//! Access to repositories, v1 (E05.3): the only place that decides who may read, write or administer a
-//! repository, and who may create repositories or empty the trash. Every function of the repository
-//! service calls it (a test scans them, see `tests/repos_access.rs`), and the git transport (M03) will too.
+//! Access to repositories (E05.3, E05.4): the only place that decides who may do what with a repository,
+//! and who may create repositories or empty the trash. Every function of the repository and collaborator
+//! services calls it (a test scans them, see `tests/repos_access.rs`), and the git transports (M03, M08)
+//! will too.
 //!
-//! The decision is [`decide`]. Its levels, each including the ones before:
+//! # The model
 //!
-//! | Actor | Public repository | Private repository |
+//! An actor has one **level** on a repository ([`RepoAccess`]: read < write < admin, or none). It comes
+//! from the highest of:
+//!
+//! | Source | Level |
+//! |---|---|
+//! | `System`, an administrator of the instance, the owner | admin |
+//! | a collaborator ([`Role`] read, write or admin) | the role |
+//! | a team of the owning organization (M11; the hook is [`Grants::team_levels`], empty until then) | the team's level |
+//! | the [`Visibility`]: `public` for everyone (anonymous visitors only while the instance does not require signing in), `internal` for every signed-in user | read |
+//!
+//! A `private` repository gives nothing by its visibility. What a level allows is decided per **unit**
+//! ([`Unit`]) by one table, [`RepoAccess::allows`]:
+//!
+//! | Level | code, issues, pull requests, releases, wiki | settings |
 //! |---|---|---|
-//! | `System` | admin | admin |
-//! | the owner | admin | admin |
-//! | an administrator | admin | admin |
-//! | another user | read | none |
-//! | anonymous | read, none if the instance requires signing in | none |
-//! | a token | as its user, limited by the token (below) | as its user, limited by the token |
+//! | read | read | none |
+//! | write | read and write | none |
+//! | admin | read and write | read and write |
 //!
-//! A token's part ([`Actor::require_scope`], [`Actor::may_access_repository`]): a repository outside its
-//! restriction gets nothing; `write:repository` (not read-only) keeps its user's level, `read:repository`
-//! (or a read-only token) at most read, without either nothing.
+//! A token limits its user's access per unit through the scope category of the unit
+//! ([`Unit::scope_category`]: `issue` for issues, `repository` for every other unit): a repository outside
+//! its restriction gets nothing; the write scope (not read-only) keeps what the user's level allows, the
+//! read scope (or a read-only token) only its reading part (an admin's read token reads the settings,
+//! writes nothing; the level it shows is read), without either nothing.
 //!
-//! Refusals, so a private repository's existence is never revealed:
+//! An **archived** repository is read-only on every path: writing to a content unit is refused with the
+//! conflict [`codes::REPOSITORY_ARCHIVED`] even for those who may write, while admins still change its
+//! settings (and unarchive or delete it).
+//!
+//! # Refusals
+//!
+//! So that a repository's existence is never revealed to those who may not see it:
 //!
 //! | Case | Error |
 //! |---|---|
 //! | anonymous, the instance requires signing in (whether the repository exists or not) | `Unauthenticated` |
 //! | the repository does not exist | `NotFound` |
-//! | the actor may not read the private repository | `NotFound` (never `Forbidden`) |
-//! | a token restricted to other repositories, public or private | `NotFound` |
-//! | anonymous, may read but wants more | `Unauthenticated` |
-//! | anyone else who may see the repository but wants more | `Forbidden` |
+//! | no level for the unit, and the repository is not public | `NotFound` (never `Forbidden`) |
+//! | a token restricted to other repositories, public or not | `NotFound` |
+//! | anonymous, may see it but wants more | `Unauthenticated` |
+//! | anyone else who may see it but wants more | `Forbidden` |
+//! | allowed, but a content write on an archived repository | `Conflict` [`codes::REPOSITORY_ARCHIVED`] |
 //!
-//! Writing (pushing, M03) needs write; changing settings, renaming and deleting need admin. Lists show
-//! exactly the repositories [`decide`] lets the actor read; [`listing`] turns the same rules into the
-//! SQL filter of the list (a test compares the two for every case).
+//! # The resolver
+//!
+//! Services decide through a [`Resolver`], made per service call: it loads a repository together with
+//! what the acting user holds on it ([`Grants`], in the same query) and keeps those grants for the rest
+//! of the call, so a second check of the same repository costs nothing; nothing is kept across calls.
+//! Lists show exactly the repositories [`decide`] lets the actor read ([`Wanted::REPOSITORY`]);
+//! [`Resolver::listing`] turns the same rules into the SQL filter of the list (a test compares the two
+//! for every case).
 //!
 //! | Other action | Allowed to |
 //! |---|---|
@@ -38,25 +63,190 @@
 //! | Create a repository owned by another user | administrators and `System` (tokens as above) |
 //! | Empty the trash | administrators and `System`; an administrator's token needs `write:admin` |
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use cove_store::collaborators as collaborator_store;
 use cove_store::ids::{RepoId, UserId};
-use cove_store::repos::{RepoRow, Visible};
+use cove_store::repos::{self as store, RepoGrants, RepoRow, RepoWithGrants, Visible};
+use cove_store::{Store, WriteTx};
 use serde::{Deserialize, Serialize};
 
+use super::{RepoRef, rules};
 use crate::actor::{Access, Actor, Scope, ScopeCategory};
-use crate::error::Error;
+use crate::ctx::Ctx;
+use crate::error::{Error, codes};
 
 /// What an actor may do with a repository, in increasing order: each level includes the ones before.
+/// What each level allows per unit is [`RepoAccess::allows`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RepoAccess {
-    /// See it, clone and fetch.
+    /// See it and read every unit but the settings: clone, fetch, read issues.
     Read,
-    /// Push (M03).
+    /// Also write every unit but the settings: push, triage issues, merge, publish releases.
     Write,
-    /// Change its settings, rename it, delete it.
+    /// Also the settings: rename, visibility, collaborators, archive, delete.
     Admin,
+}
+
+impl RepoAccess {
+    /// The one table of capabilities: what this level allows in `unit` (`None`: nothing).
+    pub fn allows(self, unit: Unit) -> Option<Access> {
+        match (self, unit) {
+            (Self::Admin, _) => Some(Access::Write),
+            (Self::Read | Self::Write, Unit::Settings) => None,
+            (Self::Read, _) => Some(Access::Read),
+            (Self::Write, _) => Some(Access::Write),
+        }
+    }
+}
+
+/// The role of a collaborator on a repository: the level it grants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Read every unit but the settings.
+    Read,
+    /// Read and write every unit but the settings.
+    Write,
+    /// Everything, settings and collaborators included.
+    Admin,
+}
+
+impl Role {
+    /// The level the role grants.
+    pub fn level(self) -> RepoAccess {
+        match self {
+            Self::Read => RepoAccess::Read,
+            Self::Write => RepoAccess::Write,
+            Self::Admin => RepoAccess::Admin,
+        }
+    }
+
+    pub(crate) fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "read" => Ok(Self::Read),
+            "write" => Ok(Self::Write),
+            "admin" => Ok(Self::Admin),
+            other => {
+                tracing::error!(role = other, "unknown collaborator role in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
+}
+
+/// Who sees a repository.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    /// Everyone who may see anything on the instance: anonymous visitors too, unless the instance
+    /// requires signing in.
+    Public,
+    /// Every signed-in user; never anonymous visitors.
+    Internal,
+    /// The owner, collaborators and administrators only. The default for new repositories.
+    #[default]
+    Private,
+}
+
+impl Visibility {
+    /// The stored form (`public`, `internal`, `private`).
+    pub(crate) fn as_db(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Internal => "internal",
+            Self::Private => "private",
+        }
+    }
+
+    pub(crate) fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "public" => Ok(Self::Public),
+            "internal" => Ok(Self::Internal),
+            "private" => Ok(Self::Private),
+            other => {
+                tracing::error!(visibility = other, "unknown visibility in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
+}
+
+/// A part of a repository with its own permission (Gitea's units).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    /// The git data: clone, fetch, push, browse files and commits.
+    Code,
+    /// Issues and their comments.
+    Issues,
+    /// Pull requests: open, review, merge.
+    PullRequests,
+    /// Releases and their files.
+    Releases,
+    /// The wiki.
+    Wiki,
+    /// The settings: name, visibility, collaborators, archiving, deletion.
+    Settings,
+}
+
+impl Unit {
+    /// Every unit.
+    pub const ALL: [Unit; 6] = [
+        Self::Code,
+        Self::Issues,
+        Self::PullRequests,
+        Self::Releases,
+        Self::Wiki,
+        Self::Settings,
+    ];
+
+    /// The token scope category that covers the unit (Gitea's): `issue` for issues, `repository` for
+    /// everything else.
+    pub fn scope_category(self) -> ScopeCategory {
+        match self {
+            Self::Issues => ScopeCategory::Issue,
+            _ => ScopeCategory::Repository,
+        }
+    }
+
+    /// Whether the unit holds content (everything but the settings): writing it is refused while the
+    /// repository is archived.
+    pub fn is_content(self) -> bool {
+        self != Self::Settings
+    }
+}
+
+/// What a service asks for: reading or writing one unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Wanted {
+    pub(crate) unit: Unit,
+    pub(crate) access: Access,
+}
+
+impl Wanted {
+    /// See the repository at all (its metadata, its code): what lists show.
+    pub(crate) const REPOSITORY: Wanted = Wanted::read(Unit::Code);
+    /// Change the settings: admin.
+    pub(crate) const SETTINGS: Wanted = Wanted::write(Unit::Settings);
+
+    /// Read `unit`.
+    pub(crate) const fn read(unit: Unit) -> Wanted {
+        Wanted {
+            unit,
+            access: Access::Read,
+        }
+    }
+
+    /// Write `unit`.
+    pub(crate) const fn write(unit: Unit) -> Wanted {
+        Wanted {
+            unit,
+            access: Access::Write,
+        }
+    }
 }
 
 /// The facts of a repository the decision depends on.
@@ -64,47 +254,93 @@ pub enum RepoAccess {
 pub(crate) struct Subject {
     pub(crate) id: RepoId,
     pub(crate) owner: UserId,
-    pub(crate) private: bool,
+    pub(crate) visibility: Visibility,
+    pub(crate) archived: bool,
 }
 
 impl Subject {
-    fn of(row: &RepoRow) -> Self {
-        Self {
+    fn of(row: &RepoRow) -> Result<Self, Error> {
+        Ok(Self {
             id: row.id,
             owner: row.owner_id,
-            private: row.is_private,
-        }
+            visibility: Visibility::from_db(&row.visibility)?,
+            archived: row.archived,
+        })
     }
 }
 
-const READ_REPOSITORY: Scope = Scope::Category(Access::Read, ScopeCategory::Repository);
-const WRITE_REPOSITORY: Scope = Scope::Category(Access::Write, ScopeCategory::Repository);
+/// What the acting user holds on a repository besides owning it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Grants {
+    /// Their collaborator role.
+    pub(crate) collaborator: Option<Role>,
+    /// The levels of their teams that have the repository (M11: organizations and teams). Empty until
+    /// then; the decision already takes the highest.
+    pub(crate) team_levels: Vec<RepoAccess>,
+}
 
-/// The one decision: may `actor` have `wanted` access to `repo` (`None`: no such repository) on an
-/// instance that requires signing in or not. Returns the actor's whole level, or the refusal of the
-/// table in the module documentation.
+impl Grants {
+    pub(crate) fn from_store(grants: &RepoGrants) -> Result<Self, Error> {
+        Ok(Self {
+            collaborator: grants
+                .collaborator_role
+                .as_deref()
+                .map(Role::from_db)
+                .transpose()?,
+            team_levels: Vec::new(),
+        })
+    }
+
+    /// The highest level the grants give.
+    fn level(&self) -> Option<RepoAccess> {
+        self.collaborator
+            .map(Role::level)
+            .into_iter()
+            .chain(self.team_levels.iter().copied())
+            .max()
+    }
+
+    /// Whether they give anything (the list filter's view of them).
+    #[cfg(test)]
+    fn any(&self) -> bool {
+        self.collaborator.is_some() || !self.team_levels.is_empty()
+    }
+}
+
+/// The one decision: may `actor` have `wanted` on `repo` (`None`: no such repository; with the grants
+/// of the actor's user) on an instance that requires signing in or not. Returns the actor's whole level
+/// as limited for the unit, or the refusal of the table in the module documentation.
 pub(crate) fn decide(
     actor: &Actor,
     require_sign_in: bool,
-    repo: Option<Subject>,
-    wanted: RepoAccess,
+    repo: Option<(Subject, &Grants)>,
+    wanted: Wanted,
 ) -> Result<RepoAccess, Error> {
     // An anonymous actor on an instance that requires signing in learns nothing, not even whether the
     // repository exists.
     if require_sign_in && matches!(actor, Actor::Anonymous) {
         return Err(Error::Unauthenticated);
     }
-    let Some(repo) = repo else {
+    let Some((repo, grants)) = repo else {
         return Err(Error::NotFound);
     };
-    let level = level(actor, repo);
-    if let Some(level) = level
-        && level >= wanted
+    let level = level(actor, repo, grants, wanted.unit.scope_category());
+    if let Some((own, most)) = level
+        && own
+            .allows(wanted.unit)
+            .is_some_and(|allowed| allowed.min(most) >= wanted.access)
     {
-        return Ok(level);
+        if repo.archived && wanted.access == Access::Write && wanted.unit.is_content() {
+            return Err(Error::conflict(codes::REPOSITORY_ARCHIVED));
+        }
+        return Ok(match most {
+            Access::Read => own.min(RepoAccess::Read),
+            Access::Write => own,
+        });
     }
-    // A token restricted to other repositories does not see this one at all, public or not (E03.4).
-    if level.is_none() && (repo.private || !actor.may_access_repository(repo.id)) {
+    // Without any level, only a public repository may be known to exist; a token restricted to other
+    // repositories does not see this one at all, public or not (E03.4).
+    if level.is_none() && (repo.visibility != Visibility::Public || !actor.may_access_repository(repo.id)) {
         Err(Error::NotFound)
     } else if matches!(actor, Actor::Anonymous) {
         Err(Error::Unauthenticated)
@@ -113,38 +349,52 @@ pub(crate) fn decide(
     }
 }
 
-/// The actor's level on `repo`, with a token's limits; `None` when it may not even read.
-fn level(actor: &Actor, repo: Subject) -> Option<RepoAccess> {
+/// The level of the actor's user on `repo` and the most a token lets it do with it for the scope
+/// `category` (`Write` without a token); `None` when it may not even read.
+fn level(
+    actor: &Actor,
+    repo: Subject,
+    grants: &Grants,
+    category: ScopeCategory,
+) -> Option<(RepoAccess, Access)> {
     let (user, is_admin) = match actor {
-        Actor::System => return Some(RepoAccess::Admin),
-        Actor::Anonymous => return (!repo.private).then_some(RepoAccess::Read),
+        Actor::System => return Some((RepoAccess::Admin, Access::Write)),
+        Actor::Anonymous => {
+            return (repo.visibility == Visibility::Public).then_some((RepoAccess::Read, Access::Read));
+        }
         Actor::User(user) => (user.id(), user.is_admin()),
         Actor::Token(token) => (token.user(), token.is_admin()),
     };
     let own = if is_admin || user == repo.owner {
         Some(RepoAccess::Admin)
-    } else if !repo.private {
-        Some(RepoAccess::Read)
     } else {
-        None
-    };
+        let seen = (repo.visibility != Visibility::Private).then_some(RepoAccess::Read);
+        seen.max(grants.level())
+    }?;
     if !matches!(actor, Actor::Token(_)) {
-        return own;
+        return Some((own, Access::Write));
     }
     // The token's part.
     if !actor.may_access_repository(repo.id) {
         None
-    } else if actor.require_scope(WRITE_REPOSITORY).is_ok() {
-        own
-    } else if actor.require_scope(READ_REPOSITORY).is_ok() {
-        own.map(|own| own.min(RepoAccess::Read))
+    } else if actor
+        .require_scope(Scope::Category(Access::Write, category))
+        .is_ok()
+    {
+        Some((own, Access::Write))
+    } else if actor
+        .require_scope(Scope::Category(Access::Read, category))
+        .is_ok()
+    {
+        Some((own, Access::Read))
     } else {
         None
     }
 }
 
-/// A repository the actor was granted access to. Only [`authorize`] makes one, so a function holding it
-/// has passed the check; the output of the service ([`Repository`](super::Repository)) is built from it.
+/// A repository the actor was granted access to. Only [`Resolver::authorize`] makes one, so a function
+/// holding it has passed the check; the output of the service ([`Repository`](super::Repository)) is
+/// built from it.
 #[derive(Debug)]
 pub(crate) struct Authorized {
     row: RepoRow,
@@ -168,17 +418,158 @@ impl Authorized {
     }
 }
 
-/// [`decide`] for a loaded repository row (`None`: not found).
-pub(crate) fn authorize(
-    actor: &Actor,
+/// Where the resolver reads: the reader pool (queries) or a command's transaction.
+pub(crate) enum Db<'c> {
+    /// One query on any reader connection.
+    Reader(&'c Store),
+    /// The transaction of a command (it sees the command's own changes).
+    Tx(&'c mut WriteTx),
+}
+
+/// The access check of one service call: [`decide`] with the grants of the acting user, read with the
+/// repository and kept for the rest of the call (never across calls: a new call makes a new resolver).
+#[derive(Debug)]
+pub(crate) struct Resolver<'a> {
+    actor: &'a Actor,
     require_sign_in: bool,
-    row: Option<RepoRow>,
-    wanted: RepoAccess,
-) -> Result<Authorized, Error> {
-    let subject = row.as_ref().map(Subject::of);
-    let level = decide(actor, require_sign_in, subject, wanted)?;
-    let row = row.ok_or(Error::NotFound)?;
-    Ok(Authorized { row, level })
+    /// The user whose grants matter: `None` for `System`, anonymous actors and administrators, whose
+    /// level does not depend on them.
+    viewer: Option<UserId>,
+    grants: HashMap<RepoId, Grants>,
+}
+
+impl<'a> Resolver<'a> {
+    /// The resolver of a call of `actor` on `ctx`'s instance.
+    pub(crate) fn new(ctx: &Ctx, actor: &'a Actor) -> Self {
+        Self::with(actor, ctx.instance().require_sign_in)
+    }
+
+    /// The resolver of a call of `actor` on an instance that requires signing in or not.
+    pub(crate) fn with(actor: &'a Actor, require_sign_in: bool) -> Self {
+        let viewer = match actor {
+            Actor::User(user) if !user.is_admin() => Some(user.id()),
+            Actor::Token(token) if !token.is_admin() => Some(token.user()),
+            _ => None,
+        };
+        Self {
+            actor,
+            require_sign_in,
+            viewer,
+            grants: HashMap::new(),
+        }
+    }
+
+    /// The user whose grants are read with repositories (for list queries).
+    pub(crate) fn viewer(&self) -> Option<UserId> {
+        self.viewer
+    }
+
+    /// The repository `repo` names (`None`: not found), read in one query with the grants of the acting
+    /// user, which are kept for the call.
+    pub(crate) async fn load(&mut self, db: Db<'_>, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
+        let viewer = self.viewer;
+        let found = match (db, repo) {
+            (Db::Reader(store), RepoRef::Id(id)) => {
+                store::get_with_grants(store.reader(), *id, viewer).await?
+            }
+            (Db::Tx(tx), RepoRef::Id(id)) => store::get_with_grants(tx, *id, viewer).await?,
+            (Db::Reader(store), RepoRef::Name { owner, name }) => {
+                store::get_by_name_with_grants(
+                    store.reader(),
+                    &owner.to_ascii_lowercase(),
+                    &rules::lower_name(name),
+                    viewer,
+                )
+                .await?
+            }
+            (Db::Tx(tx), RepoRef::Name { owner, name }) => {
+                store::get_by_name_with_grants(
+                    tx,
+                    &owner.to_ascii_lowercase(),
+                    &rules::lower_name(name),
+                    viewer,
+                )
+                .await?
+            }
+        };
+        found.map(|found| self.remember(found)).transpose()
+    }
+
+    /// Keeps the grants a list query read with a row (for [`viewer`](Self::viewer)) and returns the row.
+    pub(crate) fn remember(&mut self, found: RepoWithGrants) -> Result<RepoRow, Error> {
+        if self.viewer.is_some() {
+            self.grants
+                .insert(found.row.id, Grants::from_store(&found.grants)?);
+        }
+        Ok(found.row)
+    }
+
+    /// [`decide`] for a repository row (`None`: not found). The grants come from [`load`](Self::load)
+    /// or [`remember`](Self::remember); for a row from elsewhere they are read from `db` first (one
+    /// query, and only when they can matter).
+    pub(crate) async fn authorize(
+        &mut self,
+        db: Db<'_>,
+        row: Option<RepoRow>,
+        wanted: Wanted,
+    ) -> Result<Authorized, Error> {
+        let Some(row) = row else {
+            decide(self.actor, self.require_sign_in, None, wanted)?;
+            return Err(Error::NotFound);
+        };
+        let subject = Subject::of(&row)?;
+        let grants = self.grants_of(db, subject).await?;
+        let level = decide(self.actor, self.require_sign_in, Some((subject, &grants)), wanted)?;
+        Ok(Authorized { row, level })
+    }
+
+    /// The grants of the acting user on `repo`.
+    async fn grants_of(&mut self, db: Db<'_>, repo: Subject) -> Result<Grants, Error> {
+        let Some(viewer) = self.viewer.filter(|viewer| *viewer != repo.owner) else {
+            return Ok(Grants::default());
+        };
+        if let Some(grants) = self.grants.get(&repo.id) {
+            return Ok(grants.clone());
+        }
+        let role = match db {
+            Db::Reader(store) => collaborator_store::role_of(store.reader(), repo.id, viewer).await?,
+            Db::Tx(tx) => collaborator_store::role_of(tx, repo.id, viewer).await?,
+        };
+        let grants = Grants::from_store(&RepoGrants {
+            collaborator_role: role,
+        })?;
+        self.grants.insert(repo.id, grants.clone());
+        Ok(grants)
+    }
+
+    /// The list filter of the actor: exactly the repositories [`decide`] lets it read
+    /// ([`Wanted::REPOSITORY`]).
+    ///
+    /// Errors: `Unauthenticated` for anonymous actors when the instance requires signing in, `Forbidden`
+    /// for a token without `read:repository` (it can read no repository at all).
+    pub(crate) fn listing(&self) -> Result<Listing, Error> {
+        let everything = |visible| Listing { visible, only: None };
+        match self.actor {
+            Actor::System => Ok(everything(Visible::All)),
+            Actor::Anonymous if self.require_sign_in => Err(Error::Unauthenticated),
+            Actor::Anonymous => Ok(everything(Visible::Public)),
+            Actor::User(user) if user.is_admin() => Ok(everything(Visible::All)),
+            Actor::User(user) => Ok(everything(Visible::SignedIn(user.id()))),
+            Actor::Token(token) => {
+                self.actor
+                    .require_scope(Scope::Category(Access::Read, ScopeCategory::Repository))?;
+                let visible = if token.is_admin() {
+                    Visible::All
+                } else {
+                    Visible::SignedIn(token.user())
+                };
+                Ok(Listing {
+                    visible,
+                    only: token.repositories().map(Arc::from),
+                })
+            }
+        }
+    }
 }
 
 /// The repositories a list may show to an actor: exactly those [`decide`] lets it read.
@@ -186,33 +577,6 @@ pub(crate) fn authorize(
 pub(crate) struct Listing {
     pub(crate) visible: Visible,
     pub(crate) only: Option<Arc<[RepoId]>>,
-}
-
-/// The list filter of `actor`.
-///
-/// Errors: `Unauthenticated` for anonymous actors when the instance requires signing in, `Forbidden` for
-/// a token without `read:repository` (it can read no repository at all).
-pub(crate) fn listing(actor: &Actor, require_sign_in: bool) -> Result<Listing, Error> {
-    let everything = |visible| Listing { visible, only: None };
-    match actor {
-        Actor::System => Ok(everything(Visible::All)),
-        Actor::Anonymous if require_sign_in => Err(Error::Unauthenticated),
-        Actor::Anonymous => Ok(everything(Visible::Public)),
-        Actor::User(user) if user.is_admin() => Ok(everything(Visible::All)),
-        Actor::User(user) => Ok(everything(Visible::PublicOrOwnedBy(user.id()))),
-        Actor::Token(token) => {
-            actor.require_scope(READ_REPOSITORY)?;
-            let visible = if token.is_admin() {
-                Visible::All
-            } else {
-                Visible::PublicOrOwnedBy(token.user())
-            };
-            Ok(Listing {
-                visible,
-                only: token.repositories().map(Arc::from),
-            })
-        }
-    }
 }
 
 /// Create a repository owned by `owner`; with `None` (the owner is not known yet) only the actor's own
@@ -226,7 +590,7 @@ pub(crate) fn create(actor: &Actor, owner: Option<UserId>) -> Result<(), Error> 
         Actor::Anonymous => return Err(Error::Unauthenticated),
         Actor::User(user) => (user.id(), user.is_admin()),
         Actor::Token(token) => {
-            actor.require_scope(WRITE_REPOSITORY)?;
+            actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Repository))?;
             if token.repositories().is_some() {
                 // A token restricted to repositories cannot widen its own reach.
                 return Err(Error::Forbidden);
@@ -255,14 +619,16 @@ pub(crate) fn purge_trash(actor: &Actor) -> Result<(), Error> {
     }
 }
 
-/// Whether `listing` shows `repo` (the SQL filter's meaning, for the test that compares it with
-/// [`decide`]).
+/// Whether `listing` shows `repo`, with the grants of the listing's user on it (the SQL filter's
+/// meaning, for the test that compares it with [`decide`]).
 #[cfg(test)]
-pub(crate) fn listing_shows(listing: &Listing, repo: Subject) -> bool {
+pub(crate) fn listing_shows(listing: &Listing, repo: Subject, grants: &Grants) -> bool {
     let visible = match listing.visible {
         Visible::All => true,
-        Visible::Public => !repo.private,
-        Visible::PublicOrOwnedBy(owner) => !repo.private || repo.owner == owner,
+        Visible::Public => repo.visibility == Visibility::Public,
+        Visible::SignedIn(user) => {
+            repo.visibility != Visibility::Private || repo.owner == user || grants.any()
+        }
     };
     visible && listing.only.as_ref().is_none_or(|only| only.contains(&repo.id))
 }
@@ -278,6 +644,9 @@ mod tests {
     const OWNER: UserId = UserId::new(1);
     const OTHER: UserId = UserId::new(2);
     const ADMIN: UserId = UserId::new(3);
+    const READER: UserId = UserId::new(4);
+    const WRITER: UserId = UserId::new(5);
+    const MAINTAINER: UserId = UserId::new(6);
     const REPO: RepoId = RepoId::new(10);
     const ELSEWHERE: RepoId = RepoId::new(11);
 
@@ -296,51 +665,100 @@ mod tests {
         ))
     }
 
+    /// The collaborators of [`REPO`] (and of every repository of the list test): reader, writer and
+    /// maintainer.
+    fn grants_of(user: Option<UserId>) -> Grants {
+        let collaborator = [
+            (READER, Role::Read),
+            (WRITER, Role::Write),
+            (MAINTAINER, Role::Admin),
+        ]
+        .into_iter()
+        .find(|(id, _)| Some(*id) == user)
+        .map(|(_, role)| role);
+        Grants {
+            collaborator,
+            team_levels: Vec::new(),
+        }
+    }
+
+    fn subject(visibility: Visibility) -> Subject {
+        Subject {
+            id: REPO,
+            owner: OWNER,
+            visibility,
+            archived: false,
+        }
+    }
+
     /// Every kind of actor the decision distinguishes, by name.
     fn actors() -> Vec<(&'static str, Actor)> {
         vec![
             ("system", Actor::System),
-            ("anonymous", Actor::Anonymous),
-            ("owner", user(OWNER, false)),
-            ("other", user(OTHER, false)),
             ("admin", user(ADMIN, true)),
+            ("owner", user(OWNER, false)),
+            ("collaborator read", user(READER, false)),
+            ("collaborator write", user(WRITER, false)),
+            ("collaborator admin", user(MAINTAINER, false)),
+            ("other", user(OTHER, false)),
+            ("anonymous", Actor::Anonymous),
+            ("owner token all", token(OWNER, false, "all", None, false)),
             (
-                "owner token write",
+                "owner token write:repository",
                 token(OWNER, false, "write:repository", None, false),
             ),
             (
-                "owner token read",
+                "owner token read:repository",
                 token(OWNER, false, "read:repository", None, false),
+            ),
+            (
+                "owner token write:issue",
+                token(OWNER, false, "write:user,write:issue", None, false),
             ),
             ("owner token read-only", token(OWNER, false, "all", None, true)),
             (
-                "owner token no scope",
-                token(OWNER, false, "write:user,write:issue", None, false),
-            ),
-            (
-                "owner token this repo",
+                "owner token this repository",
                 token(OWNER, false, "all", Some(&[REPO]), false),
             ),
             (
-                "owner token other repo",
+                "owner token other repository",
                 token(OWNER, false, "all", Some(&[ELSEWHERE]), false),
             ),
             (
-                "other token write",
-                token(OTHER, false, "write:repository", None, false),
+                "writer token repository+issue",
+                token(WRITER, false, "write:repository,write:issue", None, false),
             ),
             (
-                "admin token write",
+                "maintainer token read-only",
+                token(MAINTAINER, false, "all", None, true),
+            ),
+            (
+                "reader token this repository",
+                token(READER, false, "all", Some(&[REPO]), false),
+            ),
+            ("other token all", token(OTHER, false, "all", None, false)),
+            (
+                "admin token write:repository",
                 token(ADMIN, true, "write:repository", None, false),
             ),
             (
-                "admin token admin scope",
+                "admin token write:admin",
                 token(ADMIN, true, "write:admin", None, false),
             ),
         ]
     }
 
-    /// `A` admin, `W` write, `R` read granted; `N` not found, `F` forbidden, `U` unauthenticated.
+    /// Every unit, read and write, in the order of the columns of the tables below: code, issues, pull
+    /// requests, releases, wiki, settings.
+    fn every_wanted() -> Vec<Wanted> {
+        Unit::ALL
+            .into_iter()
+            .flat_map(|unit| [Wanted::read(unit), Wanted::write(unit)])
+            .collect()
+    }
+
+    /// `A` admin, `W` write, `R` read granted (the level returned); `N` not found, `F` forbidden, `U`
+    /// unauthenticated, `C` conflict (archived).
     fn code(result: Result<RepoAccess, Error>) -> char {
         match result {
             Ok(RepoAccess::Admin) => 'A',
@@ -349,58 +767,172 @@ mod tests {
             Err(Error::NotFound) => 'N',
             Err(Error::Forbidden) => 'F',
             Err(Error::Unauthenticated) => 'U',
+            Err(Error::Conflict {
+                code: codes::REPOSITORY_ARCHIVED,
+            }) => 'C',
             Err(other) => panic!("unexpected {other:?}"),
         }
     }
 
+    /// The row of `actor` on `repo` with the grants of its user: one character per [`every_wanted`].
+    fn row(actor: &Actor, require_sign_in: bool, repo: Subject, grants: &Grants) -> String {
+        every_wanted()
+            .into_iter()
+            .map(|wanted| code(decide(actor, require_sign_in, Some((repo, grants)), wanted)))
+            .collect()
+    }
+
+    #[test]
+    fn the_capability_table() {
+        // Columns: code, issues, pull requests, releases, wiki, settings; `r` read, `w` write, `-` none.
+        let expected = [
+            (RepoAccess::Read, "rrrrr-"),
+            (RepoAccess::Write, "wwwww-"),
+            (RepoAccess::Admin, "wwwwww"),
+        ];
+        for (level, want) in expected {
+            let got: String = Unit::ALL
+                .into_iter()
+                .map(|unit| match level.allows(unit) {
+                    Some(Access::Read) => 'r',
+                    Some(Access::Write) => 'w',
+                    None => '-',
+                })
+                .collect();
+            assert_eq!(got, want, "{level:?}");
+        }
+        assert_eq!(
+            [Role::Read, Role::Write, Role::Admin].map(Role::level),
+            [RepoAccess::Read, RepoAccess::Write, RepoAccess::Admin]
+        );
+        let categories: Vec<ScopeCategory> = Unit::ALL.into_iter().map(Unit::scope_category).collect();
+        assert_eq!(
+            categories,
+            [
+                ScopeCategory::Repository,
+                ScopeCategory::Issue,
+                ScopeCategory::Repository,
+                ScopeCategory::Repository,
+                ScopeCategory::Repository,
+                ScopeCategory::Repository,
+            ]
+        );
+    }
+
     #[test]
     fn the_access_matrix() {
-        // (actor, public, private) for read, write, admin; without and with "require sign-in".
+        // Per actor: public, internal, private, on an instance that does not require signing in. Each
+        // string has a character per unit and access: code r/w, issues r/w, pull requests r/w, releases
+        // r/w, wiki r/w, settings r/w.
+        const ALL: &str = "AAAAAAAAAAAA";
+        const READS: &str = "RFRFRFRFRFFF";
+        // An admin's read token: reads the settings too, writes nothing.
+        const ADMIN_READS: &str = "RFRFRFRFRFRF";
+        const WRITES: &str = "WWWWWWWWWWFF";
+        const NONE: &str = "NNNNNNNNNNNN";
         #[rustfmt::skip]
-        let expected: &[(&str, &str, &str, &str, &str)] = &[
-            // actor                      open: public private   sign-in required: public private
-            ("system",                    "AAA", "AAA",          "AAA", "AAA"),
-            ("anonymous",                 "RUU", "NNN",          "UUU", "UUU"),
-            ("owner",                     "AAA", "AAA",          "AAA", "AAA"),
-            ("other",                     "RFF", "NNN",          "RFF", "NNN"),
-            ("admin",                     "AAA", "AAA",          "AAA", "AAA"),
-            ("owner token write",         "AAA", "AAA",          "AAA", "AAA"),
-            ("owner token read",          "RFF", "RFF",          "RFF", "RFF"),
-            ("owner token read-only",     "RFF", "RFF",          "RFF", "RFF"),
-            ("owner token no scope",      "FFF", "NNN",          "FFF", "NNN"),
-            ("owner token this repo",     "AAA", "AAA",          "AAA", "AAA"),
-            ("owner token other repo",    "NNN", "NNN",          "NNN", "NNN"),
-            ("other token write",         "RFF", "NNN",          "RFF", "NNN"),
-            ("admin token write",         "AAA", "AAA",          "AAA", "AAA"),
-            ("admin token admin scope",   "FFF", "NNN",          "FFF", "NNN"),
+        let expected: &[(&str, &str, &str, &str)] = &[
+            // actor                          public          internal        private
+            ("system",                         ALL,            ALL,            ALL),
+            ("admin",                          ALL,            ALL,            ALL),
+            ("owner",                          ALL,            ALL,            ALL),
+            ("collaborator read",              READS,          READS,          READS),
+            ("collaborator write",             WRITES,         WRITES,         WRITES),
+            ("collaborator admin",             ALL,            ALL,            ALL),
+            ("other",                          READS,          READS,          NONE),
+            ("anonymous",                      "RURURURURUUU", NONE,           NONE),
+            ("owner token all",                ALL,            ALL,            ALL),
+            ("owner token write:repository",   "AAFFAAAAAAAA", "AANNAAAAAAAA", "AANNAAAAAAAA"),
+            ("owner token read:repository",    "RFFFRFRFRFRF", "RFNNRFRFRFRF", "RFNNRFRFRFRF"),
+            ("owner token write:issue",        "FFAAFFFFFFFF", "NNAANNNNNNNN", "NNAANNNNNNNN"),
+            ("owner token read-only",          ADMIN_READS,    ADMIN_READS,    ADMIN_READS),
+            ("owner token this repository",    ALL,            ALL,            ALL),
+            ("owner token other repository",   NONE,           NONE,           NONE),
+            ("writer token repository+issue",  WRITES,         WRITES,         WRITES),
+            ("maintainer token read-only",     ADMIN_READS,    ADMIN_READS,    ADMIN_READS),
+            ("reader token this repository",   READS,          READS,          READS),
+            ("other token all",                READS,          READS,          NONE),
+            ("admin token write:repository",   "AAFFAAAAAAAA", "AANNAAAAAAAA", "AANNAAAAAAAA"),
+            ("admin token write:admin",        "FFFFFFFFFFFF", NONE,           NONE),
         ];
         let actors = actors();
         assert_eq!(actors.len(), expected.len());
-        for ((name, actor), (row, open_public, open_private, closed_public, closed_private)) in
-            actors.iter().zip(expected)
-        {
-            assert_eq!(name, row);
-            for (require_sign_in, private, want) in [
-                (false, false, open_public),
-                (false, true, open_private),
-                (true, false, closed_public),
-                (true, true, closed_private),
+        for ((name, actor), (row_name, public, internal, private)) in actors.iter().zip(expected) {
+            assert_eq!(name, row_name);
+            let grants = grants_of(actor.user_id());
+            for (visibility, want) in [
+                (Visibility::Public, public),
+                (Visibility::Internal, internal),
+                (Visibility::Private, private),
             ] {
-                let repo = Subject {
-                    id: REPO,
-                    owner: OWNER,
-                    private,
-                };
-                let got: String = [RepoAccess::Read, RepoAccess::Write, RepoAccess::Admin]
-                    .into_iter()
-                    .map(|wanted| code(decide(actor, require_sign_in, Some(repo), wanted)))
-                    .collect();
-                assert_eq!(
-                    &got, want,
-                    "{name}, private {private}, require sign-in {require_sign_in}"
-                );
+                let got = row(actor, false, subject(visibility), &grants);
+                assert_eq!(&got, want, "{name}, {visibility:?}");
+                // Requiring sign-in changes nothing for anyone but anonymous actors, who get nothing.
+                let closed = row(actor, true, subject(visibility), &grants);
+                if *actor == Actor::Anonymous {
+                    assert_eq!(closed, "UUUUUUUUUUUU", "{name}, {visibility:?}, sign-in required");
+                } else {
+                    assert_eq!(closed, got, "{name}, {visibility:?}, sign-in required");
+                }
             }
         }
+    }
+
+    #[test]
+    fn an_archived_repository_is_read_only_but_admins_keep_the_settings() {
+        #[rustfmt::skip]
+        let expected: &[(&str, &str)] = &[
+            // actor                        public, archived
+            ("system",                      "ACACACACACAA"),
+            ("owner",                       "ACACACACACAA"),
+            ("collaborator write",          "WCWCWCWCWCFF"),
+            ("collaborator read",           "RFRFRFRFRFFF"),
+            ("other",                       "RFRFRFRFRFFF"),
+            ("anonymous",                   "RURURURURUUU"),
+            ("owner token read-only",       "RFRFRFRFRFRF"),
+            ("owner token other repository", "NNNNNNNNNNNN"),
+        ];
+        let actors = actors();
+        for (name, want) in expected {
+            let actor = &actors.iter().find(|(n, _)| n == name).unwrap().1;
+            let archived = Subject {
+                archived: true,
+                ..subject(Visibility::Public)
+            };
+            let got = row(actor, false, archived, &grants_of(actor.user_id()));
+            assert_eq!(&got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn team_levels_count_like_a_role() {
+        // The hook for M11: a team's level counts like a collaborator role; the highest grant wins.
+        let other = user(OTHER, false);
+        let team = Grants {
+            collaborator: None,
+            team_levels: vec![RepoAccess::Read, RepoAccess::Write],
+        };
+        assert_eq!(
+            row(&other, false, subject(Visibility::Private), &team),
+            "WWWWWWWWWWFF"
+        );
+        let both = Grants {
+            collaborator: Some(Role::Read),
+            team_levels: vec![RepoAccess::Admin],
+        };
+        assert_eq!(
+            row(&other, false, subject(Visibility::Private), &both),
+            "AAAAAAAAAAAA"
+        );
+        // A grant below what the visibility gives changes nothing.
+        let low = Grants {
+            collaborator: None,
+            team_levels: vec![RepoAccess::Read],
+        };
+        assert_eq!(
+            row(&other, false, subject(Visibility::Internal), &low),
+            "RFRFRFRFRFFF"
+        );
     }
 
     #[test]
@@ -412,34 +944,60 @@ mod tests {
                 } else {
                     Error::NotFound
                 };
-                assert_eq!(
-                    decide(&actor, require_sign_in, None, RepoAccess::Read),
-                    Err(want),
-                    "{name}"
-                );
+                for wanted in every_wanted() {
+                    assert_eq!(
+                        decide(&actor, require_sign_in, None, wanted),
+                        Err(want.clone()),
+                        "{name}"
+                    );
+                }
             }
         }
     }
 
     #[test]
     fn lists_show_exactly_what_the_check_lets_read() {
-        let repos: Vec<Subject> = [OWNER, OTHER, ADMIN]
+        // Repositories of three owners in every visibility, two ids each; the collaborators of
+        // `grants_of` collaborate on every one of them.
+        let repos: Vec<Subject> = [OWNER, OTHER, ADMIN, READER]
             .into_iter()
             .flat_map(|owner| {
-                [(REPO, false), (REPO, true), (ELSEWHERE, false), (ELSEWHERE, true)]
-                    .into_iter()
-                    .map(move |(id, private)| Subject { id, owner, private })
+                [REPO, ELSEWHERE].into_iter().flat_map(move |id| {
+                    [Visibility::Public, Visibility::Internal, Visibility::Private]
+                        .into_iter()
+                        .map(move |visibility| Subject {
+                            id,
+                            owner,
+                            visibility,
+                            archived: false,
+                        })
+                })
             })
             .collect();
         for (name, actor) in actors() {
+            // The owner of a repository is never its collaborator.
+            let grants = |repo: &Subject| {
+                if actor.user_id() == Some(repo.owner) {
+                    Grants::default()
+                } else {
+                    grants_of(actor.user_id())
+                }
+            };
             for require_sign_in in [false, true] {
-                match listing(&actor, require_sign_in) {
+                let resolver = Resolver::with(&actor, require_sign_in);
+                match resolver.listing() {
                     Ok(listing) => {
                         for repo in &repos {
-                            let readable =
-                                decide(&actor, require_sign_in, Some(*repo), RepoAccess::Read).is_ok();
+                            let grants = grants(repo);
+                            let readable = decide(
+                                &actor,
+                                require_sign_in,
+                                Some((*repo, &grants)),
+                                Wanted::REPOSITORY,
+                            )
+                            .is_ok();
                             assert_eq!(
-                                listing_shows(&listing, *repo),
+                                listing_shows(&listing, *repo, &grants),
                                 readable,
                                 "{name}, {repo:?}, require sign-in {require_sign_in}"
                             );
@@ -448,8 +1006,15 @@ mod tests {
                     Err(error) => {
                         // Refused as a whole: then no single repository is readable either.
                         for repo in &repos {
+                            let grants = grants(repo);
                             assert!(
-                                decide(&actor, require_sign_in, Some(*repo), RepoAccess::Read).is_err(),
+                                decide(
+                                    &actor,
+                                    require_sign_in,
+                                    Some((*repo, &grants)),
+                                    Wanted::REPOSITORY
+                                )
+                                .is_err(),
                                 "{name} lists nothing ({error:?}) but may read {repo:?}"
                             );
                         }
@@ -457,30 +1022,54 @@ mod tests {
                 }
             }
         }
-        assert_eq!(listing(&Actor::Anonymous, true), Err(Error::Unauthenticated));
+        let anonymous = Resolver::with(&Actor::Anonymous, true);
+        assert_eq!(anonymous.listing(), Err(Error::Unauthenticated));
         let no_scope = token(OWNER, false, "write:user", None, false);
-        assert_eq!(listing(&no_scope, false), Err(Error::Forbidden));
+        assert_eq!(Resolver::with(&no_scope, false).listing(), Err(Error::Forbidden));
+    }
+
+    #[test]
+    fn only_users_whose_grants_matter_are_viewers() {
+        let viewers: Vec<Option<UserId>> = [
+            Actor::System,
+            Actor::Anonymous,
+            user(ADMIN, true),
+            token(ADMIN, true, "all", None, false),
+            user(OTHER, false),
+            token(READER, false, "read:repository", None, true),
+        ]
+        .iter()
+        .map(|actor| Resolver::with(actor, false).viewer())
+        .collect();
+        assert_eq!(viewers, [None, None, None, None, Some(OTHER), Some(READER)]);
     }
 
     #[test]
     fn who_may_create_and_purge() {
         #[rustfmt::skip]
         let expected: &[(&str, char, char, char, char)] = &[
-            // actor                  any owner (before it is known), own, another user's; purge
-            ("system",                  'y', 'y', 'y', 'y'),
-            ("anonymous",               'U', 'U', 'U', 'U'),
-            ("owner",                   'y', 'y', 'F', 'F'),
-            ("other",                   'y', 'y', 'F', 'F'),
-            ("admin",                   'y', 'y', 'y', 'y'),
-            ("owner token write",       'y', 'y', 'F', 'F'),
-            ("owner token read",        'F', 'F', 'F', 'F'),
-            ("owner token read-only",   'F', 'F', 'F', 'F'),
-            ("owner token no scope",    'F', 'F', 'F', 'F'),
-            ("owner token this repo",   'F', 'F', 'F', 'F'),
-            ("owner token other repo",  'F', 'F', 'F', 'F'),
-            ("other token write",       'y', 'y', 'F', 'F'),
-            ("admin token write",       'y', 'y', 'y', 'F'),
-            ("admin token admin scope", 'F', 'F', 'F', 'y'),
+            // actor                          any owner (before it is known), own, another user's; purge
+            ("system",                          'y', 'y', 'y', 'y'),
+            ("admin",                           'y', 'y', 'y', 'y'),
+            ("owner",                           'y', 'y', 'F', 'F'),
+            ("collaborator read",               'y', 'y', 'F', 'F'),
+            ("collaborator write",              'y', 'y', 'F', 'F'),
+            ("collaborator admin",              'y', 'y', 'F', 'F'),
+            ("other",                           'y', 'y', 'F', 'F'),
+            ("anonymous",                       'U', 'U', 'U', 'U'),
+            ("owner token all",                 'y', 'y', 'F', 'F'),
+            ("owner token write:repository",    'y', 'y', 'F', 'F'),
+            ("owner token read:repository",     'F', 'F', 'F', 'F'),
+            ("owner token write:issue",         'F', 'F', 'F', 'F'),
+            ("owner token read-only",           'F', 'F', 'F', 'F'),
+            ("owner token this repository",     'F', 'F', 'F', 'F'),
+            ("owner token other repository",    'F', 'F', 'F', 'F'),
+            ("writer token repository+issue",   'y', 'y', 'F', 'F'),
+            ("maintainer token read-only",      'F', 'F', 'F', 'F'),
+            ("reader token this repository",    'F', 'F', 'F', 'F'),
+            ("other token all",                 'y', 'y', 'F', 'F'),
+            ("admin token write:repository",    'y', 'y', 'y', 'F'),
+            ("admin token write:admin",         'F', 'F', 'F', 'y'),
         ];
         let short = |result: Result<(), Error>| match result {
             Ok(()) => 'y',
@@ -488,7 +1077,9 @@ mod tests {
             Err(Error::Unauthenticated) => 'U',
             Err(other) => panic!("unexpected {other:?}"),
         };
-        for ((name, actor), (row, any, own, others, purge)) in actors().iter().zip(expected) {
+        let actors = actors();
+        assert_eq!(actors.len(), expected.len());
+        for ((name, actor), (row, any, own, others, purge)) in actors.iter().zip(expected) {
             assert_eq!(name, row);
             let me = actor.user_id().unwrap_or(OWNER);
             let someone_else = if me == OTHER { OWNER } else { OTHER };

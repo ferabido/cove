@@ -26,6 +26,7 @@
         "description": "Who can see a repository.",
         "enum": [
           "public",
+          "internal",
           "private"
         ],
         "type": "string"
@@ -59,7 +60,7 @@
       },
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",
-        "description": "`private` (default) or `public`."
+        "description": "`private` (default: the owner, collaborators and administrators), `internal` (every signed-in\nuser) or `public` (everyone)."
       }
     },
     "required": [
@@ -114,6 +115,7 @@
         "description": "Who can see a repository.",
         "enum": [
           "public",
+          "internal",
           "private"
         ],
         "type": "string"
@@ -187,7 +189,7 @@
       },
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",
-        "description": "`public` or `private`."
+        "description": "`public`, `internal` or `private`."
       },
       "website": {
         "$ref": "#/$defs/Untrusted",

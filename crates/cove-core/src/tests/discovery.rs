@@ -9,11 +9,12 @@ use cove_store::users::{self as user_store, NewUser};
 
 use super::TestCtx;
 use super::repos::{Fixture, invalid, token, user};
+use super::repos_access::{collaborate, make_user};
 use crate::discovery::{
     RepositorySearch, Sort, SortOrder, TEXT_MAX_LEN, UserSearch, search_repositories, search_users,
 };
 use crate::instance::{self, UpdateInstanceSettings};
-use crate::repos::{self, CreateRepository, RepoRef, Visibility};
+use crate::repos::{self, CreateRepository, RepoRef, Role, Visibility};
 use crate::users::{self, CreateUser, UserRef};
 use crate::{Actor, Cursor, Error, PageRequest, UserId, codes};
 
@@ -63,28 +64,40 @@ async fn create_with(f: &Fixture, owner: UserId, name: &str, description: &str, 
 
 #[tokio::test]
 async fn searches_show_exactly_the_repositories_the_actor_may_read() {
-    // Compared with the access decision for every repository, so it stays true when the decision grows
-    // (internal visibility, collaborators): `get_repository` is the decision, the search must agree.
+    // Compared with the access decision for every repository, so it stays true when the decision grows:
+    // `get_repository` is the decision, the search must agree.
     let f = Fixture::new().await;
+    let carol = make_user(&f, "carol").await;
+    let dave = make_user(&f, "dave").await;
     let mut all = Vec::new();
     for (owner, who) in [(f.alice, "a"), (f.bob, "b"), (f.admin, "r")] {
-        for visibility in [Visibility::Public, Visibility::Private] {
+        for visibility in [Visibility::Public, Visibility::Internal, Visibility::Private] {
             let name = format!("{who}-{visibility:?}").to_ascii_lowercase();
             all.push(f.create(owner, &name, visibility).await);
         }
     }
+    // Collaborators of each role, on private and internal repositories.
+    let (a_internal, a_private, b_private) = (all[1].id, all[2].id, all[5].id);
+    collaborate(&f, a_private, f.bob, Role::Read).await;
+    collaborate(&f, a_private, carol, Role::Write).await;
+    collaborate(&f, b_private, carol, Role::Admin).await;
+    collaborate(&f, a_internal, dave, Role::Admin).await;
     let actors = [
         Actor::Anonymous,
         Actor::System,
         user(f.alice, false),
         user(f.bob, false),
+        user(carol, false),
+        user(dave, false),
         user(f.admin, true),
+        token(carol, false, "read:repository", None, false),
+        token(carol, false, "read:repository", Some(&[b_private]), false),
         token(f.alice, false, "read:repository", None, false),
         token(
             f.alice,
             false,
             "read:repository",
-            Some(&[all[1].id, all[2].id, all[3].id]),
+            Some(&[all[1].id, all[2].id, all[3].id, all[5].id]),
             false,
         ),
         token(f.admin, true, "write:repository", None, false),
@@ -459,14 +472,14 @@ async fn insert_many(t: &TestCtx) -> Vec<UserId> {
             "ordinary"
         };
         let at = now.checked_add(Duration::from_secs(n as u64)).unwrap();
-        repo_store::insert(
+        let id = repo_store::insert(
             &mut tx,
             &NewRepo {
                 owner_id: owners[(n % 20) as usize],
                 name: &name,
                 lower_name: &name,
                 description,
-                is_private: n % 3 == 0,
+                visibility: visibility_of(n),
                 default_branch: "main",
                 object_format: "sha1",
                 now: at,
@@ -474,9 +487,29 @@ async fn insert_many(t: &TestCtx) -> Vec<UserId> {
         )
         .await
         .unwrap();
+        if collaborates(n) {
+            let role = ["read", "write", "admin"][(n % 9 / 3) as usize];
+            cove_store::collaborators::insert(&mut tx, id, owners[5], role, at)
+                .await
+                .unwrap();
+        }
     }
     tx.commit().await.unwrap();
     owners
+}
+
+/// A third private, a sixth internal, the rest public.
+fn visibility_of(n: i64) -> &'static str {
+    match n % 6 {
+        0 | 3 => "private",
+        4 => "internal",
+        _ => "public",
+    }
+}
+
+/// Whether the member (`owners[5]`) collaborates on the repository `n` (private ones of others only).
+fn collaborates(n: i64) -> bool {
+    n % 3 == 0 && n % 40 == 3
 }
 
 #[tokio::test]
@@ -530,8 +563,9 @@ async fn ten_thousand_repositories_cost_one_query_per_search() {
         }
     }
 
-    // The counts are right, not only cheap: the anonymous actor sees the public two thirds, the
-    // administrator everything, and a member their own private ones as well.
+    // The counts are right, not only cheap: the anonymous actor sees the public half, the administrator
+    // everything, and a member the internal ones, their own private ones and those they collaborate on as
+    // well.
     let count = |actor: Actor, text: Option<&'static str>| {
         let t = &t;
         async move {
@@ -551,16 +585,22 @@ async fn ten_thousand_repositories_cost_one_query_per_search() {
             }
         }
     };
-    let private = (0..REPOS_IN_BUDGET_TEST).filter(|n| n % 3 == 0).count();
+    let of = |visibility: &str| {
+        (0..REPOS_IN_BUDGET_TEST)
+            .filter(|n| visibility_of(*n) == visibility)
+            .count()
+    };
     let all = REPOS_IN_BUDGET_TEST as usize;
-    assert_eq!(count(Actor::Anonymous, None).await, all - private);
+    assert_eq!(count(Actor::Anonymous, None).await, of("public"));
     assert_eq!(count(user(owners[0], true), None).await, all);
     let own_private = (0..REPOS_IN_BUDGET_TEST)
-        .filter(|n| n % 3 == 0 && n % 20 == 5)
+        .filter(|n| visibility_of(*n) == "private" && n % 20 == 5)
         .count();
+    let shared = (0..REPOS_IN_BUDGET_TEST).filter(|n| collaborates(*n)).count();
+    assert!(shared > 0);
     assert_eq!(
         count(user(owners[5], false), None).await,
-        all - private + own_private
+        of("public") + of("internal") + own_private + shared
     );
     let needles = (0..REPOS_IN_BUDGET_TEST).filter(|n| n % 97 == 0).count();
     assert_eq!(count(user(owners[0], true), Some("needle")).await, needles);

@@ -763,6 +763,17 @@ async fn a_restriction_names_existing_repositories_the_owner_may_read() {
     create(&t, &Actor::System, with("adm", admin, vec![secret]))
         .await
         .unwrap();
+    // So may a collaborator (E05.4), and every signed-in user an internal one.
+    let internal = make_repo(&t, bob, "internal", Visibility::Internal).await;
+    let mut tx = t.store.write().await.unwrap();
+    cove_store::collaborators::insert(&mut tx, secret, alice, "read", T0)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let made = create(&t, &Actor::System, with("shared", alice, vec![secret, internal]))
+        .await
+        .unwrap();
+    assert_eq!(made.token.repositories, Some(vec![secret, internal]));
 }
 
 #[tokio::test]

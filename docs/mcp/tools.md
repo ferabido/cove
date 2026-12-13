@@ -393,7 +393,7 @@ Repositories: list, look up, create, change and delete them.
 
 ### `create_repository`: Create a repository
 
-Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.
+Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is internal (every signed-in user) or public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.
 
 - Effect: writes
 - Token scopes: `write:repository`
@@ -409,7 +409,7 @@ Arguments:
 | `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first repository instead of creating another. |
 | `object_format` | `"sha1"`, `"sha256"` | no | `sha1` (default, what every git client reads) or `sha256`; fixed at creation. |
 | `owner` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
-| `visibility` | `"public"`, `"private"` | no | `private` (default) or `public`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | `private` (default: the owner, collaborators and administrators), `internal` (every signed-in user) or `public` (everyone). |
 
 Result:
 
@@ -429,7 +429,7 @@ Result:
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
-| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
 | `website` | Untrusted | no | The website (user content); absent when none. |
@@ -452,7 +452,7 @@ Arguments:
 | `limit` | integer | no | The most repositories on the page, 1 to 100; 50 when omitted. |
 | `name_prefix` | string | no | Only repositories whose name starts with this text (case does not matter). |
 | `owner` | string | no | Only repositories of this user (name). |
-| `visibility` | `"public"`, `"private"` | no | Only public or only private repositories. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | Only repositories of this visibility: `public`, `internal` or `private`. |
 
 Result:
 
@@ -496,7 +496,7 @@ Result:
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
-| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
 | `website` | Untrusted | no | The website (user content); absent when none. |
@@ -539,7 +539,7 @@ Result:
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
-| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
 | `website` | Untrusted | no | The website (user content); absent when none. |

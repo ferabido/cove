@@ -1,15 +1,50 @@
-//! The access check of repositories (E05.3) through the services: private repositories are not found,
-//! lists show exactly what may be read, "require sign-in" shuts anonymous actors out, and no service
-//! function bypasses the check. The decision table itself is tested in `repos/access.rs`.
+//! The access check of repositories (E05.3, E05.4) through the services: private repositories are not
+//! found, internal ones only for signed-in users, collaborators get the level of their role, lists show
+//! exactly what may be read, "require sign-in" shuts anonymous actors out, the grants are read once per
+//! call, an archived repository refuses every content write, and no service function bypasses the check.
+//! The decision tables themselves are tested in `repos/access.rs`.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+
+use cove_store::count_queries;
 
 use super::repos::{Fixture, token, user};
 use crate::instance::{self, UpdateInstanceSettings};
+use crate::repos::access::{Db, Resolver, Wanted};
 use crate::repos::{
-    self, ChangeVisibility, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility,
+    self, ChangeVisibility, RepoAccess, RepoRef, Repository, RepositoryQuery, Role, Unit, UpdateRepository,
+    Visibility,
 };
-use crate::{Actor, Error, PageRequest, RepoId};
+use crate::users::{self, CreateUser};
+use crate::{Actor, Error, PageRequest, RepoId, UserId, codes};
+
+/// Makes `user` a collaborator of `repo` with `role`, directly in the store (the service is tested in
+/// `collaborators.rs`).
+pub(super) async fn collaborate(f: &Fixture, repo: RepoId, user: UserId, role: Role) {
+    let role = match role {
+        Role::Read => "read",
+        Role::Write => "write",
+        Role::Admin => "admin",
+    };
+    let mut tx = f.t.store.write().await.unwrap();
+    cove_store::collaborators::insert(&mut tx, repo, user, role, super::T0)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Creates the user `name`.
+pub(super) async fn make_user(f: &Fixture, name: &str) -> UserId {
+    let input = CreateUser {
+        name: name.to_owned(),
+        email: format!("{name}@example.com"),
+        ..Default::default()
+    };
+    users::create_user(f.ctx(), &Actor::System, input)
+        .await
+        .unwrap()
+        .id
+}
 
 async fn set_require_sign_in(f: &Fixture, on: bool) {
     let input = UpdateInstanceSettings {
@@ -74,18 +109,149 @@ async fn private_repositories_are_not_found_for_those_without_access() {
 }
 
 #[tokio::test]
+async fn internal_repositories_are_for_signed_in_users_only() {
+    let f = Fixture::new().await;
+    let internal = f.create(f.alice, "team", Visibility::Internal).await;
+    assert_eq!(internal.visibility, Visibility::Internal);
+    for actor in [
+        Actor::Anonymous,
+        token(f.bob, false, "write:issue", None, false),
+        token(f.bob, false, "all", Some(&[RepoId::new(999)]), false),
+    ] {
+        let result = repos::get_repository(f.ctx(), &actor, internal.id.into()).await;
+        assert_eq!(result, Err(Error::NotFound), "{actor:?}");
+    }
+    for actor in [
+        user(f.bob, false),
+        token(f.bob, false, "read:repository", None, false),
+    ] {
+        let got = repos::get_repository(f.ctx(), &actor, internal.id.into())
+            .await
+            .unwrap();
+        assert_eq!(got.permission, RepoAccess::Read, "{actor:?}");
+        let result = repos::update_repository(f.ctx(), &actor, UpdateRepository::of(internal.id)).await;
+        assert_eq!(result, Err(Error::Forbidden), "{actor:?}");
+    }
+    set_require_sign_in(&f, true).await;
+    assert_eq!(
+        repos::get_repository(f.ctx(), &Actor::Anonymous, internal.id.into()).await,
+        Err(Error::Unauthenticated)
+    );
+}
+
+#[tokio::test]
+async fn collaborators_get_the_level_of_their_role() {
+    let f = Fixture::new().await;
+    let carol = make_user(&f, "carol").await;
+    let dave = make_user(&f, "dave").await;
+    let secret = f.create(f.alice, "secret", Visibility::Private).await;
+    collaborate(&f, secret.id, f.bob, Role::Read).await;
+    collaborate(&f, secret.id, carol, Role::Write).await;
+    collaborate(&f, secret.id, dave, Role::Admin).await;
+    for (who, level) in [
+        (f.bob, RepoAccess::Read),
+        (carol, RepoAccess::Write),
+        (dave, RepoAccess::Admin),
+    ] {
+        let (got, queries) = count_queries(repos::get_repository(
+            f.ctx(),
+            &user(who, false),
+            RepoRef::name("alice", "secret"),
+        ))
+        .await;
+        assert_eq!(got.unwrap().permission, level);
+        assert_eq!(queries, 1, "the grants come with the row");
+        // A token keeps the role within its scopes.
+        let reader = token(who, false, "read:repository", None, false);
+        let got = repos::get_repository(f.ctx(), &reader, secret.id.into())
+            .await
+            .unwrap();
+        assert_eq!(got.permission, RepoAccess::Read);
+    }
+    // Settings need admin: refused for read and write, allowed for the admin collaborator.
+    for who in [f.bob, carol] {
+        let mut change = UpdateRepository::of(secret.id);
+        change.description = Some("changed".to_owned());
+        let result = repos::update_repository(f.ctx(), &user(who, false), change).await;
+        assert_eq!(result, Err(Error::Forbidden));
+        let result = repos::delete_repository(f.ctx(), &user(who, false), secret.id.into()).await;
+        assert_eq!(result, Err(Error::Forbidden));
+    }
+    let mut change = UpdateRepository::of(secret.id);
+    change.description = Some("by dave".to_owned());
+    let (updated, queries) =
+        count_queries(repos::update_repository(f.ctx(), &user(dave, false), change)).await;
+    let updated = updated.unwrap();
+    assert_eq!(
+        (updated.description.as_str(), updated.permission),
+        ("by dave", RepoAccess::Admin)
+    );
+    assert!(queries <= 2, "{queries} queries: load with grants, write");
+    // The admin collaborator changes the visibility too; the others may not even preview it.
+    for who in [f.bob, carol] {
+        let result = repos::preview_visibility_change(
+            f.ctx(),
+            &user(who, false),
+            secret.id.into(),
+            Visibility::Internal,
+        )
+        .await;
+        assert_eq!(result.map(|_| ()), Err(Error::Forbidden));
+    }
+    let preview = repos::preview_visibility_change(
+        f.ctx(),
+        &user(dave, false),
+        secret.id.into(),
+        Visibility::Internal,
+    )
+    .await
+    .unwrap();
+    let change = ChangeVisibility {
+        repo: secret.id.into(),
+        visibility: Visibility::Internal,
+        confirm: preview.confirm,
+    };
+    let updated = repos::change_visibility(f.ctx(), &user(dave, false), change)
+        .await
+        .unwrap();
+    assert_eq!(
+        (updated.visibility, updated.permission),
+        (Visibility::Internal, RepoAccess::Admin)
+    );
+    // Others still see nothing of a private repository, whoever collaborates on it.
+    let other = make_user(&f, "eve").await;
+    let hidden = f.create(f.alice, "hidden", Visibility::Private).await;
+    collaborate(&f, hidden.id, f.bob, Role::Admin).await;
+    assert_eq!(
+        repos::get_repository(f.ctx(), &user(other, false), hidden.id.into()).await,
+        Err(Error::NotFound)
+    );
+    repos::delete_repository(f.ctx(), &user(f.bob, false), hidden.id.into())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn lists_show_exactly_the_repositories_the_actor_may_read() {
     let f = Fixture::new().await;
+    let carol = make_user(&f, "carol").await;
     let a_pub = f.create(f.alice, "a-pub", Visibility::Public).await;
+    let a_int = f.create(f.alice, "a-int", Visibility::Internal).await;
     let a_priv = f.create(f.alice, "a-priv", Visibility::Private).await;
+    let a_shared = f.create(f.alice, "a-shared", Visibility::Private).await;
     let b_pub = f.create(f.bob, "b-pub", Visibility::Public).await;
+    let b_int = f.create(f.bob, "b-int", Visibility::Internal).await;
     let b_priv = f.create(f.bob, "b-priv", Visibility::Private).await;
-    let all = [&a_pub, &a_priv, &b_pub, &b_priv];
+    collaborate(&f, a_shared.id, f.bob, Role::Read).await;
+    collaborate(&f, a_shared.id, carol, Role::Admin).await;
+    collaborate(&f, b_priv.id, carol, Role::Write).await;
+    let all = [&a_pub, &a_int, &a_priv, &a_shared, &b_pub, &b_int, &b_priv];
     let actors = [
         Actor::Anonymous,
         Actor::System,
         user(f.alice, false),
         user(f.bob, false),
+        user(carol, false),
         user(f.admin, true),
         token(f.alice, false, "read:repository", None, false),
         token(
@@ -95,30 +261,44 @@ async fn lists_show_exactly_the_repositories_the_actor_may_read() {
             Some(&[a_priv.id, b_pub.id, b_priv.id]),
             false,
         ),
+        token(carol, false, "all", None, true),
+        token(
+            carol,
+            false,
+            "read:repository",
+            Some(&[a_shared.id, a_int.id]),
+            false,
+        ),
         token(f.admin, true, "write:repository", None, false),
         token(f.alice, false, "write:issue", None, false),
     ];
     for require_sign_in in [false, true] {
         set_require_sign_in(&f, require_sign_in).await;
         for actor in &actors {
-            let mut readable = BTreeSet::new();
+            // Name and level of every repository the actor may read, and the same through the list.
+            let mut readable = BTreeMap::new();
             for repo in all {
-                if repos::get_repository(f.ctx(), actor, repo.id.into())
-                    .await
-                    .is_ok()
-                {
-                    readable.insert(repo.full_name.clone());
+                if let Ok(got) = repos::get_repository(f.ctx(), actor, repo.id.into()).await {
+                    readable.insert(repo.full_name.clone(), got.permission);
                 }
             }
-            let listed =
-                repos::list_repositories(f.ctx(), actor, RepositoryQuery::default(), PageRequest::first())
-                    .await
-                    .map(|page| {
-                        page.items
-                            .into_iter()
-                            .map(|r| r.full_name)
-                            .collect::<BTreeSet<_>>()
-                    });
+            let (listed, queries) = count_queries(repos::list_repositories(
+                f.ctx(),
+                actor,
+                RepositoryQuery::default(),
+                PageRequest::first(),
+            ))
+            .await;
+            assert!(
+                queries <= 1,
+                "{actor:?}: {queries} queries, the grants come with the rows"
+            );
+            let listed = listed.map(|page| {
+                page.items
+                    .into_iter()
+                    .map(|r| (r.full_name, r.permission))
+                    .collect::<BTreeMap<_, _>>()
+            });
             match listed {
                 Ok(listed) => assert_eq!(listed, readable, "{actor:?}, require sign-in {require_sign_in}"),
                 Err(error) => assert!(
@@ -208,19 +388,25 @@ fn bypassing(source: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_service_function_calls_the_access_check() {
-    let sources = [
-        include_str!("../repos/mod.rs"),
-        include_str!("../repos/settings.rs"),
-    ];
-    let names: Vec<String> = sources
+/// The files of the repository services, scanned for functions that bypass the check.
+const SERVICE_SOURCES: [&str; 2] = [
+    include_str!("../repos/mod.rs"),
+    include_str!("../repos/settings.rs"),
+];
+
+/// The public functions of [`SERVICE_SOURCES`], in order.
+fn service_names() -> Vec<String> {
+    SERVICE_SOURCES
         .iter()
         .flat_map(|source| top_level_functions(source))
         .map(|(name, _)| name)
-        .collect();
+        .collect()
+}
+
+#[test]
+fn every_service_function_calls_the_access_check() {
     assert_eq!(
-        names,
+        service_names(),
         [
             "create_repository",
             "get_repository",
@@ -233,9 +419,9 @@ fn every_service_function_calls_the_access_check() {
             "archive_repository",
             "unarchive_repository",
         ],
-        "a new service function is scanned too; update this list"
+        "a new service function is scanned too; update this list and ON_ARCHIVED"
     );
-    for source in sources {
+    for source in SERVICE_SOURCES {
         assert_eq!(bypassing(source), Vec::<String>::new());
     }
 
@@ -243,4 +429,183 @@ fn every_service_function_calls_the_access_check() {
     let planted = "pub async fn sneaky(ctx: &Ctx) -> Result<(), Error> {\n    store::delete(1).await\n}\n\
                    pub fn fine(actor: &Actor) {\n    access::create(actor, None);\n}\n";
     assert_eq!(bypassing(planted), ["sneaky"]);
+}
+
+/// What a repository service does on an archived repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnArchived {
+    /// Not about one existing repository (creating one, emptying the trash).
+    NoRepository,
+    /// Reads it, as before.
+    Reads,
+    /// Changes its settings, archives, unarchives or deletes it: its administrators still may, the others
+    /// are refused as before.
+    Settings,
+    /// Writes content (code, issues, pull requests, releases, wiki): refused with `repository_archived`
+    /// even for its administrators.
+    #[expect(
+        dead_code,
+        reason = "no content service exists yet; pushes, issues and releases join the table as they arrive"
+    )]
+    Content,
+}
+
+/// Every scanned service, classified ([`OnArchived`]). A new service must be added here as well.
+const ON_ARCHIVED: [(&str, OnArchived); 10] = [
+    ("create_repository", OnArchived::NoRepository),
+    ("get_repository", OnArchived::Reads),
+    ("list_repositories", OnArchived::Reads),
+    ("update_repository", OnArchived::Settings),
+    ("delete_repository", OnArchived::Settings),
+    ("purge_trash", OnArchived::NoRepository),
+    ("preview_visibility_change", OnArchived::Settings),
+    ("change_visibility", OnArchived::Settings),
+    ("archive_repository", OnArchived::Settings),
+    ("unarchive_repository", OnArchived::Settings),
+];
+
+/// Calls the service `name` on `repo` as `actor`, with an input that changes something.
+async fn call_service(f: &Fixture, actor: &Actor, name: &str, repo: &Repository) -> Result<(), Error> {
+    let id = repo.id;
+    match name {
+        "get_repository" => repos::get_repository(f.ctx(), actor, id.into()).await.map(drop),
+        "list_repositories" => {
+            let page =
+                repos::list_repositories(f.ctx(), actor, RepositoryQuery::default(), PageRequest::first())
+                    .await?;
+            assert!(page.items.iter().any(|item| item.id == id), "{actor:?}");
+            Ok(())
+        }
+        "update_repository" => {
+            let mut change = UpdateRepository::of(id);
+            change.description = Some(format!("changed by {actor:?}"));
+            repos::update_repository(f.ctx(), actor, change).await.map(drop)
+        }
+        "delete_repository" => repos::delete_repository(f.ctx(), actor, id.into()).await,
+        "preview_visibility_change" => {
+            repos::preview_visibility_change(f.ctx(), actor, id.into(), Visibility::Internal)
+                .await
+                .map(drop)
+        }
+        "change_visibility" => {
+            let preview =
+                repos::preview_visibility_change(f.ctx(), actor, id.into(), Visibility::Internal).await?;
+            let change = ChangeVisibility {
+                repo: id.into(),
+                visibility: Visibility::Internal,
+                confirm: preview.confirm,
+            };
+            repos::change_visibility(f.ctx(), actor, change).await.map(drop)
+        }
+        "archive_repository" => repos::archive_repository(f.ctx(), actor, id.into())
+            .await
+            .map(drop),
+        "unarchive_repository" => repos::unarchive_repository(f.ctx(), actor, id.into())
+            .await
+            .map(drop),
+        other => panic!("{other} is not about one repository"),
+    }
+}
+
+#[tokio::test]
+async fn an_archived_repository_refuses_every_content_write() {
+    let f = Fixture::new().await;
+    let carol = make_user(&f, "carol").await;
+    let archived_repo = |name: String| {
+        let f = &f;
+        async move {
+            let repo = f.create(f.alice, &name, Visibility::Public).await;
+            collaborate(f, repo.id, f.bob, Role::Write).await;
+            collaborate(f, repo.id, carol, Role::Admin).await;
+            repos::archive_repository(f.ctx(), &Actor::System, repo.id.into())
+                .await
+                .unwrap()
+        }
+    };
+
+    // Every service, as an administrator of the repository (its owner) and as a write collaborator.
+    let names: Vec<&str> = ON_ARCHIVED.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, service_names(), "every scanned service is classified");
+    let (owner, writer) = (user(f.alice, false), user(f.bob, false));
+    for (name, on_archived) in ON_ARCHIVED {
+        if on_archived == OnArchived::NoRepository {
+            continue;
+        }
+        let repo = archived_repo(format!("svc-{name}")).await;
+        let as_writer = call_service(&f, &writer, name, &repo).await;
+        let as_owner = call_service(&f, &owner, name, &repo).await;
+        let archived = Err(Error::conflict(codes::REPOSITORY_ARCHIVED));
+        let expected = match on_archived {
+            OnArchived::Reads => (Ok(()), Ok(())),
+            OnArchived::Settings => (Err(Error::Forbidden), Ok(())),
+            OnArchived::Content => (archived.clone(), archived),
+            OnArchived::NoRepository => unreachable!(),
+        };
+        assert_eq!((as_writer, as_owner), expected, "{name}");
+    }
+
+    // Every content unit, for everyone who may write to it otherwise; reading stays, and so do the
+    // settings for the administrators of the repository.
+    let repo = archived_repo("units".to_owned()).await;
+    let only = [repo.id];
+    let writers = [
+        (Actor::System, true),
+        (user(f.admin, true), true),
+        (user(f.alice, false), true),
+        (user(carol, false), true),
+        (token(f.alice, false, "all", None, false), true),
+        (user(f.bob, false), false),
+        (
+            token(f.bob, false, "write:repository,write:issue", Some(&only), false),
+            false,
+        ),
+    ];
+    for (actor, administers) in &writers {
+        let mut resolver = Resolver::new(f.ctx(), actor);
+        let store = f.ctx().store();
+        for unit in Unit::ALL {
+            let row = resolver
+                .load(Db::Reader(store), &RepoRef::Id(repo.id))
+                .await
+                .unwrap();
+            let read = resolver
+                .authorize(Db::Reader(store), row.clone(), Wanted::read(unit))
+                .await
+                .map(|granted| granted.level());
+            let write = resolver
+                .authorize(Db::Reader(store), row, Wanted::write(unit))
+                .await
+                .map(|granted| granted.level());
+            if unit.is_content() {
+                assert!(read.is_ok(), "{actor:?} {unit:?}");
+                assert_eq!(
+                    write,
+                    Err(Error::conflict(codes::REPOSITORY_ARCHIVED)),
+                    "{actor:?} {unit:?}"
+                );
+            } else {
+                assert_eq!(write.is_ok(), *administers, "{actor:?} {unit:?}");
+                assert_eq!(read.is_ok(), *administers, "{actor:?} {unit:?}");
+            }
+        }
+    }
+    // Taken out of the archive, the same writes are allowed again.
+    repos::unarchive_repository(f.ctx(), &user(carol, false), repo.id.into())
+        .await
+        .unwrap();
+    for (actor, _) in &writers {
+        let mut resolver = Resolver::new(f.ctx(), actor);
+        let store = f.ctx().store();
+        let row = resolver
+            .load(Db::Reader(store), &RepoRef::Id(repo.id))
+            .await
+            .unwrap();
+        assert!(
+            resolver
+                .authorize(Db::Reader(store), row, Wanted::write(Unit::Code))
+                .await
+                .is_ok(),
+            "{actor:?}"
+        );
+    }
 }

@@ -1,10 +1,11 @@
-//! Repositories (E05.1, E05.2, E05.3, E05.6): create, get, list, update and delete repositories, and empty
+//! Repositories (E05.1 to E05.4, E05.6): create, get, list, update and delete repositories, and empty
 //! the trash of deleted ones. The settings that need more than a field change (visibility with its
 //! consequences, archiving) are in `settings.rs`.
 //!
-//! Who may do what is decided in `access.rs` and nowhere else; every public function here and in
-//! `settings.rs` calls it (a test in `tests/repos_access.rs` scans both files to prove it). The forms of
-//! names, descriptions, websites and branch names (Gitea's rules) are in `rules.rs`.
+//! Who may do what is decided in `access.rs` and nowhere else (visibility, roles, units, collaborators,
+//! the archive; the model is in its documentation); every public function here and in `settings.rs`
+//! calls it (a test in `tests/repos_access.rs` scans both files to prove it). The forms of names,
+//! descriptions, websites and branch names (Gitea's rules) are in `rules.rs`.
 //!
 //! # Names and redirects
 //!
@@ -48,12 +49,12 @@ use std::time::Duration;
 use cove_git::{GitError, InitRepository};
 use cove_store::Timestamp;
 use cove_store::ids::{RepoId, UserId};
-use cove_store::repos::{self as store, ListRepos, NewRepo, RepoRow, RepoUpdate};
+use cove_store::repos::{self as store, ListRepos, NewRepo, RepoUpdate};
 use cove_store::users as user_store;
 use serde::{Deserialize, Serialize};
 
-use self::access::Authorized;
-pub use self::access::RepoAccess;
+use self::access::{Authorized, Db, Wanted};
+pub use self::access::{RepoAccess, Role, Unit, Visibility};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
@@ -80,27 +81,6 @@ const PURGE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The list name inside the cursors of [`list_repositories`].
 const REPOS_LIST: &str = "repositories";
-
-/// Who sees a repository.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Visibility {
-    /// Everyone who may see anything on the instance.
-    Public,
-    /// The owner and administrators only. The default for new repositories.
-    #[default]
-    Private,
-}
-
-impl Visibility {
-    fn is_private(self) -> bool {
-        self == Self::Private
-    }
-
-    fn of(is_private: bool) -> Self {
-        if is_private { Self::Private } else { Self::Public }
-    }
-}
 
 /// The hash algorithm of a repository's object names, fixed at creation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -156,7 +136,7 @@ pub struct Repository {
     pub description: String,
     /// The website (an http or https URL); empty when not given.
     pub website: String,
-    /// Public or private.
+    /// Public, internal or private.
     pub visibility: Visibility,
     /// The branch `HEAD` points at (short name).
     pub default_branch: String,
@@ -245,7 +225,7 @@ pub struct CreateRepository {
     /// The description, at most [`DESCRIPTION_MAX_LEN`] characters; spaces around it are removed.
     #[serde(default)]
     pub description: Option<String>,
-    /// Public or private (default private).
+    /// Public, internal or private (default private).
     #[serde(default)]
     pub visibility: Visibility,
     /// SHA-1 or SHA-256 (default SHA-1).
@@ -262,7 +242,7 @@ pub struct RepositoryQuery {
     /// Only repositories of this user (name, without regard to case).
     #[serde(default)]
     pub owner: Option<String>,
-    /// Only public or only private repositories.
+    /// Only repositories of this visibility.
     #[serde(default)]
     pub visibility: Option<Visibility>,
     /// Only repositories whose name starts with this text (without regard to case).
@@ -367,13 +347,17 @@ pub async fn create_repository(
         name: &input.name,
         lower_name: &lower_name,
         description,
-        is_private: input.visibility.is_private(),
+        visibility: input.visibility.as_db(),
         default_branch,
         object_format: input.object_format.as_db(),
         now,
     };
     let id = store::insert(uow.tx(), &new).await?;
-    let row = store::get(uow.tx(), id).await?.ok_or(Error::Internal)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver
+        .load(Db::Tx(uow.tx()), &RepoRef::Id(id))
+        .await?
+        .ok_or(Error::Internal)?;
     let init = InitRepository {
         object_format: input.object_format.to_git(),
         default_branch: default_branch.to_owned(),
@@ -406,7 +390,9 @@ pub async fn create_repository(
     }
 
     // 4. Typed output, as this actor may see it.
-    let granted = access::authorize(actor, ctx.instance().require_sign_in, Some(row), RepoAccess::Read)?;
+    let granted = resolver
+        .authorize(Db::Reader(ctx.store()), Some(row), Wanted::REPOSITORY)
+        .await?;
     output(ctx, &granted)
 }
 
@@ -417,8 +403,11 @@ pub async fn create_repository(
 /// anonymous actor when the instance requires signing in), `Forbidden` (a token without
 /// `read:repository` or restricted to other repositories, on a public repository).
 pub async fn get_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<Repository, Error> {
-    let row = load(ctx, &repo).await?;
-    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Read)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Reader(ctx.store()), row, Wanted::REPOSITORY)
+        .await?;
     output(ctx, &granted)
 }
 
@@ -433,8 +422,8 @@ pub async fn list_repositories(
     query: RepositoryQuery,
     page: PageRequest,
 ) -> Result<Page<Repository>, Error> {
-    let require_sign_in = ctx.instance().require_sign_in;
-    let listing = access::listing(actor, require_sign_in)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let listing = resolver.listing()?;
     let after: Option<(String, RepoId)> = page
         .cursor
         .as_ref()
@@ -449,19 +438,25 @@ pub async fn list_repositories(
         &ListRepos {
             visible: listing.visible,
             only: listing.only.as_deref(),
+            viewer: resolver.viewer(),
             owner_lower_name: owner.as_deref(),
-            is_private: query.visibility.map(Visibility::is_private),
+            visibility: query.visibility.map(Visibility::as_db),
             lower_name_prefix: prefix.as_deref(),
             after: after.as_ref().map(|(name, id)| (name.as_str(), *id)),
             limit: limit + 1,
         },
     )
     .await?;
-    // The filter in SQL and the check agree (tested); the check runs on every row all the same.
+    // The filter in SQL and the check agree (tested); the check runs on every row all the same, with the
+    // grants the list query read (no query per row).
     let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
+    for found in rows {
+        let row = resolver.remember(found)?;
         let key = (row.lower_name.clone(), row.id);
-        match access::authorize(actor, require_sign_in, Some(row), RepoAccess::Read) {
+        match resolver
+            .authorize(Db::Reader(ctx.store()), Some(row), Wanted::REPOSITORY)
+            .await
+        {
             Ok(granted) => items.push((key, output(ctx, &granted)?)),
             Err(_) => tracing::error!(repo = %key.1, "the list filter showed a repository the check refuses"),
         }
@@ -506,8 +501,11 @@ pub async fn update_repository(
     }
 
     let mut uow = ctx.write(actor).await?;
-    let row = load_in(&mut uow, &input.repo).await?;
-    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Admin)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Tx(uow.tx()), &input.repo).await?;
+    let granted = resolver
+        .authorize(Db::Tx(uow.tx()), row, Wanted::SETTINGS)
+        .await?;
     v.finish()?;
 
     let old = granted.row().clone();
@@ -546,7 +544,6 @@ pub async fn update_repository(
             lower_name: &new.lower_name,
             description: &new.description,
             website: &new.website,
-            is_private: new.is_private,
             default_branch: &new.default_branch,
             now: new.updated_at,
         },
@@ -593,7 +590,9 @@ pub async fn update_repository(
         }
         return Err(error.into());
     }
-    let granted = access::authorize(actor, ctx.instance().require_sign_in, Some(new), RepoAccess::Read)?;
+    let granted = resolver
+        .authorize(Db::Reader(ctx.store()), Some(new), Wanted::REPOSITORY)
+        .await?;
     output(ctx, &granted)
 }
 
@@ -604,8 +603,11 @@ pub async fn update_repository(
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`. Publishes [`Event::RepositoryDeleted`].
 pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<(), Error> {
     let mut uow = ctx.write(actor).await?;
-    let row = load_in(&mut uow, &repo).await?;
-    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Admin)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Tx(uow.tx()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Tx(uow.tx()), row, Wanted::SETTINGS)
+        .await?;
     let row = granted.into_row();
     store::delete(uow.tx(), row.id).await?;
     uow.publish(Event::RepositoryDeleted(RepositoryDeleted::new(
@@ -686,33 +688,6 @@ async fn load_user(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserId, Error
         .ok_or_else(|| Error::invalid("owner", codes::UNKNOWN))
 }
 
-/// The repository a [`RepoRef`] names, following the redirect of an old name (`None`: not found).
-async fn load(ctx: &Ctx, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
-    let row = match repo {
-        RepoRef::Id(id) => store::get(ctx.store().reader(), *id).await?,
-        RepoRef::Name { owner, name } => {
-            store::get_by_name(
-                ctx.store().reader(),
-                &owner.to_ascii_lowercase(),
-                &rules::lower_name(name),
-            )
-            .await?
-        }
-    };
-    Ok(row)
-}
-
-/// [`load`] inside a command's transaction.
-async fn load_in(uow: &mut UnitOfWork, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
-    let row = match repo {
-        RepoRef::Id(id) => store::get(uow.tx(), *id).await?,
-        RepoRef::Name { owner, name } => {
-            store::get_by_name(uow.tx(), &owner.to_ascii_lowercase(), &rules::lower_name(name)).await?
-        }
-    };
-    Ok(row)
-}
-
 /// Whether every repository in `ids` exists and may be read by `owner`, decided inside a command's
 /// transaction by the access check, as the user acting (not the actor creating a token for them).
 ///
@@ -725,9 +700,13 @@ pub(crate) async fn check_readable_by(
     require_sign_in: bool,
 ) -> Result<(), Error> {
     let owner = Actor::User(owner);
+    let mut resolver = access::Resolver::with(&owner, require_sign_in);
     for id in ids {
-        let row = store::get(uow.tx(), *id).await?;
-        access::authorize(&owner, require_sign_in, row, RepoAccess::Read).map_err(|_| Error::NotFound)?;
+        let row = resolver.load(Db::Tx(uow.tx()), &RepoRef::Id(*id)).await?;
+        resolver
+            .authorize(Db::Tx(uow.tx()), row, Wanted::REPOSITORY)
+            .await
+            .map_err(|_| Error::NotFound)?;
     }
     Ok(())
 }
@@ -755,7 +734,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         full_name: format!("{}/{}", row.owner_name, row.name),
         description: row.description.clone(),
         website: row.website.clone(),
-        visibility: Visibility::of(row.is_private),
+        visibility: Visibility::from_db(&row.visibility)?,
         default_branch: row.default_branch.clone(),
         object_format: ObjectFormat::from_db(&row.object_format)?,
         empty: row.is_empty,

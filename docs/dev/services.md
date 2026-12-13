@@ -116,12 +116,28 @@ let private = policy::sees_private(actor, user_id);
 - Fields only some actors may see are an `Option` in the output (`User::private`), filled by the helper's
   decision.
 
-Repositories go one step further (E05.3): `access::authorize(actor, require_sign_in, row, wanted)` is the
-only way to an `Authorized` value, and the output of every repository service is built from one, so a
-service cannot hand out a repository it did not check. Lists filter in SQL with
-`access::listing(actor, require_sign_in)`, and tests compare that filter with the check for every kind of
-actor. A source scan in `crates/cove-core/src/tests/repos_access.rs` proves that every public function of
-`repos/mod.rs` and `repos/settings.rs` calls into `access`.
+Repositories go one step further (E05.3, E05.4). The model is in the module documentation of
+`repos/access.rs`: a level (`RepoAccess`: read < write < admin) from ownership, administration, a
+collaborator `Role` (M11: teams) and the `Visibility` (`public`, `internal` for signed-in users,
+`private`), capabilities per `Unit` (code, issues, pull requests, releases, wiki, settings) from one
+table (`RepoAccess::allows`), a token's scopes per unit, and archived repositories read-only. Services
+decide through an `access::Resolver` made per call:
+
+```rust
+let mut resolver = access::Resolver::new(ctx, actor);
+let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;   // the row and the actor's grants, one query
+let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS).await?;
+```
+
+- `authorize` is the only way to an `Authorized` value, and the output of every repository service is
+  built from one, so a service cannot hand out a repository it did not check.
+- The grants (collaborator role) are read with the row and kept for the rest of the call, never across
+  calls; a command uses `Db::Tx(uow.tx())` so it sees its own changes.
+- Lists filter in SQL with `resolver.listing()` and read the grants with the rows
+  (`ListRepos::viewer`, `resolver.remember(row)`); tests compare that filter with the check for every kind
+  of actor, visibility and role.
+- A source scan in `crates/cove-core/src/tests/repos_access.rs` proves that every public function of
+  `repos/mod.rs` and `repos/settings.rs` calls into `access`.
 
 ## A command
 

@@ -10,6 +10,7 @@
 //! The rules for SQL, migrations and query counting are in `docs/dev/database.md`.
 
 pub mod audit;
+pub mod collaborators;
 mod count;
 pub mod discovery;
 mod error;
