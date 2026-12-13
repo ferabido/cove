@@ -1,0 +1,131 @@
+//! The header every repository page shows: owner and name, the visibility badge and the tabs. M20 adds the
+//! repository home and its tabs; until then only the issue pages exist. Loading goes through
+//! `repos::get_repository`, so a repository the viewer may not see is "not found".
+
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Redirect, Response};
+use cove_auth_web::Viewer;
+use cove_core::repos::{self, RepoAccess, RepoRef, Visibility};
+use cove_core::{Ctx, Error};
+
+use super::shell::sign_in_url;
+use crate::i18n;
+
+/// What the header partial (`repo/header.html`) shows. A page struct has a field `repo`.
+pub(crate) struct RepoHeader {
+    pub(crate) owner: String,
+    pub(crate) name: String,
+    pub(crate) visibility_label: String,
+    /// `private`, `internal` or `public`.
+    pub(crate) visibility_class: &'static str,
+    pub(crate) archived: bool,
+    /// The viewer writes the issues (labels, milestones, triage).
+    pub(crate) can_write: bool,
+    /// The tab to mark: `issues`, `labels` or `milestones`.
+    pub(crate) active: &'static str,
+}
+
+impl RepoHeader {
+    /// `/{owner}/{name}` plus `rest`.
+    pub(crate) fn path(&self, rest: &str) -> String {
+        format!("/{}/{}{rest}", self.owner, self.name)
+    }
+
+    pub(crate) fn repo_ref(&self) -> RepoRef {
+        RepoRef::name(self.owner.clone(), self.name.clone())
+    }
+}
+
+/// The header of `owner/name`, or the response to give instead (404, sign-in redirect, ...).
+pub(crate) async fn load(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    owner: &str,
+    name: &str,
+    active: &'static str,
+    path: &str,
+) -> Result<RepoHeader, Response> {
+    let repo = repos::get_repository(ctx, viewer.actor(), RepoRef::name(owner, name))
+        .await
+        .map_err(|error| failure(&error, path))?;
+    let (label, class) = match repo.visibility {
+        Visibility::Public => ("repo.visibility_public", "public"),
+        Visibility::Internal => ("repo.visibility_internal", "internal"),
+        Visibility::Private => ("repo.visibility_private", "private"),
+    };
+    Ok(RepoHeader {
+        owner: repo.owner.name,
+        name: repo.name,
+        visibility_label: i18n::t(label).into_owned(),
+        visibility_class: class,
+        archived: repo.archived,
+        can_write: repo.permission >= RepoAccess::Write && viewer.is_signed_in(),
+        active,
+    })
+}
+
+/// The response for a refused service call: 404 (also for what the viewer may not see), a sign-in redirect
+/// for anonymous viewers, 403, or 500.
+pub(crate) fn failure(error: &Error, path: &str) -> Response {
+    match error {
+        Error::NotFound => StatusCode::NOT_FOUND.into_response(),
+        Error::Unauthenticated => Redirect::to(&sign_in_url(path)).into_response(),
+        Error::Forbidden => StatusCode::FORBIDDEN.into_response(),
+        other => {
+            tracing::error!(error = %other, "a repository page could not be built");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+/// What a refused form shows: a text per field, and a general text for what belongs to no field.
+#[derive(Default)]
+pub(crate) struct FormErrors {
+    fields: Vec<(String, String)>,
+    pub(crate) general: Option<String>,
+}
+
+impl FormErrors {
+    /// The texts of a service error: field codes under their field, a name conflict under `name_field`,
+    /// anything else (also a refusal) as the general text.
+    pub(crate) fn from_error(locale: i18n::Locale, error: &Error, name_field: &str) -> FormErrors {
+        let mut errors = FormErrors::default();
+        match error {
+            Error::Invalid { fields } => {
+                for field in fields {
+                    errors
+                        .fields
+                        .push((field.field.to_string(), i18n::error_text(locale, field.code)));
+                }
+            }
+            Error::Conflict { code } if *code == cove_core::codes::NAME_TAKEN => {
+                errors
+                    .fields
+                    .push((name_field.to_owned(), i18n::error_text(locale, code)));
+            }
+            other => errors.general = Some(i18n::error_message(locale, other)),
+        }
+        errors
+    }
+
+    /// The text for `field`.
+    pub(crate) fn get(&self, field: &str) -> Option<&String> {
+        self.fields
+            .iter()
+            .find(|(name, _)| name == field)
+            .map(|(_, text)| text)
+    }
+
+    /// Whether anything is wrong.
+    pub(crate) fn any(&self) -> bool {
+        !self.fields.is_empty() || self.general.is_some()
+    }
+}
+
+/// 422 for a refused form, else the response as it is.
+pub(crate) fn unprocessable(mut response: Response, refused: bool) -> Response {
+    if refused {
+        *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    response
+}

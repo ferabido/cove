@@ -39,7 +39,7 @@ use cove_store::ids::{IssueId, RepoId};
 use cove_store::issues::{self as store, IssueFilter, ListIssues, ListedIssue as StoredIssue, Where};
 use serde::{Deserialize, Serialize};
 
-use super::{Issue, IssueKind, issue_from_row};
+use super::{Issue, IssueKind, IssueUser, issue_from_row};
 use crate::actor::{Access, Actor, Scope};
 use crate::ctx::Ctx;
 use crate::discovery::SortOrder;
@@ -358,4 +358,80 @@ pub async fn count_issues(ctx: &Ctx, actor: &Actor, query: IssueQuery) -> Result
     })
     .await?;
     Ok(IssueCounts { open, closed })
+}
+
+/// A label as a list shows it: the name and the colour.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListedLabel {
+    /// The name as given.
+    pub name: String,
+    /// The colour, `#rrggbb`.
+    pub color: String,
+}
+
+/// A listed issue with what its row shows besides: labels, assignees, milestone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct DetailedIssue {
+    /// The issue and its repository.
+    #[serde(flatten)]
+    pub listed: ListedIssue,
+    /// The labels, by name.
+    pub labels: Vec<ListedLabel>,
+    /// The assignees, by name.
+    pub assignees: Vec<IssueUser>,
+    /// The title of its milestone.
+    pub milestone: Option<String>,
+}
+
+/// [`list_issues`] with the labels, the assignees and the milestone of every issue of the page: three
+/// more queries for the whole page (whatever its size), none when the page is empty. The visibility is
+/// that of [`list_issues`]; the details belong to issues of the page, which the actor may read.
+///
+/// Errors: as for [`list_issues`].
+pub async fn list_issues_detailed(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: IssueQuery,
+    page: PageRequest,
+) -> Result<Page<DetailedIssue>, Error> {
+    let page = list_issues(ctx, actor, query, page).await?;
+    let ids: Vec<IssueId> = page.items.iter().map(|item| item.issue.id).collect();
+    let reader = ctx.store().reader();
+    let labels = cove_store::labels::chips_of_issues(reader, &ids).await?;
+    let assignees = cove_store::issue_links::assignees_of_issues(reader, &ids).await?;
+    let milestones = cove_store::milestones::titles_of_issues(reader, &ids).await?;
+    let next_cursor = page.next_cursor;
+    let items = page
+        .items
+        .into_iter()
+        .map(|listed| {
+            let id = listed.issue.id;
+            DetailedIssue {
+                labels: labels
+                    .iter()
+                    .filter(|row| row.issue_id == id)
+                    .map(|row| ListedLabel {
+                        name: row.name.clone(),
+                        color: row.color.clone(),
+                    })
+                    .collect(),
+                assignees: assignees
+                    .iter()
+                    .filter(|row| row.issue_id == id)
+                    .map(|row| IssueUser {
+                        id: row.person.id,
+                        name: row.person.name.clone(),
+                        display_name: row.person.display_name.clone(),
+                    })
+                    .collect(),
+                milestone: milestones
+                    .iter()
+                    .find(|(issue, _)| *issue == id)
+                    .map(|(_, title)| title.clone()),
+                listed,
+            }
+        })
+        .collect();
+    Ok(Page { items, next_cursor })
 }

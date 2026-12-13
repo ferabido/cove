@@ -623,3 +623,101 @@ fn every_query_function_goes_through_the_access_check() {
     let scoped = &source[start..source[start..].find("\n}\n").map_or(source.len(), |e| start + e)];
     assert!(scoped.contains(".authorize(") && scoped.contains("resolver.listing()"));
 }
+
+#[tokio::test]
+async fn the_detailed_list_adds_labels_assignees_and_milestones_in_three_queries() {
+    use crate::issues::{AssigneeChange, CreateLabel, CreateMilestone, LabelRef, MilestoneRef};
+    use crate::users::UserRef;
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let bob_user = make_user(&f, "writer").await;
+    collaborate(&f, repo.id, bob_user, Role::Write).await;
+    let make = |name: &str| CreateLabel {
+        repo: repo.id.into(),
+        name: name.to_owned(),
+        color: "#ff0000".into(),
+        description: String::new(),
+        exclusive: false,
+    };
+    issues::create_label(f.ctx(), &alice, make("bug")).await.unwrap();
+    issues::create_label(f.ctx(), &alice, make("docs")).await.unwrap();
+    let milestone = CreateMilestone {
+        repo: repo.id.into(),
+        title: "v1".into(),
+        description: String::new(),
+        due_at: None,
+    };
+    issues::create_milestone(f.ctx(), &alice, milestone)
+        .await
+        .unwrap();
+    let mut numbers = Vec::new();
+    for title in ["One", "Two", "Three"] {
+        numbers.push(open(&f, &alice, repo.id, title, "").await);
+    }
+    let one = IssueRef::new(repo.id, numbers[0]);
+    for name in ["bug", "docs"] {
+        issues::add_issue_label(f.ctx(), &alice, one.clone(), LabelRef::Name(name.into()))
+            .await
+            .unwrap();
+    }
+    issues::set_issue_milestone(
+        f.ctx(),
+        &alice,
+        one.clone(),
+        Some(MilestoneRef::Title("v1".into())),
+    )
+    .await
+    .unwrap();
+    let change = AssigneeChange {
+        issue: one,
+        user: UserRef::Name("writer".into()),
+    };
+    issues::add_assignee(f.ctx(), &alice, change).await.unwrap();
+
+    let query = in_repo(repo.id);
+    let (page, queries) = count_queries(issues::list_issues_detailed(
+        f.ctx(),
+        &Actor::Anonymous,
+        query.clone(),
+        PageRequest::first(),
+    ))
+    .await;
+    let page = page.unwrap();
+    let (plain, plain_queries) = count_queries(issues::list_issues(
+        f.ctx(),
+        &Actor::Anonymous,
+        query,
+        PageRequest::first(),
+    ))
+    .await;
+    assert_eq!(page.items.len(), plain.unwrap().items.len());
+    assert_eq!(queries, plain_queries + 3);
+    let detailed = page
+        .items
+        .iter()
+        .find(|i| i.listed.issue.number == numbers[0])
+        .unwrap();
+    let names: Vec<_> = detailed.labels.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["bug", "docs"]);
+    assert_eq!(detailed.assignees.len(), 1);
+    assert_eq!(detailed.assignees[0].name, "writer");
+    assert_eq!(detailed.milestone.as_deref(), Some("v1"));
+    let bare = page
+        .items
+        .iter()
+        .find(|i| i.listed.issue.number == numbers[1])
+        .unwrap();
+    assert!(bare.labels.is_empty() && bare.assignees.is_empty() && bare.milestone.is_none());
+    // A repository the actor may not read stays hidden: the details are no way around the check.
+    let secret = f.create(f.alice, "secret", Visibility::Private).await;
+    open(&f, &alice, secret.id, "Hidden", "").await;
+    let denied = issues::list_issues_detailed(
+        f.ctx(),
+        &Actor::Anonymous,
+        in_repo(secret.id),
+        PageRequest::first(),
+    )
+    .await;
+    assert_eq!(denied.unwrap_err(), Error::NotFound);
+}

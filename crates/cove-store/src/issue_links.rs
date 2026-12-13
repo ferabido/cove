@@ -220,3 +220,33 @@ pub async fn issue_ids_mentioning<'e>(
     query.push(" ORDER BY i.id");
     Ok(query.build_query_scalar().fetch_all(executor).await?)
 }
+
+/// An assignee of an issue of a list.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct AssigneeRow {
+    /// The issue.
+    pub issue_id: IssueId,
+    /// The assignee.
+    #[sqlx(flatten)]
+    pub person: PersonRow,
+}
+
+/// The assignees of each of `issues` (one query), ordered by issue and lowercase name.
+pub async fn assignees_of_issues<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issues: &[IssueId],
+) -> Result<Vec<AssigneeRow>, StoreError> {
+    if issues.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT a.issue_id, u.id, u.name, u.display_name FROM issue_assignees a \
+         JOIN users u ON u.id = a.user_id WHERE a.issue_id IN (",
+    );
+    let mut separated = query.separated(", ");
+    for issue in issues {
+        separated.push_bind(*issue);
+    }
+    query.push(") ORDER BY a.issue_id, u.lower_name");
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}

@@ -1,0 +1,53 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("issues.new") }}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ crate::i18n::t("issues.new") }}</h2></div>
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="{{ action }}" id="new-issue-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="title">{{ crate::i18n::t("issues.field_title") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="title" name="title" value="{{ title }}" required autofocus maxlength="255"{% if errors.title.is_some() %} aria-invalid="true" aria-describedby="title-error"{% endif %}>
+{%- if let Some(error) = errors.title %}<p class="field-error" id="title-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="body">{{ crate::i18n::t("issues.field_body") }}</label>
+<textarea class="textarea" id="body" name="body" rows="10"{% if errors.body.is_some() %} aria-invalid="true" aria-describedby="body-error"{% endif %}>{{ body }}</textarea>
+{%- if let Some(error) = errors.body %}<p class="field-error" id="body-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+{%- if repo.can_write %}
+{%- if !label_opts.is_empty() %}
+<fieldset class="fieldset" id="new-issue-labels">
+<legend class="label">{{ crate::i18n::t("issues.labels") }}</legend>
+{%- for label in label_opts %}
+<label class="check"><input type="checkbox" name="label" value="{{ label.name }}"{% if label.checked %} checked{% endif %}><span class="label-chip {{ label.class }}">{{ label.name }}</span></label>
+{%- endfor %}
+</fieldset>
+{%- endif %}
+<div class="field">
+<label class="label" for="milestone">{{ crate::i18n::t("issues.milestone") }}</label>
+<select class="select" id="milestone" name="milestone">
+<option value="">{{ crate::i18n::t("issues.no_milestone") }}</option>
+{%- for milestone in milestone_opts %}
+<option value="{{ milestone.title }}"{% if milestone.selected %} selected{% endif %}>{{ milestone.title }}</option>
+{%- endfor %}
+</select>
+</div>
+<div class="field">
+<label class="label" for="assignees">{{ crate::i18n::t("issues.assignees") }}</label>
+<input class="input" id="assignees" name="assignees" value="{{ assignees }}" autocomplete="off" autocapitalize="none" spellcheck="false"{% if errors.assignees.is_some() %} aria-invalid="true" aria-describedby="assignees-error"{% endif %}>
+{%- if let Some(error) = errors.assignees %}<p class="field-error" id="assignees-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("issues.assignees_hint") }}</p>
+</div>
+{%- endif %}
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ crate::i18n::t("issues.submit") }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
+</form>
+{% endblock %}
