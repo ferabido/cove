@@ -31,14 +31,7 @@ allow-wildcard-paths = true
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-    # libsqlite3-sys 0.30.1 bundles an SQLite before 3.54 (uninitialised memory read when a crafted
-    # database is opened together with a crafted -wal file). Fixed from libsqlite3-sys 0.39, but
-    # sqlx-sqlite 0.8.6 requires ^0.30.1. rgit-cove only opens database files it created itself in its own
-    # data directory. Remove this entry when sqlx moves to a patched SQLite (re-check at every dependency
-    # update; owner decision recorded in E01.3).
-    { id = "RUSTSEC-2026-0459", reason = "sqlx 0.8 pins libsqlite3-sys 0.30; database files are written only by the server itself" },
-]
+ignore = []
 
 [sources]
 unknown-registry = "deny"

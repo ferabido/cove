@@ -39,9 +39,9 @@ deny:
 no-processes:
     scripts/check-no-processes.sh
 
-# Compile on the minimum supported Rust version (needs `rustup toolchain install 1.88`).
+# Compile on the minimum supported Rust version (needs `rustup toolchain install 1.94`).
 msrv:
-    cargo +1.88 check --workspace
+    cargo +1.94 check --workspace
 
 # Regenerate generated documentation (needs the config_docs test of rgit-cove, E01.6).
 docs:

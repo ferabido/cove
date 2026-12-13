@@ -67,12 +67,12 @@ jobs:
           command: check licenses advisories bans sources
 
   msrv:
-    name: msrv (1.88)
+    name: msrv (1.94)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       # Keep equal to `rust-version` in Cargo.toml.
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.94
       - uses: Swatinem/rust-cache@v2
         with:
           key: msrv
