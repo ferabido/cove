@@ -31,6 +31,15 @@ INTERFACES = (("MCP", "mcp"), ("Web:", "web"), ("API:", "api"))
 ISSUE = re.compile(r"- (E\d\d\.\d+) (M\d\d) \[(S|M|L|XL)\] (.*)")
 
 
+# Order of work when it differs from the milestone numbers: `! order M00 M02 ...` in plan.txt lists the
+# milestones that come first, in their order; the rest follow by number (docs/concept/11).
+ORDER = []
+
+
+def rank(ms):
+    return (0, ORDER.index(ms)) if ms in ORDER else (1, ms)
+
+
 def parse():
     """Return (milestones, epics); raises SystemExit on any inconsistency."""
     milestones, epics, cur = {}, [], None
@@ -38,7 +47,9 @@ def parse():
         line = raw.rstrip()
         if not line or line.startswith("#") and not line.startswith("## "):
             continue
-        if line.startswith("@ "):
+        if line.startswith("! order "):
+            ORDER[:] = line[len("! order "):].split()
+        elif line.startswith("@ "):
             key, title, accept = [x.strip() for x in line[2:].split(" | ")]
             milestones[key] = {"key": key, "title": title, "accept": accept}
         elif line.startswith("## "):
@@ -75,7 +86,7 @@ def validate(milestones, epics):
             for d in i["deps"]:
                 if d not in issues:
                     errors.append(f"{i['key']}: unknown dependency {d}")
-                elif issues[d]["ms"] > i["ms"]:
+                elif rank(issues[d]["ms"]) > rank(i["ms"]):
                     errors.append(f"{i['key']} ({i['ms']}) depends on {d} ({issues[d]['ms']}), which comes later")
         if "goal" not in e or "exit" not in e:
             errors.append(f"{e['key']}: goal or exit missing")
