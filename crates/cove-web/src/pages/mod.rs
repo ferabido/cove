@@ -17,7 +17,6 @@ mod repo_header;
 mod repo_new;
 mod sample;
 mod security;
-mod sessions;
 mod security_log;
 mod sessions;
 mod settings;

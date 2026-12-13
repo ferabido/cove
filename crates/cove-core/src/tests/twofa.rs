@@ -812,3 +812,62 @@ async fn turning_two_factor_on_and_off_publishes_events() {
         ["user.two_factor_enabled", "user.two_factor_disabled"]
     );
 }
+
+#[tokio::test]
+async fn second_factor_failures_are_logged_backed_off_and_enrolment_is_recorded() {
+    use crate::PageRequest;
+    use crate::security_log::{SecurityLogQuery, list_instance_security_log};
+    let t = TestCtx::new().await;
+    let (user, actor) = user(&t, "dora").await;
+    enrol(&t, &user, &actor).await;
+    let mut blocked = false;
+    for _ in 0..40 {
+        // The failures count against the address, so the next password step may be refused already.
+        let pending = match sessions::begin_sign_in(&t.ctx, &Actor::Anonymous, password_sign_in("dora")).await
+        {
+            Ok(SignInStep::SecondFactor(pending)) => pending,
+            Err(Error::RateLimited { .. }) => {
+                blocked = true;
+                break;
+            }
+            other => panic!("{other:?}"),
+        };
+        let answer = sessions::complete_second_factor(
+            &t.ctx,
+            pending.secret.expose(),
+            SecondFactorAnswer::Code("000000".into()),
+            client(),
+            None,
+            None,
+        )
+        .await;
+        match answer {
+            Err(Error::Unauthenticated) => {}
+            Err(Error::RateLimited { .. }) => {
+                blocked = true;
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(blocked, "repeated wrong answers are backed off");
+
+    let page = list_instance_security_log(
+        &t.ctx,
+        &Actor::System,
+        SecurityLogQuery::default(),
+        PageRequest::first().with_limit(100),
+    )
+    .await
+    .unwrap();
+    let kinds: Vec<(&str, &str)> = page
+        .items
+        .iter()
+        .map(|e| (e.kind.as_str(), e.outcome.as_str()))
+        .collect();
+    assert!(kinds.contains(&("auth.sign_in", "failed")), "{kinds:?}");
+    assert!(
+        kinds.iter().any(|(k, _)| *k == "user.two_factor_enabled"),
+        "{kinds:?}"
+    );
+}
