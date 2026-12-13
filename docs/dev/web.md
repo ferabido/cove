@@ -1,0 +1,132 @@
+# The web UI (`cove-web`)
+
+The web UI is the second interface ([ADR 0003](../adr/0003-functions-first-mcp-first.md)) and follows
+[ADR 0005](../adr/0005-web-ui.md) and [concept 05](../concept/05-web-ui.md): pages rendered on the server
+from compiled askama templates, enhanced by a few ES modules, every asset embedded in the binary. `cargo
+build` is the whole build: no Node.js, no bundler.
+
+## Layout of the crate
+
+| Path | Content |
+|---|---|
+| `src/lib.rs` | `router(ctx)`: all routes plus the security headers; `rgit-cove` merges it at `/` |
+| `src/pages/<area>.rs` | Template structs and handlers of one area, and its `routes()` |
+| `src/render.rs` | `render(&template)`: HTML response (`no-cache`), 500 on a template error |
+| `src/assets.rs` | The embedded assets: `url(path)`, the `/assets/` handler |
+| `src/security.rs` | The content security policy and the other security headers |
+| `build.rs` | The asset pipeline: content hashes, gzip and brotli variants, the import map |
+| `templates/layout/base.html` | The base layout every page extends |
+| `templates/pages/<area>/` | The page templates |
+| `assets/css/`, `assets/icons/`, `assets/js/` | Styles, the icon sprite, the ES modules |
+
+## Rules
+
+- **A thin adapter.** `cove-web` depends on `cove-core` only. A handler parses the request, calls a
+  service with the request's `Actor`, and renders the result; no SQL, no repository access, no permission
+  decision. The architecture test (`crates/cove-test/tests/architecture.rs`) checks the dependencies and
+  scans the sources.
+- **Pages work without JavaScript.** Forms are real forms (`GET` for queries, `POST` for commands), links are
+  real links. Scripts only improve that.
+- **No inline script or style.** The content security policy forbids both; the only inline script is the
+  import map, allowed by its hash. Use classes, `data-*` attributes and modules.
+- **State in the URL**: filters, sorting, pages, tabs.
+- **Switchable.** `interfaces.web = false` serves no web route; building `rgit-cove` with
+  `--no-default-features` leaves the crate out entirely.
+
+## Adding a page
+
+1. A template under `templates/pages/<area>/`, extending the base layout:
+
+   ```html
+   {% extends "layout/base.html" %}
+   {% block title %}Repositories{% endblock %}
+   {% block content %}
+   <h1>Repositories</h1>
+   {% for repo in repos %}<a href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.name }}</a>{% endfor %}
+   {% endblock %}
+   ```
+
+   Blocks of the base layout: `title` (required), `head` (extra stylesheets or module scripts),
+   `content` (inside `<main id="main">`). Output is HTML-escaped; `|safe` only for HTML the server
+   generated and sanitized itself.
+
+2. A template struct and a handler in `src/pages/<area>.rs`; the struct's fields are the template's data:
+
+   ```rust
+   #[derive(askama::Template)]
+   #[template(path = "pages/repos/list.html")]
+   struct RepoList { repos: Vec<RepoView> }
+
+   async fn list(State(ctx): State<Ctx>, Query(q): Query<ListQuery>) -> Response {
+       // call the service, map its result (or its error code) to the template's data
+       render(&RepoList { repos })
+   }
+
+   pub(crate) fn routes() -> Router<Ctx> {
+       Router::new().route("/-/repos", get(list))
+   }
+   ```
+
+3. Merge the area's routes in `src/pages/mod.rs` (`.merge(repos::routes())`, one line per module).
+
+4. A test in `crates/cove-web/tests/` with the harness: start a `TestServer`, create state through the
+   services, `client.get_page(path)` and assert on the `Page` (selectors, texts); test the form without
+   JavaScript by requesting the URL or posting the form the way a browser would.
+
+Routes of the UI's own machinery live under `/-/` (as in Gitea), so they never collide with owner names;
+`/assets/` is reserved for the asset handler. `/-/sample` is the sample page of the pipeline.
+
+## Assets
+
+Every file under `assets/` is embedded. `build.rs` hashes each file (SHA-256, 10 hex digits) and names it
+`<dir>/<stem>.<hash>.<ext>`; text files also get gzip and brotli variants, compressed once at build time
+and kept when smaller. Names are restricted to ASCII letters, digits, `.`, `_` and `-`.
+
+- In templates, link an asset by its logical path: `{{ crate::assets::url("icons/sprite.svg") }}` gives
+  `/assets/icons/sprite.<hash>.svg`. Unknown paths panic in debug builds.
+- `/assets/<hashed name>` is served with `Cache-Control: public, max-age=31536000, immutable`, an `ETag`,
+  `Vary: accept-encoding` and the brotli or gzip variant when `Accept-Encoding` allows it.
+- `/assets/<logical path>` is served too, with `no-cache`, for files that refer to their neighbours
+  relatively (the style gallery). Pages never link it.
+- The base layout links every `css/*.css` (not subdirectories) in file name order; prefix names with
+  numbers if the order matters. Page-specific styles go into a subdirectory and the page's `head` block.
+- The icon sprite is `icons/sprite.svg`: `<svg class="icon" aria-hidden="true"><use
+  href="{{ crate::assets::url("icons/sprite.svg") }}#name"></use></svg>`.
+
+Budgets (concept 05): core style under 30 KB and scripts under 20 KB compressed; the script budget is a
+test (`the_scripts_stay_within_the_budget`).
+
+## Scripts and the enhancement runtime
+
+ES modules under `assets/js/` without a bundler. The base layout inlines an import map that maps
+`cove/<file>` to the hashed URL of `js/<file>`, so modules import each other by bare specifier:
+`import { fetchPage } from "cove/fragment.js";`. The entry module `js/cove.js` is loaded on every page; a
+page-specific module goes into the page's `head` block as
+`<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>`.
+
+The runtime is driven by attributes:
+
+| Attribute | Effect with JavaScript | Without |
+|---|---|---|
+| `<form data-swap="id1 id2">` | Submits with `fetch`, replaces the elements with these ids by those of the response; `GET` forms push the URL | Normal submission, full page |
+| `<a data-swap="id" href>` | Loads the link and replaces the element | Normal navigation |
+| `<section id="x" data-defer="/url">` | Replaced by the element `#x` of `/url` (immediately, or with `data-defer-on="visible"` when scrolled into view) | Shows its content, usually a link to `/url` |
+| `data-prefetch` on a link or an ancestor | Same-origin links are prefetched after a short hover or on focus | Nothing |
+
+The swap target is taken from a complete page: the server renders the same page either way, so every
+swapped URL also works as a normal page. Swaps use view transitions when the browser has them and the
+user does not prefer reduced motion. On any failure (network, a non-HTML or non-2xx response, a missing
+target) the runtime falls back to what the browser would have done.
+
+## Security headers
+
+Every response of the web router carries (unless the handler set its own):
+
+- `Content-Security-Policy: default-src 'none'; script-src 'self' '<import map hash>'; style-src 'self';
+  img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self';
+  base-uri 'none'; frame-ancestors 'none'; object-src 'none'`
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`,
+  `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`.
+
+Hashes instead of nonces: the only inline script is the import map, which is fixed at build time, so its
+hash is known and pages need no per-request value.

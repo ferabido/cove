@@ -7,7 +7,8 @@
 //! admin command line shares), creates the first administrator from the bootstrap settings
 //! ([`crate::bootstrap`]), builds the MCP server ([`cove_mcp`]), opens the control socket
 //! ([`crate::control`], which also carries local administrator MCP sessions), mounts the MCP endpoint
-//! `/mcp` when `interfaces.mcp` is on and serves in a background task. The returned [`Instance`] is
+//! `/mcp` when `interfaces.mcp` is on, the web UI (`cove-web`) at `/` when `interfaces.web` is on
+//! (and the crate feature `web` compiled it in) and serves in a background task. The returned [`Instance`] is
 //! the handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
 //!
@@ -154,6 +155,10 @@ impl Instance {
         let mut routes = Router::new();
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
+        }
+        #[cfg(feature = "web")]
+        if settings.interfaces.web {
+            routes = routes.merge(cove_web::router(ctx.clone()));
         }
         let router = http::router(routes, &settings.http);
         let (stop, stopped) = oneshot::channel::<()>();

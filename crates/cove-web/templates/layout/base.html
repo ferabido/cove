@@ -1,0 +1,27 @@
+{#- The base layout of every page. A page template starts with `{% extends "layout/base.html" %}` and fills
+    the blocks `title` (required), `head` (extra links or module scripts), `content` (inside <main>).
+    Assets are linked by logical path through crate::assets::url, which yields the hashed URL. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}{% endblock %} · rgit-cove</title>
+{% for href in crate::assets::stylesheets() -%}
+<link rel="stylesheet" href="{{ href }}">
+{% endfor -%}
+<script type="importmap">{{ crate::assets::import_map()|safe }}</script>
+<script type="module" src="{{ crate::assets::url("js/cove.js") }}"></script>
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<a class="site-header__brand" href="/"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#box"></use></svg> rgit-cove</a>
+</header>
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

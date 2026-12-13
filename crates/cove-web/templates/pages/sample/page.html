@@ -1,0 +1,18 @@
+{% extends "layout/base.html" %}
+{% block title %}Sample{% endblock %}
+{% block content %}
+<h1>Template chain</h1>
+<form method="get" action="/-/sample" data-swap="greeting">
+<label for="name">Name</label>
+<input id="name" name="name" value="{{ name }}" maxlength="64" autocomplete="off">
+<button type="submit">Greet</button>
+</form>
+<output id="greeting" for="name" aria-live="polite">{% if !name.is_empty() %}Hello, {{ name }}!{% endif %}</output>
+<section id="later" data-defer="/-/sample/later">
+{%- if later %}
+<p>Loaded later.</p>
+{%- else %}
+<a href="/-/sample/later" data-prefetch>Show the deferred part</a>
+{%- endif %}
+</section>
+{% endblock %}

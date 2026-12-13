@@ -12,6 +12,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [database.md](database.md) | The database: migrations, typed ids, test databases |
 | [services.md](services.md) | The service layer: `Ctx`, `Actor` and scopes, permissions, errors, pagination, events |
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
+| [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [../config.md](../config.md) | The configuration reference (generated) |
 | [../../PROVENANCE.md](../../PROVENANCE.md) | What may be read and ported |

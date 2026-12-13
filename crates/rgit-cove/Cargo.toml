@@ -20,6 +20,11 @@ path = "src/lib.rs"
 name = "rgit-cove"
 path = "src/main.rs"
 
+[features]
+default = ["web"]
+# The web UI (crate `cove-web`), served at `/` when `interfaces.web` is on.
+web = ["dep:cove-web"]
+
 [dependencies]
 cove-core.workspace = true
 cove-store.workspace = true
@@ -27,6 +32,8 @@ cove-git.workspace = true
 cove-jobs.workspace = true
 cove-transport.workspace = true
 cove-mcp.workspace = true
+# The web UI; the server builds without it (`--no-default-features`) and runs without it (`interfaces.web`).
+cove-web = { workspace = true, optional = true }
 # Standard input and output for `rgit-cove mcp`.
 tokio = { workspace = true, features = ["io-std"] }
 axum.workspace = true

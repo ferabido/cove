@@ -1,0 +1,3 @@
+# Templates live in `templates/`; `.html` files are HTML-escaped.
+[general]
+dirs = ["templates"]

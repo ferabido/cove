@@ -2,7 +2,7 @@
 //!
 //! 1. Foundations: only `cove-git` depends on rgit, only `cove-store` on sqlx (rule table over
 //!    `cargo metadata`).
-//! 2. Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend among the
+//! 2. Interfaces (`cove-mcp`, `cove-transport`, `cove-web`, later `cove-api`) depend among the
 //!    workspace crates on `cove-core` only (tests may also use `cove-test`), and never on sqlx,
 //!    `cove-store`, `cove-git` or rgit.
 //! 3. The sources of the interfaces contain no SQL and no path into sqlx, `cove-store`, `cove-git` or rgit.
@@ -196,6 +196,7 @@ fn the_rules_see_the_real_dependencies() {
     assert!(has("cove-store", "sqlx"));
     assert!(has("cove-mcp", "cove-core"));
     assert!(has("cove-transport", "cove-core"));
+    assert!(has("cove-web", "cove-core"));
 }
 
 #[test]
