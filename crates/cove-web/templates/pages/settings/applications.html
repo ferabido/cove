@@ -59,8 +59,67 @@
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.token_create") }}</button></div>
 </form>
+{%- if let Some(created) = new_secret %}
+<div class="alert alert-success" role="status" id="new-secret-box">{{ m::icon("circle-check") }}<div><p>{{ crate::i18n::tf("settings.app_created", "name", created.name) }}</p>
+<p>{{ crate::i18n::t("settings.app_client_id") }}: <code id="new-client-id">{{ created.client_id }}</code></p>
+{%- if let Some(secret) = created.secret %}
+<p>{{ crate::i18n::t("settings.app_secret_once") }}</p><p><code id="new-client-secret">{{ secret }}</code></p>
+{%- endif %}</div></div>
+{%- endif %}
 <section class="box box-body" id="connected-applications">
 <h2>{{ crate::i18n::t("settings.connected") }}</h2>
-<div class="alert alert-info">{{ m::icon("info") }}<div>{{ crate::i18n::t("settings.connected_placeholder") }}</div></div>
+<p class="muted">{{ crate::i18n::t("settings.connected_text") }}</p>
+{%- if grants.is_empty() %}
+<p class="muted" id="grants-empty">{{ crate::i18n::t("settings.connected_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.app_name") }}</th><th>{{ crate::i18n::t("settings.token_scopes") }}</th><th>{{ crate::i18n::t("settings.grant_since") }}</th><th></th></tr></thead>
+<tbody>
+{%- for grant in grants %}
+<tr class="grant-row">
+<td><strong>{{ grant.application }}</strong></td>
+<td><code>{{ grant.scopes }}</code>{% if let Some(count) = grant.repositories %}<br><span class="muted">{{ crate::i18n::tn("settings.grant_repositories", *count) }}</span>{% endif %}</td>
+<td>{{ crate::i18n::date(grant.created) }}</td>
+<td><form method="post" action="/user/settings/applications/grants/{{ grant.id }}/revoke"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.grant_revoke_label", "name", grant.application) }}">{{ crate::i18n::t("settings.token_revoke") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
 </section>
+<section class="box box-body" id="oauth-applications">
+<h2>{{ crate::i18n::t("settings.apps") }}</h2>
+<p class="muted">{{ crate::i18n::t("settings.apps_text") }}</p>
+{%- if apps.is_empty() %}
+<p class="muted" id="apps-empty">{{ crate::i18n::t("settings.apps_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.app_name") }}</th><th>{{ crate::i18n::t("settings.app_client_id") }}</th><th>{{ crate::i18n::t("settings.app_type") }}</th></tr></thead>
+<tbody>
+{%- for app in apps %}
+<tr class="app-row">
+<td><a href="/user/settings/applications/oauth/{{ app.id }}">{{ app.name }}</a></td>
+<td><code>{{ app.client_id }}</code></td>
+<td>{% if app.confidential %}{{ crate::i18n::t("settings.app_confidential") }}{% else %}{{ crate::i18n::t("settings.app_public") }}{% endif %}</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/user/settings/applications/oauth" id="app-form">
+<h2>{{ crate::i18n::t("settings.app_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="app-name">{{ crate::i18n::t("settings.app_name") }}</label>
+<input class="input" id="app-name" name="name" value="{{ app_form.name }}" required maxlength="100" autocomplete="off"{% if app_errors.name.is_some() %} aria-invalid="true" aria-describedby="app-name-error"{% endif %}>
+{%- if let Some(error) = app_errors.name %}<p class="field-error" id="app-name-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="app-redirects">{{ crate::i18n::t("settings.app_redirects") }}</label>
+<textarea class="input" id="app-redirects" name="redirect_uris" rows="3" required spellcheck="false"{% if app_errors.redirect_uris.is_some() %} aria-invalid="true" aria-describedby="app-redirects-error"{% endif %}>{{ app_form.redirect_uris }}</textarea>
+<p class="muted">{{ crate::i18n::t("settings.app_redirects_hint") }}</p>
+{%- if let Some(error) = app_errors.redirect_uris %}<p class="field-error" id="app-redirects-error">{{ error }}</p>{%- endif %}
+</div>
+<label class="check"><input type="checkbox" name="confidential" value="1"{% if app_form.confidential %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.app_confidential_check") }}</span></span></label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.app_create") }}</button></div>
+</form>
 {% endblock %}

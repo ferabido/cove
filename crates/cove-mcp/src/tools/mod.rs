@@ -2,6 +2,7 @@
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
 pub mod admin;
+pub mod applications;
 pub mod collaborators;
 pub mod discovery;
 pub mod instance;
@@ -76,6 +77,14 @@ pub const ISSUES: Toolset = Toolset {
     default: false,
 };
 
+/// `applications`: OAuth clients and the grants users gave them (E03.17).
+pub const APPLICATIONS: Toolset = Toolset {
+    name: "applications",
+    title: "Applications",
+    description: "OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them.",
+    default: false,
+};
+
 /// `admin`: tools for administrators of the instance; not enabled by default (E03.9).
 pub const ADMIN: Toolset = Toolset {
     name: "admin",
@@ -110,6 +119,7 @@ pub fn registry() -> Registry {
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
         .toolset(ISSUES)
+        .toolset(APPLICATIONS)
         .toolset(ADMIN);
     instance::register(&mut registry);
     discovery::register(&mut registry);
@@ -123,6 +133,7 @@ pub fn registry() -> Registry {
     teams::register(&mut registry);
     transfers::register(&mut registry);
     issues::register(&mut registry);
+    applications::register(&mut registry);
     admin::register(&mut registry);
     registry
 }

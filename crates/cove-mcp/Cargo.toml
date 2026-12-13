@@ -31,3 +31,5 @@ cove-core = { workspace = true, features = ["test-support"] }
 cove-test.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
+sha2.workspace = true
+base64ct.workspace = true

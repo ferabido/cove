@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "application": {
+        "description": "The application's id.",
+        "type": "integer"
+      },
+      "confirm": {
+        "description": "The application's name, to confirm which one is deleted. A wrong name changes nothing.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "application",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the deleted application or revoked grant.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened and how to go on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

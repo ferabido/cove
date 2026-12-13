@@ -205,8 +205,8 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   `enable_user` approves it. Closed: the page is 404 and the sign-in page has no link; open: the new account is
   signed in; approval: the page says an administrator has to approve first.
 - **Settings** (`/user/settings`, E04.7): `profile`, `account` (password), `appearance`, `keys` (placeholder
-  until M08), `applications` (access tokens on `cove_core::tokens`; connected applications are a placeholder
-  until M18). The profile, the preferences (language `en`/`de` or empty for the browser's, theme
+  until M08), `applications` (access tokens on `cove_core::tokens`; connected applications (OAuth grants, with revoke) and
+  the user's own OAuth applications with a one-time client secret are on `cove_core::oauth`, E03.17). The profile, the preferences (language `en`/`de` or empty for the browser's, theme
   `system`/`light`/`dark`) and the avatar are in `cove_core::users` (migration 0023). The avatar upload is a
   multipart form whose CSRF token is in the action's query (`?_csrf=`); the service decodes it (`image`
   crate, pure Rust: PNG, JPEG, GIF, WebP, at most 1 MiB and 8192 px a side), crops it square, scales it to
