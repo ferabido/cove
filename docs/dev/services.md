@@ -19,7 +19,7 @@ These two are the sample command and query; they live in `crates/cove-core/src/u
 |---|---|---|
 | Interfaces | `cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, `cove-api`, the CLI in `rgit-cove` | parsing input, calling a service, rendering its output or error; no SQL, no rgit, no permission decision |
 | Functions | `cove-core` | services, `Actor`, permission helpers, validation, events, `Ctx` |
-| Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with rgit), `cove-jobs` | query functions, git operations, the job queue |
+| Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with rgit), `cove-jobs`, `cove-markup` (a leaf: text and content ids in, HTML out, no workspace dependency) | query functions, git operations, the job queue, highlighting and Markdown |
 
 The rule test `crates/cove-test/tests/architecture.rs` enforces it in CI:
 
