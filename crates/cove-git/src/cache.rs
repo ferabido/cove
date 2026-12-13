@@ -29,8 +29,9 @@ pub struct CacheStats {
 
 /// Open repository handles by repository id, bounded, least recently used out first.
 ///
-/// Lookups happen inside the executor's blocking jobs ([`crate::GitExecutor::with_repo`]); from async
-/// code the cache is only told to forget a repository ([`RepoCache::evict`]) or asked for its counters.
+/// Lookups happen inside the executor's blocking jobs (the typed operations of [`crate::RepoStorage`]);
+/// from async code the cache is only told to forget a repository ([`RepoCache::evict`]) or asked for its
+/// counters.
 ///
 /// - **Open once.** Concurrent lookups of the same id wait for one open and share its handle.
 /// - **Bound.** At most `capacity` handles; inserting one more drops the one used longest ago (a scan

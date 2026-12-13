@@ -1,9 +1,9 @@
-# git in the server: executor, deadlines, repository cache
+# git in the server: executor, deadlines, repository cache, storage
 
 `cove-git` is the only crate that calls the rgit library (ADR 0002). The library is synchronous, the
 server is async. This page describes the bridge (E06.1): the executor that runs library calls on a
 bounded blocking pool with deadlines, the cache of open repository handles, where repositories live on
-disk, and the rules for code that needs git. The design is in
+disk and how they are created and deleted (E05.1), and the rules for code that needs git. The design is in
 [concept 02](../concept/02-architecture.md#sync-library-in-an-async-server) and
 [concept 04](../concept/04-git-integration.md); the rgit pin in [rgit.md](rgit.md).
 
@@ -17,29 +17,59 @@ disk, and the rules for code that needs git. The design is in
 
 The two hex digits are the low byte of the repository's database id (256 subdirectories). The path
 depends on the id only, never on owner or name, so a rename never moves a directory and no user input
-reaches the file system. The repository service computes the path from the id it read from the
-database; nobody else builds repository paths.
+reaches the file system. Only `cove-git` builds repository paths: `RepoStorage` takes ids, and paths
+never leave the crate.
+
+## Repository storage: the typed operations
+
+`RepoStorage` (cheap to clone, one per instance, built in `crates/rgit-cove/src/app.rs` from the data
+directory's `repos/` and `trash/` and the instance's executor, handed to the services through `Ctx`)
+is what services call. Every operation takes a repository id and a deadline and runs on the executor:
+
+| Call | Does |
+|---|---|
+| `init(id, InitRepository { object_format, default_branch }, deadline)` | creates an empty bare repository (SHA-1 or SHA-256, `files` reference format, `HEAD` at the branch), opened isolated; a leftover directory at the place (a crash between creating and committing) is moved to the trash first |
+| `facts(id, deadline) -> RepoFacts` | `empty` (no references), `head_branch`, `size_bytes` (loose objects and packs), `object_format` |
+| `set_default_branch(id, branch, deadline)` | points `HEAD` at `refs/heads/<branch>`; in a repository with references the branch must exist (`GitError::NoSuchBranch`) |
+| `trash(id, deleted_at, deadline) -> Option<TrashEntry>` | evicts the cached handle and moves the directory to the trash (`None`: there was none) |
+| `restore(id, entry, deadline)` | moves a trashed directory back (a failed commit after `trash`) |
+| `purge_trash(older_than, deadline) -> PurgeReport` | removes the entries deleted before `older_than`; counts removed, kept and failed |
+| `exists(id)`, `repos_dir()`, `trash_dir()`, `executor()` | for tests and wiring |
+
+The trash is a directory, not a table:
+
+```
+<data>/trash/<unix ms of the deletion>-<id>.git      e.g. trash/1767225600000-42.git
+```
+
+The name carries the time of the deletion, so `purge_trash` needs no database; the same id trashed twice
+in the same millisecond gets a suffix (`-1`, `-2`). Entries whose name does not parse are kept and
+logged. The grace period is the instance setting `repository_trash_days` (default 7); the repository
+service's `purge_trash` turns it into the cut-off, the job queue (M06) calls it.
+
+`GitExecutor::with_repo` and `run` take closures over `rgit` types, so they are private to `cove-git`
+(`pub(crate)`): no code outside the crate can reach the library through them. `cove-core` names no rgit
+path at all (`crates/cove-test/tests/architecture.rs`, `cove_core_calls_no_rgit`).
 
 ## The executor
 
-`GitExecutor` (cheap to clone, one per instance) runs every library call:
+`GitExecutor` (cheap to clone, one per instance) runs every library call. Inside `cove-git` a typed
+operation looks like this:
 
 ```rust
-use std::time::Duration;
-use cove_git::{repo_path, ExecutorOptions, GitExecutor};
-
-let git = GitExecutor::new(ExecutorOptions::default());
-let head = git
-    .with_repo(id, repo_path(repos_dir, id), "head", Duration::from_secs(2), |repo, _cancel| {
-        Ok(repo.head()?.id().map(|id| id.to_hex()))
+// crates/cove-git/src/storage.rs (crate-private API)
+let head_branch = self
+    .git
+    .with_repo(key, self.path(key), "facts", deadline, |repo, _cancel| {
+        Ok(repo.head()?.shorthand().map(|name| name.to_string()))
     })
     .await?;
 ```
 
 | Call | Does |
 |---|---|
-| `with_repo(id, path, op, deadline, job)` | runs `job(&rgit::Repository, &rgit::Cancel)` with the cached handle of repository `id` |
-| `run(op, deadline, job)` | runs `job(&rgit::Cancel)` without a handle: creating a repository, opening one on purpose |
+| `with_repo(id, path, op, deadline, job)` (crate-private) | runs `job(&rgit::Repository, &rgit::Cancel)` with the cached handle of repository `id` |
+| `run(op, deadline, job)` (crate-private) | runs `job(&rgit::Cancel)` without a handle: creating a repository, opening one on purpose |
 | `evict(id)`, `cache()` | forget a handle; the cache itself |
 | `stats()` | the counters (below) |
 | `close()` | refuse new calls with `GitError::Closed` (shutdown); running calls finish |
@@ -75,8 +105,8 @@ request being answered), converted into `cove_git::Deadline`.
   token runs to its end after the deadline; the caller still gets its answer on time, but the permit is
   held until then. Bound such calls by their input (`max_count`, size caps) instead.
 
-Measured with the test below: a walk over 100,000 commits with a 20 ms deadline stops after about 800
-commits (debug build), and the caller has its answer after the deadline.
+The test `a_deadline_cancels_a_running_walk` (below) shows that the token reaches a running walk and the
+caller has its answer at the deadline.
 
 ## The repository cache
 
@@ -113,8 +143,9 @@ caches warm.
 | `DeadlineExceeded` | the deadline passed while waiting for a permit or while running |
 | `Cancelled` | a job's library call was cancelled for another reason than the deadline |
 | `Closed` | the executor was closed, or the runtime is shutting down |
+| `NoSuchBranch` | `set_default_branch` names a branch that does not exist in a repository with references |
 | `Library(text)` | any other library failure (`From<rgit::Error>`) |
-| `Init`, `Open`, `Write`, `Reference` | failures of the synchronous `GitRepo` API |
+| `Init`, `Open`, `Write`, `Reference` | failures of the synchronous `GitRepo` API (`Reference` also: an invalid branch name for `HEAD`) |
 
 Errors are codes for the services; the text is for logs. It may contain paths of the data directory and
 is not shown to users as it is.
@@ -135,9 +166,10 @@ endpoint of M09:
 
 ## How services call git
 
-- **Only `cove-git` calls rgit.** Code outside `cove-git` does not write jobs over `rgit` types. A new git
-  operation is a typed function in `cove-git` on top of `with_repo` or `run`: cove-git types in and
-  out, rgit errors mapped to `GitError`. Services call those functions.
+- **Only `cove-git` calls rgit.** Code outside `cove-git` cannot write jobs over `rgit` types (`with_repo`
+  and `run` are crate-private). A new git operation is a typed function in `cove-git` (on `RepoStorage`
+  or next to it) on top of `with_repo` or `run`: cove-git types in and out, rgit errors mapped to
+  `GitError`. Services call those functions.
 - **Every call has a deadline.** Pass the deadline of the request, or a timeout that fits the operation
   (seconds for a page, longer for maintenance jobs). There is no call without one.
 - **Pass the token, bound the result.** Hand the `Cancel` to every long library call and bound what is
@@ -147,21 +179,28 @@ endpoint of M09:
 - **Do not keep handles.** A job gets a reference to the handle for the length of the call. Streaming
   operations (upload-pack, receive-pack, archives) get their own path with a bounded channel in M03
   (concept 02).
-- **Paths come from ids.** `repo_path(repos_dir, id)`; evict when a repository is deleted or its
-  storage changes.
+- **Paths come from ids.** `repo_path(repos_dir, id)`, inside `cove-git`; `RepoStorage::trash` and
+  `restore` evict the cached handle themselves.
 
 ## Tests
 
-`crates/cove-git/tests/executor.rs` (`cargo test -p cove-git --test executor`):
+Since `with_repo` and `run` are crate-private, the executor tests are unit tests in
+`crates/cove-git/src/tests.rs` (`cargo test -p cove-git --lib`). They start no programs: histories are
+written with the library's own commit API.
 
 | Test | Shows |
 |---|---|
 | `two_hundred_parallel_reads_share_one_cached_handle` | 200 parallel reads are correct, use one handle, the repository was opened once |
-| `a_deadline_cancels_a_long_walk` | a 100,000-commit history (made by `git fast-import` through the isolated `GitClient` of `cove-test`; skipped without git); a log walk with a 20 ms deadline returns `DeadlineExceeded` within 2 s, the walk itself stopped through its token, the executor serves the next call |
+| `a_deadline_cancels_a_running_walk` | a log walk that waits after its first commit until its token is cancelled; with a 50 ms deadline the caller gets `DeadlineExceeded` within 2 s, the walk stopped through its token after one commit, the permit is back |
 | `a_deleted_repository_is_evicted` | after `evict` and removing the directory the next call reports `NotFound`; a new repository at the same place is read fresh |
 | `no_more_calls_in_flight_than_permits` | 32 calls with 3 permits never run more than 3 at once |
 | `waiting_for_a_permit_counts_against_the_deadline` | a queued call times out without running |
 | `dropping_the_call_cancels_the_library_call` | dropping the future cancels the job's token |
+| `storage::init_creates_an_empty_bare_repository_at_the_place_of_its_id` and the other `storage::` tests | creating (SHA-1, SHA-256), a leftover directory, `HEAD` in empty and filled repositories, trash, restore, purge by age, two deletions in the same millisecond, a missing trash directory |
+
+`crates/cove-git/tests/storage.rs` (`cargo test -p cove-git --test storage`) reads the facts of a
+repository made by the git program (through the isolated `GitClient` of `cove-test`; skipped without git)
+and checks with git that `set_default_branch` moved `HEAD`.
 
 The unit tests in `src/cache.rs` and `src/executor.rs` cover the eviction order, path changes, failed
 opens, deadlines in the past, closing and panics.

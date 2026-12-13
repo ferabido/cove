@@ -15,6 +15,7 @@ mod id;
 pub mod ids;
 pub mod meta;
 mod migrate;
+pub mod repos;
 mod store;
 mod time;
 pub mod tokens;

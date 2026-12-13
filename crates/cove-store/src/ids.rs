@@ -16,7 +16,7 @@ pub enum TokenMarker {}
 /// The id of an access token.
 pub type TokenId = Id<TokenMarker>;
 
-/// Marker of the repositories (M03).
+/// Marker of the repositories (table `repositories`, migration 0004).
 pub enum RepoMarker {}
 /// The id of a repository.
 pub type RepoId = Id<RepoMarker>;

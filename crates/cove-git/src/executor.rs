@@ -139,21 +139,19 @@ pub struct ExecutorStats {
 
 /// Runs library calls on tokio's blocking pool, bounded, with deadlines, on cached repository handles.
 ///
-/// Cheap to clone; clones share the permits, the cache and the counters. Create one per instance.
+/// Cheap to clone; clones share the permits, the cache and the counters. Create one per instance. Its
+/// calls (`with_repo`, `run`) take closures over `rgit` types and are private to this crate; the forge
+/// uses the typed operations of [`RepoStorage`](crate::RepoStorage), which run on it.
 ///
 /// ```no_run
-/// # async fn example(repos_dir: &std::path::Path) -> Result<(), cove_git::GitError> {
+/// # async fn example(data: &std::path::Path) -> Result<(), cove_git::GitError> {
 /// use std::time::Duration;
-/// use cove_git::{ExecutorOptions, GitExecutor};
+/// use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 ///
 /// let git = GitExecutor::new(ExecutorOptions::default());
-/// let id = 42;
-/// let head = git
-///     .with_repo(id, cove_git::repo_path(repos_dir, id), "head", Duration::from_secs(2), |repo, _cancel| {
-///         Ok(repo.head()?.id().map(|id| id.to_hex()))
-///     })
-///     .await?;
-/// # let _ = head;
+/// let storage = RepoStorage::new(git, data.join("repos"), data.join("trash"));
+/// let facts = storage.facts(42, Duration::from_secs(2)).await?;
+/// # let _ = facts;
 /// # Ok(())
 /// # }
 /// ```
@@ -220,7 +218,7 @@ impl GitExecutor {
     ///
     /// # Panics
     /// A panic of `job` is resumed in the caller.
-    pub async fn with_repo<T, F>(
+    pub(crate) async fn with_repo<T, F>(
         &self,
         key: impl Into<RepoKey>,
         path: impl Into<PathBuf>,
@@ -250,7 +248,7 @@ impl GitExecutor {
     ///
     /// # Panics
     /// A panic of `job` is resumed in the caller.
-    pub async fn run<T, F>(
+    pub(crate) async fn run<T, F>(
         &self,
         op: &'static str,
         deadline: impl Into<Deadline>,
