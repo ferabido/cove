@@ -1,11 +1,14 @@
-//! The endpoint `/mcp` with the streamable HTTP transport (`rmcp`'s server, in session mode).
+//! The endpoint `/mcp` with the streamable HTTP transport (`rmcp`'s server, in session mode), and the
+//! protected resource metadata beside it (`/.well-known/oauth-protected-resource`).
 //!
-//! In front of it a guard authenticates every request ([`crate::Authenticator`]), reads the toolsets a
-//! new session asks for and limits the open sessions; `rmcp` then checks the `Origin` (browsers from
-//! other sites are refused, clients without an `Origin` pass), the protocol version header and the body
-//! size, and runs one [`McpSession`] per session.
+//! In front of the endpoint a guard authenticates every request ([`crate::Authenticator`]), refuses
+//! anonymous requests when the instance requires signing in, keeps every session to the credentials that
+//! opened it, reads the toolsets a new session asks for and limits the open sessions (see `auth.rs`);
+//! `rmcp` then checks the `Origin` (browsers from other sites are refused, clients without an `Origin`
+//! pass), the protocol version header and the body size, and runs one [`McpSession`](crate::McpSession)
+//! per session.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,12 +16,16 @@ use axum::Router;
 use axum::extract::{Query, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use cove_core::{Actor, ActorRef};
 use http::{HeaderValue, Method, StatusCode, header};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::sync::Mutex;
 
-use crate::auth::Authenticated;
+use crate::auth::{
+    Authenticated, RESOURCE_METADATA_PATH, Rejection, resource_metadata, resource_metadata_url,
+};
 use crate::registry::{Registry, UnknownToolset};
 use crate::server::{Caller, Mcp};
 
@@ -48,11 +55,25 @@ struct Guard {
     sessions: Arc<LocalSessionManager>,
     /// Held while a new session is created, so the limit is exact.
     creating: Arc<Mutex<()>>,
+    /// Who opened each open session: its requests must come from the same identity.
+    owners: Arc<std::sync::Mutex<HashMap<Arc<str>, ActorRef>>>,
+}
+
+impl Guard {
+    /// The identity that opened the session `id`, if the guard knows it.
+    fn owner(&self, id: &str) -> Option<ActorRef> {
+        self.owners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .copied()
+    }
 }
 
 impl Mcp {
-    /// The routes of the endpoint ([`MCP_PATH`]), for the HTTP server of the instance. Call
-    /// [`Mcp::shutdown`] before the HTTP server drains its connections.
+    /// The routes of the endpoint ([`MCP_PATH`]) and of its protected resource metadata
+    /// ([`RESOURCE_METADATA_PATH`](crate::RESOURCE_METADATA_PATH)), for the HTTP server of the instance.
+    /// Call [`Mcp::shutdown`] before the HTTP server drains its connections.
     pub fn router(&self) -> Router {
         let config = self.config();
         let mut sessions = LocalSessionManager::default();
@@ -78,29 +99,66 @@ impl Mcp {
             mcp: self.clone(),
             sessions,
             creating: Arc::new(Mutex::new(())),
+            owners: Arc::default(),
+        };
+        let metadata = Arc::new(resource_metadata(config).to_string());
+        let serve_metadata = move || {
+            let metadata = Arc::clone(&metadata);
+            async move {
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/json"),
+                        // A public document: browser clients on other sites may read it.
+                        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                        (header::CACHE_CONTROL, "max-age=3600"),
+                    ],
+                    metadata.as_str().to_owned(),
+                )
+            }
         };
         Router::new()
             .route_service(MCP_PATH, service)
             .layer(middleware::from_fn_with_state(guard, guard_request))
+            // Outside the guard: the metadata is what an unauthenticated client reads first.
+            .route(RESOURCE_METADATA_PATH, get(serve_metadata.clone()))
+            .route(
+                &format!("{RESOURCE_METADATA_PATH}{MCP_PATH}"),
+                get(serve_metadata),
+            )
     }
 }
 
-/// Authenticates the request, reads the toolsets of a new session and keeps the number of sessions within
-/// the limit.
+/// Authenticates the request, keeps sessions to their credentials, reads the toolsets of a new session
+/// and keeps the number of sessions within the limit.
 async fn guard_request(State(guard): State<Guard>, request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
-    let actor = match guard
-        .mcp
-        .authenticator()
-        .authenticate(guard.mcp.ctx(), &parts)
-        .await
-    {
+    let mcp = &guard.mcp;
+    let metadata_url = resource_metadata_url(mcp.config());
+    let actor = match mcp.authenticator().authenticate(mcp.ctx(), &parts).await {
         Ok(actor) => actor,
-        Err(rejection) => return rejection.into_response(),
+        Err(rejection) => return rejection.with_resource_metadata(&metadata_url).into_response(),
     };
-    let opens_session = parts.method == Method::POST && !parts.headers.contains_key(SESSION_HEADER);
+    // Anonymous connections only where anonymous visitors may see something at all.
+    if actor == Actor::Anonymous && cove_core::instance::require_sign_in(mcp.ctx()) {
+        return Rejection::sign_in_required()
+            .with_resource_metadata(&metadata_url)
+            .into_response();
+    }
+    let identity = actor.reference();
+    let session = parts
+        .headers
+        .get(SESSION_HEADER)
+        .map(|value| value.to_str().unwrap_or_default().to_owned());
+    if let Some(session) = &session
+        && guard.owner(session).is_some_and(|owner| owner != identity)
+    {
+        // Another token (or none) on someone's session: as if the session did not exist.
+        tracing::info!("MCP request refused: the session was opened with other credentials");
+        return (StatusCode::NOT_FOUND, "Not Found: Session not found").into_response();
+    }
+    let opens_session = parts.method == Method::POST && session.is_none();
     if opens_session {
-        match requested_toolsets(guard.mcp.registry(), &parts) {
+        match requested_toolsets(mcp.registry(), &parts) {
             Ok(Some(toolsets)) => {
                 parts.extensions.insert(ToolsetChoice(toolsets));
             }
@@ -114,10 +172,16 @@ async fn guard_request(State(guard): State<Guard>, request: Request, next: Next)
         return next.run(request).await;
     }
     let _creating = guard.creating.lock().await;
-    let open = guard.sessions.sessions.read().await.len();
-    let limit = guard.mcp.config().max_sessions;
-    if open >= limit {
-        tracing::warn!(open, limit, "MCP session refused: too many sessions");
+    let open: Vec<Arc<str>> = guard.sessions.sessions.read().await.keys().cloned().collect();
+    // Forget the owners of sessions that ended (closed, idle, shut down).
+    guard
+        .owners
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|id, _| open.contains(id));
+    let limit = mcp.config().max_sessions;
+    if open.len() >= limit {
+        tracing::warn!(open = open.len(), limit, "MCP session refused: too many sessions");
         let mut response = (
             StatusCode::SERVICE_UNAVAILABLE,
             "too many MCP sessions are open; try again later\n",
@@ -128,7 +192,19 @@ async fn guard_request(State(guard): State<Guard>, request: Request, next: Next)
             .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
         return response;
     }
-    next.run(request).await
+    let response = next.run(request).await;
+    if let Some(id) = response
+        .headers()
+        .get(SESSION_HEADER)
+        .and_then(|value| value.to_str().ok())
+    {
+        guard
+            .owners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(Arc::from(id), identity);
+    }
+    response
 }
 
 /// The toolsets a request that opens a session asks for: the query parameter `toolsets` and the header

@@ -13,7 +13,7 @@ use cove_test::TestServer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use support::{connect, mcp_with, serve};
+use support::{connect, create_token, create_user, mcp_with, serve};
 
 const TEST: Toolset = Toolset {
     name: "test",
@@ -129,7 +129,10 @@ async fn the_call_timeout_becomes_the_deadline_of_the_library_call() {
     let probe_write = CancelProbe::new();
     let mcp = mcp_with(server.services(), registry(&probe_write), Duration::from_secs(1));
     let (url, _task) = serve(&mcp).await;
-    let writer = connect(&url, None).await;
+    // Anonymous connections see read tools only (E03.4): the command needs a token.
+    create_user(server.services(), "writer", None, false).await;
+    let token = create_token(server.services(), "writer", "write:repository").await;
+    let writer = connect(&url, Some(&token)).await;
     let started = Instant::now();
     let error = support::error(&writer.call_raw("wait_write", json!({})).await);
     assert_eq!(error["code"], "deadline_exceeded", "{error}");

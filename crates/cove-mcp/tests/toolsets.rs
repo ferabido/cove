@@ -215,3 +215,36 @@ async fn enabling_a_toolset_changes_the_tool_list_and_notifies_the_client() {
     client.close().await;
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_discovery_tools_count_only_what_the_token_may_use() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    create_user(ctx, "alice", None, false).await;
+    // A token that may read repositories only.
+    let token = create_token(ctx, "alice", "read:repository").await;
+    let client = connect(&server.url("/mcp"), Some(&token)).await;
+
+    let list = client.call("list_toolsets", json!({})).await.unwrap();
+    assert_eq!(
+        entry(&list, "instance")["tool_count"],
+        tools_of(&["instance"]).len()
+    );
+    assert_eq!(entry(&list, "repositories")["tool_count"], 2, "list and get only");
+    assert_eq!(entry(&list, "users")["tool_count"], 0);
+    assert_eq!(entry(&list, "admin")["tool_count"], 0);
+
+    let enabled = client
+        .call("enable_toolset", json!({ "name": "repositories" }))
+        .await
+        .unwrap();
+    assert_eq!(enabled["tools"], json!(["list_repositories", "get_repository"]));
+    client.wait_tool_list_changed(1).await;
+    let mut expected = tools_of(&["instance"]);
+    expected.extend(["list_repositories".to_owned(), "get_repository".to_owned()]);
+    assert_eq!(client.tool_names().await, expected);
+    let users = client.enable_toolset("users").await.unwrap();
+    assert_eq!(users["tools"], json!([]), "no users tool for this token");
+    client.close().await;
+    server.shutdown().await;
+}

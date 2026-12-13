@@ -79,7 +79,8 @@ events.
 `activitypub`, `admin`, `issue`, `misc`, `notification`, `organization`, `package`, `repository`, `user`.
 `write:x` implies `read:x`; `all` is write access to everything. The text form is Gitea's comma-separated
 list, normalized (`Scopes::parse`, `Display`, serde as a string). A read-only token never writes, whatever
-its scopes; a repository restriction limits it to the listed repositories. A token is restricted when its
+its scopes; a repository restriction limits it to the listed repositories (every other one, public or private,
+answers it "not found"). A token is restricted when its
 `restricted` flag says so (not when it has rows): `create_token` refuses a restriction to a repository that
 does not exist or that the token's owner may not read (`Invalid` on `repositories`,
 `codes::UNKNOWN_REPOSITORY`, the same for both), deleting a repository removes it from every restriction,

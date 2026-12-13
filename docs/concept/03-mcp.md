@@ -29,6 +29,31 @@ Ready-made configurations for Claude Code, Claude Desktop and other clients: [do
 The consent page names the scopes and, if chosen, the repositories. Grants can be listed and revoked.
 Every tool call is written to the tool call trail (M04), which becomes part of the audit log (M31).
 
+### M04: bearer tokens on the endpoint
+
+- `Authorization: Bearer <access token>` on every request. A token's scopes decide which tools exist for the
+  connection (listed and callable; `docs/mcp/design.md`, "Scopes"); `tools/call` checks again, and the
+  services decide every call. A read-only token never sees a tool that mutates. A token restricted to
+  repositories gets "not found" for every other repository, public or private, exactly like a repository
+  that does not exist, and lists show only its repositories.
+- **Anonymous connections** are allowed only while the instance does not require signing in
+  (`require_sign_in`, off by default): they see the read tools on public data, and the services show them
+  public things only. When the instance requires signing in, a request without a token is refused with
+  `401`; an open anonymous session is refused from the moment the setting changes. Reason: anonymous
+  visitors may browse public repositories on the web too, and a client that wants more has to bring a token
+  anyway; where nothing is public, an early `401` with a challenge is clearer than every tool answering
+  `unauthenticated`.
+- Every `401` carries `WWW-Authenticate: Bearer resource_metadata="<base URL>/.well-known/oauth-protected-resource"`
+  (with `error="invalid_token"` for an unknown, expired or revoked token). That URL, and the same path
+  followed by `/mcp`, serve the protected resource metadata of RFC 9728 as the MCP authorization
+  specification (revision 2025-11-25) describes it: `resource` (the MCP URL from the base URL),
+  `bearer_methods_supported: ["header"]` and `scopes_supported` (`all`, `read:` and `write:` of Gitea's
+  categories). It names no authorization server yet; M18 adds them.
+- A session belongs to the credentials that opened it: a request on it with another token, or without one,
+  is answered `404` like an unknown session, so a leaked session id is worth nothing without the token.
+- stdio with `--local` acts as `System` (all tools); the bridge with `--token-file` uses the token like any
+  HTTP client.
+
 ## Toolsets
 
 A long tool list costs every client context and makes tool choice worse. Tools are therefore grouped, the
