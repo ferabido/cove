@@ -6,7 +6,7 @@ interfaces are decoupled: everything the forge can do is a service function, the
 functions is an extensive **MCP server** for agents, the web UI comes second, a Gitea-compatible REST API
 third. It is meant to be very fast and to run from one binary with no configuration.
 
-Status: **M00 (foundation) done; M02 (service layer, accounts, tokens and repositories) in progress.** `rgit-cove` starts with no configuration on an empty data directory and answers `/healthz`; no forge function yet. The plan has 50 milestones, 24 epics and 329 issues.
+Status: **M00 and M02 done; M04 (MCP server foundation) in progress.** Users, access tokens and repositories exist as services with an admin command line; git transport (M03) waits for library work in rgit (M01). The plan has 50 milestones, 24 epics and 329 issues.
 
 ## Directory
 
