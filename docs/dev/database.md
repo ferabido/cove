@@ -101,6 +101,8 @@ assert!(queries <= 5, "{queries} queries");
 - `Id<T>`: an `INTEGER` id with a marker type, e.g. `pub enum UserMarker {}` and
   `pub type UserId = Id<UserMarker>;`. It binds and decodes as `INTEGER`, serializes as a JSON number and
   displays as its digits. An `Id<User>` cannot be used where an `Id<Repository>` is expected.
+- The markers and aliases of all entities live in `cove_store::ids` (`UserId`, `TokenId`, `RepoId`, ...),
+  so `cove-core` can name an id before its table exists. Add a new entity's id there.
 - `Timestamp`: a UTC instant in milliseconds, stored as `INTEGER` unix milliseconds. Text and serde form is
   RFC 3339 in UTC (`2026-12-13T14:25:01.123Z`); parsing accepts offsets. `Timestamp::now()` reads the system
   clock; `to_compact_string()` gives `20261213T142501Z` for file names.

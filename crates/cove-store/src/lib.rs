@@ -12,6 +12,7 @@
 mod count;
 mod error;
 mod id;
+pub mod ids;
 pub mod meta;
 mod migrate;
 mod store;
