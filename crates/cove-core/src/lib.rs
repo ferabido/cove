@@ -23,6 +23,7 @@ pub mod audit;
 mod clock;
 mod ctx;
 pub mod deadline;
+pub mod discovery;
 mod error;
 pub mod events;
 pub mod idempotency;

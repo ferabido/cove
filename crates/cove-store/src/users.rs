@@ -12,7 +12,7 @@ use crate::store::WriteTx;
 use crate::time::Timestamp;
 
 /// The columns of [`UserRow`], in its order.
-const USER_COLUMNS: &str =
+pub(crate) const USER_COLUMNS: &str =
     "id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, updated_at";
 
 /// A user as stored, without the password hash.
@@ -350,6 +350,14 @@ pub(crate) fn like_prefix(prefix: &str) -> String {
         pattern.push(c);
     }
     pattern.push('%');
+    pattern
+}
+
+/// A `LIKE` pattern matching values that contain `text`, with `%`, `_` and `\` escaped (for
+/// `ESCAPE '\'`).
+pub(crate) fn like_contains(text: &str) -> String {
+    let mut pattern = like_prefix(text);
+    pattern.insert(0, '%');
     pattern
 }
 

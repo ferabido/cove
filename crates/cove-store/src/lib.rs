@@ -11,6 +11,7 @@
 
 pub mod audit;
 mod count;
+pub mod discovery;
 mod error;
 mod id;
 pub mod idempotency;
