@@ -1,0 +1,213 @@
+/*
+ * Rendered Markdown (`cove-markup`): a README, a wiki page, an issue or comment body. Wrap the HTML in
+ * `<div class="markdown">`. The renderer's output is sanitized; these rules style its elements and the few
+ * classes it writes (`anchor`, `markdown-alert-*`, `footnotes`, `md-toc`, `hl-*` from highlight.css).
+ * Load highlight.css next to this file.
+ */
+
+.markdown {
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown :is(p, ul, ol, blockquote, pre, table, details, dl) {
+  margin: 0 0 var(--space-6);
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  margin: var(--space-8) 0 var(--space-5);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.markdown h1 {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-2xl);
+}
+
+.markdown h2 {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-xl);
+}
+
+.markdown h3 {
+  font-size: var(--text-lg);
+}
+
+/* The empty anchor link after a heading shows a link mark when the heading is hovered or focused. */
+.markdown .anchor {
+  margin-left: var(--space-4);
+  color: var(--color-text-subtle);
+  text-decoration: none;
+  opacity: 0;
+}
+
+.markdown .anchor::before {
+  content: "#";
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6):hover .anchor,
+.markdown .anchor:focus-visible {
+  opacity: 1;
+}
+
+.markdown a {
+  color: var(--color-accent-text);
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: var(--space-9);
+}
+
+.markdown li + li {
+  margin-top: var(--space-2);
+}
+
+.markdown li > input[type="checkbox"] {
+  margin: 0 var(--space-3) 0 calc(var(--space-8) * -1);
+  vertical-align: middle;
+}
+
+.markdown blockquote {
+  padding: 0 var(--space-6);
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+
+.markdown code {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-code-inline-bg);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  overflow: auto;
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--color-code-bg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.markdown pre.md-plain {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+}
+
+.markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown hr {
+  margin: var(--space-8) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+
+.markdown :is(th, td) {
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--color-border);
+}
+
+.markdown th {
+  background: var(--color-inset);
+  font-weight: var(--weight-semibold);
+}
+
+.markdown summary {
+  cursor: pointer;
+}
+
+/* Alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`. */
+.markdown .markdown-alert {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+}
+
+.markdown .markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown .markdown-alert-title {
+  margin-bottom: var(--space-3);
+  font-weight: var(--weight-semibold);
+}
+
+.markdown .markdown-alert-tip {
+  border-left-color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.markdown .markdown-alert-important {
+  border-left-color: var(--color-done);
+  background: var(--color-done-soft);
+}
+
+.markdown .markdown-alert-warning {
+  border-left-color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.markdown .markdown-alert-caution {
+  border-left-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.markdown .footnotes {
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The table of contents (`Rendered::toc_html`), placed by the page, not inside `.markdown`. */
+.md-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-toc .md-toc-level-2 {
+  padding-left: var(--space-6);
+}
+
+.md-toc .md-toc-level-3 {
+  padding-left: var(--space-9);
+}
+
+.md-toc :is(.md-toc-level-4, .md-toc-level-5, .md-toc-level-6) {
+  padding-left: var(--space-10);
+}

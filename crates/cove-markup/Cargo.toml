@@ -12,6 +12,8 @@ description = "Syntax highlighting and Markdown rendering: HTML out of untrusted
 workspace = true
 
 [dependencies]
+comrak.workspace = true
+ammonia.workspace = true
 tree-sitter-highlight.workspace = true
 tree-sitter-language.workspace = true
 tree-sitter-rust.workspace = true
@@ -29,3 +31,6 @@ tree-sitter-toml-ng.workspace = true
 tree-sitter-yaml.workspace = true
 tree-sitter-css.workspace = true
 tree-sitter-html.workspace = true
+
+[dev-dependencies]
+scraper.workspace = true
