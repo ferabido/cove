@@ -17,8 +17,10 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header">
-<a class="site-header__brand" href="/"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#box"></use></svg> rgit-cove</a>
+<header class="app-header">
+<div class="container app-header-inner">
+<a class="app-brand" href="/"><span class="app-brand-mark"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-git-fork"></use></svg></span><span>rgit-cove</span></a>
+</div>
 </header>
 <main id="main">
 {% block content %}{% endblock %}

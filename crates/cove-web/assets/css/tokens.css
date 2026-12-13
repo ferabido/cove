@@ -1,0 +1,154 @@
+/*
+ * rgit-cove design tokens.
+ *
+ * Every value the components use is a custom property defined here. Colours are written once with
+ * light-dark(): the theme follows the system (`color-scheme: light dark` on the root) and is fixed by a
+ * `data-theme="light"` or `data-theme="dark"` attribute on <html> or on any element (the gallery shows
+ * both themes side by side that way). Contrast pairs are WCAG AA in both themes.
+ */
+
+:root {
+  color-scheme: light dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root,
+[data-theme] {
+  /* Surfaces: page canvas, raised panels, insets and hover fills. */
+  --color-canvas: light-dark(#f6f7f9, #0e1116);
+  --color-surface: light-dark(#ffffff, #151a21);
+  --color-surface-raised: light-dark(#ffffff, #1b212a);
+  --color-inset: light-dark(#f0f2f5, #10141a);
+  --color-hover: light-dark(#eef1f4, #1f2630);
+  --color-selected: light-dark(#e4f1f6, #132c36);
+  --color-overlay: light-dark(rgb(15 20 28 / 0.4), rgb(0 0 0 / 0.6));
+
+  /* Borders. */
+  --color-border: light-dark(#dde1e7, #29313c);
+  --color-border-strong: light-dark(#c3cad3, #3a4451);
+  --color-border-input: light-dark(#8a939f, #66717f);
+
+  /* Text: strong body text, secondary text, placeholder and disabled text. */
+  --color-text: light-dark(#161b22, #e4e8ee);
+  --color-text-muted: light-dark(#55606e, #a1acb9);
+  --color-text-subtle: light-dark(#5f6976, #8995a3);
+  --color-text-disabled: light-dark(#9aa3ae, #5c6775);
+
+  /* The one accent colour, a sea blue-green. `-text` is the accent used as text on surfaces. */
+  --color-accent: light-dark(#0b6b86, #3fa9c9);
+  --color-accent-hover: light-dark(#095a71, #62bcd7);
+  --color-accent-text: light-dark(#0a6480, #6cc3dd);
+  --color-accent-fg: light-dark(#ffffff, #061a21);
+  --color-accent-soft: light-dark(#e3f2f7, #12303a);
+  --color-focus: light-dark(#0b6b86, #6cc3dd);
+
+  /* States: solid fills, text on surfaces and soft backgrounds. */
+  --color-success: light-dark(#17784a, #3fb67a);
+  --color-success-text: light-dark(#166f45, #5cc98f);
+  --color-success-soft: light-dark(#e3f4ea, #12301f);
+  --color-warning: light-dark(#a15c00, #d99a2b);
+  --color-warning-text: light-dark(#8a5000, #e7b04f);
+  --color-warning-soft: light-dark(#fbf0db, #33270f);
+  --color-danger: light-dark(#c0322c, #e5534b);
+  --color-danger-hover: light-dark(#a32823, #ef6c65);
+  --color-danger-text: light-dark(#b42d27, #f07a73);
+  --color-danger-soft: light-dark(#fce8e7, #3a1716);
+  --color-danger-fg: light-dark(#ffffff, #1f0605);
+  --color-done: light-dark(#6e46c2, #a98bec);
+  --color-done-soft: light-dark(#efe9fb, #261d3d);
+
+  /* Code. */
+  --color-code-bg: light-dark(#f3f5f8, #11161c);
+  --color-code-inline-bg: light-dark(#eceff3, #222a34);
+
+  /* Spacing, a 4-pixel grid with a few half steps. */
+  --space-0: 0;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 48px;
+  --space-11: 64px;
+
+  /* Type: the system font stacks, no web fonts. 14 px is the base size: dense but readable. */
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", "Noto Sans", Roboto, "Helvetica Neue", "Liberation Sans", Arial,
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas,
+    "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Radii. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Shadows. */
+  --shadow-sm: 0 1px 2px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3));
+  --shadow-md:
+    0 1px 2px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3)),
+    0 4px 12px light-dark(rgb(16 24 40 / 0.08), rgb(0 0 0 / 0.35));
+  --shadow-lg:
+    0 2px 4px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3)),
+    0 16px 40px light-dark(rgb(16 24 40 / 0.16), rgb(0 0 0 / 0.5));
+  --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-focus);
+
+  /* Motion. Reduced motion sets every duration to zero. */
+  --duration-fast: 100ms;
+  --duration-normal: 160ms;
+  --duration-slow: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Sizes. */
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --header-height: 52px;
+  --content-width: 1280px;
+  --content-narrow: 720px;
+
+  /* Layers. */
+  --z-header: 10;
+  --z-menu: 20;
+  --z-dialog: 30;
+  --z-toast: 40;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme] {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+}

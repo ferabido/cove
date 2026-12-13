@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rgit-cove component gallery</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/gallery.css">
+</head>
+<!--
+  The component gallery of the rgit-cove design system: every component in the light and the dark theme.
+  It is the visual test of crates/cove-web/assets/css and opens directly from disk. Chromium blocks
+  external SVG sprites on file:// pages, so icons show there only when the page is served (debug route
+  or `python3 -m http.server`) or with --allow-file-access-from-files; Firefox shows them from disk.
+  The two theme sections are identical apart from the theme; keep them in step when you edit.
+-->
+<body id="top">
+<a class="skip-link" href="#light">Skip to the gallery</a>
+<div class="gallery-intro">
+  <div class="container"><p class="muted">rgit-cove design system: light theme first, dark theme below. <a href="#light">Light only</a> · <a href="#dark">Dark only</a></p></div>
+</div>
+<section class="gallery-theme" id="light" data-theme="light" aria-labelledby="light-title">
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <a class="app-brand" href="#light">
+        <span class="app-brand-mark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg></span>
+        <span>rgit-cove</span>
+        <span class="app-brand-instance">Example forge</span>
+      </a>
+      <nav class="app-nav" aria-label="Main">
+        <a href="#light" aria-current="page"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-house"/></svg>Dashboard</a>
+        <a href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>Issues</a>
+        <a href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>Pull requests</a>
+        <a href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg>Explore</a>
+      </nav>
+      <div class="app-header-actions">
+        <a class="btn btn-ghost btn-icon" href="#light" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg></a>
+        <a class="btn btn-ghost btn-icon" href="#light" aria-label="Inbox"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-inbox"/></svg></a>
+        <details class="menu">
+          <summary class="btn btn-ghost btn-sm" aria-label="Create"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg></summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg>New repository</a>
+            <a class="menu-item" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg>New organization</a>
+          </div>
+        </details>
+        <details class="menu">
+          <summary class="btn btn-ghost btn-icon" aria-label="User menu"><span class="avatar avatar-sm">A</span></summary>
+          <div class="menu-panel">
+            <div class="menu-header">Signed in as <strong>admin</strong></div>
+            <hr class="menu-separator">
+            <a class="menu-item" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-user"/></svg>Profile</a>
+            <a class="menu-item" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>Settings</a>
+            <hr class="menu-separator">
+            <a class="menu-item" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>Sign out</a>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="container stack gallery-stack">
+      <div class="page-header">
+        <div>
+          <h1 id="light-title">Component gallery <span class="badge badge-accent">light theme</span></h1>
+          <p class="muted">Every component of the design system. Open <a href="#light">#light</a> or <a href="#dark">#dark</a> for one theme only.</p>
+        </div>
+        <div class="segmented" aria-label="Theme">
+          <a href="#light" aria-current="page"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-sun"/></svg>Light</a>
+          <a href="#dark"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-moon"/></svg>Dark</a>
+          <a href="#top"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-sun-moon"/></svg>Both</a>
+        </div>
+      </div>
+
+      <section class="gallery-section">
+        <h2>Colours</h2>
+        <div class="gallery-swatches">
+          <div class="gallery-swatch"><span class="swatch-canvas"></span>canvas</div>
+          <div class="gallery-swatch"><span class="swatch-surface"></span>surface</div>
+          <div class="gallery-swatch"><span class="swatch-inset"></span>inset</div>
+          <div class="gallery-swatch"><span class="swatch-border"></span>border</div>
+          <div class="gallery-swatch"><span class="swatch-text"></span>text</div>
+          <div class="gallery-swatch"><span class="swatch-text-muted"></span>text-muted</div>
+          <div class="gallery-swatch"><span class="swatch-accent"></span>accent</div>
+          <div class="gallery-swatch"><span class="swatch-success"></span>success</div>
+          <div class="gallery-swatch"><span class="swatch-warning"></span>warning</div>
+          <div class="gallery-swatch"><span class="swatch-danger"></span>danger</div>
+          <div class="gallery-swatch"><span class="swatch-done"></span>done</div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Typography</h2>
+        <div class="box box-body">
+          <h1>Heading 1, a repository name</h1>
+          <h2>Heading 2, a section</h2>
+          <h3>Heading 3, a box title</h3>
+          <p>Body text at 14 pixels in the system font. Links look <a href="#light">like this</a>, inline code like <code>git push origin main</code>, keys like <kbd>Ctrl</kbd> <kbd>K</kbd>.</p>
+          <p class="muted">Muted text for secondary information, such as “updated 3 hours ago”.</p>
+          <p class="subtle mono">Monospace subtle: 4f2a9c1 refs/heads/main</p>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Buttons</h2>
+        <div class="cluster">
+          <button class="btn btn-primary" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>New repository</button>
+          <button class="btn" type="button">Default</button>
+          <button class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-star"/></svg>Star <span class="counter">128</span></button>
+          <button class="btn btn-ghost" type="button">Ghost</button>
+          <button class="btn btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>Delete</button>
+          <button class="btn btn-danger-solid" type="button">Delete for ever</button>
+          <button class="btn" type="button" disabled>Disabled</button>
+          <button class="btn btn-icon" type="button" aria-label="Edit"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-pencil"/></svg></button>
+          <button class="btn btn-primary" type="button" disabled><svg class="icon spin" aria-hidden="true"><use href="icons/sprite.svg#i-loader-circle"/></svg>Saving</button>
+        </div>
+        <div class="cluster">
+          <button class="btn btn-sm" type="button">Small</button>
+          <button class="btn btn-primary btn-sm" type="button">Small primary</button>
+          <button class="btn btn-lg" type="button">Large</button>
+          <span class="btn-group">
+            <button class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-eye"/></svg>Watch</button>
+            <button class="btn btn-sm btn-icon" type="button" aria-label="Watch options"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg></button>
+          </span>
+          <span class="btn-group">
+            <button class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg>Fork</button>
+            <button class="btn btn-sm" type="button">12</button>
+          </span>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Forms</h2>
+        <div class="split">
+          <form class="box box-body form" action="#light">
+            <div class="field">
+              <label class="label" for="light-owner">Owner and name<span class="required" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <span class="input-addon">admin /</span>
+                <input class="input" id="light-owner" name="name" value="my repo" aria-invalid="true" aria-describedby="light-owner-error">
+              </div>
+              <p class="field-error" id="light-owner-error"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg>Use letters, digits, “-”, “_” and “.” only.</p>
+            </div>
+            <div class="field">
+              <label class="label" for="light-desc">Description</label>
+              <textarea class="textarea" id="light-desc" placeholder="What is this repository about?"></textarea>
+              <p class="hint">Optional. Shown on the repository page and in search.</p>
+            </div>
+            <div class="field">
+              <label class="label" for="light-branch">Default branch</label>
+              <select class="select" id="light-branch">
+                <option>main</option>
+                <option>master</option>
+                <option>trunk</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="light-disabled">Clone URL</label>
+              <input class="input input-mono" id="light-disabled" value="https://forge.example/admin/demo.git" disabled>
+            </div>
+            <fieldset class="fieldset">
+              <legend class="label">Visibility</legend>
+              <label class="check"><input type="radio" name="light-vis" checked><span class="check-text"><span>Public</span><span class="hint">Anyone can see this repository.</span></span></label>
+              <label class="check"><input type="radio" name="light-vis"><span class="check-text"><span>Private</span><span class="hint">Only you and people you add.</span></span></label>
+            </fieldset>
+            <label class="check"><input type="checkbox" checked><span>Initialize with a README</span></label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="button">Create repository</button>
+              <a class="btn btn-ghost" href="#light">Cancel</a>
+            </div>
+          </form>
+          <div class="stack">
+            <div class="field">
+              <label class="label" for="light-search">Search</label>
+              <div class="input-search">
+                <svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg>
+                <input class="input" id="light-search" type="search" placeholder="Search repositories">
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="light-clone">Clone</label>
+              <div class="copy-field">
+                <input class="input" id="light-clone" value="ssh://git@forge.example/admin/demo.git" readonly>
+                <button class="btn btn-icon" type="button" aria-label="Copy"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-copy"/></svg></button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="light-email">E-mail address</label>
+              <input class="input" id="light-email" type="email" placeholder="you@example.com">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Alerts</h2>
+        <div class="stack gallery-tight">
+          <div class="alert alert-info" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-info"/></svg><div>This repository is empty. Push a branch to get started.</div></div>
+          <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg><div>Your settings were saved.</div></div>
+          <div class="alert alert-warning" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-triangle-alert"/></svg><div>The instance runs in maintenance mode until 18:00.</div></div>
+          <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-x"/></svg><div><strong>Sign-in failed.</strong> The user name or the password is wrong.</div></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Tables and lists</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Repository</th><th scope="col">Visibility</th><th scope="col">Default branch</th><th scope="col" class="num">Stars</th><th scope="col">Updated</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><a href="#light"><strong>admin/rgit-cove</strong></a></td><td><span class="badge">Public</span></td><td class="mono">main</td><td class="num">1,204</td><td class="muted">3 hours ago</td></tr>
+              <tr><td><a href="#light"><strong>admin/notes</strong></a></td><td><span class="badge badge-warning"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-lock"/></svg>Private</span></td><td class="mono">trunk</td><td class="num">3</td><td class="muted">yesterday</td></tr>
+              <tr><td><a href="#light"><strong>tools/website</strong></a></td><td><span class="badge">Public</span></td><td class="mono">main</td><td class="num">87</td><td class="muted">on 2 Dec 2026</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="box">
+          <div class="box-header"><h3>Recent activity</h3><a class="btn btn-sm btn-ghost" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-list-filter"/></svg>Filter</a></div>
+          <ul class="list">
+            <li><svg class="icon state-open" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg><div class="list-main"><a class="list-title" href="#light">Sign-in page loses the return URL</a><div class="list-meta">#42 opened 2 hours ago by mira</div></div><span class="badge badge-success">Open</span></li>
+            <li><svg class="icon state-merged" aria-hidden="true"><use href="icons/sprite.svg#i-git-merge"/></svg><div class="list-main"><a class="list-title" href="#light">Design tokens and base layout</a><div class="list-meta">!17 merged by admin into <code>main</code></div></div><span class="badge badge-done">Merged</span></li>
+            <li><svg class="icon muted" aria-hidden="true"><use href="icons/sprite.svg#i-git-commit-horizontal"/></svg><div class="list-main"><a class="list-title mono" href="#light">4f2a9c1</a> <span>Fix the empty state of the inbox</span><div class="list-meta"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-clock"/></svg> 5 minutes ago</div></div><span class="badge badge-danger"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg>Checks failed</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Tabs</h2>
+        <nav class="tabs" aria-label="Repository">
+          <a class="tab" href="#light" aria-current="page"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-code"/></svg>Code</a>
+          <a class="tab" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>Issues <span class="counter">24</span></a>
+          <a class="tab" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>Pull requests <span class="counter">3</span></a>
+          <a class="tab" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-history"/></svg>Commits</a>
+          <a class="tab" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>Settings</a>
+        </nav>
+        <div class="cluster">
+          <nav class="segmented" aria-label="Diff view">
+            <a href="#light" aria-current="page">Unified</a>
+            <a href="#light">Split</a>
+          </nav>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Menus and dialogs</h2>
+        <div class="gallery-row">
+          <div>
+            <p class="muted">Menu (open, shown in place)</p>
+            <div class="menu-panel is-static" role="menu">
+              <div class="menu-header">Switch branch</div>
+              <a class="menu-item" href="#light" role="menuitemradio" aria-checked="true"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-check"/></svg>main</a>
+              <a class="menu-item" href="#light" role="menuitemradio" aria-checked="false"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-branch"/></svg>feature/login</a>
+              <a class="menu-item" href="#light" role="menuitemradio" aria-checked="false"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-tag"/></svg>v0.3.0</a>
+              <hr class="menu-separator">
+              <a class="menu-item" href="#light" role="menuitem"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-external-link"/></svg>View all branches</a>
+              <button class="menu-item menu-item-danger" type="button" role="menuitem"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>Delete branch</button>
+            </div>
+          </div>
+          <div>
+            <p class="muted">Dialog (open, shown in place)</p>
+            <dialog class="dialog is-static" open aria-labelledby="light-dialog-title">
+              <div class="dialog-header">
+                <h2 id="light-dialog-title">Delete this repository?</h2>
+                <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg></button>
+              </div>
+              <div class="dialog-body">
+                <p>This removes <strong>admin/notes</strong> with its issues and pull requests. It cannot be undone.</p>
+                <div class="field">
+                  <label class="label" for="light-confirm">Type <code>admin/notes</code> to confirm</label>
+                  <input class="input" id="light-confirm">
+                </div>
+              </div>
+              <div class="dialog-footer">
+                <button class="btn" type="button">Cancel</button>
+                <button class="btn btn-danger-solid" type="button">Delete repository</button>
+              </div>
+            </dialog>
+          </div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Toasts</h2>
+        <div class="toasts is-static" role="status" aria-live="polite">
+          <div class="toast toast-success"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg><div class="toast-body"><span class="toast-title">Repository created</span><span class="muted">admin/demo is ready.</span></div><button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Dismiss"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg></button></div>
+          <div class="toast"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-bell"/></svg><div class="toast-body"><span class="toast-title">mira mentioned you</span><span class="muted">in #42 Sign-in page loses the return URL</span></div></div>
+          <div class="toast toast-danger"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg><div class="toast-body"><span class="toast-title">Could not save</span><span class="muted">The connection was lost. Try again.</span></div></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Avatars, badges and status</h2>
+        <div class="cluster">
+          <span class="avatar avatar-xs">A</span>
+          <span class="avatar avatar-sm">M</span>
+          <span class="avatar">jo</span>
+          <span class="avatar avatar-lg">ad</span>
+          <span class="avatar avatar-org"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg></span>
+          <span class="avatar-stack"><span class="avatar avatar-sm">A</span><span class="avatar avatar-sm">M</span><span class="avatar avatar-sm">J</span></span>
+        </div>
+        <div class="cluster">
+          <span class="badge">Public</span>
+          <span class="badge badge-accent"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-shield-check"/></svg>Admin</span>
+          <span class="badge badge-success">Open</span>
+          <span class="badge badge-warning">Draft</span>
+          <span class="badge badge-danger">Closed</span>
+          <span class="badge badge-done">Merged</span>
+          <span class="counter">7</span>
+          <span class="cluster"><span class="status-dot status-dot-success"></span>Online</span>
+          <span class="cluster"><span class="status-dot status-dot-warning"></span>Degraded</span>
+          <span class="cluster"><span class="status-dot status-dot-danger"></span>Down</span>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Pagination</h2>
+        <nav aria-label="Pagination">
+          <ul class="pagination">
+            <li><span aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-left"/></svg>Previous</span></li>
+            <li><a href="#light" aria-current="page">1</a></li>
+            <li><a href="#light">2</a></li>
+            <li><a href="#light">3</a></li>
+            <li><span><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-ellipsis"/></svg></span></li>
+            <li><a href="#light">12</a></li>
+            <li><a href="#light">Next<svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-right"/></svg></a></li>
+          </ul>
+        </nav>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Empty state</h2>
+        <div class="box empty">
+          <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg></div>
+          <h3>No repositories yet</h3>
+          <p>Repositories hold your code and its history. Create one, or push an existing project.</p>
+          <div class="cluster"><a class="btn btn-primary" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>New repository</a><a class="btn" href="#light"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-upload"/></svg>Import</a></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Code</h2>
+        <pre class="code-block"><code>git clone https://forge.example/admin/demo.git
+cd demo
+git switch -c feature/login
+git push -u origin feature/login</code></pre>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Icons</h2>
+        <ul class="gallery-icons">
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-arrow-left"/></svg>arrow-left</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-arrow-right"/></svg>arrow-right</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-bell"/></svg>bell</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg>book-marked</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg>building-2</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-check"/></svg>check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg>chevron-down</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-left"/></svg>chevron-left</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-right"/></svg>chevron-right</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevrons-up-down"/></svg>chevrons-up-down</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg>circle-alert</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg>circle-check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>circle-dot</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-x"/></svg>circle-x</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-clock"/></svg>clock</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-code"/></svg>code</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-copy"/></svg>copy</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-download"/></svg>download</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-ellipsis"/></svg>ellipsis</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-external-link"/></svg>external-link</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-eye"/></svg>eye</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-file"/></svg>file</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-file-code"/></svg>file-code</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-folder"/></svg>folder</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-branch"/></svg>git-branch</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-commit-horizontal"/></svg>git-commit-horizontal</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg>git-fork</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-merge"/></svg>git-merge</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>git-pull-request</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg>globe</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-history"/></svg>history</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-house"/></svg>house</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-inbox"/></svg>inbox</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-info"/></svg>info</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-key-round"/></svg>key-round</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-list-filter"/></svg>list-filter</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-loader-circle"/></svg>loader-circle</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-lock"/></svg>lock</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-in"/></svg>log-in</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>log-out</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-mail"/></svg>mail</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-menu"/></svg>menu</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-message-square"/></svg>message-square</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-minus"/></svg>minus</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-monitor"/></svg>monitor</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-moon"/></svg>moon</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-pencil"/></svg>pencil</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>plus</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg>search</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>settings</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-shield-check"/></svg>shield-check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-star"/></svg>star</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-sun"/></svg>sun</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-sun-moon"/></svg>sun-moon</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-tag"/></svg>tag</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-terminal"/></svg>terminal</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>trash-2</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-triangle-alert"/></svg>triangle-alert</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-upload"/></svg>upload</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-user"/></svg>user</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-users"/></svg>users</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg>x</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>rgit-cove 0.1.0 · Page 4 ms · 3 queries</span>
+      <span class="cluster">
+        <a href="#light"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg> English</a>
+        <a href="#light">Help</a>
+        <a href="#light">API</a>
+        <a href="#light"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-monitor"/></svg> Theme: system</a>
+      </span>
+    </div>
+  </footer>
+</section>
+
+<section class="gallery-theme" id="dark" data-theme="dark" aria-labelledby="dark-title">
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <a class="app-brand" href="#dark">
+        <span class="app-brand-mark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg></span>
+        <span>rgit-cove</span>
+        <span class="app-brand-instance">Example forge</span>
+      </a>
+      <nav class="app-nav" aria-label="Main">
+        <a href="#dark" aria-current="page"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-house"/></svg>Dashboard</a>
+        <a href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>Issues</a>
+        <a href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>Pull requests</a>
+        <a href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg>Explore</a>
+      </nav>
+      <div class="app-header-actions">
+        <a class="btn btn-ghost btn-icon" href="#dark" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg></a>
+        <a class="btn btn-ghost btn-icon" href="#dark" aria-label="Inbox"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-inbox"/></svg></a>
+        <details class="menu">
+          <summary class="btn btn-ghost btn-sm" aria-label="Create"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg></summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg>New repository</a>
+            <a class="menu-item" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg>New organization</a>
+          </div>
+        </details>
+        <details class="menu">
+          <summary class="btn btn-ghost btn-icon" aria-label="User menu"><span class="avatar avatar-sm">A</span></summary>
+          <div class="menu-panel">
+            <div class="menu-header">Signed in as <strong>admin</strong></div>
+            <hr class="menu-separator">
+            <a class="menu-item" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-user"/></svg>Profile</a>
+            <a class="menu-item" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>Settings</a>
+            <hr class="menu-separator">
+            <a class="menu-item" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>Sign out</a>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="container stack gallery-stack">
+      <div class="page-header">
+        <div>
+          <h1 id="dark-title">Component gallery <span class="badge badge-accent">dark theme</span></h1>
+          <p class="muted">Every component of the design system. Open <a href="#light">#light</a> or <a href="#dark">#dark</a> for one theme only.</p>
+        </div>
+        <div class="segmented" aria-label="Theme">
+          <a href="#light"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-sun"/></svg>Light</a>
+          <a href="#dark" aria-current="page"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-moon"/></svg>Dark</a>
+          <a href="#top"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-sun-moon"/></svg>Both</a>
+        </div>
+      </div>
+
+      <section class="gallery-section">
+        <h2>Colours</h2>
+        <div class="gallery-swatches">
+          <div class="gallery-swatch"><span class="swatch-canvas"></span>canvas</div>
+          <div class="gallery-swatch"><span class="swatch-surface"></span>surface</div>
+          <div class="gallery-swatch"><span class="swatch-inset"></span>inset</div>
+          <div class="gallery-swatch"><span class="swatch-border"></span>border</div>
+          <div class="gallery-swatch"><span class="swatch-text"></span>text</div>
+          <div class="gallery-swatch"><span class="swatch-text-muted"></span>text-muted</div>
+          <div class="gallery-swatch"><span class="swatch-accent"></span>accent</div>
+          <div class="gallery-swatch"><span class="swatch-success"></span>success</div>
+          <div class="gallery-swatch"><span class="swatch-warning"></span>warning</div>
+          <div class="gallery-swatch"><span class="swatch-danger"></span>danger</div>
+          <div class="gallery-swatch"><span class="swatch-done"></span>done</div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Typography</h2>
+        <div class="box box-body">
+          <h1>Heading 1, a repository name</h1>
+          <h2>Heading 2, a section</h2>
+          <h3>Heading 3, a box title</h3>
+          <p>Body text at 14 pixels in the system font. Links look <a href="#dark">like this</a>, inline code like <code>git push origin main</code>, keys like <kbd>Ctrl</kbd> <kbd>K</kbd>.</p>
+          <p class="muted">Muted text for secondary information, such as “updated 3 hours ago”.</p>
+          <p class="subtle mono">Monospace subtle: 4f2a9c1 refs/heads/main</p>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Buttons</h2>
+        <div class="cluster">
+          <button class="btn btn-primary" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>New repository</button>
+          <button class="btn" type="button">Default</button>
+          <button class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-star"/></svg>Star <span class="counter">128</span></button>
+          <button class="btn btn-ghost" type="button">Ghost</button>
+          <button class="btn btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>Delete</button>
+          <button class="btn btn-danger-solid" type="button">Delete for ever</button>
+          <button class="btn" type="button" disabled>Disabled</button>
+          <button class="btn btn-icon" type="button" aria-label="Edit"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-pencil"/></svg></button>
+          <button class="btn btn-primary" type="button" disabled><svg class="icon spin" aria-hidden="true"><use href="icons/sprite.svg#i-loader-circle"/></svg>Saving</button>
+        </div>
+        <div class="cluster">
+          <button class="btn btn-sm" type="button">Small</button>
+          <button class="btn btn-primary btn-sm" type="button">Small primary</button>
+          <button class="btn btn-lg" type="button">Large</button>
+          <span class="btn-group">
+            <button class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-eye"/></svg>Watch</button>
+            <button class="btn btn-sm btn-icon" type="button" aria-label="Watch options"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg></button>
+          </span>
+          <span class="btn-group">
+            <button class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg>Fork</button>
+            <button class="btn btn-sm" type="button">12</button>
+          </span>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Forms</h2>
+        <div class="split">
+          <form class="box box-body form" action="#dark">
+            <div class="field">
+              <label class="label" for="dark-owner">Owner and name<span class="required" aria-hidden="true">*</span></label>
+              <div class="input-group">
+                <span class="input-addon">admin /</span>
+                <input class="input" id="dark-owner" name="name" value="my repo" aria-invalid="true" aria-describedby="dark-owner-error">
+              </div>
+              <p class="field-error" id="dark-owner-error"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg>Use letters, digits, “-”, “_” and “.” only.</p>
+            </div>
+            <div class="field">
+              <label class="label" for="dark-desc">Description</label>
+              <textarea class="textarea" id="dark-desc" placeholder="What is this repository about?"></textarea>
+              <p class="hint">Optional. Shown on the repository page and in search.</p>
+            </div>
+            <div class="field">
+              <label class="label" for="dark-branch">Default branch</label>
+              <select class="select" id="dark-branch">
+                <option>main</option>
+                <option>master</option>
+                <option>trunk</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="dark-disabled">Clone URL</label>
+              <input class="input input-mono" id="dark-disabled" value="https://forge.example/admin/demo.git" disabled>
+            </div>
+            <fieldset class="fieldset">
+              <legend class="label">Visibility</legend>
+              <label class="check"><input type="radio" name="dark-vis" checked><span class="check-text"><span>Public</span><span class="hint">Anyone can see this repository.</span></span></label>
+              <label class="check"><input type="radio" name="dark-vis"><span class="check-text"><span>Private</span><span class="hint">Only you and people you add.</span></span></label>
+            </fieldset>
+            <label class="check"><input type="checkbox" checked><span>Initialize with a README</span></label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="button">Create repository</button>
+              <a class="btn btn-ghost" href="#dark">Cancel</a>
+            </div>
+          </form>
+          <div class="stack">
+            <div class="field">
+              <label class="label" for="dark-search">Search</label>
+              <div class="input-search">
+                <svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg>
+                <input class="input" id="dark-search" type="search" placeholder="Search repositories">
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="dark-clone">Clone</label>
+              <div class="copy-field">
+                <input class="input" id="dark-clone" value="ssh://git@forge.example/admin/demo.git" readonly>
+                <button class="btn btn-icon" type="button" aria-label="Copy"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-copy"/></svg></button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="dark-email">E-mail address</label>
+              <input class="input" id="dark-email" type="email" placeholder="you@example.com">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Alerts</h2>
+        <div class="stack gallery-tight">
+          <div class="alert alert-info" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-info"/></svg><div>This repository is empty. Push a branch to get started.</div></div>
+          <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg><div>Your settings were saved.</div></div>
+          <div class="alert alert-warning" role="status"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-triangle-alert"/></svg><div>The instance runs in maintenance mode until 18:00.</div></div>
+          <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-x"/></svg><div><strong>Sign-in failed.</strong> The user name or the password is wrong.</div></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Tables and lists</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Repository</th><th scope="col">Visibility</th><th scope="col">Default branch</th><th scope="col" class="num">Stars</th><th scope="col">Updated</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><a href="#dark"><strong>admin/rgit-cove</strong></a></td><td><span class="badge">Public</span></td><td class="mono">main</td><td class="num">1,204</td><td class="muted">3 hours ago</td></tr>
+              <tr><td><a href="#dark"><strong>admin/notes</strong></a></td><td><span class="badge badge-warning"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-lock"/></svg>Private</span></td><td class="mono">trunk</td><td class="num">3</td><td class="muted">yesterday</td></tr>
+              <tr><td><a href="#dark"><strong>tools/website</strong></a></td><td><span class="badge">Public</span></td><td class="mono">main</td><td class="num">87</td><td class="muted">on 2 Dec 2026</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="box">
+          <div class="box-header"><h3>Recent activity</h3><a class="btn btn-sm btn-ghost" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-list-filter"/></svg>Filter</a></div>
+          <ul class="list">
+            <li><svg class="icon state-open" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg><div class="list-main"><a class="list-title" href="#dark">Sign-in page loses the return URL</a><div class="list-meta">#42 opened 2 hours ago by mira</div></div><span class="badge badge-success">Open</span></li>
+            <li><svg class="icon state-merged" aria-hidden="true"><use href="icons/sprite.svg#i-git-merge"/></svg><div class="list-main"><a class="list-title" href="#dark">Design tokens and base layout</a><div class="list-meta">!17 merged by admin into <code>main</code></div></div><span class="badge badge-done">Merged</span></li>
+            <li><svg class="icon muted" aria-hidden="true"><use href="icons/sprite.svg#i-git-commit-horizontal"/></svg><div class="list-main"><a class="list-title mono" href="#dark">4f2a9c1</a> <span>Fix the empty state of the inbox</span><div class="list-meta"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-clock"/></svg> 5 minutes ago</div></div><span class="badge badge-danger"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg>Checks failed</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Tabs</h2>
+        <nav class="tabs" aria-label="Repository">
+          <a class="tab" href="#dark" aria-current="page"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-code"/></svg>Code</a>
+          <a class="tab" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>Issues <span class="counter">24</span></a>
+          <a class="tab" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>Pull requests <span class="counter">3</span></a>
+          <a class="tab" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-history"/></svg>Commits</a>
+          <a class="tab" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>Settings</a>
+        </nav>
+        <div class="cluster">
+          <nav class="segmented" aria-label="Diff view">
+            <a href="#dark" aria-current="page">Unified</a>
+            <a href="#dark">Split</a>
+          </nav>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Menus and dialogs</h2>
+        <div class="gallery-row">
+          <div>
+            <p class="muted">Menu (open, shown in place)</p>
+            <div class="menu-panel is-static" role="menu">
+              <div class="menu-header">Switch branch</div>
+              <a class="menu-item" href="#dark" role="menuitemradio" aria-checked="true"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-check"/></svg>main</a>
+              <a class="menu-item" href="#dark" role="menuitemradio" aria-checked="false"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-branch"/></svg>feature/login</a>
+              <a class="menu-item" href="#dark" role="menuitemradio" aria-checked="false"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-tag"/></svg>v0.3.0</a>
+              <hr class="menu-separator">
+              <a class="menu-item" href="#dark" role="menuitem"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-external-link"/></svg>View all branches</a>
+              <button class="menu-item menu-item-danger" type="button" role="menuitem"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>Delete branch</button>
+            </div>
+          </div>
+          <div>
+            <p class="muted">Dialog (open, shown in place)</p>
+            <dialog class="dialog is-static" open aria-labelledby="dark-dialog-title">
+              <div class="dialog-header">
+                <h2 id="dark-dialog-title">Delete this repository?</h2>
+                <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg></button>
+              </div>
+              <div class="dialog-body">
+                <p>This removes <strong>admin/notes</strong> with its issues and pull requests. It cannot be undone.</p>
+                <div class="field">
+                  <label class="label" for="dark-confirm">Type <code>admin/notes</code> to confirm</label>
+                  <input class="input" id="dark-confirm">
+                </div>
+              </div>
+              <div class="dialog-footer">
+                <button class="btn" type="button">Cancel</button>
+                <button class="btn btn-danger-solid" type="button">Delete repository</button>
+              </div>
+            </dialog>
+          </div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Toasts</h2>
+        <div class="toasts is-static" role="status" aria-live="polite">
+          <div class="toast toast-success"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg><div class="toast-body"><span class="toast-title">Repository created</span><span class="muted">admin/demo is ready.</span></div><button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Dismiss"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg></button></div>
+          <div class="toast"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-bell"/></svg><div class="toast-body"><span class="toast-title">mira mentioned you</span><span class="muted">in #42 Sign-in page loses the return URL</span></div></div>
+          <div class="toast toast-danger"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg><div class="toast-body"><span class="toast-title">Could not save</span><span class="muted">The connection was lost. Try again.</span></div></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Avatars, badges and status</h2>
+        <div class="cluster">
+          <span class="avatar avatar-xs">A</span>
+          <span class="avatar avatar-sm">M</span>
+          <span class="avatar">jo</span>
+          <span class="avatar avatar-lg">ad</span>
+          <span class="avatar avatar-org"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg></span>
+          <span class="avatar-stack"><span class="avatar avatar-sm">A</span><span class="avatar avatar-sm">M</span><span class="avatar avatar-sm">J</span></span>
+        </div>
+        <div class="cluster">
+          <span class="badge">Public</span>
+          <span class="badge badge-accent"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-shield-check"/></svg>Admin</span>
+          <span class="badge badge-success">Open</span>
+          <span class="badge badge-warning">Draft</span>
+          <span class="badge badge-danger">Closed</span>
+          <span class="badge badge-done">Merged</span>
+          <span class="counter">7</span>
+          <span class="cluster"><span class="status-dot status-dot-success"></span>Online</span>
+          <span class="cluster"><span class="status-dot status-dot-warning"></span>Degraded</span>
+          <span class="cluster"><span class="status-dot status-dot-danger"></span>Down</span>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Pagination</h2>
+        <nav aria-label="Pagination">
+          <ul class="pagination">
+            <li><span aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-left"/></svg>Previous</span></li>
+            <li><a href="#dark" aria-current="page">1</a></li>
+            <li><a href="#dark">2</a></li>
+            <li><a href="#dark">3</a></li>
+            <li><span><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-ellipsis"/></svg></span></li>
+            <li><a href="#dark">12</a></li>
+            <li><a href="#dark">Next<svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-right"/></svg></a></li>
+          </ul>
+        </nav>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Empty state</h2>
+        <div class="box empty">
+          <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg></div>
+          <h3>No repositories yet</h3>
+          <p>Repositories hold your code and its history. Create one, or push an existing project.</p>
+          <div class="cluster"><a class="btn btn-primary" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>New repository</a><a class="btn" href="#dark"><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-upload"/></svg>Import</a></div>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Code</h2>
+        <pre class="code-block"><code>git clone https://forge.example/admin/demo.git
+cd demo
+git switch -c feature/login
+git push -u origin feature/login</code></pre>
+      </section>
+
+      <section class="gallery-section">
+        <h2>Icons</h2>
+        <ul class="gallery-icons">
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-arrow-left"/></svg>arrow-left</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-arrow-right"/></svg>arrow-right</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-bell"/></svg>bell</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-book-marked"/></svg>book-marked</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-building-2"/></svg>building-2</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-check"/></svg>check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-down"/></svg>chevron-down</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-left"/></svg>chevron-left</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevron-right"/></svg>chevron-right</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-chevrons-up-down"/></svg>chevrons-up-down</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-alert"/></svg>circle-alert</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg>circle-check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-dot"/></svg>circle-dot</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-circle-x"/></svg>circle-x</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-clock"/></svg>clock</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-code"/></svg>code</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-copy"/></svg>copy</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-download"/></svg>download</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-ellipsis"/></svg>ellipsis</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-external-link"/></svg>external-link</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-eye"/></svg>eye</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-file"/></svg>file</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-file-code"/></svg>file-code</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-folder"/></svg>folder</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-branch"/></svg>git-branch</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-commit-horizontal"/></svg>git-commit-horizontal</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-fork"/></svg>git-fork</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-merge"/></svg>git-merge</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-git-pull-request"/></svg>git-pull-request</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg>globe</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-history"/></svg>history</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-house"/></svg>house</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-inbox"/></svg>inbox</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-info"/></svg>info</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-key-round"/></svg>key-round</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-list-filter"/></svg>list-filter</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-loader-circle"/></svg>loader-circle</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-lock"/></svg>lock</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-in"/></svg>log-in</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>log-out</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-mail"/></svg>mail</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-menu"/></svg>menu</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-message-square"/></svg>message-square</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-minus"/></svg>minus</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-monitor"/></svg>monitor</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-moon"/></svg>moon</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-pencil"/></svg>pencil</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-plus"/></svg>plus</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-search"/></svg>search</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-settings"/></svg>settings</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-shield-check"/></svg>shield-check</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-star"/></svg>star</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-sun"/></svg>sun</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-sun-moon"/></svg>sun-moon</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-tag"/></svg>tag</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-terminal"/></svg>terminal</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>trash-2</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-triangle-alert"/></svg>triangle-alert</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-upload"/></svg>upload</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-user"/></svg>user</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-users"/></svg>users</li>
+          <li><svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg>x</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>rgit-cove 0.1.0 · Page 4 ms · 3 queries</span>
+      <span class="cluster">
+        <a href="#dark"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-globe"/></svg> English</a>
+        <a href="#dark">Help</a>
+        <a href="#dark">API</a>
+        <a href="#dark"><svg class="icon icon-sm" aria-hidden="true"><use href="icons/sprite.svg#i-monitor"/></svg> Theme: system</a>
+      </span>
+    </div>
+  </footer>
+</section>
+
+</body>
+</html>
