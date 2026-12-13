@@ -802,6 +802,7 @@ fn every_issue_service_calls_the_access_check_and_changes_through_the_policy() {
             "delete_comment",
             "list_timeline",
             "list_content_versions",
+            "list_participants",
             "issues_enabled",
             "set_issues_enabled",
         ]
@@ -810,12 +811,164 @@ fn every_issue_service_calls_the_access_check_and_changes_through_the_policy() {
     for (name, body) in &functions {
         let reads = matches!(
             name.as_str(),
-            "get_issue" | "list_timeline" | "list_content_versions" | "issues_enabled"
+            "get_issue" | "list_timeline" | "list_content_versions" | "list_participants" | "issues_enabled"
         );
         let setting = name == "set_issues_enabled";
         assert_eq!(body.contains("policy::"), !reads && !setting, "{name}");
         if setting {
             assert!(body.contains("Wanted::SETTINGS"), "{name}");
         }
+    }
+}
+
+#[tokio::test]
+async fn participants_are_the_author_and_the_commenters_in_order() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let carol_id = make_user(&f, "carol").await;
+    let carol = user(carol_id, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let at = IssueRef::new(repo.id, 1);
+    new_issue(&f, &bob, repo.id, "Bob's").await;
+    let names = |users: Vec<issues::IssueUser>| users.into_iter().map(|u| u.name).collect::<Vec<_>>();
+    assert_eq!(
+        names(
+            issues::list_participants(f.ctx(), &Actor::Anonymous, at.clone())
+                .await
+                .unwrap()
+        ),
+        ["bob"]
+    );
+    comment(&f, &carol, repo.id, 1, "first").await.unwrap();
+    comment(&f, &bob, repo.id, 1, "again").await.unwrap();
+    // Closing is not taking part.
+    issues::close_issue(f.ctx(), &alice, at.clone(), StateReason::Completed)
+        .await
+        .unwrap();
+    assert_eq!(
+        names(
+            issues::list_participants(f.ctx(), &alice, at.clone())
+                .await
+                .unwrap()
+        ),
+        ["bob", "carol"]
+    );
+    comment(&f, &alice, repo.id, 1, "last").await.unwrap();
+    let (found, queries) = count_queries(issues::list_participants(f.ctx(), &alice, at.clone())).await;
+    assert_eq!(names(found.unwrap()), ["bob", "carol", "alice"]);
+    assert!(queries <= 3, "participants: {queries} queries");
+    // Whoever may not read the issue may not ask.
+    let private = f.create(f.alice, "priv", Visibility::Private).await;
+    new_issue(&f, &alice, private.id, "secret").await;
+    assert_eq!(
+        issues::list_participants(f.ctx(), &bob, IssueRef::new(private.id, 1)).await,
+        Err(Error::NotFound)
+    );
+    assert_eq!(
+        issues::list_participants(f.ctx(), &bob, IssueRef::new(repo.id, 9)).await,
+        Err(Error::NotFound)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_timeline_keeps_its_order_while_writers_run() {
+    let f = Fixture::new().await;
+    let repo = f.create(f.alice, "busy", Visibility::Public).await;
+    let mut users = Vec::new();
+    for n in 0..4 {
+        users.push(make_user(&f, &format!("writer{n}")).await);
+    }
+    for id in &users {
+        collaborate(&f, repo.id, *id, Role::Write).await;
+    }
+    let author = user(f.alice, false);
+    new_issue(&f, &author, repo.id, "contended").await;
+    let at = IssueRef::new(repo.id, 1);
+
+    let mut tasks = Vec::new();
+    for (n, who) in users.iter().copied().enumerate() {
+        let ctx = f.ctx().clone();
+        let at = at.clone();
+        let repo_id = repo.id;
+        tasks.push(tokio::spawn(async move {
+            let actor = user(who, false);
+            for i in 0..15 {
+                let comment = CreateComment {
+                    issue: at.clone(),
+                    body: format!("w{n} c{i}"),
+                };
+                issues::create_comment(&ctx, &actor, comment).await.unwrap();
+                match (n + i) % 5 {
+                    0 => {
+                        issues::close_issue(&ctx, &actor, at.clone(), StateReason::Completed)
+                            .await
+                            .unwrap();
+                    }
+                    1 => {
+                        issues::reopen_issue(&ctx, &actor, at.clone()).await.unwrap();
+                    }
+                    2 => {
+                        let edit = edit_title(repo_id, at.number, &format!("title {n}-{i}"));
+                        issues::update_issue(&ctx, &actor, edit).await.unwrap();
+                    }
+                    _ => {}
+                }
+            }
+        }));
+    }
+    // A reader pages through the timeline while the writers run: each pass must be in order, without
+    // repeats, and a prefix of what comes later.
+    let reader = {
+        let ctx = f.ctx().clone();
+        let at = at.clone();
+        tokio::spawn(async move {
+            let actor = Actor::Anonymous;
+            let mut snapshots = Vec::new();
+            for _ in 0..40 {
+                let mut ids = Vec::new();
+                let mut page = PageRequest::first().with_limit(7);
+                loop {
+                    let got = issues::list_timeline(&ctx, &actor, at.clone(), page)
+                        .await
+                        .unwrap();
+                    ids.extend(got.items.iter().map(|e| e.id));
+                    match got.next_cursor {
+                        Some(cursor) => page = PageRequest::after(cursor).with_limit(7),
+                        None => break,
+                    }
+                }
+                snapshots.push(ids);
+                tokio::task::yield_now().await;
+            }
+            snapshots
+        })
+    };
+    for task in tasks {
+        task.await.unwrap();
+    }
+    let snapshots = reader.await.unwrap();
+
+    let last = timeline(&f, &author, at.clone(), 7).await.unwrap();
+    let final_ids: Vec<_> = last.iter().map(|e| e.id).collect();
+    let unique: BTreeSet<_> = final_ids.iter().map(|id| id.get()).collect();
+    assert_eq!(unique.len(), final_ids.len(), "no entry twice");
+    let times: Vec<_> = last.iter().map(|e| (e.created_at, e.id.get())).collect();
+    assert!(
+        times.windows(2).all(|w| w[0] < w[1]),
+        "strictly ordered by (time, id)"
+    );
+    let comments = last
+        .iter()
+        .filter(|e| matches!(e.event, TimelineEvent::Comment { .. }))
+        .count();
+    assert_eq!(comments, 60);
+    let issue = issues::get_issue(f.ctx(), &author, at.clone()).await.unwrap();
+    assert_eq!(issue.comment_count, 60);
+    for snapshot in &snapshots {
+        assert!(
+            final_ids.starts_with(snapshot),
+            "a page-by-page read is a prefix of the final timeline"
+        );
     }
 }

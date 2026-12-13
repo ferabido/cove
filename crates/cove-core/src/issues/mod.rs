@@ -9,6 +9,7 @@
 //! | [`create_comment`], [`edit_comment`], [`delete_comment`] | comments (entries of the timeline) |
 //! | [`list_timeline`] | the timeline, oldest first, cursor-paginated |
 //! | [`list_content_versions`] | the stored versions of an edited body or comment, newest first |
+//! | [`list_participants`] | the author and everyone who commented |
 //! | [`issues_enabled`], [`set_issues_enabled`] | the switch of the unit |
 //!
 //! Who may do what is decided in `policy.rs` (its module documentation has the table) on top of the access
@@ -1006,6 +1007,28 @@ pub async fn list_content_versions(
         |row| Cursor::encode(VERSIONS_LIST, &(row.created_at, row.id)),
         version_from_row,
     ))
+}
+
+/// The most participants [`list_participants`] returns.
+pub const PARTICIPANTS_MAX: u32 = 100;
+
+/// The users who took part in an issue: its author and everyone who commented, in the order of their
+/// first contribution (the author first), at most [`PARTICIPANTS_MAX`]. Accounts that are gone are left
+/// out. Whoever may read the issue may ask.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`.
+pub async fn list_participants(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Result<Vec<IssueUser>, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
+    let rows = store::list_participants(ctx.store().reader(), row.id, PARTICIPANTS_MAX).await?;
+    Ok(rows
+        .into_iter()
+        .map(|user| IssueUser {
+            id: user.id,
+            name: user.name,
+            display_name: user.display_name,
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -701,3 +701,40 @@ pub async fn count_by_state<'e>(
     }
     Ok(counts)
 }
+
+/// A user who took part in an issue.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct ParticipantRow {
+    /// The id.
+    pub id: UserId,
+    /// The name.
+    pub name: String,
+    /// The display name.
+    pub display_name: String,
+}
+
+/// The users who took part in an issue: its author and everyone who wrote a comment, in the order of
+/// their first contribution (the author first), at most `limit`. One query; accounts that are gone have
+/// no row.
+pub async fn list_participants<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issue: IssueId,
+    limit: u32,
+) -> Result<Vec<ParticipantRow>, StoreError> {
+    let rows = sqlx::query_as(
+        "SELECT u.id, u.name, u.display_name FROM users u JOIN ( \
+           SELECT user_id, MIN(at) AS at, MIN(ord) AS ord FROM ( \
+             SELECT author_id AS user_id, created_at AS at, 0 AS ord FROM issues \
+               WHERE id = $1 AND author_id IS NOT NULL \
+             UNION ALL \
+             SELECT actor_id, created_at, id FROM issue_timeline \
+               WHERE issue_id = $1 AND kind = 'comment' AND actor_id IS NOT NULL) \
+           GROUP BY user_id) p ON p.user_id = u.id \
+         ORDER BY p.at, p.ord, u.id LIMIT $2",
+    )
+    .bind(issue)
+    .bind(i64::from(limit))
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
+}
