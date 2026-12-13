@@ -19,6 +19,7 @@ mod sample;
 mod security;
 mod sessions;
 mod security_log;
+mod sessions;
 mod settings;
 mod setup;
 pub(crate) mod shell;

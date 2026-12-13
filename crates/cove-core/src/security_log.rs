@@ -27,13 +27,13 @@
 //! | Kind | Written by |
 //! |---|---|
 //! | `auth.sign_in` (`ok`, `failed`, `blocked`) | [`sessions::sign_in`](crate::sessions::sign_in) |
-//! | `auth.sign_out`, `auth.session_revoked`, `auth.sessions_revoked` | `sessions` |
+//! | `auth.sign_out`, `auth.session_revoked`, `auth.sessions_revoked`, `auth.sessions_rotated` | `sessions` |
 //! | `user.password_changed` | [`users::set_password`](crate::users::set_password) |
 //! | `user.enabled`, `user.disabled`, `user.approved`, `user.updated` | `users` (administrators) |
 //! | `token.created`, `token.revoked` | [`tokens`](crate::tokens) |
 //! | `oauth.application_created`, `.application_updated`, `.application_secret_rotated`, `.application_deleted`, `.grant_revoked`, `.signing_key_rotated` | `oauth` |
 //! | `instance.settings_updated`, `instance.registration_updated`, `instance.password_params_changed`, `instance.setup_completed` | `instance`, `users`, `setup` |
-//! | `user.created`, `repository.visibility_changed`, `repository.deleted`, `repository.transfer_*`, `repository.transferred`, `repository.collaborator_*`, `organization.created/updated/deleted/member_removed`, `team.*` | events |
+//! | `user.created`, `user.new_device_sign_in`, `user.deletion_requested`, `user.deletion_cancelled`, `user.deleted`, `repository.visibility_changed`, `repository.deleted`, `repository.transfer_*`, `repository.transferred`, `repository.collaborator_*`, `organization.created/updated/deleted/member_removed`, `team.*` | events |
 //!
 //! # Views
 //!
@@ -65,6 +65,9 @@ use crate::page::{Cursor, Page, PageRequest};
 /// Event kinds that are recorded.
 pub const EVENT_KINDS: &[&str] = &[
     "user.created",
+    "user.new_device_sign_in",
+    "user.deletion_requested",
+    "user.deletion_cancelled",
     "repository.visibility_changed",
     "repository.deleted",
     "repository.transfer_started",
@@ -118,6 +121,8 @@ pub mod kinds {
     pub const SESSION_REVOKED: &str = "auth.session_revoked";
     /// All sessions of a user were ended.
     pub const SESSIONS_REVOKED: &str = "auth.sessions_revoked";
+    /// Sessions were rotated after a change of privileges.
+    pub const SESSIONS_ROTATED: &str = "auth.sessions_rotated";
     /// A password was set or changed.
     pub const PASSWORD_CHANGED: &str = "user.password_changed";
     /// An account was enabled.

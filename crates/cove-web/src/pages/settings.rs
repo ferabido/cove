@@ -514,12 +514,19 @@ async fn appearance_save(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes
     }
     let mut response = Redirect::to("/user/settings/appearance?saved=1").into_response();
     // The language also goes into the cookie, for the pages outside the session (sign-in, errors).
+    // HttpOnly (no script reads it) and, where the session cookie is `Secure`, Secure too (E20.3).
+    let flags = if cove_auth_web::CookieMode::for_base_url(&ctx.base_url()) == cove_auth_web::CookieMode::Host
+    {
+        "; HttpOnly; Secure"
+    } else {
+        "; HttpOnly"
+    };
     let cookie = match language {
         Some(locale) => format!(
-            "{LANG_COOKIE}={}; Path=/; Max-Age=31536000; SameSite=Lax",
+            "{LANG_COOKIE}={}; Path=/; Max-Age=31536000; SameSite=Lax{flags}",
             locale.code()
         ),
-        None => format!("{LANG_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"),
+        None => format!("{LANG_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax{flags}"),
     };
     if let Ok(value) = HeaderValue::from_str(&cookie) {
         response.headers_mut().append(header::SET_COOKIE, value);

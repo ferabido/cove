@@ -31,6 +31,8 @@ pub struct Settings {
     pub interfaces: InterfaceSettings,
     /// The MCP server.
     pub mcp: McpSettings,
+    /// Periodic purges.
+    pub maintenance: MaintenanceSettings,
     /// Rate limiting (E20.1).
     pub rate_limit: RateLimitSettings,
     /// Security headers and user content (E20.3).
@@ -48,6 +50,7 @@ impl Default for Settings {
             http: HttpSettings::default(),
             interfaces: InterfaceSettings::default(),
             mcp: McpSettings::default(),
+            maintenance: MaintenanceSettings::default(),
             rate_limit: RateLimitSettings::default(),
             security: SecuritySettings::default(),
             bootstrap: BootstrapSettings::default(),
@@ -110,6 +113,21 @@ impl Default for HttpSettings {
             shutdown_grace_secs: 30,
             trusted_proxies: Vec::new(),
         }
+    }
+}
+
+/// Periodic maintenance: the purges of ended sessions, deleted accounts, old audit entries, unused OAuth
+/// clients and the repository trash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MaintenanceSettings {
+    /// Seconds between two runs; the first run is one interval after the start. 0 switches it off.
+    pub interval_secs: u64,
+}
+
+impl Default for MaintenanceSettings {
+    fn default() -> Self {
+        Self { interval_secs: 3600 }
     }
 }
 
@@ -407,6 +425,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "Time limit of one MCP tool call. It becomes the deadline of the services and library calls the tool makes; a call over it is stopped and answered with `deadline_exceeded`."
+    ),
+    key!(
+        "maintenance.interval_secs",
+        None,
+        "integer (seconds)",
+        "Seconds between runs of the periodic purges: ended sessions, accounts whose deletion grace period is over, tool calls and security log entries past `audit_retention_days`, unused dynamically registered OAuth clients, the repository trash. The first run is one interval after the start. 0 switches the purges off."
     ),
     key!(
         "rate_limit.enabled",

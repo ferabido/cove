@@ -573,3 +573,40 @@ async fn the_export_holds_the_data_of_the_user_and_no_secrets() {
     );
     let _ = make_user;
 }
+
+#[tokio::test]
+async fn deletion_and_device_events_are_in_the_security_log() {
+    use crate::security_log::{SecurityLogQuery, list_instance_security_log};
+    let f = Fixture::new().await;
+    carol(&f).await;
+    let signed = sign_in(&f, "carol", PASSWORD).await.unwrap();
+    request_account_deletion(f.ctx(), &signed.actor, ask("carol"))
+        .await
+        .unwrap();
+    cancel_account_deletion(f.ctx(), &Actor::System, UserRef::Name("carol".into()))
+        .await
+        .unwrap();
+    request_account_deletion(f.ctx(), &Actor::System, ask("carol"))
+        .await
+        .unwrap();
+    f.t.clock.advance(8 * DAY);
+    purge_deleted_accounts(f.ctx(), &Actor::System).await.unwrap();
+
+    let page = list_instance_security_log(
+        f.ctx(),
+        &Actor::System,
+        SecurityLogQuery::default(),
+        crate::PageRequest::first().with_limit(100),
+    )
+    .await
+    .unwrap();
+    let kinds: Vec<&str> = page.items.iter().map(|e| e.kind.as_str()).collect();
+    for kind in [
+        "user.new_device_sign_in",
+        "user.deletion_requested",
+        "user.deletion_cancelled",
+        "user.deleted",
+    ] {
+        assert!(kinds.contains(&kind), "{kind} missing in {kinds:?}");
+    }
+}
