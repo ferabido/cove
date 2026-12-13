@@ -1,4 +1,6 @@
 //! Puts the commit of this repository and the pinned rgit revision into the binary for `--version`.
+//! The variable names start with `COVE_BUILD_`, a prefix the settings loader ignores: `cargo run` passes
+//! them on to the program.
 //!
 //! Reads `.git` and `Cargo.lock` as files: a build script starts no programs either.
 
@@ -28,8 +30,8 @@ fn main() {
         .map(|id| short(&id))
         .unwrap_or_else(|| "unknown".to_owned());
 
-    println!("cargo:rustc-env=COVE_COMMIT={commit}");
-    println!("cargo:rustc-env=COVE_RGIT_REVISION={rgit}");
+    println!("cargo:rustc-env=COVE_BUILD_GIT_COMMIT={commit}");
+    println!("cargo:rustc-env=COVE_BUILD_RGIT_REVISION={rgit}");
 }
 
 fn short(id: &str) -> String {
