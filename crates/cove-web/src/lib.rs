@@ -77,7 +77,12 @@ struct SetupGuard {
 /// While the instance has no administrator, every page leads to the setup page.
 async fn setup_guard(State(guard): State<SetupGuard>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    let exempt = path.starts_with("/assets/") || path.starts_with("/-/");
+    // Only page requests lead to the setup: other methods (a client of a disabled endpoint) get the 404.
+    let page_request = matches!(
+        *request.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD
+    );
+    let exempt = !page_request || path.starts_with("/assets/") || path.starts_with("/-/");
     if guard.open && !exempt && !guard.finished.load(Ordering::Relaxed) {
         match setup::setup_needed(&guard.ctx).await {
             Ok(true) => return Redirect::to(pages::SETUP_PATH).into_response(),

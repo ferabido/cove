@@ -93,12 +93,6 @@ fn print_banner(settings: &Settings, instance: &Instance, admin_exists: bool) {
         ));
     }
     text.push_str(&format!("  http      {}\n", instance.http_url()));
-    if let Some(token) = instance.setup_token() {
-        text.push_str(&format!(
-            "  setup     open {}/-/setup in a browser, token: {token}\n            (valid until this process ends; or create the administrator on the command line)\n",
-            instance.ctx().base_url()
-        ));
-    }
     if !admin_exists {
         text.push_str(&format!(
             "  no administrator yet - create one:  {}\n",
@@ -108,6 +102,12 @@ fn print_banner(settings: &Settings, instance: &Instance, admin_exists: bool) {
         text.push_str(&format!(
             "  connect an MCP client:  {}\n",
             rgit_cove::mcp::claude_code_hint(&instance.mcp().config().base_url)
+        ));
+    }
+    if let Some(token) = instance.setup_token() {
+        text.push_str(&format!(
+            "  setup     open {}/-/setup in a browser, token: {token}\n            (valid until this process ends; or create the administrator on the command line)\n",
+            instance.ctx().base_url()
         ));
     }
     let mut out = std::io::stdout().lock();
