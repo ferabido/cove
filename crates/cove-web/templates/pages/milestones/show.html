@@ -1,0 +1,44 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ milestone.title }}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<div class="page-header">
+<h2 id="milestone-title">{{ milestone.title }} {% if milestone.is_open %}<span class="badge badge-success">{{ crate::i18n::t("issues.open") }}</span>{% else %}<span class="badge badge-done">{{ crate::i18n::t("issues.closed") }}</span>{% endif %}</h2>
+{%- if repo.can_write %}
+<div class="cluster">
+<a class="btn btn-sm" href="{{ milestone.edit_url }}" id="edit-milestone">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>
+<form method="post" action="{{ milestone.toggle_url }}"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit" id="toggle-milestone">{% if milestone.is_open %}{{ crate::i18n::t("milestones.close") }}{% else %}{{ crate::i18n::t("milestones.reopen") }}{% endif %}</button></form>
+<a class="btn btn-sm btn-danger" href="{{ milestone.delete_url }}" id="delete-milestone">{{ crate::i18n::t("issues.delete") }}</a>
+</div>
+{%- endif %}
+</div>
+<div class="box box-body" id="milestone-summary">
+<div class="list-meta">{% if let Some(due) = milestone.due %}{{ m::icon_sm("clock") }} {{ due }}{% if milestone.overdue %} <span class="badge badge-danger">{{ crate::i18n::t("milestones.overdue") }}</span>{% endif %}{% else %}{{ crate::i18n::t("milestones.no_due") }}{% endif %}</div>
+{%- if !milestone.description.is_empty() %}<p class="milestone-description">{{ milestone.description }}</p>{%- endif %}
+<div class="milestone-progress"><progress class="progress" max="100" value="{{ milestone.percent }}" aria-label="{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}">{{ milestone.percent }}%</progress> <span class="list-meta">{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}</span></div>
+</div>
+<div class="issue-bar">
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a class="tab" id="tab-open" href="{{ open_url }}"{% if !closed %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("issues.open") }} <span class="counter">{{ milestone.open }}</span></a>
+<a class="tab" id="tab-closed" href="{{ closed_url }}"{% if closed %} aria-current="page"{% endif %}>{{ m::icon("circle-check") }}{{ crate::i18n::t("issues.closed") }} <span class="counter">{{ milestone.closed }}</span></a>
+</div>
+</div>
+<section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("circle-dot") }}</div><h3>{{ crate::i18n::t("milestones.no_issues") }}</h3></div>
+{%- else %}
+{% include "partials/issue_rows.html" %}
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,27 @@
+{#- The milestone form. The page struct has `form: MilestoneForm`. -#}
+{% import "layout/macros.html" as m %}
+{%- if let Some(error) = form.errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="form" method="post" action="{{ form.action }}" id="{{ form.id }}">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="{{ form.id }}-title">{{ crate::i18n::t("milestones.field_title") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="{{ form.id }}-title" name="title" value="{{ form.title }}" required maxlength="255" autocomplete="off"{% if form.errors.get("title").is_some() %} aria-invalid="true"{% endif %}>
+{%- if let Some(error) = form.errors.get("title") %}<p class="field-error" id="title-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="{{ form.id }}-due">{{ crate::i18n::t("milestones.due") }}</label>
+<input class="input" type="date" id="{{ form.id }}-due" name="due" value="{{ form.due }}">
+{%- if let Some(error) = form.errors.get("due_at") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="{{ form.id }}-description">{{ crate::i18n::t("milestones.description") }}</label>
+<textarea class="textarea" id="{{ form.id }}-description" name="description" rows="5">{{ form.description }}</textarea>
+{%- if let Some(error) = form.errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ form.submit }}</button>
+<a class="btn" href="{{ form.cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
+</form>

@@ -1,0 +1,10 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("labels.edit") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box box-body" id="edit-label">
+<h2>{{ crate::i18n::t("labels.edit") }}</h2>
+{% include "partials/label_form.html" %}
+</section>
+{% endblock %}
