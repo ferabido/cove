@@ -93,3 +93,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/check-no-processes.sh
+
+  mcp-conformance:
+    name: mcp conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep equal to rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mcp-conformance
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: cargo build -p rgit-cove
+      # Starts the built server with a bootstrap administrator and runs the MCP inspector's CLI
+      # (pinned in the script) against /mcp: tools/list and a tools/call.
+      - run: scripts/mcp-conformance.sh target/debug/rgit-cove

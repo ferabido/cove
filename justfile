@@ -51,3 +51,7 @@ docs:
 # Rewrite the schema snapshots of the MCP tools after an intended change (review the diff).
 mcp-snapshots:
     COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-mcp --test schemas
+
+# MCP conformance with the inspector CLI against the built server.
+mcp-conformance:
+    scripts/mcp-conformance.sh

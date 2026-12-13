@@ -27,7 +27,7 @@ async fn list_users_pages_through_every_user() {
         if let Some(cursor) = &cursor {
             arguments["cursor"] = json!(cursor);
         }
-        let result = client.call("list_users", arguments).await;
+        let result = client.call_raw("list_users", arguments).await;
         let page = support::ok(&result);
         assert!(page.get("truncated").is_none(), "{page}");
         // The text form is the same JSON.
@@ -73,7 +73,7 @@ async fn a_page_over_the_budget_is_cut_and_continues_where_it_stopped() {
         if let Some(cursor) = &cursor {
             arguments["cursor"] = json!(cursor);
         }
-        let result = client.call("list_users", arguments).await;
+        let result = client.call_raw("list_users", arguments).await;
         let page = support::ok(&result);
         assert!(
             serde_json::to_string(page).unwrap().len() <= cove_mcp::Budget::DEFAULT.bytes(),
@@ -110,17 +110,19 @@ async fn user_content_is_delimited_as_data() {
     create_user(ctx, "plain", None, false).await;
     let client = connect(&server.url("/mcp"), None).await;
 
-    let result = client.call("get_user", json!({ "user": "mallory" })).await;
+    let result = client.call_raw("get_user", json!({ "user": "mallory" })).await;
     let user = support::ok(&result);
     assert_eq!(
         user["display_name"],
         json!({ "untrusted": true, "text": injection })
     );
     assert!(user["created_at"].as_str().unwrap().ends_with('Z'));
-    let result = client.call("get_user", json!({ "user": "plain" })).await;
+    let result = client.call_raw("get_user", json!({ "user": "plain" })).await;
     assert!(support::ok(&result).get("display_name").is_none());
 
-    let result = client.call("list_users", json!({ "name_prefix": "mal" })).await;
+    let result = client
+        .call_raw("list_users", json!({ "name_prefix": "mal" }))
+        .await;
     let page = support::ok(&result);
     assert_eq!(page["items"][0]["display_name"]["untrusted"], true);
     client.close().await;
@@ -135,31 +137,35 @@ async fn get_user_by_id_and_errors_are_actionable_results() {
     let admin_token = create_token(ctx, "admin", "read:admin").await;
     let client = connect(&server.url("/mcp"), Some(&admin_token)).await;
 
-    let result = client.call("get_user", json!({ "user": "admin" })).await;
+    let result = client.call_raw("get_user", json!({ "user": "admin" })).await;
     let id = support::ok(&result)["id"].clone();
-    let result = client.call("get_user", json!({ "user": id })).await;
+    let result = client.call_raw("get_user", json!({ "user": id })).await;
     let by_id = support::ok(&result);
     assert_eq!(by_id["name"], "admin");
     assert_eq!(by_id["private"]["is_admin"], true);
     assert_eq!(by_id["private"]["state"], "active");
 
-    let missing = support::error(&client.call("get_user", json!({ "user": "nobody" })).await);
+    let missing = support::error(&client.call_raw("get_user", json!({ "user": "nobody" })).await);
     assert_eq!(missing["code"], "not_found");
     assert!(
         missing["message"].as_str().unwrap().contains("list tools"),
         "{missing}"
     );
 
-    let wrong = support::error(&client.call("get_user", json!({ "name": "admin" })).await);
+    let wrong = support::error(&client.call_raw("get_user", json!({ "name": "admin" })).await);
     assert_eq!(wrong["code"], "invalid");
     assert_eq!(wrong["fields"][0]["field"], "arguments");
 
-    let cursor = support::error(&client.call("list_users", json!({ "cursor": "garbage" })).await);
+    let cursor = support::error(
+        &client
+            .call_raw("list_users", json!({ "cursor": "garbage" }))
+            .await,
+    );
     assert_eq!(cursor["code"], "invalid");
     assert_eq!(cursor["fields"][0]["field"], "cursor");
 
     // A tool the connection does not have is a protocol error, not a result.
-    assert!(client.try_call("delete_everything", json!({})).await.is_err());
+    assert!(client.try_call_raw("delete_everything", json!({})).await.is_err());
     client.close().await;
     server.shutdown().await;
 }
@@ -173,17 +179,17 @@ async fn tools_act_as_the_tokens_user() {
     let token = create_token(ctx, "alice", "read:user").await;
 
     let client = connect(&server.url("/mcp"), Some(&token)).await;
-    let result = client.call("get_user", json!({ "user": "alice" })).await;
+    let result = client.call_raw("get_user", json!({ "user": "alice" })).await;
     let own = support::ok(&result);
     assert_eq!(own["private"]["email"], "alice@example.org", "{own}");
-    let result = client.call("get_user", json!({ "user": "bob" })).await;
+    let result = client.call_raw("get_user", json!({ "user": "bob" })).await;
     let other = support::ok(&result);
     assert!(other.get("private").is_none(), "{other}");
     client.close().await;
 
     // Without a token: anonymous, who sees no private fields.
     let anonymous = connect(&server.url("/mcp"), None).await;
-    let result = anonymous.call("get_user", json!({ "user": "alice" })).await;
+    let result = anonymous.call_raw("get_user", json!({ "user": "alice" })).await;
     assert!(support::ok(&result).get("private").is_none());
     anonymous.close().await;
     server.shutdown().await;

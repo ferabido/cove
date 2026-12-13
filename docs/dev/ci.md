@@ -22,6 +22,7 @@ makes a newer push to the pull request cancel the run in progress.
 | `deny` | `cargo deny check licenses advisories bans sources` with `deny.toml` | GPL/AGPL/LGPL or unlisted license, advisory, banned crate, unknown source |
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
+| `mcp-conformance` | builds `rgit-cove`, runs `scripts/mcp-conformance.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users` |
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1) and in the workflow, so a new Rust release
 cannot turn a run red with a new lint or deprecation; move both together and on purpose. The `msrv` job
@@ -31,7 +32,7 @@ checks the minimum supported version with `cargo +1.94`, which wins over the fil
 toolchain, the `Cargo.lock` and the job name. When the MSRV changes, change `rust-version` in `Cargo.toml`
 and the toolchain in the `msrv` job together.
 
-Later milestones extend this workflow (documentation drift, MCP conformance, client matrices, end-to-end and
+Later milestones extend this workflow (documentation drift, client matrices, end-to-end and
 container tests). Benchmarks never run in CI.
 
 ## The no-process check
@@ -63,6 +64,16 @@ crates/cove-foo/src/bar.rs:Command::new("tool")  # why this is unavoidable
 The part before `#` is a repository-relative path, a colon, and a fixed string that must occur on the
 offending line. The reason after `#` is mandatory; an entry without one makes the script fail. The list is
 empty and an entry needs the owner's agreement.
+
+## MCP conformance
+
+`scripts/mcp-conformance.sh [binary]` starts the built server on a temporary data directory and a free port
+with a bootstrap administrator (`COVE_BOOTSTRAP_*`, token file), then runs the MCP inspector's command line
+(`npx @modelcontextprotocol/inspector --cli`, version pinned in the script as `INSPECTOR_VERSION`) with the
+bearer token: `--method tools/list` and `--method tools/call --tool-name list_users`. It checks the result
+and fails on any error; the server and the directory are removed at the end. It needs node and npx and runs
+locally as well: `scripts/mcp-conformance.sh` (builds `rgit-cove` when `target/debug/rgit-cove` is missing).
+Move the inspector version on purpose, like the toolchain.
 
 ## Running the checks locally
 
