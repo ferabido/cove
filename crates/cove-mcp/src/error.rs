@@ -187,6 +187,12 @@ impl From<Error> for ToolError {
             {
                 "The user is disabled. Only active users can be collaborators; an administrator can enable the user first."
             }
+            Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::NOT_ASSIGNABLE) => {
+                "The user cannot be assigned: only active users with write access to the repository can. list_collaborators shows who has it."
+            }
+            Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::UNKNOWN) => {
+                "A label, milestone or user you named does not exist here. list_labels and list_milestones show what exists."
+            }
             Error::Invalid { .. } => "Invalid arguments: fix the fields listed in `fields` and call again.",
             Error::DeadlineExceeded => {
                 "The call took too long and was stopped; nothing was changed. Narrow it and call again."

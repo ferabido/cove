@@ -1,0 +1,84 @@
+{
+  "input": {
+    "$defs": {
+      "MilestoneArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The title (case does not matter).",
+            "type": "string"
+          }
+        ],
+        "description": "A milestone by title or id."
+      },
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The milestone's title, to confirm which one goes. A wrong title changes nothing.",
+        "type": "string"
+      },
+      "milestone": {
+        "$ref": "#/$defs/MilestoneArg",
+        "description": "The milestone, by title or id."
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      }
+    },
+    "required": [
+      "repository",
+      "milestone",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What was deleted.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}
