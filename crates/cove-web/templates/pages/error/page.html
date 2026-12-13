@@ -1,0 +1,14 @@
+{% extends "layout/base.html" %}
+{#- The page of an error status (src/error_pages.rs): the texts come from `status.<section>` of the catalogue. -#}
+{% block title %}{{ status }} · {{ title }}{% endblock %}
+{% block content %}
+<div class="empty" data-status="{{ status }}">
+<span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#{{ icon }}"></use></svg></span>
+<h1>{{ title }}</h1>
+<p>{{ text }}</p>
+{%- if let Some(id) = request_id %}
+<p>{{ crate::i18n::t("status.request_id") }}: <code>{{ id }}</code></p>
+{%- endif %}
+<a class="btn" href="/">{{ crate::i18n::t("status.home") }}</a>
+</div>
+{% endblock %}
