@@ -21,6 +21,7 @@
 mod actor;
 pub mod audit;
 mod clock;
+pub mod collaborators;
 mod ctx;
 pub mod deadline;
 pub mod discovery;

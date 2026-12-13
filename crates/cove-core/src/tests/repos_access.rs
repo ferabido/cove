@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use cove_store::count_queries;
 
 use super::repos::{Fixture, token, user};
+use crate::collaborators::{self, AddCollaborator, RemoveCollaborator, SetCollaboratorRole};
 use crate::instance::{self, UpdateInstanceSettings};
 use crate::repos::access::{Db, Resolver, Wanted};
 use crate::repos::{
@@ -389,9 +390,10 @@ fn bypassing(source: &str) -> Vec<String> {
 }
 
 /// The files of the repository services, scanned for functions that bypass the check.
-const SERVICE_SOURCES: [&str; 2] = [
+const SERVICE_SOURCES: [&str; 3] = [
     include_str!("../repos/mod.rs"),
     include_str!("../repos/settings.rs"),
+    include_str!("../collaborators/mod.rs"),
 ];
 
 /// The public functions of [`SERVICE_SOURCES`], in order.
@@ -418,6 +420,11 @@ fn every_service_function_calls_the_access_check() {
             "change_visibility",
             "archive_repository",
             "unarchive_repository",
+            "add_collaborator",
+            "set_collaborator_role",
+            "remove_collaborator",
+            "list_collaborators",
+            "leave_repository",
         ],
         "a new service function is scanned too; update this list and ON_ARCHIVED"
     );
@@ -441,6 +448,8 @@ enum OnArchived {
     /// Changes its settings, archives, unarchives or deletes it: its administrators still may, the others
     /// are refused as before.
     Settings,
+    /// Changes only the actor's own role (leaving): a collaborator still may, as before.
+    Own,
     /// Writes content (code, issues, pull requests, releases, wiki): refused with `repository_archived`
     /// even for its administrators.
     #[expect(
@@ -451,7 +460,7 @@ enum OnArchived {
 }
 
 /// Every scanned service, classified ([`OnArchived`]). A new service must be added here as well.
-const ON_ARCHIVED: [(&str, OnArchived); 10] = [
+const ON_ARCHIVED: [(&str, OnArchived); 15] = [
     ("create_repository", OnArchived::NoRepository),
     ("get_repository", OnArchived::Reads),
     ("list_repositories", OnArchived::Reads),
@@ -462,10 +471,22 @@ const ON_ARCHIVED: [(&str, OnArchived); 10] = [
     ("change_visibility", OnArchived::Settings),
     ("archive_repository", OnArchived::Settings),
     ("unarchive_repository", OnArchived::Settings),
+    ("add_collaborator", OnArchived::Settings),
+    ("set_collaborator_role", OnArchived::Settings),
+    ("remove_collaborator", OnArchived::Settings),
+    ("list_collaborators", OnArchived::Settings),
+    ("leave_repository", OnArchived::Own),
 ];
 
-/// Calls the service `name` on `repo` as `actor`, with an input that changes something.
-async fn call_service(f: &Fixture, actor: &Actor, name: &str, repo: &Repository) -> Result<(), Error> {
+/// Calls the service `name` on `repo` as `actor`, with an input that changes something. `newcomer` has
+/// no role in `repo`, `maintainer` is its admin collaborator.
+async fn call_service(
+    f: &Fixture,
+    actor: &Actor,
+    name: &str,
+    repo: &Repository,
+    (newcomer, maintainer): (UserId, UserId),
+) -> Result<(), Error> {
     let id = repo.id;
     match name {
         "get_repository" => repos::get_repository(f.ctx(), actor, id.into()).await.map(drop),
@@ -503,6 +524,39 @@ async fn call_service(f: &Fixture, actor: &Actor, name: &str, repo: &Repository)
         "unarchive_repository" => repos::unarchive_repository(f.ctx(), actor, id.into())
             .await
             .map(drop),
+        "add_collaborator" => {
+            let input = AddCollaborator {
+                repo: id.into(),
+                user: newcomer.into(),
+                role: Role::Read,
+            };
+            collaborators::add_collaborator(f.ctx(), actor, input)
+                .await
+                .map(drop)
+        }
+        "set_collaborator_role" => {
+            let input = SetCollaboratorRole {
+                repo: id.into(),
+                user: maintainer.into(),
+                role: Role::Write,
+            };
+            collaborators::set_collaborator_role(f.ctx(), actor, input)
+                .await
+                .map(drop)
+        }
+        "remove_collaborator" => {
+            let input = RemoveCollaborator {
+                repo: id.into(),
+                user: maintainer.into(),
+            };
+            collaborators::remove_collaborator(f.ctx(), actor, input).await
+        }
+        "list_collaborators" => {
+            collaborators::list_collaborators(f.ctx(), actor, id.into(), PageRequest::first())
+                .await
+                .map(drop)
+        }
+        "leave_repository" => collaborators::leave_repository(f.ctx(), actor, id.into()).await,
         other => panic!("{other} is not about one repository"),
     }
 }
@@ -511,6 +565,7 @@ async fn call_service(f: &Fixture, actor: &Actor, name: &str, repo: &Repository)
 async fn an_archived_repository_refuses_every_content_write() {
     let f = Fixture::new().await;
     let carol = make_user(&f, "carol").await;
+    let dave = make_user(&f, "dave").await;
     let archived_repo = |name: String| {
         let f = &f;
         async move {
@@ -532,12 +587,13 @@ async fn an_archived_repository_refuses_every_content_write() {
             continue;
         }
         let repo = archived_repo(format!("svc-{name}")).await;
-        let as_writer = call_service(&f, &writer, name, &repo).await;
-        let as_owner = call_service(&f, &owner, name, &repo).await;
+        let as_writer = call_service(&f, &writer, name, &repo, (dave, carol)).await;
+        let as_owner = call_service(&f, &owner, name, &repo, (dave, carol)).await;
         let archived = Err(Error::conflict(codes::REPOSITORY_ARCHIVED));
         let expected = match on_archived {
             OnArchived::Reads => (Ok(()), Ok(())),
             OnArchived::Settings => (Err(Error::Forbidden), Ok(())),
+            OnArchived::Own => (Ok(()), Err(Error::conflict(codes::NOT_COLLABORATOR))),
             OnArchived::Content => (archived.clone(), archived),
             OnArchived::NoRepository => unreachable!(),
         };

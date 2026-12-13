@@ -44,7 +44,7 @@ impl UserState {
         }
     }
 
-    fn from_db(text: &str) -> Result<Self, Error> {
+    pub(crate) fn from_db(text: &str) -> Result<Self, Error> {
         match text {
             "active" => Ok(Self::Active),
             "disabled" => Ok(Self::Disabled),

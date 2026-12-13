@@ -2,6 +2,7 @@
 
 mod audit;
 mod bootstrap;
+mod collaborators;
 mod discovery;
 mod events;
 mod instance;

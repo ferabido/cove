@@ -62,6 +62,9 @@
 //! | Create a repository owned by oneself | every user; a token needs `write:repository`, not read-only and not restricted to repositories |
 //! | Create a repository owned by another user | administrators and `System` (tokens as above) |
 //! | Empty the trash | administrators and `System`; an administrator's token needs `write:admin` |
+//! | Add, change and remove collaborators | admins of the repository (writing the settings unit) |
+//! | List collaborators | admins of the repository (reading the settings unit: an admin's read token will do) |
+//! | Leave a repository (stop being its collaborator) | the collaborator themself, if they may see it; a token needs `write:repository`, not read-only |
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -121,6 +124,14 @@ impl Role {
             Self::Read => RepoAccess::Read,
             Self::Write => RepoAccess::Write,
             Self::Admin => RepoAccess::Admin,
+        }
+    }
+
+    pub(crate) fn as_db(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Admin => "admin",
         }
     }
 
@@ -601,6 +612,23 @@ pub(crate) fn create(actor: &Actor, owner: Option<UserId>) -> Result<(), Error> 
     match owner {
         Some(owner) if owner != user && !is_admin => Err(Error::Forbidden),
         _ => Ok(()),
+    }
+}
+
+/// Leave a repository: the user the actor acts for, who must be a signed-in user (the repository is
+/// checked with [`Wanted::REPOSITORY`] afterwards).
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden` (`System`, which is nobody's collaborator, and a
+/// token without `write:repository` or read-only).
+pub(crate) fn leave(actor: &Actor) -> Result<UserId, Error> {
+    match actor {
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::System => Err(Error::Forbidden),
+        Actor::User(user) => Ok(user.id()),
+        Actor::Token(token) => {
+            actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Repository))?;
+            Ok(token.user())
+        }
     }
 }
 
