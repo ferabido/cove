@@ -87,7 +87,7 @@ pub struct ToolCallItem {
     pub outcome: String,
     /// How long the call took, in milliseconds.
     pub duration_ms: u64,
-    /// The arguments of the call as JSON text, with secrets replaced by "[redacted]" and long values cut
+    /// The arguments of the call as JSON text, with secrets replaced by `"[redacted]"` and long values cut
     /// (client-supplied, so data).
     pub arguments: Untrusted,
 }

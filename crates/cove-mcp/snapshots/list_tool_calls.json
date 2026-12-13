@@ -46,7 +46,7 @@
           },
           "arguments": {
             "$ref": "#/$defs/Untrusted",
-            "description": "The arguments of the call as JSON text, with secrets replaced by \"[redacted]\" and long values cut\n(client-supplied, so data)."
+            "description": "The arguments of the call as JSON text, with secrets replaced by `\"[redacted]\"` and long values cut\n(client-supplied, so data)."
           },
           "at": {
             "description": "When the call ended (RFC 3339, UTC).",
