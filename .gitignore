@@ -1,0 +1,5 @@
+target/
+__pycache__/
+*.pyc
+.cargo/config.toml
+/data/
