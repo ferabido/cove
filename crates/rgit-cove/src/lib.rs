@@ -5,6 +5,7 @@ pub mod admin;
 pub mod app;
 pub mod bootstrap;
 pub mod cli;
+pub mod client_metadata;
 pub mod config;
 pub mod control;
 pub mod datadir;
@@ -12,7 +13,7 @@ pub mod http;
 pub mod logging;
 pub mod mcp;
 
-pub use app::{Instance, StartError};
+pub use app::{Instance, StartError, StartOptions};
 
 /// The version line of `rgit-cove --version`: package version, commit of this repository, rgit revision.
 pub const VERSION: &str = concat!(

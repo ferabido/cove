@@ -10,6 +10,8 @@ use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
 use crate::instance::{self, InstanceSettings, Settings};
+use crate::oauth::ClientMetadataFetcher;
+use crate::oauth::clients::RegistrationThrottle;
 use crate::sessions::SignInThrottle;
 use crate::uow::UnitOfWork;
 use crate::users::PasswordParams;
@@ -33,6 +35,8 @@ struct Inner {
     passwords: Passwords,
     settings: Settings,
     sign_ins: SignInThrottle,
+    registrations: RegistrationThrottle,
+    metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
 }
 
 impl fmt::Debug for Ctx {
@@ -47,6 +51,7 @@ impl fmt::Debug for Ctx {
             .field("passwords", &self.inner.passwords)
             .field("settings", &self.inner.settings)
             .field("sign_ins", &self.inner.sign_ins)
+            .field("metadata_fetcher", &self.inner.metadata_fetcher.is_some())
             .finish()
     }
 }
@@ -62,6 +67,7 @@ impl Ctx {
             events: EventBus::default(),
             clock: Arc::new(SystemClock),
             initial_password_params: PasswordParams::DEFAULT,
+            metadata_fetcher: None,
         }
     }
 
@@ -133,6 +139,16 @@ impl Ctx {
         &self.inner.sign_ins
     }
 
+    /// The counters of client registrations.
+    pub(crate) fn registrations(&self) -> &RegistrationThrottle {
+        &self.inner.registrations
+    }
+
+    /// Fetches client metadata documents, when the wiring supplied a fetcher.
+    pub(crate) fn client_metadata_fetcher(&self) -> Option<&Arc<dyn ClientMetadataFetcher>> {
+        self.inner.metadata_fetcher.as_ref()
+    }
+
     /// The instance settings in memory, for their service.
     pub(crate) fn settings(&self) -> &Settings {
         &self.inner.settings
@@ -166,6 +182,7 @@ pub struct CtxBuilder {
     events: EventBus,
     clock: Arc<dyn Clock>,
     initial_password_params: PasswordParams,
+    metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -217,6 +234,14 @@ impl CtxBuilder {
         self
     }
 
+    /// How client ID metadata documents are fetched (MCP authorization, E03.15). Without one, a `client_id`
+    /// that is a URL is an unknown client. The fetcher must protect against server-side request forgery
+    /// (see [`ClientMetadataFetcher`]).
+    pub fn client_metadata_fetcher(mut self, fetcher: Arc<dyn ClientMetadataFetcher>) -> Self {
+        self.metadata_fetcher = Some(fetcher);
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -254,6 +279,8 @@ impl CtxBuilder {
                 passwords: Passwords::new(params),
                 settings: Settings::new(settings),
                 sign_ins: SignInThrottle::default(),
+                registrations: RegistrationThrottle::default(),
+                metadata_fetcher: self.metadata_fetcher,
             }),
         })
     }

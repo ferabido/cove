@@ -88,11 +88,17 @@ impl From<cove_store::StoreError> for AuthorizeFailure {
     }
 }
 
-/// Whether `resource` names this instance (RFC 8707): its base URL or the MCP endpoint below it.
-fn resource_ok(ctx: &Ctx, resource: &str) -> bool {
-    let base = super::issuer(&ctx.base_url());
-    let resource = resource.trim_end_matches('/');
-    resource == base || resource == format!("{base}/mcp")
+/// The canonical form of the `resource` of a request (RFC 8707): this instance or its MCP endpoint.
+/// `Ok(None)` when the request names none; `invalid_target` for any other resource.
+fn canonical(ctx: &Ctx, resource: Option<&str>) -> Result<Option<String>, OAuthError> {
+    resource
+        .map(|resource| {
+            super::resource::canonical_resource(&ctx.base_url(), resource).ok_or(OAuthError::new(
+                "invalid_target",
+                "the resource is not this server",
+            ))
+        })
+        .transpose()
 }
 
 /// Checks an authorization request of the signed-in user and stores it until the user decides. Returns the
@@ -110,8 +116,10 @@ pub async fn begin_authorization(
             "sign in first",
         )));
     };
-    let reader = ctx.store().reader();
-    let Some(client) = store::find_application(reader, &request.client_id).await? else {
+    let Some(client) = super::clients::resolve_client(ctx, &request.client_id)
+        .await
+        .map_err(AuthorizeFailure::Invalid)?
+    else {
         return Err(AuthorizeFailure::Invalid(OAuthError::invalid_client(
             "unknown client_id",
         )));
@@ -194,16 +202,10 @@ pub async fn begin_authorization(
             "the administration scopes may be granted by administrators only",
         )));
     }
-    if request
-        .resource
-        .as_deref()
-        .is_some_and(|resource| !resource_ok(ctx, resource))
-    {
-        return Err(fail(OAuthError::new(
-            "invalid_target",
-            "the resource is not this server",
-        )));
-    }
+    let resource = match canonical(ctx, request.resource.as_deref()) {
+        Ok(resource) => resource,
+        Err(error) => return Err(fail(error)),
+    };
     let repositories = if request.repositories.is_empty() {
         None
     } else {
@@ -232,6 +234,7 @@ pub async fn begin_authorization(
     let mut uow = ctx.write(actor).await?;
     let now = uow.now();
     store::delete_expired_flow_rows(uow.tx(), now, after_back(now, CODE_KEEP)).await?;
+    store::touch_used(uow.tx(), application, now, super::clients::TOUCH_GAP_MILLIS).await?;
     store::insert_request(
         uow.tx(),
         &NewRequest {
@@ -247,6 +250,7 @@ pub async fn begin_authorization(
             identity_scopes: &identity.to_string(),
             nonce: request.nonce.as_deref(),
             auth_time: Some(request.auth_time.unwrap_or(now)),
+            resource: resource.as_deref(),
             now,
             expires_at: after(now, REQUEST_LIFETIME),
         },
@@ -436,6 +440,7 @@ pub async fn decide_authorization(
             identity_scopes: &row.identity_scopes,
             nonce: row.nonce.as_deref(),
             auth_time: row.auth_time,
+            resource: row.resource.as_deref(),
             now,
             expires_at: after(now, CODE_LIFETIME),
         },
@@ -567,19 +572,10 @@ async fn burn(mut uow: UnitOfWork, code: i64, error: OAuthError) -> OAuthError {
 /// the code or revoke the grant.
 pub async fn issue_tokens(ctx: &Ctx, request: TokenRequest) -> Result<IssuedTokens, OAuthError> {
     let client = authenticate_client(ctx, &request.client).await?;
-    if request
-        .resource
-        .as_deref()
-        .is_some_and(|resource| !resource_ok(ctx, resource))
-    {
-        return Err(OAuthError::new(
-            "invalid_target",
-            "the resource is not this server",
-        ));
-    }
+    let resource = canonical(ctx, request.resource.as_deref())?;
     match request.grant_type.as_str() {
-        "authorization_code" => exchange_code(ctx, &client, request).await,
-        "refresh_token" => refresh(ctx, &client, request).await,
+        "authorization_code" => exchange_code(ctx, &client, request, resource).await,
+        "refresh_token" => refresh(ctx, &client, request, resource).await,
         _ => Err(OAuthError::new(
             "unsupported_grant_type",
             "grant_type must be authorization_code or refresh_token",
@@ -591,6 +587,7 @@ async fn exchange_code(
     ctx: &Ctx,
     client: &ApplicationAuth,
     request: TokenRequest,
+    resource: Option<String>,
 ) -> Result<IssuedTokens, OAuthError> {
     let Some(code) = request.code.as_deref() else {
         return Err(OAuthError::invalid_request("code is required"));
@@ -645,6 +642,22 @@ async fn exchange_code(
         )
         .await);
     }
+    // The token is bound to the resource of the authorization request; a token request may name it again
+    // (or name one when the request did not), but never another (RFC 8707 section 2.2).
+    let audience = match (&resource, &row.resource) {
+        (Some(asked), Some(authorized)) if asked != authorized => {
+            return Err(burn(
+                uow,
+                row.id,
+                OAuthError::new(
+                    "invalid_target",
+                    "the resource differs from the one of the authorization request",
+                ),
+            )
+            .await);
+        }
+        (asked, authorized) => asked.clone().or_else(|| authorized.clone()),
+    };
     let user = user_store::get(uow.tx(), row.user_id).await?;
     let Some(user) = user.filter(|user| user.state == "active") else {
         return Err(burn(uow, row.id, invalid).await);
@@ -673,6 +686,7 @@ async fn exchange_code(
             restricted: repositories.is_some(),
             identity_scopes: &row.identity_scopes,
             auth_time: row.auth_time,
+            audience: audience.as_deref(),
             now,
         },
     )
@@ -681,8 +695,25 @@ async fn exchange_code(
         store::insert_grant_repositories(uow.tx(), grant, ids).await?;
     }
     store::mark_code_used(uow.tx(), row.id, grant, now).await?;
+    store::touch_used(
+        uow.tx(),
+        client.application.id,
+        now,
+        super::clients::TOUCH_GAP_MILLIS,
+    )
+    .await?;
     let identity = IdentityScopes::parse_stored(&row.identity_scopes);
-    let mut issued = issue_for_grant(&mut uow, grant, user.id, scopes, identity, repositories, now).await?;
+    let mut issued = issue_for_grant(
+        &mut uow,
+        grant,
+        user.id,
+        scopes,
+        identity,
+        repositories,
+        audience.as_deref(),
+        now,
+    )
+    .await?;
     uow.commit().await?;
     add_id_token(
         ctx,
@@ -726,6 +757,7 @@ async fn add_id_token(
 }
 
 /// Makes the access token and the refresh token of a grant inside a transaction.
+#[allow(clippy::too_many_arguments)] // the pieces of one grant's tokens; a struct would only rename them
 async fn issue_for_grant(
     uow: &mut UnitOfWork,
     grant: GrantId,
@@ -733,6 +765,7 @@ async fn issue_for_grant(
     scopes: Scopes,
     identity_scopes: IdentityScopes,
     repositories: Option<Vec<RepoId>>,
+    audience: Option<&str>,
     now: Timestamp,
 ) -> Result<IssuedTokens, OAuthError> {
     let created = tokens::insert_token(
@@ -745,6 +778,7 @@ async fn issue_for_grant(
             expires_at: Some(after(now, ACCESS_TOKEN_LIFETIME)),
             repositories,
             oauth_grant: Some(grant),
+            audience,
         },
     )
     .await?;
@@ -771,6 +805,7 @@ async fn refresh(
     ctx: &Ctx,
     client: &ApplicationAuth,
     request: TokenRequest,
+    resource: Option<String>,
 ) -> Result<IssuedTokens, OAuthError> {
     let Some(presented) = request.refresh_token.as_deref() else {
         return Err(OAuthError::invalid_request("refresh_token is required"));
@@ -799,6 +834,15 @@ async fn refresh(
     let Some(grant) = store::get_grant(uow.tx(), row.grant_id).await? else {
         return Err(invalid);
     };
+    // A refresh keeps the grant's audience: it cannot be moved to another resource.
+    if let (Some(asked), Some(bound)) = (&resource, &grant.audience)
+        && asked != bound
+    {
+        return Err(OAuthError::new(
+            "invalid_target",
+            "the resource differs from the one the grant was made for",
+        ));
+    }
     let user = user_store::get(uow.tx(), grant.user_id).await?;
     let Some(user) = user.filter(|user| user.state == "active") else {
         return Err(invalid);
@@ -828,8 +872,24 @@ async fn refresh(
     };
     store::mark_refresh_rotated(uow.tx(), row.id, now).await?;
     store::delete_expired_grant_tokens(uow.tx(), grant.id, now).await?;
-    let mut issued =
-        issue_for_grant(&mut uow, grant.id, user.id, scopes, identity, repositories, now).await?;
+    store::touch_used(
+        uow.tx(),
+        client.application.id,
+        now,
+        super::clients::TOUCH_GAP_MILLIS,
+    )
+    .await?;
+    let mut issued = issue_for_grant(
+        &mut uow,
+        grant.id,
+        user.id,
+        scopes,
+        identity,
+        repositories,
+        grant.audience.as_deref(),
+        now,
+    )
+    .await?;
     uow.commit().await?;
     let auth_time = grant.auth_time;
     add_id_token(

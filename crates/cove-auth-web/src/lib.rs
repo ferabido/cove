@@ -213,6 +213,10 @@ impl AuthWeb {
                 &format!("{}/{{*issuer_path}}", core_oauth::oidc::OPENID_CONFIGURATION_PATH),
                 get(oauth::openid_configuration),
             )
+            .route(
+                core_oauth::REGISTER_PATH,
+                axum::routing::post(oauth::register).options(oauth::preflight),
+            )
             .route(core_oauth::METADATA_PATH, get(oauth::metadata))
             .route(
                 &format!("{}/{{*issuer_path}}", core_oauth::METADATA_PATH),

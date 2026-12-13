@@ -5,6 +5,7 @@
 //! | `GET /login/oauth/authorize` | the authorization request of a signed-in user; leads to the consent page |
 //! | `POST /login/oauth/access_token` | the token endpoint (authorization code and refresh token grants) |
 //! | `POST /login/oauth/revoke` | token revocation (RFC 7009) |
+//! | `POST /login/oauth/register` | dynamic client registration (RFC 7591), while the instance allows it |
 //! | `GET /.well-known/oauth-authorization-server` | the metadata (RFC 8414) |
 //! | `GET /.well-known/openid-configuration` | the OpenID Connect discovery document (E04.4) |
 //! | `GET /login/oauth/keys` | the public keys of ID tokens (JWKS) |
@@ -213,6 +214,8 @@ fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
 fn error_response(error: OAuthError, basic: bool) -> Response {
     let status = match error.code {
         "invalid_client" => StatusCode::UNAUTHORIZED,
+        "access_denied" => StatusCode::FORBIDDEN,
+        "temporarily_unavailable" => StatusCode::TOO_MANY_REQUESTS,
         "server_error" => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::BAD_REQUEST,
     };
@@ -412,7 +415,7 @@ pub(crate) async fn openid_configuration(State(auth): State<AuthWeb>, request: R
     if request.uri().path() != expected {
         return StatusCode::NOT_FOUND.into_response();
     }
-    public_json(oauth::oidc::discovery_document(&base), 300)
+    public_json(oauth::oidc::discovery_document_for(auth.ctx()), 300)
 }
 
 /// `GET /login/oauth/keys`: the public keys ID tokens are signed with.
@@ -459,6 +462,81 @@ pub(crate) async fn userinfo(State(auth): State<AuthWeb>, headers: HeaderMap) ->
     }
 }
 
+/// `POST /login/oauth/register` (RFC 7591): a JSON document with the client's metadata.
+pub(crate) async fn register(State(auth): State<AuthWeb>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let bad = |text: &'static str| error_response(OAuthError::new("invalid_client_metadata", text), false);
+    let json = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"));
+    if !json {
+        return bad("the body must be application/json");
+    }
+    let Ok(bytes) = to_bytes(body, MAX_BODY_BYTES).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Ok(document) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return bad("the body is not valid JSON");
+    };
+    let Some(document) = document.as_object() else {
+        return bad("the body must be a JSON object");
+    };
+    // A member of the wrong type is a malformed document, not an absent one.
+    let text = |name: &str| match document.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(()),
+    };
+    let list = |name: &str| match document.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or(()))
+            .collect::<Result<Vec<_>, ()>>()
+            .map(Some),
+        Some(_) => Err(()),
+    };
+    let (Ok(client_name), Ok(method), Ok(uris), Ok(grants), Ok(responses)) = (
+        text("client_name"),
+        text("token_endpoint_auth_method"),
+        list("redirect_uris"),
+        list("grant_types"),
+        list("response_types"),
+    ) else {
+        return bad("a member has the wrong type");
+    };
+    let source = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|axum::extract::ConnectInfo(addr)| addr.ip());
+    let registration = oauth::RegisterClient {
+        redirect_uris: uris.unwrap_or_default(),
+        client_name,
+        token_endpoint_auth_method: method,
+        grant_types: grants,
+        response_types: responses,
+        source,
+    };
+    match oauth::register_client(auth.ctx(), registration).await {
+        Ok(client) => json_response(
+            StatusCode::CREATED,
+            json!({
+                "client_id": client.client_id,
+                "client_id_issued_at": client.client_id_issued_at,
+                "client_name": client.client_name,
+                "redirect_uris": client.redirect_uris,
+                "token_endpoint_auth_method": "none",
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+            }),
+        ),
+        Err(error) => error_response(error, false),
+    }
+}
+
 /// `OPTIONS` of the token and revocation endpoints: the CORS preflight of browser clients.
 pub(crate) async fn preflight() -> Response {
     let mut response = StatusCode::NO_CONTENT.into_response();
@@ -497,7 +575,7 @@ pub(crate) async fn metadata(State(auth): State<AuthWeb>, request: Request) -> R
     }
     let mut response = (
         StatusCode::OK,
-        oauth::authorization_server_metadata(&base).to_string(),
+        oauth::authorization_server_metadata_for(auth.ctx()).to_string(),
     )
         .into_response();
     let headers = response.headers_mut();

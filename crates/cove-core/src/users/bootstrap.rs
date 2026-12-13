@@ -104,6 +104,7 @@ async fn create(ctx: &Ctx, actor: &Actor, input: CreateUser, mode: Mode) -> Resu
                 expires_at: None,
                 repositories: None,
                 oauth_grant: None,
+                audience: None,
             },
         )
         .await?;

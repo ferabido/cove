@@ -39,12 +39,14 @@
 //! PKCE values in `rules.rs`.
 
 pub mod applications;
+pub(crate) mod clients;
 mod error;
 pub mod flow;
 pub mod grants;
 mod metadata;
 pub mod oidc;
 mod policy;
+mod resource;
 mod rules;
 mod secret;
 
@@ -55,6 +57,11 @@ pub use self::applications::{
     OwnerKind, UpdateApplication, create_application, delete_application, get_application, list_applications,
     rotate_application_secret, update_application,
 };
+pub use self::clients::{
+    ClientMetadataFetcher, FetchFailure, FetchedDocument, METADATA_DOCUMENT_MAX_BYTES, RegisterClient,
+    RegisteredClient, UNUSED_LIFETIME, is_metadata_client_id, metadata_documents_supported,
+    purge_unused_clients, register_client, registration_enabled,
+};
 pub use self::error::OAuthError;
 pub use self::flow::{
     AuthorizeFailure, AuthorizeRequest, ClientCredentials, Decision, DecisionOutcome, IssuedTokens,
@@ -62,8 +69,11 @@ pub use self::flow::{
     pending_authorization, revoke,
 };
 pub use self::grants::{GrantApplication, GrantInfo, GrantQuery, get_grant, list_grants, revoke_grant};
-pub use self::metadata::{authorization_server_metadata, issuer, metadata_path, supported_scopes};
+pub use self::metadata::{
+    authorization_server_metadata, authorization_server_metadata_for, issuer, metadata_path, supported_scopes,
+};
 pub use self::oidc::{IdToken, IdentityScopes, KeyInfo, UserinfoError};
+pub use self::resource::{canonical_resource, mcp_resource};
 pub use self::rules::{APPLICATION_NAME_MAX_LEN, REDIRECT_URI_MAX_LEN, REDIRECT_URIS_MAX};
 pub use self::secret::{AuthorizationCode, ClientSecret, RefreshSecret};
 
@@ -73,6 +83,8 @@ pub const AUTHORIZE_PATH: &str = "/login/oauth/authorize";
 pub const TOKEN_PATH: &str = "/login/oauth/access_token";
 /// The path of the revocation endpoint (RFC 7009).
 pub const REVOKE_PATH: &str = "/login/oauth/revoke";
+/// The path of the dynamic client registration endpoint (RFC 7591).
+pub const REGISTER_PATH: &str = "/login/oauth/register";
 /// The path of the authorization server metadata (RFC 8414), for an issuer without a path.
 pub const METADATA_PATH: &str = "/.well-known/oauth-authorization-server";
 

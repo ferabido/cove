@@ -165,8 +165,56 @@ layer, leads to `/user/consent`), `POST /login/oauth/access_token` and `POST /lo
 cookies, no CSRF: client authentication by HTTP Basic or `client_secret` in the body, CORS open without
 credentials), and `GET /.well-known/oauth-authorization-server` (RFC 8414). The MCP resource metadata names
 the instance as `authorization_servers`. Restricting a grant to repositories uses the extra authorization
-parameter `repository=owner/name` (repeatable); the consent page lists them. Dynamic client registration is
-not offered: applications are registered by people (settings page or MCP tools).
+parameter `repository=owner/name` (repeatable); the consent page lists them.
+
+### MCP authorization (E03.15, migration 0026)
+
+What the MCP authorization specification (revision 2025-11-25) asks of a protected server and its
+authorization server, with tests in `crates/cove-core/src/tests/mcp_oauth.rs`,
+`crates/cove-auth-web/tests/mcp_oauth.rs` and `crates/rgit-cove/src/client_metadata.rs`:
+
+- **Discovery.** An unauthorized request to `/mcp` is answered `401` with `WWW-Authenticate: Bearer
+  resource_metadata="<base>/.well-known/oauth-protected-resource"` (RFC 9728; the document is also served at
+  `.../oauth-protected-resource/mcp`). It names the resource `<base>/mcp` and the instance as authorization
+  server, whose metadata (RFC 8414, `authorization_server_metadata_for`) adds `registration_endpoint` while
+  dynamic registration is on and `client_id_metadata_document_supported` while the server can fetch
+  documents.
+- **Resource indicators (RFC 8707).** `resource` may name the base URL or `<base>/mcp` (`oauth::mcp_resource`,
+  `canonical_resource`), anything else is `invalid_target`. The resource of the authorization request
+  travels with the request and the code to the grant; the access tokens of the grant carry it as their
+  audience (`access_tokens.audience`, `oauth_grants.audience`), a refresh keeps it and cannot change it. A
+  token request naming another resource than the authorization request burns the code. Every interface
+  checks the audience: `tokens::authenticate_token` serves the base URL, `authenticate_token_for(ctx,
+  value, audience)` another resource (the MCP endpoint passes `mcp_resource`); a token bound to another
+  resource is `Unauthenticated` (`401 invalid_token` at `/mcp`). A token without audience (made by hand, or
+  from a request that named no resource) works everywhere.
+- **Scope step-up.** A `tools/call` by a valid token that lacks the scope of the tool is answered `403` with
+  `WWW-Authenticate: Bearer error="insufficient_scope", scope="<token's scopes and the missing one>",
+  resource_metadata="..."` (`cove_mcp::auth::scope_step_up`, in the guard of `http.rs`). The client authorizes
+  again with that scope; each authorization is a new grant. Read-only tokens (hand-made only) and calls
+  that fail inside a service for other reasons keep their ordinary error.
+- **Client ID Metadata Documents** (`oauth/clients.rs`). A `client_id` that is an HTTPS URL is fetched
+  through the `ClientMetadataFetcher` of the context (`Ctx::builder().client_metadata_fetcher`; the
+  server wires `rgit_cove::client_metadata::SafeFetcher`). The document must be a JSON object of at most
+  16 KiB whose `client_id` is its own URL, with 1 to 10 redirect URIs that pass the usual check, no secret
+  and `token_endpoint_auth_method` absent or `none`. The client becomes an application of kind `metadata`
+  (owned by the instance, listed nowhere, named `<client_name> (<host of the URL>)` on the consent page);
+  the document is used for the response's `max-age` clamped to 5 minutes to 24 hours (default one hour),
+  then fetched again; a failing fetch fails closed (`invalid_client`). `SafeFetcher` is the SSRF
+  protection: HTTPS only, IP literals and every address a name resolves to must be public
+  (`is_public_ip`: no loopback, private, link-local, CGNAT, multicast, documentation, reserved, IPv4-mapped
+  or NAT64/6to4 forms of those), the connection goes to the checked addresses only, no redirects at all,
+  no proxy, 5 s timeout, size and content type checked while streaming.
+- **Dynamic client registration** (RFC 7591, `POST /login/oauth/register`, `oauth::register_client`).
+  Public clients only (`token_endpoint_auth_method` none), redirect URIs `https` or `http` to a loopback
+  address, grant types `authorization_code` and `refresh_token`. The instance setting
+  `oauth_dynamic_registration` (default on; `UpdateInstanceSettings`) switches it off: the endpoint then
+  answers `403 access_denied` and the metadata omits `registration_endpoint`. Rate limit in memory: 10 per
+  address (IPv6 by /64) and 100 for the instance per hour, at most 10,000 registered clients
+  (`429 temporarily_unavailable`).
+- **Expiry.** Self-registered clients (`oauth_applications.kind` `registered` or `metadata`) record when
+  they last took part in a flow; one unused for 30 days is deleted with its grants and tokens
+  (`oauth::purge_unused_clients`, also run when a client registers or a document client appears).
 
 ## OpenID Connect
 

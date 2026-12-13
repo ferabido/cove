@@ -10,6 +10,7 @@ mod issue_queries;
 mod issue_references;
 mod issues;
 mod issues_organize;
+mod mcp_oauth;
 mod oauth;
 mod oidc;
 mod orgs;
@@ -58,16 +59,29 @@ impl TestCtx {
     }
 
     pub async fn with_events(events: EventBus) -> Self {
+        Self::build(events, None).await
+    }
+
+    /// With a fetcher of client metadata documents and an event bus.
+    pub async fn with_fetcher_and_events(
+        fetcher: Arc<dyn crate::oauth::ClientMetadataFetcher>,
+        events: EventBus,
+    ) -> Self {
+        Self::build(events, Some(fetcher)).await
+    }
+
+    async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
         let clock = Arc::new(ManualClock::new(T0));
-        let ctx = Ctx::builder(store.clone())
+        let mut builder = Ctx::builder(store.clone())
             .events(events)
             .clock(clock.clone())
-            .initial_password_params(TEST_PARAMS)
-            .build()
-            .await
-            .unwrap();
+            .initial_password_params(TEST_PARAMS);
+        if let Some(fetcher) = fetcher {
+            builder = builder.client_metadata_fetcher(fetcher);
+        }
+        let ctx = builder.build().await.unwrap();
         Self {
             ctx,
             store,
