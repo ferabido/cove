@@ -88,7 +88,7 @@ client documents.
 
 | Client | Version | How | Checked |
 |---|---|---|---|
-| `@modelcontextprotocol/sdk` client (what the MCP inspector and many clients are built on) | pinned in `scripts/mcp-oauth-check.sh` | whole flow, headless: dynamic registration, authorization, tools list and call | automatic (CI job `mcp oauth`) |
+| `@modelcontextprotocol/sdk` client (what the MCP inspector and many clients are built on) | 1.32.2 (pinned in `scripts/mcp-oauth-check.sh`) | whole flow, headless: dynamic registration, authorization, tools list and call | automatic (CI job `mcp conformance`, `scripts/mcp-oauth-check.sh`) |
 | Claude Code | not yet | `claude mcp add --transport http` without a header | manually checked: not yet |
 | Hosted clients (Claude web and apps, others) | not yet | custom connector by URL | manually checked: not yet |
 
