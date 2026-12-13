@@ -14,8 +14,8 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | **Phase 1: headless forge, MCP first** | The services and their first interface. At the end the forge is complete for teams and operable by agents and from the command line, without any web page besides sign-in and consent. | | | | | |
 | [M00 Foundation](#m00) | The workspace builds, the CI workflow runs the complete suite on the milestone pull request, and a server started with no configuration on an empty data directory answers /healthz. | 11 | 3 | 6 | 2 |  |
 | [M01 rgit library I: in-process serving](#m01) | In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green. | 6 |  | 2 | 4 |  |
-| [M02 Service layer, accounts and tokens](#m02) | The service conventions exist and are enforced by a test; an administrator is created from the command line and holds a scoped access token; no interface crate contains business rules. | 6 | 1 | 4 | 1 |  |
-| [M03 Repositories and git over HTTP](#m03) | A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process. | 9 |  | 7 | 2 |  |
+| [M02 Service layer, accounts, tokens and repositories](#m02) | The service conventions exist and are enforced by a test; an administrator is created from the command line and holds a scoped access token; repositories are created, listed and deleted through the service with access checks; no interface crate contains business rules. | 10 | 1 | 8 | 1 |  |
+| [M03 Git over HTTP](#m03) | A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process. | 5 |  | 3 | 2 |  |
 | [M04 MCP server foundation](#m04) | An MCP client (Claude Code, the MCP inspector) connects over streamable HTTP or stdio with a token, chooses toolsets and manages users and repositories; every tool has a schema, a test and a generated reference entry. | 9 | 2 | 5 | 2 |  |
 | [M05 rgit library II: forge primitives](#m05) | In the rgit repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls. | 7 | 1 | 4 | 2 |  |
 | [M06 MCP: reading code](#m06) | An agent explores a large repository through MCP alone (directories, files, history, diffs, blame, comparison, search) within the service budgets and with results sized for a model's context. | 10 | 1 | 4 | 5 |  |
@@ -112,9 +112,9 @@ In the rgit repository: fetch and push are served by library calls on one shared
 | #41 | E02.6 | Concurrency, cancellation and purity of the serving path | M | E02 | #40 |
 
 <a id="m02"></a>
-### M02 Service layer, accounts and tokens
+### M02 Service layer, accounts, tokens and repositories
 
-The service conventions exist and are enforced by a test; an administrator is created from the command line and holds a scoped access token; no interface crate contains business rules.
+The service conventions exist and are enforced by a test; an administrator is created from the command line and holds a scoped access token; repositories are created, listed and deleted through the service with access checks; no interface crate contains business rules.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
@@ -122,23 +122,23 @@ The service conventions exist and are enforced by a test; an administrator is cr
 | #43 | E03.1 | Service layer conventions | L | E03 | #32, #42 |
 | #44 | E04.1 | User model and password hashing | M | E04 | #43 |
 | #45 | E04.2 | Access tokens | M | E04 | #44 |
-| #46 | E04.3 | Bootstrap of the first administrator | M | E04 | #45, #47 |
-| #47 | E14.1 | Admin CLI basics | M | E14 | #44 |
+| #46 | E04.3 | Bootstrap of the first administrator | M | E04 | #45, #51 |
+| #47 | E05.1 | Repository model and storage | M | E05 | #43, #50 |
+| #48 | E05.2 | Repository service | M | E05 | #47 |
+| #49 | E05.3 | Access check v1 | M | E05 | #47 |
+| #50 | E06.1 | git executor and repository cache | M | E06 | #29 |
+| #51 | E14.1 | Admin CLI basics | M | E14 | #44 |
 
 <a id="m03"></a>
-### M03 Repositories and git over HTTP
+### M03 Git over HTTP
 
 A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #48 | E05.1 | Repository model and storage | M | E05 | #43, #51 |
-| #49 | E05.2 | Repository service | M | E05 | #48 |
-| #50 | E05.3 | Access check v1 | M | E05 | #48 |
-| #51 | E06.1 | git executor and repository cache | M | E06 | #29 |
-| #52 | E06.2 | Smart HTTP: fetch | L | E06 | #40, #51, #50 |
-| #53 | E06.3 | Smart HTTP: push | L | E06 | #40, #51 |
-| #54 | E06.4 | HTTP authentication for git | M | E06 | #45, #50 |
+| #52 | E06.2 | Smart HTTP: fetch | L | E06 | #40, #50, #49 |
+| #53 | E06.3 | Smart HTTP: push | L | E06 | #40, #50 |
+| #54 | E06.4 | HTTP authentication for git | M | E06 | #45, #49 |
 | #55 | E06.5 | In-process receive hooks v1 | M | E06 | #53, #42 |
 | #56 | E06.6 | Client compatibility tests over HTTP | M | E06 | #52, #53, #34 |
 
@@ -153,8 +153,8 @@ An MCP client (Claude Code, the MCP inspector) connects over streamable HTTP or 
 | #58 | E03.3 | Tool framework | L | E03 | #57 |
 | #59 | E03.4 | MCP authentication with tokens and scopes | M | E03 | #58, #45 |
 | #60 | E03.5 | Toolsets and dynamic discovery | M | E03 | #58 |
-| #61 | E03.6 | stdio transport and local administrator mode | M | E03 | #58, #47 |
-| #62 | E03.7 | Toolsets: instance, users, repositories | M | E03 | #59, #49 |
+| #61 | E03.6 | stdio transport and local administrator mode | M | E03 | #58, #51 |
+| #62 | E03.7 | Toolsets: instance, users, repositories | M | E03 | #59, #48 |
 | #63 | E03.8 | MCP test harness and conformance | M | E03 | #58, #34 |
 | #64 | E03.9 | Tool call audit trail | S | E03 | #58 |
 | #65 | E03.10 | Tool design guide | S | E03 | #58 |
@@ -183,7 +183,7 @@ An agent explores a large repository through MCP alone (directories, files, hist
 |---:|---|---|---|---|---|
 | #73 | E01.11 | Background jobs and scheduler | L | E01 | #32, #42 |
 | #74 | E03.11 | Resources for repository content | M | E03 | #76 |
-| #75 | E07.1 | Code queries: references and trees | L | E07 | #51, #50, #67, #69 |
+| #75 | E07.1 | Code queries: references and trees | L | E07 | #50, #49, #67, #69 |
 | #76 | E07.2 | Code queries: file content | M | E07 | #75 |
 | #77 | E07.3 | Code queries: history and blame | L | E07 | #75 |
 | #78 | E07.4 | Code queries: diffs and compare | L | E07 | #77 |
@@ -199,9 +199,9 @@ An agent creates branches and tags and commits multi-file changes or patches thr
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #83 | E07.8 | Commit service | L | E07 | #66, #50 |
+| #83 | E07.8 | Commit service | L | E07 | #66, #49 |
 | #84 | E07.9 | Branch and tag service | M | E07 | #75 |
-| #85 | E07.10 | Repository initialization | M | E07 | #83, #49 |
+| #85 | E07.10 | Repository initialization | M | E07 | #83, #48 |
 | #86 | E07.11 | Patch application service | M | E07 | #72, #83 |
 | #87 | E07.12 | MCP toolset: code (write) | M | E07 | #83, #84, #86, #65 |
 
@@ -232,7 +232,7 @@ Version 0.1, a headless git server with MCP: static binaries and a container ima
 | #97 | E14.6 | Built-in HTTPS | M | E14 | #33, #73 |
 | #98 | E14.7 | Health and metrics | S | E14 | #33 |
 | #99 | E14.8 | Upgrade safety and doctor | M | E14 | #32 |
-| #100 | E14.9 | Repository maintenance | M | E14 | #73, #51 |
+| #100 | E14.9 | Repository maintenance | M | E14 | #73, #50 |
 | #101 | E14.10 | Instance settings and MCP toolset: administration | M | E14 | #62, #95, #100 |
 | #102 | E24.4 | Benchmark against Gitea | M | E24 | #82 |
 | #103 | E24.5 | Documentation v0.1 | M | E24 | #94, #63 |
@@ -244,7 +244,7 @@ Public, internal and private repositories with collaborators and roles are enfor
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #104 | E05.4 | Permission model | L | E05 | #50 |
+| #104 | E05.4 | Permission model | L | E05 | #49 |
 | #105 | E05.5 | Collaborators | M | E05 | #104 |
 | #106 | E05.6 | Repository settings service | M | E05 | #104 |
 | #107 | E05.7 | Deploy keys | S | E05 | #90, #104 |
@@ -380,7 +380,7 @@ The web UI exists as a thin adapter over the services: design system, sign-in, f
 | #165 | E08.2 | Templates and asset pipeline | M | E08 | #33, #43 |
 | #166 | E08.3 | Internationalization | M | E08 | #165 |
 | #167 | E08.4 | Error and status pages | S | E08 | #164 |
-| #168 | E08.5 | Web: dashboard and new repository form | M | E08 | #49, #164 |
+| #168 | E08.5 | Web: dashboard and new repository form | M | E08 | #48, #164 |
 | #169 | E24.7 | End-to-end smoke suite | M | E24 | #161 |
 
 <a id="m20"></a>
@@ -618,10 +618,10 @@ Import by URL, pull and push mirrors, adoption of existing bare repositories.
 |---:|---|---|---|---|---|
 | #268 | E02.14 | Pluggable transport connector | M | E02 |  |
 | #269 | E09.15 | API: migrate and mirrors | S | E09 | #271 |
-| #270 | E18.1 | Import by URL | L | E18 | #73, #49 |
+| #270 | E18.1 | Import by URL | L | E18 | #73, #48 |
 | #271 | E18.2 | Pull mirrors | L | E18 | #270 |
 | #272 | E18.3 | Push mirrors | M | E18 | #271, #268 |
-| #273 | E18.4 | Adopt existing repositories | M | E18 | #48 |
+| #273 | E18.4 | Adopt existing repositories | M | E18 | #47 |
 
 <a id="m37"></a>
 ### M37 Migration from other forges
@@ -815,8 +815,8 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | #2 | E02: rgit library prerequisites | rgit-lib | 14 | M01–M36 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
 | #3 | E03: Service layer and MCP server | mcp | 20 | M02–M49 | Functions and interfaces are decoupled. Every capability of the forge is a service function with permission checks and tests, and the Model Context Protocol server is the first and most complete interface to those functions: an extensive, well-designed tool set that lets an agent operate the whole forge. |
 | #4 | E04: Accounts and authentication | auth | 16 | M02–M39 | People and agents identify themselves to MCP, to git, to the web UI and to the API in every way a self-hosted forge needs, with safe defaults. |
-| #5 | E05: Repositories, permissions, organizations, forks | repo | 22 | M03–M25 | Repositories belong to users and organizations, are stored so that renames and transfers are cheap, and every access goes through one permission model. |
-| #6 | E06: Git transport | git | 13 | M03–M48 | git and rgit clients talk to the server over smart HTTP and SSH, served in-process by the rgit library, with the forge's rules applied as in-process hooks. |
+| #5 | E05: Repositories, permissions, organizations, forks | repo | 22 | M02–M25 | Repositories belong to users and organizations, are stored so that renames and transfers are cheap, and every access goes through one permission model. |
+| #6 | E06: Git transport | git | 13 | M02–M48 | git and rgit clients talk to the server over smart HTTP and SSH, served in-process by the rgit library, with the forge's rules applied as in-process hooks. |
 | #7 | E07: Code: reading, writing, browsing | code | 30 | M06–M30 | Reading and changing code is the fastest part of the product. The services return structured, bounded data (trees, files, history, diffs, blame, search) and create commits without a work tree; MCP exposes them first, the web pages render them second. |
 | #8 | E08: Web UI and design system | ui | 10 | M19–M49 | A modern, calm and fast interface as the second interface over the services: rendered on the server, enhanced with small scripts, themeable, translated, usable by keyboard and on small screens, with no frontend build step and no business logic of its own. |
 | #9 | E09: REST API | api | 17 | M27–M48 | A REST API under `/api/v1` as the third interface over the services, compatible with Gitea's for every operation it implements, so existing clients, CI servers and tools work unchanged. |

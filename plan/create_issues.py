@@ -6,7 +6,7 @@ Usage: python3 plan/create_issues.py [--dry-run | --check | --sync]
 
   --check    parse and validate the plan, print the counts
   --dry-run  additionally print every issue with its computed number
-  --sync     rewrite title and body of the existing issues and the milestone
+  --sync     rewrite title, body and milestone of the existing issues and the milestone
              descriptions where they differ from the plan (the plan is the
              source; text edited by hand on GitHub is overwritten)
 
@@ -170,17 +170,25 @@ def sync(milestones, todo, nums):
     """Bring titles, bodies and milestone descriptions on GitHub in line with the plan."""
     have = {i["number"]: i for page in api_all(f"repos/{REPO}/issues?state=all&per_page=100") for i in page
             if "pull_request" not in i}
+    ms_numbers = {m["title"].split(" ")[0]: m["number"]
+                  for page in api_all(f"repos/{REPO}/milestones?state=all&per_page=100") for m in page}
     changed = 0
-    for key, title, body, _ms, _labels, _parent in todo:
+    for key, title, body, ms, _labels, _parent in todo:
         cur = have.get(nums[key])
         if cur is None:
             raise SystemExit(f"{key}: issue #{nums[key]} does not exist - create the issues first")
-        if cur["title"] == title and (cur["body"] or "").replace("\r\n", "\n") == body:
+        cur_ms = (cur.get("milestone") or {}).get("title", "").split(" ")[0] or None
+        patch = {}
+        if cur["title"] != title or (cur["body"] or "").replace("\r\n", "\n") != body:
+            patch.update(title=title, body=body)
+        if ms is not None and cur_ms != ms:
+            patch["milestone"] = ms_numbers[ms]
+        if not patch:
             continue
-        gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{nums[key]}", "--input", "-",
-           inp=json.dumps({"title": title, "body": body}))
+        gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{nums[key]}", "--input", "-", inp=json.dumps(patch))
         changed += 1
-        print(f"updated #{nums[key]} {key}", flush=True)
+        moved = f" (milestone {cur_ms} -> {ms})" if "milestone" in patch else ""
+        print(f"updated #{nums[key]} {key}{moved}", flush=True)
         time.sleep(1)
     for page in api_all(f"repos/{REPO}/milestones?state=all&per_page=100"):
         for m in page:
