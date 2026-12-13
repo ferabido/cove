@@ -216,6 +216,24 @@ pub mod codes {
     pub const HAS_REPOSITORIES: &str = "has_repositories";
     /// The repository has a pending transfer already: it is accepted, declined or cancelled first.
     pub const TRANSFER_PENDING: &str = "transfer_pending";
+    /// The change would leave the organization without an owner (the last member of its owners team
+    /// leaves or is removed).
+    pub const LAST_OWNER: &str = "last_owner";
+    /// The owners team keeps its name, role, units and reach and cannot be deleted; only its description
+    /// and members change.
+    pub const OWNERS_TEAM: &str = "owners_team";
+    /// The user is in the team already.
+    pub const TEAM_MEMBER_EXISTS: &str = "team_member_exists";
+    /// The user is not in the team.
+    pub const NOT_TEAM_MEMBER: &str = "not_team_member";
+    /// The user is no member of the organization.
+    pub const NOT_MEMBER: &str = "not_member";
+    /// The repository is in the team's list already.
+    pub const TEAM_REPOSITORY_EXISTS: &str = "team_repository_exists";
+    /// The repository is not in the team's list.
+    pub const NOT_TEAM_REPOSITORY: &str = "not_team_repository";
+    /// The team covers every repository of its organization: it has no list to change.
+    pub const INCLUDES_ALL_REPOSITORIES: &str = "includes_all_repositories";
 }
 
 #[cfg(test)]

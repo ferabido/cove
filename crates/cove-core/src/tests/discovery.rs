@@ -14,7 +14,9 @@ use crate::discovery::{
     RepositorySearch, Sort, SortOrder, TEXT_MAX_LEN, UserSearch, search_repositories, search_users,
 };
 use crate::instance::{self, UpdateInstanceSettings};
+use crate::orgs::{self, CreateOrganization, OrgVisibility};
 use crate::repos::{self, CreateRepository, RepoRef, Role, Visibility};
+use crate::teams::{self, CreateTeam, TeamMemberInput, TeamRepositoryInput, TeamUnits, UnitAccess};
 use crate::users::{self, CreateUser, UserRef};
 use crate::{Actor, Cursor, Error, PageRequest, UserId, codes};
 
@@ -82,6 +84,69 @@ async fn searches_show_exactly_the_repositories_the_actor_may_read() {
     collaborate(&f, a_private, carol, Role::Write).await;
     collaborate(&f, b_private, carol, Role::Admin).await;
     collaborate(&f, a_internal, dave, Role::Admin).await;
+    // A private organization of alice with teams (E05.11): carol reads every repository, dave writes the
+    // private one, bob writes its issues only (he does not see it).
+    let org = CreateOrganization {
+        name: "teamorg".to_owned(),
+        visibility: OrgVisibility::Private,
+        ..Default::default()
+    };
+    orgs::create_organization(f.ctx(), &user(f.alice, false), org)
+        .await
+        .unwrap();
+    for visibility in [Visibility::Public, Visibility::Internal, Visibility::Private] {
+        let input = CreateRepository {
+            owner: Some(UserRef::Name("teamorg".to_owned())),
+            name: format!("t-{visibility:?}").to_ascii_lowercase(),
+            visibility,
+            ..Default::default()
+        };
+        all.push(
+            repos::create_repository(f.ctx(), &user(f.alice, false), input)
+                .await
+                .unwrap(),
+        );
+    }
+    let t_private = all[11].id;
+    let mut readers = CreateTeam::new("teamorg", "readers", Role::Read);
+    readers.includes_all_repositories = true;
+    let writers = CreateTeam::new("teamorg", "writers", Role::Write);
+    let mut triage = CreateTeam::new("teamorg", "triage", Role::Write);
+    triage.units = Some(TeamUnits {
+        issues: UnitAccess::Write,
+        ..TeamUnits::default()
+    });
+    for (input, member, listed) in [
+        (readers, carol, false),
+        (writers, dave, true),
+        (triage, f.bob, true),
+    ] {
+        let team = teams::create_team(f.ctx(), &user(f.alice, false), input)
+            .await
+            .unwrap()
+            .id;
+        let member = TeamMemberInput {
+            team: team.into(),
+            user: member.into(),
+        };
+        teams::add_team_member(f.ctx(), &user(f.alice, false), member)
+            .await
+            .unwrap();
+        if listed {
+            let repo = TeamRepositoryInput {
+                team: team.into(),
+                repo: RepoRef::Id(t_private),
+            };
+            teams::add_team_repository(f.ctx(), &user(f.alice, false), repo)
+                .await
+                .unwrap();
+        }
+    }
+    // The teams count: dave and carol read the private repository, bob (issues only) does not.
+    for (who, reads) in [(dave, true), (carol, true), (f.bob, false)] {
+        let got = repos::get_repository(f.ctx(), &user(who, false), RepoRef::Id(t_private)).await;
+        assert_eq!(got.is_ok(), reads, "{who:?}");
+    }
     let actors = [
         Actor::Anonymous,
         Actor::System,
@@ -102,6 +167,7 @@ async fn searches_show_exactly_the_repositories_the_actor_may_read() {
         ),
         token(f.admin, true, "write:repository", None, false),
         token(f.alice, false, "write:issue", None, false),
+        token(dave, false, "read:repository", None, false),
     ];
     for require_sign_in in [false, true] {
         settings(

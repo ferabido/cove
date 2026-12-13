@@ -10,8 +10,8 @@
 //! sign in, hold tokens, become collaborators or appear in the user services (docs/dev/database.md).
 //!
 //! The creator is the first **owner**. Owners change and delete the organization and are admins of all
-//! its repositories (`repos::access`). Teams (E05.11) turn the owners into the owners team, membership
-//! (E05.12) adds members; until then the owners are the members.
+//! its repositories (`repos::access`): they are the members of its owners team. Teams, members and their
+//! visibility are in [`crate::teams`]; a member is anyone in one of its teams.
 //!
 //! # Visibility
 //!
@@ -29,7 +29,7 @@
 //! Who may do what is decided in `policy.rs`; the forms of the fields are in `rules.rs`.
 
 pub(crate) mod policy;
-mod rules;
+pub(crate) mod rules;
 
 use cove_store::Timestamp;
 use cove_store::ids::UserId;
@@ -207,7 +207,7 @@ pub struct OrganizationQuery {
     /// Only organizations whose name starts with this text (without regard to case).
     #[serde(default)]
     pub name_prefix: Option<String>,
-    /// Only organizations the acting user belongs to (until E05.12: owns).
+    /// Only organizations the acting user belongs to (is in one of their teams).
     #[serde(default)]
     pub mine: bool,
 }

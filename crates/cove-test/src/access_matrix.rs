@@ -2,9 +2,9 @@
 //! each visibility, checked over every transport.
 //!
 //! A row of the table ([`table`]) is a [`Who`]: a [`Persona`] (anonymous, an administrator of the
-//! instance, the owner, an owner of the organizations, a collaborator of each [`Role`], another user)
-//! with a [`Credential`] (the user themself, or an access token with scopes, read-only, restricted),
-//! acting on the repositories of one [`OwnerGroup`] (owned by a user, by a public organization, by a
+//! instance, the owner, an owner of the organizations, a collaborator of each [`Role`], another user,
+//! a member of the organizations' teams, E05.11) with a [`Credential`] (the user themself, or an access
+//! token with scopes, read-only, restricted), acting on the repositories of one [`OwnerGroup`] (owned by a user, by a public organization, by a
 //! private organization, E05.10). A cell is the outcome of an [`Action`] on the repository of one
 //! visibility. The table is written down, not computed from the
 //! access check, so it is the specification the transports are held to.
@@ -37,6 +37,7 @@ use cove_core::orgs::{self, CreateOrganization, OrgVisibility};
 use cove_core::repos::{
     self, CreateRepository, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility,
 };
+use cove_core::teams::{self, CreateTeam, TeamMemberInput, TeamRepositoryInput, TeamUnits, UnitAccess};
 use cove_core::tokens::{self, CreateToken};
 use cove_core::users::{self, CreateUser, UserRef};
 use cove_core::{Actor, Ctx, Error, PageRequest, RepoId, Scopes, UserId};
@@ -62,7 +63,54 @@ pub enum Persona {
     Collaborator(Role),
     /// A signed-in user without a role in the repositories.
     Other,
+    /// In the team `readers` of each organization: read, every repository (E05.11).
+    TeamReader,
+    /// In the team `writers` of each organization: write, a list with the matrix's repositories.
+    TeamWriter,
+    /// In both `readers` and `writers`: several teams with different roles, the highest wins.
+    TeamMulti,
+    /// In the team `admins` of each organization: admin, every repository.
+    TeamAdmin,
+    /// In the team `triage` of each organization: write to the issues only, every repository. Reading a
+    /// repository is reading its code, so a private one is refused (it is known through its issues).
+    TeamIssues,
 }
+
+/// A team the matrix makes in each organization: name, role, units (`None`: every unit at the role),
+/// every repository (else a list with the matrix's repositories), and the personas in it.
+type TeamSpec = (&'static str, Role, Option<TeamUnits>, bool, &'static [Persona]);
+
+/// The teams of each organization.
+const TEAMS: [TeamSpec; 4] = [
+    (
+        "readers",
+        Role::Read,
+        None,
+        true,
+        &[Persona::TeamReader, Persona::TeamMulti],
+    ),
+    (
+        "writers",
+        Role::Write,
+        None,
+        false,
+        &[Persona::TeamWriter, Persona::TeamMulti],
+    ),
+    ("admins", Role::Admin, None, true, &[Persona::TeamAdmin]),
+    (
+        "triage",
+        Role::Write,
+        Some(TeamUnits {
+            code: UnitAccess::None,
+            issues: UnitAccess::Write,
+            pull_requests: UnitAccess::None,
+            releases: UnitAccess::None,
+            wiki: UnitAccess::None,
+        }),
+        true,
+        &[Persona::TeamIssues],
+    ),
+];
 
 /// Which repositories a token is restricted to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -162,7 +210,10 @@ pub struct Row {
 
 /// The expected outcomes.
 pub fn table() -> Vec<Row> {
-    use Persona::{Admin, Anonymous, Collaborator, OrgOwner, Other, Owner};
+    use Persona::{
+        Admin, Anonymous, Collaborator, OrgOwner, Other, Owner, TeamAdmin, TeamIssues, TeamMulti, TeamReader,
+        TeamWriter,
+    };
     const ALL: &str = "AYYYYY";
     const READER: &str = "RYFFFF";
     const WRITER: &str = "WYFFFF";
@@ -289,6 +340,38 @@ pub fn table() -> Vec<Row> {
         private_org(user(Other), HIDDEN),
         private_org(token(Other, "all", false, none), HIDDEN),
     ]);
+    // Team-granted access (E05.11), the same in both organizations: their members see a private
+    // organization's repositories as its members do.
+    // Write to the issues only: a private repository is known, its code refused.
+    const ISSUES_ONLY: &str = "F-FFFF";
+    for group in [OwnerGroup::Organization, OwnerGroup::PrivateOrganization] {
+        let team_row = |who, public, internal, private| Row {
+            who,
+            owner: group,
+            cells: [public, internal, private],
+        };
+        rows.extend([
+            team_row(user(TeamReader), READER, READER, READER),
+            team_row(user(TeamWriter), WRITER, WRITER, WRITER),
+            team_row(user(TeamMulti), WRITER, WRITER, WRITER),
+            team_row(user(TeamAdmin), ALL, ALL, ALL),
+            team_row(user(TeamIssues), READER, READER, ISSUES_ONLY),
+            team_row(
+                token(TeamAdmin, "read:repository", false, none),
+                ADMIN_READER,
+                ADMIN_READER,
+                ADMIN_READER,
+            ),
+            team_row(
+                token(TeamMulti, "read:repository", false, none),
+                READER,
+                READER,
+                READER,
+            ),
+        ]);
+    }
+    // Teams grant nothing outside their organization.
+    rows.push(row(user(TeamMulti), READER, READER, HIDDEN));
     rows
 }
 
@@ -376,6 +459,11 @@ impl World {
             (Persona::Collaborator(Role::Write), "writer", false),
             (Persona::Collaborator(Role::Admin), "maintainer", false),
             (Persona::Other, "outsider", false),
+            (Persona::TeamReader, "teamreader", false),
+            (Persona::TeamWriter, "teamwriter", false),
+            (Persona::TeamMulti, "teammulti", false),
+            (Persona::TeamAdmin, "teamadmin", false),
+            (Persona::TeamIssues, "teamissues", false),
         ] {
             users.insert(persona, create_user(&ctx, name, is_admin).await);
         }
@@ -421,6 +509,42 @@ impl World {
             }
         }
         let elsewhere = create_repo(&ctx, OwnerGroup::User, "elsewhere", Visibility::Private).await;
+        for org in [ORG, PRIVATE_ORG] {
+            for (name, role, units, includes_all, members) in TEAMS {
+                let mut input = CreateTeam::new(org, name, role);
+                input.units = units;
+                input.includes_all_repositories = includes_all;
+                let team = teams::create_team(&ctx, &system, input)
+                    .await
+                    .expect("create a team")
+                    .id;
+                for persona in members {
+                    let input = TeamMemberInput {
+                        team: team.into(),
+                        user: users[persona].into(),
+                    };
+                    teams::add_team_member(&ctx, &system, input)
+                        .await
+                        .expect("add a team member");
+                }
+                if includes_all {
+                    continue;
+                }
+                let listed = targets
+                    .iter()
+                    .chain(copies.values())
+                    .filter(|target| target.owner == org);
+                for target in listed {
+                    let input = TeamRepositoryInput {
+                        team: team.into(),
+                        repo: target.id.into(),
+                    };
+                    teams::add_team_repository(&ctx, &system, input)
+                        .await
+                        .expect("add a team repository");
+                }
+            }
+        }
         for target in targets.iter().chain(copies.values()) {
             for role in [Role::Read, Role::Write, Role::Admin] {
                 let input = AddCollaborator {

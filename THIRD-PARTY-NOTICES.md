@@ -117,8 +117,9 @@ The license text is the MIT text of the entry "User name rules, reserved names a
   (`owner_named!`, `push_visibility`), `crates/cove-core/src/orgs/` (`create_organization`,
   `update_organization`, `policy::sees`, `rules.rs`), `crates/cove-core/src/repos/access.rs`
   (`Subject::visibility_for`), `crates/cove-core/src/users/mod.rs` (`create_user`)
-- Changes: written in Rust and portable SQL; owners stand in for teams until E05.11; one query follows a
-  redirect together with the name; a change of case leaves no redirect.
+- Changes: written in Rust and portable SQL; the owners are the owners team since E05.11 (see "Teams and
+  membership of organizations"); one query follows a redirect together with the name; a change of case
+  leaves no redirect.
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
@@ -137,6 +138,27 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 - Changes: written in Rust; the storage path is by repository id, so nothing moves on disk; starting needs
   owner rights (Gitea's `reqOwner`); a pending transfer to a user does not make them a collaborator; the
   name is checked again on acceptance.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.
+
+### Teams and membership of organizations (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/organization/team.go` (teams with
+  an access mode, units, `IncludesAllRepositories`, `CanCreateOrgRepo`; the owners team `Owners` with
+  `AccessModeOwner`), `models/organization/team_user.go`, `models/organization/team_repo.go`,
+  `models/organization/org_user.go` (`org_user` with `is_public`; membership while in a team; the last
+  owner cannot leave), `services/forms/org.go` (`CreateTeamForm`: team name `AlphaDashDot`, `MaxSize(255)`,
+  description `MaxSize(255)`), `services/repository/create.go` (a new repository joins the teams of its
+  creator that may create repositories)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-store/migrations/0012_teams.sql`, `crates/cove-store/src/teams.rs`,
+  `crates/cove-store/src/grants.rs`, `crates/cove-core/src/teams/` (`rules.rs`, the services),
+  `crates/cove-core/src/repos/mod.rs` (`create_repository`)
+- Changes: written in Rust and portable SQL; unit access is stored in one column per unit (0, 1, 2) instead
+  of a table; access is computed per query, without Gitea's `access` table; members are added directly
+  (no invitations yet); a team over every repository has no list.
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.

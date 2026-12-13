@@ -10,15 +10,15 @@
 //!
 //! The access check of `cove-core` needs, besides the row, what the acting user holds on the repository
 //! besides owning it ([`RepoGrants`]: their collaborator role, whether they own or belong to the
-//! organization that owns it; their teams' levels from E05.11). The `*_with_grants` functions and
+//! organization that owns it, their teams' levels per unit). The `*_with_grants` functions and
 //! [`list`] read both in one query, for the user passed as `viewer` (the SQL is in `crate::grants`).
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::grants::{push_grant_columns, push_org_member, push_org_owner};
-use crate::ids::{RepoId, UserId};
+use crate::grants::{push_grant_columns, push_org_member, push_org_owner, push_team_reads_code};
+use crate::ids::{RepoId, TeamId, UserId};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 use crate::users::like_prefix;
@@ -111,9 +111,21 @@ pub struct RepoGrants {
     pub collaborator_role: Option<String>,
     /// The viewer owns the organization that owns the repository.
     pub org_owner: bool,
-    /// The viewer is a member of the organization that owns the repository (until E05.12: an owner).
+    /// The viewer is a member of the organization that owns the repository (in one of its teams).
     pub org_member: bool,
-    // E05.11: the levels of the viewer's teams in the owning organization.
+    /// A team of the viewer covering the repository is an admin or the owners team.
+    pub team_admin: bool,
+    /// The highest access (0 none, 1 read, 2 write) of the viewer's teams covering the repository in
+    /// the code unit; `None` without such a team. The same for the other content units below.
+    pub team_code: Option<i64>,
+    /// The issues unit, as [`team_code`](Self::team_code).
+    pub team_issues: Option<i64>,
+    /// The pull requests unit, as [`team_code`](Self::team_code).
+    pub team_pull_requests: Option<i64>,
+    /// The releases unit, as [`team_code`](Self::team_code).
+    pub team_releases: Option<i64>,
+    /// The wiki unit, as [`team_code`](Self::team_code).
+    pub team_wiki: Option<i64>,
 }
 
 /// A repository with the grants of the viewer it was read for.
@@ -436,8 +448,8 @@ pub enum Visible {
     /// Public repositories only (anonymous visitors).
     Public,
     /// What a signed-in user sees: public and internal repositories of owners they may see, their own,
-    /// those they collaborate on and those of the organizations they own (E05.11: and those of their
-    /// teams).
+    /// those they collaborate on, those of the organizations they own and those whose code a team of
+    /// theirs may read.
     SignedIn(UserId),
 }
 
@@ -467,8 +479,35 @@ pub async fn list<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
+    list_in(executor, filter, None).await
+}
+
+/// [`list`] restricted to the repositories the team `team` covers (all of its organization's, or those
+/// in its list).
+pub async fn list_of_team<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    team: TeamId,
+    filter: &ListRepos<'_>,
+) -> Result<Vec<RepoWithGrants>, StoreError> {
+    list_in(executor, filter, Some(team)).await
+}
+
+async fn list_in<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    filter: &ListRepos<'_>,
+    team: Option<TeamId>,
+) -> Result<Vec<RepoWithGrants>, StoreError> {
     let mut query = select_with_grants(filter.viewer);
     push_visibility(&mut query, filter.visible, filter.only);
+    if let Some(team) = team {
+        query
+            .push(" AND EXISTS (SELECT 1 FROM teams lt WHERE lt.id = ")
+            .push_bind(team)
+            .push(
+                " AND lt.organization_id = r.owner_id AND (lt.includes_all_repositories = 1 OR EXISTS \
+                 (SELECT 1 FROM team_repositories lr WHERE lr.team_id = lt.id AND lr.repository_id = r.id)))",
+            );
+    }
     if let Some(owner) = filter.owner_lower_name {
         query.push(" AND u.lower_name = ").push_bind(owner);
     }
@@ -512,8 +551,9 @@ pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite>
 /// [`list`] and the discovery searches, so no list has a rule of its own.
 ///
 /// A signed-in user sees a public or internal repository whose owner they may see (a public or limited
-/// owner, or an organization they belong to), their own, those they collaborate on and those of the
-/// organizations they own; anonymous visitors public repositories of public owners.
+/// owner, or an organization they belong to), their own, those they collaborate on, those of the
+/// organizations they own and those a team of theirs lets them read the code of; anonymous visitors
+/// public repositories of public owners.
 // Owner visibility ported from Gitea (MIT), models/organization/org.go (`HasOrgOrUserVisible`), see
 // THIRD-PARTY-NOTICES.md.
 pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible, only: Option<&[RepoId]>) {
@@ -538,6 +578,8 @@ pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible
                 .push_bind(user)
                 .push(") OR");
             push_org_owner(query, "r.owner_id", user);
+            query.push(" OR");
+            push_team_reads_code(query, user);
             query.push(")");
         }
     }
@@ -576,7 +618,9 @@ pub async fn grants<'e>(
 
 /// Gives a repository to another owner, as a change at `now` (a transfer, E05.13).
 /// [`StoreError::NotFound`] when there is no such repository, [`StoreError::Conflict`] when the new owner
-/// has a repository of the same name.
+/// has a repository of the same name. The repository leaves the repository lists of the old owner's
+/// teams (E05.11): teams grant nothing outside their organization, and a later transfer back starts
+/// without them (teams that include all repositories of the new owner cover it at once).
 pub async fn set_owner(
     tx: &mut WriteTx,
     id: RepoId,
@@ -587,10 +631,14 @@ pub async fn set_owner(
         .bind(id)
         .bind(owner)
         .bind(now)
-        .execute(tx)
+        .execute(&mut *tx)
         .await?;
     if done.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
+    sqlx::query("DELETE FROM team_repositories WHERE repository_id = $1")
+        .bind(id)
+        .execute(tx)
+        .await?;
     Ok(())
 }
