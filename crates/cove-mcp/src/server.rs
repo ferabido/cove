@@ -16,6 +16,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData, Peer, RoleServer, ServerHandler};
 use tokio_util::sync::CancellationToken;
 
+use crate::audit::Trail;
 use crate::auth::{Authenticated, Authenticator, BearerTokens};
 use crate::call::{CallParts, ToolCall};
 use crate::config::McpConfig;
@@ -235,6 +236,15 @@ impl McpSession {
             .find(|tool| tool.spec().name == request.name)
             .cloned()
         else {
+            Trail::start(
+                self.mcp.ctx(),
+                &actor,
+                &request.name,
+                request.arguments.as_ref(),
+                &[],
+                None,
+            )
+            .finish("unknown_tool");
             return Err(ErrorData::invalid_params(
                 format!("unknown tool: {}", request.name),
                 None,
@@ -244,6 +254,7 @@ impl McpSession {
         let timeout = self.mcp.config().call_timeout;
         let started = Instant::now();
         let deadline = started + timeout;
+        let trail_actor = actor.clone();
         let call = ToolCall::new(CallParts {
             ctx: self.mcp.ctx().clone(),
             actor,
@@ -255,6 +266,14 @@ impl McpSession {
             deadline,
             config: self.mcp.config().clone(),
         });
+        let trail = Trail::start(
+            self.mcp.ctx(),
+            &trail_actor,
+            spec.name,
+            request.arguments.as_ref(),
+            tool.secret_fields(),
+            Some(call.clone()),
+        );
         let work = cove_core::deadline::with_deadline(
             deadline,
             tool.call(call, request.arguments.unwrap_or_default()),
@@ -299,6 +318,7 @@ impl McpSession {
             }
             Ok(rendered)
         });
+        trail.finish(outcome.as_ref().map_or_else(ToolError::code, |_| "ok"));
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         Ok(match outcome {
             Ok(rendered) => {

@@ -3,7 +3,7 @@
 //! the pagination helper that fits a page of a list into the budget.
 
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use cove_core::{Actor, Ctx, Cursor, Error, Page, PageRequest};
@@ -34,6 +34,7 @@ struct Inner {
     cancel: CancellationToken,
     deadline: Instant,
     config: McpConfig,
+    target: Mutex<Option<String>>,
 }
 
 impl std::fmt::Debug for ToolCall {
@@ -77,6 +78,7 @@ impl ToolCall {
                 cancel: parts.cancel,
                 deadline: parts.deadline,
                 config: parts.config,
+                target: Mutex::new(None),
             }),
         }
     }
@@ -95,6 +97,22 @@ impl ToolCall {
     /// The settings of the MCP server (public URL, limits).
     pub fn config(&self) -> &McpConfig {
         &self.inner.config
+    }
+
+    /// Declares what the call is about (`repository:42`, `user:alice`); the audit trail records it with the
+    /// call. Optional: a tool that is not about one thing sets none. The last value set wins; it is cut to
+    /// a short length.
+    pub fn set_target(&self, target: impl Into<String>) {
+        *self.inner.target.lock().unwrap_or_else(|e| e.into_inner()) = Some(target.into());
+    }
+
+    /// What the tool declared the call to be about.
+    pub(crate) fn target(&self) -> Option<String> {
+        self.inner
+            .target
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// The spec of the tool being called.

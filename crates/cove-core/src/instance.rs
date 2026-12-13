@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `require_sign_in` | off | anonymous actors see nothing, not even public repositories |
 //! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
+//! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
 
@@ -23,6 +24,10 @@ pub const REPOSITORY_TRASH_DAYS_MAX: u32 = 3650;
 
 const REQUIRE_SIGN_IN_KEY: &str = "instance.require_sign_in";
 const TRASH_DAYS_KEY: &str = "repository.trash_days";
+const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
+
+/// The longest audit retention, in days (about ten years).
+pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
 
 /// The instance settings that change at run time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -32,6 +37,8 @@ pub struct InstanceSettings {
     pub require_sign_in: bool,
     /// Days a deleted repository stays in the trash (0: until the next run of the purge job).
     pub repository_trash_days: u32,
+    /// Days the audit trail of tool calls is kept (0: forever).
+    pub audit_retention_days: u32,
 }
 
 impl Default for InstanceSettings {
@@ -39,6 +46,7 @@ impl Default for InstanceSettings {
         Self {
             require_sign_in: false,
             repository_trash_days: 7,
+            audit_retention_days: 90,
         }
     }
 }
@@ -52,6 +60,9 @@ pub struct UpdateInstanceSettings {
     /// Days a deleted repository stays in the trash, at most [`REPOSITORY_TRASH_DAYS_MAX`].
     #[serde(default)]
     pub repository_trash_days: Option<u32>,
+    /// Days the audit trail is kept, at most [`AUDIT_RETENTION_DAYS_MAX`]; 0 keeps it forever.
+    #[serde(default)]
+    pub audit_retention_days: Option<u32>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -100,11 +111,20 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             .filter(|days| *days <= REPOSITORY_TRASH_DAYS_MAX)
             .ok_or(CtxError::InvalidSetting { key: TRASH_DAYS_KEY })?;
     }
+    if let Some(text) = meta::get(store.reader(), AUDIT_RETENTION_KEY).await? {
+        settings.audit_retention_days = text
+            .parse()
+            .ok()
+            .filter(|days| *days <= AUDIT_RETENTION_DAYS_MAX)
+            .ok_or(CtxError::InvalidSetting {
+                key: AUDIT_RETENTION_KEY,
+            })?;
+    }
     Ok(settings)
 }
 
 /// Administrators and `System`; an administrator's token needs the `admin` scope at `access`.
-fn administer(actor: &Actor, access: Access) -> Result<(), Error> {
+pub(crate) fn administer(actor: &Actor, access: Access) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
@@ -133,7 +153,7 @@ pub async fn get_instance_settings(ctx: &Ctx, actor: &Actor) -> Result<InstanceS
 /// Changes instance settings; they apply to the next service call. Administrators and `System` only.
 ///
 /// Errors: `Unauthenticated`, `Forbidden` (also an administrator's token without `write:admin`);
-/// `Invalid` on `repository_trash_days` (`out_of_range`).
+/// `Invalid` on `repository_trash_days` or `audit_retention_days` (`out_of_range`).
 pub async fn update_instance_settings(
     ctx: &Ctx,
     actor: &Actor,
@@ -146,6 +166,12 @@ pub async fn update_instance_settings(
         .is_some_and(|days| days > REPOSITORY_TRASH_DAYS_MAX)
     {
         v.check("repository_trash_days", Err(codes::OUT_OF_RANGE));
+    }
+    if input
+        .audit_retention_days
+        .is_some_and(|days| days > AUDIT_RETENTION_DAYS_MAX)
+    {
+        v.check("audit_retention_days", Err(codes::OUT_OF_RANGE));
     }
     v.finish()?;
 
@@ -162,6 +188,10 @@ pub async fn update_instance_settings(
     if let Some(days) = input.repository_trash_days {
         new.repository_trash_days = days;
         meta::set(uow.tx(), TRASH_DAYS_KEY, &days.to_string(), now).await?;
+    }
+    if let Some(days) = input.audit_retention_days {
+        new.audit_retention_days = days;
+        meta::set(uow.tx(), AUDIT_RETENTION_KEY, &days.to_string(), now).await?;
     }
     uow.commit().await?;
     settings.set(new);

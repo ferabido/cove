@@ -9,6 +9,7 @@
 //!
 //! The rules for SQL, migrations and query counting are in `docs/dev/database.md`.
 
+pub mod audit;
 mod count;
 mod error;
 mod id;

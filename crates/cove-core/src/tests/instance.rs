@@ -86,6 +86,7 @@ async fn the_trash_period_has_a_maximum() {
     let input = UpdateInstanceSettings {
         repository_trash_days: Some(REPOSITORY_TRASH_DAYS_MAX + 1),
         require_sign_in: Some(true),
+        ..Default::default()
     };
     let result = instance::update_instance_settings(&t.ctx, &Actor::System, input).await;
     assert_eq!(
@@ -107,6 +108,7 @@ async fn settings_are_stored_in_the_database() {
     let input = UpdateInstanceSettings {
         require_sign_in: Some(true),
         repository_trash_days: Some(0),
+        ..Default::default()
     };
     instance::update_instance_settings(&t.ctx, &Actor::System, input)
         .await

@@ -14,6 +14,7 @@
 //! The protocol revision is pinned in ADR 0008 ([`PROTOCOL_VERSION`]); the rules every tool follows are
 //! in docs/mcp/design.md.
 
+mod audit;
 mod auth;
 mod call;
 mod config;
