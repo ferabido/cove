@@ -40,6 +40,7 @@ pub mod teams;
 mod time;
 pub mod tokens;
 pub mod transfers;
+pub mod twofa;
 pub mod users;
 
 pub use count::{QueryCounter, count_queries, propagate_query_scope};

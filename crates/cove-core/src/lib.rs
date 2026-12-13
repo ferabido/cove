@@ -14,7 +14,7 @@
 //! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
 //! - [`deadline`]: the deadline of the request a service answers, handed to its library calls.
-//! - Domains: [`users`], [`sessions`], [`tokens`], [`oauth`], [`repos`], [`orgs`], [`teams`], [`issues`]; the run-time instance settings in [`instance`].
+//! - Domains: [`users`], [`sessions`], [`tokens`], [`oauth`], [`repos`], [`orgs`], [`teams`], [`issues`], [`twofa`]; the run-time instance settings in [`instance`].
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
@@ -40,6 +40,7 @@ pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod tokens;
+pub mod twofa;
 mod uow;
 pub mod users;
 

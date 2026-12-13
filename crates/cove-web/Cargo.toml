@@ -28,6 +28,8 @@ toml.workspace = true
 tokio.workspace = true
 serde_urlencoded.workspace = true
 tracing.workspace = true
+# The QR code of the authenticator-app enrolment, as inline SVG.
+qrcode.workspace = true
 
 # The asset pipeline (build.rs): content hashes, the import map's CSP hash, gzip and brotli variants.
 [build-dependencies]
@@ -41,6 +43,8 @@ brotli.workspace = true
 image.workspace = true
 # A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
 cove-test.workspace = true
+# The authenticator-app codes the security tests compute.
+ring.workspace = true
 sha2.workspace = true
 base64ct.workspace = true
 flate2.workspace = true

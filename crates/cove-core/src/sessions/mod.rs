@@ -24,6 +24,12 @@
 //! keeps in its own cookie. [`csrf_valid`] checks a presented token in constant time. The token changes
 //! with the session, so a token from before a sign-in is worthless after it.
 //!
+//! # Second factor
+//!
+//! Users with a second factor ([`crate::twofa`]) are signed in in two steps: [`begin_sign_in`] checks the
+//! password and answers [`SignInStep::SecondFactor`], [`complete_second_factor`] checks the answer and only
+//! then creates the session. Passkeys sign in on their own ([`sign_in_with_passkey`]).
+//!
 //! # Throttling
 //!
 //! Failed sign-ins are throttled per account and per client address ([`throttle`]); while blocked,
@@ -60,8 +66,9 @@ use subtle::ConstantTimeEq;
 
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
-use crate::error::Error;
+use crate::error::{Error, codes};
 use crate::events::{Event, NewDeviceSignIn};
+use crate::twofa::{self, PendingSignIn, SecondFactorAnswer};
 use crate::users::{self, Credentials, User, UserRef};
 
 /// A session ends this long after the sign-in at the latest.
@@ -214,16 +221,43 @@ impl SignIn {
     }
 }
 
-/// Signs a user in with a password and creates a new session. The session the browser presented before,
-/// if any, is ended, so the value always changes on sign-in. The actor asking does not matter (the
-/// credentials decide); pass the actor of the request.
+/// What the password step of a sign-in led to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SignInStep {
+    /// The user has no second factor: signed in.
+    Done(Box<SignedIn>),
+    /// The password was right and the user has a second factor: answer it with
+    /// [`complete_second_factor`] (the secret value goes into a cookie, see [`PendingSignIn`]).
+    SecondFactor(PendingSignIn),
+}
+
+/// Signs a user in with a password and creates a new session, for users without a second factor. The
+/// session the browser presented before, if any, is ended, so the value always changes on sign-in. The actor
+/// asking does not matter (the credentials decide); pass the actor of the request.
 ///
 /// Failed attempts are throttled per account and per client address; while blocked the password is not
 /// checked. Unknown users, wrong passwords and users without a password are all `Unauthenticated` and
 /// take the same time.
 ///
-/// Errors: `Unauthenticated`, `Forbidden` (a disabled user with the right password), `RateLimited`.
+/// A user with a second factor ([`twofa`]) is not signed in by the password alone: this answers `Conflict`
+/// with [`codes::SECOND_FACTOR_REQUIRED`]. Interfaces that can ask
+/// for the second factor use [`begin_sign_in`].
+///
+/// Errors: `Unauthenticated`, `Forbidden` (a disabled user with the right password), `RateLimited`,
+/// `Conflict` (second factor required).
 pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn, Error> {
+    match begin_sign_in(ctx, actor, input).await? {
+        SignInStep::Done(signed) => Ok(*signed),
+        SignInStep::SecondFactor(_) => Err(Error::conflict(codes::SECOND_FACTOR_REQUIRED)),
+    }
+}
+
+/// The password step of a sign-in (the checks of [`sign_in`]): a user without a second factor is signed in
+/// at once, one with a second factor gets a pending sign-in that [`complete_second_factor`] finishes.
+///
+/// Errors: as [`sign_in`], except `Conflict`.
+pub async fn begin_sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignInStep, Error> {
     let account = input.credentials.login.to_lowercase();
     let throttle = ctx.sign_ins();
     if let Err(retry_after) = throttle.check(&account, input.client, ctx.now()) {
@@ -238,26 +272,82 @@ pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn
         }
         Err(other) => return Err(other),
     };
+    if twofa::has_second_factor(ctx, authenticated.user.id).await? {
+        // The account's failures are not forgotten before the second factor is answered: otherwise a
+        // stolen password would allow endless guessing of codes.
+        let pending = twofa::create_challenge(ctx, authenticated.user.id, input.client).await?;
+        return Ok(SignInStep::SecondFactor(pending));
+    }
     throttle.succeeded(&account);
+    start_session(
+        ctx,
+        authenticated,
+        input.previous.as_deref(),
+        input.client,
+        input.user_agent.as_deref(),
+    )
+    .await
+    .map(|signed| SignInStep::Done(Box::new(signed)))
+}
 
+/// Answers a pending sign-in with the second factor and signs in. `token` is the secret value of the
+/// [`PendingSignIn`] (the browser's cookie); `previous` the session value the browser presented, ended like
+/// in [`sign_in`].
+///
+/// Errors: `Unauthenticated` (a wrong answer, an unknown or ended pending sign-in; five wrong answers end
+/// it), `RateLimited`, `Forbidden` (the account was disabled meanwhile).
+pub async fn complete_second_factor(
+    ctx: &Ctx,
+    token: &str,
+    answer: SecondFactorAnswer,
+    client: Option<IpAddr>,
+    user_agent: Option<&str>,
+    previous: Option<&str>,
+) -> Result<SignedIn, Error> {
+    let user = twofa::answer_challenge(ctx, token, answer, client).await?;
+    let authenticated = users::authenticated_for(ctx, user).await?;
+    start_session(ctx, authenticated, previous, client, user_agent).await
+}
+
+/// Signs in with a passkey (no password, no further step): `ceremony` and `response` are the token and the
+/// answer of a [`twofa::begin_passkey_sign_in`] ceremony.
+///
+/// Errors: `Unauthenticated` (every refusal), `Forbidden` (a disabled account).
+pub async fn sign_in_with_passkey(
+    ctx: &Ctx,
+    ceremony: &str,
+    response: &str,
+    client: Option<IpAddr>,
+    user_agent: Option<&str>,
+    previous: Option<&str>,
+) -> Result<SignedIn, Error> {
+    let user = twofa::finish_passkey_sign_in(ctx, ceremony, response).await?;
+    let authenticated = users::authenticated_for(ctx, user).await?;
+    start_session(ctx, authenticated, previous, client, user_agent).await
+}
+
+/// Creates the session of an authenticated user and ends the one the browser presented.
+async fn start_session(
+    ctx: &Ctx,
+    authenticated: users::Authenticated,
+    previous: Option<&str>,
+    client: Option<IpAddr>,
+    user_agent: Option<&str>,
+) -> Result<SignedIn, Error> {
     let secret = SessionSecret(random_value()?);
     let hash = hash_value(secret.expose());
     let user_id = authenticated.user.id;
     let mut uow = ctx.write(&authenticated.actor).await?;
     let now = uow.now();
-    if let Some(previous) = input.previous.as_deref().filter(|v| well_formed(v))
+    if let Some(previous) = previous.filter(|v| well_formed(v))
         && let Some(old) = store::find_by_hash(uow.tx(), &hash_value(previous)).await?
     {
         store::delete(uow.tx(), old.session.id).await?;
     }
     store::delete_ended(uow.tx(), now, idle_cutoff(now), Some(user_id)).await?;
     store::delete_beyond(uow.tx(), user_id, MAX_SESSIONS_PER_USER - 1).await?;
-    let device = input
-        .user_agent
-        .as_deref()
-        .map(summarize_user_agent)
-        .unwrap_or_default();
-    let address = input.client.map(|ip| ip.to_string()).unwrap_or_default();
+    let device = user_agent.map(summarize_user_agent).unwrap_or_default();
+    let address = client.map(|ip| ip.to_string()).unwrap_or_default();
     let new_device = !store::has_device(uow.tx(), user_id, &device).await?;
     let expires_at = now.checked_add(SESSION_LIFETIME).ok_or(Error::Internal)?;
     let id = store::insert(

@@ -1,0 +1,20 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("security.totp_setup") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="totp-enrolment">
+<h2>{{ crate::i18n::t("security.totp_setup") }}</h2>
+<p>{{ crate::i18n::t("security.totp_scan") }}</p>
+<div class="qr" id="totp-qr" role="img" aria-label="{{ crate::i18n::t("security.totp_qr_alt") }}">{{ qr|safe }}</div>
+<p>{{ crate::i18n::t("security.totp_key") }}: <code id="totp-secret">{{ secret }}</code></p>
+<form class="form" method="post" action="/user/settings/security/totp/confirm" id="totp-confirm-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="totp-code">{{ crate::i18n::t("security.totp_code") }}</label>
+<input class="input" id="totp-code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" required autocomplete="one-time-code" autofocus{% if code_error.is_some() %} aria-invalid="true" aria-describedby="totp-code-error"{% endif %}>
+{%- if let Some(error) = code_error %}<p class="field-error" id="totp-code-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("security.totp_confirm") }}</button> <a class="btn" href="/user/settings/security">{{ crate::i18n::t("security.totp_cancel") }}</a></div>
+</form>
+</section>
+{% endblock %}

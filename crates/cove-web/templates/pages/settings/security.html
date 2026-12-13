@@ -1,0 +1,119 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("security.title") }}{% endblock %}
+{% block section %}
+{%- if required_notice %}
+<div class="alert alert-warning" role="alert" id="two-factor-required">{{ m::icon("info") }}<div>{{ crate::i18n::t("security.required") }}</div></div>
+{%- endif %}
+<section class="box box-body" id="two-factor">
+<h2>{{ crate::i18n::t("security.title") }}</h2>
+{%- if enabled %}
+<p id="two-factor-status" data-enabled="true">{{ crate::i18n::t("security.enabled_note") }}</p>
+{%- else %}
+<p id="two-factor-status" data-enabled="false">{{ crate::i18n::t("security.disabled_note") }}</p>
+{%- endif %}
+<p class="hint" id="two-factor-policy">{% if policy_required %}{{ crate::i18n::t("security.policy_required") }}{% else %}{{ crate::i18n::t("security.policy_optional") }}{% endif %}</p>
+</section>
+
+<section class="box box-body" id="totp">
+<h2>{{ crate::i18n::t("security.totp") }}</h2>
+{%- if totp_enabled %}
+<p id="totp-status">{{ crate::i18n::t("security.totp_on") }}</p>
+<form class="form" method="post" action="/user/settings/security/totp/disable" id="totp-disable-form">
+<h3>{{ crate::i18n::t("security.totp_disable") }}</h3>
+<p class="hint">{{ crate::i18n::t("security.totp_disable_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="disable-password">{{ crate::i18n::t("security.password") }}</label>
+<input class="input" id="disable-password" name="password" type="password" required autocomplete="current-password"{% if errors.disable_password.is_some() %} aria-invalid="true" aria-describedby="disable-password-error"{% endif %}>
+{%- if let Some(error) = errors.disable_password %}<p class="field-error" id="disable-password-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="disable-code">{{ crate::i18n::t("security.code") }}</label>
+<input class="input" id="disable-code" name="code" type="text" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false"{% if errors.disable_code.is_some() %} aria-invalid="true" aria-describedby="disable-code-error"{% endif %}>
+{%- if let Some(error) = errors.disable_code %}<p class="field-error" id="disable-code-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("security.totp_disable_submit") }}</button></div>
+</form>
+{%- else %}
+<p id="totp-status" class="muted">{{ crate::i18n::t("security.totp_off") }}</p>
+<form class="form" method="post" action="/user/settings/security/totp/begin" id="totp-begin-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("security.totp_setup") }}</button></div>
+</form>
+{%- endif %}
+</section>
+
+{%- if has_recovery %}
+<section class="box box-body" id="recovery">
+<h2>{{ crate::i18n::t("security.recovery") }}</h2>
+<p>{{ crate::i18n::t("security.recovery_text") }}</p>
+<p id="recovery-left">{{ recovery_left }}</p>
+<form class="form" method="post" action="/user/settings/security/recovery" id="recovery-form">
+<h3>{{ crate::i18n::t("security.recovery_new") }}</h3>
+<p class="hint">{{ crate::i18n::t("security.recovery_new_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="recovery-password">{{ crate::i18n::t("security.password") }}</label>
+<input class="input" id="recovery-password" name="password" type="password" required autocomplete="current-password"{% if errors.recovery_password.is_some() %} aria-invalid="true" aria-describedby="recovery-password-error"{% endif %}>
+{%- if let Some(error) = errors.recovery_password %}<p class="field-error" id="recovery-password-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("security.recovery_new") }}</button></div>
+</form>
+</section>
+{%- endif %}
+
+<section class="box box-body" id="credentials">
+<h2>{{ crate::i18n::t("security.credentials") }}</h2>
+<p>{{ crate::i18n::t("security.credentials_text") }}</p>
+{%- if credentials.is_empty() %}
+<p class="muted" id="credentials-empty">{{ crate::i18n::t("security.credentials_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("security.credential_name") }}</th><th>{{ crate::i18n::t("security.credential_kind") }}</th><th>{{ crate::i18n::t("security.credential_created") }}</th><th>{{ crate::i18n::t("security.credential_last_used") }}</th><th></th></tr></thead>
+<tbody>
+{%- for credential in credentials %}
+<tr class="credential-row" data-credential="{{ credential.id }}">
+<td><strong class="credential-name">{{ credential.name }}</strong></td>
+<td>{{ credential.kind_label }}</td>
+<td>{{ credential.created }}</td>
+<td>{{ credential.last_used }}</td>
+<td>
+<form class="form-inline" method="post" action="/user/settings/security/credentials/{{ credential.id }}/rename">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input class="input input-sm" name="name" value="{{ credential.name }}" required maxlength="64" aria-label="{{ crate::i18n::tf("security.credential_rename_label", "name", credential.name) }}">
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("security.credential_rename") }}</button>
+</form>
+{%- if let Some((id, error)) = errors.rename %}{% if *id == credential.id %}<p class="field-error">{{ error }}</p>{% endif %}{%- endif %}
+<form class="form-inline" method="post" action="/user/settings/security/credentials/{{ credential.id }}/delete">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input class="input input-sm" name="password" type="password" required autocomplete="current-password" placeholder="{{ crate::i18n::t("security.password") }}" aria-label="{{ crate::i18n::tf("security.credential_delete_label", "name", credential.name) }}">
+<button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("security.credential_delete") }}</button>
+</form>
+{%- if let Some((id, error)) = errors.delete %}{% if *id == credential.id %}<p class="field-error" id="credential-delete-error">{{ error }}</p>{% endif %}{%- endif %}
+</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+<p class="hint">{{ crate::i18n::t("security.credential_delete_text") }}</p>
+{%- endif %}
+
+<div class="form" id="credential-form">
+<h3>{{ crate::i18n::t("security.credential_add") }}</h3>
+<div class="field">
+<label class="label" for="credential-name">{{ crate::i18n::t("security.credential_name") }}</label>
+<input class="input" id="credential-name" name="name" maxlength="64" autocomplete="off">
+<p class="hint">{{ crate::i18n::t("security.credential_name_hint") }}</p>
+</div>
+<div class="form-actions">
+<button class="btn btn-primary" type="button" hidden id="add-passkey" data-webauthn="create" data-kind="passkey" data-options-url="/user/settings/security/credentials/options" data-finish-url="/user/settings/security/credentials" data-form="#credential-form" data-fields="name" data-codes-target="#new-recovery-codes" data-status="#webauthn-status" data-error-failed="{{ crate::i18n::t("security.failed") }}" data-error-refused="{{ crate::i18n::t("security.refused") }}" data-error-limited="{{ crate::i18n::t("security.too_many") }}">{{ crate::i18n::t("security.add_passkey") }}</button>
+<button class="btn" type="button" hidden id="add-security-key" data-webauthn="create" data-kind="security_key" data-options-url="/user/settings/security/credentials/options" data-finish-url="/user/settings/security/credentials" data-form="#credential-form" data-fields="name" data-codes-target="#new-recovery-codes" data-status="#webauthn-status" data-error-failed="{{ crate::i18n::t("security.failed") }}" data-error-refused="{{ crate::i18n::t("security.refused") }}" data-error-limited="{{ crate::i18n::t("security.too_many") }}">{{ crate::i18n::t("security.add_security_key") }}</button>
+</div>
+<p class="hint" id="webauthn-unsupported" data-webauthn-fallback>{{ crate::i18n::t("security.needs_script") }}</p>
+<p class="field-error" id="webauthn-status" role="alert" hidden></p>
+<div id="new-recovery-codes" class="alert alert-warning" role="status" hidden>
+<div><p>{{ crate::i18n::t("security.recovery_shown") }}</p><ul class="recovery-codes" data-codes-list></ul><p><a class="btn btn-primary" href="/user/settings/security?saved=1" id="recovery-done">{{ crate::i18n::t("security.recovery_done") }}</a></p></div>
+</div>
+</div>
+</section>
+{% endblock %}

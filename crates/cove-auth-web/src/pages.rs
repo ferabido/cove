@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use axum::body::{Bytes, to_bytes};
 use axum::extract::{ConnectInfo, RawQuery, Request, State};
 use axum::response::{IntoResponse, Redirect, Response};
-use cove_core::sessions::{self, SESSION_LIFETIME, SignIn};
+use cove_core::sessions::{self, SESSION_LIFETIME, SignIn, SignInStep, SignedIn};
 use cove_core::users::{Credentials, Password};
 use cove_core::{Actor, Error};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -18,7 +18,7 @@ use crate::extract::{CsrfToken, SignedInUser};
 use crate::layer::{Resolved, append_cookie};
 use crate::renderer::AuthPage;
 use crate::texts::{self, Texts};
-use crate::{AuthWeb, CONSENT_PATH, REDIRECT_PARAMETER, SIGN_IN_PATH, SIGN_OUT_PATH};
+use crate::{AuthWeb, CONSENT_PATH, REDIRECT_PARAMETER, SECOND_FACTOR_PATH, SIGN_IN_PATH, SIGN_OUT_PATH};
 
 /// The largest form body of these pages.
 const MAX_BODY_BYTES: usize = 16 * 1024;
@@ -111,6 +111,14 @@ fn builtin_body(view: &AuthPage<'_>) -> String {
             error,
         } => sign_in_form(texts, csrf, login, redirect_to, *error),
         AuthPage::SignedIn { texts, csrf } => sign_out_form(texts, csrf),
+        AuthPage::SecondFactor {
+            texts,
+            csrf,
+            redirect_to,
+            code,
+            error,
+            ..
+        } => second_factor_form(texts, csrf, redirect_to, *code, *error),
         AuthPage::Consent {
             texts,
             csrf,
@@ -138,6 +146,23 @@ pub(crate) fn csrf_failed(auth: &AuthWeb, headers: &HeaderMap) -> Response {
             title: t.csrf_title,
             id: "csrf-error",
             text: t.csrf_text,
+            error: true,
+        },
+        true,
+    )
+}
+
+/// The answer to a request other than a page view from a user who must set up a second factor first.
+pub(crate) fn two_factor_required(auth: &AuthWeb, headers: &HeaderMap) -> Response {
+    let t = texts::for_request(headers);
+    page(
+        auth.renderer(),
+        StatusCode::FORBIDDEN,
+        AuthPage::Message {
+            texts: t,
+            title: t.second_factor_title,
+            id: "two-factor-required",
+            text: t.enrolment_required,
             error: true,
         },
         true,
@@ -176,7 +201,7 @@ pub(crate) fn safe_redirect(target: Option<&str>) -> String {
     }
 }
 
-fn query_field(query: Option<&str>, name: &str) -> Option<String> {
+pub(crate) fn query_field(query: Option<&str>, name: &str) -> Option<String> {
     serde_urlencoded::from_str::<Vec<(String, String)>>(query?)
         .ok()?
         .into_iter()
@@ -210,6 +235,43 @@ fn sign_in_form(t: &Texts, csrf: &CsrfToken, login: &str, redirect_to: &str, err
         password_label = escape(t.password_label),
         button = escape(t.sign_in_button),
     );
+    body
+}
+
+fn second_factor_form(
+    t: &Texts,
+    csrf: &CsrfToken,
+    redirect_to: &str,
+    code: bool,
+    error: Option<&str>,
+) -> String {
+    let mut body = String::new();
+    if let Some(error) = error {
+        let _ = writeln!(
+            body,
+            "<p class=\"error\" id=\"second-factor-error\" role=\"alert\">{}</p>",
+            escape(error)
+        );
+    }
+    if code {
+        let _ = write!(
+            body,
+            "<form method=\"post\" action=\"{SECOND_FACTOR_PATH}\" id=\"second-factor\">\n{csrf}\n\
+             <input type=\"hidden\" name=\"{REDIRECT_PARAMETER}\" value=\"{redirect}\">\n\
+             <p>{intro}</p>\n\
+             <label for=\"code\">{label}</label>\
+             <input type=\"text\" id=\"code\" name=\"code\" autocomplete=\"one-time-code\" \
+             autocapitalize=\"none\" spellcheck=\"false\" required autofocus>\n\
+             <p>{hint}</p>\n\
+             <button type=\"submit\">{button}</button>\n</form>\n",
+            csrf = csrf.hidden_input(),
+            redirect = escape(redirect_to),
+            intro = escape(t.second_factor_intro),
+            label = escape(t.code_label),
+            hint = escape(t.code_hint),
+            button = escape(t.verify_button),
+        );
+    }
     body
 }
 
@@ -300,24 +362,27 @@ pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Re
             .get(header::USER_AGENT)
             .and_then(|value| value.to_str().ok()),
     );
-    let mode = auth.config().cookies;
-    match sessions::sign_in(auth.ctx(), &resolved.actor, input).await {
-        Ok(signed) => {
-            let mut response = Redirect::to(&redirect_to).into_response();
+    match sessions::begin_sign_in(auth.ctx(), &resolved.actor, input).await {
+        Ok(SignInStep::Done(signed)) => session_redirect(&auth, &signed, &redirect_to),
+        Ok(SignInStep::SecondFactor(pending)) => {
+            let mode = auth.config().cookies;
+            let query =
+                serde_urlencoded::to_string([(REDIRECT_PARAMETER, redirect_to.as_str())]).unwrap_or_default();
+            let mut response = Redirect::to(&format!("{SECOND_FACTOR_PATH}?{query}")).into_response();
             append_cookie(
                 &mut response,
                 mode.set_cookie(
-                    mode.session_cookie(),
-                    signed.secret.expose(),
-                    Some(SESSION_LIFETIME),
+                    mode.second_factor_cookie(),
+                    pending.secret.expose(),
+                    Some(cove_core::twofa::CHALLENGE_LIFETIME),
                 ),
             );
-            append_cookie(&mut response, mode.delete_cookie(mode.seed_cookie()));
             response
                 .headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
         }
+        Ok(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         Err(error) => {
             let csrf = CsrfToken::new(resolved.csrf);
             let (status, message) = match &error {
@@ -342,6 +407,32 @@ pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Re
             response
         }
     }
+}
+
+/// The answer to a finished sign-in: the new session cookie, the seed and pending cookies removed, and
+/// the way back.
+pub(crate) fn session_redirect(auth: &AuthWeb, signed: &SignedIn, redirect_to: &str) -> Response {
+    let mut response = Redirect::to(redirect_to).into_response();
+    set_session_cookies(auth, signed, &mut response);
+    response
+}
+
+/// Adds the cookies of a new session to `response`.
+pub(crate) fn set_session_cookies(auth: &AuthWeb, signed: &SignedIn, response: &mut Response) {
+    let mode = auth.config().cookies;
+    append_cookie(
+        response,
+        mode.set_cookie(
+            mode.session_cookie(),
+            signed.secret.expose(),
+            Some(SESSION_LIFETIME),
+        ),
+    );
+    append_cookie(response, mode.delete_cookie(mode.seed_cookie()));
+    append_cookie(response, mode.delete_cookie(mode.second_factor_cookie()));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
 }
 
 /// `POST /user/logout`: ends the session and removes its cookie.

@@ -26,6 +26,7 @@ mod setup;
 mod teams;
 mod tokens;
 mod transfers;
+mod twofa;
 mod users;
 
 use std::sync::Arc;

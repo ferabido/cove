@@ -204,6 +204,11 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   account (disabled and pending under `approval`), `users::approve_user` (MCP tool `approve_user`) or
   `enable_user` approves it. Closed: the page is 404 and the sign-in page has no link; open: the new account is
   signed in; approval: the page says an administrator has to approve first.
+- **Two-factor** (E04.8, E04.9): `/user/settings/security` (`pages/security.rs`): authenticator app (QR code as inline
+  SVG, key, confirming code, recovery codes shown once), passkeys and security keys (the module
+  `js/webauthn.js`, loaded by `js/cove.js`, runs the ceremony for buttons with `data-webauthn`; the JSON
+  endpoints are `POST /user/settings/security/credentials[/options]`), and the second step of the sign-in
+  (`/user/login/second-factor`, `/user/login/passkey`, in `cove-auth-web`). Rules: `docs/dev/services.md`.
 - **Settings** (`/user/settings`, E04.7): `profile`, `account` (password), `appearance`, `keys` (placeholder
   until M08), `applications` (access tokens on `cove_core::tokens`; connected applications (OAuth grants, with revoke) and
   the user's own OAuth applications with a one-time client secret are on `cove_core::oauth`, E03.17). The profile, the preferences (language `en`/`de` or empty for the browser's, theme

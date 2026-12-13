@@ -9,6 +9,7 @@
 <a href="/user/settings"{% if section == "profile" %} aria-current="page"{% endif %}>{{ m::icon("user") }}{{ crate::i18n::t("settings.profile") }}</a>
 <a href="/user/settings/account"{% if section == "account" %} aria-current="page"{% endif %}>{{ m::icon("lock") }}{{ crate::i18n::t("settings.account") }}</a>
 <a href="/user/settings/sessions"{% if section == "sessions" %} aria-current="page"{% endif %}>{{ m::icon("monitor") }}{{ crate::i18n::t("settings.sessions") }}</a>
+<a href="/user/settings/security"{% if section == "security" %} aria-current="page"{% endif %}>{{ m::icon("shield-check") }}{{ crate::i18n::t("settings.security") }}</a>
 <a href="/user/settings/appearance"{% if section == "appearance" %} aria-current="page"{% endif %}>{{ m::icon("sun-moon") }}{{ crate::i18n::t("settings.appearance") }}</a>
 <a href="/user/settings/keys"{% if section == "keys" %} aria-current="page"{% endif %}>{{ m::icon("key-round") }}{{ crate::i18n::t("settings.keys") }}</a>
 <a href="/user/settings/applications"{% if section == "applications" %} aria-current="page"{% endif %}>{{ m::icon("terminal") }}{{ crate::i18n::t("settings.applications") }}</a>

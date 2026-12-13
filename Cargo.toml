@@ -120,6 +120,10 @@ tree-sitter-html = "0.23"
 comrak = { version = "1.4", default-features = false, features = ["shortcodes"] }
 ammonia = "4"
 
+# QR codes of the authenticator-app enrolment (E04.8), rendered as inline SVG on the server: pure Rust,
+# MIT or Apache-2.0, no dependencies without the `image` feature.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
 # Tests
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "http2"] }

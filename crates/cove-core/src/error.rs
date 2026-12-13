@@ -243,6 +243,10 @@ pub mod codes {
     pub const NOT_TEAM_REPOSITORY: &str = "not_team_repository";
     /// The team covers every repository of its organization: it has no list to change.
     pub const INCLUDES_ALL_REPOSITORIES: &str = "includes_all_repositories";
+    /// The user has a second factor: the password alone does not sign in (use the two-step sign-in).
+    pub const SECOND_FACTOR_REQUIRED: &str = "second_factor_required";
+    /// An authenticator app is set up already; remove it before enrolling another.
+    pub const TOTP_ENABLED: &str = "totp_enabled";
 }
 
 #[cfg(test)]

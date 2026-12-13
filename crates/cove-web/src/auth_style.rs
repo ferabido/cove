@@ -37,6 +37,17 @@ struct SignInPage<'a> {
 }
 
 #[derive(Template)]
+#[template(path = "pages/auth/second_factor.html")]
+struct SecondFactorPage<'a> {
+    shell: Shell,
+    texts: &'static Texts,
+    redirect_to: &'a str,
+    code: bool,
+    webauthn: bool,
+    error: Option<&'a str>,
+}
+
+#[derive(Template)]
 #[template(path = "pages/auth/signed_in.html")]
 struct SignedInPage {
     shell: Shell,
@@ -86,6 +97,22 @@ impl PageRenderer for Styled {
             AuthPage::SignedIn { texts, csrf } => SignedInPage {
                 shell: shell(csrf.as_str()),
                 texts,
+            }
+            .render(),
+            AuthPage::SecondFactor {
+                texts,
+                csrf,
+                redirect_to,
+                code,
+                webauthn,
+                error,
+            } => SecondFactorPage {
+                shell: shell(csrf.as_str()),
+                texts,
+                redirect_to,
+                code: *code,
+                webauthn: *webauthn,
+                error: *error,
             }
             .render(),
             AuthPage::Consent {

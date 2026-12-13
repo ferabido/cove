@@ -55,6 +55,14 @@ impl CookieMode {
         }
     }
 
+    /// The name of the cookie that holds a pending second-factor sign-in (E04.8).
+    pub fn second_factor_cookie(self) -> &'static str {
+        match self {
+            Self::Host => "__Host-cove_2fa",
+            Self::Insecure => "cove_2fa",
+        }
+    }
+
     /// A `Set-Cookie` value. `max_age` `None` makes a cookie that ends with the browser session;
     /// `Some(ZERO)` deletes it.
     pub(crate) fn set_cookie(self, name: &str, value: &str, max_age: Option<Duration>) -> HeaderValue {

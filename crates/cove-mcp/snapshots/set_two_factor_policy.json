@@ -1,0 +1,27 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "require": {
+        "description": "`true`: every user must have a second factor; `false`: it is optional.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "require"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "require_two_factor": {
+        "description": "Whether every user must have a second factor.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "require_two_factor"
+    ],
+    "type": "object"
+  }
+}

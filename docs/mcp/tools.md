@@ -19,7 +19,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
 
@@ -2556,6 +2556,28 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_tool_calls.json`](../../crates/cove-mcp/snapshots/list_tool_calls.json)
+
+### `set_two_factor_policy`: Set the two-factor policy
+
+Require two-factor authentication for every user of the instance, or stop requiring it (administrators only). While it is required, users without a second factor (an authenticator app, a passkey or a security key) are sent to set one up right after signing in and can do nothing else on the web interface until they have. Access tokens are not affected. Returns the policy now in force.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `require` | boolean | yes | `true`: every user must have a second factor; `false`: it is optional. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `require_two_factor` | boolean | yes | Whether every user must have a second factor. |
+
+Schemas: [`snapshots/set_two_factor_policy.json`](../../crates/cove-mcp/snapshots/set_two_factor_policy.json)
 
 ### `list_oidc_signing_keys`: List OpenID Connect signing keys
 

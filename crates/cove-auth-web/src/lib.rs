@@ -27,6 +27,17 @@
 //! Handlers take [`Viewer`] (anyone), [`SignedInUser`] (redirects anonymous visitors of a page to the
 //! sign-in page, answers `401` to other requests) or [`CsrfToken`] as extractors.
 //!
+//! # Two-factor sign-in
+//!
+//! A user with a second factor (`cove_core::twofa`) who gives the right password gets the cookie
+//! `__Host-cove_2fa` (the pending sign-in, five minutes) and is sent to [`SECOND_FACTOR_PATH`]; the session
+//! cookie is set only after the code, recovery code, passkey or security key was accepted. Everything
+//! behind the session layer, the OAuth authorization endpoint included, therefore needs the second factor.
+//! Passkeys sign in on their own ([`PASSKEY_PATH`]). While the instance requires two-factor authentication
+//! the session layer sends users who have none to [`SECURITY_SETTINGS_PATH`]. The WebAuthn endpoints are
+//! JSON `POST`s that carry the CSRF token in the header like every script request; the browser side is the
+//! web UI's module script.
+//!
 //! # The CSRF token
 //!
 //! A form sends it as the hidden field `_csrf` ([`CSRF_FIELD`], [`CsrfToken::hidden_input`]); a script as
@@ -53,6 +64,7 @@ mod layer;
 mod oauth;
 mod pages;
 mod renderer;
+mod second_factor;
 mod texts;
 
 use std::sync::Arc;
@@ -73,6 +85,19 @@ pub use texts::Texts;
 pub const SIGN_IN_PATH: &str = "/user/login";
 /// The path of sign-out (`POST` only). Gitea's path.
 pub const SIGN_OUT_PATH: &str = "/user/logout";
+/// The path of the second step of the sign-in (E04.8): `GET` shows the form, `POST` answers with a code.
+pub const SECOND_FACTOR_PATH: &str = "/user/login/second-factor";
+/// `POST` (JSON): starts the WebAuthn answer of the second step.
+pub const SECOND_FACTOR_WEBAUTHN_OPTIONS_PATH: &str = "/user/login/second-factor/webauthn/options";
+/// `POST` (JSON): finishes the WebAuthn answer of the second step.
+pub const SECOND_FACTOR_WEBAUTHN_PATH: &str = "/user/login/second-factor/webauthn";
+/// `POST` (JSON): starts a passkey sign-in.
+pub const PASSKEY_OPTIONS_PATH: &str = "/user/login/passkey/options";
+/// `POST` (JSON): finishes a passkey sign-in.
+pub const PASSKEY_PATH: &str = "/user/login/passkey";
+/// The security settings, where users set up a second factor; the only place besides sign-out that users
+/// without one may use while the instance requires it.
+pub const SECURITY_SETTINGS_PATH: &str = "/user/settings/security";
 /// The path of the consent page (`GET ?request=<id>` shows it, `POST` decides).
 pub const CONSENT_PATH: &str = "/user/consent";
 /// The query parameter and form field with the path to return to after signing in.
@@ -185,6 +210,23 @@ impl AuthWeb {
         let pages = Router::new()
             .route(SIGN_IN_PATH, get(pages::sign_in_page).post(pages::sign_in))
             .route(SIGN_OUT_PATH, axum::routing::post(pages::sign_out))
+            .route(
+                SECOND_FACTOR_PATH,
+                get(second_factor::page_handler).post(second_factor::answer),
+            )
+            .route(
+                SECOND_FACTOR_WEBAUTHN_OPTIONS_PATH,
+                axum::routing::post(second_factor::webauthn_options),
+            )
+            .route(
+                SECOND_FACTOR_WEBAUTHN_PATH,
+                axum::routing::post(second_factor::webauthn_answer),
+            )
+            .route(
+                PASSKEY_OPTIONS_PATH,
+                axum::routing::post(second_factor::passkey_options),
+            )
+            .route(PASSKEY_PATH, axum::routing::post(second_factor::passkey_sign_in))
             .route(CONSENT_PATH, get(pages::consent_page).post(pages::consent_decide))
             .route(core_oauth::AUTHORIZE_PATH, get(oauth::authorize))
             .with_state(self.clone());

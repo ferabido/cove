@@ -2,6 +2,7 @@
 //! `list_tool_calls`, the audit trail of tool calls.
 
 use cove_core::audit::{self, ToolCallEntry, ToolCallQuery};
+use cove_core::instance::{self, UpdateInstanceSettings};
 use cove_core::{Access, ActorRef, Scope, ScopeCategory, Timestamp, UserId, codes};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,9 @@ use crate::registry::{Budget, Effect, Registry, ToolSpec};
 
 /// The scope that lets a token see the admin tools.
 const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Admin)];
+
+/// The scope that lets a token change instance settings.
+const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Admin)];
 
 /// The most bytes of one call's arguments in a listing.
 const ARGUMENTS_MAX_BYTES: usize = 1024;
@@ -30,9 +34,58 @@ pub const LIST_TOOL_CALLS: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `set_two_factor_policy`.
+pub const SET_TWO_FACTOR_POLICY: ToolSpec = ToolSpec {
+    name: "set_two_factor_policy",
+    title: "Set the two-factor policy",
+    description: "Require two-factor authentication for every user of the instance, or stop requiring it (administrators only). While it is required, users without a second factor (an authenticator app, a passkey or a security key) are sent to set one up right after signing in and can do nothing else on the web interface until they have. Access tokens are not affected. Returns the policy now in force.",
+    toolset: "admin",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools of the toolset.
 pub fn register(registry: &mut Registry) {
-    registry.add(LIST_TOOL_CALLS, list_tool_calls);
+    registry
+        .add(LIST_TOOL_CALLS, list_tool_calls)
+        .add(SET_TWO_FACTOR_POLICY, set_two_factor_policy);
+}
+
+/// Input of `set_two_factor_policy`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetTwoFactorPolicyInput {
+    /// `true`: every user must have a second factor; `false`: it is optional.
+    pub require: bool,
+}
+
+/// The two-factor policy.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TwoFactorPolicy {
+    /// Whether every user must have a second factor.
+    pub require_two_factor: bool,
+}
+
+impl crate::output::ToolOutput for TwoFactorPolicy {}
+
+async fn set_two_factor_policy(
+    call: ToolCall,
+    input: SetTwoFactorPolicyInput,
+) -> Result<TwoFactorPolicy, ToolError> {
+    let settings = instance::update_instance_settings(
+        call.ctx(),
+        call.actor(),
+        UpdateInstanceSettings {
+            require_two_factor: Some(input.require),
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok(TwoFactorPolicy {
+        require_two_factor: settings.require_two_factor,
+    })
 }
 
 /// Input of `list_tool_calls`.
