@@ -109,18 +109,24 @@ async fn filters_sorting_and_cursors_of_one_repository() {
     assert_eq!(listed(by("BOB")).await, [3, 2]);
     assert_eq!(listed(by("alice")).await, [4, 1]);
     assert_eq!(listed(by("nobody")).await, Vec::<i64>::new());
-    // Text: title or body, case-insensitive; the wildcards are literal.
+    // Text: title, body or comment (FTS5).
     let text = |text: &str| IssueQuery {
         text: Some(text.to_owned()),
         state: StateFilter::All,
         ..in_repo(repo.id)
     };
     assert_eq!(listed(text("crash")).await, [3, 1]);
+    // Words match as prefixes, all of them must be found, case and accents do not matter.
+    assert_eq!(listed(text("CRA sta")).await, [1]);
     assert_eq!(listed(text("100%")).await, [2]);
-    assert_eq!(listed(text("%")).await, [2]);
-    assert_eq!(listed(text("_")).await, [2]);
-    assert_eq!(listed(text("\\")).await, [2]);
-    assert_eq!(listed(text("a_c")).await, Vec::<i64>::new());
+    assert_eq!(listed(text("brok thing")).await, [2]);
+    assert_eq!(listed(text("crash thing")).await, Vec::<i64>::new());
+    // Text without a word matches nothing; the syntax of FTS5 is just punctuation.
+    for nothing in ["%", "_", "\\", "*", "NEAR(", "title:crash", "crash OR zzz"] {
+        assert_eq!(listed(text(nothing)).await, Vec::<i64>::new(), "{nothing}");
+    }
+    assert_eq!(listed(text("\"crash")).await, [3, 1]);
+    assert_eq!(listed(text("crash -third")).await, [3]);
     assert_eq!(listed(text("   ")).await, [4, 3, 2, 1]);
     assert_eq!(
         issues::list_issues(f.ctx(), &alice, text(&"x".repeat(101)), PageRequest::first())

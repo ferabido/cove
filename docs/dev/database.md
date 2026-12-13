@@ -289,9 +289,12 @@ filters and cursors).
 - Keyset pagination on `(sort key, id)`; one index per sort and state filter
   (`issues_repository_state_{created,updated,comments}`, `issues_repository_{created,updated}`), and
   `issues_author_{updated,created}` for "my issues".
-- Text search is `LIKE '%text%' ESCAPE '\'` over title and body. With 100,000 issues in one repository a
-  page stays well inside the bound of the test (`tests/issue_queries.rs`); FTS5 (which would also cover
-  comments) is not used and can be added later in its own migration without changing the API.
+- Text search is FTS5 (migration `0019_issue_references_and_search.sql`, E10.2): `issue_search` (title, body;
+  external content over `issues`) and `issue_comment_search` (external content over `issue_timeline`, only
+  `comment` entries), kept in step by triggers, so every writer including bulk inserts is covered.
+  `cove_store::issues::search_expression` turns the user's text into quoted prefix terms (only letters
+  and digits get through, so FTS5 syntax cannot be injected). This is the one SQLite-only part of the
+  schema; PostgreSQL gets a `tsvector` equivalent in M47.
 - **Adding a filter** (labels, milestone, assignee, mentions, ...): add a field to `IssueFilter` and a
   condition to `push_filter` in the store, a field to `IssueQuery` (it has `Default`; JSON fields may
   be missing) and set it in `query.rs::filter`; the counters use the same function.
@@ -316,6 +319,13 @@ The list filters (`labels`, `milestone`, `no_milestone`, `assignee`, `no_assigne
 conditions in `push_filter` and resolve names in SQL, so they cost no extra query. Filters by id for other
 callers: `cove_store::{labels::push_has_label, milestones::push_in_milestone,
 issue_links::push_assigned_to, issue_links::push_mentioning}` (query over `issues i`).
+
+### References (E10.7)
+
+Migration 0019 adds `issue_timeline.ref_issue_id` and `ref_comment_id` (both `ON DELETE CASCADE`): a
+`referenced` entry lives in the timeline of the target and names the source issue and comment (NULL: the
+body). Parser `issues/refs.rs` (`parse_references`, `strip_code`), rules in `issues/references.rs`
+(who may create one, who sees it, edits).
 
 ## Known gaps
 

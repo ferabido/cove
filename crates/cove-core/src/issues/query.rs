@@ -12,13 +12,13 @@
 //!
 //! # Filters
 //!
-//! `kind` (issues by default), `state` (open by default), `author` (a user name), `text` (a substring of
-//! the title or body, case-insensitive for ASCII, `%`, `_` and `\` literal; at most [`TEXT_MAX_LEN`]
+//! `kind` (issues by default), `state` (open by default), `author` (a user name), `text` (words, at most [`TEXT_MAX_LEN`]
 //! characters), `created_from`/`created_until` and `updated_from`/`updated_until` (from inclusive, until
 //! exclusive), `labels` (all of them, by name), `milestone` (by title) or `no_milestone`, `assignee` or
-//! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6). All given filters apply together. Text search is a `LIKE` over title and body (not an FTS5
-//! index): measured with 100,000 issues in one repository it stays far inside the budget of the tests
-//! (`tests/issues.rs`), and an index would have to be kept in step with every edit.
+//! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6). All given filters apply together. `text` is a full-text search (SQLite FTS5, migration 0019) over
+//! titles, bodies and comments: every word of the text must occur somewhere in the issue, as the start of
+//! a word, without regard to case or accents; punctuation separates words and never reaches the FTS5
+//! syntax; a text without a word matches nothing, a blank one is no filter.
 //!
 //! # Order and cursors
 //!
