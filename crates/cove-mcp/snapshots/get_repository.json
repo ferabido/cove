@@ -99,6 +99,14 @@
       }
     },
     "properties": {
+      "archived": {
+        "description": "Archived: read-only until it is taken out of the archive.",
+        "type": "boolean"
+      },
+      "archived_at": {
+        "description": "When it was archived (RFC 3339, UTC); absent when it is not.",
+        "type": "string"
+      },
       "clone_url_http": {
         "description": "The URL to clone from over HTTP.",
         "type": "string"
@@ -159,6 +167,10 @@
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",
         "description": "`public` or `private`."
+      },
+      "website": {
+        "$ref": "#/$defs/Untrusted",
+        "description": "The website (user content); absent when none."
       }
     },
     "required": [
@@ -168,6 +180,7 @@
       "name",
       "full_name",
       "visibility",
+      "archived",
       "default_branch",
       "object_format",
       "empty",

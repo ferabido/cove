@@ -1,8 +1,10 @@
-//! The `repositories` table: constraints and the list query (the rules are tested in `cove-core`).
+//! The `repositories` table: constraints, the list query, redirects of old names, the archive flag and
+//! the holders of restricted tokens (the rules are tested in `cove-core`).
 
 use super::open_temp;
 use crate::ids::{RepoId, UserId};
 use crate::repos::{self, ListRepos, NewRepo, RepoUpdate, Visible};
+use crate::tokens::{self, NewToken, RestrictedHolder};
 use crate::users::{self, NewUser};
 use crate::{Store, StoreError, Timestamp};
 
@@ -101,6 +103,9 @@ async fn names_are_unique_per_owner_in_lowercase() {
     );
     assert!(row.is_empty);
     assert_eq!(row.git_size, 0);
+    assert_eq!(row.website, "");
+    assert!(!row.archived);
+    assert_eq!(row.archived_at, None);
     assert_eq!(repos::get(reader, RepoId::new(999)).await.unwrap(), None);
     store.close().await;
 }
@@ -139,6 +144,7 @@ async fn constraints_hold() {
         name: "Renamed",
         lower_name: "renamed",
         description: "text",
+        website: "https://example.com",
         is_private: true,
         default_branch: "dev",
         now: Timestamp::from_unix_millis(5),
@@ -150,12 +156,37 @@ async fn constraints_hold() {
         (
             row.name.as_str(),
             row.description.as_str(),
+            row.website.as_str(),
             row.is_private,
             row.default_branch.as_str()
         ),
-        ("Renamed", "text", true, "dev")
+        ("Renamed", "text", "https://example.com", true, "dev")
     );
     assert_eq!(row.updated_at, Timestamp::from_unix_millis(5));
+
+    // The archive flag and its time go together.
+    let mut tx = store.write().await.unwrap();
+    let at = Timestamp::from_unix_millis(7);
+    repos::set_archived(&mut tx, id, Some(at), at).await.unwrap();
+    tx.commit().await.unwrap();
+    let row = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.archived, row.archived_at, row.updated_at),
+        (true, Some(at), at)
+    );
+    let mut tx = store.write().await.unwrap();
+    let later = Timestamp::from_unix_millis(9);
+    repos::set_archived(&mut tx, id, None, later).await.unwrap();
+    assert!(matches!(
+        repos::set_archived(&mut tx, RepoId::new(999), None, later).await,
+        Err(StoreError::NotFound)
+    ));
+    tx.commit().await.unwrap();
+    let row = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.archived, row.archived_at, row.updated_at),
+        (false, None, later)
+    );
     let mut tx = store.write().await.unwrap();
     repos::delete(&mut tx, id).await.unwrap();
     assert!(matches!(
@@ -223,5 +254,141 @@ async fn the_list_filters_and_pages() {
         ..list_all()
     };
     assert_eq!(names(&store, &after).await, ["bob/B"]);
+    store.close().await;
+}
+
+#[tokio::test]
+async fn names_resolve_through_redirects_until_a_repository_takes_them() {
+    let (store, _dir) = open_temp().await;
+    let alice = user(&store, "alice").await;
+    let bob = user(&store, "bob").await;
+    let current = repo(&store, alice, "current", false).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let now = Timestamp::from_unix_millis(1);
+    repos::add_redirect(&mut tx, alice, "old", current, now)
+        .await
+        .unwrap();
+    repos::add_redirect(&mut tx, alice, "older", current, now)
+        .await
+        .unwrap();
+    // Bob's old name may lead to Alice's repository (a transfer, M11).
+    repos::add_redirect(&mut tx, bob, "moved", current, now)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let reader = store.reader();
+    for (owner, name) in [
+        ("alice", "current"),
+        ("alice", "old"),
+        ("alice", "older"),
+        ("bob", "moved"),
+    ] {
+        let row = repos::get_by_name(reader, owner, name).await.unwrap().unwrap();
+        assert_eq!(
+            (row.id, row.name.as_str()),
+            (current, "current"),
+            "{owner}/{name}"
+        );
+    }
+    assert_eq!(repos::get_by_name(reader, "bob", "old").await.unwrap(), None);
+    assert_eq!(
+        repos::redirects_to(reader, current, 10).await.unwrap(),
+        [
+            ("alice".to_owned(), "old".to_owned()),
+            ("alice".to_owned(), "older".to_owned()),
+            ("bob".to_owned(), "moved".to_owned()),
+        ]
+    );
+
+    // A repository of the name wins over the redirect; adding the redirect again moves it.
+    let other = repo(&store, alice, "old", false).await.unwrap();
+    let row = repos::get_by_name(reader, "alice", "old").await.unwrap().unwrap();
+    assert_eq!(row.id, other);
+    let mut tx = store.write().await.unwrap();
+    repos::add_redirect(&mut tx, alice, "older", other, now)
+        .await
+        .unwrap();
+    assert!(repos::delete_redirect(&mut tx, alice, "old").await.unwrap());
+    assert!(!repos::delete_redirect(&mut tx, alice, "old").await.unwrap());
+    tx.commit().await.unwrap();
+    let row = repos::get_by_name(reader, "alice", "older")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.id, other);
+
+    // Deleting a repository deletes its redirects.
+    let mut tx = store.write().await.unwrap();
+    repos::delete(&mut tx, current).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(repos::redirects_to(reader, current, 10).await.unwrap().is_empty());
+    assert_eq!(repos::get_by_name(reader, "bob", "moved").await.unwrap(), None);
+    store.close().await;
+}
+
+#[tokio::test]
+async fn the_holders_of_tokens_restricted_to_a_repository() {
+    let (store, _dir) = open_temp().await;
+    let alice = user(&store, "alice").await;
+    let bob = user(&store, "bob").await;
+    let carol = user(&store, "carol").await;
+    let id = repo(&store, alice, "demo", false).await.unwrap();
+    let elsewhere = repo(&store, alice, "elsewhere", false).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    for (owner, name, restricted, expires_at, repo) in [
+        (bob, "one", true, None, id),
+        (bob, "two", true, Some(100), id),
+        (bob, "gone", true, Some(10), id),
+        (alice, "mine", true, None, id),
+        (carol, "other repo", true, None, elsewhere),
+        // Rows of an unrestricted token do not restrict it.
+        (carol, "unrestricted", false, None, id),
+    ] {
+        let token = tokens::insert(
+            &mut tx,
+            &NewToken {
+                user_id: owner,
+                name,
+                lower_name: name,
+                prefix: "abcdefgh",
+                token_hash: name,
+                scopes: "all",
+                read_only: false,
+                restricted,
+                expires_at: expires_at.map(Timestamp::from_unix_millis),
+                now: Timestamp::UNIX_EPOCH,
+            },
+        )
+        .await
+        .unwrap();
+        tokens::insert_repositories(&mut tx, token, &[repo])
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let holders = tokens::restricted_to(store.reader(), id, Timestamp::from_unix_millis(50), 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        holders,
+        [
+            RestrictedHolder {
+                user_id: alice,
+                is_admin: false,
+                tokens: 1
+            },
+            RestrictedHolder {
+                user_id: bob,
+                is_admin: false,
+                tokens: 2
+            },
+        ]
+    );
+    let first = tokens::restricted_to(store.reader(), id, Timestamp::from_unix_millis(50), 1)
+        .await
+        .unwrap();
+    assert_eq!(first.len(), 1);
     store.close().await;
 }

@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 
 use super::repos::{Fixture, token, user};
 use crate::instance::{self, UpdateInstanceSettings};
-use crate::repos::{self, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility};
+use crate::repos::{
+    self, ChangeVisibility, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility,
+};
 use crate::{Actor, Error, PageRequest, RepoId};
 
 async fn set_require_sign_in(f: &Fixture, on: bool) {
@@ -35,6 +37,20 @@ async fn private_repositories_are_not_found_for_those_without_access() {
         let result = repos::update_repository(f.ctx(), &actor, UpdateRepository::of(secret.id)).await;
         assert_eq!(result, Err(Error::NotFound), "{actor:?}");
         let result = repos::delete_repository(f.ctx(), &actor, secret.id.into()).await;
+        assert_eq!(result, Err(Error::NotFound), "{actor:?}");
+        let result =
+            repos::preview_visibility_change(f.ctx(), &actor, secret.id.into(), Visibility::Public).await;
+        assert_eq!(result, Err(Error::NotFound), "{actor:?}");
+        let change = ChangeVisibility {
+            repo: secret.id.into(),
+            visibility: Visibility::Public,
+            confirm: "x".into(),
+        };
+        let result = repos::change_visibility(f.ctx(), &actor, change).await;
+        assert_eq!(result, Err(Error::NotFound), "{actor:?}");
+        let result = repos::archive_repository(f.ctx(), &actor, secret.id.into()).await;
+        assert_eq!(result, Err(Error::NotFound), "{actor:?}");
+        let result = repos::unarchive_repository(f.ctx(), &actor, secret.id.into()).await;
         assert_eq!(result, Err(Error::NotFound), "{actor:?}");
     }
     for (actor, level) in [
@@ -194,9 +210,13 @@ fn bypassing(source: &str) -> Vec<String> {
 
 #[test]
 fn every_service_function_calls_the_access_check() {
-    let source = include_str!("../repos/mod.rs");
-    let names: Vec<String> = top_level_functions(source)
-        .into_iter()
+    let sources = [
+        include_str!("../repos/mod.rs"),
+        include_str!("../repos/settings.rs"),
+    ];
+    let names: Vec<String> = sources
+        .iter()
+        .flat_map(|source| top_level_functions(source))
         .map(|(name, _)| name)
         .collect();
     assert_eq!(
@@ -208,10 +228,16 @@ fn every_service_function_calls_the_access_check() {
             "update_repository",
             "delete_repository",
             "purge_trash",
+            "preview_visibility_change",
+            "change_visibility",
+            "archive_repository",
+            "unarchive_repository",
         ],
         "a new service function is scanned too; update this list"
     );
-    assert_eq!(bypassing(source), Vec::<String>::new());
+    for source in sources {
+        assert_eq!(bypassing(source), Vec::<String>::new());
+    }
 
     // The scan catches a planted function that decides nothing.
     let planted = "pub async fn sneaky(ctx: &Ctx) -> Result<(), Error> {\n    store::delete(1).await\n}\n\
