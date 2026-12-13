@@ -9,6 +9,9 @@
 //! 4. The sources of `cove-core` contain no path into rgit: the services call the typed operations of
 //!    `cove-git` (`RepoStorage`), never the library (and `cove-git` re-exports none of its types).
 //!
+//! 5. Leaf foundations (`cove-markup`): depend on no workspace crate, no sqlx and no rgit, and their
+//!    sources hold no SQL and no path into the layers (HTML in, HTML out: text and ids only).
+//!
 //! Each check is also run on a planted violation, so a rule that silently matches nothing fails.
 
 use std::collections::BTreeSet;
@@ -57,6 +60,9 @@ const INTERFACES: &[&str] = &[
     "cove-web",
     "cove-api",
 ];
+
+/// Foundation crates that depend on no other workspace crate: they take text and ids and return HTML.
+const LEAF_FOUNDATIONS: &[&str] = &["cove-markup"];
 
 /// The workspace crates an interface may depend on (normal and build dependencies): the services, and the
 /// browser sessions over HTTP (an interface itself, which holds no rules either).
@@ -172,6 +178,92 @@ fn interface_violations(meta: &Value) -> Vec<(String, String, String)> {
         }
     }
     found
+}
+
+/// Violations of the leaf-foundation rule as `(crate, dependency)`.
+fn leaf_violations(meta: &Value) -> Vec<(String, String)> {
+    let members = members(meta);
+    let names: BTreeSet<&str> = members.iter().map(|p| p["name"].as_str().unwrap()).collect();
+    let mut found = Vec::new();
+    for package in members
+        .iter()
+        .filter(|p| LEAF_FOUNDATIONS.contains(&p["name"].as_str().unwrap()))
+    {
+        let member = package["name"].as_str().unwrap();
+        for dep in package["dependencies"].as_array().unwrap() {
+            let dep_name = dep["name"].as_str().unwrap();
+            let rgit = dep["source"].as_str().unwrap_or("").contains(RGIT_SOURCE);
+            if names.contains(dep_name) || INTERFACE_NEVER_USES.contains(&dep_name) || rgit {
+                found.push((member.to_string(), dep_name.to_string()));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn leaf_foundations_depend_on_no_workspace_crate() {
+    let meta = metadata();
+    assert!(
+        members(&meta)
+            .iter()
+            .any(|p| LEAF_FOUNDATIONS.contains(&p["name"].as_str().unwrap())),
+        "cove-markup is not a workspace member"
+    );
+    let found = leaf_violations(&meta);
+    assert!(
+        found.is_empty(),
+        "leaf foundations (crate, dependency): {found:#?}"
+    );
+
+    // The rule catches planted dependencies.
+    let dep = |name: &str, source: Option<&str>| json!({ "name": name, "kind": null, "source": source });
+    let planted = json!({
+        "workspace_members": ["cove-markup 0.1.0", "cove-core 0.1.0"],
+        "packages": [
+            { "id": "cove-markup 0.1.0", "name": "cove-markup", "dependencies": [
+                dep("cove-core", None), dep("sqlx", Some("registry+x")), dep("comrak", Some("registry+x")) ] },
+            { "id": "cove-core 0.1.0", "name": "cove-core", "dependencies": [] },
+        ]
+    });
+    assert_eq!(
+        leaf_violations(&planted),
+        [
+            ("cove-markup".to_string(), "cove-core".to_string()),
+            ("cove-markup".to_string(), "sqlx".to_string())
+        ]
+    );
+}
+
+#[test]
+fn leaf_foundation_sources_hold_no_sql_and_no_layers() {
+    let root = workspace_root();
+    let mut found = Vec::new();
+    for leaf in LEAF_FOUNDATIONS {
+        let dir = root.join("crates").join(leaf);
+        let files = source_files(&dir);
+        assert!(!files.is_empty(), "no sources under {}", dir.display());
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            for violation in scan_source(&source) {
+                found.push(format!(
+                    "crates/{leaf}/{}:{violation}",
+                    file.strip_prefix(&dir).unwrap().display()
+                ));
+            }
+            for (at, _) in source.match_indices("cove_core") {
+                found.push(format!(
+                    "crates/{leaf}/{}: `cove_core` at byte {at}",
+                    file.strip_prefix(&dir).unwrap().display()
+                ));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "leaf foundations know no services:\n{}",
+        found.join("\n")
+    );
 }
 
 #[test]

@@ -1,0 +1,82 @@
+/*
+ * Syntax highlighting: the classes `cove-markup` writes (`<span class="hl-…">`), one rule per token kind.
+ *
+ * The colours follow the theme the way the design tokens do: written once with light-dark(), so the page's
+ * `color-scheme` (system, or `data-theme` on <html> or any element) decides. Each colour is at least 4.5:1
+ * against `--color-code-bg` in both themes. Load it on pages that show code (blobs, Markdown, diffs).
+ */
+
+:root,
+[data-theme] {
+  --hl-comment: light-dark(#5a6675, #8d99a8);
+  --hl-keyword: light-dark(#b0214f, #ff7b9c);
+  --hl-string: light-dark(#0f6b3a, #7fd39a);
+  --hl-number: light-dark(#8a4b00, #f0a86a);
+  --hl-function: light-dark(#0a5fa8, #79b8f5);
+  --hl-type: light-dark(#6a3fb5, #b99cf2);
+  --hl-constant: light-dark(#9a3d00, #f3a176);
+  --hl-property: light-dark(#0a6480, #6cc3dd);
+  --hl-attribute: light-dark(#7a5a00, #e0be66);
+  --hl-tag: light-dark(#a3265b, #ff8fb0);
+  --hl-operator: light-dark(#3d4756, #b4bfcc);
+  --hl-escape: light-dark(#b0214f, #ff7b9c);
+}
+
+.hl-comment {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+.hl-keyword {
+  color: var(--hl-keyword);
+}
+
+.hl-string,
+.hl-string-special {
+  color: var(--hl-string);
+}
+
+.hl-escape {
+  color: var(--hl-escape);
+}
+
+.hl-number {
+  color: var(--hl-number);
+}
+
+.hl-function,
+.hl-function-builtin {
+  color: var(--hl-function);
+}
+
+.hl-type,
+.hl-type-builtin,
+.hl-label {
+  color: var(--hl-type);
+}
+
+.hl-constant,
+.hl-constant-builtin,
+.hl-variable-builtin {
+  color: var(--hl-constant);
+}
+
+.hl-property {
+  color: var(--hl-property);
+}
+
+.hl-attribute {
+  color: var(--hl-attribute);
+}
+
+.hl-tag {
+  color: var(--hl-tag);
+}
+
+.hl-operator {
+  color: var(--hl-operator);
+}
+
+.hl-variable-parameter {
+  font-style: italic;
+}

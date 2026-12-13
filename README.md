@@ -17,6 +17,7 @@ Status: **M00, M02, M04, M10, M11, M12 and M19 done.** Users, organizations, rep
 | `crates/cove-store/` | Database access: SQLite, migrations, typed ids; the only crate with SQL |
 | `crates/cove-git/` | Git operations through the rgit library; the only crate that depends on rgit |
 | `crates/cove-jobs/` | Persistent job queue and scheduler (from M06) |
+| `crates/cove-markup/` | Syntax highlighting and Markdown rendering: text in, safe HTML out (M22) |
 | `crates/cove-transport/` | Smart HTTP and SSH git transport (from M03) |
 | `crates/cove-mcp/` | The MCP server (from M04) |
 | `crates/cove-test/` | Test harness: server in the test process, clients, fixtures |

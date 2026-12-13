@@ -38,7 +38,7 @@ Dependencies point downwards only. The rule that keeps functions and interfaces 
 | `cove-transport` | Smart HTTP, built-in SSH server, later LFS | M03, M08 |
 | `cove-mcp` | MCP server: transports, authorization, tool framework, toolsets, resources, prompts | M04 |
 | `cove-web` | Web UI: templates, assets, page handlers | M19 |
-| `cove-markup` | Markdown, sanitizer, syntax highlighting, HTML rendering of diffs | M20 |
+| `cove-markup` | Markdown, sanitizer, syntax highlighting (a leaf foundation: no workspace dependency) | M22 |
 | `cove-api` | REST API v1 | M27 |
 | `cove-test` | Test harness: server in the test process, clients, fixtures | M00 |
 
