@@ -37,8 +37,8 @@ use cove_store::Timestamp;
 use cove_store::ids::UserId;
 use cove_store::oidc::{self as store, KeyRow, NewKey};
 use cove_store::{oauth as oauth_store, profiles, users as user_store};
-use p256::ecdsa::signature::Signer;
-use p256::ecdsa::{Signature, SigningKey};
+use ring::rand::SystemRandom;
+use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -179,7 +179,7 @@ fn b64(bytes: &[u8]) -> String {
     Base64UrlUnpadded::encode_string(bytes)
 }
 
-/// A new key: the JWK of the public part, its thumbprint and the secret scalar.
+/// A new key: the JWK of the public part, its thumbprint and the private key (PKCS#8 DER).
 struct Generated {
     kid: String,
     public_jwk: String,
@@ -187,19 +187,17 @@ struct Generated {
 }
 
 fn generate_key() -> Result<Generated, Error> {
-    let signing = loop {
-        let mut bytes = [0u8; 32];
-        getrandom::fill(&mut bytes).map_err(|_| Error::Internal)?;
-        // A scalar of zero or beyond the group order is not a key: draw again (practically never).
-        if let Ok(key) = SigningKey::from_slice(&bytes) {
-            break key;
-        }
-    };
-    let point = signing.verifying_key().to_encoded_point(false);
-    let (Some(x), Some(y)) = (point.x(), point.y()) else {
+    let rng = SystemRandom::new();
+    let pkcs8 =
+        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).map_err(|_| Error::Internal)?;
+    let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+        .map_err(|_| Error::Internal)?;
+    // The public key is the uncompressed point 0x04 || x || y.
+    let point = pair.public_key().as_ref();
+    if point.len() != 65 || point[0] != 4 {
         return Err(Error::Internal);
-    };
-    let (x, y) = (b64(x), b64(y));
+    }
+    let (x, y) = (b64(&point[1..33]), b64(&point[33..]));
     // RFC 7638: the members in lexicographic order, without whitespace.
     let thumbprint = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
     let kid = b64(&Sha256::digest(thumbprint.as_bytes()));
@@ -210,11 +208,10 @@ fn generate_key() -> Result<Generated, Error> {
     Ok(Generated {
         kid,
         public_jwk,
-        secret: signing.to_bytes().to_vec(),
+        secret: pkcs8.as_ref().to_vec(),
     })
 }
 
-/// The active key, made on first use.
 async fn active_key(ctx: &Ctx) -> Result<KeyRow, Error> {
     if let Some(row) = store::active_key(ctx.store().reader(), ALGORITHM).await? {
         return Ok(row);
@@ -444,7 +441,9 @@ pub(crate) struct IdTokenInput<'a> {
 /// Makes and signs the ID token for a token response.
 pub(crate) async fn issue_id_token(ctx: &Ctx, input: IdTokenInput<'_>) -> Result<IdToken, Error> {
     let key = active_key(ctx).await?;
-    let signing = SigningKey::from_slice(&key.private_key).map_err(|_| Error::Internal)?;
+    let rng = SystemRandom::new();
+    let signing = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &key.private_key, &rng)
+        .map_err(|_| Error::Internal)?;
     let now = ctx.now();
     let seconds = |t: Timestamp| t.as_unix_millis().div_euclid(1000);
     let lifetime = i64::try_from(ID_TOKEN_LIFETIME.as_secs()).unwrap_or(i64::MAX);
@@ -467,8 +466,10 @@ pub(crate) async fn issue_id_token(ctx: &Ctx, input: IdTokenInput<'_>) -> Result
         b64(header.to_string().as_bytes()),
         b64(Value::Object(claims).to_string().as_bytes())
     );
-    let signature: Signature = signing.sign(signing_input.as_bytes());
-    Ok(IdToken(format!("{signing_input}.{}", b64(&signature.to_bytes()))))
+    let signature = signing
+        .sign(&rng, signing_input.as_bytes())
+        .map_err(|_| Error::Internal)?;
+    Ok(IdToken(format!("{signing_input}.{}", b64(signature.as_ref()))))
 }
 
 // ---- Userinfo --------------------------------------------------------------------------------------------
