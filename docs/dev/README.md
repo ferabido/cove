@@ -10,6 +10,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [ci.md](ci.md) | The CI workflow, its jobs, the no-process check and its allow-list |
 | [testing.md](testing.md) | The test harness `cove-test`: server in the test process, clients, fixtures |
 | [database.md](database.md) | The database: migrations, typed ids, test databases |
+| [services.md](services.md) | The service layer: `Ctx`, `Actor` and scopes, permissions, errors, pagination, events |
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [../config.md](../config.md) | The configuration reference (generated) |

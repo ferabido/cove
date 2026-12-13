@@ -32,7 +32,6 @@ impl fmt::Debug for UnitOfWork {
     }
 }
 
-#[allow(dead_code, reason = "the first command arrives with the services of E03.1")]
 impl UnitOfWork {
     pub(crate) fn new(tx: WriteTx, actor: ActorRef, now: Timestamp, bus: EventBus) -> Self {
         Self {
@@ -82,6 +81,10 @@ impl UnitOfWork {
     }
 
     /// Rolls back and discards the recorded events (dropping does the same).
+    #[allow(
+        dead_code,
+        reason = "services roll back by returning early; the explicit form is for tests"
+    )]
     pub(crate) async fn rollback(self) -> Result<(), StoreError> {
         self.tx.rollback().await
     }

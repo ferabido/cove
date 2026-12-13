@@ -58,6 +58,9 @@ thiserror = "2"
 fs4 = { version = "0.13", features = ["sync"] }
 getrandom = "0.3"
 
+# Encoding (cursors); also a dependency of argon2's PHC strings.
+base64ct = { version = "1.8", features = ["alloc"] }
+
 # Tests
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "http2"] }

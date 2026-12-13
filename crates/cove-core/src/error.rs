@@ -1,0 +1,253 @@
+//! The typed errors of the services: codes, not texts.
+//!
+//! An interface turns an [`Error`] into its own form (an MCP error result, an HTTP status with a JSON body,
+//! a translated message on a page) by its [`code`](Error::code) and its data. The `Display` texts are for
+//! logs only.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use cove_store::StoreError;
+use serde::Serialize;
+
+/// The error of a service call.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The thing does not exist, or the actor may not know that it exists. Private things answer this,
+    /// never [`Error::Forbidden`].
+    #[error("not found")]
+    NotFound,
+    /// The actor may see the thing but not do this.
+    #[error("forbidden")]
+    Forbidden,
+    /// The call needs a signed-in actor (anonymous), or the credentials were not accepted.
+    #[error("authentication required")]
+    Unauthenticated,
+    /// The call contradicts the current state, for example a name that is taken. `code` says which
+    /// conflict (one of [`codes`]).
+    #[error("conflict: {code}")]
+    Conflict {
+        /// A stable code from [`codes`].
+        code: &'static str,
+    },
+    /// The input is invalid; every invalid field is listed.
+    #[error("invalid input: {}", describe(fields))]
+    Invalid {
+        /// The invalid fields, in input order.
+        fields: Vec<FieldError>,
+    },
+    /// Too many attempts; try again after `retry_after`.
+    #[error("rate limited, retry after {retry_after:?}")]
+    RateLimited {
+        /// How long to wait.
+        retry_after: Duration,
+    },
+    /// Something failed inside the server. The cause was logged where it happened.
+    #[error("internal error")]
+    Internal,
+}
+
+fn describe(fields: &[FieldError]) -> String {
+    fields
+        .iter()
+        .map(|f| format!("{} {}", f.field, f.code))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+impl Error {
+    /// The stable code of the error's kind: `not_found`, `forbidden`, `unauthenticated`, `conflict`,
+    /// `invalid`, `rate_limited` or `internal`. Details are in the variant's data (the conflict's code, the
+    /// field errors).
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::Forbidden => "forbidden",
+            Self::Unauthenticated => "unauthenticated",
+            Self::Conflict { .. } => "conflict",
+            Self::Invalid { .. } => "invalid",
+            Self::RateLimited { .. } => "rate_limited",
+            Self::Internal => "internal",
+        }
+    }
+
+    /// [`Error::Conflict`] with `code`.
+    pub fn conflict(code: &'static str) -> Self {
+        Self::Conflict { code }
+    }
+
+    /// [`Error::Invalid`] with one field error.
+    pub fn invalid(field: impl Into<Cow<'static, str>>, code: &'static str) -> Self {
+        Self::Invalid {
+            fields: vec![FieldError::new(field, code)],
+        }
+    }
+}
+
+/// One invalid field of an input.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FieldError {
+    /// The field, as named in the input type (`name`, `email`, `page.cursor`).
+    pub field: Cow<'static, str>,
+    /// What is wrong with it, one of [`codes`].
+    pub code: &'static str,
+}
+
+impl FieldError {
+    /// A field error.
+    pub fn new(field: impl Into<Cow<'static, str>>, code: &'static str) -> Self {
+        Self {
+            field: field.into(),
+            code,
+        }
+    }
+}
+
+/// Collects the field errors of an input, so one call reports all of them.
+#[derive(Debug, Default)]
+pub(crate) struct Validation {
+    fields: Vec<FieldError>,
+}
+
+impl Validation {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records the outcome of one field's check (`Err(code)`).
+    pub(crate) fn check(&mut self, field: &'static str, outcome: Result<(), &'static str>) {
+        if let Err(code) = outcome {
+            self.fields.push(FieldError::new(field, code));
+        }
+    }
+
+    /// `Ok` when no field failed, otherwise [`Error::Invalid`] with all of them.
+    pub(crate) fn finish(self) -> Result<(), Error> {
+        if self.fields.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::Invalid { fields: self.fields })
+        }
+    }
+}
+
+impl From<StoreError> for Error {
+    /// Missing rows become [`Error::NotFound`], unique violations a generic [`Error::Conflict`], references
+    /// [`codes::REFERENCE_CONFLICT`]. Everything else is a fault of the server: logged here, with the
+    /// store's message (which names tables and columns, never values), and answered as
+    /// [`Error::Internal`]. Services check uniqueness and references themselves where they want a
+    /// precise code; these mappings are the backstop.
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::NotFound => Self::NotFound,
+            StoreError::Conflict { .. } => Self::conflict(codes::ALREADY_EXISTS),
+            StoreError::ForeignKey { .. } => Self::conflict(codes::REFERENCE_CONFLICT),
+            error => {
+                tracing::error!(error = %error, "store error in a service call");
+                Self::Internal
+            }
+        }
+    }
+}
+
+/// The stable codes of [`Error::Conflict`] and [`FieldError`]. Interfaces translate them; a code once
+/// released is never renamed.
+pub mod codes {
+    // Field codes.
+
+    /// A required field is missing or empty.
+    pub const REQUIRED: &str = "required";
+    /// The value is longer than allowed.
+    pub const TOO_LONG: &str = "too_long";
+    /// The value is shorter than allowed.
+    pub const TOO_SHORT: &str = "too_short";
+    /// The value has a form or characters that are not allowed.
+    pub const INVALID: &str = "invalid";
+    /// The name is reserved.
+    pub const RESERVED: &str = "reserved";
+    /// The number is outside the allowed range.
+    pub const OUT_OF_RANGE: &str = "out_of_range";
+
+    // Conflict codes.
+
+    /// Something with the same unique key exists (the generic code; services use precise ones).
+    pub const ALREADY_EXISTS: &str = "already_exists";
+    /// A referenced thing is missing, or the thing is still referenced.
+    pub const REFERENCE_CONFLICT: &str = "reference_conflict";
+    /// A user with this name exists (names are compared without regard to case).
+    pub const NAME_TAKEN: &str = "name_taken";
+    /// A user with this e-mail address exists (compared without regard to case).
+    pub const EMAIL_TAKEN: &str = "email_taken";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_are_stable() {
+        let all = [
+            (Error::NotFound, "not_found"),
+            (Error::Forbidden, "forbidden"),
+            (Error::Unauthenticated, "unauthenticated"),
+            (Error::conflict(codes::NAME_TAKEN), "conflict"),
+            (Error::invalid("name", codes::REQUIRED), "invalid"),
+            (
+                Error::RateLimited {
+                    retry_after: Duration::from_secs(1),
+                },
+                "rate_limited",
+            ),
+            (Error::Internal, "internal"),
+        ];
+        for (error, code) in all {
+            assert_eq!(error.code(), code);
+        }
+    }
+
+    #[test]
+    fn store_errors_map_to_codes() {
+        assert_eq!(Error::from(StoreError::NotFound), Error::NotFound);
+        assert_eq!(
+            Error::from(StoreError::Conflict {
+                message: "UNIQUE constraint failed: users.lower_name".into()
+            }),
+            Error::conflict(codes::ALREADY_EXISTS)
+        );
+        assert_eq!(
+            Error::from(StoreError::ForeignKey {
+                message: "FOREIGN KEY constraint failed".into()
+            }),
+            Error::conflict(codes::REFERENCE_CONFLICT)
+        );
+        assert_eq!(Error::from(StoreError::PoolTimeout), Error::Internal);
+        assert_eq!(Error::from(StoreError::Closed), Error::Internal);
+        assert_eq!(
+            Error::from(StoreError::Constraint {
+                message: "NOT NULL constraint failed: users.name".into()
+            }),
+            Error::Internal
+        );
+    }
+
+    #[test]
+    fn validation_collects_every_field() {
+        let mut v = Validation::new();
+        v.check("name", Err(codes::REQUIRED));
+        v.check("display_name", Ok(()));
+        v.check("email", Err(codes::INVALID));
+        let error = v.finish().unwrap_err();
+        assert_eq!(
+            error,
+            Error::Invalid {
+                fields: vec![
+                    FieldError::new("name", codes::REQUIRED),
+                    FieldError::new("email", codes::INVALID)
+                ]
+            }
+        );
+        assert_eq!(error.to_string(), "invalid input: name required, email invalid");
+        assert_eq!(Validation::new().finish(), Ok(()));
+    }
+}

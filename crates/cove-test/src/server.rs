@@ -5,6 +5,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 
+use cove_core::Ctx;
 use cove_store::Store;
 use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, Settings};
 use rgit_cove::{Instance, StartError};
@@ -134,15 +135,17 @@ impl TestServer {
         TestClient::new(self.base_url())
     }
 
-    /// The store of the server: direct access to the database. Until the services exist (M02) it is also
-    /// the way to create state; afterwards tests create state through the services and read through the
-    /// interfaces.
+    /// The service context of the server: the way to create state in tests. Call the services of
+    /// `cove-core` with it and an `Actor` (`Actor::System` to set up), then assert through an interface.
+    pub fn services(&self) -> &Ctx {
+        self.instance().ctx()
+    }
+
+    /// The store of the server: direct access to the database, for query counts and for tests of the
+    /// database itself. Tests create state through [`services`](Self::services), not behind their back.
     pub fn store(&self) -> &Store {
         self.instance().store()
     }
-
-    // Direct access to the services goes here: `services()` returns the service context of the instance
-    // once `cove-core` has one (M02).
 
     /// The data directory.
     pub fn data_dir(&self) -> &Path {

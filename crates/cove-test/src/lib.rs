@@ -19,7 +19,8 @@
 //! | Need | Use |
 //! |---|---|
 //! | A server | [`TestServer::start`], [`TestServer::builder`] |
-//! | Direct access | [`TestServer::store`] (the services follow in M02) |
+//! | State through the services | [`TestServer::services`] (the service context, `cove_core::Ctx`) |
+//! | Direct database access | [`TestServer::store`] |
 //! | HTTP | [`TestServer::client`] → [`TestClient`], [`TestResponse`], CSRF in [`csrf`] |
 //! | HTML assertions | [`Page`] |
 //! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cove_store::{Store, StoreError, Timestamp};
 
-use crate::actor::ActorRef;
+use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
 use crate::uow::UnitOfWork;
@@ -55,17 +55,20 @@ impl Ctx {
     }
 
     /// The store. Only services use it; interfaces have no way to the database.
-    #[allow(dead_code, reason = "the first queries arrive with the services of E03.1")]
     pub(crate) fn store(&self) -> &Store {
         &self.inner.store
     }
 
-    /// Starts the unit of work of a command: a write transaction (waiting while another is open) whose
-    /// events are delivered after its commit. The command's time is read from the clock now.
-    #[allow(dead_code, reason = "the first command arrives with the services of E03.1")]
-    pub(crate) async fn write(&self, actor: ActorRef) -> Result<UnitOfWork, StoreError> {
+    /// Starts the unit of work of a command by `actor`: a write transaction (waiting while another is
+    /// open) whose events are delivered after its commit. The command's time is read from the clock now.
+    pub(crate) async fn write(&self, actor: &Actor) -> Result<UnitOfWork, StoreError> {
         let tx = self.inner.store.write().await?;
-        Ok(UnitOfWork::new(tx, actor, self.now(), self.inner.events.clone()))
+        Ok(UnitOfWork::new(
+            tx,
+            actor.reference(),
+            self.now(),
+            self.inner.events.clone(),
+        ))
     }
 }
 

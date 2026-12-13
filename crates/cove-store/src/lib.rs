@@ -17,6 +17,7 @@ pub mod meta;
 mod migrate;
 mod store;
 mod time;
+pub mod users;
 
 pub use count::{QueryCounter, count_queries, propagate_query_scope};
 pub use error::StoreError;
