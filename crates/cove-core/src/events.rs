@@ -73,6 +73,14 @@ pub enum Event {
     OrganizationUpdated(OrganizationUpdated),
     /// An organization was deleted.
     OrganizationDeleted(OrganizationDeleted),
+    /// A transfer of a repository to a new owner was started and waits for the new owner.
+    RepositoryTransferStarted(RepositoryTransferRequest),
+    /// The new owner declined a pending transfer.
+    RepositoryTransferDeclined(RepositoryTransferRequest),
+    /// A pending transfer was cancelled from the repository's side.
+    RepositoryTransferCancelled(RepositoryTransferRequest),
+    /// A repository has a new owner (a transfer was accepted, or happened at once).
+    RepositoryTransferred(RepositoryTransferred),
 }
 
 impl Event {
@@ -93,6 +101,10 @@ impl Event {
             Self::OrganizationCreated(_) => "organization.created",
             Self::OrganizationUpdated(_) => "organization.updated",
             Self::OrganizationDeleted(_) => "organization.deleted",
+            Self::RepositoryTransferStarted(_) => "repository.transfer_started",
+            Self::RepositoryTransferDeclined(_) => "repository.transfer_declined",
+            Self::RepositoryTransferCancelled(_) => "repository.transfer_cancelled",
+            Self::RepositoryTransferred(_) => "repository.transferred",
         }
     }
 }
@@ -423,6 +435,63 @@ impl OrganizationDeleted {
         Self {
             organization,
             name: name.into(),
+        }
+    }
+}
+
+/// A pending transfer of a repository: started, declined or cancelled
+/// ([`Event::RepositoryTransferStarted`], [`Event::RepositoryTransferDeclined`],
+/// [`Event::RepositoryTransferCancelled`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryTransferRequest {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its owner (unchanged).
+    pub owner: UserId,
+    /// Its name.
+    pub name: String,
+    /// The new owner it was offered to.
+    pub recipient: UserId,
+}
+
+impl RepositoryTransferRequest {
+    pub(crate) fn new(repository: RepoId, owner: UserId, name: impl Into<String>, recipient: UserId) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            recipient,
+        }
+    }
+}
+
+/// A repository has a new owner.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryTransferred {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its name (unchanged).
+    pub name: String,
+    /// The owner before; `<previous owner>/<name>` leads to the repository from now on.
+    pub previous_owner: UserId,
+    /// The owner now.
+    pub owner: UserId,
+}
+
+impl RepositoryTransferred {
+    pub(crate) fn new(
+        repository: RepoId,
+        name: impl Into<String>,
+        previous_owner: UserId,
+        owner: UserId,
+    ) -> Self {
+        Self {
+            repository,
+            name: name.into(),
+            previous_owner,
+            owner,
         }
     }
 }

@@ -69,6 +69,7 @@
 //! | Create a repository owned by an organization | its owners (E05.11: teams that may create repositories), administrators and `System` (tokens as above) |
 //! | Create a repository owned by another user | administrators and `System` (tokens as above) |
 //! | Accept or decline a transfer to an owner | whoever may create a repository owned by it (the rows above) |
+//! | Start a transfer, owner of a repository ([`Authorized::owns`]) | the owner, an owner of the owning organization, administrators and `System`; not admin collaborators (a transfer takes the repository away from its owner); a token as for the settings |
 //! | Empty the trash | administrators and `System`; an administrator's token needs `write:admin` |
 //! | Add, change and remove collaborators | admins of the repository (writing the settings unit) |
 //! | List collaborators | admins of the repository (reading the settings unit: an admin's read token will do) |
@@ -452,9 +453,17 @@ fn level(
 pub(crate) struct Authorized {
     row: RepoRow,
     level: RepoAccess,
+    owns: bool,
 }
 
 impl Authorized {
+    /// Whether the actor owns the repository: `System`, an administrator of the instance, the owning
+    /// user or an owner of the owning organization (not an admin collaborator). Starting a transfer needs
+    /// it besides the settings level.
+    pub(crate) fn owns(&self) -> bool {
+        self.owns
+    }
+
     /// The repository.
     pub(crate) fn row(&self) -> &RepoRow {
         &self.row
@@ -573,7 +582,8 @@ impl<'a> Resolver<'a> {
         let subject = Subject::of(&row)?;
         let grants = self.grants_of(db, subject).await?;
         let level = decide(self.actor, self.require_sign_in, Some((subject, &grants)), wanted)?;
-        Ok(Authorized { row, level })
+        let owns = owns(self.actor, subject, &grants);
+        Ok(Authorized { row, level, owns })
     }
 
     /// The grants of the acting user on `repo`.
@@ -674,6 +684,17 @@ pub(crate) fn create(actor: &Actor, owner: Option<NewOwner>) -> Result<(), Error
     }
 }
 
+/// Whether `actor` owns `repo` with these grants (see [`Authorized::owns`]); the token's part is the
+/// decision's.
+fn owns(actor: &Actor, repo: Subject, grants: &Grants) -> bool {
+    match actor {
+        Actor::System => true,
+        Actor::Anonymous => false,
+        Actor::User(user) => user.is_admin() || user.id() == repo.owner || grants.org_owner,
+        Actor::Token(token) => token.is_admin() || token.user() == repo.owner || grants.org_owner,
+    }
+}
+
 /// Leave a repository: the user the actor acts for, who must be a signed-in user (the repository is
 /// checked with [`Wanted::REPOSITORY`] afterwards).
 ///
@@ -687,6 +708,22 @@ pub(crate) fn leave(actor: &Actor) -> Result<UserId, Error> {
         Actor::Token(token) => {
             actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Repository))?;
             Ok(token.user())
+        }
+    }
+}
+
+/// List the pending transfers one may accept: the user the actor acts for (`None` for `System`, who
+/// accepts none of its own).
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden` (a token without `read:repository`).
+pub(crate) fn incoming_transfers(actor: &Actor) -> Result<Option<UserId>, Error> {
+    match actor {
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::System => Ok(None),
+        Actor::User(user) => Ok(Some(user.id())),
+        Actor::Token(token) => {
+            actor.require_scope(Scope::Category(Access::Read, ScopeCategory::Repository))?;
+            Ok(Some(token.user()))
         }
     }
 }
@@ -1207,6 +1244,39 @@ mod tests {
             .collect();
             assert_eq!(&got, want, "{name}");
         }
+    }
+
+    #[test]
+    fn who_owns_a_repository() {
+        // `owns` (starting a transfer): the owner, an owner of the owning organization, administrators
+        // and `System`; never a collaborator, whatever their role.
+        let org_owner = Grants {
+            org_owner: true,
+            org_member: true,
+            ..Grants::default()
+        };
+        let users_repo = subject(Visibility::Public);
+        let orgs_repo = Subject {
+            owner: ORG,
+            ..users_repo
+        };
+        for (name, actor) in actors() {
+            let grants = grants_of(actor.user_id());
+            let expected = match &actor {
+                Actor::System => true,
+                Actor::Anonymous => false,
+                _ => actor.user_id() == Some(OWNER) || actor.user_id() == Some(ADMIN),
+            };
+            assert_eq!(owns(&actor, users_repo, &grants), expected, "{name}");
+            let expected = matches!(actor, Actor::System) || actor.user_id() == Some(ADMIN);
+            assert_eq!(
+                owns(&actor, orgs_repo, &grants),
+                expected,
+                "{name} on an organization's"
+            );
+        }
+        assert!(owns(&user(OTHER, false), orgs_repo, &org_owner));
+        assert!(!owns(&Actor::Anonymous, orgs_repo, &org_owner));
     }
 
     #[test]
