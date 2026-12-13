@@ -1,0 +1,265 @@
+//! Starting and stopping an instance: the data directory, the store and the HTTP server, wired together.
+//!
+//! [`Instance::start`] opens the data directory (taking the instance lock), opens the store (applying the
+//! migrations), binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
+//! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
+//! harness (`cove-test`) both start the server this way.
+//!
+//! Start-up does nothing expensive: the target is under 100 ms to ready on a warm machine
+//! (docs/concept/07-setup-and-operations.md).
+
+use std::io;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use axum::Router;
+use cove_store::{Store, StoreError, StoreOptions};
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+use crate::config::{ConfigError, Settings};
+use crate::datadir::{DataDir, DataDirError};
+use crate::http;
+use crate::logging::LoggingError;
+
+/// Why an instance could not start. The messages name the path or address involved; the cause is the
+/// [`source`](std::error::Error::source), so print the whole chain (`error: <message>: <cause>`).
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum StartError {
+    /// The settings could not be loaded.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    /// Logging could not be set up (an invalid `log.level`).
+    #[error(transparent)]
+    Logging(#[from] LoggingError),
+    /// The data directory could not be opened, or another instance holds its lock.
+    #[error(transparent)]
+    DataDir(#[from] DataDirError),
+    /// The database could not be opened or migrated.
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    /// The HTTP listener could not be bound.
+    #[error("cannot listen on {addr}")]
+    Bind {
+        /// The configured address.
+        addr: SocketAddr,
+        /// The cause, for example "address already in use".
+        #[source]
+        source: io::Error,
+    },
+    /// Another start-up step failed on the operating system.
+    #[error("{what}")]
+    Io {
+        /// What was attempted.
+        what: &'static str,
+        /// The cause.
+        #[source]
+        source: io::Error,
+    },
+}
+
+/// A running instance: holds the data directory lock, the store and the HTTP server task.
+///
+/// Stop it with [`Instance::shutdown`]. Dropping it without a shutdown also stops the HTTP server (in the
+/// background, without waiting) and releases the lock, but does not close the store cleanly.
+#[derive(Debug)]
+pub struct Instance {
+    settings: Settings,
+    local_addr: SocketAddr,
+    store: Store,
+    stop: Option<oneshot::Sender<()>>,
+    serve: Option<JoinHandle<io::Result<()>>>,
+    // Declared last: dropped after the store, so the lock is released last.
+    data_dir: DataDir,
+}
+
+impl Instance {
+    /// Opens the data directory and the store, binds `settings.http.listen` (port 0 picks a free port) and
+    /// starts serving. Returns when the server accepts connections.
+    pub async fn start(settings: &Settings) -> Result<Instance, StartError> {
+        let started = std::time::Instant::now();
+        let data_dir = DataDir::open(&settings.data_dir)?;
+        let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
+
+        let server = match http::Server::bind(&settings.http).await {
+            Ok(server) => server,
+            Err(source) => {
+                store.close().await;
+                return Err(StartError::Bind {
+                    addr: settings.http.listen,
+                    source,
+                });
+            }
+        };
+        let local_addr = match server.local_addr() {
+            Ok(addr) => addr,
+            Err(source) => {
+                store.close().await;
+                return Err(StartError::Io {
+                    what: "cannot read the address of the HTTP listener",
+                    source,
+                });
+            }
+        };
+
+        let router = http::router(Router::new(), &settings.http);
+        let (stop, stopped) = oneshot::channel::<()>();
+        // The shutdown future completes on `shutdown` and also when the handle is dropped.
+        let serve = tokio::spawn(server.serve(router, async move {
+            let _ = stopped.await;
+        }));
+
+        tracing::info!(
+            addr = %local_addr,
+            data_dir = %data_dir.root().display(),
+            created = data_dir.created(),
+            schema_version = store.migration_report().schema_version,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "instance started"
+        );
+        Ok(Instance {
+            settings: settings.clone(),
+            local_addr,
+            store,
+            stop: Some(stop),
+            serve: Some(serve),
+            data_dir,
+        })
+    }
+
+    /// The address the HTTP server is bound to (with the real port when port 0 was configured).
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// `http://<local address>`, the URL the HTTP server answers on.
+    pub fn http_url(&self) -> String {
+        format!("http://{}", self.local_addr)
+    }
+
+    /// The store of this instance.
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// The opened data directory.
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
+    }
+
+    /// The settings the instance was started with.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Stops the instance gracefully: stops accepting, lets requests in flight finish for at most
+    /// `http.shutdown_grace_secs`, closes the store and releases the data directory lock.
+    pub async fn shutdown(mut self) -> io::Result<()> {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        let served = match self.serve.take() {
+            Some(task) => match task.await {
+                Ok(result) => result,
+                Err(e) => Err(io::Error::other(format!("the HTTP server task failed: {e}"))),
+            },
+            None => Ok(()),
+        };
+        self.store.close().await;
+        let root: PathBuf = self.data_dir.root().to_owned();
+        drop(self);
+        tracing::info!(data_dir = %root.display(), "instance stopped");
+        served
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::HttpSettings;
+
+    fn settings(dir: &std::path::Path) -> Settings {
+        Settings {
+            data_dir: dir.join("data"),
+            http: HttpSettings {
+                listen: "127.0.0.1:0".parse().unwrap(),
+                shutdown_grace_secs: 5,
+                ..HttpSettings::default()
+            },
+            ..Settings::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn app_starts_on_an_empty_data_directory_and_answers_healthz() {
+        let tmp = tempfile::tempdir().unwrap();
+        let instance = Instance::start(&settings(tmp.path())).await.unwrap();
+        assert!(instance.data_dir().created());
+        assert_ne!(instance.local_addr().port(), 0);
+        assert!(instance.data_dir().db_path().is_file());
+        assert_eq!(instance.store().migration_report().backup, None);
+
+        let resp = reqwest::get(format!("{}/healthz", instance.http_url()))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        assert_eq!(resp.text().await.unwrap(), "ok\n");
+        instance.shutdown().await.unwrap();
+
+        // The lock is released and the layout is kept: a restart adopts the directory.
+        let again = Instance::start(&settings(tmp.path())).await.unwrap();
+        assert!(!again.data_dir().created());
+        again.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn app_refuses_a_second_instance_on_the_same_data_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = Instance::start(&settings(tmp.path())).await.unwrap();
+        let err = Instance::start(&settings(tmp.path())).await.unwrap_err();
+        assert!(
+            matches!(err, StartError::DataDir(DataDirError::Locked(_))),
+            "{err:?}"
+        );
+        assert!(
+            err.to_string().contains("another rgit-cove instance is using"),
+            "{err}"
+        );
+        first.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn app_bind_failure_releases_the_data_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut s = settings(tmp.path());
+        s.http.listen = taken.local_addr().unwrap();
+        let err = Instance::start(&s).await.unwrap_err();
+        assert!(matches!(err, StartError::Bind { .. }), "{err:?}");
+        assert!(
+            err.to_string().starts_with("cannot listen on 127.0.0.1:"),
+            "{err}"
+        );
+        // Nothing is left locked: the next start on another port works.
+        Instance::start(&settings(tmp.path()))
+            .await
+            .unwrap()
+            .shutdown()
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn app_drop_without_shutdown_stops_serving_and_releases_the_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = Instance::start(&settings(tmp.path())).await.unwrap();
+        drop(first);
+        Instance::start(&settings(tmp.path()))
+            .await
+            .unwrap()
+            .shutdown()
+            .await
+            .unwrap();
+    }
+}
