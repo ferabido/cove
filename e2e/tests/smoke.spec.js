@@ -49,6 +49,44 @@ test("sign in, create a repository, sign out", async ({ page }) => {
   await expect(page.locator("#sign-in")).toBeVisible();
 });
 
+test("create a label, open an issue with it, see it in the list filtered by that label", async ({ page }) => {
+  await page.goto("/user/login");
+  await page.getByLabel("User name or e-mail address").fill(admin.name);
+  await page.getByLabel("Password").fill(admin.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Repositories", exact: true })).toBeVisible();
+
+  // The label, from the labels page.
+  await page.goto(`/${admin.name}/smoke/labels`);
+  await page.locator("#new-label-form input[name=name]").fill("bug");
+  await page.getByRole("button", { name: "Create label" }).click();
+  await expect(page.locator("#done")).toBeVisible();
+  await expect(page.locator("#label-list a.label-chip", { hasText: "bug" })).toBeVisible();
+
+  // An issue with the label, from the new issue form (the issue page itself comes with E10.11).
+  await page.goto(`/${admin.name}/smoke/issues/new`);
+  await page.getByLabel("Title").fill("Something is broken");
+  await page.locator("#new-issue-labels").getByText("bug").click();
+  await page.getByRole("button", { name: "Create issue" }).click();
+  await page.waitForURL(/\/issues\/1$/);
+
+  // Unfiltered and filtered by the label, as in the URL.
+  await page.goto(`/${admin.name}/smoke/issues`);
+  await expect(page.getByRole("link", { name: "Something is broken" })).toBeVisible();
+  await page.goto(`/${admin.name}/smoke/issues?label=bug`);
+  await expect(page.locator("#issue-list .label-chip", { hasText: "bug" })).toBeVisible();
+  await expect(page.locator("#tab-open .counter")).toHaveText("1");
+  await page.goto(`/${admin.name}/smoke/issues?label=other`);
+  await expect(page.locator("#empty")).toBeVisible();
+
+  // Your issues: the issue is neither assigned to nor mentions the administrator, but they created it.
+  await page.goto("/issues?tab=created");
+  await expect(page.getByRole("link", { name: /Something is broken/ })).toBeVisible();
+  await page.locator("summary[aria-label='User menu']").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.locator("#sign-in")).toBeVisible();
+});
+
 test("a wrong password is refused", async ({ page }) => {
   await page.goto("/user/login");
   await page.getByLabel("User name or e-mail address").fill(admin.name);

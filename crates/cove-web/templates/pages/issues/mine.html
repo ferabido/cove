@@ -1,0 +1,58 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("mine.title") }}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("mine.heading") }}</h1></div>
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("mine.tabs") }}" id="mine-tabs">
+<a class="tab" id="tab-assigned" href="{{ assigned_url }}"{% if tab == "assigned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("mine.assigned") }}</a>
+<a class="tab" id="tab-created" href="{{ created_url }}"{% if tab == "created" %} aria-current="page"{% endif %}>{{ crate::i18n::t("mine.created") }}</a>
+<a class="tab" id="tab-mentioned" href="{{ mentioned_url }}"{% if tab == "mentioned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("mine.mentioned") }}</a>
+</div>
+<div class="issue-bar">
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a class="tab" id="tab-open" href="{{ open_url }}"{% if !p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("issues.open") }} <span class="counter">{{ open_count }}</span></a>
+<a class="tab" id="tab-closed" href="{{ closed_url }}"{% if p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-check") }}{{ crate::i18n::t("issues.closed") }} <span class="counter">{{ closed_count }}</span></a>
+</div>
+</div>
+<form class="issue-filter" method="get" action="/issues" id="issue-filter" role="search">
+{%- if tab != "assigned" %}<input type="hidden" name="tab" value="{{ tab }}">{%- endif %}
+{%- if p.closed %}<input type="hidden" name="state" value="closed">{%- endif %}
+<div class="cluster">
+<div class="input-search">
+{{ m::icon("search") }}
+<input class="input" type="search" name="q" value="{{ p.q }}" placeholder="{{ crate::i18n::t("issues.search") }}" aria-label="{{ crate::i18n::t("issues.search") }}" maxlength="100">
+</div>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("mine.label") }}</span><input class="input" type="text" name="label" value="{{ label }}" maxlength="50"></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.milestone") }}</span><input class="input" type="text" name="milestone" value="{{ p.milestone }}" maxlength="255"></label>
+<select class="select" name="sort" aria-label="{{ crate::i18n::t("issues.sort") }}">
+{%- for option in sorts %}
+<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+{%- endfor %}
+</select>
+<button class="btn" type="submit">{{ crate::i18n::t("issues.apply") }}</button>
+{%- if filtered %}<a class="btn btn-ghost btn-sm" id="clear-filters" href="{{ clear_url }}">{{ m::icon_sm("x") }} {{ crate::i18n::t("issues.clear") }}</a>{%- endif %}
+</div>
+</form>
+<section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty">
+<div class="empty-icon">{{ m::icon("circle-dot") }}</div>
+{%- if filtered %}
+<h3>{{ crate::i18n::t("issues.no_match") }}</h3>
+<p>{{ crate::i18n::t("issues.no_match_text") }}</p>
+{%- else %}
+<h3>{{ crate::i18n::t("mine.empty") }}</h3>
+{%- endif %}
+</div>
+{%- else %}
+{% include "partials/issue_rows.html" %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("issues.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}
