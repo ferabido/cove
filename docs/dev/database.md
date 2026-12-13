@@ -277,6 +277,25 @@ rules in `cove_core::issues` (permissions in `issues/policy.rs`).
 - List filters and search (E10.2) add their indexes over `issues` (for example `(repository_id, kind,
   is_closed, updated_at, id)`) in their own migration.
 
+### Issue queries (E10.2)
+
+Migration `0017_issue_queries.sql`; queries `cove_store::issues::{list, count_by_state}`, service
+`cove_core::issues::{list_issues, count_issues}` (`issues/query.rs`, its module documentation has the
+filters and cursors).
+
+- One list query over `issues JOIN repositories JOIN users` (names of the repository and its owner come
+  with each row). One repository: `i.repository_id = ?` after the access check; across repositories: the
+  same `push_visibility` as the repository lists plus `issues_enabled`, so no list has a rule of its own.
+- Keyset pagination on `(sort key, id)`; one index per sort and state filter
+  (`issues_repository_state_{created,updated,comments}`, `issues_repository_{created,updated}`), and
+  `issues_author_{updated,created}` for "my issues".
+- Text search is `LIKE '%text%' ESCAPE '\'` over title and body. With 100,000 issues in one repository a
+  page stays well inside the bound of the test (`tests/issue_queries.rs`); FTS5 (which would also cover
+  comments) is not used and can be added later in its own migration without changing the API.
+- **Adding a filter** (labels, milestone, assignee, mentions, ...): add a field to `IssueFilter` and a
+  condition to `push_filter` in the store, a field to `IssueQuery` (it has `Default`; JSON fields may
+  be missing) and set it in `query.rs::filter`; the counters use the same function.
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

@@ -11,18 +11,28 @@ use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
 use crate::ids::{CommentId, IssueId, RepoId, TimelineId, UserId};
+use crate::repos::{Visible, push_visibility};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 
-/// The columns of [`IssueRow`], for `FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN
+/// The fields of [`IssueRow`], for a query over `issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN
 /// users c ON c.id = i.closed_by_id`.
-macro_rules! issue_columns {
+macro_rules! issue_fields {
     () => {
         "i.id, i.repository_id, i.number, i.kind, i.title, i.body, i.author_id, a.name AS author_name, \
          a.display_name AS author_display_name, i.is_closed, i.closed_at, i.closed_by_id, \
          c.name AS closed_by_name, c.display_name AS closed_by_display_name, i.state_reason, \
-         i.comment_count, i.created_at, i.updated_at, i.edited_at \
-         FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN users c ON c.id = i.closed_by_id"
+         i.comment_count, i.created_at, i.updated_at, i.edited_at"
+    };
+}
+
+/// [`issue_fields!`] and the `FROM` clause that provides them.
+macro_rules! issue_columns {
+    () => {
+        concat!(
+            issue_fields!(),
+            " FROM issues i LEFT JOIN users a ON a.id = i.author_id LEFT JOIN users c ON c.id = i.closed_by_id"
+        )
     };
 }
 
@@ -493,4 +503,201 @@ pub async fn list_versions<'e>(
         .push(" ORDER BY v.created_at DESC, v.id DESC LIMIT ")
         .push_bind(i64::from(filter.limit));
     Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Lists (E10.2)
+
+/// Where [`list`] and [`count_by_state`] look.
+#[derive(Clone, Copy, Debug)]
+pub enum Where<'a> {
+    /// One repository; the caller has checked that it may be read.
+    Repository(RepoId),
+    /// Every repository the filter shows (the SQL twin of the access decision, `push_visibility`) whose
+    /// issues unit is on.
+    Visible {
+        /// The repositories the actor may see.
+        visible: Visible,
+        /// Only these repositories (a token's restriction).
+        only: Option<&'a [RepoId]>,
+    },
+}
+
+/// What a list selects. Every field narrows the result; the default selects all issues of `kind`.
+#[derive(Clone, Copy, Debug)]
+pub struct IssueFilter<'a> {
+    /// Where to look.
+    pub scope: Where<'a>,
+    /// `issue` or `pull_request`.
+    pub kind: &'a str,
+    /// `Some(false)`: open, `Some(true)`: closed, `None`: both ([`count_by_state`] ignores it).
+    pub closed: Option<bool>,
+    /// Only issues of the user with this lowercase name.
+    pub author_lower_name: Option<&'a str>,
+    /// Only issues whose title or body contains this text (case-insensitive for ASCII; the wildcards of
+    /// `LIKE` in it are literal).
+    pub text: Option<&'a str>,
+    /// Created at or after this time.
+    pub created_from: Option<Timestamp>,
+    /// Created before this time.
+    pub created_until: Option<Timestamp>,
+    /// Last changed at or after this time.
+    pub updated_from: Option<Timestamp>,
+    /// Last changed before this time.
+    pub updated_until: Option<Timestamp>,
+}
+
+impl<'a> IssueFilter<'a> {
+    /// All issues of `kind` in `scope`.
+    pub fn new(scope: Where<'a>, kind: &'a str) -> Self {
+        Self {
+            scope,
+            kind,
+            closed: None,
+            author_lower_name: None,
+            text: None,
+            created_from: None,
+            created_until: None,
+            updated_from: None,
+            updated_until: None,
+        }
+    }
+}
+
+/// The sort key of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    /// The creation time.
+    Created,
+    /// The time of the last change of the issue or its timeline.
+    Updated,
+    /// The number of comments.
+    Comments,
+}
+
+/// The order and position of [`list`].
+#[derive(Clone, Copy, Debug)]
+pub struct ListIssues<'a> {
+    /// What to select.
+    pub filter: IssueFilter<'a>,
+    /// The sort key; the id breaks ties.
+    pub sort: Sort,
+    /// Largest key first.
+    pub descending: bool,
+    /// Only rows after this `(key, id)` in the order.
+    pub after: Option<(i64, IssueId)>,
+    /// At most this many rows.
+    pub limit: u32,
+}
+
+/// An issue of a list, with the repository it belongs to.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct ListedIssue {
+    /// The issue.
+    #[sqlx(flatten)]
+    pub issue: IssueRow,
+    /// The name of the repository's owner.
+    pub owner_name: String,
+    /// The name of the repository.
+    pub repository_name: String,
+}
+
+const LIST_FROM: &str = " FROM issues i JOIN repositories r ON r.id = i.repository_id \
+    JOIN users u ON u.id = r.owner_id LEFT JOIN users a ON a.id = i.author_id \
+    LEFT JOIN users c ON c.id = i.closed_by_id WHERE i.kind = ";
+
+fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_state: bool) {
+    query.push_bind(filter.kind.to_owned());
+    match filter.scope {
+        Where::Repository(repo) => {
+            query.push(" AND i.repository_id = ").push_bind(repo);
+        }
+        Where::Visible { visible, only } => {
+            push_visibility(query, visible, only);
+            // Only the issues unit can be switched off so far (pull requests have no switch yet).
+            query.push(" AND (i.kind <> 'issue' OR r.issues_enabled = 1)");
+        }
+    }
+    if let (true, Some(closed)) = (with_state, filter.closed) {
+        query.push(" AND i.is_closed = ").push_bind(closed);
+    }
+    if let Some(author) = filter.author_lower_name {
+        query
+            .push(" AND i.author_id = (SELECT id FROM users WHERE lower_name = ")
+            .push_bind(author.to_owned())
+            .push(")");
+    }
+    if let Some(text) = filter.text {
+        let pattern = crate::users::like_contains(text);
+        query
+            .push(" AND (i.title LIKE ")
+            .push_bind(pattern.clone())
+            .push(" ESCAPE '\\' OR i.body LIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '\\')");
+    }
+    for (column, op, bound) in [
+        ("i.created_at", ">=", filter.created_from),
+        ("i.created_at", "<", filter.created_until),
+        ("i.updated_at", ">=", filter.updated_from),
+        ("i.updated_at", "<", filter.updated_until),
+    ] {
+        if let Some(bound) = bound {
+            query.push(format!(" AND {column} {op} ")).push_bind(bound);
+        }
+    }
+}
+
+/// One page of issues in the asked order, with their repositories: one query, served by the indexes of
+/// `0017_issue_queries.sql`.
+pub async fn list<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    list: &ListIssues<'_>,
+) -> Result<Vec<ListedIssue>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        issue_fields!(),
+        ", u.name AS owner_name, r.name AS repository_name"
+    ));
+    query.push(LIST_FROM);
+    push_filter(&mut query, &list.filter, true);
+    let key = match list.sort {
+        Sort::Created => "i.created_at",
+        Sort::Updated => "i.updated_at",
+        Sort::Comments => "i.comment_count",
+    };
+    let direction = if list.descending { "DESC" } else { "ASC" };
+    if let Some((value, id)) = list.after {
+        query.push(format!(
+            " AND ({key}, i.id) {} (",
+            if list.descending { "<" } else { ">" }
+        ));
+        query.push_bind(value).push(", ").push_bind(id).push(")");
+    }
+    query
+        .push(format!(" ORDER BY {key} {direction}, i.id {direction} LIMIT "))
+        .push_bind(i64::from(list.limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// The numbers of open and closed issues that match the filter (its `closed` is ignored): one query.
+pub async fn count_by_state<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    filter: &IssueFilter<'_>,
+) -> Result<(u64, u64), StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.is_closed, COUNT(*)");
+    query.push(LIST_FROM);
+    push_filter(&mut query, filter, false);
+    query.push(" GROUP BY i.is_closed");
+    let rows: Vec<(bool, i64)> = query.build_query_as().fetch_all(executor).await?;
+    let mut counts = (0, 0);
+    for (closed, count) in rows {
+        let count = u64::try_from(count).unwrap_or(0);
+        if closed {
+            counts.1 = count;
+        } else {
+            counts.0 = count;
+        }
+    }
+    Ok(counts)
 }

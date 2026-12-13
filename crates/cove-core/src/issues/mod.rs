@@ -44,6 +44,12 @@
 //! (closing a closed issue, an edit to the same text) publishes nothing.
 
 mod policy;
+mod query;
+
+pub use query::{
+    IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, StateFilter, TEXT_MAX_LEN,
+    count_issues, list_issues,
+};
 
 use cove_store::Timestamp;
 use cove_store::ids::{CommentId, IssueId, RepoId, TimelineId, UserId};
