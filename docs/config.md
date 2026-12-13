@@ -1,0 +1,32 @@
+# Configuration
+
+<!-- Generated from crates/rgit-cove/src/config.rs. Do not edit; run `just docs`. -->
+
+Nothing is required: the defaults start a server on port 3000 with the data directory `./data`.
+
+Settings are layered; later layers win:
+
+1. Built-in defaults.
+2. A TOML file: `--config <path>` or `COVE_CONFIG`; without them `./config.toml` if it exists. A named file
+that does not exist is an error.
+3. Environment variables `COVE_*`.
+4. Command line flags.
+
+Unknown keys in the file and unknown `COVE_*` variables are errors, with a suggestion. Variables with the
+prefixes `COVE_TEST_`, `COVE_BUILD_` and `COVE_DEV_` are ignored. `rgit-cove config show` prints every
+effective value and its source.
+
+| TOML key | Environment variable | Flag | Type | Default | Description |
+|---|---|---|---|---|---|
+| `base_url` | `COVE_BASE_URL` | `--base-url` | string (URL) | unset | Public URL of the instance, used in links and clone URLs. Derived from the listen address when not set. |
+| `data_dir` | `COVE_DATA_DIR` | `--data-dir` | path | `"./data"` | Directory that holds everything the instance owns (database, repositories, keys, caches). |
+| `log.format` | `COVE_LOG_FORMAT` | `--log-format` | `text` or `json` | `"text"` | Log output format: human-readable lines or one JSON object per line. |
+| `log.level` | `COVE_LOG_LEVEL` | `--log-level` | string (tracing filter) | `"info"` | Log filter in the syntax of `tracing_subscriber::EnvFilter`, for example `info` or `info,cove_store=debug`. |
+| `http.listen` | `COVE_HTTP_LISTEN` | `--listen` | socket address | `"0.0.0.0:3000"` | Address and port the HTTP server listens on. |
+| `http.request_timeout_secs` | `COVE_HTTP_REQUEST_TIMEOUT_SECS` | - | integer (seconds) | `60` | Longest time a request may take before it is answered with 503. Streaming git transfers set their own limits. |
+| `http.shutdown_grace_secs` | `COVE_HTTP_SHUTDOWN_GRACE_SECS` | - | integer (seconds) | `30` | Longest time a shutdown waits for requests in flight before it closes them. |
+| `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. |
+| `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
+| `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
+
+`--config <path>` is a flag without a setting; the file is read before the settings are merged.

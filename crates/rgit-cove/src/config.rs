@@ -3,11 +3,14 @@
 //! Layers, later ones win: built-in defaults, an optional `config.toml`, environment variables `COVE_*`,
 //! command line flags. Nothing is required: the defaults start a server on `0.0.0.0:3000` with `./data`.
 //!
-//! The types below are the contract the other modules build on. Loading, the source of every value,
-//! `rgit-cove config show` and the generated `docs/config.md` are added by E01.6.
+//! The types below are the contract the other modules build on. [`Settings::load`] merges the layers and
+//! records the source of every value (`rgit-cove config show`). [`KEYS`] describes every key; the page
+//! `docs/config.md` is generated from it ([`docs_markdown`]) and a test keeps it in sync with the structs.
 
+use std::collections::BTreeMap;
+use std::fmt;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -113,5 +116,686 @@ impl Default for InterfaceSettings {
             web: true,
             api: true,
         }
+    }
+}
+
+/// Description of one setting: the single table the loader, `config show` and the generated docs use.
+#[derive(Debug, Clone, Copy)]
+pub struct KeyInfo {
+    /// Dotted TOML key, for example `http.listen`.
+    pub key: &'static str,
+    /// Long command line flag without the dashes, if the key has one.
+    pub flag: Option<&'static str>,
+    /// Human-readable type.
+    pub ty: &'static str,
+    /// What the setting does.
+    pub description: &'static str,
+}
+
+impl KeyInfo {
+    /// Environment variable of this key: `http.listen` becomes `COVE_HTTP_LISTEN`.
+    pub fn env_name(&self) -> String {
+        env_name(self.key)
+    }
+}
+
+fn env_name(key: &str) -> String {
+    format!("COVE_{}", key.to_ascii_uppercase().replace('.', "_"))
+}
+
+macro_rules! key {
+    ($key:literal, $flag:expr, $ty:literal, $desc:literal) => {
+        KeyInfo {
+            key: $key,
+            flag: $flag,
+            ty: $ty,
+            description: $desc,
+        }
+    };
+}
+
+/// Every setting, in the order of the structs. A test checks the table against the structs.
+pub const KEYS: &[KeyInfo] = &[
+    key!(
+        "base_url",
+        Some("base-url"),
+        "string (URL)",
+        "Public URL of the instance, used in links and clone URLs. Derived from the listen address when not set."
+    ),
+    key!(
+        "data_dir",
+        Some("data-dir"),
+        "path",
+        "Directory that holds everything the instance owns (database, repositories, keys, caches)."
+    ),
+    key!(
+        "log.format",
+        Some("log-format"),
+        "`text` or `json`",
+        "Log output format: human-readable lines or one JSON object per line."
+    ),
+    key!(
+        "log.level",
+        Some("log-level"),
+        "string (tracing filter)",
+        "Log filter in the syntax of `tracing_subscriber::EnvFilter`, for example `info` or `info,cove_store=debug`."
+    ),
+    key!(
+        "http.listen",
+        Some("listen"),
+        "socket address",
+        "Address and port the HTTP server listens on."
+    ),
+    key!(
+        "http.request_timeout_secs",
+        None,
+        "integer (seconds)",
+        "Longest time a request may take before it is answered with 503. Streaming git transfers set their own limits."
+    ),
+    key!(
+        "http.shutdown_grace_secs",
+        None,
+        "integer (seconds)",
+        "Longest time a shutdown waits for requests in flight before it closes them."
+    ),
+    key!(
+        "interfaces.mcp",
+        None,
+        "boolean",
+        "Serve the MCP server at `/mcp`."
+    ),
+    key!("interfaces.web", None, "boolean", "Serve the web UI."),
+    key!(
+        "interfaces.api",
+        None,
+        "boolean",
+        "Serve the REST API at `/api/v1`."
+    ),
+];
+
+/// Environment variables with these prefixes (and `COVE_CONFIG` itself) are not settings.
+const IGNORED_ENV_PREFIXES: &[&str] = &["COVE_TEST_", "COVE_BUILD_", "COVE_DEV_"];
+/// Environment variable naming the config file.
+pub const CONFIG_ENV: &str = "COVE_CONFIG";
+
+/// Where an effective value comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// Built-in default.
+    Default,
+    /// The config file at this path.
+    File(PathBuf),
+    /// This environment variable.
+    Env(String),
+    /// This command line flag (with the dashes).
+    Flag(String),
+}
+
+impl fmt::Display for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Default => f.write_str("default"),
+            Self::File(p) => write!(f, "file {}", p.display()),
+            Self::Env(n) => write!(f, "env {n}"),
+            Self::Flag(n) => write!(f, "flag {n}"),
+        }
+    }
+}
+
+/// Values given on the command line. Strings are parsed like the same value in the environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Flags {
+    /// `--data-dir`
+    pub data_dir: Option<String>,
+    /// `--listen`
+    pub listen: Option<String>,
+    /// `--base-url`
+    pub base_url: Option<String>,
+    /// `--log-format`
+    pub log_format: Option<String>,
+    /// `--log-level`
+    pub log_level: Option<String>,
+}
+
+/// Everything the loader looks at. Only `main` reads the process environment and fills this in.
+#[derive(Debug, Clone)]
+pub struct LoadInput {
+    /// `--config`; when set, the file must exist. `COVE_CONFIG` in `env` has the same effect (the flag wins).
+    pub config_file: Option<PathBuf>,
+    /// File read when no file is named and it exists. Default `./config.toml`.
+    pub default_config_file: PathBuf,
+    /// Environment as name/value pairs; only `COVE_*` entries matter.
+    pub env: Vec<(String, String)>,
+    /// Command line flags.
+    pub flags: Flags,
+}
+
+impl Default for LoadInput {
+    fn default() -> Self {
+        Self {
+            config_file: None,
+            default_config_file: PathBuf::from("config.toml"),
+            env: Vec::new(),
+            flags: Flags::default(),
+        }
+    }
+}
+
+/// Source of every key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sources(BTreeMap<&'static str, Source>);
+
+impl Sources {
+    /// Source of `key` (a dotted key from [`KEYS`]).
+    pub fn get(&self, key: &str) -> Option<&Source> {
+        self.0.get(key)
+    }
+}
+
+/// Result of loading: the settings and where each value came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    /// Effective settings.
+    pub settings: Settings,
+    /// Source of every key.
+    pub sources: Sources,
+    /// The config file that was read, if any.
+    pub config_file: Option<PathBuf>,
+}
+
+/// Errors while loading settings.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    /// A key in the config file that does not exist.
+    #[error("unknown key `{key}` in {}{}", .path.display(), did_you_mean(.suggestion))]
+    UnknownFileKey {
+        /// The offending key.
+        key: String,
+        /// The file.
+        path: PathBuf,
+        /// Closest known key.
+        suggestion: Option<String>,
+    },
+    /// An environment variable `COVE_*` that is no setting.
+    #[error("unknown environment variable `{name}`{}", did_you_mean(.suggestion))]
+    UnknownEnv {
+        /// The variable.
+        name: String,
+        /// Closest known variable.
+        suggestion: Option<String>,
+    },
+    /// A value that cannot be used for its key.
+    #[error("invalid value for `{key}` from {origin}: {message}")]
+    InvalidValue {
+        /// The key.
+        key: String,
+        /// Where the value came from.
+        origin: Source,
+        /// What is wrong.
+        message: String,
+    },
+    /// The explicitly named config file does not exist.
+    #[error("config file {} does not exist", .0.display())]
+    MissingFile(PathBuf),
+    /// The config file could not be read.
+    #[error("cannot read config file {}: {source}", .path.display())]
+    Read {
+        /// The file.
+        path: PathBuf,
+        /// Cause.
+        source: std::io::Error,
+    },
+    /// The config file is not valid TOML.
+    #[error("cannot parse config file {}: {message}", .path.display())]
+    Parse {
+        /// The file.
+        path: PathBuf,
+        /// Cause.
+        message: String,
+    },
+}
+
+fn did_you_mean(s: &Option<String>) -> String {
+    s.as_ref()
+        .map(|s| format!("; did you mean `{s}`?"))
+        .unwrap_or_default()
+}
+
+/// Closest candidate by edit distance, if it is close enough to be a likely typo.
+fn closest<'a>(input: &str, candidates: impl Iterator<Item = &'a str>) -> Option<String> {
+    candidates
+        .map(|c| (strsim::levenshtein(input, c), c))
+        .min_by_key(|(d, _)| *d)
+        .filter(|(d, _)| *d <= (input.len() / 3).max(2))
+        .map(|(_, c)| c.to_owned())
+}
+
+type Table = toml::map::Map<String, toml::Value>;
+
+/// A settings value with every optional key present, to derive the shape of all keys.
+fn sample_table() -> Table {
+    let s = Settings {
+        base_url: Some(String::new()),
+        ..Settings::default()
+    };
+    match toml::Value::try_from(&s) {
+        Ok(toml::Value::Table(t)) => t,
+        _ => Table::new(),
+    }
+}
+
+fn flatten(prefix: &str, table: &Table, out: &mut Vec<(String, toml::Value)>) {
+    for (k, v) in table {
+        let key = if prefix.is_empty() {
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
+        match v {
+            toml::Value::Table(t) => flatten(&key, t, out),
+            other => out.push((key, other.clone())),
+        }
+    }
+}
+
+fn set_path(table: &mut Table, key: &str, value: toml::Value) {
+    match key.split_once('.') {
+        None => {
+            table.insert(key.to_owned(), value);
+        }
+        Some((head, rest)) => {
+            let entry = table
+                .entry(head.to_owned())
+                .or_insert_with(|| toml::Value::Table(Table::new()));
+            if let toml::Value::Table(t) = entry {
+                set_path(t, rest, value);
+            }
+        }
+    }
+}
+
+struct Builder {
+    table: Table,
+    sources: BTreeMap<&'static str, Source>,
+}
+
+impl Builder {
+    fn set(&mut self, info: &'static KeyInfo, value: toml::Value, source: Source) -> Result<(), ConfigError> {
+        let old = self.table.clone();
+        set_path(&mut self.table, info.key, value);
+        if let Err(e) = toml::Value::Table(self.table.clone()).try_into::<Settings>() {
+            self.table = old;
+            return Err(ConfigError::InvalidValue {
+                key: info.key.to_owned(),
+                origin: source,
+                message: e.message().to_owned(),
+            });
+        }
+        self.sources.insert(info.key, source);
+        Ok(())
+    }
+
+    /// Set from text (environment or flag), typed after the default of the key.
+    fn set_text(&mut self, info: &'static KeyInfo, text: &str, source: Source) -> Result<(), ConfigError> {
+        let sample = sample_table();
+        let mut flat = Vec::new();
+        flatten("", &sample, &mut flat);
+        let value =
+            match flat.iter().find(|(k, _)| k == info.key).map(|(_, v)| v) {
+                Some(toml::Value::Boolean(_)) => text
+                    .trim()
+                    .parse::<bool>()
+                    .map(toml::Value::Boolean)
+                    .map_err(|_| ConfigError::InvalidValue {
+                        key: info.key.to_owned(),
+                        origin: source.clone(),
+                        message: format!("`{text}` is not a boolean (use true or false)"),
+                    })?,
+                Some(toml::Value::Integer(_)) => text
+                    .trim()
+                    .parse::<i64>()
+                    .map(toml::Value::Integer)
+                    .map_err(|_| ConfigError::InvalidValue {
+                        key: info.key.to_owned(),
+                        origin: source.clone(),
+                        message: format!("`{text}` is not an integer"),
+                    })?,
+                _ => toml::Value::String(text.to_owned()),
+            };
+        self.set(info, value, source)
+    }
+}
+
+fn find_key(key: &str) -> Option<&'static KeyInfo> {
+    KEYS.iter().find(|k| k.key == key)
+}
+
+impl Settings {
+    /// Merge defaults, config file, environment and flags (later wins) and record the sources.
+    pub fn load(input: &LoadInput) -> Result<Loaded, ConfigError> {
+        let mut b = Builder {
+            table: match toml::Value::try_from(Settings::default()) {
+                Ok(toml::Value::Table(t)) => t,
+                _ => Table::new(),
+            },
+            sources: KEYS.iter().map(|k| (k.key, Source::Default)).collect(),
+        };
+
+        // Which file?
+        let env_config = input
+            .env
+            .iter()
+            .find(|(n, v)| n == CONFIG_ENV && !v.is_empty())
+            .map(|(_, v)| PathBuf::from(v));
+        let explicit = input.config_file.clone().or(env_config);
+        let (path, required) = match explicit {
+            Some(p) => (p, true),
+            None => (input.default_config_file.clone(), false),
+        };
+        let mut used_file = None;
+        if path.is_file() {
+            Self::apply_file(&mut b, &path)?;
+            used_file = Some(path);
+        } else if required {
+            return Err(ConfigError::MissingFile(path));
+        }
+
+        // Environment.
+        let mut env: Vec<&(String, String)> = input
+            .env
+            .iter()
+            .filter(|(n, _)| {
+                n.starts_with("COVE_")
+                    && n != CONFIG_ENV
+                    && !IGNORED_ENV_PREFIXES.iter().any(|p| n.starts_with(p))
+            })
+            .collect();
+        env.sort();
+        for (name, value) in env {
+            let Some(info) = KEYS.iter().find(|k| &k.env_name() == name) else {
+                let names: Vec<String> = KEYS.iter().map(KeyInfo::env_name).collect();
+                return Err(ConfigError::UnknownEnv {
+                    name: name.clone(),
+                    suggestion: closest(name, names.iter().map(String::as_str)),
+                });
+            };
+            b.set_text(info, value, Source::Env(name.clone()))?;
+        }
+
+        // Flags.
+        let f = &input.flags;
+        let flags = [
+            ("data_dir", &f.data_dir),
+            ("http.listen", &f.listen),
+            ("base_url", &f.base_url),
+            ("log.format", &f.log_format),
+            ("log.level", &f.log_level),
+        ];
+        for (key, value) in flags {
+            if let (Some(value), Some(info)) = (value, find_key(key)) {
+                let flag = info.flag.unwrap_or(key);
+                b.set_text(info, value, Source::Flag(format!("--{flag}")))?;
+            }
+        }
+
+        let settings =
+            toml::Value::Table(b.table)
+                .try_into::<Settings>()
+                .map_err(|e| ConfigError::InvalidValue {
+                    key: String::new(),
+                    origin: Source::Default,
+                    message: e.message().to_owned(),
+                })?;
+        Ok(Loaded {
+            settings,
+            sources: Sources(b.sources),
+            config_file: used_file,
+        })
+    }
+
+    fn apply_file(b: &mut Builder, path: &Path) -> Result<(), ConfigError> {
+        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+            path: path.to_owned(),
+            source,
+        })?;
+        let table: Table = toml::from_str(&text).map_err(|e| ConfigError::Parse {
+            path: path.to_owned(),
+            message: e.message().to_owned(),
+        })?;
+        let mut flat = Vec::new();
+        flatten("", &table, &mut flat);
+        for (key, value) in flat {
+            let Some(info) = find_key(&key) else {
+                return Err(ConfigError::UnknownFileKey {
+                    suggestion: closest(&key, KEYS.iter().map(|k| k.key)),
+                    key,
+                    path: path.to_owned(),
+                });
+            };
+            b.set(info, value, Source::File(path.to_owned()))?;
+        }
+        Ok(())
+    }
+}
+
+impl Loaded {
+    /// Effective values as `key = value` with their source, one line per key, for `config show`.
+    pub fn show(&self) -> String {
+        let mut flat = Vec::new();
+        if let Ok(toml::Value::Table(t)) = toml::Value::try_from(&self.settings) {
+            flatten("", &t, &mut flat);
+        }
+        let width = KEYS.iter().map(|k| k.key.len()).max().unwrap_or(0);
+        let mut out = String::new();
+        for info in KEYS {
+            let value = flat
+                .iter()
+                .find(|(k, _)| k == info.key)
+                .map_or_else(|| "(unset)".to_owned(), |(_, v)| v.to_string());
+            let source = self.sources.get(info.key).cloned().unwrap_or(Source::Default);
+            out.push_str(&format!("{:<width$} = {value}  ({source})\n", info.key));
+        }
+        out
+    }
+}
+
+/// The page `docs/config.md`, generated from [`KEYS`] and the defaults.
+pub fn docs_markdown() -> String {
+    let mut flat = Vec::new();
+    flatten("", &sample_table(), &mut flat);
+    let mut defaults = Vec::new();
+    if let Ok(toml::Value::Table(t)) = toml::Value::try_from(Settings::default()) {
+        flatten("", &t, &mut defaults);
+    }
+    let mut out = String::from(
+        "# Configuration\n\n\
+<!-- Generated from crates/rgit-cove/src/config.rs. Do not edit; run `just docs`. -->\n\n\
+Nothing is required: the defaults start a server on port 3000 with the data directory `./data`.\n\n\
+Settings are layered; later layers win:\n\n\
+1. Built-in defaults.\n\
+2. A TOML file: `--config <path>` or `COVE_CONFIG`; without them `./config.toml` if it exists. A named file\n\
+   that does not exist is an error.\n\
+3. Environment variables `COVE_*`.\n\
+4. Command line flags.\n\n\
+Unknown keys in the file and unknown `COVE_*` variables are errors, with a suggestion. Variables with the\n\
+prefixes `COVE_TEST_`, `COVE_BUILD_` and `COVE_DEV_` are ignored. `rgit-cove config show` prints every\n\
+effective value and its source.\n\n\
+| TOML key | Environment variable | Flag | Type | Default | Description |\n\
+|---|---|---|---|---|---|\n",
+    );
+    for info in KEYS {
+        let default = defaults
+            .iter()
+            .find(|(k, _)| k == info.key)
+            .map_or_else(|| "unset".to_owned(), |(_, v)| format!("`{v}`"));
+        let flag = info.flag.map_or_else(|| "-".to_owned(), |f| format!("`--{f}`"));
+        out.push_str(&format!(
+            "| `{}` | `{}` | {} | {} | {} | {} |\n",
+            info.key,
+            info.env_name(),
+            flag,
+            info.ty,
+            default,
+            info.description
+        ));
+    }
+    out.push_str(
+        "\n`--config <path>` is a flag without a setting; the file is read before the settings are merged.\n",
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    }
+
+    fn input(dir: &tempfile::TempDir) -> LoadInput {
+        LoadInput {
+            default_config_file: dir.path().join("config.toml"),
+            ..LoadInput::default()
+        }
+    }
+
+    #[test]
+    fn keys_match_structs() {
+        let mut flat = Vec::new();
+        flatten("", &sample_table(), &mut flat);
+        let mut from_struct: Vec<String> = flat.into_iter().map(|(k, _)| k).collect();
+        let mut from_table: Vec<String> = KEYS.iter().map(|k| k.key.to_owned()).collect();
+        from_struct.sort();
+        from_table.sort();
+        assert_eq!(from_struct, from_table);
+    }
+
+    #[test]
+    fn defaults_when_nothing_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = Settings::load(&input(&dir)).unwrap();
+        assert_eq!(loaded.settings, Settings::default());
+        assert_eq!(loaded.settings.http.listen.port(), 3000);
+        assert_eq!(loaded.settings.data_dir, PathBuf::from("./data"));
+        assert!(
+            KEYS.iter()
+                .all(|k| loaded.sources.get(k.key) == Some(&Source::Default))
+        );
+        assert!(loaded.config_file.is_none());
+    }
+
+    #[test]
+    fn precedence_file_env_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        std::fs::write(
+            &file,
+            "data_dir = \"/file\"\nbase_url = \"https://file\"\n[http]\nlisten = \"127.0.0.1:1111\"\nrequest_timeout_secs = 5\n",
+        )
+        .unwrap();
+        let mut i = input(&dir);
+        i.env = env(&[
+            ("COVE_HTTP_LISTEN", "127.0.0.1:2222"),
+            ("COVE_BASE_URL", "https://env"),
+            ("COVE_INTERFACES_WEB", "false"),
+            ("PATH", "/bin"),
+        ]);
+        i.flags.listen = Some("127.0.0.1:3333".into());
+        let l = Settings::load(&i).unwrap();
+        assert_eq!(l.settings.http.listen, "127.0.0.1:3333".parse().unwrap());
+        assert_eq!(
+            l.sources.get("http.listen"),
+            Some(&Source::Flag("--listen".into()))
+        );
+        assert_eq!(l.settings.base_url.as_deref(), Some("https://env"));
+        assert_eq!(
+            l.sources.get("base_url"),
+            Some(&Source::Env("COVE_BASE_URL".into()))
+        );
+        assert_eq!(l.settings.data_dir, PathBuf::from("/file"));
+        assert_eq!(l.sources.get("data_dir"), Some(&Source::File(file.clone())));
+        assert_eq!(l.settings.http.request_timeout_secs, 5);
+        assert!(!l.settings.interfaces.web);
+        assert_eq!(l.sources.get("log.level"), Some(&Source::Default));
+        let shown = l.show();
+        assert!(shown.contains("http.listen"));
+        assert!(shown.contains("(flag --listen)"));
+        assert!(shown.contains("(env COVE_BASE_URL)"));
+        assert!(shown.contains(&format!("(file {})", file.display())));
+    }
+
+    #[test]
+    fn unknown_file_key_suggests() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        std::fs::write(&file, "[http]\nlisen = \"127.0.0.1:1\"\n").unwrap();
+        let err = Settings::load(&input(&dir)).unwrap_err().to_string();
+        assert!(err.contains("unknown key `http.lisen`"), "{err}");
+        assert!(err.contains(&file.display().to_string()), "{err}");
+        assert!(err.contains("did you mean `http.listen`?"), "{err}");
+    }
+
+    #[test]
+    fn unknown_env_is_an_error_but_reserved_prefixes_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut i = input(&dir);
+        i.env = env(&[("COVE_HTTP_LISTN", "x")]);
+        let err = Settings::load(&i).unwrap_err().to_string();
+        assert!(
+            err.contains("COVE_HTTP_LISTN") && err.contains("did you mean `COVE_HTTP_LISTEN`?"),
+            "{err}"
+        );
+
+        i.env = env(&[
+            ("COVE_TEST_PORT", "1"),
+            ("COVE_BUILD_X", "1"),
+            ("COVE_DEV_UPDATE_DOCS", "1"),
+        ]);
+        assert!(Settings::load(&i).is_ok());
+    }
+
+    #[test]
+    fn invalid_values_name_key_and_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut i = input(&dir);
+        i.env = env(&[("COVE_INTERFACES_MCP", "maybe")]);
+        let err = Settings::load(&i).unwrap_err().to_string();
+        assert!(
+            err.contains("interfaces.mcp") && err.contains("COVE_INTERFACES_MCP"),
+            "{err}"
+        );
+        i.env = env(&[("COVE_HTTP_LISTEN", "nonsense")]);
+        assert!(Settings::load(&i).is_err());
+        i.env = env(&[("COVE_LOG_FORMAT", "xml")]);
+        assert!(Settings::load(&i).is_err());
+    }
+
+    #[test]
+    fn config_file_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let named = dir.path().join("other.toml");
+        let mut i = input(&dir);
+        i.config_file = Some(named.clone());
+        assert!(matches!(Settings::load(&i), Err(ConfigError::MissingFile(_))));
+        i.config_file = None;
+        i.env = env(&[("COVE_CONFIG", named.to_str().unwrap())]);
+        assert!(matches!(Settings::load(&i), Err(ConfigError::MissingFile(_))));
+        std::fs::write(&named, "data_dir = \"/x\"\n").unwrap();
+        let l = Settings::load(&i).unwrap();
+        assert_eq!(l.settings.data_dir, PathBuf::from("/x"));
+        assert_eq!(l.config_file, Some(named));
+    }
+
+    #[test]
+    fn env_names_follow_key_paths() {
+        assert_eq!(env_name("data_dir"), "COVE_DATA_DIR");
+        assert_eq!(
+            env_name("http.request_timeout_secs"),
+            "COVE_HTTP_REQUEST_TIMEOUT_SECS"
+        );
     }
 }
