@@ -1,0 +1,457 @@
+//! E04.7 through a real server: every form of the settings pages, the avatar upload without metadata,
+//! the language and theme of the user, and the access tokens on `cove_core::tokens`.
+
+use cove_core::tokens;
+use cove_core::users::{self, CreateUser, Password, Theme, UserRef};
+use cove_core::{Actor, Ctx};
+use cove_test::{TestClient, TestResponse, TestServer};
+
+const PASSWORD: &str = "a long setup passphrase";
+const NEW_PASSWORD: &str = "another long passphrase";
+
+async fn instance() -> TestServer {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    let admin = CreateUser {
+        name: "root".into(),
+        email: "root@example.com".into(),
+        password: Some(Password::new(PASSWORD)),
+        ..Default::default()
+    };
+    users::bootstrap_admin(ctx, &Actor::System, admin).await.unwrap();
+    for name in ["alice", "bob"] {
+        let input = CreateUser {
+            name: name.into(),
+            email: format!("{name}@example.com"),
+            password: Some(Password::new(PASSWORD)),
+            ..Default::default()
+        };
+        users::create_user(ctx, &Actor::System, input).await.unwrap();
+    }
+    server
+}
+
+async fn sign_in(client: &TestClient, login: &str, password: &str) -> TestResponse {
+    client
+        .submit_form(
+            "/user/login",
+            "/user/login",
+            &[("login", login), ("password", password), ("redirect_to", "/")],
+        )
+        .await
+}
+
+async fn signed_in(server: &TestServer, login: &str) -> TestClient {
+    let client = server.client();
+    sign_in(&client, login, PASSWORD).await.assert_status(303);
+    client
+}
+
+async fn post(client: &TestClient, page: &str, path: &str, fields: &[(&str, &str)]) -> TestResponse {
+    client.submit_form(page, path, fields).await
+}
+
+fn contains(haystack: &[u8], needle: &str) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle.as_bytes())
+}
+
+/// A JPEG with an EXIF segment that carries `marker`.
+fn jpeg_with_exif(marker: &str) -> Vec<u8> {
+    let picture = image::RgbImage::from_fn(400, 300, |x, y| {
+        image::Rgb([(x % 251) as u8, (y % 241) as u8, 120])
+    });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&picture)
+        .unwrap();
+    let mut body = b"Exif\0\0".to_vec();
+    body.extend_from_slice(marker.as_bytes());
+    let mut segment = vec![0xFF, 0xE1];
+    segment.extend_from_slice(&((body.len() + 2) as u16).to_be_bytes());
+    segment.extend_from_slice(&body);
+    let mut out = jpeg[..2].to_vec();
+    out.extend_from_slice(&segment);
+    out.extend_from_slice(&jpeg[2..]);
+    out
+}
+
+async fn upload(client: &TestClient, file: Vec<u8>) -> TestResponse {
+    let token = client.csrf_token("/user/settings").await;
+    let boundary = "----covetestboundary";
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"me.jpg\"\r\n\
+         Content-Type: image/jpeg\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(&file);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = client
+        .reqwest()
+        .post(client.url(&format!("/user/settings/avatar?_csrf={token}")))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body);
+    client.send(request).await
+}
+
+#[tokio::test]
+async fn the_settings_need_a_session_and_list_their_sections() {
+    let server = instance().await;
+    let anonymous = server.client();
+    for path in [
+        "/user/settings",
+        "/user/settings/account",
+        "/user/settings/appearance",
+        "/user/settings/keys",
+        "/user/settings/applications",
+    ] {
+        let response = anonymous.get(path).await;
+        response.assert_status(303);
+        assert!(
+            response
+                .location()
+                .unwrap()
+                .starts_with("/user/login?redirect_to="),
+            "{path}"
+        );
+    }
+    let client = signed_in(&server, "alice").await;
+    let page = client.get_page("/user/settings").await;
+    page.assert_count(".settings-nav a", 5)
+        .assert_exists(".settings-nav a[aria-current=page][href='/user/settings']")
+        .assert_exists("a#settings-link[href='/user/settings']");
+    // The two placeholders say which milestone brings the feature.
+    client
+        .get_page("/user/settings/keys")
+        .await
+        .assert_exists("#keys-placeholder");
+    client
+        .get_page("/user/settings/applications")
+        .await
+        .assert_exists("#connected-applications");
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_profile_form_saves_and_shows_field_errors() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = client.get_page("/user/settings").await;
+    page.assert_exists("#avatar-default");
+    assert_eq!(
+        page.attr("#avatar-image", "src").as_deref(),
+        Some("/-/avatar/alice")
+    );
+
+    let saved = post(
+        &client,
+        "/user/settings",
+        "/user/settings",
+        &[
+            ("display_name", "Alice A."),
+            ("biography", "Writes code."),
+            ("website", "https://example.com/alice"),
+        ],
+    )
+    .await;
+    saved.assert_status(303);
+    assert_eq!(saved.location(), Some("/user/settings?saved=1"));
+    let page = client.get_page("/user/settings?saved=1").await;
+    page.assert_exists("#saved");
+    assert_eq!(page.attr("#display_name", "value").as_deref(), Some("Alice A."));
+    assert_eq!(
+        page.attr("#website", "value").as_deref(),
+        Some("https://example.com/alice")
+    );
+    assert_eq!(page.text("#biography").trim(), "Writes code.");
+    let user = users::get_user(server.services(), &Actor::System, "alice".into())
+        .await
+        .unwrap();
+    assert_eq!(user.display_name, "Alice A.");
+
+    let bad = post(
+        &client,
+        "/user/settings",
+        "/user/settings",
+        &[
+            ("display_name", "Alice"),
+            ("biography", ""),
+            ("website", "ftp://nope"),
+        ],
+    )
+    .await;
+    bad.assert_status(422);
+    let page = bad.page();
+    page.assert_exists("#website-error");
+    // What was typed stays in the form.
+    assert_eq!(page.attr("#website", "value").as_deref(), Some("ftp://nope"));
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_uploaded_avatar_is_re_encoded_and_free_of_metadata() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let marker = "GPS-LATITUDE-52.37-SECRET";
+    let file = jpeg_with_exif(marker);
+    assert!(contains(&file, marker));
+
+    let done = upload(&client, file).await;
+    done.assert_status(303);
+    let page = client.get_page("/user/settings?saved=1").await;
+    page.assert_exists("#avatar-remove")
+        .assert_missing("#avatar-default");
+    let src = page.attr("#avatar-image", "src").unwrap();
+    assert!(src.starts_with("/-/avatar/alice?v="), "{src}");
+
+    // What anybody downloads is a 256-pixel PNG without the marker or any EXIF block.
+    let anonymous = server.client();
+    let image = anonymous.get(&src).await;
+    image.assert_status(200);
+    assert_eq!(image.header("content-type"), Some("image/png"));
+    assert!(image.body().starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(!contains(image.body(), marker));
+    assert!(!contains(image.body(), "Exif"));
+    let decoded = image::load_from_memory(image.body()).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (256, 256));
+    // The profile says the same through the service.
+    let stored = users::avatar(server.services(), &Actor::Anonymous, "alice".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.data, image.body());
+
+    // A file that is no picture is refused with a message; the old avatar stays.
+    let refused = upload(&client, b"definitely not an image".to_vec()).await;
+    refused.assert_status(422);
+    refused.page().assert_exists("#avatar-error");
+    anonymous.get(&src).await.assert_status(200);
+
+    post(&client, "/user/settings", "/user/settings/avatar/delete", &[])
+        .await
+        .assert_status(303);
+    let image = anonymous.get("/-/avatar/alice").await;
+    assert_eq!(image.header("content-type"), Some("image/svg+xml"));
+    assert!(image.text().starts_with("<svg"));
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn avatars_default_to_an_identicon_and_unknown_users_have_none() {
+    let server = instance().await;
+    let client = server.client();
+    let alice = client.get("/-/avatar/alice").await;
+    alice.assert_status(200);
+    assert_eq!(alice.header("content-type"), Some("image/svg+xml"));
+    let bob = client.get("/-/avatar/bob").await;
+    assert_ne!(alice.text(), bob.text());
+    assert_eq!(client.get("/-/avatar/alice").await.text(), alice.text());
+    assert!(alice.header("set-cookie").is_none());
+    client.get("/-/avatar/nobody").await.assert_status(404);
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_password_form_needs_the_current_password() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = "/user/settings/account";
+    let fields = |current: &'static str, new: &'static str, confirm: &'static str| {
+        [
+            ("current_password", current),
+            ("new_password", new),
+            ("password_confirm", confirm),
+        ]
+    };
+
+    let wrong = post(
+        &client,
+        page,
+        page,
+        &fields("not my password", NEW_PASSWORD, NEW_PASSWORD),
+    )
+    .await;
+    wrong.assert_status(422);
+    wrong.page().assert_exists("#current-error");
+    assert!(!wrong.text().contains(NEW_PASSWORD));
+    let mismatch = post(&client, page, page, &fields(PASSWORD, NEW_PASSWORD, "different")).await;
+    mismatch.assert_status(422);
+    mismatch.page().assert_exists("#confirm-error");
+    let weak = post(&client, page, page, &fields(PASSWORD, "short", "short")).await;
+    weak.assert_status(422);
+    weak.page().assert_exists("#new-error");
+
+    post(&client, page, page, &fields(PASSWORD, NEW_PASSWORD, NEW_PASSWORD))
+        .await
+        .assert_status(303);
+    client
+        .get_page("/user/settings/account?saved=1")
+        .await
+        .assert_exists("#saved");
+    let fresh = server.client();
+    assert_ne!(sign_in(&fresh, "alice", PASSWORD).await.status(), 303);
+    assert_eq!(sign_in(&fresh, "alice", NEW_PASSWORD).await.status(), 303);
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn language_and_theme_are_stored_and_applied() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = "/user/settings/appearance";
+    let p = client.get_page(page).await;
+    p.assert_exists("select#language option[value=''][selected]")
+        .assert_exists("input[name=theme][value=system][checked]")
+        .assert_missing("html[data-theme]");
+
+    let saved = post(&client, page, page, &[("language", "de"), ("theme", "dark")]).await;
+    saved.assert_status(303);
+    assert!(saved.header("set-cookie").unwrap().starts_with("cove_lang=de"));
+    // The user's setting wins over the browser: German, dark, whatever Accept-Language says.
+    let german = client
+        .send(
+            client
+                .reqwest()
+                .get(client.url("/user/settings"))
+                .header("accept-language", "en"),
+        )
+        .await;
+    german.assert_status(200);
+    let p = german.page();
+    p.assert_exists("html[lang=de][data-theme=dark]");
+    assert_eq!(german.header("content-language"), Some("de"));
+    let prefs = users::get_preferences(server.services(), &Actor::System, UserRef::Name("alice".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        (prefs.language.as_deref(), prefs.theme),
+        (Some("de"), Theme::Dark)
+    );
+
+    // Another user and an anonymous visitor are not affected.
+    let bob = signed_in(&server, "bob").await;
+    bob.get_page("/")
+        .await
+        .assert_exists("html[lang=en]")
+        .assert_missing("html[data-theme]");
+
+    // Back to automatic: the cookie goes, the page follows the browser again.
+    let reset = post(&client, page, page, &[("language", ""), ("theme", "system")]).await;
+    reset.assert_status(303);
+    assert!(reset.header("set-cookie").unwrap().contains("Max-Age=0"));
+    let p = client.get_page("/user/settings").await;
+    p.assert_exists("html[lang=en]")
+        .assert_missing("html[data-theme]");
+    // A forged value is refused.
+    post(&client, page, page, &[("language", "xx"), ("theme", "dark")])
+        .await
+        .assert_status(400);
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn access_tokens_are_created_listed_used_and_revoked() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = "/user/settings/applications";
+    let p = client.get_page(page).await;
+    p.assert_exists("#tokens-empty")
+        .assert_exists("select[name=scope_repository]")
+        .assert_missing("select[name=scope_admin]");
+
+    // No scope at all, and a name that is not allowed, are field errors.
+    let none = post(&client, page, page, &[("name", "ci"), ("expires", "0")]).await;
+    none.assert_status(422);
+    none.page().assert_exists("#scopes-error");
+    assert_eq!(none.page().attr("#token-name", "value").as_deref(), Some("ci"));
+
+    let created = post(
+        &client,
+        page,
+        page,
+        &[
+            ("name", "ci"),
+            ("scope_repository", "write"),
+            ("scope_issue", "read"),
+            ("scope_user", "none"),
+            ("read_only", "1"),
+            ("expires", "30"),
+        ],
+    )
+    .await;
+    created.assert_status(200);
+    assert_eq!(created.header("cache-control"), Some("no-store"));
+    let secret = created.page().text("#new-token");
+    assert!(secret.starts_with("cove_"), "{secret}");
+    // The secret is shown once; the list has its prefix only.
+    let listed = client.get_page(page).await;
+    listed.assert_missing("#new-token");
+    assert_eq!(listed.count(".token-row"), 1);
+    assert!(listed.text(".token-row").contains("write:repository"));
+    assert!(listed.text(".token-row").contains("read:issue"));
+    assert!(!listed.source().contains(&secret));
+
+    // The token works as the service sees it.
+    let actor = tokens::authenticate_token(server.services(), &secret)
+        .await
+        .unwrap();
+    assert!(actor.is_read_only());
+
+    // A name is unique per user.
+    let again = post(
+        &client,
+        page,
+        page,
+        &[("name", "CI"), ("scope_repository", "read"), ("expires", "0")],
+    )
+    .await;
+    again.assert_status(422);
+    again.page().assert_exists("#token-name-error");
+
+    // Revoking removes it; another user cannot revoke it.
+    let id = tokens::list_tokens(
+        server.services(),
+        &Actor::System,
+        tokens::TokenQuery {
+            user: Some("alice".into()),
+        },
+        Default::default(),
+    )
+    .await
+    .unwrap()
+    .items[0]
+        .id
+        .get();
+    let bob = signed_in(&server, "bob").await;
+    let revoke = format!("/user/settings/applications/{id}/revoke");
+    post(&bob, "/user/settings/applications", &revoke, &[])
+        .await
+        .assert_status(303);
+    assert!(
+        tokens::authenticate_token(server.services(), &secret)
+            .await
+            .is_ok()
+    );
+    post(&client, page, &revoke, &[]).await.assert_status(303);
+    assert!(
+        tokens::authenticate_token(server.services(), &secret)
+            .await
+            .is_err()
+    );
+    client.get_page(page).await.assert_exists("#tokens-empty");
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn administrators_may_pick_the_admin_scope() {
+    let server = instance().await;
+    let client = signed_in(&server, "root").await;
+    client
+        .get_page("/user/settings/applications")
+        .await
+        .assert_exists("select[name=scope_admin]");
+    let _: &Ctx = server.services();
+    server.shutdown().await;
+}

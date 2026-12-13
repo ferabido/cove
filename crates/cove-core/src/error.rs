@@ -193,6 +193,10 @@ pub mod codes {
     /// The value names a user who may not take part in the issues of the repository, so they cannot be
     /// assigned (E10.6).
     pub const NOT_ASSIGNABLE: &str = "not_assignable";
+    /// The value is not allowed here (an e-mail domain outside the sign-up allow-list).
+    pub const NOT_ALLOWED: &str = "not_allowed";
+    /// The upload is not a picture the instance can read, or too large in pixels.
+    pub const INVALID_IMAGE: &str = "invalid_image";
 
     // Conflict codes.
 

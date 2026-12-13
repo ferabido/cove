@@ -13,7 +13,7 @@
 use cove_store::users as store;
 use serde::Serialize;
 
-use super::{CreateUser, User, insert_user, policy, prepare_user, user_from_row};
+use super::{CreateUser, User, UserState, insert_user, policy, prepare_user, user_from_row};
 use crate::actor::{Actor, Scope, Scopes};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
@@ -91,7 +91,7 @@ async fn create(ctx: &Ctx, actor: &Actor, input: CreateUser, mode: Mode) -> Resu
     if !first && mode == Mode::Bootstrap {
         return Err(Error::conflict(codes::ADMIN_EXISTS));
     }
-    let row = insert_user(&mut uow, new).await?;
+    let row = insert_user(&mut uow, new, UserState::Active).await?;
     let token = if first {
         let scopes: Scopes = [Scope::All].into_iter().collect();
         let token = insert_token(

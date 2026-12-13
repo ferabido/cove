@@ -1,0 +1,9 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("settings.keys") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="keys-placeholder">
+<h2>{{ crate::i18n::t("settings.keys") }}</h2>
+<div class="alert alert-info">{{ m::icon("info") }}<div>{{ crate::i18n::t("settings.keys_placeholder") }}</div></div>
+</section>
+{% endblock %}

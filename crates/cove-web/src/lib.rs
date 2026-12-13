@@ -13,6 +13,7 @@ mod auth_style;
 pub mod error_pages;
 pub mod i18n;
 mod pages;
+mod prefs;
 mod render;
 pub mod security;
 
@@ -62,9 +63,12 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
                         auth: auth.clone(),
                         setup,
                     }))
-                    .with_state(ctx.clone()),
+                    .with_state(ctx.clone())
+                    // Behind the session layer: it needs the viewer for the user's language and theme.
+                    .layer(axum::middleware::from_fn_with_state(ctx.clone(), prefs::layer)),
             ),
         )
+        .merge(pages::avatar::routes().with_state(ctx.clone()))
         .fallback(error_pages::not_found)
         // Innermost first: the setup redirect, the error pages (they see the locale), the locale, and the
         // security headers around everything.

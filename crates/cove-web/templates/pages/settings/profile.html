@@ -1,0 +1,52 @@
+{% extends "layout/settings.html" %}
+{% block title %}{{ crate::i18n::t("settings.profile") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="avatar-section">
+<h2>{{ crate::i18n::t("settings.avatar") }}</h2>
+<div class="settings-avatar">
+<img class="avatar avatar-lg" id="avatar-image" src="{{ avatar_url }}" width="96" height="96" alt="{{ crate::i18n::tf("settings.avatar_alt", "name", name) }}">
+<div>
+<form class="form" method="post" action="/user/settings/avatar?_csrf={{ shell.csrf }}" enctype="multipart/form-data" id="avatar-form">
+<div class="field">
+<label class="label" for="avatar">{{ crate::i18n::t("settings.avatar_upload") }}</label>
+<input class="input" type="file" id="avatar" name="avatar" accept="image/png,image/jpeg,image/gif,image/webp" required{% if errors.avatar.is_some() %} aria-invalid="true" aria-describedby="avatar-error"{% endif %}>
+{%- if let Some(error) = errors.avatar %}<p class="field-error" id="avatar-error">{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::tf("settings.avatar_hint", "kib", max_upload_kib) }}</p>
+</div>
+<div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("settings.avatar_submit") }}</button></div>
+</form>
+{%- if has_avatar %}
+<form class="form" method="post" action="/user/settings/avatar/delete" id="avatar-remove">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="form-actions"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("settings.avatar_remove") }}</button></div>
+</form>
+{%- else %}
+<p class="hint" id="avatar-default">{{ crate::i18n::t("settings.avatar_default") }}</p>
+{%- endif %}
+</div>
+</div>
+</section>
+<form class="box box-body form" method="post" action="/user/settings" id="profile-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<span class="label">{{ crate::i18n::t("setup.name") }}</span>
+<p id="user-name"><code>{{ name }}</code></p>
+</div>
+<div class="field">
+<label class="label" for="display_name">{{ crate::i18n::t("settings.display_name") }}</label>
+<input class="input" id="display_name" name="display_name" value="{{ display_name }}" autocomplete="name" maxlength="100"{% if errors.display_name.is_some() %} aria-invalid="true" aria-describedby="display_name-error"{% endif %}>
+{%- if let Some(error) = errors.display_name %}<p class="field-error" id="display_name-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="biography">{{ crate::i18n::t("settings.biography") }}</label>
+<textarea class="textarea" id="biography" name="biography" rows="4" maxlength="1000"{% if errors.biography.is_some() %} aria-invalid="true" aria-describedby="biography-error"{% endif %}>{{ biography }}</textarea>
+{%- if let Some(error) = errors.biography %}<p class="field-error" id="biography-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="website">{{ crate::i18n::t("settings.website") }}</label>
+<input class="input" id="website" name="website" type="url" value="{{ website }}" autocomplete="url" maxlength="255" placeholder="https://"{% if errors.website.is_some() %} aria-invalid="true" aria-describedby="website-error"{% endif %}>
+{%- if let Some(error) = errors.website %}<p class="field-error" id="website-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.save") }}</button></div>
+</form>
+{% endblock %}

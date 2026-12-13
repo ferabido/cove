@@ -1,0 +1,66 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("settings.applications") }}{% endblock %}
+{% block section %}
+{%- if let Some(token) = new_token %}
+<div class="alert alert-success" role="status" id="new-token-box">{{ m::icon("circle-check") }}<div><p>{{ crate::i18n::t("settings.token_created") }}</p><p><code id="new-token">{{ token }}</code></p></div></div>
+{%- endif %}
+<section class="box box-body" id="tokens">
+<h2>{{ crate::i18n::t("settings.tokens") }}</h2>
+{%- if tokens.is_empty() %}
+<p class="muted" id="tokens-empty">{{ crate::i18n::t("settings.tokens_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.token_name") }}</th><th>{{ crate::i18n::t("settings.token_scopes") }}</th><th>{{ crate::i18n::t("settings.token_expires") }}</th><th>{{ crate::i18n::t("settings.token_last_used") }}</th><th></th></tr></thead>
+<tbody>
+{%- for token in tokens %}
+<tr class="token-row">
+<td><strong>{{ token.name }}</strong><br><code>{{ token.prefix }}</code></td>
+<td><code>{{ token.scopes }}</code>{% if token.read_only %} <span class="badge">{{ crate::i18n::t("settings.token_read_only") }}</span>{% endif %}</td>
+<td>{% if let Some(at) = token.expires %}{{ crate::i18n::date(*at) }}{% else %}{{ crate::i18n::t("settings.token_never") }}{% endif %}</td>
+<td>{% if let Some(at) = token.last_used %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("settings.token_unused") }}{% endif %}</td>
+<td><form method="post" action="/user/settings/applications/{{ token.id }}/revoke"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.token_revoke_label", "name", token.name) }}">{{ crate::i18n::t("settings.token_revoke") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/user/settings/applications" id="token-form">
+<h2>{{ crate::i18n::t("settings.token_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="token-name">{{ crate::i18n::t("settings.token_name") }}</label>
+<input class="input" id="token-name" name="name" value="{{ name }}" required maxlength="100" autocomplete="off"{% if errors.name.is_some() %} aria-invalid="true" aria-describedby="token-name-error"{% endif %}>
+{%- if let Some(error) = errors.name %}<p class="field-error" id="token-name-error">{{ error }}</p>{%- endif %}
+</div>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("settings.token_scopes") }}</legend>
+{%- if let Some(error) = errors.scopes %}<p class="field-error" id="scopes-error">{{ error }}</p>{%- endif %}
+<div class="table-wrap"><table class="table">
+{%- for choice in choices %}
+<tr><th scope="row"><label for="scope_{{ choice.category }}">{{ choice.category }}</label></th>
+<td><select class="select" id="scope_{{ choice.category }}" name="scope_{{ choice.category }}">
+<option value="none"{% if choice.selected == "none" %} selected{% endif %}>{{ crate::i18n::t("settings.scope_none") }}</option>
+<option value="read"{% if choice.selected == "read" %} selected{% endif %}>{{ crate::i18n::t("settings.scope_read") }}</option>
+<option value="write"{% if choice.selected == "write" %} selected{% endif %}>{{ crate::i18n::t("settings.scope_write") }}</option>
+</select></td></tr>
+{%- endfor %}
+</table></div>
+</fieldset>
+<label class="check"><input type="checkbox" name="read_only" value="1"{% if read_only %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.token_read_only_check") }}</span></span></label>
+<div class="field">
+<label class="label" for="token-expires">{{ crate::i18n::t("settings.token_expires") }}</label>
+<select class="select" id="token-expires" name="expires">
+{%- for days in expiry_options %}
+<option value="{{ days }}"{% if *days == expiry_days %} selected{% endif %}>{% if *days == 0 %}{{ crate::i18n::t("settings.token_never") }}{% else %}{{ crate::i18n::tn("settings.token_days", **days) }}{% endif %}</option>
+{%- endfor %}
+</select>
+{%- if let Some(error) = errors.expires %}<p class="field-error" id="token-expires-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.token_create") }}</button></div>
+</form>
+<section class="box box-body" id="connected-applications">
+<h2>{{ crate::i18n::t("settings.connected") }}</h2>
+<div class="alert alert-info">{{ m::icon("info") }}<div>{{ crate::i18n::t("settings.connected_placeholder") }}</div></div>
+</section>
+{% endblock %}

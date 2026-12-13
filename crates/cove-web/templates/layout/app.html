@@ -28,6 +28,7 @@
 <div class="menu-panel">
 <div class="menu-header">{{ crate::i18n::t("app.nav_signed_in_as") }} <strong>{{ user.name }}</strong></div>
 <hr class="menu-separator">
+<a class="menu-item" href="/user/settings" id="settings-link">{{ m::icon("settings") }}{{ crate::i18n::t("app.nav_settings") }}</a>
 <form method="post" action="/user/logout" id="sign-out">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <button type="submit" class="menu-item">{{ m::icon("log-out") }}{{ crate::i18n::t("app.nav_sign_out") }}</button>

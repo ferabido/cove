@@ -17,8 +17,9 @@
 //! ```
 //!
 //! The locale comes from the cookie [`LANG_COOKIE`] (`en` or `de`), else `Accept-Language`, else English.
-//! The user's own language setting does not exist yet; when it does, [`Locale::for_request`] is the one
-//! place to extend.
+//! A signed-in user's own language setting (E04.7) comes first: `crate::prefs` runs behind the session
+//! layer and puts it in front (it also sets the cookie when the setting is saved, for the pages outside
+//! the session).
 
 use std::borrow::{Borrow, Cow};
 use std::collections::HashMap;
@@ -264,6 +265,12 @@ pub fn parse(source: &str) -> Result<HashMap<String, String>, String> {
 /// Runs `f` with `locale` as the current locale (for rendering outside a request, and in tests).
 pub fn in_locale<R>(locale: Locale, f: impl FnOnce() -> R) -> R {
     CURRENT.sync_scope(locale, f)
+}
+
+/// Runs `future` with `locale` as the current locale, inside a request that has one already (the user's
+/// own language setting overrides the browser's).
+pub(crate) async fn with_locale<F: std::future::Future>(locale: Locale, future: F) -> F::Output {
+    CURRENT.scope(locale, future).await
 }
 
 /// The locale of the current request (English outside a request).
