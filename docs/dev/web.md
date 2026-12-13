@@ -12,6 +12,8 @@ build` is the whole build: no Node.js, no bundler.
 | `src/lib.rs` | `router(ctx)`: all routes plus the security headers; `rgit-cove` merges it at `/` |
 | `src/pages/<area>.rs` | Template structs and handlers of one area, and its `routes()` |
 | `src/render.rs` | `render(&template)`: HTML response (`no-cache`), 500 on a template error |
+| `src/i18n.rs`, `locales/*.toml` | Message catalogues (en, de), locale of the request, plurals, dates, error texts |
+| `src/error_pages.rs` | 403/404/500/503 pages and JSON errors, by `Accept` |
 | `src/assets.rs` | The embedded assets: `url(path)`, the `/assets/` handler |
 | `src/security.rs` | The content security policy and the other security headers |
 | `build.rs` | The asset pipeline: content hashes, gzip and brotli variants, the import map |
@@ -130,3 +132,29 @@ Every response of the web router carries (unless the handler set its own):
 
 Hashes instead of nonces: the only inline script is the import map, which is fixed at build time, so its
 hash is known and pages need no per-request value.
+
+## Texts, languages and error pages
+
+Every visible text lives in `crates/cove-web/locales/en.toml` and `de.toml` (nested tables flatten to dotted
+keys, `{name}` placeholders, plural messages as `one`/`other`). Templates call the helpers by path; the
+locale of the request (cookie `cove_lang`, then `Accept-Language`, else English) is set by the router, so a
+template needs no extra field:
+
+```html
+<html lang="{{ crate::i18n::lang() }}">
+{{ crate::i18n::t("layout.skip") }}                      {# plain text #}
+{{ crate::i18n::tf("sample.hello", "name", name) }}      {# one placeholder; tf2 for two #}
+{{ crate::i18n::tn("sample.items", count) }}             {# plural, {n} is the count #}
+{{ crate::i18n::date(ts) }} {{ crate::i18n::datetime(ts) }} {{ crate::i18n::ago(ts) }}   {# unix seconds #}
+```
+
+In Rust: `i18n::Locale::for_request(&headers)`, then `locale.t(key)`, `locale.format(key, &[(name, value)])`,
+`locale.tn(key, n)`, `i18n::error_message(locale, &error)` (service error to text; field and conflict codes
+are `error.code.<code>`, error kinds `error.<kind>`). Unit tests check that both catalogues have the same
+keys and placeholders, that every key used in a template or source exists and that every code of
+`cove_core::codes` has a text: a new code needs a text in both catalogues.
+
+A handler answers a bare 403, 404, 500 or 503 (no content type); the router turns it into the error page or,
+when `Accept` prefers JSON, `{"error": {"code", "message", "detail", "request_id"}}` (the request id on 500
+and 503). A response with its own content type is left alone. The router's fallback answers 404, so unknown
+paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses for tests.

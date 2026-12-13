@@ -19,6 +19,9 @@ askama.workspace = true
 axum.workspace = true
 http.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 # The asset pipeline (build.rs): content hashes, the import map's CSP hash, gzip and brotli variants.
@@ -31,7 +34,6 @@ brotli.workspace = true
 [dev-dependencies]
 # A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
 cove-test.workspace = true
-tokio.workspace = true
 sha2.workspace = true
 base64ct.workspace = true
 flate2.workspace = true
