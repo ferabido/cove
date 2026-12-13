@@ -5,11 +5,14 @@
 //! [`Server::serve`] runs until the shutdown future completes, then drains requests in flight for at most
 //! `shutdown_grace_secs`.
 //!
+//! Every request carries the client's address as `axum::extract::ConnectInfo<SocketAddr>`.
+//!
 //! Protocols: HTTP/1.1 and HTTP/2 over cleartext (prior knowledge) on the same port.
 //! Middleware, outermost first: request id (`x-request-id`, generated when absent, echoed in the response),
 //! trace span with the request id, compression (zstd, br, gzip), panic to 500, request timeout (503).
 
 use crate::config::HttpSettings;
+use axum::extract::ConnectInfo;
 use axum::{
     Router,
     http::{HeaderName, HeaderValue, Request, StatusCode, header},
@@ -22,7 +25,7 @@ use hyper_util::{
 };
 use std::{future::Future, io, net::SocketAddr, time::Duration};
 use tokio::{net::TcpListener, task::JoinSet};
-use tower::ServiceBuilder;
+use tower::{ServiceBuilder, ServiceExt};
 use tower_http::{
     catch_panic::CatchPanicLayer,
     compression::CompressionLayer,
@@ -150,7 +153,13 @@ impl Server {
                         }
                     };
                     let _ = stream.set_nodelay(true);
-                    let service = TowerToHyperService::new(router.clone());
+                    // Handlers see the client's address as `ConnectInfo` (the sign-in throttle).
+                    let service = TowerToHyperService::new(router.clone().map_request(
+                        move |mut request: Request<hyper::body::Incoming>| {
+                            request.extensions_mut().insert(ConnectInfo(peer));
+                            request
+                        },
+                    ));
                     let builder = auto::Builder::new(TokioExecutor::new());
                     let conn = builder
                         .serve_connection_with_upgrades(TokioIo::new(stream), service);

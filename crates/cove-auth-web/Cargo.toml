@@ -1,0 +1,28 @@
+[package]
+name = "cove-auth-web"
+description = "Browser sessions over HTTP for rgit-cove: session cookie, CSRF check, sign-in, sign-out and consent pages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# An interface crate: it depends on cove-core and on nothing below it (ADR 0003). The web UI (`cove-web`)
+# builds on it.
+[dependencies]
+cove-core.workspace = true
+axum.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_urlencoded.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
+cove-test.workspace = true
+tokio.workspace = true
+reqwest.workspace = true

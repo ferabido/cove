@@ -10,6 +10,7 @@ use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
 use crate::instance::{self, InstanceSettings, Settings};
+use crate::sessions::SignInThrottle;
 use crate::uow::UnitOfWork;
 use crate::users::PasswordParams;
 use crate::users::password::{self, Passwords};
@@ -30,6 +31,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     passwords: Passwords,
     settings: Settings,
+    sign_ins: SignInThrottle,
 }
 
 impl fmt::Debug for Ctx {
@@ -42,6 +44,7 @@ impl fmt::Debug for Ctx {
             .field("clock", &self.inner.clock)
             .field("passwords", &self.inner.passwords)
             .field("settings", &self.inner.settings)
+            .field("sign_ins", &self.inner.sign_ins)
             .finish()
     }
 }
@@ -92,6 +95,11 @@ impl Ctx {
     /// The current instance settings.
     pub(crate) fn instance(&self) -> InstanceSettings {
         self.inner.settings.get()
+    }
+
+    /// The counters of failed sign-ins.
+    pub(crate) fn sign_ins(&self) -> &SignInThrottle {
+        &self.inner.sign_ins
     }
 
     /// The instance settings in memory, for their service.
@@ -197,6 +205,7 @@ impl CtxBuilder {
                 clock: self.clock,
                 passwords: Passwords::new(params),
                 settings: Settings::new(settings),
+                sign_ins: SignInThrottle::default(),
             }),
         })
     }

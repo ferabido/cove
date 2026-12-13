@@ -93,8 +93,9 @@ not `Send`; parse it where you use it.
 
 ### CSRF convention (binding for the web UI, M19)
 
-The server has no CSRF protection yet. When the web UI adds it, it follows this convention so tests can
-drive its forms (`cove_test::csrf`):
+The session layer of `cove-auth-web` (E03.16, [services.md](services.md#browser-sessions)) checks it on
+every unsafe request of the sign-in pages and the web UI, following this convention so tests can drive the
+forms (`cove_test::csrf`):
 
 - A page with a state-changing form carries `<input type="hidden" name="_csrf" value="...">` in the form;
   pages that send requests from scripts carry `<meta name="csrf-token" content="...">`.

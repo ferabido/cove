@@ -17,7 +17,7 @@ in M49.
 | Private objects | answer "not found" to those without access |
 | Passwords | Argon2id, minimum length, offline check against common passwords |
 | Tokens and secrets | stored as hashes, shown once, never logged; scopes, expiry, repository restriction, read-only flag |
-| Sessions | server-side, `__Host-` cookie, CSRF protection, rotation on privilege change |
+| Sessions | server-side (only a hash of the value stored), `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Lax` (over plain HTTP on a name other than `localhost` without prefix and `Secure`, with a warning at start), a new value on every sign-in, idle and absolute expiry, CSRF token bound to the session on every unsafe request, rotation on privilege change |
 | Web | strict content security policy without inline script, HSTS, user content sandboxed, raw files served with `nosniff` and a sandboxing policy, sanitized Markdown and SVG |
 | Outgoing requests (webhooks, imports, mirrors) | internal addresses refused unless allowed |
 | Sign-in, tokens, git | failed attempts throttled; full rate limiting in M31 |

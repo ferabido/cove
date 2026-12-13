@@ -47,3 +47,7 @@ pub type LabelId = Id<LabelMarker>;
 pub enum MilestoneMarker {}
 /// The id of a milestone.
 pub type MilestoneId = Id<MilestoneMarker>;
+/// Marker of the browser sessions (table `sessions`, migration 0020).
+pub enum SessionMarker {}
+/// The id of a browser session (not its secret value, which is never stored).
+pub type SessionId = Id<SessionMarker>;

@@ -20,6 +20,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use axum::Router;
+use cove_auth_web::{AuthWeb, AuthWebConfig, CookieMode};
 use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 use cove_mcp::{Mcp, McpConfig};
@@ -156,9 +157,15 @@ impl Instance {
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }
+        let auth = build_auth_web(settings, &ctx, local_addr);
         #[cfg(feature = "web")]
         if settings.interfaces.web {
-            routes = routes.merge(cove_web::router(ctx.clone()));
+            // The web UI behind the session layer, which gives its pages the viewer and checks CSRF.
+            routes = routes.merge(auth.protect(cove_web::router(ctx.clone())));
+        }
+        // Sign-in, sign-out and consent: for the web UI and for OAuth of MCP clients (M18).
+        if settings.interfaces.web || settings.interfaces.mcp {
+            routes = routes.merge(auth.router());
         }
         let router = http::router(routes, &settings.http);
         let (stop, stopped) = oneshot::channel::<()>();
@@ -306,6 +313,22 @@ fn base_url(settings: &Settings, local_addr: SocketAddr) -> String {
 /// the configured listen address) all serve this one, so they offer the same tools.
 pub(crate) fn build_mcp(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -> Mcp {
     Mcp::builder(ctx.clone(), mcp_config(settings, addr)).build()
+}
+
+/// Browser sessions over HTTP (`cove-auth-web`): the session layer and the built-in sign-in pages. Warns
+/// when the instance is served over plain HTTP under a name browsers do not treat as secure, where the
+/// session cookie cannot be `Secure`.
+pub(crate) fn build_auth_web(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -> AuthWeb {
+    let base_url = base_url(settings, addr);
+    let config = AuthWebConfig::for_base_url(&base_url);
+    if config.cookies == CookieMode::Insecure {
+        tracing::warn!(
+            %base_url,
+            "the base URL is plain HTTP on a name other than localhost: session cookies are sent without \
+             `Secure`; serve the instance over HTTPS"
+        );
+    }
+    AuthWeb::new(ctx.clone(), config)
 }
 
 /// The settings of the MCP server from the instance settings.
