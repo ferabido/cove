@@ -18,7 +18,7 @@ makes a newer push to the pull request cancel the run in progress.
 |---|---|---|
 | `fmt` | `cargo fmt --all --check` | formatting differs from `rustfmt.toml` |
 | `clippy` | `cargo clippy --workspace --all-targets -- -D warnings`, then `cargo doc --workspace --no-deps` with `RUSTDOCFLAGS=-D warnings` | any warning, any broken documentation link |
-| `test` | `cargo test --workspace --all-targets`, then `cargo test --workspace --doc` | any failing test or doc test |
+| `test` | `cargo test --workspace --all-targets --no-fail-fast`, then `cargo test --workspace --doc --no-fail-fast` | any failing test or doc test; `--no-fail-fast` shows every failure of a run at once |
 | `deny` | `cargo deny check licenses advisories bans sources` with `deny.toml` | GPL/AGPL/LGPL or unlisted license, advisory, banned crate, unknown source |
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |

@@ -57,9 +57,9 @@ jobs:
         with:
           key: test
       - name: Tests (unit, integration, benches as tests)
-        run: cargo test --workspace --all-targets
+        run: cargo test --workspace --all-targets --no-fail-fast
       - name: Doc tests
-        run: cargo test --workspace --doc
+        run: cargo test --workspace --doc --no-fail-fast
 
   deny:
     name: cargo-deny

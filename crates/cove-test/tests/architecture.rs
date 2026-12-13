@@ -36,10 +36,13 @@ const RULES: &[Rule] = &[
     },
 ];
 
+/// Only the workspace members with their declared dependencies (`--no-deps`): the rules are about direct
+/// dependencies, and resolving the whole graph would need packages of other platforms that a build on this
+/// one never downloads.
 fn metadata() -> Value {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = Command::new(env!("CARGO"))
-        .args(["metadata", "--format-version", "1", "--offline"])
+        .args(["metadata", "--format-version", "1", "--no-deps", "--offline"])
         .current_dir(&root)
         .output()
         .expect("run cargo metadata");
