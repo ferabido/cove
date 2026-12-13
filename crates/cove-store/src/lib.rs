@@ -1,1 +1,28 @@
 //! Database access: SQLite through sqlx, embedded migrations, typed ids. The only crate with SQL (E01.8).
+//!
+//! - [`Store::open`] opens `rgit-cove.db` in WAL mode with one writer connection and a pool of read-only
+//!   connections, and applies the embedded forward-only migrations after copying the database.
+//! - Reads: [`Store::reader`] for single queries, [`Store::read`] for a consistent snapshot over several.
+//! - Writes: [`Store::write`] returns a [`WriteTx`] that commits explicitly and rolls back on drop.
+//! - Every query through these executors is counted; tests assert budgets with [`count_queries`].
+//! - [`Id`] and [`Timestamp`] are the typed column values; [`StoreError`] the typed errors.
+//!
+//! The rules for SQL, migrations and query counting are in `docs/dev/database.md`.
+
+mod count;
+mod error;
+mod id;
+pub mod meta;
+mod migrate;
+mod store;
+mod time;
+
+pub use count::{QueryCounter, count_queries, propagate_query_scope};
+pub use error::StoreError;
+pub use id::Id;
+pub use migrate::MigrationReport;
+pub use store::{ReadTx, Reader, Store, StoreOptions, WriteTx};
+pub use time::{ParseTimestampError, Timestamp};
+
+#[cfg(test)]
+mod tests;

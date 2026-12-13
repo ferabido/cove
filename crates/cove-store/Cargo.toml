@@ -10,12 +10,15 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# The only crate that contains SQL.
+# The only crate that contains SQL (docs/dev/database.md).
 [dependencies]
 sqlx.workspace = true
+futures-core.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+serde_json.workspace = true
