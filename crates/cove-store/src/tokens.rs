@@ -66,6 +66,8 @@ pub struct NewToken<'a> {
     pub now: Timestamp,
     /// The OAuth grant the token was issued under; `None` for a token made by hand.
     pub oauth_grant_id: Option<GrantId>,
+    /// The resource the token is bound to (canonical URL); `None`: valid at every interface.
+    pub audience: Option<&'a str>,
 }
 
 /// Inserts a token and returns its id. A name the user already uses is [`StoreError::Conflict`]; check
@@ -73,8 +75,8 @@ pub struct NewToken<'a> {
 pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, StoreError> {
     let id = sqlx::query_scalar(
         "INSERT INTO access_tokens (user_id, name, lower_name, prefix, token_hash, scopes, read_only, \
-         restricted, expires_at, created_at, oauth_grant_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+         restricted, expires_at, created_at, oauth_grant_id, audience) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
     )
     .bind(token.user_id)
     .bind(token.name)
@@ -87,6 +89,7 @@ pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, S
     .bind(token.expires_at)
     .bind(token.now)
     .bind(token.oauth_grant_id)
+    .bind(token.audience)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -167,6 +170,8 @@ pub struct Candidate {
     pub owner_is_admin: bool,
     /// The owner's state (`active` or `disabled`).
     pub owner_state: String,
+    /// The resource the token was issued for (the canonical URL); `None`: any interface.
+    pub audience: Option<String>,
 }
 
 /// The tokens with this prefix, with their hash and owner (the caller compares the hash).
@@ -176,7 +181,8 @@ pub async fn find_by_prefix<'e>(
 ) -> Result<Vec<Candidate>, StoreError> {
     let rows = sqlx::query_as(
         "SELECT t.id, t.user_id, t.name, t.prefix, t.scopes, t.read_only, t.restricted, t.expires_at, \
-         t.created_at, t.last_used_at, t.token_hash, u.is_admin AS owner_is_admin, u.state AS owner_state \
+         t.created_at, t.last_used_at, t.token_hash, u.is_admin AS owner_is_admin, u.state AS owner_state, \
+         t.audience \
          FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.prefix = $1 LIMIT 20",
     )
     .bind(prefix)

@@ -21,6 +21,9 @@ use std::path::PathBuf;
 
 use axum::Router;
 use cove_auth_web::{AuthWeb, AuthWebConfig, CookieMode};
+use std::sync::Arc;
+
+use cove_core::oauth::ClientMetadataFetcher;
 use cove_core::setup::SetupToken;
 use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
@@ -30,6 +33,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use crate::bootstrap;
+use crate::client_metadata::SafeFetcher;
 use crate::config::{ConfigError, Settings};
 use crate::control::ControlServer;
 use crate::datadir::{DataDir, DataDirError};
@@ -109,10 +113,30 @@ pub struct Instance {
     data_dir: DataDir,
 }
 
+/// What a caller may replace when starting an instance (the harness does; the binary does not).
+#[derive(Clone, Default)]
+pub struct StartOptions {
+    /// How client ID metadata documents are fetched. Default: [`SafeFetcher`].
+    pub client_metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
+}
+
+impl std::fmt::Debug for StartOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StartOptions")
+            .field("client_metadata_fetcher", &self.client_metadata_fetcher.is_some())
+            .finish()
+    }
+}
+
 impl Instance {
     /// Opens the data directory and the store, binds `settings.http.listen` (port 0 picks a free port) and
     /// starts serving. Returns when the server accepts connections.
     pub async fn start(settings: &Settings) -> Result<Instance, StartError> {
+        Self::start_with(settings, StartOptions::default()).await
+    }
+
+    /// Like [`start`](Self::start) with replaceable parts ([`StartOptions`]).
+    pub async fn start_with(settings: &Settings, options: StartOptions) -> Result<Instance, StartError> {
         let started = std::time::Instant::now();
         let data_dir = DataDir::open(&settings.data_dir)?;
         let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
@@ -137,7 +161,10 @@ impl Instance {
                 });
             }
         };
-        let (ctx, git) = match build_ctx(settings, &data_dir, &store, local_addr).await {
+        let fetcher = options
+            .client_metadata_fetcher
+            .unwrap_or_else(|| Arc::new(SafeFetcher::new()));
+        let (ctx, git) = match build_ctx(settings, &data_dir, &store, local_addr, Some(fetcher)).await {
             Ok(built) => built,
             Err(error) => {
                 store.close().await;
@@ -305,6 +332,7 @@ pub(crate) async fn build_ctx(
     data_dir: &DataDir,
     store: &Store,
     addr: SocketAddr,
+    fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
 ) -> Result<(Ctx, GitExecutor), CtxError> {
     let git = GitExecutor::new(ExecutorOptions::default());
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
@@ -319,6 +347,9 @@ pub(crate) async fn build_ctx(
         .is_some_and(|url| !url.trim_end_matches('/').is_empty())
     {
         builder = builder.base_url(base_url(settings, addr));
+    }
+    if let Some(fetcher) = fetcher {
+        builder = builder.client_metadata_fetcher(fetcher);
     }
     let ctx = builder.build().await?;
     Ok((ctx, git))

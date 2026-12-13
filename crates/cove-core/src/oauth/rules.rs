@@ -70,6 +70,16 @@ pub(crate) fn check_redirect_uri(uri: &str) -> Result<(), &'static str> {
     }
 }
 
+/// A redirect URI of a client that registers itself (RFC 7591): `https`, or `http` to a loopback address.
+/// No private-use schemes: nobody vouches for who owns them.
+pub(crate) fn check_dynamic_redirect_uri(uri: &str) -> Result<(), &'static str> {
+    check_redirect_uri(uri)?;
+    match Url::parse(uri).map_err(|_| codes::INVALID)?.scheme() {
+        "https" | "http" => Ok(()),
+        _ => Err(codes::NOT_ALLOWED),
+    }
+}
+
 fn is_loopback(url: &Url) -> bool {
     match url.host() {
         Some(Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),

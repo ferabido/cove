@@ -37,17 +37,60 @@ refused.
 
 A client that supports the MCP authorization flow (revision 2025-11-25) needs no token: it follows the
 `WWW-Authenticate` challenge of the endpoint to `/.well-known/oauth-protected-resource`, finds the instance as
-authorization server (`/.well-known/oauth-authorization-server`), and sends you to `/login/oauth/authorize`.
-You sign in, see which scopes (and repositories) the application asks for and where your approval is sent,
-and approve. The client gets a one-hour access token and a refresh token that rotates on every use.
+authorization server (`/.well-known/oauth-authorization-server`), registers itself, and sends you to
+`/login/oauth/authorize`. You sign in, see which scopes (and repositories) the application asks for and where
+your approval is sent, and approve. The client gets a one-hour access token, bound to the `/mcp` endpoint
+(it works nowhere else), and a refresh token that rotates on every use. When a tool needs more than the
+client was given, the endpoint answers `403` with the scope to ask for and the client asks you again.
 
-The client must be registered first: in **Settings > Applications** (user), for an organization or by an
-administrator for the instance, or with the tools of the `applications` toolset. Register a public client
-(no secret, PKCE only) for command-line and desktop tools with the redirect address the tool uses
-(`http://127.0.0.1/callback` accepts any port); register a confidential client when the client can keep a
-secret, and keep the secret shown once. Client id and secret go into the client's OAuth settings.
-**Settings > Applications** lists the applications you authorized with a revoke button; revoking ends their
-tokens at once.
+A client registers itself in one of two ways, both on by default:
+
+- **Client ID Metadata Document**: the client's id is an `https://` URL of a JSON document that names its
+  redirect addresses (no secret). The server fetches it (never from a private or internal address, never
+  through a redirect) and uses it for up to a day. The consent page shows the client's name with the host of
+  the URL.
+- **Dynamic client registration** (`POST /login/oauth/register`): the client posts its redirect addresses
+  (`https`, or `http` to `127.0.0.1`, `[::1]` or `localhost`) and gets a `client_id`. Administrators switch
+  it off with the instance setting `oauth_dynamic_registration`; it is rate limited, and a client nobody
+  used for 30 days is deleted with its grants.
+
+Clients that cannot do either (or confidential clients that keep a secret) are registered by hand: in
+**Settings > Applications** (user), for an organization or by an administrator for the instance, or with the
+tools of the `applications` toolset. Register a public client (no secret, PKCE only) with the redirect
+address the tool uses (`http://127.0.0.1/callback` accepts any port); keep the secret of a confidential
+client, shown once. **Settings > Applications** lists the applications you authorized, however they
+registered, with a revoke button; revoking ends their tokens at once.
+
+Which clients were tried, and how, is in [Tested clients](#tested-clients).
+
+### Claude Code with OAuth
+
+```sh
+claude mcp add --transport http rgit https://git.example.org/mcp
+```
+
+Without `--header`. Start Claude Code, run `/mcp`, choose the server and **Authenticate**: the browser opens
+the instance's sign-in and consent page; after you approve, Claude Code stores the tokens and renews them.
+It registers itself by dynamic registration (a loopback address with a free port), or with a client ID
+metadata document where it offers one.
+
+### Hosted clients that add a remote server by URL
+
+Clients that run in the vendor's cloud (Claude on the web and in the apps, other assistants) add a remote
+MCP server by its URL: **Settings > Connectors > Add custom connector**, paste `https://git.example.org/mcp`,
+and leave the OAuth fields empty: the client discovers the instance as above and registers itself. The
+instance must be reachable from the vendor's servers over HTTPS (a public address or a tunnel), because
+the vendor, not your browser, fetches the metadata and calls the endpoint. A client that asks for client
+credentials instead gets them from a hand-registered application whose redirect address is the one the
+client documents.
+
+### Tested clients
+
+| Client | Version | How | Checked |
+|---|---|---|---|
+| `@modelcontextprotocol/sdk` client (what the MCP inspector and many clients are built on) | pinned in `scripts/mcp-oauth-check.sh` | whole flow, headless: dynamic registration, authorization, tools list and call | automatic (CI job `mcp oauth`) |
+| Claude Code | not yet | `claude mcp add --transport http` without a header | manually checked: not yet |
+| Hosted clients (Claude web and apps, others) | not yet | custom connector by URL | manually checked: not yet |
 
 ## Toolsets
 

@@ -5,10 +5,13 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 
+use std::sync::Arc;
+
 use cove_core::Ctx;
+use cove_core::oauth::ClientMetadataFetcher;
 use cove_store::Store;
 use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, Settings};
-use rgit_cove::{Instance, StartError};
+use rgit_cove::{Instance, StartError, StartOptions};
 use tempfile::TempDir;
 
 use crate::http::TestClient;
@@ -46,6 +49,7 @@ pub fn test_settings(root: &Path) -> Settings {
 pub struct TestServerBuilder {
     root: TempDir,
     settings: Settings,
+    options: StartOptions,
 }
 
 impl TestServerBuilder {
@@ -57,6 +61,13 @@ impl TestServerBuilder {
     /// Changes the settings (they start as [`test_settings`]).
     pub fn settings(mut self, change: impl FnOnce(&mut Settings)) -> Self {
         change(&mut self.settings);
+        self
+    }
+
+    /// Replaces how client ID metadata documents are fetched (the server's own fetcher refuses every
+    /// address a test server could be reached at).
+    pub fn client_metadata_fetcher(mut self, fetcher: Arc<dyn ClientMetadataFetcher>) -> Self {
+        self.options.client_metadata_fetcher = Some(fetcher);
         self
     }
 
@@ -75,7 +86,7 @@ impl TestServerBuilder {
     /// Starts the server, returning the start error instead of panicking.
     pub async fn try_start(self) -> Result<TestServer, StartError> {
         init_logging();
-        let instance = Instance::start(&self.settings).await?;
+        let instance = Instance::start_with(&self.settings, self.options).await?;
         Ok(TestServer {
             instance: Some(instance),
             root: self.root,
@@ -106,7 +117,11 @@ impl TestServer {
             .tempdir()
             .expect("create the temporary directory of the test server");
         let settings = test_settings(root.path());
-        TestServerBuilder { root, settings }
+        TestServerBuilder {
+            root,
+            settings,
+            options: StartOptions::default(),
+        }
     }
 
     /// The running instance.

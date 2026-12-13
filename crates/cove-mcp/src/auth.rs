@@ -74,6 +74,22 @@ impl Rejection {
         }
     }
 
+    /// `403 Forbidden` with `error="insufficient_scope"`: the token is valid but lacks scopes the call
+    /// needs. `scope` is what a new authorization should ask for (the token's scopes and the missing one,
+    /// space-separated); the challenge names the protected resource metadata like a `401` does. The MCP
+    /// authorization specification (revision 2025-11-25, "Scope challenge handling") describes the
+    /// step-up flow a client runs on it.
+    pub(crate) fn insufficient_scope(scope: &str, metadata_url: &str) -> Rejection {
+        let metadata_url = metadata_url.replace(['"', '\\'], "");
+        Rejection {
+            status: StatusCode::FORBIDDEN,
+            challenge: Some(Cow::Owned(format!(
+                "Bearer error=\"insufficient_scope\", scope=\"{scope}\", resource_metadata=\"{metadata_url}\""
+            ))),
+            message: Cow::Borrowed("the access token lacks the scope this call needs"),
+        }
+    }
+
     /// `401` for an anonymous request to an instance that requires signing in.
     pub(crate) fn sign_in_required() -> Rejection {
         Rejection::unauthorized(
@@ -157,11 +173,14 @@ impl Authenticator for BearerTokens {
                         "the MCP endpoint accepts `Authorization: Bearer <access token>` only",
                     )
                 })?;
-            match cove_core::tokens::authenticate_token(ctx, token).await {
+            // A token is bound to the resource it was issued for (RFC 8707): this endpoint accepts those
+            // bound to it, and those bound to no resource (made by hand), and refuses any other.
+            let resource = cove_core::oauth::mcp_resource(&ctx.base_url());
+            match cove_core::tokens::authenticate_token_for(ctx, token, &resource).await {
                 Ok(actor) => Ok(actor),
                 Err(Error::Unauthenticated) => Err(Rejection::unauthorized(
                     "Bearer error=\"invalid_token\"",
-                    "the access token is unknown, expired or revoked",
+                    "the access token is unknown, expired, revoked or was issued for another resource",
                 )),
                 Err(Error::RateLimited { .. }) => Err(Rejection::status(
                     StatusCode::TOO_MANY_REQUESTS,
@@ -226,6 +245,21 @@ pub(crate) fn admits(actor: &Actor, tool: &ToolSpec) -> bool {
                     .any(|&scope| actor.require_scope(needed(scope, tool.effect)).is_ok())
         }
     }
+}
+
+/// The scopes to ask for when `actor` calls `tool` without having what it needs: its own scopes plus the
+/// one the tool needs, as the `scope` parameter writes them. `None` when scopes are not the problem (not
+/// a token, a read-only token, a tool without scopes) or the token has them.
+pub(crate) fn scope_step_up(actor: &Actor, tool: &ToolSpec) -> Option<String> {
+    let Actor::Token(token) = actor else {
+        return None;
+    };
+    if tool.scopes.is_empty() || (tool.effect.mutates() && token.read_only()) || admits(actor, tool) {
+        return None;
+    }
+    let mut scopes = token.scopes();
+    scopes.insert(needed(tool.scopes[0], tool.effect));
+    Some(scopes.to_string().replace(',', " "))
 }
 
 /// The scope a token needs for `scope` of a tool with `effect`: write access to its category when the

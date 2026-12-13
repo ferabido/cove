@@ -8,6 +8,7 @@
 //! | `discovery_requires_sign_in` | off | anonymous actors may not search repositories and users (`Unauthenticated`) |
 //! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
 //! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
+//! | `oauth_dynamic_registration` | on | clients may register themselves (RFC 7591) at the OAuth server, for MCP authorization |
 //! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
@@ -30,6 +31,7 @@ const DISCOVERY_SIGN_IN_KEY: &str = "instance.discovery_requires_sign_in";
 const TRASH_DAYS_KEY: &str = "repository.trash_days";
 const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
 const USERS_CREATE_ORGS_KEY: &str = "organization.users_may_create";
+const OAUTH_REGISTRATION_KEY: &str = "oauth.dynamic_registration";
 
 /// The longest audit retention, in days (about ten years).
 pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
@@ -48,6 +50,9 @@ pub struct InstanceSettings {
     pub audit_retention_days: u32,
     /// Users who are not administrators may create organizations (administrators always may).
     pub users_may_create_organizations: bool,
+    /// Clients may register themselves at the OAuth server (RFC 7591), as MCP clients do: public clients
+    /// with HTTPS or loopback redirect URIs, rate limited, deleted when unused.
+    pub oauth_dynamic_registration: bool,
     /// Who may register (E04.6); changed with
     /// [`update_registration_settings`](crate::users::update_registration_settings).
     pub registration: RegistrationPolicy,
@@ -61,6 +66,7 @@ impl Default for InstanceSettings {
             repository_trash_days: 7,
             audit_retention_days: 90,
             users_may_create_organizations: true,
+            oauth_dynamic_registration: true,
             registration: RegistrationPolicy::Closed,
         }
     }
@@ -84,6 +90,9 @@ pub struct UpdateInstanceSettings {
     /// Let users who are not administrators create organizations.
     #[serde(default)]
     pub users_may_create_organizations: Option<bool>,
+    /// Let clients register themselves at the OAuth server.
+    #[serde(default)]
+    pub oauth_dynamic_registration: Option<bool>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -157,6 +166,17 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             _ => {
                 return Err(CtxError::InvalidSetting {
                     key: USERS_CREATE_ORGS_KEY,
+                });
+            }
+        };
+    }
+    if let Some(text) = meta::get(store.reader(), OAUTH_REGISTRATION_KEY).await? {
+        settings.oauth_dynamic_registration = match text.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(CtxError::InvalidSetting {
+                    key: OAUTH_REGISTRATION_KEY,
                 });
             }
         };
@@ -265,6 +285,11 @@ pub async fn update_instance_settings(
         new.users_may_create_organizations = may;
         let text = if may { "true" } else { "false" };
         meta::set(uow.tx(), USERS_CREATE_ORGS_KEY, text, now).await?;
+    }
+    if let Some(allow) = input.oauth_dynamic_registration {
+        new.oauth_dynamic_registration = allow;
+        let text = if allow { "true" } else { "false" };
+        meta::set(uow.tx(), OAUTH_REGISTRATION_KEY, text, now).await?;
     }
     uow.commit().await?;
     settings.set(new);

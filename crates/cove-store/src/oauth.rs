@@ -187,8 +187,9 @@ pub async fn application_name_taken<'e>(
     lower_name: &str,
     except: Option<ApplicationId>,
 ) -> Result<bool, StoreError> {
-    let mut query =
-        QueryBuilder::<Sqlite>::new("SELECT EXISTS (SELECT 1 FROM oauth_applications WHERE lower_name = ");
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT EXISTS (SELECT 1 FROM oauth_applications WHERE kind = 'manual' AND lower_name = ",
+    );
     query
         .push_bind(lower_name)
         .push(" AND owner_kind = ")
@@ -264,6 +265,142 @@ pub async fn touch_application(
     Ok(())
 }
 
+// ---- Clients that register themselves (E03.15) -------------------------------------------------------
+
+/// A client of dynamic registration or of a client ID metadata document, as far as the flow needs it.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct DynamicClientRow {
+    /// The id.
+    pub id: ApplicationId,
+    /// `registered` or `metadata`.
+    pub kind: String,
+    /// A `metadata` client's document is fetched again after this time.
+    pub refresh_after: Option<Timestamp>,
+}
+
+/// A client to insert (the instance owns it; it has no secret).
+#[derive(Clone, Copy, Debug)]
+pub struct NewDynamicClient<'a> {
+    /// `registered` or `metadata`.
+    pub kind: &'a str,
+    /// The name shown on the consent page.
+    pub name: &'a str,
+    /// The name in lowercase.
+    pub lower_name: &'a str,
+    /// The client id (for `metadata` the document's URL).
+    pub client_id: &'a str,
+    /// Creation time (also the first use).
+    pub now: Timestamp,
+    /// When the document is fetched again; `None` for `registered`.
+    pub refresh_after: Option<Timestamp>,
+}
+
+/// Inserts a self-registered client and returns its id. A client id that exists is
+/// [`StoreError::Conflict`].
+pub async fn insert_dynamic_client(
+    tx: &mut WriteTx,
+    client: &NewDynamicClient<'_>,
+) -> Result<ApplicationId, StoreError> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO oauth_applications (owner_kind, owner_id, name, lower_name, client_id, secret_hash, \
+         created_at, updated_at, kind, last_used_at, refresh_after) \
+         VALUES ('instance', NULL, $1, $2, $3, NULL, $4, $4, $5, $4, $6) RETURNING id",
+    )
+    .bind(client.name)
+    .bind(client.lower_name)
+    .bind(client.client_id)
+    .bind(client.now)
+    .bind(client.kind)
+    .bind(client.refresh_after)
+    .fetch_one(tx)
+    .await?;
+    Ok(id)
+}
+
+/// The self-registered client with this client id; `None` for none and for a manual application.
+pub async fn find_dynamic_client<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    client_id: &str,
+) -> Result<Option<DynamicClientRow>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT id, kind, refresh_after FROM oauth_applications WHERE client_id = $1 AND kind <> 'manual'",
+    )
+    .bind(client_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Replaces name and refresh time of a `metadata` client after its document was fetched again.
+pub async fn update_metadata_client(
+    tx: &mut WriteTx,
+    id: ApplicationId,
+    name: &str,
+    lower_name: &str,
+    now: Timestamp,
+    refresh_after: Timestamp,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE oauth_applications SET name = $2, lower_name = $3, updated_at = $4, refresh_after = $5 \
+         WHERE id = $1 AND kind = 'metadata'",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(lower_name)
+    .bind(now)
+    .bind(refresh_after)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Records that the client took part in a flow, at most once per `min_gap_millis`.
+pub async fn touch_used(
+    tx: &mut WriteTx,
+    id: ApplicationId,
+    now: Timestamp,
+    min_gap_millis: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE oauth_applications SET last_used_at = $2 \
+         WHERE id = $1 AND kind <> 'manual' AND (last_used_at IS NULL OR last_used_at <= $3)",
+    )
+    .bind(id)
+    .bind(now)
+    .bind(Timestamp::from_unix_millis(now.as_unix_millis() - min_gap_millis))
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// The self-registered clients not used since `cutoff` (at most `limit`).
+pub async fn unused_dynamic_clients<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    cutoff: Timestamp,
+    limit: u32,
+) -> Result<Vec<ApplicationId>, StoreError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM oauth_applications WHERE kind <> 'manual' AND COALESCE(last_used_at, created_at) < $1 \
+         ORDER BY id LIMIT $2",
+    )
+    .bind(cutoff)
+    .bind(i64::from(limit))
+    .fetch_all(executor)
+    .await?)
+}
+
+/// How many self-registered clients of this kind exist.
+pub async fn count_dynamic_clients<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    kind: &str,
+) -> Result<i64, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT COUNT(*) FROM oauth_applications WHERE kind = $1")
+            .bind(kind)
+            .fetch_one(executor)
+            .await?,
+    )
+}
+
 /// The filter and position of [`list_applications`].
 #[derive(Clone, Copy, Debug)]
 pub struct ListApplications<'a> {
@@ -285,7 +422,7 @@ pub async fn list_applications<'e>(
     let mut query = QueryBuilder::<Sqlite>::new(concat!(
         "SELECT ",
         application_columns!(),
-        " FROM oauth_applications WHERE owner_kind = "
+        " FROM oauth_applications WHERE kind = 'manual' AND owner_kind = "
     ));
     query.push_bind(filter.owner_kind);
     match filter.owner_id {
@@ -344,6 +481,8 @@ pub struct GrantRow {
     pub scopes: String,
     /// Whether the grant is restricted to the repositories of `oauth_grant_repositories`.
     pub restricted: bool,
+    /// The audience of the grant's access tokens (the canonical resource URL); `None`: any interface.
+    pub audience: Option<String>,
     /// When the user consented.
     pub created_at: Timestamp,
     /// The identity scopes (`openid profile email groups`, space-separated); empty for none.
@@ -355,7 +494,7 @@ pub struct GrantRow {
 macro_rules! grant_columns {
     () => {
         "g.id, g.user_id, g.application_id, a.name AS application_name, a.client_id, \
-         g.scopes, g.restricted, g.created_at, g.identity_scopes, g.auth_time"
+         g.scopes, g.restricted, g.audience, g.created_at, g.identity_scopes, g.auth_time"
     };
 }
 
@@ -374,6 +513,8 @@ pub struct NewGrant<'a> {
     pub identity_scopes: &'a str,
     /// When the user signed in.
     pub auth_time: Option<Timestamp>,
+    /// The audience of the grant's access tokens (canonical resource URL).
+    pub audience: Option<&'a str>,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -382,7 +523,7 @@ pub struct NewGrant<'a> {
 pub async fn insert_grant(tx: &mut WriteTx, grant: &NewGrant<'_>) -> Result<GrantId, StoreError> {
     let id = sqlx::query_scalar(
         "INSERT INTO oauth_grants (user_id, application_id, scopes, restricted, created_at, identity_scopes, \
-         auth_time) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+         auth_time, audience) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
     )
     .bind(grant.user_id)
     .bind(grant.application_id)
@@ -391,6 +532,7 @@ pub async fn insert_grant(tx: &mut WriteTx, grant: &NewGrant<'_>) -> Result<Gran
     .bind(grant.now)
     .bind(grant.identity_scopes)
     .bind(grant.auth_time)
+    .bind(grant.audience)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -592,6 +734,8 @@ pub struct RequestRow {
     pub nonce: Option<String>,
     /// When the user signed in.
     pub auth_time: Option<Timestamp>,
+    /// The resource the request named (canonical); `None` when it named none.
+    pub resource: Option<String>,
     /// When the request expires.
     pub expires_at: Timestamp,
 }
@@ -623,6 +767,8 @@ pub struct NewRequest<'a> {
     pub nonce: Option<&'a str>,
     /// When the user signed in.
     pub auth_time: Option<Timestamp>,
+    /// The resource the request named (canonical).
+    pub resource: Option<&'a str>,
     /// Creation time.
     pub now: Timestamp,
     /// When it expires.
@@ -634,7 +780,7 @@ pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Resul
     sqlx::query(
         "INSERT INTO oauth_authorization_requests (request_hash, user_id, application_id, redirect_uri, \
          redirect_given, state, code_challenge, scopes, repositories, created_at, expires_at, identity_scopes, \
-         nonce, auth_time) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+         nonce, auth_time, resource) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(request.request_hash)
     .bind(request.user_id)
@@ -650,6 +796,7 @@ pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Resul
     .bind(request.identity_scopes)
     .bind(request.nonce)
     .bind(request.auth_time)
+    .bind(request.resource)
     .execute(tx)
     .await?;
     Ok(())
@@ -662,7 +809,7 @@ pub async fn find_request<'e>(
 ) -> Result<Option<RequestRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT id, user_id, application_id, redirect_uri, redirect_given, state, code_challenge, scopes, \
-         repositories, identity_scopes, nonce, auth_time, expires_at FROM oauth_authorization_requests WHERE request_hash = $1",
+         repositories, identity_scopes, nonce, auth_time, resource, expires_at FROM oauth_authorization_requests WHERE request_hash = $1",
     )
     .bind(request_hash)
     .fetch_optional(executor)
@@ -726,6 +873,8 @@ pub struct CodeRow {
     pub nonce: Option<String>,
     /// When the user signed in.
     pub auth_time: Option<Timestamp>,
+    /// The resource of the authorization request (canonical); `None` when it named none.
+    pub resource: Option<String>,
     /// When the code expires.
     pub expires_at: Timestamp,
     /// When it was exchanged; `None` while it was not.
@@ -759,6 +908,8 @@ pub struct NewCode<'a> {
     pub nonce: Option<&'a str>,
     /// When the user signed in.
     pub auth_time: Option<Timestamp>,
+    /// The resource of the authorization request (canonical).
+    pub resource: Option<&'a str>,
     /// Creation time.
     pub now: Timestamp,
     /// When it expires.
@@ -769,8 +920,8 @@ pub struct NewCode<'a> {
 pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO oauth_codes (code_hash, user_id, application_id, redirect_uri, redirect_given, \
-         code_challenge, scopes, repositories, created_at, expires_at, identity_scopes, nonce, auth_time) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+         code_challenge, scopes, repositories, created_at, expires_at, identity_scopes, nonce, auth_time, resource) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(code.code_hash)
     .bind(code.user_id)
@@ -785,6 +936,7 @@ pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), Sto
     .bind(code.identity_scopes)
     .bind(code.nonce)
     .bind(code.auth_time)
+    .bind(code.resource)
     .execute(tx)
     .await?;
     Ok(())
@@ -797,7 +949,7 @@ pub async fn find_code<'e>(
 ) -> Result<Option<CodeRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT id, user_id, application_id, redirect_uri, redirect_given, code_challenge, scopes, \
-         repositories, identity_scopes, nonce, auth_time, expires_at, used_at, grant_id FROM oauth_codes WHERE code_hash = $1",
+         repositories, identity_scopes, nonce, auth_time, resource, expires_at, used_at, grant_id FROM oauth_codes WHERE code_hash = $1",
     )
     .bind(code_hash)
     .fetch_optional(executor)

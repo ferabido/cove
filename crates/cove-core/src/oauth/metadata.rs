@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::actor::{Access, Scope, ScopeCategory};
 
-use super::{AUTHORIZE_PATH, METADATA_PATH, REVOKE_PATH, TOKEN_PATH};
+use super::{AUTHORIZE_PATH, METADATA_PATH, REGISTER_PATH, REVOKE_PATH, TOKEN_PATH};
 
 /// The issuer identifier: the instance's base URL without a trailing slash.
 pub fn issuer(base_url: &str) -> String {
@@ -49,6 +49,21 @@ pub fn authorization_server_metadata(base_url: &str) -> Value {
         "code_challenge_methods_supported": ["S256"],
         "authorization_response_iss_parameter_supported": true,
     })
+}
+
+/// The metadata document of this instance's authorization server with what depends on its configuration:
+/// the `registration_endpoint` (RFC 7591) while dynamic client registration is on, and
+/// `client_id_metadata_document_supported` while the server can fetch client ID metadata documents.
+pub fn authorization_server_metadata_for(ctx: &crate::Ctx) -> Value {
+    let base_url = ctx.base_url();
+    let mut metadata = authorization_server_metadata(&base_url);
+    if super::registration_enabled(ctx) {
+        metadata["registration_endpoint"] = json!(format!("{}{REGISTER_PATH}", issuer(&base_url)));
+    }
+    if super::metadata_documents_supported(ctx) {
+        metadata["client_id_metadata_document_supported"] = json!(true);
+    }
+    metadata
 }
 
 #[cfg(test)]

@@ -221,6 +221,7 @@ pub async fn create_token(ctx: &Ctx, actor: &Actor, input: CreateToken) -> Resul
             expires_at: input.expires_at,
             repositories,
             oauth_grant: None,
+            audience: None,
         },
     )
     .await?;
@@ -246,6 +247,8 @@ pub(crate) struct NewTokenInput<'a> {
     /// The OAuth grant the token is issued under. The token is then named after the grant and its own
     /// lookup prefix, so the name is unique without a check by the caller; `name` is ignored.
     pub(crate) oauth_grant: Option<GrantId>,
+    /// The resource the token is bound to (canonical URL, RFC 8707); `None`: valid at every interface.
+    pub(crate) audience: Option<&'a str>,
 }
 
 /// Generates the value of a validated token and inserts the token inside a command's transaction.
@@ -284,6 +287,7 @@ pub(crate) async fn insert_token(
             expires_at: new.expires_at,
             now,
             oauth_grant_id: new.oauth_grant,
+            audience: new.audience,
         },
     )
     .await?;
@@ -406,8 +410,20 @@ pub async fn revoke_token(ctx: &Ctx, actor: &Actor, token: TokenId) -> Result<()
 /// `Unauthenticated`, not told apart; only the lookup of the prefix differs in effort. The use is
 /// recorded at most once a minute per token. The value is not logged.
 ///
+/// A token issued for a resource (RFC 8707, see [`crate::oauth`]) is accepted only by that resource: this
+/// function serves the instance itself (its base URL), so a token bound to the MCP endpoint is
+/// `Unauthenticated` here. Tokens bound to no resource, and those made by hand, work everywhere.
+///
 /// Errors: `Unauthenticated`.
 pub async fn authenticate_token(ctx: &Ctx, value: &str) -> Result<Actor, Error> {
+    authenticate_token_for(ctx, value, &crate::oauth::issuer(&ctx.base_url())).await
+}
+
+/// Like [`authenticate_token`] for the interface that is the resource `audience` (a canonical resource
+/// URL such as [`crate::oauth::mcp_resource`]): a token bound to another resource is `Unauthenticated`.
+///
+/// Errors: `Unauthenticated`.
+pub async fn authenticate_token_for(ctx: &Ctx, value: &str, audience: &str) -> Result<Actor, Error> {
     if !well_formed(value) {
         return Err(Error::Unauthenticated);
     }
@@ -426,6 +442,10 @@ pub async fn authenticate_token(ctx: &Ctx, value: &str) -> Result<Actor, Error> 
     let now = ctx.now();
     let token = found.token;
     if token.expires_at.is_some_and(|at| at <= now) || found.owner_state != "active" {
+        return Err(Error::Unauthenticated);
+    }
+    // Issued for another resource: that is a confused-deputy attempt, not a token of this one (RFC 8707).
+    if found.audience.as_deref().is_some_and(|bound| bound != audience) {
         return Err(Error::Unauthenticated);
     }
     let scopes = parse_scopes(&token)?;

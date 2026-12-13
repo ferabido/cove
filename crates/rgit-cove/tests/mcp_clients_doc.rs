@@ -155,9 +155,10 @@ fn check_claude_add(checked: &mut Checked, words: &[String], line: &str) {
     if transport == "http" {
         assert_eq!(positionals.len(), 2, "name and URL: {line}");
         check_url(&positionals[1], line);
+        // Without a header the client signs in with OAuth; with one it must be a bearer token.
         assert!(
-            headers.iter().any(|h| h.starts_with("Authorization: Bearer ")),
-            "no bearer token: {line}"
+            headers.is_empty() || headers.iter().any(|h| h.starts_with("Authorization: Bearer ")),
+            "a header that is no bearer token: {line}"
         );
         checked.http += 1;
     } else {

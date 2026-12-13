@@ -32,6 +32,15 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) async fn new() -> Self {
+        Self::build(None).await
+    }
+
+    /// With a fetcher of client metadata documents.
+    pub(super) async fn with_fetcher(fetcher: Arc<dyn crate::oauth::ClientMetadataFetcher>) -> Self {
+        Self::build(Some(fetcher)).await
+    }
+
+    async fn build(fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();
         let bus = EventBus::builder()
@@ -40,7 +49,10 @@ impl Fixture {
                 Ok(())
             })
             .build();
-        let t = TestCtx::with_events(bus).await;
+        let t = match fetcher {
+            None => TestCtx::with_events(bus).await,
+            Some(fetcher) => TestCtx::with_fetcher_and_events(fetcher, bus).await,
+        };
         let mut ids = Vec::new();
         for (name, is_admin) in [("alice", false), ("bob", false), ("root", true)] {
             let input = CreateUser {

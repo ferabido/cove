@@ -995,7 +995,14 @@ impl McpTransport {
             Err(error) => return Err(Outcome::Failed(format!("cannot connect: {error}"))),
         };
         match client.try_call_raw(tool, arguments).await {
-            Err(error) if error.to_string().contains("unknown tool") => Err(Outcome::Unavailable),
+            // A tool the token's scopes do not allow: unknown to the list, or refused with 403
+            // `insufficient_scope` (the step-up challenge of the MCP authorization specification).
+            Err(error)
+                if error.to_string().contains("unknown tool")
+                    || error.to_string().contains("Insufficient scope") =>
+            {
+                Err(Outcome::Unavailable)
+            }
             Err(error) => Err(Outcome::Failed(error.to_string())),
             Ok(result) if result.is_error == Some(true) => {
                 let error = crate::mcp::error_of(&result);

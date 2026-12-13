@@ -24,7 +24,7 @@ use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::sync::Mutex;
 
 use crate::auth::{
-    Authenticated, RESOURCE_METADATA_PATH, Rejection, resource_metadata, resource_metadata_url,
+    Authenticated, RESOURCE_METADATA_PATH, Rejection, resource_metadata, resource_metadata_url, scope_step_up,
 };
 use crate::registry::{Registry, UnknownToolset};
 use crate::server::{Caller, Mcp};
@@ -156,6 +156,17 @@ async fn guard_request(State(guard): State<Guard>, request: Request, next: Next)
         tracing::info!("MCP request refused: the session was opened with other credentials");
         return (StatusCode::NOT_FOUND, "Not Found: Session not found").into_response();
     }
+    // A tool call a valid token cannot make for lack of scope is answered `403 insufficient_scope`, with
+    // the scopes to ask for, so the client can ask the user for more (the specification's step-up flow).
+    // Only the request's own JSON is read; the body goes on unchanged.
+    let body = if parts.method == Method::POST && matches!(actor, Actor::Token(_)) {
+        match refuse_missing_scope(mcp, &actor, &metadata_url, body).await {
+            Ok(body) => body,
+            Err(response) => return response,
+        }
+    } else {
+        body
+    };
     let opens_session = parts.method == Method::POST && session.is_none();
     if opens_session {
         match requested_toolsets(mcp.registry(), &parts) {
@@ -205,6 +216,31 @@ async fn guard_request(State(guard): State<Guard>, request: Request, next: Next)
             .insert(Arc::from(id), identity);
     }
     response
+}
+
+/// Reads the body of a `POST` by a token (at most the configured size), answers `403 insufficient_scope`
+/// when it is a `tools/call` of a tool the token lacks the scope for, and otherwise hands the body back.
+async fn refuse_missing_scope(
+    mcp: &Mcp,
+    actor: &Actor,
+    metadata_url: &str,
+    body: axum::body::Body,
+) -> Result<axum::body::Body, Response> {
+    let limit = mcp.config().max_request_bytes;
+    let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, "the request is too large\n").into_response());
+    };
+    if let Ok(message) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && message.get("method").and_then(serde_json::Value::as_str) == Some("tools/call")
+        && let Some(name) = message
+            .pointer("/params/name")
+            .and_then(serde_json::Value::as_str)
+        && let Some(tool) = mcp.registry().get(name)
+        && let Some(scope) = scope_step_up(actor, tool.spec())
+    {
+        return Err(Rejection::insufficient_scope(&scope, metadata_url).into_response());
+    }
+    Ok(axum::body::Body::from(bytes))
 }
 
 /// The toolsets a request that opens a session asks for: the query parameter `toolsets` and the header

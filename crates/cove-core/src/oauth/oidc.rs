@@ -319,6 +319,22 @@ fn discovery_scopes() -> Vec<String> {
         .collect()
 }
 
+/// [`discovery_document`] of this instance with what depends on its configuration: the
+/// `registration_endpoint` and `client_id_metadata_document_supported` of
+/// [`authorization_server_metadata_for`](metadata::authorization_server_metadata_for).
+pub fn discovery_document_for(ctx: &crate::Ctx) -> Value {
+    let mut document = discovery_document(&ctx.base_url());
+    let configured = metadata::authorization_server_metadata_for(ctx);
+    if let (Some(map), Some(extra)) = (document.as_object_mut(), configured.as_object()) {
+        for key in ["registration_endpoint", "client_id_metadata_document_supported"] {
+            if let Some(value) = extra.get(key) {
+                map.insert(key.into(), value.clone());
+            }
+        }
+    }
+    document
+}
+
 /// The OpenID Connect discovery document: the authorization server metadata (RFC 8414) with the fields of
 /// OpenID Connect Discovery 1.0 added.
 pub fn discovery_document(base_url: &str) -> Value {
