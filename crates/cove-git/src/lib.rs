@@ -1,10 +1,22 @@
 //! Git operations of the forge through the rgit library. The only crate that depends on rgit (E01.5).
 //!
-//! This is the first, minimal API; later milestones extend it. It is synchronous because rgit is; the
-//! async bridge comes with M03. Handles are opened through [`rgit::OpenOptions::isolated`]: they read
-//! neither the process environment nor the machine's git configuration.
+//! rgit is synchronous; the forge is async. [`GitExecutor`] bridges the two (E06.1, docs/dev/git.md):
+//! every library call runs on tokio's blocking pool behind a semaphore, with a [`Deadline`] that
+//! cancels the call through an [`rgit::Cancel`] token, and repository handles come from a [`RepoCache`]
+//! keyed by repository id. [`repo_path`] is the one place that knows where a repository lives on disk.
+//!
+//! Handles are opened through [`rgit::OpenOptions::isolated`]: they read neither the process environment
+//! nor the machine's git configuration. [`GitRepo`] is the first, synchronous handle API (used where no
+//! runtime exists yet); new operations are added as typed functions on top of
+//! [`GitExecutor::with_repo`].
 
-use std::path::Path;
+mod cache;
+mod executor;
+
+use std::path::{Path, PathBuf};
+
+pub use cache::{CacheStats, RepoCache};
+pub use executor::{Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
 
 /// Errors of the git layer. The rgit error is kept as text so its type does not leak to callers.
 #[derive(Debug, thiserror::Error)]
@@ -21,6 +33,87 @@ pub enum GitError {
     /// References could not be read or updated.
     #[error("reference operation failed: {0}")]
     Reference(String),
+    /// There is no repository at the path of the call: the directory is missing or holds no repository.
+    #[error("repository not found")]
+    NotFound,
+    /// The deadline of the call passed, while it waited for a permit or while it ran. A running library
+    /// call was cancelled through its [`rgit::Cancel`] token.
+    #[error("deadline exceeded")]
+    DeadlineExceeded,
+    /// The library call stopped because its [`rgit::Cancel`] token was cancelled for another reason than
+    /// the deadline.
+    #[error("cancelled")]
+    Cancelled,
+    /// The executor is closed ([`GitExecutor::close`]) or the runtime is shutting down.
+    #[error("git executor closed")]
+    Closed,
+    /// Any other failure of a library call, as text.
+    #[error("git operation failed: {0}")]
+    Library(String),
+}
+
+/// Library errors inside [`GitExecutor`] jobs: `?` on an rgit result gives a [`GitError`].
+impl From<rgit::Error> for GitError {
+    fn from(e: rgit::Error) -> GitError {
+        match e {
+            rgit::Error::Cancelled => GitError::Cancelled,
+            rgit::Error::NotARepository { .. } => GitError::NotFound,
+            e => GitError::Library(e.to_string()),
+        }
+    }
+}
+
+/// The key of a repository in the [`RepoCache`]: the repository's database id as a plain number.
+/// `cove-git` knows nothing of the database; the caller passes `id.get()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RepoKey(pub i64);
+
+impl From<i64> for RepoKey {
+    fn from(id: i64) -> RepoKey {
+        RepoKey(id)
+    }
+}
+
+impl std::fmt::Display for RepoKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// Where the repository with database id `id` lives below `repos_dir` (the `repos/` directory of the
+/// data directory): `<repos_dir>/<2 hex>/<id>.git`, the two hex digits being the low byte of the id.
+///
+/// The path depends on the id only, never on owner or name (which users choose and change): a rename
+/// never moves a directory, and no user input reaches the file system. 256 subdirectories keep each
+/// directory small.
+///
+/// ```
+/// use std::path::Path;
+/// let repos = Path::new("/data/repos");
+/// assert_eq!(cove_git::repo_path(repos, 1), Path::new("/data/repos/01/1.git"));
+/// assert_eq!(cove_git::repo_path(repos, 300), Path::new("/data/repos/2c/300.git"));
+/// ```
+#[must_use]
+pub fn repo_path(repos_dir: impl AsRef<Path>, id: impl Into<RepoKey>) -> PathBuf {
+    let RepoKey(id) = id.into();
+    let shard = id.rem_euclid(256);
+    repos_dir
+        .as_ref()
+        .join(format!("{shard:02x}"))
+        .join(format!("{id}.git"))
+}
+
+/// Opens the repository at `path` isolated from the process: no environment, no system or user
+/// configuration. A missing directory or one without a repository is [`GitError::NotFound`].
+fn open_isolated(path: &Path) -> Result<rgit::Repository, GitError> {
+    match rgit::OpenOptions::isolated().open(path) {
+        Ok(repo) => Ok(repo),
+        Err(rgit::Error::NotARepository { .. }) => Err(GitError::NotFound),
+        Err(rgit::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Err(GitError::NotFound)
+        }
+        Err(e) => Err(GitError::Open(e.to_string())),
+    }
 }
 
 /// An object name (a hash), shown as lower-case hex.
