@@ -152,6 +152,11 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
 - Transfers (`repos/transfer.rs`) need `Authorized::owns` (owning user, organization owners,
   administrators, `System`) besides `Wanted::SETTINGS`; accepting needs `access::create` for the new owner.
   A scan in `crates/cove-core/src/tests/transfers.rs` proves every public function calls into `access`.
+- Issues (E10.1, `cove_core::issues`, decided in `issues/policy.rs`) authorize the repository for
+  reading the unit of the issue's kind (`Wanted::read(Unit::Issues)`; pull requests from M13), then ask
+  the policy: any signed-in reader opens issues and comments, authors and writers change content and
+  state. A unit switched off (`repositories.issues_enabled`) is `NotFound` in `decide` for everyone. A
+  scan in `crates/cove-core/src/tests/issues.rs` proves every public function calls into `access`.
 - `cove_test::access_matrix` checks one table of personas, credentials and visibilities, for repositories
   of a user, a public and a private organization, over every transport ([testing.md](testing.md)).
 

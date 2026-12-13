@@ -251,6 +251,32 @@ Decided for M11: an **organization is a row of `users`** with `kind = 'organizat
   transfer per repository (the primary key); everything goes with the repository, the doer or the
   recipient through foreign keys.
 
+## Issues (E10.1)
+
+Migrations `0015_issues.sql` and `0016_repository_issues_unit.sql`; queries in `cove_store::issues`,
+rules in `cove_core::issues` (permissions in `issues/policy.rs`).
+
+| Table | Holds |
+|---|---|
+| `issue_indexes (repository_id, max_index)` | the last number given out per repository, shared by issues and pull requests (Gitea's `issue_index`); `issues::next_number` is one upsert in the creating transaction |
+| `issues` | issues and pull requests (`kind`: `issue`, `pull_request`), unique `(repository_id, number)`; title, latest body, `author_id` (NULL: account gone), `is_closed`, `closed_at`, `closed_by_id`, `state_reason`, `comment_count`, `created_at`, `updated_at`, `edited_at` |
+| `issue_timeline` | everything after the opening, in `(created_at, id)` order: `kind` (`comment`, `closed`, `reopened`, `title_changed`), `actor_id`, `body` (comments), `old_value`/`new_value`; a comment is an entry (`CommentId` = `TimelineId`) and is deleted with its row |
+| `issue_content_versions` | earlier versions of an edited issue body (`comment_id` NULL) or comment; the first edit also stores the original |
+| `repositories.issues_enabled` | the switch of the issues unit; read with every repository row (`RepoRow::issues_enabled`), off means `NotFound` for the unit in `repos/access.rs` |
+
+**Hand-over to the second wave of M12.** Add, do not change:
+
+- Labels, milestones, assignees, mentions, references get their own tables keyed by `issue_id`
+  (`issue_labels (issue_id, label_id)`, `issue_assignees (issue_id, user_id)`, ...), each `ON DELETE
+  CASCADE` from `issues`; a milestone may be a nullable column `issues.milestone_id` added with `ALTER
+  TABLE ... ADD COLUMN ... REFERENCES milestones (id) ON DELETE SET NULL` and an index.
+- New timeline kinds need no migration (`issue_timeline.kind` has no CHECK): add the variant to
+  `cove_core::issues::TimelineEvent`, its constant in `kinds` and its arm in `entry_from_row`. An entry
+  that points at a row gets a nullable column (`ALTER TABLE issue_timeline ADD COLUMN label_id INTEGER
+  REFERENCES labels (id) ON DELETE SET NULL`, plus an index), read by `timeline_columns!`.
+- List filters and search (E10.2) add their indexes over `issues` (for example `(repository_id, kind,
+  is_closed, updated_at, id)`) in their own migration.
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

@@ -21,6 +21,7 @@ mod error;
 mod id;
 pub mod idempotency;
 pub mod ids;
+pub mod issues;
 pub mod meta;
 mod migrate;
 pub mod orgs;

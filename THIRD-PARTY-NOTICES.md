@@ -160,6 +160,23 @@ The license text is the MIT text of the entry "User name rules, reserved names a
   of a table; access is computed per query, without Gitea's `access` table; members are added directly
   (no invitations yet); a team over every repository has no list.
 
+### Issue numbers, timeline, content history and issue permissions (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/db/index.go` (`ResourceIndex`,
+  `GetNextResourceIndex`: one number sequence per repository for issues and pull requests, the table
+  `issue_index`), `models/issues/comment.go` (one table for comments and the other timeline entries,
+  with a type), `models/issues/content_history.go` (`issue_content_history`: earlier versions of an issue
+  body or comment, the original stored with the first edit), `routers/web/repo/issue*.go` and
+  `routers/api/v1/repo/issue*.go` (who may open, comment, edit, close and reopen: readers take part,
+  authors and writers change)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-store/migrations/0015_issues.sql`, `crates/cove-store/src/issues.rs`,
+  `crates/cove-core/src/issues/mod.rs`, `crates/cove-core/src/issues/policy.rs`
+- Changes: written in Rust; the number is given out by an upsert inside the creating transaction; state
+  reasons (GitHub's `completed`, `not_planned`, `duplicate`) added; deleting a comment deletes its
+  versions; tokens need `write:issue`; the server (`System`) moderates but authors nothing.
+
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
 
