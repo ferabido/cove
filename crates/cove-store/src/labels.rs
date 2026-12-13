@@ -272,3 +272,34 @@ pub async fn issue_ids_with_label<'e>(
     query.push(" ORDER BY i.id");
     Ok(query.build_query_scalar().fetch_all(executor).await?)
 }
+
+/// A label on an issue of a list: the issue and what a chip needs.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct ChipRow {
+    /// The issue.
+    pub issue_id: IssueId,
+    /// The name as given.
+    pub name: String,
+    /// The colour, `#rrggbb`.
+    pub color: String,
+}
+
+/// The labels on each of `issues` (one query), ordered by issue and lowercase name.
+pub async fn chips_of_issues<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issues: &[IssueId],
+) -> Result<Vec<ChipRow>, StoreError> {
+    if issues.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT il.issue_id, l.name, l.color FROM issue_labels il JOIN labels l ON l.id = il.label_id \
+         WHERE il.issue_id IN (",
+    );
+    let mut separated = query.separated(", ");
+    for issue in issues {
+        separated.push_bind(*issue);
+    }
+    query.push(") ORDER BY il.issue_id, l.lower_name");
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}

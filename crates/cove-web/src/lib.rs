@@ -69,6 +69,7 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
             ),
         )
         .merge(pages::avatar::routes().with_state(ctx.clone()))
+        .merge(pages::label_css::routes().with_state(ctx.clone()))
         .fallback(error_pages::not_found)
         // Innermost first: the setup redirect, the error pages (they see the locale), the locale, and the
         // security headers around everything.

@@ -303,3 +303,22 @@ pub async fn issue_ids_in_milestone<'e>(
     query.push(" ORDER BY i.id");
     Ok(query.build_query_scalar().fetch_all(executor).await?)
 }
+
+/// The title of the milestone of each of `issues` that has one (one query): `(issue, title)`.
+pub async fn titles_of_issues<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issues: &[IssueId],
+) -> Result<Vec<(IssueId, String)>, StoreError> {
+    if issues.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT i.id, m.title FROM issues i JOIN milestones m ON m.id = i.milestone_id WHERE i.id IN (",
+    );
+    let mut separated = query.separated(", ");
+    for issue in issues {
+        separated.push_bind(*issue);
+    }
+    query.push(")");
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}

@@ -54,8 +54,8 @@ mod references;
 mod refs;
 
 pub use query::{
-    IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, StateFilter, TEXT_MAX_LEN,
-    count_issues, list_issues,
+    DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,
+    StateFilter, TEXT_MAX_LEN, count_issues, list_issues, list_issues_detailed,
 };
 
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};

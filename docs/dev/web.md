@@ -183,6 +183,21 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   (`q`, `sort=<field>-<asc|desc>`, `cursor`); field errors are the service's codes, written by
   `i18n::error_text`. A created repository leads to `/?created=<owner>/<name>` until the repository page
   exists.
+- **Repository pages** share the header `repo/header.html` (owner/name, visibility badge, tabs) built by
+  `pages::repo_header::load`, which goes through `repos::get_repository`: a repository the viewer may not see,
+  or whose issues unit is off, is a plain 404; an anonymous viewer of something that needs a session is sent
+  to sign in. `RepoHeader::can_write` only decides which controls are shown; the services decide.
+- **Issues** (E10.10, E10.12, E10.13): `/{owner}/{repo}/issues` (list), `/issues/new`, `/labels` (+ `/{id}/edit`,
+  `/{id}/delete`), `/milestones` (+ `/new`, `/{id}`, `/{id}/edit`, `/{id}/toggle`, `/{id}/delete`) and the
+  user page `/issues` (tabs `assigned`, `created`, `mentioned`). Filters are plain `GET` parameters
+  (`state`, `q`, `label` repeated, `milestone` or `!none`, `assignee`, `no_assignee`, `author`, `mentioned`,
+  `sort`, `cursor`, `tab`), parsed by `pages::issue_list::Params`, which also builds the links that keep them.
+  A list page costs the service queries of `issues::list_issues_detailed` (labels, assignees and milestone of
+  the whole page in three queries), `count_issues` and the filter options; tests pin the budgets and that
+  more issues do not mean more queries. Deleting asks first on a page of its own (`issues/confirm.html`).
+- **Label colours** cannot be inline styles (the policy forbids them): a page links `/-/labels.css?c=<rrggbb>&c=..`,
+  a generated stylesheet with a class `lc-<rrggbb>` per colour (background and the black or white text with the
+  better contrast), immutable and served outside the session layer like avatars (`pages::label_css`).
 - **Registration** (`/user/sign_up`, E04.6): the policy is an instance setting in `cove_core::users`
   (`RegistrationPolicy`: `closed` by default, `open`, `approval`; `update_registration_settings` also takes an
   allow-list of e-mail domains; migration 0022 keeps the sign-ups that wait). `users::register` creates the

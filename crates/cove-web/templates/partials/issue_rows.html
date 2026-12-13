@@ -1,0 +1,18 @@
+{#- The rows of an issue list. The page struct has `rows: Vec<Row>` and `show_repo: bool`. -#}
+{% import "layout/macros.html" as m %}
+<ul class="list issue-list">
+{%- for row in rows %}
+<li>
+<span class="{% if row.open %}state-open{% else %}state-closed{% endif %}" title="{{ row.state_label }}">{% if row.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
+<div class="list-main">
+<a class="list-title" href="{{ row.url }}">{% if show_repo %}<span class="muted">{{ row.repository }}</span> {% endif %}{{ row.title }}</a>
+{%- for chip in row.chips %} <span class="label-chip {{ chip.class }}">{{ chip.name }}</span>{%- endfor %}
+<div class="list-meta">#{{ row.number }} · {{ row.meta }}{% if let Some(milestone) = row.milestone %} · {{ m::icon_sm("clock") }} {{ milestone }}{% endif %}</div>
+</div>
+{%- if !row.assignees.is_empty() %}
+<span class="avatar-stack">{% for person in row.assignees %}<img class="avatar avatar-sm" src="/-/avatar/{{ person.name }}" alt="{{ person.name }}" title="{{ person.name }}" width="24" height="24" loading="lazy">{% endfor %}</span>
+{%- endif %}
+{%- if row.comments > 0 %}<span class="list-meta issue-comments" title="{{ crate::i18n::tn("issues.comments", row.comments) }}">{{ m::icon_sm("message-square") }} {{ row.comments }}</span>{%- endif %}
+</li>
+{%- endfor %}
+</ul>
