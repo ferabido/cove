@@ -1,0 +1,229 @@
+# Service layer conventions
+
+`cove-core` holds every business rule of rgit-cove ([ADR 0003](../adr/0003-functions-first-mcp-first.md)).
+A capability is a plain async function in `cove-core`: it takes the context, an actor and typed input, and
+returns typed output or a typed error. The interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and
+`cove-api`, and the command line) only translate between their format and these functions.
+
+```rust
+pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<User, Error>;
+pub async fn list_users(ctx: &Ctx, actor: &Actor, query: UserQuery, page: PageRequest)
+    -> Result<Page<UserSummary>, Error>;
+```
+
+These two are the sample command and query; they live in `crates/cove-core/src/users/mod.rs`.
+
+## Where things live
+
+| Layer | Crate | Holds |
+|---|---|---|
+| Interfaces | `cove-mcp`, `cove-transport`, `cove-web`, `cove-api`, the CLI in `rgit-cove` | parsing input, calling a service, rendering its output or error; no SQL, no rgit, no permission decision |
+| Functions | `cove-core` | services, `Actor`, permission helpers, validation, events, `Ctx` |
+| Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with rgit), `cove-jobs` | query functions, git operations, the job queue |
+
+The rule test `crates/cove-test/tests/architecture.rs` enforces it in CI:
+
+- interface crates depend among the workspace crates on `cove-core` only (their tests may also use
+  `cove-test`), and never on `sqlx`, `cove-store`, `cove-git` or rgit;
+- the sources of the interface crates (`src/**/*.rs`, `build.rs`) contain no path into `sqlx`,
+  `cove_store`, `cove_git` or `rgit` and no SQL statement in a string (comments do not count);
+- each rule is also run on a planted violation, so a rule that matches nothing fails.
+
+`cove-core` re-exports what interfaces need from below (`UserId`, `TokenId`, `RepoId`, `Id`, `Timestamp`).
+When an interface needs something new from a foundation, it gets it through a service or a re-export, never
+through a dependency.
+
+## The context: `Ctx`
+
+`Ctx` holds the store, the event bus, the clock and the instance parameters the services need. It is built
+once at start by the wiring (`crates/rgit-cove/src/app.rs`, `Instance::start`) and is cheap to clone:
+
+```rust
+let ctx = Ctx::builder(store).events(event_bus()).build().await?;
+```
+
+- A running `Instance` exposes it as `instance.ctx()`; the harness as `server.services()`.
+- Services read the time from `ctx.now()` (tests pass a `ManualClock` to the builder).
+- The store is visible to `cove-core` only (`pub(crate)`): an interface holding a `Ctx` still has no way to
+  the database.
+
+## Who acts: `Actor`
+
+| Variant | Who | Made by |
+|---|---|---|
+| `Actor::Anonymous` | nobody signed in | anyone |
+| `Actor::User(UserActor)` | a signed-in user: id, administrator flag | `cove-core`, when a password or session is checked |
+| `Actor::Token(TokenActor)` | a user through an access token: user id, administrator flag, token id, scopes, optional repository restriction, read-only flag | `cove-core`, when a token is resolved |
+| `Actor::System` | the server itself (jobs, hooks) and local administration on the machine (the CLI) | the wiring and the CLI only |
+
+The fields of `UserActor` and `TokenActor` are private and their constructors `pub(crate)`: an interface
+cannot claim more rights than a service gave it. `actor.reference()` gives the `ActorRef` recorded in
+events.
+
+### Token scopes
+
+`Scopes` uses Gitea's names, so the REST API can reuse them: `all`, and `read:` or `write:` with
+`activitypub`, `admin`, `issue`, `misc`, `notification`, `organization`, `package`, `repository`, `user`.
+`write:x` implies `read:x`; `all` is write access to everything. The text form is Gitea's comma-separated
+list, normalized (`Scopes::parse`, `Display`, serde as a string). A read-only token never writes, whatever
+its scopes; a repository restriction limits it to the listed repositories.
+
+## Permissions: one helper per domain
+
+Each domain has one module that decides who may do what, for example `users/policy.rs`. Its module
+documentation has the table of actions and who may do them. Services call it first and never look at an
+actor's scopes or flags themselves:
+
+```rust
+policy::manage(actor)?;                       // Unauthenticated for Anonymous, Forbidden otherwise
+policy::read(actor)?;
+let private = policy::sees_private(actor, user_id);
+```
+
+- The helper combines the user's own rights (administrator, owner, member) with the token's part
+  (`TokenActor::permits(category, access)`, `admits_repository(repo)`).
+- Private things answer `Error::NotFound` to those who may not see them, never `Forbidden`.
+- Anonymous actors get `Unauthenticated` where signing in could help, `NotFound` for private things.
+- Fields only some actors may see are an `Option` in the output (`User::private`), filled by the helper's
+  decision.
+
+## A command
+
+A command checks permission, validates, changes state in one transaction and publishes its events after
+the commit. Abridged from `create_user`:
+
+```rust
+pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<User, Error> {
+    // 1. Permission, before anything about the input is revealed.
+    policy::manage(actor)?;
+
+    // 2. Validation: every field, all errors at once.
+    let mut v = Validation::new();
+    v.check("name", rules::check_name(&input.name));
+    v.check("email", rules::check_email(&input.email));
+    v.finish()?;
+
+    // 3. One unit of work: a write transaction plus the events it publishes.
+    let mut uow = ctx.write(actor).await?;
+    let taken = store::taken(uow.tx(), &lower_name, &lower_email, None).await?;
+    if taken.name {
+        return Err(Error::conflict(codes::NAME_TAKEN)); // dropping `uow` rolls back
+    }
+    let id = store::insert(uow.tx(), &NewUser { /* ..., */ now: uow.now() }).await?;
+    uow.publish(Event::UserCreated(UserCreated::new(id, &input.name)));
+
+    // 4. Commit; the events are delivered after it.
+    uow.commit().await?;
+
+    // 5. Typed output, as this actor may see it.
+    user_from_row(row, actor)
+}
+```
+
+- `ctx.write(actor)` starts the unit of work (`UnitOfWork`, `pub(crate)`): `uow.tx()` is the `WriteTx` for
+  the query functions of `cove-store`, `uow.now()` the command's time for every timestamp it writes, and
+  `uow.publish(event)` records an event. Returning early drops it: the transaction rolls back and the
+  events are discarded.
+- Check uniqueness inside the transaction (writers are serialized, so check-then-insert is safe) to answer
+  a precise conflict code; the unique index stays the backstop (`StoreError::Conflict` →
+  `codes::ALREADY_EXISTS`).
+- Keep the transaction short: no git work and no network while it is open. Git work happens before (on the
+  blocking pool of `cove-git`) or after.
+
+## A query
+
+A query checks permission and returns bounded data with a cursor. Abridged from `list_users`:
+
+```rust
+pub async fn list_users(ctx: &Ctx, actor: &Actor, query: UserQuery, page: PageRequest)
+    -> Result<Page<UserSummary>, Error>
+{
+    policy::read(actor)?;
+    let after: Option<String> = page.cursor.as_ref().map(|c| c.decode(USERS_LIST)).transpose()?;
+    let limit = page.limit();
+    let rows = store::list(ctx.store().reader(), &ListUsers { after: after.as_deref(), limit: limit + 1, .. })
+        .await?;
+    // ... map the rows to items as the actor may see them ...
+    Ok(Page::from_probe(rows, limit, |(key, _)| Cursor::encode(USERS_LIST, key), |(_, item)| item))
+}
+```
+
+- One query on `ctx.store().reader()` when one read is enough; `ctx.store().read()` for several reads that
+  must agree.
+- Fetch `limit + 1` rows: the extra row only says there is a next page (`Page::from_probe`).
+- Filter by permission in SQL where the list mixes visible and invisible things, so a page is never short
+  because of hidden rows.
+
+## Errors
+
+`Error` holds codes, not texts. `error.code()` is the stable code of the kind; the details are data.
+
+| Variant | `code()` | Meaning |
+|---|---|---|
+| `NotFound` | `not_found` | does not exist, or the actor may not know it exists |
+| `Forbidden` | `forbidden` | the actor may see it but not do this |
+| `Unauthenticated` | `unauthenticated` | needs a signed-in actor, or the credentials were refused |
+| `Conflict { code }` | `conflict` | contradicts the current state; `code` from `codes` (`name_taken`, ...) |
+| `Invalid { fields }` | `invalid` | every invalid field as `FieldError { field, code }` (`required`, `too_long`, `invalid`, ...) |
+| `RateLimited { retry_after }` | `rate_limited` | too many attempts |
+| `Internal` | `internal` | a fault of the server; the cause was logged where it happened |
+
+- All detail codes are constants in `cove_core::codes`, one place for the translations of the interfaces.
+  A released code is never renamed.
+- `From<StoreError>`: `NotFound` → `NotFound`, `Conflict` → `Conflict { already_exists }`, `ForeignKey` →
+  `Conflict { reference_conflict }`, everything else is logged and becomes `Internal`.
+- `Display` is for logs. Interfaces render their own text from the code and data (English and German on
+  the web).
+
+## Pagination
+
+Every list query takes a `PageRequest { cursor, limit }` and returns `Page<T> { items, next_cursor }`.
+
+- `limit`: 50 when not given, at most 100 (larger values are lowered, 0 is raised to 1).
+- The cursor is opaque, URL-safe text: the list's name and the sort key of the last item
+  (`Cursor::encode`/`decode`). A cursor of another list, or a damaged one, is `Invalid` on `cursor`.
+- Keyset pagination only (`WHERE key > $after ORDER BY key LIMIT $n`): no `OFFSET`, no count of an
+  unbounded set. The sort key must be unique (add the id when it is not).
+
+## Events
+
+Typed domain events (`cove_core::Event`, first `UserCreated`) are published by commands through their unit
+of work and delivered after the commit by the in-process `EventBus` (no external broker).
+
+- **Adding an event kind:** a variant of `Event` with a payload struct (`#[non_exhaustive]`, built by a
+  `pub(crate)` constructor, so only services create events) and its `kind()` name (`repository.pushed`).
+- **Subscribers** register once at start, in `event_bus()` of `crates/rgit-cove/src/app.rs`:
+  `EventBusBuilder::inline(name, handler)` runs synchronously after the commit before the command returns
+  (cheap work only); `EventBusBuilder::task(name, handler)` runs on its own tokio task.
+- **Durable subscribers (M06)** will run on the job workers: their jobs are enqueued inside the transaction
+  in `UnitOfWork::commit`, before the commit (an outbox), so a job exists exactly when the change did.
+- A subscriber's error or panic is logged with its name and the event kind; it never fails the command and
+  never stops the delivery to other subscribers.
+- Shutdown waits for running task subscribers (`EventBus::wait_idle`) before the store closes.
+
+## Input and output types
+
+- Inputs are plain structs with public fields, `Default` and `Deserialize`. Callers build them with
+  `..Default::default()`, so a new optional field does not break them.
+- Outputs are `Serialize` and `#[non_exhaustive]` (only `cove-core` builds them); interfaces read them.
+- Ids are typed (`UserId`); times are `Timestamp` (RFC 3339 in serde).
+- Secrets (passwords, tokens) are input only and never part of an output, a log line or an event.
+
+## Tests
+
+- Unit tests of a service live in `crates/cove-core/src/tests/<domain>.rs` with `TestCtx` (a temporary
+  store, a `ManualClock` at a fixed time, optionally an `EventBus` that records). Test the permission matrix
+  of the helper, each validation code, each conflict code, events and the query budget
+  (`cove_store::count_queries`).
+- Interface tests create state through `server.services()` with `Actor::System` and assert through the
+  interface (docs/dev/testing.md).
+
+## Checklist for a new service
+
+1. Input and output types; the error codes it can return in its doc comment.
+2. A permission helper function in the domain's policy module (with its row in the table).
+3. Validation with `Validation`, codes from `codes`.
+4. Command: `ctx.write(actor)`, query functions in `cove-store`, `publish`, `commit`. Query: one reader,
+   `limit + 1`, `Page::from_probe`.
+5. Unit tests in `cove-core`, then the MCP tool (`cove-mcp`), then the page and the REST endpoint when the
+   issue has them.

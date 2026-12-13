@@ -63,7 +63,8 @@ pub async fn list_issues(ctx: &Ctx, actor: &Actor, query: IssueQuery, page: Curs
 - Private things answer `NotFound` to those who may not see them.
 - Services return structured data (a diff model, a timeline, a tree listing), never HTML or Markdown output.
 
-The interfaces only translate: arguments in, results out, in their own format.
+The interfaces only translate: arguments in, results out, in their own format. The binding conventions (context, actor
+and scopes, permission helpers, errors, pagination, events) are in [docs/dev/services.md](../dev/services.md).
 
 ## Sync library in an async server
 

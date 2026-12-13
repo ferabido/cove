@@ -1,6 +1,7 @@
 //! Tests of the services against temporary databases.
 
 mod events;
+mod users;
 
 use std::sync::Arc;
 
@@ -21,6 +22,10 @@ pub(crate) struct TestCtx {
 }
 
 impl TestCtx {
+    pub async fn new() -> Self {
+        Self::with_events(EventBus::default()).await
+    }
+
     pub async fn with_events(events: EventBus) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();

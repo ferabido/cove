@@ -14,6 +14,7 @@ workspace = true
 # It must not depend on rgit directly (tests/architecture.rs); `cove-git` is the way to the library.
 [dependencies]
 rgit-cove.workspace = true
+cove-core.workspace = true
 cove-store.workspace = true
 tokio.workspace = true
 reqwest.workspace = true

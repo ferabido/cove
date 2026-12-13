@@ -1,29 +1,39 @@
-//! The example test of the harness (E24.1, docs/dev/testing.md): state created directly (through the
-//! store, the stand-in for a service until M02), a response asserted over HTTP, a query budget, no process
-//! started by the server, and isolation of the client programs from the machine's git configuration.
+//! The example test of the harness (E24.1, docs/dev/testing.md): state created through the services, a
+//! query budget, a response asserted over HTTP, no process started by the server, and isolation of the
+//! client programs from the machine's git configuration.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use cove_store::{Timestamp, meta};
+use cove_core::users::{self, CreateUser, UserQuery};
+use cove_core::{Actor, PageRequest};
 use cove_test::{GitClient, TestServer, assert_query_budget};
 
 #[tokio::test]
 async fn example_state_response_query_budget_and_no_processes() {
     let server = TestServer::start().await;
 
-    // Create state directly. From M02 on this is a service call through `server.services()`.
-    let mut tx = server.store().write().await.unwrap();
-    meta::set(&mut tx, "example.greeting", "hello", Timestamp::now())
+    // Create state through a service, as the system (local administration).
+    let alice = CreateUser {
+        name: "alice".into(),
+        email: "alice@example.com".into(),
+        ..Default::default()
+    };
+    let created = users::create_user(server.services(), &Actor::System, alice)
         .await
         .unwrap();
-    tx.commit().await.unwrap();
 
-    // Read it back within a budget of one query (counted on this task).
-    let value = assert_query_budget(1, meta::get(server.store().reader(), "example.greeting"))
-        .await
-        .unwrap();
-    assert_eq!(value.as_deref(), Some("hello"));
+    // Read it back as an anonymous visitor within a budget of one query (counted on this task).
+    let list = users::list_users(
+        server.services(),
+        &Actor::Anonymous,
+        UserQuery::default(),
+        PageRequest::first(),
+    );
+    let page = assert_query_budget(1, list).await.unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].id, created.id);
+    assert_eq!(page.items[0].private, None, "e-mail addresses are not public");
 
     // A response over HTTP, with the queries the server ran for it (counted on the server's tasks).
     let client = server.client();

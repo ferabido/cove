@@ -1,7 +1,9 @@
-//! Starting and stopping an instance: the data directory, the store and the HTTP server, wired together.
+//! Starting and stopping an instance: the data directory, the store, the services and the HTTP server,
+//! wired together.
 //!
 //! [`Instance::start`] opens the data directory (taking the instance lock), opens the store (applying the
-//! migrations), binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
+//! migrations), builds the service context ([`Ctx`]: store, event bus with its subscribers, clock),
+//! binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
 //! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
 //!
@@ -13,6 +15,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use axum::Router;
+use cove_core::{Ctx, CtxError, EventBus};
 use cove_store::{Store, StoreError, StoreOptions};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -39,6 +42,9 @@ pub enum StartError {
     /// The database could not be opened or migrated.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// The service context could not be built (its instance parameters could not be read).
+    #[error("cannot set up the services")]
+    Services(#[from] CtxError),
     /// The HTTP listener could not be bound.
     #[error("cannot listen on {addr}")]
     Bind {
@@ -59,7 +65,8 @@ pub enum StartError {
     },
 }
 
-/// A running instance: holds the data directory lock, the store and the HTTP server task.
+/// A running instance: holds the data directory lock, the store, the service context and the HTTP server
+/// task.
 ///
 /// Stop it with [`Instance::shutdown`]. Dropping it without a shutdown also stops the HTTP server (in the
 /// background, without waiting) and releases the lock, but does not close the store cleanly.
@@ -68,6 +75,7 @@ pub struct Instance {
     settings: Settings,
     local_addr: SocketAddr,
     store: Store,
+    ctx: Ctx,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Declared last: dropped after the store, so the lock is released last.
@@ -81,6 +89,13 @@ impl Instance {
         let started = std::time::Instant::now();
         let data_dir = DataDir::open(&settings.data_dir)?;
         let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
+        let ctx = match Ctx::builder(store.clone()).events(event_bus()).build().await {
+            Ok(ctx) => ctx,
+            Err(error) => {
+                store.close().await;
+                return Err(error.into());
+            }
+        };
 
         let server = match http::Server::bind(&settings.http).await {
             Ok(server) => server,
@@ -122,6 +137,7 @@ impl Instance {
             settings: settings.clone(),
             local_addr,
             store,
+            ctx,
             stop: Some(stop),
             serve: Some(serve),
             data_dir,
@@ -143,6 +159,11 @@ impl Instance {
         &self.store
     }
 
+    /// The service context: the way to the services for the interfaces, the command line and tests.
+    pub fn ctx(&self) -> &Ctx {
+        &self.ctx
+    }
+
     /// The opened data directory.
     pub fn data_dir(&self) -> &DataDir {
         &self.data_dir
@@ -154,7 +175,8 @@ impl Instance {
     }
 
     /// Stops the instance gracefully: stops accepting, lets requests in flight finish for at most
-    /// `http.shutdown_grace_secs`, closes the store and releases the data directory lock.
+    /// `http.shutdown_grace_secs`, waits as long again for running event subscribers, closes the store and
+    /// releases the data directory lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
@@ -166,12 +188,37 @@ impl Instance {
             },
             None => Ok(()),
         };
+        let grace = std::time::Duration::from_secs(self.settings.http.shutdown_grace_secs);
+        if tokio::time::timeout(grace, self.ctx.events().wait_idle())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                running = self.ctx.events().running_tasks(),
+                "event subscribers still running at shutdown"
+            );
+        }
         self.store.close().await;
         let root: PathBuf = self.data_dir.root().to_owned();
         drop(self);
         tracing::info!(data_dir = %root.display(), "instance stopped");
         served
     }
+}
+
+/// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
+/// Statistics, webhooks, notifications and the agent event feed register here as their milestones arrive.
+fn event_bus() -> EventBus {
+    EventBus::builder()
+        .inline("log", |envelope| {
+            tracing::debug!(
+                event = envelope.event.kind(),
+                actor = ?envelope.actor,
+                "event"
+            );
+            Ok(())
+        })
+        .build()
 }
 
 #[cfg(test)]

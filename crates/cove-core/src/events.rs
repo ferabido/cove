@@ -14,7 +14,7 @@
 //! | Job (M06) | not yet | on the job workers, persisted, with retries | work that must not be lost: webhooks, mail, statistics |
 //!
 //! **Seam for job workers (M06).** A durable subscriber will register a job kind instead of a closure.
-//! [`UnitOfWork::commit`](crate::uow::UnitOfWork::commit) will enqueue one job per event for it *inside the
+//! `UnitOfWork::commit` (in `uow.rs`) will enqueue one job per event for it *inside the
 //! transaction, before the commit* (an outbox): the job then exists exactly when the change committed, and
 //! the workers deliver it with retries. Inline and task subscribers keep working as they do now.
 //!
@@ -68,7 +68,6 @@ pub struct UserCreated {
 }
 
 impl UserCreated {
-    #[allow(dead_code, reason = "the user service arrives with E03.1")]
     pub(crate) fn new(user: UserId, name: impl Into<String>) -> Self {
         Self {
             user,

@@ -1,21 +1,39 @@
-//! Services of rgit-cove: every business rule as a command or query that takes an `Actor`, checks
-//! permissions, validates and returns structured data (docs/concept/02-architecture.md,
-//! docs/dev/services.md).
+//! Services of rgit-cove: every business rule as a command or query that takes an [`Actor`], checks
+//! permissions, validates and returns structured data. The conventions are in docs/dev/services.md.
 //!
-//! - [`Ctx`]: the context of the services (store, event bus, clock), built once at start.
+//! ```text
+//! pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<User, Error>
+//! pub async fn list_users(ctx: &Ctx, actor: &Actor, query: UserQuery, page: PageRequest)
+//!     -> Result<Page<UserSummary>, Error>
+//! ```
+//!
+//! - [`Ctx`]: the context of the services (store, event bus, clock, instance parameters), built once at
+//!   start.
+//! - [`Actor`]: who acts (a user, a token with [`Scopes`], anonymous, the system).
+//! - [`Error`]: typed codes, never texts; [`codes`] lists the stable detail codes.
+//! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
+//! - Domains: [`users`].
+//!
+//! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
 mod actor;
 mod clock;
 mod ctx;
+mod error;
 pub mod events;
+mod page;
 mod uow;
+pub mod users;
 
 #[cfg(test)]
 mod tests;
 
-pub use actor::ActorRef;
+pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor};
 pub use clock::{Clock, ManualClock, SystemClock};
-pub use cove_store::Timestamp;
+pub use cove_store::ids::{RepoId, TokenId, UserId};
+pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError};
+pub use error::{Error, FieldError, codes};
 pub use events::{Event, EventBus, EventBusBuilder};
+pub use page::{Cursor, Page, PageRequest};

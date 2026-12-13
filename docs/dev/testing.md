@@ -43,15 +43,25 @@ async fn healthz_answers() {
   graceful end (requests drained, store closed, lock released).
 - `COVE_TEST_LOG=debug` (any `log.level` filter) prints the server's log on stderr.
 
-### Direct access: store now, services from M02
+### State through the services
 
-Tests create state directly and assert through an interface. Until the services exist, `server.store()`
-is the direct access (`cove_store::meta::set` stands in for a service in the example). From M02 on,
-`server.services()` returns the service context of the instance and tests create state through the
-services, with an `Actor`; they do not write rows behind the services' back.
+Tests create state through the services and assert through an interface. `server.services()` returns the
+service context of the instance (`cove_core::Ctx`, docs/dev/services.md); call a service with it and
+`Actor::System` to set up:
 
-Users arrive with the user model in M02. A user fixture will create users (and tokens, sessions) through
-the services; until then there is none, and tests do not fake users in the database.
+```rust
+use cove_core::users::{self, CreateUser};
+use cove_core::Actor;
+
+let alice = users::create_user(server.services(), &Actor::System, CreateUser {
+    name: "alice".into(),
+    email: "alice@example.com".into(),
+    ..Default::default()
+}).await?;
+```
+
+Tests do not write rows behind the services' back. `server.store()` stays for query counts and for tests
+of the database itself.
 
 ## HTTP and HTML
 

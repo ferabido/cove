@@ -8,8 +8,8 @@ use cove_store::meta;
 use tokio::sync::Notify;
 
 use super::{T0, TestCtx};
-use crate::ActorRef;
 use crate::events::{Envelope, Event, EventBus, UserCreated};
+use crate::{Actor, ActorRef, UserActor};
 
 /// What a subscriber saw: `(subscriber, user id of the event)`.
 type Seen = Arc<Mutex<Vec<(&'static str, i64)>>>;
@@ -57,9 +57,9 @@ fn seen(seen: &Seen) -> Vec<(&'static str, i64)> {
 async fn events_are_delivered_after_the_commit() {
     let log: Seen = Seen::default();
     let t = TestCtx::with_events(recording_bus(&log)).await;
-    let actor = ActorRef::User { user: UserId::new(7) };
+    let actor = Actor::User(UserActor::new(UserId::new(7), false));
 
-    let mut uow = t.ctx.write(actor).await.unwrap();
+    let mut uow = t.ctx.write(&actor).await.unwrap();
     let now = uow.now();
     meta::set(uow.tx(), "k", "v", now).await.unwrap();
     uow.publish(user_created(1));
@@ -93,7 +93,7 @@ async fn envelopes_carry_actor_and_command_time() {
         .build();
     let t = TestCtx::with_events(bus).await;
 
-    let mut uow = t.ctx.write(ActorRef::System).await.unwrap();
+    let mut uow = t.ctx.write(&Actor::System).await.unwrap();
     // The command's time is taken when it starts; later clock changes do not move it.
     t.clock.advance(std::time::Duration::from_secs(60));
     uow.publish(user_created(3));
@@ -109,7 +109,7 @@ async fn a_rolled_back_unit_of_work_delivers_nothing() {
     let log: Seen = Seen::default();
     let t = TestCtx::with_events(recording_bus(&log)).await;
 
-    let mut uow = t.ctx.write(ActorRef::System).await.unwrap();
+    let mut uow = t.ctx.write(&Actor::System).await.unwrap();
     let now = uow.now();
     meta::set(uow.tx(), "k", "v", now).await.unwrap();
     uow.publish(user_created(1));
@@ -126,14 +126,14 @@ async fn a_dropped_unit_of_work_delivers_nothing() {
     let log: Seen = Seen::default();
     let t = TestCtx::with_events(recording_bus(&log)).await;
 
-    let mut uow = t.ctx.write(ActorRef::System).await.unwrap();
+    let mut uow = t.ctx.write(&Actor::System).await.unwrap();
     let now = uow.now();
     meta::set(uow.tx(), "k", "v", now).await.unwrap();
     uow.publish(user_created(1));
     drop(uow);
 
     // The writer is free again (the transaction was rolled back) and nothing was delivered.
-    let next = t.ctx.write(ActorRef::System).await.unwrap();
+    let next = t.ctx.write(&Actor::System).await.unwrap();
     next.commit().await.unwrap();
     t.ctx.events().wait_idle().await;
     assert!(seen(&log).is_empty(), "{:?}", seen(&log));
@@ -193,7 +193,7 @@ async fn failing_subscribers_do_not_fail_the_publisher() {
         .build();
     let t = TestCtx::with_events(bus).await;
 
-    let mut uow = t.ctx.write(ActorRef::System).await.unwrap();
+    let mut uow = t.ctx.write(&Actor::System).await.unwrap();
     let now = uow.now();
     meta::set(uow.tx(), "k", "v", now).await.unwrap();
     uow.publish(user_created(1));
@@ -240,7 +240,7 @@ async fn wait_idle_waits_for_task_subscribers() {
         .build();
     let t = TestCtx::with_events(bus).await;
 
-    let mut uow = t.ctx.write(ActorRef::System).await.unwrap();
+    let mut uow = t.ctx.write(&Actor::System).await.unwrap();
     uow.publish(user_created(1));
     uow.commit().await.unwrap();
     assert_eq!(t.ctx.events().running_tasks(), 1);
