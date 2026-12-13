@@ -168,7 +168,9 @@ async fn page(
     };
     let mut request = PageRequest::first().with_limit(PAGE_SIZE);
     let paged = !query.cursor.is_empty();
-    if paged && let Ok(cursor) = query.cursor.parse::<Cursor>() {
+    if paged {
+        // `Cursor` parses infallibly; an unknown cursor is rejected by the service below.
+        let Ok(cursor) = query.cursor.parse::<Cursor>();
         request = PageRequest::after(cursor).with_limit(PAGE_SIZE);
     }
     let mut found = discovery::search_repositories(&ctx, viewer.actor(), search.clone(), request).await;
