@@ -170,6 +170,16 @@ impl From<Error> for ToolError {
             Error::Invalid { fields } if fields.iter().any(|f| f.field == "cursor") => {
                 "The cursor does not belong to this list or is damaged. Start again without a cursor."
             }
+            Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::IS_OWNER) => {
+                "The user owns the repository and has full access already; an owner is never a collaborator."
+            }
+            Error::Invalid { fields }
+                if fields
+                    .iter()
+                    .any(|f| f.field == "user" && f.code == codes::DISABLED) =>
+            {
+                "The user is disabled. Only active users can be collaborators; an administrator can enable the user first."
+            }
             Error::Invalid { .. } => "Invalid arguments: fix the fields listed in `fields` and call again.",
             Error::DeadlineExceeded => {
                 "The call took too long and was stopped; nothing was changed. Narrow it and call again."
@@ -210,6 +220,12 @@ fn conflict_message(code: &str) -> &'static str {
         codes::REFERENCE_CONFLICT => "Something this refers to is missing, or something still refers to it.",
         codes::REPOSITORY_ARCHIVED => {
             "The repository is archived and read-only. An administrator of the repository can take it out of the archive."
+        }
+        codes::COLLABORATOR_EXISTS => {
+            "The user is a collaborator already. Use set_collaborator_role to change their role."
+        }
+        codes::NOT_COLLABORATOR => {
+            "The user is not a collaborator of this repository. list_collaborators shows who is."
         }
         _ => {
             "The call contradicts the current state (see `conflict`). Read the current state and decide again."

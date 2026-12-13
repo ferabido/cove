@@ -59,7 +59,10 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
         ("users", &["instance", "users"][..]),
         ("default, repositories", &["instance", "repositories"][..]),
         ("repositories,users", &["instance", "users", "repositories"][..]),
-        ("all", &["instance", "users", "repositories", "admin"][..]),
+        (
+            "all",
+            &["instance", "users", "repositories", "access", "search", "admin"][..],
+        ),
         ("", &["instance"][..]),
     ] {
         let url = server.url(&format!("/mcp?toolsets={query}"));
