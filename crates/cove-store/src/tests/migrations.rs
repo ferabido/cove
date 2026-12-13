@@ -325,3 +325,72 @@ async fn migration_0008_keeps_the_visibility_of_repositories() {
     assert!(collaborators);
     store.close().await;
 }
+
+#[tokio::test]
+async fn migration_0012_turns_the_owners_into_the_owners_team() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let before: Vec<Migration> = MIGRATOR.iter().filter(|m| m.version < 12).cloned().collect();
+    assert_eq!(before.last().unwrap().version, 11);
+    Store::open_with(options.clone(), &Migrator::with_migrations(before))
+        .await
+        .unwrap()
+        .close()
+        .await;
+
+    // Two users, an organization with both as owners, and one without owners.
+    let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&options.db_path))
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO users (id, name, lower_name, email, lower_email, display_name, is_admin, state, \
+         created_at, updated_at) VALUES (1, 'a', 'a', 'a@x', 'a@x', 'a', 0, 'active', 0, 0), \
+         (2, 'b', 'b', 'b@x', 'b@x', 'b', 0, 'active', 0, 0)",
+        "INSERT INTO users (id, name, lower_name, email, lower_email, display_name, is_admin, state, \
+         created_at, updated_at, kind) VALUES (3, 'org', 'org', '', '', '', 0, 'active', 5, 5, 'organization'), \
+         (4, 'empty', 'empty', '', '', '', 0, 'active', 5, 5, 'organization')",
+        "INSERT INTO organization_owners (organization_id, user_id, created_at) VALUES (3, 1, 7), (3, 2, 8)",
+    ] {
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+    }
+    conn.close().await.unwrap();
+
+    let store = Store::open(options).await.unwrap();
+    assert_eq!(store.migration_report().applied.first(), Some(&12));
+    let teams: Vec<(i64, String, String, bool)> = sqlx::query_as(
+        "SELECT organization_id, name, role, includes_all_repositories FROM teams ORDER BY organization_id",
+    )
+    .fetch_all(store.reader())
+    .await
+    .unwrap();
+    assert_eq!(
+        teams,
+        vec![
+            (3, "Owners".to_owned(), "owner".to_owned(), true),
+            (4, "Owners".to_owned(), "owner".to_owned(), true)
+        ]
+    );
+    let members: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT t.organization_id, m.user_id FROM team_members m JOIN teams t ON t.id = m.team_id \
+         ORDER BY m.user_id",
+    )
+    .fetch_all(store.reader())
+    .await
+    .unwrap();
+    assert_eq!(members, vec![(3, 1), (3, 2)]);
+    let org_members: Vec<(i64, i64, bool)> = sqlx::query_as(
+        "SELECT organization_id, user_id, is_public FROM organization_members ORDER BY user_id",
+    )
+    .fetch_all(store.reader())
+    .await
+    .unwrap();
+    assert_eq!(org_members, vec![(3, 1, false), (3, 2, false)]);
+    let old_table: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'organization_owners')",
+    )
+    .fetch_one(store.reader())
+    .await
+    .unwrap();
+    assert!(!old_table, "organization_owners is gone");
+    store.close().await;
+}

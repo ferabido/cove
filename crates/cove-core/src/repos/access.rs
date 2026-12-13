@@ -12,14 +12,18 @@
 //! |---|---|
 //! | `System`, an administrator of the instance, the owner, an owner of the owning organization (E05.10) | admin |
 //! | a collaborator ([`Role`] read, write or admin) | the role |
-//! | a team of the owning organization (E05.11; the hook is [`Grants::team_levels`], empty until then) | the team's level |
+//! | a team of the owning organization that covers the repository (E05.11, [`TeamGrant`]) | admin for admin teams (and the owners team); else, **per unit**, the team's access to that unit (read or write) |
 //! | the [`Visibility`]: `public` for everyone (anonymous visitors only while the instance does not require signing in), `internal` for every signed-in user | read |
 //!
 //! A `private` repository gives nothing by its visibility. Neither does any repository of an **owner the
 //! actor may not see** ([`OrgVisibility`], Gitea's `HasOrgOrUserVisible`): a `limited` organization's
 //! repositories count as `internal` at most (never for anonymous visitors), a `private` organization's as
-//! `private` for everyone but its members (until E05.12: its owners). Grants (collaborators, teams,
+//! `private` for everyone but its members (those in one of its teams). Grants (collaborators, teams,
 //! ownership) are not affected. Users are always `public` owners for now.
+//!
+//! The level is taken **per unit**: a team may give write access to the issues of a repository and
+//! nothing else, so its member reads and writes the issues while the code counts for them as for anyone
+//! else (seeing a repository, and listing it, is reading its code).
 //!
 //! What a level allows is decided per **unit**
 //! ([`Unit`]) by one table, [`RepoAccess::allows`]:
@@ -66,7 +70,7 @@
 //! | Other action | Allowed to |
 //! |---|---|
 //! | Create a repository owned by oneself | every user; a token needs `write:repository`, not read-only and not restricted to repositories |
-//! | Create a repository owned by an organization | its owners (E05.11: teams that may create repositories), administrators and `System` (tokens as above) |
+//! | Create a repository owned by an organization | its owners, members of a team that may create repositories (E05.11), administrators and `System` (tokens as above) |
 //! | Create a repository owned by another user | administrators and `System` (tokens as above) |
 //! | Accept or decline a transfer to an owner | whoever may create a repository owned by it (the rows above) |
 //! | Start a transfer, owner of a repository ([`Authorized::owns`]) | the owner, an owner of the owning organization, administrators and `System`; not admin collaborators (a transfer takes the repository away from its owner); a token as for the settings |
@@ -306,20 +310,66 @@ impl Subject {
     }
 }
 
+/// What the teams of the acting user that cover a repository give them, together (the highest of
+/// each): admin, or an access per content unit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TeamGrant {
+    /// One of the teams is an admin team or the owners team.
+    pub(crate) admin: bool,
+    /// The access per content unit, in the order of [`Unit::ALL`] (the settings are admin only).
+    pub(crate) units: [Option<Access>; 5],
+}
+
+impl TeamGrant {
+    /// The highest access per unit stored with a repository (0 none, 1 read, 2 write).
+    fn from_store(grants: &RepoGrants) -> Self {
+        let access = |value: Option<i64>| match value {
+            Some(2) => Some(Access::Write),
+            Some(1) => Some(Access::Read),
+            _ => None,
+        };
+        Self {
+            admin: grants.team_admin,
+            units: [
+                access(grants.team_code),
+                access(grants.team_issues),
+                access(grants.team_pull_requests),
+                access(grants.team_releases),
+                access(grants.team_wiki),
+            ],
+        }
+    }
+
+    /// The level the teams give for `unit`. For the settings it is the highest of the content units,
+    /// which allows nothing there (only admin teams change settings) but makes a refusal `Forbidden`
+    /// rather than `NotFound`, as for a collaborator.
+    pub(crate) fn level(&self, unit: Unit) -> Option<RepoAccess> {
+        if self.admin {
+            return Some(RepoAccess::Admin);
+        }
+        let access = match Unit::ALL.iter().position(|u| *u == unit) {
+            Some(index) if unit.is_content() => self.units.get(index).copied().flatten(),
+            _ => self.units.iter().copied().flatten().max(),
+        };
+        match access? {
+            Access::Read => Some(RepoAccess::Read),
+            Access::Write => Some(RepoAccess::Write),
+        }
+    }
+}
+
 /// What the acting user holds on a repository besides owning it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Grants {
     /// Their collaborator role.
     pub(crate) collaborator: Option<Role>,
-    /// They own the organization that owns the repository (E05.10; E05.11: they are in its owners team):
-    /// admin.
+    /// They own the organization that owns the repository (they are in its owners team): admin.
     pub(crate) org_owner: bool,
-    /// They are a member of the organization that owns the repository (until E05.12: an owner): they see
+    /// They are a member of the organization that owns the repository (in one of its teams): they see
     /// it even when it is private.
     pub(crate) org_member: bool,
-    /// The levels of their teams that have the repository (E05.11). Empty until then; the decision
-    /// already takes the highest.
-    pub(crate) team_levels: Vec<RepoAccess>,
+    /// What their teams that cover the repository give them (E05.11).
+    pub(crate) teams: TeamGrant,
 }
 
 impl Grants {
@@ -332,16 +382,16 @@ impl Grants {
                 .transpose()?,
             org_owner: grants.org_owner,
             org_member: grants.org_member,
-            team_levels: Vec::new(),
+            teams: TeamGrant::from_store(grants),
         })
     }
 
-    /// The highest level the grants give.
-    fn level(&self) -> Option<RepoAccess> {
+    /// The highest level the grants give for `unit`.
+    fn level(&self, unit: Unit) -> Option<RepoAccess> {
         self.collaborator
             .map(Role::level)
             .into_iter()
-            .chain(self.team_levels.iter().copied())
+            .chain(self.teams.level(unit))
             .chain(self.org_owner.then_some(RepoAccess::Admin))
             .max()
     }
@@ -354,7 +404,7 @@ impl Grants {
     /// Whether they give a level (the list filter's view of them).
     #[cfg(test)]
     fn any(&self) -> bool {
-        self.collaborator.is_some() || self.org_owner || !self.team_levels.is_empty()
+        self.collaborator.is_some() || self.org_owner || self.teams.level(Unit::Code).is_some()
     }
 }
 
@@ -376,7 +426,7 @@ pub(crate) fn decide(
         return Err(Error::NotFound);
     };
     let visibility = repo.visibility_for(grants.member());
-    let level = level(actor, repo, visibility, grants, wanted.unit.scope_category());
+    let level = level_of(actor, repo, visibility, grants, wanted.unit);
     if let Some((own, most)) = level
         && own
             .allows(wanted.unit)
@@ -391,8 +441,17 @@ pub(crate) fn decide(
         });
     }
     // Without any level, only a public repository may be known to exist; a token restricted to other
-    // repositories does not see this one at all, public or not (E03.4).
-    if level.is_none() && (visibility != Visibility::Public || !actor.may_access_repository(repo.id)) {
+    // repositories does not see this one at all, public or not (E03.4). A team that grants another unit
+    // of it (the issues only, say) makes it known too.
+    let known_by_team = || {
+        Unit::ALL.into_iter().any(|unit| {
+            grants.teams.level(unit).is_some() && level_of(actor, repo, visibility, grants, unit).is_some()
+        })
+    };
+    if level.is_none()
+        && (visibility != Visibility::Public || !actor.may_access_repository(repo.id))
+        && !known_by_team()
+    {
         Err(Error::NotFound)
     } else if matches!(actor, Actor::Anonymous) {
         Err(Error::Unauthenticated)
@@ -401,16 +460,17 @@ pub(crate) fn decide(
     }
 }
 
-/// The level of the actor's user on `repo` (whose `visibility` counts for them, see
-/// [`Subject::visibility_for`]) and the most a token lets it do with it for the scope `category` (`Write`
-/// without a token); `None` when it may not even read.
-fn level(
+/// The level of the actor's user on `repo` for `unit` (the repository's `visibility` counts for them,
+/// see [`Subject::visibility_for`]) and the most a token lets it do with it for the unit's scope category
+/// (`Write` without a token); `None` when it may not even read.
+fn level_of(
     actor: &Actor,
     repo: Subject,
     visibility: Visibility,
     grants: &Grants,
-    category: ScopeCategory,
+    unit: Unit,
 ) -> Option<(RepoAccess, Access)> {
+    let category = unit.scope_category();
     let (user, is_admin) = match actor {
         Actor::System => return Some((RepoAccess::Admin, Access::Write)),
         Actor::Anonymous => {
@@ -423,7 +483,7 @@ fn level(
         Some(RepoAccess::Admin)
     } else {
         let seen = (visibility != Visibility::Private).then_some(RepoAccess::Read);
-        seen.max(grants.level())
+        seen.max(grants.level(unit))
     }?;
     if !matches!(actor, Actor::Token(_)) {
         return Some((own, Access::Write));
@@ -645,13 +705,13 @@ pub(crate) struct Listing {
 pub(crate) enum NewOwner {
     /// A user.
     User(UserId),
-    /// An organization, and whether the acting user owns it (E05.11: or is in a team that may create
-    /// repositories in it).
+    /// An organization, and whether the acting user may create repositories in it: they own it or are
+    /// in a team that may (E05.11).
     Organization {
         /// The organization.
         id: UserId,
-        /// The acting user owns it.
-        actor_owns: bool,
+        /// The acting user owns it or is in a team that may create repositories.
+        actor_may_create: bool,
     },
 }
 
@@ -678,7 +738,8 @@ pub(crate) fn create(actor: &Actor, owner: Option<NewOwner>) -> Result<(), Error
         _ if is_admin => Ok(()),
         Some(NewOwner::User(owner)) if owner != user => Err(Error::Forbidden),
         Some(NewOwner::Organization {
-            actor_owns: false, ..
+            actor_may_create: false,
+            ..
         }) => Err(Error::Forbidden),
         _ => Ok(()),
     }
@@ -1031,29 +1092,70 @@ mod tests {
     }
 
     #[test]
-    fn team_levels_count_like_a_role() {
-        // The hook for M11: a team's level counts like a collaborator role; the highest grant wins.
+    fn team_grants_count_per_unit() {
         let other = user(OTHER, false);
-        let team = Grants {
-            team_levels: vec![RepoAccess::Read, RepoAccess::Write],
+        let write_all = TeamGrant {
+            admin: false,
+            units: [Some(Access::Write); 5],
+        };
+        // Two teams, read and write: the highest per unit wins.
+        let teams = Grants {
+            teams: write_all,
             ..Grants::default()
         };
         assert_eq!(
-            row(&other, false, subject(Visibility::Private), &team),
+            row(&other, false, subject(Visibility::Private), &teams),
             "WWWWWWWWWWFF"
         );
+        // An admin team, or a read collaborator and an admin team: admin.
         let both = Grants {
             collaborator: Some(Role::Read),
-            team_levels: vec![RepoAccess::Admin],
+            teams: TeamGrant {
+                admin: true,
+                units: [None; 5],
+            },
             ..Grants::default()
         };
         assert_eq!(
             row(&other, false, subject(Visibility::Private), &both),
             "AAAAAAAAAAAA"
         );
+        // Write access to the issues only: the rest of a private repository is refused (it is known
+        // through the issues), of an internal one readable as for everyone.
+        let issues = Grants {
+            teams: TeamGrant {
+                admin: false,
+                units: [None, Some(Access::Write), None, None, None],
+            },
+            ..Grants::default()
+        };
+        assert_eq!(
+            row(&other, false, subject(Visibility::Private), &issues),
+            "FFWWFFFFFFFF"
+        );
+        assert_eq!(
+            row(&other, false, subject(Visibility::Internal), &issues),
+            "RFWWRFRFRFFF"
+        );
+        // Read code, write wiki; a read collaborator on top changes nothing.
+        let mixed = Grants {
+            collaborator: Some(Role::Read),
+            teams: TeamGrant {
+                admin: false,
+                units: [Some(Access::Read), None, None, None, Some(Access::Write)],
+            },
+            ..Grants::default()
+        };
+        assert_eq!(
+            row(&other, false, subject(Visibility::Private), &mixed),
+            "RFRFRFRFWWFF"
+        );
         // A grant below what the visibility gives changes nothing.
         let low = Grants {
-            team_levels: vec![RepoAccess::Read],
+            teams: TeamGrant {
+                admin: false,
+                units: [Some(Access::Read); 5],
+            },
             ..Grants::default()
         };
         assert_eq!(
@@ -1086,8 +1188,8 @@ mod tests {
     fn lists_show_exactly_what_the_check_lets_read() {
         // Repositories of three owners in every visibility, two ids each; the collaborators of
         // `grants_of` collaborate on every one of them.
-        // The organization `ORG` owns repositories in every owner visibility; `OTHER` owns it, `WRITER` is
-        // a member.
+        // The organization `ORG` owns repositories in every owner visibility; `OTHER` owns it, `WRITER` and
+        // `READER` are members.
         let owners = [OWNER, OTHER, ADMIN, READER]
             .map(|owner| (owner, OrgVisibility::Public))
             .into_iter()
@@ -1120,10 +1222,31 @@ mod tests {
                 if actor.user_id() == Some(repo.owner) {
                     Grants::default()
                 } else if repo.owner == ORG {
+                    // On `ELSEWHERE` of the organization the collaborators are in teams instead: `READER`
+                    // in one that reads the code, `WRITER` in one that writes the issues only.
+                    let me = actor.user_id();
+                    let teams = match me {
+                        _ if repo.id != ELSEWHERE => TeamGrant::default(),
+                        Some(user) if user == READER => TeamGrant {
+                            admin: false,
+                            units: [Some(Access::Read), None, None, None, None],
+                        },
+                        Some(user) if user == WRITER => TeamGrant {
+                            admin: false,
+                            units: [None, Some(Access::Write), None, None, None],
+                        },
+                        _ => TeamGrant::default(),
+                    };
+                    let collaborator = if repo.id == ELSEWHERE {
+                        Grants::default()
+                    } else {
+                        grants_of(actor.user_id())
+                    };
                     Grants {
                         org_owner: actor.user_id() == Some(OTHER),
-                        org_member: [Some(OTHER), Some(WRITER)].contains(&actor.user_id()),
-                        ..grants_of(actor.user_id())
+                        org_member: [Some(OTHER), Some(WRITER), Some(READER)].contains(&actor.user_id()),
+                        teams,
+                        ..collaborator
                     }
                 } else {
                     grants_of(actor.user_id())
@@ -1230,7 +1353,10 @@ mod tests {
             assert_eq!(name, row);
             let me = actor.user_id().unwrap_or(OWNER);
             let someone_else = if me == OTHER { OWNER } else { OTHER };
-            let org = |actor_owns| NewOwner::Organization { id: ORG, actor_owns };
+            let org = |actor_may_create| NewOwner::Organization {
+                id: ORG,
+                actor_may_create,
+            };
             let got: String = [
                 create(actor, None),
                 create(actor, Some(NewOwner::User(me))),

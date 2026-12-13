@@ -118,7 +118,7 @@ let private = policy::sees_private(actor, user_id);
 
 Repositories go one step further (E05.3, E05.4). The model is in the module documentation of
 `repos/access.rs`: a level (`RepoAccess`: read < write < admin) from ownership, administration, a
-collaborator `Role` (M11: teams) and the `Visibility` (`public`, `internal` for signed-in users,
+collaborator `Role`, teams (per unit) and the `Visibility` (`public`, `internal` for signed-in users,
 `private`), capabilities per `Unit` (code, issues, pull requests, releases, wiki, settings) from one
 table (`RepoAccess::allows`), a token's scopes per unit, and archived repositories read-only. Services
 decide through an `access::Resolver` made per call:
@@ -145,6 +145,10 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
 - Organizations (E05.10, `cove_core::orgs`, decided in `orgs/policy.rs`) own repositories too: their
   owners are admins of them (`Grants::org_owner`), and an organization the actor may not see hides its
   repositories (`Subject::visibility_for`). The owner model is in [database.md](database.md).
+- Teams (E05.11, E05.12, `cove_core::teams`, decided in `teams/policy.rs`) give their members a level
+  per unit on the repositories they cover (`Grants::teams`, read with the row like every grant); owners
+  manage teams and members; ending a membership runs the cleanup steps of `teams::CleanupStep` in the
+  same transaction and publishes `OrganizationMemberRemoved`.
 - Transfers (`repos/transfer.rs`) need `Authorized::owns` (owning user, organization owners,
   administrators, `System`) besides `Wanted::SETTINGS`; accepting needs `access::create` for the new owner.
   A scan in `crates/cove-core/src/tests/transfers.rs` proves every public function calls into `access`.

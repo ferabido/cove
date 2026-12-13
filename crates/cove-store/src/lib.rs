@@ -26,6 +26,7 @@ mod migrate;
 pub mod orgs;
 pub mod repos;
 mod store;
+pub mod teams;
 mod time;
 pub mod tokens;
 pub mod transfers;

@@ -12,8 +12,8 @@
 //!
 //! On a transfer the repository keeps its id, name, storage (paths are by id: nothing moves), issues,
 //! tokens restricted to it (they name its id) and collaborators, except those whose access comes from the
-//! new owner now: the new owner itself and, for an organization, its members (E05.12; until then its
-//! owners). The old location `<old owner>/<name>` leads to the repository through a redirect until the
+//! new owner now: the new owner itself and, for an organization, its members (those in one of its teams).
+//! The repository leaves the repository lists of the old organization's teams. The old location `<old owner>/<name>` leads to the repository through a redirect until the
 //! old owner creates or renames a repository to that name. The name must be free at the new owner when
 //! the transfer starts and again when it is accepted.
 //!
@@ -371,13 +371,17 @@ async fn recipient_of(uow: &mut UnitOfWork, actor: &Actor, pending: &TransferRow
     match OwnerKind::from_db(&pending.recipient_kind)? {
         OwnerKind::User => Ok(NewOwner::User(pending.recipient_id)),
         OwnerKind::Organization => {
-            let actor_owns = match actor.user_id() {
-                Some(user) => org_store::is_owner(uow.tx(), pending.recipient_id, user).await?,
+            let actor_may_create = match actor.user_id() {
+                Some(user) => {
+                    org_store::membership(uow.tx(), pending.recipient_id, user)
+                        .await?
+                        .may_create
+                }
                 None => false,
             };
             Ok(NewOwner::Organization {
                 id: pending.recipient_id,
-                actor_owns,
+                actor_may_create,
             })
         }
     }
@@ -389,8 +393,12 @@ async fn may_answer(ctx: &Ctx, actor: &Actor, pending: &TransferRow) -> Result<b
         OwnerKind::User => NewOwner::User(pending.recipient_id),
         OwnerKind::Organization => NewOwner::Organization {
             id: pending.recipient_id,
-            actor_owns: match actor.user_id() {
-                Some(user) => org_store::is_owner(ctx.store().reader(), pending.recipient_id, user).await?,
+            actor_may_create: match actor.user_id() {
+                Some(user) => {
+                    org_store::membership(ctx.store().reader(), pending.recipient_id, user)
+                        .await?
+                        .may_create
+                }
                 None => false,
             },
         },

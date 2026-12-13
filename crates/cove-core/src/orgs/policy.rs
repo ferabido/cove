@@ -4,10 +4,10 @@
 //!
 //! | Action | Allowed to |
 //! |---|---|
-//! | See an organization (get, list, search) | `public`: everyone (anonymous visitors only while the instance does not require signing in); `limited`: signed-in users; `private`: its members (until E05.12: its owners); administrators and `System` see every one. A token needs `read:organization` |
+//! | See an organization (get, list, search) | `public`: everyone (anonymous visitors only while the instance does not require signing in); `limited`: signed-in users; `private`: its members (those in one of its teams); administrators and `System` see every one. A token needs `read:organization` |
 //! | Create an organization (the acting user is its first owner) | every user while `users_may_create_organizations` is on, administrators always, `System` (naming the owner); a token needs `write:organization`, not read-only |
 //! | Create one with another user as its first owner | administrators and `System` |
-//! | Change and delete an organization | its owners (E05.11: the owners team), administrators and `System`; a token needs `write:organization`, not read-only |
+//! | Change and delete an organization | its owners (the members of its owners team), administrators and `System`; a token needs `write:organization`, not read-only |
 //!
 //! An organization the actor may not see answers `NotFound`, also to those who would change it.
 

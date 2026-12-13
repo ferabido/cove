@@ -1,17 +1,18 @@
-//! Organizations (migration `0011_organizations.sql`): rows of `users` with `kind = 'organization'`, their
-//! owners (`organization_owners`) and the old names of renamed owners (`owner_redirects`).
+//! Organizations (migrations `0011_organizations.sql`, `0012_teams.sql`): rows of `users` with
+//! `kind = 'organization'`, their members (`organization_members`; the owners are the members of the
+//! owners team, see [`crate::teams`]) and the old names of renamed owners (`owner_redirects`).
 //!
 //! Rules (name forms, who may see or change an organization) live in `cove-core`; this module only
 //! stores and finds rows. Users and organizations share one namespace: the unique index on
 //! `users.lower_name` holds for both kinds (check with [`crate::users::name_taken`]). Rows are read with
-//! what one user (the viewer) holds on the organization: owning it, being a member (until E05.12 the same).
+//! what one user (the viewer) holds on the organization: owning it, being a member.
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::grants::push_org_member;
-use crate::ids::UserId;
+use crate::grants::{push_org_member, push_org_viewer_columns};
+use crate::ids::{TeamId, UserId};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 use crate::users::like_prefix;
@@ -53,7 +54,7 @@ pub struct OrgRow {
     pub updated_at: Timestamp,
     /// The viewer owns it.
     pub viewer_owner: bool,
-    /// The viewer is a member (until E05.12: an owner).
+    /// The viewer is a member (in one of its teams).
     pub viewer_member: bool,
 }
 
@@ -76,7 +77,7 @@ pub struct NewOrg<'a> {
     pub now: Timestamp,
 }
 
-/// Inserts an organization and returns its id. A name taken by a user or an organization is
+/// Inserts an organization with its (empty) owners team and returns its id. A name taken by a user or an organization is
 /// [`StoreError::Conflict`]; check with [`crate::users::name_taken`] first.
 pub async fn insert(tx: &mut WriteTx, org: &NewOrg<'_>) -> Result<UserId, StoreError> {
     let id = sqlx::query_scalar(
@@ -91,8 +92,9 @@ pub async fn insert(tx: &mut WriteTx, org: &NewOrg<'_>) -> Result<UserId, StoreE
     .bind(org.visibility)
     .bind(org.description)
     .bind(org.website)
-    .fetch_one(tx)
+    .fetch_one(&mut *tx)
     .await?;
+    crate::teams::insert_owners_team(tx, id, org.now).await?;
     Ok(id)
 }
 
@@ -203,20 +205,18 @@ pub async fn has_repositories<'e>(
     Ok(has)
 }
 
-/// Makes `user` an owner of the organization `org`. One who is already is [`StoreError::Conflict`].
+/// Makes `user` an owner of the organization `org`: a member of its owners team (and so of the
+/// organization). One who is already is [`StoreError::Conflict`].
 pub async fn add_owner(
     tx: &mut WriteTx,
     org: UserId,
     user: UserId,
     now: Timestamp,
 ) -> Result<(), StoreError> {
-    sqlx::query("INSERT INTO organization_owners (organization_id, user_id, created_at) VALUES ($1, $2, $3)")
-        .bind(org)
-        .bind(user)
-        .bind(now)
-        .execute(tx)
-        .await?;
-    Ok(())
+    let team = crate::teams::owners_team(&mut *tx, org)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    crate::teams::add_member(tx, team.id, org, user, now).await
 }
 
 /// Whether `user` owns the organization `org`.
@@ -238,8 +238,10 @@ pub async fn is_owner<'e>(
 pub struct Membership {
     /// They own it.
     pub owner: bool,
-    /// They are a member (until E05.12: an owner).
+    /// They are a member (in one of its teams).
     pub member: bool,
+    /// One of their teams may create repositories owned by it (the owners team may).
+    pub may_create: bool,
 }
 
 /// What `user` holds on the organization `org` (all false for a user as `org`). One query.
@@ -253,7 +255,8 @@ pub async fn membership<'e>(
         org_owner_sql!("$1", "$2"),
         " AS owner, ",
         org_member_sql!("$1", "$2"),
-        " AS member"
+        " AS member, EXISTS (SELECT 1 FROM team_members cm JOIN teams ct ON ct.id = cm.team_id \
+         WHERE ct.organization_id = $1 AND cm.user_id = $2 AND ct.can_create_repositories = 1) AS may_create"
     ))
     .bind(org)
     .bind(user)
@@ -326,14 +329,10 @@ pub(crate) fn push_org_visibility(query: &mut QueryBuilder<Sqlite>, visible: Org
 pub(crate) fn select_orgs(viewer: Option<UserId>) -> QueryBuilder<Sqlite> {
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT u.id, u.name, u.lower_name, u.display_name, u.description, u.website, u.visibility, \
-         u.created_at, u.updated_at, EXISTS (SELECT 1 FROM organization_owners g \
-         WHERE g.organization_id = u.id AND g.user_id = ",
+         u.created_at, u.updated_at,",
     );
-    query
-        .push_bind(viewer)
-        .push(") AS viewer_owner, EXISTS (SELECT 1 FROM organization_owners m WHERE m.organization_id = u.id AND m.user_id = ")
-        .push_bind(viewer)
-        .push(") AS viewer_member FROM users u WHERE u.kind = 'organization'");
+    push_org_viewer_columns(&mut query, viewer);
+    query.push(" FROM users u WHERE u.kind = 'organization'");
     query
 }
 
@@ -344,7 +343,7 @@ pub struct ListOrgs<'a> {
     pub visible: OrgsVisible,
     /// The user whose ownership and membership are read with each row.
     pub viewer: Option<UserId>,
-    /// Only organizations this user belongs to (until E05.12: owns).
+    /// Only organizations this user belongs to.
     pub member: Option<UserId>,
     /// Only names starting with this lowercase prefix.
     pub lower_name_prefix: Option<&'a str>,
@@ -378,4 +377,109 @@ pub async fn list<'e>(
         .push(" ORDER BY u.lower_name LIMIT ")
         .push_bind(i64::from(filter.limit));
     Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// A member of an organization.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct OrgMemberRow {
+    /// The user.
+    pub id: UserId,
+    /// Their name.
+    pub name: String,
+    /// Their name in lowercase (the order and the cursor).
+    pub lower_name: String,
+    /// Their display name.
+    pub display_name: String,
+    /// Everyone who sees the organization may see the membership.
+    pub is_public: bool,
+    /// They own the organization.
+    pub is_owner: bool,
+    /// When they became a member.
+    pub created_at: Timestamp,
+}
+
+/// The members of `org` ordered by lowercase name, after the name `after`; only public memberships when
+/// `public_only`; at most `limit`.
+pub async fn list_members<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    org: UserId,
+    public_only: bool,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<Vec<OrgMemberRow>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT u.id, u.name, u.lower_name, u.display_name, m.is_public, ",
+        org_owner_sql!("m.organization_id", "m.user_id"),
+        " AS is_owner, m.created_at FROM organization_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.organization_id = "
+    ));
+    query.push_bind(org);
+    if public_only {
+        query.push(" AND m.is_public = 1");
+    }
+    if let Some(after) = after {
+        query.push(" AND u.lower_name > ").push_bind(after);
+    }
+    query
+        .push(" ORDER BY u.lower_name LIMIT ")
+        .push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// Whether the membership of `user` in `org` is public (`None`: no member).
+pub async fn member_is_public<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    org: UserId,
+    user: UserId,
+) -> Result<Option<bool>, StoreError> {
+    let row = sqlx::query_scalar(
+        "SELECT is_public FROM organization_members WHERE organization_id = $1 AND user_id = $2",
+    )
+    .bind(org)
+    .bind(user)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// Makes the membership of `user` in `org` public or concealed. [`StoreError::NotFound`] when they are
+/// no member.
+pub async fn set_member_public(
+    tx: &mut WriteTx,
+    org: UserId,
+    user: UserId,
+    is_public: bool,
+) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE organization_members SET is_public = $3 WHERE organization_id = $1 AND user_id = $2",
+    )
+    .bind(org)
+    .bind(user)
+    .bind(is_public)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Takes `user` out of every team of `org` and out of the organization; returns the teams they were in,
+/// ordered by id (empty: they were no member).
+pub async fn remove_member(tx: &mut WriteTx, org: UserId, user: UserId) -> Result<Vec<TeamId>, StoreError> {
+    let mut teams: Vec<TeamId> = sqlx::query_scalar(
+        "DELETE FROM team_members WHERE user_id = $2 AND team_id IN \
+         (SELECT id FROM teams WHERE organization_id = $1) RETURNING team_id",
+    )
+    .bind(org)
+    .bind(user)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM organization_members WHERE organization_id = $1 AND user_id = $2")
+        .bind(org)
+        .bind(user)
+        .execute(tx)
+        .await?;
+    teams.sort();
+    Ok(teams)
 }

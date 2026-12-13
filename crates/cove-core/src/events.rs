@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::{RepoId, UserId};
+use cove_store::ids::{RepoId, TeamId, UserId};
 use serde::Serialize;
 use tokio::sync::Notify;
 
@@ -81,6 +81,26 @@ pub enum Event {
     RepositoryTransferCancelled(RepositoryTransferRequest),
     /// A repository has a new owner (a transfer was accepted, or happened at once).
     RepositoryTransferred(RepositoryTransferred),
+    /// A team of an organization was created.
+    TeamCreated(TeamChange),
+    /// A team's name, description, role, units or reach changed.
+    TeamUpdated(TeamUpdated),
+    /// A team was deleted.
+    TeamDeleted(TeamChange),
+    /// A user was put into a team.
+    TeamMemberAdded(TeamMemberChange),
+    /// A user was taken out of a team, or left it.
+    TeamMemberRemoved(TeamMemberChange),
+    /// A repository was added to a team's list.
+    TeamRepositoryAdded(TeamRepositoryChange),
+    /// A repository was removed from a team's list.
+    TeamRepositoryRemoved(TeamRepositoryChange),
+    /// A user is no member of an organization any more (removed, left, or their last team went away):
+    /// the cleanup hook of later features that keep per-member state outside the database transaction
+    /// (see `cove_core::teams`, "Cleanup when a membership ends").
+    OrganizationMemberRemoved(OrganizationMemberRemoved),
+    /// A member made their membership of an organization public or concealed it.
+    OrganizationMemberVisibilityChanged(OrganizationMemberVisibility),
 }
 
 impl Event {
@@ -105,6 +125,15 @@ impl Event {
             Self::RepositoryTransferDeclined(_) => "repository.transfer_declined",
             Self::RepositoryTransferCancelled(_) => "repository.transfer_cancelled",
             Self::RepositoryTransferred(_) => "repository.transferred",
+            Self::TeamCreated(_) => "team.created",
+            Self::TeamUpdated(_) => "team.updated",
+            Self::TeamDeleted(_) => "team.deleted",
+            Self::TeamMemberAdded(_) => "team.member_added",
+            Self::TeamMemberRemoved(_) => "team.member_removed",
+            Self::TeamRepositoryAdded(_) => "team.repository_added",
+            Self::TeamRepositoryRemoved(_) => "team.repository_removed",
+            Self::OrganizationMemberRemoved(_) => "organization.member_removed",
+            Self::OrganizationMemberVisibilityChanged(_) => "organization.member_visibility_changed",
         }
     }
 }
@@ -435,6 +464,150 @@ impl OrganizationDeleted {
         Self {
             organization,
             name: name.into(),
+        }
+    }
+}
+
+/// A team was created or deleted ([`Event::TeamCreated`], [`Event::TeamDeleted`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TeamChange {
+    /// The organization.
+    pub organization: UserId,
+    /// The team.
+    pub team: TeamId,
+    /// Its name.
+    pub name: String,
+}
+
+impl TeamChange {
+    pub(crate) fn new(organization: UserId, team: TeamId, name: impl Into<String>) -> Self {
+        Self {
+            organization,
+            team,
+            name: name.into(),
+        }
+    }
+}
+
+/// A team's settings changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TeamUpdated {
+    /// The organization.
+    pub organization: UserId,
+    /// The team.
+    pub team: TeamId,
+    /// Its name after the change.
+    pub name: String,
+    /// The fields that changed, by their input names (`name`, `description`, `role`, `units`,
+    /// `includes_all_repositories`, `can_create_repositories`).
+    pub changed: Vec<&'static str>,
+}
+
+impl TeamUpdated {
+    pub(crate) fn new(
+        organization: UserId,
+        team: TeamId,
+        name: impl Into<String>,
+        changed: Vec<&'static str>,
+    ) -> Self {
+        Self {
+            organization,
+            team,
+            name: name.into(),
+            changed,
+        }
+    }
+}
+
+/// A user was put into or taken out of a team ([`Event::TeamMemberAdded`], [`Event::TeamMemberRemoved`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TeamMemberChange {
+    /// The organization.
+    pub organization: UserId,
+    /// The team.
+    pub team: TeamId,
+    /// The user.
+    pub user: UserId,
+    /// They left on their own (removals only).
+    pub left: bool,
+}
+
+impl TeamMemberChange {
+    pub(crate) fn new(organization: UserId, team: TeamId, user: UserId, left: bool) -> Self {
+        Self {
+            organization,
+            team,
+            user,
+            left,
+        }
+    }
+}
+
+/// A repository was added to or removed from a team's list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TeamRepositoryChange {
+    /// The organization.
+    pub organization: UserId,
+    /// The team.
+    pub team: TeamId,
+    /// The repository.
+    pub repository: RepoId,
+}
+
+impl TeamRepositoryChange {
+    pub(crate) fn new(organization: UserId, team: TeamId, repository: RepoId) -> Self {
+        Self {
+            organization,
+            team,
+            repository,
+        }
+    }
+}
+
+/// A user is no member of an organization any more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationMemberRemoved {
+    /// The organization.
+    pub organization: UserId,
+    /// The former member.
+    pub user: UserId,
+    /// They left on their own (the organization, or their last team).
+    pub left: bool,
+}
+
+impl OrganizationMemberRemoved {
+    pub(crate) fn new(organization: UserId, user: UserId, left: bool) -> Self {
+        Self {
+            organization,
+            user,
+            left,
+        }
+    }
+}
+
+/// A membership of an organization was made public or concealed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationMemberVisibility {
+    /// The organization.
+    pub organization: UserId,
+    /// The member.
+    pub user: UserId,
+    /// Public now (else concealed).
+    pub public: bool,
+}
+
+impl OrganizationMemberVisibility {
+    pub(crate) fn new(organization: UserId, user: UserId, public: bool) -> Self {
+        Self {
+            organization,
+            user,
+            public,
         }
     }
 }

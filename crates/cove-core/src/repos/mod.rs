@@ -56,7 +56,7 @@ use std::time::Duration;
 
 use cove_git::{GitError, InitRepository};
 use cove_store::Timestamp;
-use cove_store::ids::{RepoId, UserId};
+use cove_store::ids::{RepoId, TeamId, UserId};
 use cove_store::orgs as org_store;
 use cove_store::repos::{self as store, ListRepos, NewRepo, RepoUpdate};
 use cove_store::users as user_store;
@@ -398,6 +398,12 @@ pub async fn create_repository(
         now,
     };
     let id = store::insert(uow.tx(), &new).await?;
+    if let (NewOwner::Organization { .. }, Some(creator)) = (new_owner, actor.user_id()) {
+        // The creator keeps access to what they made: the repository joins the lists of their teams
+        // that may create repositories (E05.11). Ported from Gitea (MIT), services/repository/create.go
+        // (`CreateRepositoryByExample`: teams with `CanCreateOrgRepo`), see THIRD-PARTY-NOTICES.md.
+        cove_store::teams::add_to_creating_teams(uow.tx(), owner, creator, id, now).await?;
+    }
     let mut resolver = access::Resolver::new(ctx, actor);
     let row = resolver
         .load(Db::Tx(uow.tx()), &RepoRef::Id(id))
@@ -467,7 +473,18 @@ pub async fn list_repositories(
     query: RepositoryQuery,
     page: PageRequest,
 ) -> Result<Page<Repository>, Error> {
-    let mut resolver = access::Resolver::new(ctx, actor);
+    list_in(ctx, access::Resolver::new(ctx, actor), query, None, page).await
+}
+
+/// [`list_repositories`], restricted to the repositories `team` covers when given (the list of a team,
+/// [`crate::teams::list_team_repositories`]).
+pub(crate) async fn list_in(
+    ctx: &Ctx,
+    mut resolver: access::Resolver<'_>,
+    query: RepositoryQuery,
+    team: Option<TeamId>,
+    page: PageRequest,
+) -> Result<Page<Repository>, Error> {
     let listing = resolver.listing()?;
     let after: Option<(String, RepoId)> = page
         .cursor
@@ -478,20 +495,20 @@ pub async fn list_repositories(
     let prefix = query.name_prefix.as_deref().map(rules::lower_name);
     let limit = page.limit();
 
-    let rows = store::list(
-        ctx.store().reader(),
-        &ListRepos {
-            visible: listing.visible,
-            only: listing.only.as_deref(),
-            viewer: resolver.viewer(),
-            owner_lower_name: owner.as_deref(),
-            visibility: query.visibility.map(Visibility::as_db),
-            lower_name_prefix: prefix.as_deref(),
-            after: after.as_ref().map(|(name, id)| (name.as_str(), *id)),
-            limit: limit + 1,
-        },
-    )
-    .await?;
+    let filter = ListRepos {
+        visible: listing.visible,
+        only: listing.only.as_deref(),
+        viewer: resolver.viewer(),
+        owner_lower_name: owner.as_deref(),
+        visibility: query.visibility.map(Visibility::as_db),
+        lower_name_prefix: prefix.as_deref(),
+        after: after.as_ref().map(|(name, id)| (name.as_str(), *id)),
+        limit: limit + 1,
+    };
+    let rows = match team {
+        None => store::list(ctx.store().reader(), &filter).await?,
+        Some(team) => store::list_of_team(ctx.store().reader(), team, &filter).await?,
+    };
     // The filter in SQL and the check agree (tested); the check runs on every row all the same, with the
     // grants the list query read (no query per row).
     let mut items = Vec::with_capacity(rows.len());
@@ -751,7 +768,7 @@ pub(crate) async fn load_owner(
             }
             let new_owner = NewOwner::Organization {
                 id: row.id,
-                actor_owns: membership.owner,
+                actor_may_create: membership.may_create,
             };
             Ok((new_owner, row))
         }

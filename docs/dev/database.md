@@ -230,26 +230,26 @@ Decided for M11: an **organization is a row of `users`** with `kind = 'organizat
   visitors, private ones from non-members. The repository list filter (`repos::push_visibility`) and the
   access decision (`Subject::visibility_for`) apply it; grants (collaborators, organization owners) still
   count.
-- **Membership.** `organization_owners (organization_id, user_id)` holds the owners: the creator first.
-  Owners manage the organization and are admins of all its repositories. All SQL that asks "owns" or "is
-  a member" goes through the macros and helpers of `cove-store/src/grants.rs` (`org_owner_sql!`,
-  `org_member_sql!`, `grant_columns!`, `push_grant_columns`, `push_org_owner`, `push_org_member`), which
-  produce the columns `collaborator_role, org_owner, org_member` read with every repository
-  (`RepoGrants`).
+- **Membership (E05.11, E05.12, `0012_teams.sql`).** Teams (`teams`, with `team_members` and
+  `team_repositories`) belong to an organization; a user is a member while they are in one of its teams,
+  kept as a row of `organization_members` (with `is_public`) by `cove_store::teams` and
+  `cove_store::orgs` in the same transactions. The **owners team** (`role = 'owner'`, one per
+  organization, made with it) replaces 0011's `organization_owners`, whose rows 0012 moved into it before
+  dropping the table: owning an organization is being in its owners team. A team's access is a role
+  (`read`, `write`, `admin`, `owner`) and one column per content unit (`unit_code` ... `unit_wiki`: 0
+  none, 1 read, 2 write; admin and owner teams store 2), over every repository of the organization
+  (`includes_all_repositories`) or those of its list. All SQL that asks "owns", "is a member" or "what do
+  the teams give" goes through the macros and helpers of `cove-store/src/grants.rs` (`org_owner_sql!`,
+  `org_member_sql!`, `team_cover_sql!`, `grant_columns!`, `push_grant_columns`, `push_org_owner`,
+  `push_org_member`, `push_team_reads_code`), which produce the columns of `RepoGrants`
+  (`collaborator_role, org_owner, org_member, team_admin, team_code, ... team_wiki`: the highest per unit
+  of the teams that cover the repository) read with every repository in the same query.
 - **Old names.** `owner_redirects (lower_name, owner_id)` keeps the old names of renamed organizations
   (Gitea's `user_redirect`); looking a repository up by owner name follows it, creating a user or an
   organization with that name deletes it.
 - **Transfers.** `repository_transfers (repository_id, doer_id, recipient_id)`: at most one pending
   transfer per repository (the primary key); everything goes with the repository, the doer or the
   recipient through foreign keys.
-
-**Hand-over to teams (E05.11, E05.12).** `organization_owners` is the stand-in for the owners team. The
-teams work changes only `cove-store/src/grants.rs`: `org_owner_sql!` becomes "member of the owners
-team" (or keeps reading `organization_owners` after migrating its rows into that team), `org_member_sql!`
-becomes "member of any team" (it is "owner" today), and the team levels fill `Grants::team_levels` in
-`repos/access.rs`, which already counts them. `cove_store::orgs::add_owner`/`is_owner`/`membership` are
-the only other places that read the table. `access::NewOwner::Organization { actor_owns }` is where a
-team's "may create repositories" right joins (`cove_core::repos::load_owner`).
 
 ## Known gaps
 
