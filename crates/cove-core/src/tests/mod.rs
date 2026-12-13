@@ -2,6 +2,7 @@
 
 mod events;
 mod passwords;
+mod tokens;
 mod users;
 
 use std::sync::Arc;

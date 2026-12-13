@@ -68,6 +68,12 @@ events.
 list, normalized (`Scopes::parse`, `Display`, serde as a string). A read-only token never writes, whatever
 its scopes; a repository restriction limits it to the listed repositories.
 
+Services enforce the token's part through `actor.require_scope(Scope::..)`, `actor.may_access_repository(id)`
+and `actor.is_read_only()`. Tokens are created, listed and revoked by `cove_core::tokens`
+(`create_token` returns the value once in a `TokenSecret`; `authenticate_token(ctx, value)` resolves a
+presented value to `Actor::Token`). Only a SHA-256 hash and an 8-character lookup prefix are stored, and the
+value is never logged.
+
 ## Permissions: one helper per domain
 
 Each domain has one module that decides who may do what, for example `users/policy.rs`. Its module
