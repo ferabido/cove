@@ -16,6 +16,13 @@ Collected by issue E01.4 and answered on 2026-12-13.
 | Issues in the public rgit repository for epic E02 | Allowed, worded neutrally, without mention of this project | [04](04-git-integration.md) |
 | Backup of unpushed milestone work | None beyond local commits and the workstation's normal backup | ADR 0006 |
 
+## Decided during the work
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-13 | MSRV 1.94 instead of rgit's 1.88 | sqlx 0.9 needs it, and only sqlx 0.9 bundles an SQLite with the fix for RUSTSEC-2026-0459 (ADR 0004) |
+| 2026-12-13 | The repository issues E05.1, E05.2, E05.3 and E06.1 moved from M03 to M02; M03 is now "Git over HTTP" only. Order of work: M02, M04, then M01 and M03 | M01 needs commits in the public rgit repository, and publishing them waits for the owner and for rgit's own integration; M04 depends only on the repository service, not on git transport. Decided by the lead while the owner was away |
+
 ## Decided later
 
 | Question | Proposal | When |
@@ -28,7 +35,7 @@ Collected by issue E01.4 and answered on 2026-12-13.
 
 | Risk | Effect | Measure |
 |---|---|---|
-| The library work (M01, M05) is larger than estimated or collides with rgit's own roadmap | M03 and M06 wait | M01 is the second milestone, so the risk shows early; M02 does not depend on it and can be done meanwhile |
+| The library work (M01, M05) is larger than estimated or collides with rgit's own roadmap | M03 and M06 wait | M01 is the second milestone, so the risk shows early; M02 and M04 do not depend on it and are done meanwhile |
 | rgit has no stable API yet | Breakage when the pin moves | Pin by revision, bump deliberately, one crate (`cove-git`) absorbs changes |
 | Bugs in rgit corrupt repositories or serve wrong data | Data loss | rgit's conformance gate, client matrices and differential tests here, `doctor`, backups; integrity check on a schedule |
 | Performance claims fail | The main selling point is gone | Budgets from M06, first benchmark against Gitea in M09, gate in M49 |
