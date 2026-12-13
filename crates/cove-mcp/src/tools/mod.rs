@@ -2,9 +2,12 @@
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
 pub mod admin;
+pub mod collaborators;
 pub mod discovery;
 pub mod instance;
 pub mod repositories;
+pub mod search;
+pub mod settings;
 mod shared;
 pub mod tokens;
 pub mod users;
@@ -34,6 +37,22 @@ pub const REPOSITORIES: Toolset = Toolset {
     name: "repositories",
     title: "Repositories",
     description: "Repositories: list, look up, create, change and delete them.",
+    default: false,
+};
+
+/// `access`: who may do what with a repository, and its settings that change that (E05.9).
+pub const ACCESS: Toolset = Toolset {
+    name: "access",
+    title: "Access",
+    description: "Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving.",
+    default: false,
+};
+
+/// `search`: ranked free-text discovery of repositories and users (E05.9).
+pub const SEARCH: Toolset = Toolset {
+    name: "search",
+    title: "Search",
+    description: "Search repositories and users by text, sorted and paged; shows only what you may see.",
     default: false,
 };
 
@@ -67,12 +86,17 @@ pub fn registry() -> Registry {
         .toolset(INSTANCE)
         .toolset(USERS)
         .toolset(REPOSITORIES)
+        .toolset(ACCESS)
+        .toolset(SEARCH)
         .toolset(ADMIN);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
     tokens::register(&mut registry);
     repositories::register(&mut registry);
+    collaborators::register(&mut registry);
+    settings::register(&mut registry);
+    search::register(&mut registry);
     admin::register(&mut registry);
     registry
 }

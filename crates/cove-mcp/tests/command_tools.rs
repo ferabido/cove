@@ -420,6 +420,53 @@ async fn scenario_user_token_repository() {
         .await
         .unwrap();
     assert_eq!(seen["id"], repo["id"]);
+
+    // Collaborators: dave reads the private repository while he is a collaborator, and not after.
+    admin
+        .call(
+            "create_user",
+            json!({"name": "dave", "email": "dave@example.org"}),
+        )
+        .await
+        .unwrap();
+    let token = admin
+        .call(
+            "create_token",
+            json!({"name": "dave-laptop", "user": "dave", "scopes": ["read:repository"]}),
+        )
+        .await
+        .unwrap();
+    let dave = connect(&server.url("/mcp?toolsets=all"), token["secret"].as_str()).await;
+    let hidden = dave
+        .call("get_repository", json!({"repository": repo["id"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(hidden["code"], "not_found");
+    carol
+        .call(
+            "add_collaborator",
+            json!({"repository": repo["id"], "user": "dave", "role": "read"}),
+        )
+        .await
+        .unwrap();
+    let visible = dave
+        .call("get_repository", json!({"repository": repo["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(visible["permission"], "read");
+    carol
+        .call(
+            "remove_collaborator",
+            json!({"repository": repo["id"], "user": "dave", "confirm": "dave"}),
+        )
+        .await
+        .unwrap();
+    let hidden = dave
+        .call("get_repository", json!({"repository": repo["id"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(hidden["code"], "not_found");
+    dave.close().await;
     carol.close().await;
     admin.close().await;
     server.shutdown().await;

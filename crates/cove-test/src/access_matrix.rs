@@ -710,7 +710,7 @@ impl Transport for ServiceTransport {
 }
 
 /// The MCP endpoint (`/mcp?toolsets=all`), one connection per row; users act through a token with every
-/// scope. The collaborator actions have no tools yet (E05.9) and are skipped.
+/// scope. The collaborator actions go through the tools of the `access` toolset.
 pub struct McpTransport {
     url: String,
     clients: HashMap<Who, Result<McpClient, String>>,
@@ -800,7 +800,11 @@ impl Transport for McpTransport {
                 "delete_repository",
                 json!({ "repository": id, "confirm": target.full_name() }),
             ),
-            Action::ListCollaborators | Action::AddCollaborator => return None,
+            Action::ListCollaborators => ("list_collaborators", json!({ "repository": id })),
+            Action::AddCollaborator => (
+                "add_collaborator",
+                json!({ "repository": id, "user": world.newcomer().1, "role": "read" }),
+            ),
         };
         let result = match self.call(world, who, tool, arguments).await {
             Ok(result) => result,

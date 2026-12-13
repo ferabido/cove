@@ -14,6 +14,8 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
+| `search` | no | `search_repositories`, `search_users` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
@@ -570,6 +572,360 @@ Result:
 | `message` | string | yes | What happened and how to undo it. |
 
 Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)
+
+## Toolset `access`: Access
+
+Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving.
+
+### `list_collaborators`: List collaborators
+
+List the collaborators of a repository with their roles (read, write or admin), ordered by name, one page at a time. Needs admin access to the repository. The owner is not a collaborator.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most collaborators on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of CollaboratorView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_collaborators.json`](../../crates/cove-mcp/snapshots/list_collaborators.json)
+
+### `add_collaborator`: Add a collaborator
+
+Give an active user a role on a repository: read, write or admin. Needs admin access to the repository. Fails when the user owns it or is a collaborator already (use set_collaborator_role). Returns the collaborator.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read` (read everything but the settings), `write` (also change content) or `admin` (everything, settings and collaborators included). |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When they were added (RFC 3339, UTC). |
+| `repository_id` | integer | yes | The repository's id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`. |
+| `updated_at` | string | yes | When their role last changed (RFC 3339, UTC). |
+| `user` | string | yes | The user's name. |
+| `user_id` | integer | yes | The user's id. |
+| `display_name` | Untrusted | no | The user's display name (user content); absent when none. |
+
+Schemas: [`snapshots/add_collaborator.json`](../../crates/cove-mcp/snapshots/add_collaborator.json)
+
+### `set_collaborator_role`: Set a collaborator's role
+
+Change the role of an existing collaborator to read, write or admin. Needs admin access to the repository. Returns the collaborator.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read` (read everything but the settings), `write` (also change content) or `admin` (everything, settings and collaborators included). |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When they were added (RFC 3339, UTC). |
+| `repository_id` | integer | yes | The repository's id. |
+| `role` | `"read"`, `"write"`, `"admin"` | yes | `read`, `write` or `admin`. |
+| `updated_at` | string | yes | When their role last changed (RFC 3339, UTC). |
+| `user` | string | yes | The user's name. |
+| `user_id` | integer | yes | The user's id. |
+| `display_name` | Untrusted | no | The user's display name (user content); absent when none. |
+
+Schemas: [`snapshots/set_collaborator_role.json`](../../crates/cove-mcp/snapshots/set_collaborator_role.json)
+
+### `remove_collaborator`: Remove a collaborator
+
+Take a user's access away from a repository: they lose their role at once and, on a private repository, can no longer see it. Give confirm with the user's name. Needs admin access to the repository; add_collaborator undoes it.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The user's name (or the id you gave), to confirm whose access is removed. A wrong name changes nothing. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `full_name` | string | yes | `owner/name` of the repository. |
+| `message` | string | yes | What happened and how to undo it. |
+| `repository_id` | integer | yes | The repository's id. |
+| `user` | string | no | The user who lost the role; absent for `leave_repository` (yourself). |
+
+Schemas: [`snapshots/remove_collaborator.json`](../../crates/cove-mcp/snapshots/remove_collaborator.json)
+
+### `leave_repository`: Leave a repository
+
+Stop being a collaborator of a repository you may see. You lose your role and, on a private repository, access; only an administrator of the repository can add you again. Give confirm as owner/name.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository as `owner/name`, to confirm which one you leave. A wrong name changes nothing. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `full_name` | string | yes | `owner/name` of the repository. |
+| `message` | string | yes | What happened and how to undo it. |
+| `repository_id` | integer | yes | The repository's id. |
+| `user` | string | no | The user who lost the role; absent for `leave_repository` (yourself). |
+
+Schemas: [`snapshots/leave_repository.json`](../../crates/cove-mcp/snapshots/leave_repository.json)
+
+### `preview_visibility_change`: Preview a visibility change
+
+Say what changing a repository's visibility to public, internal or private would do: who gains or loses read access and how many restricted tokens would stop working. Changes nothing. Returns the confirm value for change_repository_visibility. Needs admin access to the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | The visibility to change to: `public`, `internal` or `private`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `changes` | boolean | yes | Whether anything would change (false when `from` equals `to`). |
+| `from` | `"public"`, `"internal"`, `"private"` | yes | The visibility now. |
+| `full_name` | string | yes | `owner/name`. |
+| `gains_read` | array of `"anonymous"`, `"signed_in_users"` | yes | Who could read the repository afterwards and cannot now. Collaborators and the owner keep their access either way. |
+| `loses_read` | array of `"anonymous"`, `"signed_in_users"` | yes | Who can read the repository now and could not afterwards. |
+| `repository_id` | integer | yes | The repository's id. |
+| `to` | `"public"`, `"internal"`, `"private"` | yes | The visibility asked for. |
+| `tokens_losing_access` | integer | yes | Access tokens restricted to this repository that would stop working for it. |
+| `confirm` | string | no | Pass this as `confirm` to change_repository_visibility; absent when nothing would change. |
+
+Schemas: [`snapshots/preview_visibility_change.json`](../../crates/cove-mcp/snapshots/preview_visibility_change.json)
+
+### `change_repository_visibility`: Change a repository's visibility
+
+Make a repository public, internal or private. Call preview_visibility_change first and show the person what it says; pass its confirm value here. A stale or wrong confirm changes nothing. Needs admin access to the repository. Returns the repository.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The `confirm` value of preview_visibility_change for this change. A wrong or outdated value changes nothing; preview again. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | The visibility to change to: `public`, `internal` or `private`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/change_repository_visibility.json`](../../crates/cove-mcp/snapshots/change_repository_visibility.json)
+
+### `archive_repository`: Archive a repository
+
+Make a repository read-only on every path (push, issues, pull requests); unarchive_repository undoes it. Needs admin access to the repository. Archiving an archived repository changes nothing. Returns the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/archive_repository.json`](../../crates/cove-mcp/snapshots/archive_repository.json)
+
+### `unarchive_repository`: Unarchive a repository
+
+Take a repository out of the archive so it can be written to again. Needs admin access to the repository. Returns the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/unarchive_repository.json`](../../crates/cove-mcp/snapshots/unarchive_repository.json)
+
+## Toolset `search`: Search
+
+Search repositories and users by text, sorted and paged; shows only what you may see.
+
+### `search_repositories`: Search repositories
+
+Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, one page at a time. Use list_repositories to filter by visibility or name prefix.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
+| `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
+| `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
+| `owner` | string | no | Only repositories of this user (name). |
+| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `text` | string | no | Text the name or description contains (case does not matter, at most 100 characters); omit for every repository you may see. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of RepositoryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/search_repositories.json`](../../crates/cove-mcp/snapshots/search_repositories.json)
+
+### `search_users`: Search users
+
+Search users by text in the name or display name (administrators: also the e-mail address), sorted by name (default), updated or created time, one page at a time. Disabled users are shown to administrators only.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
+| `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
+| `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
+| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `text` | string | no | Text the name or display name contains (case does not matter, at most 100 characters); omit for every user you may see. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of UserItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/search_users.json`](../../crates/cove-mcp/snapshots/search_users.json)
 
 ## Toolset `admin`: Administration
 
