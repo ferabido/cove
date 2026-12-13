@@ -21,6 +21,7 @@ fn user_created(id: i64) -> Event {
 fn user_of(envelope: &Envelope) -> i64 {
     match &envelope.event {
         Event::UserCreated(created) => created.user.get(),
+        other => panic!("unexpected event {other:?}"),
     }
 }
 

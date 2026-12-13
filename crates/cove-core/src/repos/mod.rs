@@ -1,0 +1,692 @@
+//! Repositories (E05.1, E05.2, E05.3): create, get, list, update and delete repositories, and empty the
+//! trash of deleted ones.
+//!
+//! Who may do what is decided in `access.rs` and nowhere else; every public function here calls it (a
+//! test in `tests/repos_access.rs` scans this file to prove it). The forms of names, descriptions and branch
+//! names (Gitea's rules) are in `rules.rs`.
+//!
+//! # Storage
+//!
+//! A repository is a row of `repositories` plus a bare repository on disk at the place of its id
+//! (`repos/<2 hex>/<id>.git`, through `cove_git::RepoStorage`): owner and name never reach the file
+//! system, and a rename never moves a directory. Deleting moves the directory to `trash/`, named after
+//! the time of the deletion; [`purge_trash`] (called by a job, M06) removes what is older than the grace
+//! period ([`InstanceSettings::repository_trash_days`](crate::instance::InstanceSettings)).
+//!
+//! # Order of database and disk work
+//!
+//! The database and the directory change together or not at all; neither an orphan directory nor a row
+//! without a directory is left behind:
+//!
+//! | Command | Order | When something fails |
+//! |---|---|---|
+//! | create | insert the row (the id names the directory), create the bare repository, commit | creating fails: roll back. The commit fails: move the new directory to the trash |
+//! | update | write the row, point `HEAD` at a new default branch, commit | `HEAD` fails: roll back. The commit fails: point `HEAD` back |
+//! | delete | delete the row, move the directory to the trash (the cached handle is evicted), commit | the move fails: roll back. The commit fails: move the directory back |
+//!
+//! These steps run while the unit of work holds the writer. They are short (creating an empty bare
+//! repository, a rename, writing `HEAD`); no other git work runs inside a transaction. A crash between
+//! creating the directory and the commit leaves a directory no row names: the next repository with that
+//! id moves it to the trash before it is created (`RepoStorage::init`).
+
+mod access;
+mod rules;
+
+use std::time::Duration;
+
+use cove_git::{GitError, InitRepository};
+use cove_store::Timestamp;
+use cove_store::ids::{RepoId, UserId};
+use cove_store::repos::{self as store, ListRepos, NewRepo, RepoRow, RepoUpdate};
+use cove_store::users as user_store;
+use serde::{Deserialize, Serialize};
+
+use self::access::Authorized;
+pub use self::access::RepoAccess;
+pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN};
+use crate::actor::Actor;
+use crate::ctx::Ctx;
+use crate::error::{Error, Validation, codes};
+use crate::events::{Event, RepositoryCreated, RepositoryDeleted, RepositoryUpdated};
+use crate::page::{Cursor, Page, PageRequest};
+use crate::uow::UnitOfWork;
+use crate::users::UserRef;
+
+/// The default branch of a new repository when none is given.
+pub const DEFAULT_BRANCH: &str = "main";
+
+/// Time for the git work of a command (creating, `HEAD`, moving to the trash).
+const GIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Time for emptying the trash (removing large directories).
+const PURGE_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// The list name inside the cursors of [`list_repositories`].
+const REPOS_LIST: &str = "repositories";
+
+/// Who sees a repository.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    /// Everyone who may see anything on the instance.
+    Public,
+    /// The owner and administrators only. The default for new repositories.
+    #[default]
+    Private,
+}
+
+impl Visibility {
+    fn is_private(self) -> bool {
+        self == Self::Private
+    }
+
+    fn of(is_private: bool) -> Self {
+        if is_private { Self::Private } else { Self::Public }
+    }
+}
+
+/// The hash algorithm of a repository's object names, fixed at creation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjectFormat {
+    /// SHA-1 (40 hex digits), what every git client reads. The default.
+    #[default]
+    Sha1,
+    /// SHA-256 (64 hex digits).
+    Sha256,
+}
+
+impl ObjectFormat {
+    fn as_db(self) -> &'static str {
+        match self {
+            Self::Sha1 => "sha1",
+            Self::Sha256 => "sha256",
+        }
+    }
+
+    fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "sha1" => Ok(Self::Sha1),
+            "sha256" => Ok(Self::Sha256),
+            other => {
+                tracing::error!(format = other, "unknown object format in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
+
+    fn to_git(self) -> cove_git::ObjectFormat {
+        match self {
+            Self::Sha1 => cove_git::ObjectFormat::Sha1,
+            Self::Sha256 => cove_git::ObjectFormat::Sha256,
+        }
+    }
+}
+
+/// A repository as an actor sees it: everything an interface shows about it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Repository {
+    /// The id.
+    pub id: RepoId,
+    /// The owner.
+    pub owner: RepositoryOwner,
+    /// The name, unique per owner without regard to case.
+    pub name: String,
+    /// `<owner>/<name>`.
+    pub full_name: String,
+    /// The description; empty when not given.
+    pub description: String,
+    /// Public or private.
+    pub visibility: Visibility,
+    /// The branch `HEAD` points at (short name).
+    pub default_branch: String,
+    /// The hash algorithm of object names.
+    pub object_format: ObjectFormat,
+    /// No references yet: nothing was pushed.
+    pub empty: bool,
+    /// Bytes of the object storage (loose objects and packs), as last measured.
+    pub git_size: u64,
+    /// Where to clone it from.
+    pub clone_urls: CloneUrls,
+    /// What the actor may do with it.
+    pub permission: RepoAccess,
+    /// When it was created.
+    pub created_at: Timestamp,
+    /// When its settings last changed.
+    pub updated_at: Timestamp,
+}
+
+/// The owner of a repository (a user until organizations arrive, M10).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryOwner {
+    /// The user.
+    pub id: UserId,
+    /// The user's name.
+    pub name: String,
+}
+
+/// The clone URLs of a repository, from the instance's `base_url`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CloneUrls {
+    /// `<base_url>/<owner>/<name>.git` (SSH follows in M08).
+    pub http: String,
+}
+
+/// Which repository: by id, or by owner name and repository name (both without regard to case). In
+/// JSON a number or `{"owner": ..., "name": ...}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum RepoRef {
+    /// By id.
+    Id(RepoId),
+    /// By owner name and repository name.
+    Name {
+        /// The owner's name.
+        owner: String,
+        /// The repository's name.
+        name: String,
+    },
+}
+
+impl RepoRef {
+    /// The repository `name` of `owner`.
+    pub fn name(owner: impl Into<String>, name: impl Into<String>) -> Self {
+        Self::Name {
+            owner: owner.into(),
+            name: name.into(),
+        }
+    }
+}
+
+impl From<RepoId> for RepoRef {
+    fn from(id: RepoId) -> Self {
+        Self::Id(id)
+    }
+}
+
+/// Input of [`create_repository`]. Build it with `..Default::default()` so new optional fields do not
+/// break callers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct CreateRepository {
+    /// The owner; the acting user when `None` (`System` must name one). Only administrators and
+    /// `System` create repositories for other users.
+    #[serde(default)]
+    pub owner: Option<UserRef>,
+    /// The name (Gitea's rules): ASCII letters, digits, `-`, `_` and `.`, no `..`, at most
+    /// [`REPO_NAME_MAX_LEN`] characters, not `.`, `..`, `-` and not ending in `.git`, `.wiki`, `.rss` or
+    /// `.atom`.
+    pub name: String,
+    /// The description, at most [`DESCRIPTION_MAX_LEN`] characters; spaces around it are removed.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Public or private (default private).
+    #[serde(default)]
+    pub visibility: Visibility,
+    /// SHA-1 or SHA-256 (default SHA-1).
+    #[serde(default)]
+    pub object_format: ObjectFormat,
+    /// The default branch (default [`DEFAULT_BRANCH`]).
+    #[serde(default)]
+    pub default_branch: Option<String>,
+}
+
+/// Filter of [`list_repositories`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct RepositoryQuery {
+    /// Only repositories of this user (name, without regard to case).
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Only public or only private repositories.
+    #[serde(default)]
+    pub visibility: Option<Visibility>,
+    /// Only repositories whose name starts with this text (without regard to case).
+    #[serde(default)]
+    pub name_prefix: Option<String>,
+}
+
+/// Input of [`update_repository`]: fields left `None` stay as they are.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct UpdateRepository {
+    /// The repository to change.
+    pub repo: RepoRef,
+    /// A new name; the directory stays where it is.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A new description (empty removes it).
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Public or private.
+    #[serde(default)]
+    pub visibility: Option<Visibility>,
+    /// A new default branch; it must exist unless the repository is empty.
+    #[serde(default)]
+    pub default_branch: Option<String>,
+}
+
+impl UpdateRepository {
+    /// A change of `repo` that changes nothing yet.
+    pub fn of(repo: impl Into<RepoRef>) -> Self {
+        Self {
+            repo: repo.into(),
+            name: None,
+            description: None,
+            visibility: None,
+            default_branch: None,
+        }
+    }
+}
+
+/// What [`purge_trash`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TrashPurge {
+    /// Repositories deleted before this time were removed.
+    pub older_than: Timestamp,
+    /// Repositories removed from the trash.
+    pub removed: u64,
+    /// Repositories still in their grace period (and entries the server did not make).
+    pub kept: u64,
+    /// Repositories that should have gone but could not be removed (logged; the next run tries again).
+    pub failed: u64,
+}
+
+/// Creates a repository: its row and its bare repository on disk (see "Order of database and disk work"
+/// in the module documentation).
+///
+/// Errors: `Unauthenticated`, `Forbidden` (another owner without being an administrator, a token without
+/// `write:repository`, a read-only or restricted token); `Invalid` on `owner` (`required` for `System`,
+/// `unknown`), `name` (`required`, `too_long`, `invalid`, `reserved`), `description` (`too_long`,
+/// `invalid`), `default_branch` (`required`, `too_long`, `invalid`); `Conflict` with
+/// [`codes::NAME_TAKEN`] when the owner has a repository of that name. Publishes
+/// [`Event::RepositoryCreated`].
+pub async fn create_repository(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: CreateRepository,
+) -> Result<Repository, Error> {
+    // 1. Permission of the actor, before anything about the input is revealed.
+    access::create(actor, None)?;
+
+    // 2. Validation: every field, all errors at once.
+    let description = input.description.as_deref().unwrap_or("").trim();
+    let default_branch = input.default_branch.as_deref().unwrap_or(DEFAULT_BRANCH);
+    let mut v = Validation::new();
+    if input.owner.is_none() && actor.user_id().is_none() {
+        v.check("owner", Err(codes::REQUIRED));
+    }
+    v.check("name", rules::check_name(&input.name));
+    v.check("description", rules::check_description(description));
+    v.check("default_branch", rules::check_branch(default_branch));
+    v.finish()?;
+    let lower_name = rules::lower_name(&input.name);
+
+    // 3. One unit of work: the row, then the directory, then the commit.
+    let mut uow = ctx.write(actor).await?;
+    let owner = match &input.owner {
+        Some(owner) => load_user(&mut uow, owner).await?,
+        None => actor.user_id().ok_or(Error::Internal)?,
+    };
+    access::create(actor, Some(owner))?;
+    if store::name_taken(uow.tx(), owner, &lower_name, None).await? {
+        return Err(Error::conflict(codes::NAME_TAKEN));
+    }
+    let now = uow.now();
+    let new = NewRepo {
+        owner_id: owner,
+        name: &input.name,
+        lower_name: &lower_name,
+        description,
+        is_private: input.visibility.is_private(),
+        default_branch,
+        object_format: input.object_format.as_db(),
+        now,
+    };
+    let id = store::insert(uow.tx(), &new).await?;
+    let row = store::get(uow.tx(), id).await?.ok_or(Error::Internal)?;
+    let init = InitRepository {
+        object_format: input.object_format.to_git(),
+        default_branch: default_branch.to_owned(),
+    };
+    // Dropping `uow` on an error rolls the row back.
+    ctx.repos()
+        .init(id.get(), init, GIT_TIMEOUT)
+        .await
+        .map_err(|e| git_failed("create", id, &e))?;
+    uow.publish(Event::RepositoryCreated(RepositoryCreated::new(
+        id,
+        owner,
+        &input.name,
+        input.visibility,
+    )));
+    if let Err(error) = uow.commit().await {
+        // No row names the new directory: it goes to the trash.
+        if let Err(e) = ctx
+            .repos()
+            .trash(id.get(), now.to_system_time(), GIT_TIMEOUT)
+            .await
+        {
+            tracing::error!(
+                repo = %id,
+                error = %e,
+                "cannot move the directory of an uncommitted repository to the trash"
+            );
+        }
+        return Err(error.into());
+    }
+
+    // 4. Typed output, as this actor may see it.
+    let granted = access::authorize(actor, ctx.instance().require_sign_in, Some(row), RepoAccess::Read)?;
+    output(ctx, &granted)
+}
+
+/// A repository by id or by owner and name (without regard to case).
+///
+/// Errors: `NotFound` (also for a private repository the actor may not read), `Unauthenticated` (an
+/// anonymous actor when the instance requires signing in), `Forbidden` (a token without
+/// `read:repository` or restricted to other repositories, on a public repository).
+pub async fn get_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<Repository, Error> {
+    let row = match &repo {
+        RepoRef::Id(id) => store::get(ctx.store().reader(), *id).await?,
+        RepoRef::Name { owner, name } => {
+            store::get_by_name(
+                ctx.store().reader(),
+                &owner.to_ascii_lowercase(),
+                &rules::lower_name(name),
+            )
+            .await?
+        }
+    };
+    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Read)?;
+    output(ctx, &granted)
+}
+
+/// Lists the repositories the actor may read, ordered by name (without regard to case), then id; one
+/// page at a time.
+///
+/// Errors: `Unauthenticated` (an anonymous actor when the instance requires signing in), `Forbidden` (a
+/// token without `read:repository`); `Invalid` on `cursor`.
+pub async fn list_repositories(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: RepositoryQuery,
+    page: PageRequest,
+) -> Result<Page<Repository>, Error> {
+    let require_sign_in = ctx.instance().require_sign_in;
+    let listing = access::listing(actor, require_sign_in)?;
+    let after: Option<(String, RepoId)> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(REPOS_LIST))
+        .transpose()?;
+    let owner = query.owner.as_deref().map(str::to_ascii_lowercase);
+    let prefix = query.name_prefix.as_deref().map(rules::lower_name);
+    let limit = page.limit();
+
+    let rows = store::list(
+        ctx.store().reader(),
+        &ListRepos {
+            visible: listing.visible,
+            only: listing.only.as_deref(),
+            owner_lower_name: owner.as_deref(),
+            is_private: query.visibility.map(Visibility::is_private),
+            lower_name_prefix: prefix.as_deref(),
+            after: after.as_ref().map(|(name, id)| (name.as_str(), *id)),
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    // The filter in SQL and the check agree (tested); the check runs on every row all the same.
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let key = (row.lower_name.clone(), row.id);
+        match access::authorize(actor, require_sign_in, Some(row), RepoAccess::Read) {
+            Ok(granted) => items.push((key, output(ctx, &granted)?)),
+            Err(_) => tracing::error!(repo = %key.1, "the list filter showed a repository the check refuses"),
+        }
+    }
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(key, _)| Cursor::encode(REPOS_LIST, key),
+        |(_, item)| item,
+    ))
+}
+
+/// Changes a repository's name, description, visibility or default branch. Needs admin access (the
+/// owner, administrators, `System`). A rename keeps the directory; a new default branch must exist
+/// unless the repository is empty.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `name`, `description`,
+/// `default_branch` (also `unknown`: no such branch); `Conflict` with [`codes::NAME_TAKEN`]. Publishes
+/// [`Event::RepositoryUpdated`] when something changed.
+pub async fn update_repository(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: UpdateRepository,
+) -> Result<Repository, Error> {
+    let description = input.description.as_deref().map(str::trim);
+    let mut v = Validation::new();
+    if let Some(name) = &input.name {
+        v.check("name", rules::check_name(name));
+    }
+    if let Some(description) = description {
+        v.check("description", rules::check_description(description));
+    }
+    if let Some(branch) = &input.default_branch {
+        v.check("default_branch", rules::check_branch(branch));
+    }
+
+    let mut uow = ctx.write(actor).await?;
+    let row = load_in(&mut uow, &input.repo).await?;
+    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Admin)?;
+    v.finish()?;
+
+    let old = granted.row().clone();
+    let mut new = old.clone();
+    let mut changed = Vec::new();
+    if let Some(name) = input.name.filter(|name| *name != old.name) {
+        let lower_name = rules::lower_name(&name);
+        if store::name_taken(uow.tx(), old.owner_id, &lower_name, Some(old.id)).await? {
+            return Err(Error::conflict(codes::NAME_TAKEN));
+        }
+        new.name = name;
+        new.lower_name = lower_name;
+        changed.push("name");
+    }
+    if let Some(description) = description.filter(|d| *d != old.description) {
+        new.description = description.to_owned();
+        changed.push("description");
+    }
+    if let Some(visibility) = input.visibility.filter(|v| v.is_private() != old.is_private) {
+        new.is_private = visibility.is_private();
+        changed.push("visibility");
+    }
+    if let Some(branch) = input.default_branch.filter(|b| *b != old.default_branch) {
+        new.default_branch = branch;
+        changed.push("default_branch");
+    }
+    if changed.is_empty() {
+        return output(ctx, &granted);
+    }
+    new.updated_at = uow.now();
+    store::update(
+        uow.tx(),
+        old.id,
+        &RepoUpdate {
+            name: &new.name,
+            lower_name: &new.lower_name,
+            description: &new.description,
+            is_private: new.is_private,
+            default_branch: &new.default_branch,
+            now: new.updated_at,
+        },
+    )
+    .await?;
+    let head_moved = new.default_branch != old.default_branch;
+    if head_moved {
+        match ctx
+            .repos()
+            .set_default_branch(old.id.get(), &new.default_branch, GIT_TIMEOUT)
+            .await
+        {
+            Ok(()) => {}
+            Err(GitError::NoSuchBranch) => return Err(Error::invalid("default_branch", codes::UNKNOWN)),
+            Err(GitError::Reference(_)) => return Err(Error::invalid("default_branch", codes::INVALID)),
+            Err(e) => return Err(git_failed("set the default branch of", old.id, &e)),
+        }
+    }
+    let previous_name = (new.name != old.name).then(|| old.name.clone());
+    uow.publish(Event::RepositoryUpdated(RepositoryUpdated::new(
+        old.id,
+        old.owner_id,
+        &new.name,
+        previous_name,
+        changed,
+    )));
+    if let Err(error) = uow.commit().await {
+        if head_moved
+            && let Err(e) = ctx
+                .repos()
+                .set_default_branch(old.id.get(), &old.default_branch, GIT_TIMEOUT)
+                .await
+        {
+            tracing::error!(repo = %old.id, error = %e, "cannot point HEAD back after a failed commit");
+        }
+        return Err(error.into());
+    }
+    let granted = access::authorize(actor, ctx.instance().require_sign_in, Some(new), RepoAccess::Read)?;
+    output(ctx, &granted)
+}
+
+/// Deletes a repository: its row goes at once (its name is free again), its directory to the trash,
+/// where it stays for the grace period. Needs admin access (the owner, administrators, `System`).
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`. Publishes [`Event::RepositoryDeleted`].
+pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<(), Error> {
+    let mut uow = ctx.write(actor).await?;
+    let row = load_in(&mut uow, &repo).await?;
+    let granted = access::authorize(actor, ctx.instance().require_sign_in, row, RepoAccess::Admin)?;
+    let row = granted.into_row();
+    store::delete(uow.tx(), row.id).await?;
+    uow.publish(Event::RepositoryDeleted(RepositoryDeleted::new(
+        row.id,
+        row.owner_id,
+        &row.name,
+    )));
+    let deleted_at = uow.now().to_system_time();
+    let entry = ctx
+        .repos()
+        .trash(row.id.get(), deleted_at, GIT_TIMEOUT)
+        .await
+        .map_err(|e| git_failed("move to the trash", row.id, &e))?;
+    if entry.is_none() {
+        tracing::warn!(repo = %row.id, "deleting a repository whose directory is missing");
+    }
+    if let Err(error) = uow.commit().await {
+        if let Some(entry) = entry
+            && let Err(e) = ctx.repos().restore(row.id.get(), entry, GIT_TIMEOUT).await
+        {
+            tracing::error!(
+                repo = %row.id,
+                error = %e,
+                "cannot move a repository back from the trash after a failed commit"
+            );
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Removes the repositories deleted before `older_than` from the trash; with `None`, those older than
+/// the instance's grace period
+/// ([`InstanceSettings::repository_trash_days`](crate::instance::InstanceSettings)).
+/// The job of M06 calls it with [`Actor::System`]. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (also an administrator's token without `write:admin`),
+/// `Internal` when the trash cannot be read.
+pub async fn purge_trash(
+    ctx: &Ctx,
+    actor: &Actor,
+    older_than: Option<Timestamp>,
+) -> Result<TrashPurge, Error> {
+    access::purge_trash(actor)?;
+    let older_than = match older_than {
+        Some(time) => time,
+        None => {
+            let days = u64::from(ctx.instance().repository_trash_days);
+            ctx.now()
+                .checked_sub(Duration::from_secs(days * 24 * 3600))
+                .unwrap_or(Timestamp::UNIX_EPOCH)
+        }
+    };
+    let report = ctx
+        .repos()
+        .purge_trash(older_than.to_system_time(), PURGE_TIMEOUT)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "cannot empty the trash of repositories");
+            Error::Internal
+        })?;
+    Ok(TrashPurge {
+        older_than,
+        removed: report.removed,
+        kept: report.kept,
+        failed: report.failed,
+    })
+}
+
+/// The user a [`UserRef`] names, inside a command's transaction; `Invalid { owner: unknown }` when there
+/// is none.
+async fn load_user(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserId, Error> {
+    let row = match user {
+        UserRef::Id(id) => user_store::get(uow.tx(), *id).await?,
+        UserRef::Name(name) => user_store::get_by_lower_name(uow.tx(), &name.to_ascii_lowercase()).await?,
+    };
+    row.map(|row| row.id)
+        .ok_or_else(|| Error::invalid("owner", codes::UNKNOWN))
+}
+
+/// The repository a [`RepoRef`] names, inside a command's transaction (`None`: not found).
+async fn load_in(uow: &mut UnitOfWork, repo: &RepoRef) -> Result<Option<RepoRow>, Error> {
+    let row = match repo {
+        RepoRef::Id(id) => store::get(uow.tx(), *id).await?,
+        RepoRef::Name { owner, name } => {
+            store::get_by_name(uow.tx(), &owner.to_ascii_lowercase(), &rules::lower_name(name)).await?
+        }
+    };
+    Ok(row)
+}
+
+/// Logs a failure of the git layer and answers `Internal`.
+fn git_failed(what: &'static str, repo: RepoId, error: &GitError) -> Error {
+    tracing::error!(repo = %repo, error = %error, "cannot {what} a repository on disk");
+    Error::Internal
+}
+
+/// The output of a repository the actor was granted access to.
+fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Error> {
+    let row = granted.row();
+    Ok(Repository {
+        id: row.id,
+        owner: RepositoryOwner {
+            id: row.owner_id,
+            name: row.owner_name.clone(),
+        },
+        name: row.name.clone(),
+        full_name: format!("{}/{}", row.owner_name, row.name),
+        description: row.description.clone(),
+        visibility: Visibility::of(row.is_private),
+        default_branch: row.default_branch.clone(),
+        object_format: ObjectFormat::from_db(&row.object_format)?,
+        empty: row.is_empty,
+        git_size: u64::try_from(row.git_size).unwrap_or(0),
+        clone_urls: CloneUrls {
+            http: format!("{}/{}/{}.git", ctx.base_url(), row.owner_name, row.name),
+        },
+        permission: granted.level(),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+    })
+}

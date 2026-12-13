@@ -13,6 +13,8 @@ workspace = true
 # The functions: every business rule. No SQL here (that is `cove-store`), no rgit (that is `cove-git`).
 [dependencies]
 cove-store.workspace = true
+# The typed git operations; never rgit itself (tests/architecture.rs).
+cove-git.workspace = true
 tokio.workspace = true
 serde.workspace = true
 thiserror.workspace = true

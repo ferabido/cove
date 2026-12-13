@@ -2,10 +2,11 @@
 //! wired together.
 //!
 //! [`Instance::start`] opens the data directory (taking the instance lock), opens the store (applying the
-//! migrations), builds the service context ([`Ctx`]: store, event bus with its subscribers, clock; built
-//! by `build_ctx`, which the admin command line shares), creates the first administrator from the
-//! bootstrap settings ([`crate::bootstrap`]), opens the control socket ([`crate::control`]),
-//! binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
+//! migrations), binds the HTTP listener, builds the service context ([`Ctx`]: store, repository storage
+//! with its git executor, base URL, event bus with its subscribers, clock; built by `build_ctx`, which the
+//! admin command line shares), creates the first administrator from the bootstrap settings
+//! ([`crate::bootstrap`]), opens the control socket ([`crate::control`]) and serves in a background task.
+//! The returned [`Instance`] is the
 //! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
 //!
@@ -18,6 +19,7 @@ use std::path::PathBuf;
 
 use axum::Router;
 use cove_core::{Ctx, CtxError, EventBus};
+use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 use cove_store::{Store, StoreError, StoreOptions};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -83,6 +85,7 @@ pub struct Instance {
     local_addr: SocketAddr,
     store: Store,
     ctx: Ctx,
+    git: GitExecutor,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -98,17 +101,6 @@ impl Instance {
         let started = std::time::Instant::now();
         let data_dir = DataDir::open(&settings.data_dir)?;
         let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
-        let ctx = match build_ctx(settings, &data_dir, &store).await {
-            Ok(ctx) => ctx,
-            Err(error) => {
-                store.close().await;
-                return Err(error.into());
-            }
-        };
-        if let Err(message) = bootstrap::at_start(settings, &ctx).await {
-            store.close().await;
-            return Err(StartError::Bootstrap(message));
-        }
 
         let server = match http::Server::bind(&settings.http).await {
             Ok(server) => server,
@@ -130,6 +122,17 @@ impl Instance {
                 });
             }
         };
+        let (ctx, git) = match build_ctx(settings, &data_dir, &store, local_addr).await {
+            Ok(built) => built,
+            Err(error) => {
+                store.close().await;
+                return Err(error.into());
+            }
+        };
+        if let Err(message) = bootstrap::at_start(settings, &ctx).await {
+            store.close().await;
+            return Err(StartError::Bootstrap(message));
+        }
         let control = match ControlServer::start(data_dir.root(), ctx.clone()) {
             Ok(control) => control,
             Err(source) => {
@@ -161,6 +164,7 @@ impl Instance {
             local_addr,
             store,
             ctx,
+            git,
             stop: Some(stop),
             serve: Some(serve),
             control: Some(control),
@@ -226,6 +230,8 @@ impl Instance {
                 "event subscribers still running at shutdown"
             );
         }
+        // Running git calls finish; nothing new starts.
+        self.git.close();
         self.store.close().await;
         let root: PathBuf = self.data_dir.root().to_owned();
         drop(self);
@@ -234,17 +240,42 @@ impl Instance {
     }
 }
 
-/// Builds the service context of an instance on its opened data directory and store. The server
-/// ([`Instance::start`]) and the admin command line on a stopped instance ([`crate::admin`]) both build it
+/// Builds the service context of an instance on its opened data directory and store, with the git executor
+/// behind its repository storage. The server ([`Instance::start`], with the bound address) and the admin
+/// command line on a stopped instance ([`crate::admin`], with the configured listen address) both build it
 /// here, so they run the services with the same parameters and subscribers.
 pub(crate) async fn build_ctx(
     settings: &Settings,
     data_dir: &DataDir,
     store: &Store,
-) -> Result<Ctx, CtxError> {
-    // Unused until the context holds parameters from them (the git executor, the base URL).
-    let _ = (settings, data_dir);
-    Ctx::builder(store.clone()).events(event_bus()).build().await
+    addr: SocketAddr,
+) -> Result<(Ctx, GitExecutor), CtxError> {
+    let git = GitExecutor::new(ExecutorOptions::default());
+    let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
+    let ctx = Ctx::builder(store.clone())
+        .repositories(repos)
+        .base_url(base_url(settings, addr))
+        .events(event_bus())
+        .build()
+        .await?;
+    Ok((ctx, git))
+}
+
+/// The public URL of the instance: `base_url` from the settings (without a trailing `/`), or derived from
+/// the address the HTTP server is bound to (`http://<address>:<port>`, `localhost` for an unspecified
+/// address such as `0.0.0.0`).
+fn base_url(settings: &Settings, local_addr: SocketAddr) -> String {
+    if let Some(url) = settings.base_url.as_deref().map(|url| url.trim_end_matches('/'))
+        && !url.is_empty()
+    {
+        return url.to_owned();
+    }
+    let host = match local_addr.ip() {
+        ip if ip.is_unspecified() => "localhost".to_owned(),
+        std::net::IpAddr::V4(ip) => ip.to_string(),
+        std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+    };
+    format!("http://{host}:{}", local_addr.port())
 }
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
@@ -299,6 +330,20 @@ mod tests {
         let again = Instance::start(&settings(tmp.path())).await.unwrap();
         assert!(!again.data_dir().created());
         again.shutdown().await.unwrap();
+    }
+
+    #[test]
+    fn the_base_url_is_configured_or_derived_from_the_listen_address() {
+        let addr = |text: &str| text.parse::<SocketAddr>().unwrap();
+        let mut s = Settings::default();
+        assert_eq!(base_url(&s, addr("0.0.0.0:3000")), "http://localhost:3000");
+        assert_eq!(base_url(&s, addr("[::]:3000")), "http://localhost:3000");
+        assert_eq!(base_url(&s, addr("127.0.0.1:4711")), "http://127.0.0.1:4711");
+        assert_eq!(base_url(&s, addr("[::1]:8080")), "http://[::1]:8080");
+        s.base_url = Some("https://git.example.org/".into());
+        assert_eq!(base_url(&s, addr("0.0.0.0:3000")), "https://git.example.org");
+        s.base_url = Some(String::new());
+        assert_eq!(base_url(&s, addr("127.0.0.1:1")), "http://127.0.0.1:1");
     }
 
     #[tokio::test]

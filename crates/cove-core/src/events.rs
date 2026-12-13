@@ -30,14 +30,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::UserId;
+use cove_store::ids::{RepoId, UserId};
 use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
+use crate::repos::Visibility;
 
-/// Something that happened and was committed. New kinds are added as their domains arrive
-/// (`RepositoryCreated`, `RepositoryDeleted` and `RepositoryPushed` with M03).
+/// Something that happened and was committed. New kinds are added as their domains arrive.
 ///
 /// Events are created only by the services of this crate: the payload structs cannot be built elsewhere.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -46,6 +46,14 @@ use crate::actor::ActorRef;
 pub enum Event {
     /// A user account was created.
     UserCreated(UserCreated),
+    /// A repository was created.
+    RepositoryCreated(RepositoryCreated),
+    /// A repository's name, description, visibility or default branch changed.
+    RepositoryUpdated(RepositoryUpdated),
+    /// A repository was deleted (its directory went to the trash).
+    RepositoryDeleted(RepositoryDeleted),
+    /// References of a repository were updated by a push (published by the git transport, M03).
+    RepositoryPushed(RepositoryPushed),
 }
 
 impl Event {
@@ -53,6 +61,10 @@ impl Event {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::UserCreated(_) => "user.created",
+            Self::RepositoryCreated(_) => "repository.created",
+            Self::RepositoryUpdated(_) => "repository.updated",
+            Self::RepositoryDeleted(_) => "repository.deleted",
+            Self::RepositoryPushed(_) => "repository.pushed",
         }
     }
 }
@@ -73,6 +85,108 @@ impl UserCreated {
             user,
             name: name.into(),
         }
+    }
+}
+
+/// A repository was created.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryCreated {
+    /// The new repository.
+    pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name at creation.
+    pub name: String,
+    /// Public or private.
+    pub visibility: Visibility,
+}
+
+impl RepositoryCreated {
+    pub(crate) fn new(
+        repository: RepoId,
+        owner: UserId,
+        name: impl Into<String>,
+        visibility: Visibility,
+    ) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            visibility,
+        }
+    }
+}
+
+/// A repository's settings changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryUpdated {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name after the change.
+    pub name: String,
+    /// The name before a rename; `None` when it kept its name.
+    pub previous_name: Option<String>,
+    /// The fields that changed, by their input names (`name`, `description`, `visibility`,
+    /// `default_branch`).
+    pub changed: Vec<&'static str>,
+}
+
+impl RepositoryUpdated {
+    pub(crate) fn new(
+        repository: RepoId,
+        owner: UserId,
+        name: impl Into<String>,
+        previous_name: Option<String>,
+        changed: Vec<&'static str>,
+    ) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            previous_name,
+            changed,
+        }
+    }
+}
+
+/// A repository was deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryDeleted {
+    /// The deleted repository.
+    pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name.
+    pub name: String,
+}
+
+impl RepositoryDeleted {
+    pub(crate) fn new(repository: RepoId, owner: UserId, name: impl Into<String>) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+        }
+    }
+}
+
+/// References of a repository were updated by a push. The payload grows with the transport (M03).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryPushed {
+    /// The repository.
+    pub repository: RepoId,
+}
+
+impl RepositoryPushed {
+    #[allow(dead_code, reason = "published by the git transport, M03")]
+    pub(crate) fn new(repository: RepoId) -> Self {
+        Self { repository }
     }
 }
 

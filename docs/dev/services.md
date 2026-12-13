@@ -27,6 +27,8 @@ The rule test `crates/cove-test/tests/architecture.rs` enforces it in CI:
   `cove-test`), and never on `sqlx`, `cove-store`, `cove-git` or rgit;
 - the sources of the interface crates (`src/**/*.rs`, `build.rs`) contain no path into `sqlx`,
   `cove_store`, `cove_git` or `rgit` and no SQL statement in a string (comments do not count);
+- the sources of `cove-core` contain no path into rgit: services call the typed operations of `cove-git`
+  (`RepoStorage`), whose closure-taking executor calls are private to `cove-git`;
 - each rule is also run on a planted violation, so a rule that matches nothing fails.
 
 `cove-core` re-exports what interfaces need from below (`UserId`, `TokenId`, `RepoId`, `Id`, `Timestamp`).
@@ -35,15 +37,26 @@ through a dependency.
 
 ## The context: `Ctx`
 
-`Ctx` holds the store, the event bus, the clock and the instance parameters the services need. It is built
-once at start by the wiring (`crates/rgit-cove/src/app.rs`, `Instance::start`) and is cheap to clone:
+`Ctx` holds the store, the repository storage, the event bus, the clock, the instance parameters and the
+run-time instance settings the services need. It is built once at start by the wiring
+(`crates/rgit-cove/src/app.rs`, `Instance::start`) and is cheap to clone:
 
 ```rust
-let ctx = Ctx::builder(store).events(event_bus()).build().await?;
+let ctx = Ctx::builder(store)
+    .repositories(RepoStorage::new(git, data_dir.repos_dir(), data_dir.trash_dir()))
+    .base_url(base_url) // `base_url` of the settings, or derived from the bound HTTP address
+    .events(event_bus())
+    .build()
+    .await?;
 ```
 
 - A running `Instance` exposes it as `instance.ctx()`; the harness as `server.services()`.
 - Services read the time from `ctx.now()` (tests pass a `ManualClock` to the builder).
+- Without `.repositories(..)` the builder puts repositories next to the database (`repos/`, `trash/`) with
+  a default executor; without `.base_url(..)` clone URLs start with `http://localhost:3000`.
+- `build` loads the instance settings (`cove_core::instance`: `require_sign_in`, `repository_trash_days`)
+  from the `meta` table; services read them from memory, `update_instance_settings` (administrators and
+  `System`) writes both.
 - The store is visible to `cove-core` only (`pub(crate)`): an interface holding a `Ctx` still has no way to
   the database.
 
@@ -81,9 +94,9 @@ administrators without a token). `users::admin_exists` says whether the bootstra
 
 ## Permissions: one helper per domain
 
-Each domain has one module that decides who may do what, for example `users/policy.rs`. Its module
-documentation has the table of actions and who may do them. Services call it first and never look at an
-actor's scopes or flags themselves:
+Each domain has one module that decides who may do what, for example `users/policy.rs` and
+`repos/access.rs`. Its module documentation has the table of actions and who may do them. Services call
+it first and never look at an actor's scopes or flags themselves:
 
 ```rust
 policy::manage(actor)?;                       // Unauthenticated for Anonymous, Forbidden otherwise
@@ -92,7 +105,7 @@ let private = policy::sees_private(actor, user_id);
 ```
 
 - The helper combines the user's own rights (administrator, owner, member) with the token's part
-  (`TokenActor::permits(category, access)`, `admits_repository(repo)`).
+  (`actor.require_scope(scope)`, `actor.may_access_repository(repo)`, `actor.is_read_only()`).
 - Private things answer `Error::NotFound` to those who may not see them, never `Forbidden`.
 - Anonymous actors get `Unauthenticated` where signing in could help, `NotFound` for private things.
 - Fields only some actors may see are an `Option` in the output (`User::private`), filled by the helper's
