@@ -1,5 +1,6 @@
 //! Grants: what a user consented to for an application. List, look up and revoke them (E03.17).
 
+use crate::security_log::{NewEntry, kinds};
 use cove_store::Timestamp;
 use cove_store::ids::{ApplicationId, GrantId, RepoId, UserId};
 use cove_store::oauth::{self as store, GrantRow, ListGrants};
@@ -169,6 +170,11 @@ pub async fn revoke_grant(ctx: &Ctx, actor: &Actor, grant: GrantId) -> Result<()
     let row = store::get_grant(uow.tx(), grant).await?.ok_or(Error::NotFound)?;
     policy::grant_access_existing(actor, row.user_id, Access::Write)?;
     store::delete_grant(uow.tx(), grant).await?;
+    uow.audit(
+        NewEntry::new(kinds::GRANT_REVOKED)
+            .subject(row.user_id)
+            .detail("grant_id", grant.get()),
+    );
     uow.commit().await?;
     tracing::debug!(grant = %grant, user = %row.user_id, "OAuth grant revoked");
     Ok(())

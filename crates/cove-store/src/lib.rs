@@ -34,6 +34,7 @@ pub mod orgs;
 pub mod profiles;
 pub mod registration;
 pub mod repos;
+pub mod security_log;
 pub mod sessions;
 mod store;
 pub mod teams;

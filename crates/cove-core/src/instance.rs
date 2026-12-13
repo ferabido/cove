@@ -14,6 +14,7 @@
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
 
+use crate::security_log::{NewEntry, kinds};
 use std::sync::RwLock;
 
 use cove_store::{Store, meta};
@@ -316,6 +317,28 @@ pub async fn update_instance_settings(
         let text = if require { "true" } else { "false" };
         meta::set(uow.tx(), REQUIRE_TWO_FACTOR_KEY, text, now).await?;
     }
+    let changed: Vec<&str> = [
+        ("require_sign_in", input.require_sign_in.is_some()),
+        (
+            "discovery_requires_sign_in",
+            input.discovery_requires_sign_in.is_some(),
+        ),
+        ("repository_trash_days", input.repository_trash_days.is_some()),
+        ("audit_retention_days", input.audit_retention_days.is_some()),
+        (
+            "users_may_create_organizations",
+            input.users_may_create_organizations.is_some(),
+        ),
+        (
+            "oauth_dynamic_registration",
+            input.oauth_dynamic_registration.is_some(),
+        ),
+        ("require_two_factor", input.require_two_factor.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, set)| set.then_some(name))
+    .collect();
+    uow.audit(NewEntry::new(kinds::SETTINGS_UPDATED).detail("changed", changed));
     uow.commit().await?;
     settings.set(new);
     Ok(new)

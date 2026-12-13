@@ -1,0 +1,10 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("security_log.title") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="security-log-section">
+<h2>{{ crate::i18n::t("security_log.title") }}</h2>
+<p class="muted">{{ crate::i18n::t("security_log.intro") }}</p>
+{% include "partials/security_log_table.html" %}
+</section>
+{% endblock %}

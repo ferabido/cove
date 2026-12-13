@@ -18,6 +18,7 @@ mod repo_new;
 mod sample;
 mod security;
 mod sessions;
+mod security_log;
 mod settings;
 mod setup;
 pub(crate) mod shell;
@@ -43,6 +44,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(sample::routes())
         .merge(sessions::routes())
         .merge(security::routes())
+        .merge(security_log::routes())
         .merge(settings::routes())
         .merge(setup::routes())
         .merge(sign_up::routes())

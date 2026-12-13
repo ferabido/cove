@@ -14,6 +14,7 @@ mod profile;
 mod registration;
 pub(crate) mod rules;
 
+use crate::security_log::{NewEntry, kinds};
 use cove_store::Timestamp;
 use cove_store::ids::{SessionId, UserId};
 use cove_store::meta;
@@ -424,6 +425,7 @@ pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<
     }
     v.finish()?;
 
+    let mut email_changed = false;
     if let Some(email) = input.email {
         let lower_email = rules::lower_email(&email);
         if lower_email != row.lower_email && store::email_taken(uow.tx(), &lower_email, row.id).await? {
@@ -431,6 +433,7 @@ pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<
         }
         row.email = email;
         row.lower_email = lower_email;
+        email_changed = true;
     }
     if let Some(display_name) = display_name {
         row.display_name = display_name.to_owned();
@@ -447,6 +450,12 @@ pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<
     }
     row.updated_at = uow.now();
     write_row(&mut uow, &row).await?;
+    uow.audit(
+        NewEntry::new(kinds::USER_UPDATED)
+            .subject(row.id)
+            .detail("email_changed", email_changed)
+            .detail("is_admin", row.is_admin),
+    );
     uow.commit().await?;
     user_from_row(row, actor)
 }
@@ -487,6 +496,12 @@ async fn set_state(ctx: &Ctx, actor: &Actor, user: UserRef, state: UserState) ->
         // And enabling an account whose deletion is pending cancels the deletion.
         cove_store::account::set_deletion_due(uow.tx(), row.id, None).await?;
     }
+    let kind = if state == UserState::Active {
+        kinds::USER_ENABLED
+    } else {
+        kinds::USER_DISABLED
+    };
+    uow.audit(NewEntry::new(kind).subject(row.id));
     uow.commit().await?;
     user_from_row(row, actor)
 }
@@ -547,6 +562,11 @@ async fn set_password_in(
     let now = uow.now();
     store::set_password_hash(uow.tx(), row.id, Some(&hash), now).await?;
     let rotated = sessions::rotate_in(uow.tx(), row.id, keep).await?;
+    uow.audit(
+        NewEntry::new(kinds::PASSWORD_CHANGED)
+            .subject(row.id)
+            .detail("by_admin", actor.user_id() != Some(row.id)),
+    );
     uow.commit().await?;
     Ok(rotated)
 }
@@ -671,6 +691,7 @@ pub async fn set_password_params(ctx: &Ctx, actor: &Actor, params: PasswordParam
     let mut uow = ctx.write(actor).await?;
     let now = uow.now();
     meta::set(uow.tx(), password::PARAMS_KEY, &params.to_meta(), now).await?;
+    uow.audit(NewEntry::new(kinds::PASSWORD_PARAMS_CHANGED));
     uow.commit().await?;
     ctx.passwords().set_params(params);
     Ok(())

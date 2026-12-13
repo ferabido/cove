@@ -11,6 +11,7 @@
 //! the web sessions is chosen at start, so a changed scheme or host is complete after the next restart. A
 //! base URL fixed in the configuration always wins over the stored one.
 
+use crate::security_log::{NewEntry, kinds};
 use std::fmt;
 
 use cove_store::meta;
@@ -155,6 +156,7 @@ pub async fn complete_setup(
         if let Some(url) = base_url {
             meta::set(uow.tx(), BASE_URL_KEY, url, now).await?;
         }
+        uow.audit(NewEntry::new(kinds::SETUP_COMPLETED));
         uow.commit().await?;
         ctx.set_identity(name, base_url);
     }

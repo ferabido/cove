@@ -15,6 +15,7 @@
 //! sub-domains). The accounts are the same as those of [`create_user`](super::create_user); a sign-up
 //! never makes an administrator.
 
+use crate::security_log::{NewEntry, kinds};
 use cove_store::meta;
 use cove_store::registration as store;
 use cove_store::users as users_store;
@@ -176,6 +177,7 @@ pub async fn update_registration_settings(
     if let Some(domains) = &domains {
         meta::set(uow.tx(), DOMAINS_KEY, &domains.join(","), now).await?;
     }
+    uow.audit(NewEntry::new(kinds::REGISTRATION_UPDATED).detail("policy", input.policy.map(|p| p.as_str())));
     uow.commit().await?;
     if let Some(policy) = input.policy {
         settings.set_registration(policy);
@@ -289,6 +291,7 @@ pub async fn approve_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<Use
         row.state = UserState::Active.as_db().to_owned();
         row.updated_at = uow.now();
         super::write_row(&mut uow, &row).await?;
+        uow.audit(NewEntry::new(kinds::USER_APPROVED).subject(row.id));
     }
     uow.commit().await?;
     user_from_row(row, actor)
