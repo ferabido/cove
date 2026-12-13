@@ -50,14 +50,7 @@ impl Session {
     /// A new session with the default toolsets of `registry` enabled.
     pub(crate) fn new(registry: &Registry) -> Session {
         Session {
-            toolsets: RwLock::new(
-                registry
-                    .toolsets()
-                    .iter()
-                    .filter(|toolset| toolset.default)
-                    .map(|toolset| toolset.name)
-                    .collect(),
-            ),
+            toolsets: RwLock::new(registry.default_toolsets()),
             log_level: Mutex::new(LogLevel::Warning),
             client: OnceLock::new(),
         }
@@ -83,6 +76,12 @@ impl Session {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .insert(toolset)
+    }
+
+    /// Replaces the enabled toolsets, for a connection that chose its own
+    /// ([`Registry::select_toolsets`]: `?toolsets=` or `X-MCP-Toolsets` over HTTP, a flag for stdio).
+    pub fn select(&self, toolsets: BTreeSet<&'static str>) {
+        *self.toolsets.write().unwrap_or_else(|e| e.into_inner()) = toolsets;
     }
 
     /// Disables a toolset; returns whether it was on before.

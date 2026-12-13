@@ -37,7 +37,7 @@ or a query parameter on the URL).
 
 | Toolset | Tools (selection) | Milestone |
 |---|---|---|
-| `instance` | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset` | M04 |
+| `instance` | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | M04 |
 | `users` | create, list, get, disable users; issue and revoke tokens; SSH keys | M04, M08 |
 | `repositories` | create, list, get, update, delete; collaborators, settings, deploy keys, forks; `search_repositories` | M04, M10, M15 |
 | `code` | `list_directory`, `find_files`, `read_file`, `search_code`, `list_branches`, `list_tags`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | M06 |
@@ -50,6 +50,18 @@ or a query parameter on the URL).
 | `protection` | branch and tag protection rules, "why would this push be refused" | M17 |
 | `admin` | settings, jobs, maintenance, backup, doctor, logs, tool call trail | M09 |
 | later | notifications, releases, search, wiki, projects, actions, packages | M26– |
+
+**Choosing toolsets (M04).** A new session starts with `instance` only: its tools tell who you are, what the
+server is and which toolsets exist, and the default list has to stay under 3,000 tokens
+([02-architecture.md](02-architecture.md); `instance` costs about 1,700, `repositories` alone would add about
+4,300). A client asks for more when it connects, with the query parameter `toolsets` or the header
+`X-MCP-Toolsets` (both together add up): `/mcp?toolsets=repositories,users`. Names are separated by
+commas; `all` stands for every toolset and `default` for the default ones; `instance` is always on. An
+unknown name is refused with `400` and the list of toolsets. During a session `list_toolsets` describes every
+toolset (enabled or not, and how many of its tools the connection's token may use), `enable_toolset` and
+`disable_toolset` change the session's list and announce it with `notifications/tools/list_changed`. They
+change only the session, never the forge, so they need no scope and are read tools: read-only and
+anonymous connections use them too.
 
 Beside tools the server offers **resources** (files and directories at a revision,
 `cove://{owner}/{repo}/{ref}/{path}`, with subscriptions from M16) and **prompts** for common workflows

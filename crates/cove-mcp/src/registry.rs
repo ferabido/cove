@@ -22,7 +22,7 @@
 //! });
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
@@ -258,8 +258,8 @@ impl Registry {
     /// Adds a toolset. Tools name their toolset; add it first.
     ///
     /// # Panics
-    /// When a toolset of that name exists or the name is malformed (a programming error, caught by the
-    /// registry tests).
+    /// When a toolset of that name exists or the name is malformed or reserved (`all`, `default`): a
+    /// programming error, caught by the registry tests.
     pub fn toolset(&mut self, toolset: Toolset) -> &mut Registry {
         assert!(
             valid_toolset_name(toolset.name),
@@ -270,6 +270,10 @@ impl Registry {
             self.find_toolset(toolset.name).is_none(),
             "toolset {:?} is registered twice",
             toolset.name
+        );
+        assert!(
+            !matches!(toolset.name, "all" | "default"),
+            "the toolset names `all` and `default` are reserved for selections"
         );
         assert!(
             !toolset.title.is_empty() && !toolset.description.is_empty(),
@@ -360,7 +364,83 @@ impl Registry {
     pub fn get(&self, name: &str) -> Option<&RegisteredTool> {
         self.by_name.get(name).map(|&index| &self.tools[index])
     }
+
+    /// The toolset of the discovery tools (the one holding `enable_toolset`, if the registry has it). It
+    /// is always enabled: without it a session could not enable anything.
+    pub fn discovery_toolset(&self) -> Option<&'static str> {
+        self.get(DISCOVERY_TOOL).map(|tool| tool.spec().toolset)
+    }
+
+    /// The toolsets a new session starts with: the default ones and the discovery toolset.
+    pub fn default_toolsets(&self) -> BTreeSet<&'static str> {
+        self.toolsets
+            .iter()
+            .filter(|toolset| toolset.default)
+            .map(|toolset| toolset.name)
+            .chain(self.discovery_toolset())
+            .collect()
+    }
+
+    /// The toolsets a connection asks for, as text (`users,repositories`): names separated by commas,
+    /// spaces and empty items ignored; `all` stands for every toolset and `default` for the default
+    /// ones. The discovery toolset is always added.
+    ///
+    /// # Errors
+    /// [`UnknownToolset`] for a name that is none of these.
+    pub fn select_toolsets(&self, text: &str) -> Result<BTreeSet<&'static str>, UnknownToolset> {
+        let mut selected: BTreeSet<&'static str> = self.discovery_toolset().into_iter().collect();
+        for name in text.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+            match name {
+                "all" => selected.extend(self.toolsets.iter().map(|toolset| toolset.name)),
+                "default" => selected.extend(self.default_toolsets()),
+                _ => match self.find_toolset(name) {
+                    Some(toolset) => {
+                        selected.insert(toolset.name);
+                    }
+                    None => return Err(self.unknown_toolset(name)),
+                },
+            }
+        }
+        Ok(selected)
+    }
+
+    /// The error for a toolset name the registry does not know.
+    pub fn unknown_toolset(&self, name: &str) -> UnknownToolset {
+        UnknownToolset {
+            // Echo only what looks like a toolset name; anything else could be anything.
+            name: (name.len() <= NAME_MAX_LEN && valid_toolset_name(name)).then(|| name.to_owned()),
+            known: self.toolsets.iter().map(|toolset| toolset.name).collect(),
+        }
+    }
 }
+
+/// The tool whose toolset is always enabled ([`Registry::discovery_toolset`]).
+const DISCOVERY_TOOL: &str = "enable_toolset";
+
+/// A toolset name the registry does not know (in `?toolsets=`, `X-MCP-Toolsets` or `enable_toolset`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownToolset {
+    /// The name as given, when it is shaped like a toolset name.
+    pub name: Option<String>,
+    /// The toolsets that exist.
+    pub known: Vec<&'static str>,
+}
+
+impl std::fmt::Display for UnknownToolset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.name {
+            Some(name) => write!(f, "unknown toolset `{name}`")?,
+            None => f.write_str("a malformed toolset name")?,
+        }
+        write!(
+            f,
+            "; the toolsets are: {} (or `all`, `default`)",
+            self.known.join(", ")
+        )
+    }
+}
+
+impl std::error::Error for UnknownToolset {}
 
 /// Makes a generated schema portable to clients that map schemas onto a narrower dialect (one `type` per
 /// schema, the standard formats only): an optional property is not also nullable (absent means none; the
@@ -523,6 +603,58 @@ fn collect_secret_fields(schema: &Value, found: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn toolsets() -> Registry {
+        let mut registry = Registry::new();
+        for (name, default) in [
+            ("instance", true),
+            ("users", false),
+            ("repositories", true),
+            ("admin", false),
+        ] {
+            registry.toolset(Toolset {
+                name,
+                title: "T",
+                description: "D.",
+                default,
+            });
+        }
+        registry
+    }
+
+    #[test]
+    fn selections_name_toolsets_all_or_default() {
+        let registry = toolsets();
+        let set = |names: &[&'static str]| names.iter().copied().collect::<BTreeSet<_>>();
+        assert_eq!(registry.default_toolsets(), set(&["instance", "repositories"]));
+        assert_eq!(registry.select_toolsets("users").unwrap(), set(&["users"]));
+        assert_eq!(
+            registry.select_toolsets(" users ,, default").unwrap(),
+            set(&["instance", "repositories", "users"])
+        );
+        assert_eq!(registry.select_toolsets("all").unwrap().len(), 4);
+        assert_eq!(registry.select_toolsets("").unwrap(), set(&[]));
+        let unknown = registry.select_toolsets("users,nope").unwrap_err();
+        assert_eq!(unknown.name.as_deref(), Some("nope"));
+        assert_eq!(
+            unknown.to_string(),
+            "unknown toolset `nope`; the toolsets are: instance, users, repositories, admin (or `all`, `default`)"
+        );
+        let malformed = registry.select_toolsets("Users<script>").unwrap_err();
+        assert_eq!(malformed.name, None);
+        assert!(malformed.to_string().starts_with("a malformed toolset name"));
+    }
+
+    #[test]
+    #[should_panic(expected = "reserved")]
+    fn all_and_default_are_no_toolset_names() {
+        toolsets().toolset(Toolset {
+            name: "all",
+            title: "All",
+            description: "All.",
+            default: false,
+        });
+    }
 
     #[test]
     fn names_follow_the_rules() {

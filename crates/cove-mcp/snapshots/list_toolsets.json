@@ -1,0 +1,57 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ToolsetInfo": {
+        "description": "One toolset.",
+        "properties": {
+          "description": {
+            "description": "What its tools are for.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether this session has it enabled.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name, for enable_toolset.",
+            "type": "string"
+          },
+          "title": {
+            "description": "A short title.",
+            "type": "string"
+          },
+          "tool_count": {
+            "description": "How many of its tools this connection may use (by its token's scopes) once it is enabled.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "enabled",
+          "tool_count"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "toolsets": {
+        "description": "Every toolset of the server, in a fixed order.",
+        "items": {
+          "$ref": "#/$defs/ToolsetInfo"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "toolsets"
+    ],
+    "type": "object"
+  }
+}

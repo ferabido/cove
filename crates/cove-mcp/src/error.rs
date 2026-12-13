@@ -63,6 +63,13 @@ impl ToolError {
         ToolError::from(Error::invalid(field, code))
     }
 
+    /// The same error with another message, for a tool that can say better what to do next. The message
+    /// never contains user content or secrets.
+    pub fn with_message(mut self, message: impl Into<Cow<'static, str>>) -> ToolError {
+        self.message = message.into();
+        self
+    }
+
     /// The arguments do not match the input schema (a missing or unknown field, a wrong type).
     pub(crate) fn arguments(error: &serde_json::Error) -> ToolError {
         ToolError {

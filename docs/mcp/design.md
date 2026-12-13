@@ -10,7 +10,9 @@ connect: [clients.md](clients.md).
 A tool is read by a language model that chooses among all tools of the connection by their names and
 descriptions, with a limited context. So:
 
-- Few tools, each a task: the default tool list stays under 3,000 tokens (02-architecture.md).
+- Few tools, each a task: the default tool list stays under 3,000 tokens (02-architecture.md; estimated
+  as a quarter of its bytes and checked by `crates/cove-mcp/tests/toolsets.rs`). Only the `instance`
+  toolset is on by default; clients add the others ([03-mcp.md](../concept/03-mcp.md#toolsets)).
 - Results small, structured and self-explaining; errors say what to do next.
 - Nothing the model reads may carry instructions it did not ask for: user content is data.
 
@@ -201,7 +203,8 @@ A read-only token never sees a tool whose effect mutates (E03.4).
    both diffs: a changed snapshot is a changed contract with every client.
 
 A new toolset is a `Toolset` const in `crates/cove-mcp/src/tools/mod.rs`, added to `registry()` before its
-tools; it says whether new sessions start with it.
+tools; it says whether new sessions start with it. Keep new toolsets off by default: the default list has a
+token budget (`DEFAULT_TOOL_LIST_TOKENS`). `all` and `default` are not toolset names (they are selections).
 
 ## Compatibility
 

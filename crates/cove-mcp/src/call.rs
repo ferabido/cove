@@ -16,6 +16,7 @@ use crate::config::McpConfig;
 use crate::error::ToolError;
 use crate::output::{Listing, Truncation};
 use crate::registry::{Budget, ToolSpec};
+use crate::server::Mcp;
 use crate::session::{LogLevel, Session};
 
 /// The context of one tool call, handed to every tool handler. Cheap to clone.
@@ -33,7 +34,7 @@ struct Inner {
     progress_token: Option<ProgressToken>,
     cancel: CancellationToken,
     deadline: Instant,
-    config: McpConfig,
+    server: Mcp,
     target: Mutex<Option<String>>,
 }
 
@@ -56,7 +57,7 @@ pub(crate) struct CallParts {
     pub(crate) progress_token: Option<ProgressToken>,
     pub(crate) cancel: CancellationToken,
     pub(crate) deadline: Instant,
-    pub(crate) config: McpConfig,
+    pub(crate) server: Mcp,
 }
 
 /// What a listing costs besides its items: the braces, the keys, a cursor and a truncation marker.
@@ -77,7 +78,7 @@ impl ToolCall {
                 progress_token: parts.progress_token,
                 cancel: parts.cancel,
                 deadline: parts.deadline,
-                config: parts.config,
+                server: parts.server,
                 target: Mutex::new(None),
             }),
         }
@@ -96,7 +97,12 @@ impl ToolCall {
 
     /// The settings of the MCP server (public URL, limits).
     pub fn config(&self) -> &McpConfig {
-        &self.inner.config
+        self.inner.server.config()
+    }
+
+    /// The server: its registry and the tools the connection may use (the discovery tools).
+    pub(crate) fn server(&self) -> &Mcp {
+        &self.inner.server
     }
 
     /// Declares what the call is about (`repository:42`, `user:alice`); the audit trail records it with the

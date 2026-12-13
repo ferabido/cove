@@ -11,9 +11,9 @@ the same JSON as text); errors are results with `isError: true` and the text
 
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
-| `instance` | yes | `get_instance`, `whoami` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | yes | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts: list and look up users; administrators create, change and disable them. |
-| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `admin` | no | `list_tool_calls` | Administration of the instance, for administrators: the audit trail of tool calls. |
 
 ## Toolset `instance`: Instance
@@ -69,9 +69,79 @@ Result:
 
 Schemas: [`snapshots/whoami.json`](../../crates/cove-mcp/snapshots/whoami.json)
 
+### `list_toolsets`: List toolsets
+
+List the toolsets of this server: name, title, what they are for, whether this session has them enabled, and how many of their tools this connection may use. Use enable_toolset to add one.
+
+- Effect: read-only
+- Token scopes: none
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `toolsets` | array of ToolsetInfo | yes | Every toolset of the server, in a fixed order. |
+
+Schemas: [`snapshots/list_toolsets.json`](../../crates/cove-mcp/snapshots/list_toolsets.json)
+
+### `enable_toolset`: Enable a toolset
+
+Add a toolset's tools to this session (the name from list_toolsets). Changes only this session's tool list, nothing in the forge. Returns the tools that this connection may now use.
+
+- Effect: read-only
+- Token scopes: none
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The toolset's name, as list_toolsets shows it. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `changed` | boolean | yes | Whether the call changed the tool list (false when it was enabled, or disabled, already). |
+| `enabled` | boolean | yes | Whether it is enabled now. |
+| `name` | string | yes | The toolset. |
+| `tools` | array of string | yes | The toolset's tools this connection may use: available now when enabled, gone when disabled. |
+
+Schemas: [`snapshots/enable_toolset.json`](../../crates/cove-mcp/snapshots/enable_toolset.json)
+
+### `disable_toolset`: Disable a toolset
+
+Remove a toolset's tools from this session to keep the tool list short. Changes nothing in the forge. The instance toolset stays: it holds these tools.
+
+- Effect: read-only
+- Token scopes: none
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The toolset's name, as list_toolsets shows it. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `changed` | boolean | yes | Whether the call changed the tool list (false when it was enabled, or disabled, already). |
+| `enabled` | boolean | yes | Whether it is enabled now. |
+| `name` | string | yes | The toolset. |
+| `tools` | array of string | yes | The toolset's tools this connection may use: available now when enabled, gone when disabled. |
+
+Schemas: [`snapshots/disable_toolset.json`](../../crates/cove-mcp/snapshots/disable_toolset.json)
+
 ## Toolset `users`: Users
 
-User accounts: list and look up users; administrators create, change and disable them.
+User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users.
 
 ### `list_users`: List users
 

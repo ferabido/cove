@@ -240,11 +240,24 @@ fn listed_users(result: &Value) -> Vec<String> {
         .collect()
 }
 
+/// How a session gets the `users` toolset, which is not on by default.
+#[derive(Clone, Copy)]
+enum UsersToolset {
+    /// The bridge's URL asks for it (`?toolsets=users`).
+    InUrl,
+    /// A local session has no URL: the client enables it.
+    Enable,
+}
+
 /// The session every mode must give: the pinned protocol revision, the server's name, the user tools.
-fn check_session(mcp: &mut McpProcess, expected_user: &str) {
+fn check_session(mcp: &mut McpProcess, expected_user: &str, users: UsersToolset) {
     let initialized = mcp.handshake();
     assert_eq!(initialized["protocolVersion"], "2025-11-25", "{initialized}");
     assert_eq!(initialized["serverInfo"]["name"], "rgit-cove", "{initialized}");
+    if let UsersToolset::Enable = users {
+        let enabled = mcp.call_tool("enable_toolset", json!({"name": "users"}));
+        assert_eq!(enabled["structuredContent"]["changed"], true, "{enabled}");
+    }
     let tools = mcp.tool_names();
     assert!(tools.iter().any(|t| t == "list_users"), "{tools:?}");
     assert!(tools.iter().any(|t| t == "get_user"), "{tools:?}");
@@ -284,7 +297,7 @@ fn mcp_local_serves_an_administrator_session_on_a_stopped_instance() {
     assert!(created.status.success(), "{created:?}");
 
     let mut mcp = McpProcess::start(&cwd, &["--data-dir", data_arg, "mcp", "--local"]);
-    check_session(&mut mcp, "alice");
+    check_session(&mut mcp, "alice", UsersToolset::Enable);
     // The administrator sees the private fields of every user.
     let alice = mcp.call_tool("get_user", json!({"user": "alice"}));
     assert_eq!(
@@ -315,7 +328,7 @@ async fn mcp_local_goes_through_the_control_socket_of_a_running_instance() {
         let (cwd, data) = (cwd_path.clone(), data.clone());
         move || {
             let mut mcp = McpProcess::start(&cwd, &["--data-dir", &data, "mcp", "--local"]);
-            check_session(&mut mcp, "bob");
+            check_session(&mut mcp, "bob", UsersToolset::Enable);
             // Administrator tools of the session act as the system: bob's private fields are visible.
             let bob = mcp.call_tool("get_user", json!({"user": "bob"}));
             assert_eq!(
@@ -352,14 +365,14 @@ async fn mcp_bridge_relays_to_the_http_endpoint_with_a_token_file() {
     let token = create_token(server.services(), "carol").await;
     let tmp = tempfile::tempdir().unwrap();
     let cwd = tmp.path().to_owned();
-    let url = server.url("/mcp");
+    let url = server.url("/mcp?toolsets=users");
 
     let (status, stderr) = blocking({
         let (cwd, url) = (cwd.clone(), url.clone());
         move || {
             let file = token_file(&cwd, &token);
             let mut mcp = McpProcess::start(&cwd, &["mcp", "--url", &url, "--token-file", &file]);
-            check_session(&mut mcp, "carol");
+            check_session(&mut mcp, "carol", UsersToolset::InUrl);
             // A request the tool refuses is the server's answer, relayed unchanged.
             let missing = mcp.call_tool("get_user", json!({"user": "nobody"}));
             assert_eq!(missing["isError"], true, "{missing}");
@@ -451,12 +464,12 @@ async fn mcp_bridge_opens_a_new_session_when_the_server_lost_it() {
     let token = create_token(first.services(), "dave").await;
     let tmp = tempfile::tempdir().unwrap();
     let cwd = tmp.path().to_owned();
-    let url = first.url("/mcp");
+    let url = first.url("/mcp?toolsets=users");
 
     let mcp = blocking(move || {
         let file = token_file(&cwd, &token);
         let mut mcp = McpProcess::start(&cwd, &["mcp", "--url", &url, "--token-file", &file]);
-        check_session(&mut mcp, "dave");
+        check_session(&mut mcp, "dave", UsersToolset::InUrl);
         mcp
     })
     .await;

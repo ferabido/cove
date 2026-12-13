@@ -1,0 +1,45 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "description": "The toolset's name, as list_toolsets shows it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "changed": {
+        "description": "Whether the call changed the tool list (false when it was enabled, or disabled, already).",
+        "type": "boolean"
+      },
+      "enabled": {
+        "description": "Whether it is enabled now.",
+        "type": "boolean"
+      },
+      "name": {
+        "description": "The toolset.",
+        "type": "string"
+      },
+      "tools": {
+        "description": "The toolset's tools this connection may use: available now when enabled, gone when disabled.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "name",
+      "enabled",
+      "changed",
+      "tools"
+    ],
+    "type": "object"
+  }
+}

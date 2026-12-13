@@ -21,6 +21,7 @@ use crate::auth::{Authenticated, Authenticator, BearerTokens};
 use crate::call::{CallParts, ToolCall};
 use crate::config::McpConfig;
 use crate::error::ToolError;
+use crate::http::ToolsetChoice;
 use crate::registry::{RegisteredTool, Registry};
 use crate::session::{ClientIdent, LogLevel, RequestScope, Session, ToolFilter, ToolsetFilter};
 
@@ -129,7 +130,7 @@ impl Mcp {
             ctx,
             config,
             registry: None,
-            filters: vec![Arc::new(ToolsetFilter)],
+            filters: Vec::new(),
             authenticator: Arc::new(BearerTokens),
         }
     }
@@ -178,8 +179,26 @@ impl Mcp {
         }
     }
 
-    /// The tools that exist for `actor` in `session`, in registry order.
+    /// The tools that exist for `actor` in `session`, in registry order: those of the enabled toolsets
+    /// ([`ToolsetFilter`]) that every other filter admits.
     pub fn visible_tools<'a>(
+        &'a self,
+        actor: &'a Actor,
+        session: &'a Session,
+    ) -> impl Iterator<Item = &'a RegisteredTool> + 'a {
+        self.available_tools(actor, session).filter(move |tool| {
+            let scope = RequestScope {
+                actor,
+                session,
+                registry: &self.inner.registry,
+            };
+            ToolsetFilter.admits(&scope, tool.spec())
+        })
+    }
+
+    /// The tools the filters admit for `actor` whatever toolsets are enabled: what `session` would see
+    /// with every toolset on (`list_toolsets` counts them).
+    pub fn available_tools<'a>(
         &'a self,
         actor: &'a Actor,
         session: &'a Session,
@@ -264,7 +283,7 @@ impl McpSession {
             progress_token: context.meta.get_progress_token(),
             cancel: context.ct.clone(),
             deadline,
-            config: self.mcp.config().clone(),
+            server: self.mcp.clone(),
         });
         let trail = Trail::start(
             self.mcp.ctx(),
@@ -365,11 +384,20 @@ impl ServerHandler for McpSession {
         context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, ErrorData> {
         context.peer.set_peer_info(request.clone());
+        // The toolsets the connection asked for (`?toolsets=`, `X-MCP-Toolsets`), checked by the guard.
+        if let Some(ToolsetChoice(toolsets)) = context
+            .extensions
+            .get::<http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<ToolsetChoice>())
+        {
+            self.session.select(toolsets.clone());
+        }
         let client = &request.client_info;
         tracing::info!(
             client = %client.name,
             version = %client.version,
             requested = %request.protocol_version,
+            toolsets = ?self.session.enabled_toolsets(),
             "MCP session started"
         );
         self.session.set_client(ClientIdent {
