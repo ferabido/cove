@@ -65,7 +65,7 @@ use cove_core::oauth as core_oauth;
 pub use consent::{BoxFuture, ConsentHandler, ConsentOutcome, ConsentRequest};
 pub use cookies::CookieMode;
 pub use extract::{CsrfToken, SignedInUser, Viewer};
-pub use layer::{CSRF_FIELD, CSRF_HEADER, CSRF_META};
+pub use layer::{CSRF_FIELD, CSRF_HEADER, CSRF_META, SessionCookieUpdate};
 pub use renderer::{AuthPage, PageRenderer, RenderedPage};
 pub use texts::Texts;
 

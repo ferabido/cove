@@ -23,6 +23,17 @@ pub const CSRF_META: &str = "csrf-token";
 /// The largest `application/x-www-form-urlencoded` body the layer reads to find the token.
 const MAX_FORM_BYTES: usize = 2 * 1024 * 1024;
 
+/// A handler's request to change the browser's session cookie: put it in the response's extensions
+/// (`response.extensions_mut().insert(...)`). The layer sets or removes the cookie, so handlers need not
+/// know the cookie's name or mode.
+#[derive(Clone, Debug)]
+pub enum SessionCookieUpdate {
+    /// The session got a new value (rotation after a change of privileges): set it.
+    NewValue(sessions::SessionSecret),
+    /// The session ended (the user revoked the session they use): remove the cookie.
+    Ended,
+}
+
 /// What the layer learned about a request; the extractors read it.
 #[derive(Clone, Debug)]
 pub(crate) struct Resolved {
@@ -121,6 +132,24 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
             .iter()
             .any(|value| value.as_bytes().starts_with(format!("{name}=").as_bytes()))
     };
+    match response.extensions_mut().remove::<SessionCookieUpdate>() {
+        Some(SessionCookieUpdate::NewValue(secret)) => {
+            append_cookie(
+                &mut response,
+                mode.set_cookie(
+                    mode.session_cookie(),
+                    secret.expose(),
+                    Some(sessions::SESSION_LIFETIME),
+                ),
+            );
+            clear_session = false;
+        }
+        Some(SessionCookieUpdate::Ended) => {
+            append_cookie(&mut response, mode.delete_cookie(mode.session_cookie()));
+            clear_session = false;
+        }
+        None => {}
+    }
     if let Some(seed) = new_seed
         && !sets(&response, mode.seed_cookie())
         && !sets(&response, mode.session_cookie())

@@ -3,6 +3,7 @@
 //! | Action | Allowed to |
 //! |---|---|
 //! | Sign in, resolve a session value, sign out | anyone: the password or the session value decides |
+//! | List the own sessions | the user; a token needs `read:user` |
 //! | End the own sessions (one or all) | the user; a token needs `write:user` |
 //! | End any user's sessions | administrators and `System`; a token needs `write:admin` and an administrator |
 //! | Purge ended sessions of all users | `System` (the periodic job) |
@@ -29,6 +30,22 @@ pub(crate) fn access(actor: &Actor, owner: UserId) -> Result<(), Error> {
         Actor::Token(token)
             if (token.user() == owner && token.permits(ScopeCategory::User, Access::Write))
                 || (token.is_admin() && token.permits(ScopeCategory::Admin, Access::Write)) =>
+        {
+            Ok(())
+        }
+        Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
+    }
+}
+
+/// Read the sessions of `owner`: like [`access`], but a token needs `read` only.
+pub(crate) fn access_read(actor: &Actor, owner: UserId) -> Result<(), Error> {
+    match actor {
+        Actor::System => Ok(()),
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::User(user) if user.id() == owner || user.is_admin() => Ok(()),
+        Actor::Token(token)
+            if (token.user() == owner && token.permits(ScopeCategory::User, Access::Read))
+                || (token.is_admin() && token.permits(ScopeCategory::Admin, Access::Read)) =>
         {
             Ok(())
         }

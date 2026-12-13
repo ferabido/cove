@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, TeamId, UserId};
+use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, SessionId, TeamId, UserId};
 use serde::Serialize;
 use tokio::sync::Notify;
 
@@ -129,6 +129,9 @@ pub enum Event {
     /// A user was mentioned (`@name`) in an issue or a comment for the first time in that text and may
     /// read the issue. Notifications (later) listen to this.
     UserMentioned(UserMentioned),
+    /// A user signed in from a device none of their current sessions has been used from (E04.10). A mail
+    /// to the user follows with M26.
+    NewDeviceSignIn(NewDeviceSignIn),
 }
 
 impl Event {
@@ -175,6 +178,7 @@ impl Event {
             Self::IssueAssigned(_) => "issue.assigned",
             Self::IssueUnassigned(_) => "issue.unassigned",
             Self::UserMentioned(_) => "user.mentioned",
+            Self::NewDeviceSignIn(_) => "user.new_device_sign_in",
         }
     }
 }
@@ -1085,6 +1089,31 @@ impl<T> Future for CatchUnwind<T> {
             Ok(Poll::Pending) => Poll::Pending,
             Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
             Err(panic) => Poll::Ready(Err(panic)),
+        }
+    }
+}
+
+/// A user signed in from a device that is new to them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct NewDeviceSignIn {
+    /// The user.
+    pub user: UserId,
+    /// The new session.
+    pub session: SessionId,
+    /// The device summary (browser and system); empty when unknown.
+    pub device: String,
+    /// The client address, if known.
+    pub address: Option<String>,
+}
+
+impl NewDeviceSignIn {
+    pub(crate) fn new(user: UserId, session: SessionId, device: String, address: Option<String>) -> Self {
+        Self {
+            user,
+            session,
+            device,
+            address,
         }
     }
 }

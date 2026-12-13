@@ -293,7 +293,13 @@ pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Re
         },
         client,
     )
-    .previous(resolved.session_value.clone());
+    .previous(resolved.session_value.clone())
+    .user_agent(
+        parts
+            .headers
+            .get(header::USER_AGENT)
+            .and_then(|value| value.to_str().ok()),
+    );
     let mode = auth.config().cookies;
     match sessions::sign_in(auth.ctx(), &resolved.actor, input).await {
         Ok(signed) => {

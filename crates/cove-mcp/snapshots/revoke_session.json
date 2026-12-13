@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The session's id as text, to confirm which session ends. A wrong value changes nothing.",
+        "type": "string"
+      },
+      "session": {
+        "description": "The session's id, from list_sessions.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "session",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the ended session.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

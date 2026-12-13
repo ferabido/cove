@@ -24,6 +24,10 @@ pub struct SessionRow {
     pub last_seen_at: Timestamp,
     /// When it ends at the latest.
     pub expires_at: Timestamp,
+    /// A short summary of the user agent at sign-in; empty when unknown.
+    pub device: String,
+    /// The client address at sign-in; empty when unknown.
+    pub address: String,
 }
 
 /// A session to insert.
@@ -37,18 +41,24 @@ pub struct NewSession<'a> {
     pub now: Timestamp,
     /// When it ends at the latest.
     pub expires_at: Timestamp,
+    /// A short summary of the user agent; empty when unknown.
+    pub device: &'a str,
+    /// The client address as text; empty when unknown.
+    pub address: &'a str,
 }
 
 /// Inserts a session and returns its id.
 pub async fn insert(tx: &mut WriteTx, session: &NewSession<'_>) -> Result<SessionId, StoreError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO sessions (user_id, session_hash, created_at, last_seen_at, expires_at) \
-         VALUES ($1, $2, $3, $3, $4) RETURNING id",
+        "INSERT INTO sessions (user_id, session_hash, created_at, last_seen_at, expires_at, device, address) \
+         VALUES ($1, $2, $3, $3, $4, $5, $6) RETURNING id",
     )
     .bind(session.user_id)
     .bind(session.session_hash)
     .bind(session.now)
     .bind(session.expires_at)
+    .bind(session.device)
+    .bind(session.address)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -72,7 +82,7 @@ pub async fn find_by_hash<'e>(
     session_hash: &str,
 ) -> Result<Option<SessionCandidate>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at, u.is_admin AS owner_is_admin, \
+        "SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.device, s.address, u.is_admin AS owner_is_admin, \
          u.state AS owner_state FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.session_hash = $1 AND u.kind = 'user'",
     )
     .bind(session_hash)
@@ -87,7 +97,7 @@ pub async fn get<'e>(
     id: SessionId,
 ) -> Result<Option<SessionRow>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT id, user_id, created_at, last_seen_at, expires_at FROM sessions WHERE id = $1",
+        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address FROM sessions WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(executor)
@@ -159,5 +169,80 @@ pub async fn delete_ended(
                 .await?
         }
     };
+    Ok(done.rows_affected())
+}
+
+/// The sessions of a user that have not ended at `now` (not expired, not idle since `idle_before`), most
+/// recently used first, at most `limit`.
+pub async fn list_of_user<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    now: Timestamp,
+    idle_before: Timestamp,
+    limit: u32,
+) -> Result<Vec<SessionRow>, StoreError> {
+    let rows = sqlx::query_as(
+        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address FROM sessions \
+         WHERE user_id = $1 AND expires_at > $2 AND last_seen_at > $3 \
+         ORDER BY last_seen_at DESC, id DESC LIMIT $4",
+    )
+    .bind(user)
+    .bind(now)
+    .bind(idle_before)
+    .bind(i64::from(limit))
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
+}
+
+/// Whether the user has a session with this device summary.
+pub async fn has_device<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    device: &str,
+) -> Result<bool, StoreError> {
+    let found: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM sessions WHERE user_id = $1 AND device = $2 LIMIT 1")
+            .bind(user)
+            .bind(device)
+            .fetch_optional(executor)
+            .await?;
+    Ok(found.is_some())
+}
+
+/// Deletes every session of a user except `keep`. Returns how many there were.
+pub async fn delete_of_user_except(
+    tx: &mut WriteTx,
+    user: UserId,
+    keep: Option<SessionId>,
+) -> Result<u64, StoreError> {
+    let done = sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND id <> $2")
+        .bind(user)
+        .bind(keep.map_or(0, SessionId::get))
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected())
+}
+
+/// Gives a session another value (its hash). Returns whether it existed.
+pub async fn replace_hash(tx: &mut WriteTx, id: SessionId, session_hash: &str) -> Result<bool, StoreError> {
+    let done = sqlx::query("UPDATE sessions SET session_hash = $2 WHERE id = $1")
+        .bind(id)
+        .bind(session_hash)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Deletes the oldest sessions of a user beyond the `keep` most recently used. Returns how many.
+pub async fn delete_beyond(tx: &mut WriteTx, user: UserId, keep: u32) -> Result<u64, StoreError> {
+    let done = sqlx::query(
+        "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN \
+         (SELECT id FROM sessions WHERE user_id = $1 ORDER BY last_seen_at DESC, id DESC LIMIT $2)",
+    )
+    .bind(user)
+    .bind(i64::from(keep))
+    .execute(tx)
+    .await?;
     Ok(done.rows_affected())
 }

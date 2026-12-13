@@ -29,6 +29,16 @@
 //! Failed sign-ins are throttled per account and per client address ([`throttle`]); while blocked,
 //! [`sign_in`] answers `RateLimited` without checking the password.
 //!
+//! # Devices and rotation (E04.10)
+//!
+//! A session remembers a short summary of the browser and operating system it was created with
+//! ([`summarize_user_agent`]; the raw header is never stored) and the client address. [`list_sessions`]
+//! shows them with the time of the last use; [`revoke_session`] and [`revoke_sessions_except`] end some.
+//! When privileges change (sign-in, password change, second-factor change, administrator flag),
+//! [`rotate_sessions_of`] ends the user's other sessions and gives the one that stays a new value. A sign-in
+//! from a device no current session of the user has publishes [`Event::NewDeviceSignIn`] (a mail follows with
+//! M26).
+//!
 //! Who may do what is decided in `policy.rs`.
 
 mod policy;
@@ -51,12 +61,17 @@ use subtle::ConstantTimeEq;
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
 use crate::error::Error;
+use crate::events::{Event, NewDeviceSignIn};
 use crate::users::{self, Credentials, User, UserRef};
 
 /// A session ends this long after the sign-in at the latest.
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// A session ends when it was not used for this long.
 pub const SESSION_IDLE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The most sessions a user keeps; a sign-in beyond it ends the least recently used.
+pub const MAX_SESSIONS_PER_USER: u32 = 50;
+/// The longest user agent header looked at for the device summary.
+const USER_AGENT_MAX_BYTES: usize = 512;
 /// A use is recorded at most this often per session.
 const TOUCH_GAP_MILLIS: i64 = 60_000;
 /// Random bytes of a session value and of a CSRF seed.
@@ -117,6 +132,24 @@ pub struct Session {
     pub last_seen_at: Timestamp,
     /// When it ends at the latest; it ends earlier after [`SESSION_IDLE`] without use.
     pub expires_at: Timestamp,
+    /// A short summary of the browser and system (`Firefox, Linux`); empty when unknown.
+    pub device: String,
+    /// The client address at sign-in; absent when unknown.
+    pub address: Option<String>,
+}
+
+impl Session {
+    fn from_row(row: store::SessionRow) -> Session {
+        Session {
+            id: row.id,
+            user: row.user_id,
+            created_at: row.created_at,
+            last_seen_at: row.last_seen_at,
+            expires_at: row.expires_at,
+            device: row.device,
+            address: (!row.address.is_empty()).then_some(row.address),
+        }
+    }
 }
 
 /// A resolved session and the actor it stands for.
@@ -153,6 +186,8 @@ pub struct SignIn {
     pub client: Option<IpAddr>,
     /// The session value the browser presented, if any: that session is ended (rotation).
     pub previous: Option<String>,
+    /// The `User-Agent` header of the request, summarised for the session's device; `None` when unknown.
+    pub user_agent: Option<String>,
 }
 
 impl SignIn {
@@ -162,7 +197,14 @@ impl SignIn {
             credentials,
             client,
             previous: None,
+            user_agent: None,
         }
+    }
+
+    /// The `User-Agent` header of the request, for the device summary.
+    pub fn user_agent(mut self, header: Option<&str>) -> Self {
+        self.user_agent = header.map(str::to_owned);
+        self
     }
 
     /// The session value the browser presented, ended by the sign-in.
@@ -209,6 +251,14 @@ pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn
         store::delete(uow.tx(), old.session.id).await?;
     }
     store::delete_ended(uow.tx(), now, idle_cutoff(now), Some(user_id)).await?;
+    store::delete_beyond(uow.tx(), user_id, MAX_SESSIONS_PER_USER - 1).await?;
+    let device = input
+        .user_agent
+        .as_deref()
+        .map(summarize_user_agent)
+        .unwrap_or_default();
+    let address = input.client.map(|ip| ip.to_string()).unwrap_or_default();
+    let new_device = !store::has_device(uow.tx(), user_id, &device).await?;
     let expires_at = now.checked_add(SESSION_LIFETIME).ok_or(Error::Internal)?;
     let id = store::insert(
         uow.tx(),
@@ -217,9 +267,19 @@ pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn
             session_hash: &hash,
             now,
             expires_at,
+            device: &device,
+            address: &address,
         },
     )
     .await?;
+    if new_device {
+        uow.publish(Event::NewDeviceSignIn(NewDeviceSignIn::new(
+            user_id,
+            id,
+            device.clone(),
+            (!address.is_empty()).then(|| address.clone()),
+        )));
+    }
     uow.commit().await?;
     tracing::debug!(session = %id, user = %user_id, "signed in");
     Ok(SignedIn {
@@ -229,6 +289,8 @@ pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn
             created_at: now,
             last_seen_at: now,
             expires_at,
+            device,
+            address: (!address.is_empty()).then_some(address),
         },
         secret,
         user: authenticated.user,
@@ -262,16 +324,10 @@ pub async fn authenticate_session(ctx: &Ctx, value: &str) -> Result<ActiveSessio
         touch(ctx, row.id, now).await;
         last_seen_at = now;
     }
-    Ok(ActiveSession {
-        actor: Actor::User(UserActor::new(row.user_id, found.owner_is_admin)),
-        session: Session {
-            id: row.id,
-            user: row.user_id,
-            created_at: row.created_at,
-            last_seen_at,
-            expires_at: row.expires_at,
-        },
-    })
+    let actor = Actor::User(UserActor::new(row.user_id, found.owner_is_admin));
+    let mut session = Session::from_row(row);
+    session.last_seen_at = last_seen_at;
+    Ok(ActiveSession { actor, session })
 }
 
 /// Signs out: ends the session with this value. An unknown value is fine (nothing to end).
@@ -317,6 +373,172 @@ pub async fn revoke_sessions(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<
     uow.commit().await?;
     tracing::debug!(user = %owner, ended, "all sessions of a user revoked");
     Ok(ended)
+}
+
+/// Lists the sessions of a user that have not ended, most recently used first (at most
+/// [`MAX_SESSIONS_PER_USER`]). Users list their own (without `user`); administrators and `System` anyone's.
+/// A token needs `read:user`.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (the user); `Invalid` on `user` (`required` for
+/// `System` without one).
+pub async fn list_sessions(ctx: &Ctx, actor: &Actor, user: Option<UserRef>) -> Result<Vec<Session>, Error> {
+    policy::signed_in(actor)?;
+    let owner = owner_of(ctx, actor, user).await?;
+    policy::access_read(actor, owner)?;
+    let now = ctx.now();
+    let rows = store::list_of_user(
+        ctx.store().reader(),
+        owner,
+        now,
+        idle_cutoff(now),
+        MAX_SESSIONS_PER_USER,
+    )
+    .await?;
+    Ok(rows.into_iter().map(Session::from_row).collect())
+}
+
+/// One session of the actor (or of anyone, for administrators and `System`); anyone else learns
+/// `NotFound`. Does not return the value.
+///
+/// Errors: `Unauthenticated`, `NotFound`.
+pub async fn get_session(ctx: &Ctx, actor: &Actor, session: SessionId) -> Result<Session, Error> {
+    policy::signed_in(actor)?;
+    let row = store::get(ctx.store().reader(), session)
+        .await?
+        .ok_or(Error::NotFound)?;
+    policy::access_existing(actor, row.user_id)?;
+    Ok(Session::from_row(row))
+}
+
+async fn owner_of(ctx: &Ctx, actor: &Actor, user: Option<UserRef>) -> Result<UserId, Error> {
+    match (user, actor.user_id()) {
+        (Some(user), _) => Ok(users::get_user(ctx, &Actor::System, user).await?.id),
+        (None, Some(id)) => Ok(id),
+        (None, None) => Err(Error::invalid("user", crate::error::codes::REQUIRED)),
+    }
+}
+
+/// Ends every session of a user except `keep` and returns how many ended. Users end their own;
+/// administrators and `System` anyone's.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (the user).
+pub async fn revoke_sessions_except(
+    ctx: &Ctx,
+    actor: &Actor,
+    user: UserRef,
+    keep: Option<SessionId>,
+) -> Result<u64, Error> {
+    policy::signed_in(actor)?;
+    let owner = users::get_user(ctx, &Actor::System, user).await?.id;
+    policy::access(actor, owner)?;
+    let mut uow = ctx.write(actor).await?;
+    let ended = store::delete_of_user_except(uow.tx(), owner, keep).await?;
+    uow.commit().await?;
+    tracing::debug!(user = %owner, ended, "other sessions of a user revoked");
+    Ok(ended)
+}
+
+/// The result of [`rotate_sessions_of`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Rotated {
+    /// How many other sessions ended.
+    pub ended: u64,
+    /// The new value of the kept session, for the browser's cookie; `None` when no session was kept (or
+    /// it no longer exists).
+    pub secret: Option<SessionSecret>,
+}
+
+/// Rotation after a change of privileges (password, second factor, administrator flag): ends every
+/// session of the user except `keep` and gives `keep` a new value, so a value an attacker saw before
+/// the change is worthless. The interface sets the returned value as the browser's cookie. Without `keep`
+/// every session ends. Users rotate their own; administrators and `System` anyone's.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (the user).
+pub async fn rotate_sessions_of(
+    ctx: &Ctx,
+    actor: &Actor,
+    user: UserRef,
+    keep: Option<SessionId>,
+) -> Result<Rotated, Error> {
+    policy::signed_in(actor)?;
+    let owner = users::get_user(ctx, &Actor::System, user).await?.id;
+    policy::access(actor, owner)?;
+    let mut uow = ctx.write(actor).await?;
+    let rotated = rotate_in(uow.tx(), owner, keep).await?;
+    uow.commit().await?;
+    Ok(rotated)
+}
+
+/// [`rotate_sessions_of`] inside a transaction of the caller, without a permission check: the caller
+/// (a service that changed the user's privileges) decided already.
+pub(crate) async fn rotate_in(
+    tx: &mut cove_store::WriteTx,
+    owner: UserId,
+    keep: Option<SessionId>,
+) -> Result<Rotated, Error> {
+    let ended = store::delete_of_user_except(tx, owner, keep).await?;
+    let mut secret = None;
+    if let Some(keep) = keep {
+        let fresh = SessionSecret(random_value()?);
+        if store::get(&mut *tx, keep)
+            .await?
+            .is_some_and(|row| row.user_id == owner)
+            && store::replace_hash(tx, keep, &hash_value(fresh.expose())).await?
+        {
+            secret = Some(fresh);
+        }
+    }
+    tracing::debug!(user = %owner, ended, rotated = secret.is_some(), "sessions rotated");
+    Ok(Rotated { ended, secret })
+}
+
+/// A short, language-neutral summary of a `User-Agent` header: `Firefox, Linux`, `Chrome, Windows`,
+/// `Safari, iOS`. Only the browser family and the operating system family are kept, so the stored text
+/// is not a fingerprint. Empty when neither is recognised.
+pub fn summarize_user_agent(header: &str) -> String {
+    let mut end = header.len().min(USER_AGENT_MAX_BYTES);
+    while !header.is_char_boundary(end) {
+        end -= 1;
+    }
+    let ua = &header[..end];
+    let has = |needle: &str| ua.contains(needle);
+    // Order matters: most browsers also claim to be Chrome or Safari.
+    let browser = if has("Edg/") || has("Edge/") || has("EdgA/") || has("EdgiOS/") {
+        Some("Edge")
+    } else if has("OPR/") || has("Opera") {
+        Some("Opera")
+    } else if has("Firefox/") || has("FxiOS/") {
+        Some("Firefox")
+    } else if has("Chrome/") || has("CriOS/") || has("Chromium/") {
+        Some("Chrome")
+    } else if has("Safari/") && has("Version/") {
+        Some("Safari")
+    } else if has("curl/") {
+        Some("curl")
+    } else {
+        None
+    };
+    let system = if has("Windows") {
+        Some("Windows")
+    } else if has("Android") {
+        Some("Android")
+    } else if has("iPhone") || has("iPad") || has("iPod") {
+        Some("iOS")
+    } else if has("Mac OS X") || has("Macintosh") {
+        Some("macOS")
+    } else if has("CrOS") {
+        Some("ChromeOS")
+    } else if has("Linux") || has("X11") {
+        Some("Linux")
+    } else {
+        None
+    };
+    match (browser, system) {
+        (Some(b), Some(s)) => format!("{b}, {s}"),
+        (Some(only), None) | (None, Some(only)) => only.to_owned(),
+        (None, None) => String::new(),
+    }
 }
 
 /// Deletes the sessions that ended (expired or idle) of all users, for a periodic job. `System` only.
