@@ -20,7 +20,7 @@ makes a newer push to the pull request cancel the run in progress.
 | `clippy` | `cargo clippy --workspace --all-targets -- -D warnings` | any warning |
 | `test` | `cargo test --workspace --all-targets`, then `cargo test --workspace --doc` | any failing test or doc test |
 | `deny` | `cargo deny check licenses advisories bans sources` with `deny.toml` | GPL/AGPL/LGPL or unlisted license, advisory, banned crate, unknown source |
-| `msrv` | `cargo check --workspace` on Rust 1.88 | the code needs a newer compiler than `rust-version` |
+| `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
 
 `RUSTFLAGS=-D warnings` is set for all jobs. The build cache is Swatinem/rust-cache, keyed by the

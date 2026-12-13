@@ -6,7 +6,7 @@ Status: accepted (owner, 2026-12-13)
 
 | Topic | Choice | Reason |
 |---|---|---|
-| Language | Rust, edition 2024, MSRV equal to rgit's | one toolchain with the library |
+| Language | Rust, edition 2024, MSRV at least rgit's (1.94 since 2026-12-13: sqlx 0.9, which bundles an SQLite with the fix for RUSTSEC-2026-0459, needs it) | one toolchain with the library; security fixes of dependencies come before an older compiler |
 | Runtime and HTTP | tokio, axum, rustls | mature, streaming, HTTP/2 |
 | Database | SQLite (bundled, WAL, one writer and a reader pool) through sqlx; PostgreSQL as an option in M47, not earlier | zero setup; SQL kept in a portable subset |
 | Migrations | embedded, forward only, run at start after a copy of the database | upgrades without tools |

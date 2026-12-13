@@ -18,7 +18,7 @@ Working rules for contributors and agents. The short version of the rules is in
 
 ## Build and run
 
-Rust 1.88 or newer (`rust-version` in `Cargo.toml`, checked by CI), edition 2024. The common commands are in
+Rust 1.94 or newer (`rust-version` in `Cargo.toml`, checked by CI), edition 2024. The common commands are in
 the `justfile` (`just` lists them); each is a plain `cargo` call.
 
 ```
@@ -27,7 +27,7 @@ just run                   # cargo run -p rgit-cove --
 ```
 
 Needs only a Rust toolchain: no git program is required to run the server. For `just deny` install
-`cargo-deny`; `just msrv` needs `rustup toolchain install 1.88`.
+`cargo-deny`; `just msrv` needs `rustup toolchain install 1.94`.
 
 ## Test policy (ADR 0006)
 
