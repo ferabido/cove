@@ -1,6 +1,7 @@
 //! Applications (OAuth clients): register, list, look up, change, rotate the secret of and delete them
 //! (E03.17). The owner is a user, an organization (its owners manage them) or the instance (administrators).
 
+use crate::security_log::{NewEntry, kinds};
 use cove_store::Timestamp;
 use cove_store::ids::{ApplicationId, UserId};
 use cove_store::oauth::{self as store, ApplicationRow, ListApplications, NewApplication};
@@ -299,6 +300,7 @@ pub async fn create_application(
     )
     .await?;
     store::set_redirect_uris(uow.tx(), id, &uris).await?;
+    uow.audit(NewEntry::new(kinds::APPLICATION_CREATED).detail("application_id", id.get()));
     uow.commit().await?;
     tracing::debug!(application = %id, "OAuth application registered");
     Ok(CreatedApplication {
@@ -431,6 +433,7 @@ pub async fn update_application(
         current.redirect_uris = uris;
         current.updated_at = now;
     }
+    uow.audit(NewEntry::new(kinds::APPLICATION_UPDATED).detail("application_id", row.id.get()));
     uow.commit().await?;
     Ok(current)
 }
@@ -453,6 +456,7 @@ pub async fn rotate_application_secret(
     let now = uow.now();
     store::set_secret_hash(uow.tx(), id, &hash_secret(secret.expose()), now).await?;
     let uris = store::redirect_uris(uow.tx(), id).await?;
+    uow.audit(NewEntry::new(kinds::APPLICATION_SECRET_ROTATED).detail("application_id", id.get()));
     uow.commit().await?;
     let mut application = info(row, uris)?;
     application.updated_at = now;
@@ -469,6 +473,7 @@ pub async fn delete_application(ctx: &Ctx, actor: &Actor, id: ApplicationId) -> 
     load(ctx, actor, id, Access::Write).await?;
     let mut uow = ctx.write(actor).await?;
     store::delete_application(uow.tx(), id).await?;
+    uow.audit(NewEntry::new(kinds::APPLICATION_DELETED).detail("application_id", id.get()));
     uow.commit().await?;
     tracing::debug!(application = %id, "OAuth application deleted");
     Ok(())

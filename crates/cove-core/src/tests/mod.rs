@@ -21,6 +21,7 @@ mod registration;
 mod repos;
 mod repos_access;
 mod repos_settings;
+mod security_log;
 mod sessions;
 mod setup;
 mod teams;

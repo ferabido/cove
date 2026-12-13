@@ -288,6 +288,11 @@ pub fn t(key: &str) -> Cow<'static, str> {
     current().t(key)
 }
 
+/// Whether the catalogue of the current locale has a message for `key`.
+pub fn has(key: &str) -> bool {
+    catalogue(current()).contains_key(key)
+}
+
 /// The message with one placeholder replaced.
 pub fn tf(key: &str, name: &str, value: &str) -> String {
     current().format(key, &[(name, value)])

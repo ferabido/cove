@@ -730,7 +730,8 @@ async fn delete_repository_moves_the_directory_to_the_trash_and_frees_the_name()
     ))
     .await;
     deleted.unwrap();
-    assert!(queries <= 3, "{queries} queries");
+    // One of them writes the security log.
+    assert!(queries <= 4, "{queries} queries");
 
     assert_eq!(
         repos::get_repository(f.ctx(), &Actor::System, repo.id.into()).await,

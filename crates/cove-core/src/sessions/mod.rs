@@ -65,11 +65,12 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::actor::{Actor, UserActor};
+use crate::actor::{Actor, ActorRef, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::events::{Event, NewDeviceSignIn};
 use crate::twofa::{self, PendingSignIn, SecondFactorAnswer};
+use crate::security_log::{self, NewEntry, Outcome, kinds};
 use crate::users::{self, Credentials, User, UserRef};
 
 /// A session ends this long after the sign-in at the latest.
@@ -263,13 +264,24 @@ pub async fn begin_sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<Si
     let throttle = ctx.sign_ins();
     if let Err(retry_after) = throttle.check(&account, input.client, ctx.now()) {
         tracing::info!("sign-in refused: too many failed attempts");
+        security_log::record(
+            ctx,
+            &Actor::Anonymous,
+            NewEntry::new(kinds::SIGN_IN).outcome(Outcome::Blocked),
+        )
+        .await;
         return Err(Error::RateLimited { retry_after });
     }
     let authenticated = match users::authenticate(ctx, actor, input.credentials).await {
         Ok(authenticated) => authenticated,
         Err(Error::Unauthenticated) => {
             throttle.failed(&account, input.client, ctx.now());
+            record_failed_sign_in(ctx, &account, "wrong_credentials").await;
             return Err(Error::Unauthenticated);
+        }
+        Err(Error::Forbidden) => {
+            record_failed_sign_in(ctx, &account, "disabled").await;
+            return Err(Error::Forbidden);
         }
         Err(other) => return Err(other),
     };
@@ -350,6 +362,7 @@ async fn start_session(
     let device = user_agent.map(summarize_user_agent).unwrap_or_default();
     let address = client.map(|ip| ip.to_string()).unwrap_or_default();
     let new_device = !store::has_device(uow.tx(), user_id, &device).await?;
+    uow.audit(NewEntry::new(kinds::SIGN_IN).subject(user_id));
     let expires_at = now.checked_add(SESSION_LIFETIME).ok_or(Error::Internal)?;
     let id = store::insert(
         uow.tx(),
@@ -387,6 +400,18 @@ async fn start_session(
         user: authenticated.user,
         actor: authenticated.actor,
     })
+}
+
+/// Writes the failed sign-in into the security log. The login that was tried is not stored (people type
+/// passwords into the name field); the account is, when the login names one.
+async fn record_failed_sign_in(ctx: &Ctx, account: &str, reason: &str) {
+    let mut entry = NewEntry::new(kinds::SIGN_IN)
+        .outcome(Outcome::Failed)
+        .detail("reason", reason);
+    if let Ok(Some(found)) = cove_store::users::find_login(ctx.store().reader(), account).await {
+        entry = entry.subject(found.user.id);
+    }
+    security_log::record(ctx, &Actor::Anonymous, entry).await;
 }
 
 /// Resolves a presented session value to its session and actor. An unknown, ended or malformed value and
@@ -431,7 +456,15 @@ pub async fn sign_out(ctx: &Ctx, value: &str) -> Result<(), Error> {
     let mut tx = ctx.store().write().await?;
     if let Some(found) = store::find_by_hash(&mut tx, &hash_value(value)).await? {
         store::delete(&mut tx, found.session.id).await?;
-        tracing::debug!(session = %found.session.id, user = %found.session.user_id, "signed out");
+        let user = found.session.user_id;
+        security_log::insert(
+            &mut tx,
+            ActorRef::User { user },
+            ctx.now(),
+            NewEntry::new(kinds::SIGN_OUT).subject(user),
+        )
+        .await?;
+        tracing::debug!(session = %found.session.id, user = %user, "signed out");
     }
     tx.commit().await?;
     Ok(())
@@ -446,6 +479,7 @@ pub async fn revoke_session(ctx: &Ctx, actor: &Actor, session: SessionId) -> Res
     let row = store::get(uow.tx(), session).await?.ok_or(Error::NotFound)?;
     policy::access_existing(actor, row.user_id)?;
     store::delete(uow.tx(), session).await?;
+    uow.audit(NewEntry::new(kinds::SESSION_REVOKED).subject(row.user_id));
     uow.commit().await?;
     tracing::debug!(session = %session, user = %row.user_id, "session revoked");
     Ok(())
@@ -461,6 +495,11 @@ pub async fn revoke_sessions(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<
     policy::access(actor, owner)?;
     let mut uow = ctx.write(actor).await?;
     let ended = store::delete_of_user(uow.tx(), owner).await?;
+    uow.audit(
+        NewEntry::new(kinds::SESSIONS_REVOKED)
+            .subject(owner)
+            .detail("ended", ended),
+    );
     uow.commit().await?;
     tracing::debug!(user = %owner, ended, "all sessions of a user revoked");
     Ok(ended)

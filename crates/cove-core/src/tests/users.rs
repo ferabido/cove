@@ -64,7 +64,8 @@ async fn create_user_writes_the_account_and_publishes_an_event() {
     };
     let (created, queries) = count_queries(users::create_user(&t.ctx, &Actor::System, input)).await;
     let created = created.unwrap();
-    assert!(queries <= 2, "{queries} queries");
+    // The account and its entry in the security log.
+    assert!(queries <= 3, "{queries} queries");
 
     assert_eq!(created.name, "Alice");
     assert_eq!(created.display_name, "Alice Liddell");

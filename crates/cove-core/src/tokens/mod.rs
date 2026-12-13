@@ -9,6 +9,7 @@
 
 mod policy;
 
+use crate::security_log::{NewEntry, kinds};
 use std::fmt;
 
 use cove_store::Timestamp;
@@ -294,6 +295,17 @@ pub(crate) async fn insert_token(
     if let Some(list) = &new.repositories {
         store::insert_repositories(uow.tx(), id, list).await?;
     }
+    if new.oauth_grant.is_none() {
+        // Tokens of OAuth grants are covered by the grant.
+        uow.audit(
+            NewEntry::new(kinds::TOKEN_CREATED)
+                .subject(new.owner)
+                .detail("token_id", id.get())
+                .detail("name", name)
+                .detail("scopes", scopes_text.clone())
+                .detail("read_only", new.read_only),
+        );
+    }
     Ok(CreatedToken {
         token: TokenInfo {
             id,
@@ -398,6 +410,11 @@ pub async fn revoke_token(ctx: &Ctx, actor: &Actor, token: TokenId) -> Result<()
     let row = store::get(uow.tx(), token).await?.ok_or(Error::NotFound)?;
     policy::access_existing(actor, row.user_id, Access::Write)?;
     store::delete(uow.tx(), token).await?;
+    uow.audit(
+        NewEntry::new(kinds::TOKEN_REVOKED)
+            .subject(row.user_id)
+            .detail("token_id", token.get()),
+    );
     uow.commit().await?;
     tracing::debug!(token = %token, user = %row.user_id, "access token revoked");
     Ok(())

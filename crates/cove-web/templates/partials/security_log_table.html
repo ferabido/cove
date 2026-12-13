@@ -1,0 +1,39 @@
+{#- The filter form and the table of the security log pages; `log` is the page's `Log`. -#}
+<form class="form form-inline" method="get" action="{{ log.path }}" id="security-log-filter">
+<label class="label" for="log-kind">{{ crate::i18n::t("security_log.kind") }}</label>
+<select class="select" id="log-kind" name="kind">
+<option value=""{% if log.kind.is_empty() %} selected{% endif %}>{{ crate::i18n::t("security_log.all_kinds") }}</option>
+{%- for (value, label) in log.kinds %}
+<option value="{{ value }}"{% if log.kind == *value %} selected{% endif %}>{{ label }}</option>
+{%- endfor %}
+</select>
+<label class="label" for="log-outcome">{{ crate::i18n::t("security_log.outcome") }}</label>
+<select class="select" id="log-outcome" name="outcome">
+<option value=""{% if log.outcome.is_empty() %} selected{% endif %}>{{ crate::i18n::t("security_log.all_outcomes") }}</option>
+<option value="ok"{% if log.outcome == "ok" %} selected{% endif %}>{{ crate::i18n::t("security_log.outcome_ok") }}</option>
+<option value="failed"{% if log.outcome == "failed" %} selected{% endif %}>{{ crate::i18n::t("security_log.outcome_failed") }}</option>
+<option value="blocked"{% if log.outcome == "blocked" %} selected{% endif %}>{{ crate::i18n::t("security_log.outcome_blocked") }}</option>
+</select>
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("security_log.filter") }}</button>
+</form>
+{%- if log.rows.is_empty() %}
+<p class="muted" id="security-log-empty">{{ crate::i18n::t("security_log.empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table" id="security-log">
+<thead><tr><th>{{ crate::i18n::t("security_log.when") }}</th><th>{{ crate::i18n::t("security_log.what") }}</th><th>{{ crate::i18n::t("security_log.actor") }}</th>{% if log.show_subject %}<th>{{ crate::i18n::t("security_log.subject") }}</th>{% endif %}<th>{{ crate::i18n::t("security_log.address") }}</th><th>{{ crate::i18n::t("security_log.details") }}</th></tr></thead>
+<tbody>
+{%- for row in log.rows %}
+<tr class="security-log-row" data-kind="{{ row.kind }}" data-outcome="{{ row.outcome }}">
+<td title="{{ crate::i18n::datetime(row.at) }}">{{ crate::i18n::datetime(row.at) }}</td>
+<td>{{ row.label }}{% if row.outcome != "ok" %} <span class="badge">{{ row.outcome_label }}</span>{% endif %}</td>
+<td>{{ row.actor }}</td>
+{%- if log.show_subject %}<td>{{ row.subject }}</td>{% endif %}
+<td><code>{{ row.address }}</code></td>
+<td>{{ row.details }}</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+{%- if let Some(href) = log.next_href %}
+<p><a class="btn btn-sm" id="security-log-next" href="{{ href }}">{{ crate::i18n::t("security_log.older") }}</a></p>
+{%- endif %}

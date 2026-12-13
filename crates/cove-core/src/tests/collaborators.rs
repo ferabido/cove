@@ -461,8 +461,8 @@ async fn collaborator_commands_cost_a_few_queries() {
     let added: Collaborator = added.unwrap();
     assert_eq!(added.role, Role::Read);
     assert!(
-        queries <= 3,
-        "{queries} queries: repository with grants, user, insert"
+        queries <= 4,
+        "{queries} queries: repository with grants, user, insert, security log"
     );
     let (changed, queries) = count_queries(collaborators::set_collaborator_role(
         f.ctx(),
@@ -472,8 +472,8 @@ async fn collaborator_commands_cost_a_few_queries() {
     .await;
     changed.unwrap();
     assert!(
-        queries <= 4,
-        "{queries} queries: repository, user, collaborator, update"
+        queries <= 5,
+        "{queries} queries: repository, user, collaborator, update, security log"
     );
     let (listed, queries) = count_queries(collaborators::list_collaborators(
         f.ctx(),
@@ -492,7 +492,7 @@ async fn collaborator_commands_cost_a_few_queries() {
     .await;
     left.unwrap();
     assert!(
-        queries <= 3,
-        "{queries} queries: repository with grants, role, delete"
+        queries <= 4,
+        "{queries} queries: repository with grants, role, delete, security log"
     );
 }

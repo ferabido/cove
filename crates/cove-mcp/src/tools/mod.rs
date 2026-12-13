@@ -12,6 +12,7 @@ pub mod orgs;
 pub mod repositories;
 pub mod search;
 pub mod sessions;
+pub mod security_log;
 pub mod settings;
 mod shared;
 pub mod teams;
@@ -91,7 +92,7 @@ pub const APPLICATIONS: Toolset = Toolset {
 pub const ADMIN: Toolset = Toolset {
     name: "admin",
     title: "Administration",
-    description: "Administration of the instance, for administrators: the audit trail of tool calls.",
+    description: "Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance.",
     default: false,
 };
 
@@ -138,6 +139,7 @@ pub fn registry() -> Registry {
     issues::register(&mut registry);
     applications::register(&mut registry);
     admin::register(&mut registry);
+    security_log::register(&mut registry);
     oidc::register(&mut registry);
     registry
 }

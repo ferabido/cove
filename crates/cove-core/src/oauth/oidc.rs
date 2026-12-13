@@ -29,6 +29,7 @@
 //! next to the API scopes (or alone: the access token then opens nothing but the userinfo endpoint). They
 //! belong to the grant. A refresh may not narrow them.
 
+use crate::security_log::{NewEntry, kinds};
 use std::fmt;
 use std::time::Duration;
 
@@ -297,6 +298,7 @@ pub async fn rotate_signing_key(ctx: &Ctx, actor: &Actor) -> Result<KeyInfo, Err
         },
     )
     .await?;
+    uow.audit(NewEntry::new(kinds::SIGNING_KEY_ROTATED).detail("kid", key.kid.clone()));
     uow.commit().await?;
     tracing::info!(kid = %key.kid, "OpenID Connect signing key rotated");
     Ok(KeyInfo {

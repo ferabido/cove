@@ -36,6 +36,7 @@ pub mod orgs;
 mod page;
 pub mod ratelimit;
 pub mod repos;
+pub mod security_log;
 pub mod sessions;
 pub mod setup;
 pub mod teams;
