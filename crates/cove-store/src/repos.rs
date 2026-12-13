@@ -4,17 +4,20 @@
 //!
 //! Rules (name forms, who may see or change what, when a redirect is written or dropped, the order of
 //! database and disk work) live in `cove-core`; this module only stores and finds rows. Rows are read
-//! together with their owner's name. Names are looked up by their lowercase form, which the caller
-//! computes.
+//! together with their owner's name, kind and visibility (the owner is a user or an organization,
+//! `0011_organizations.sql`). Names are looked up by their lowercase form, which the caller computes; an
+//! owner name also matches an old name of a renamed owner (`owner_redirects`).
 //!
 //! The access check of `cove-core` needs, besides the row, what the acting user holds on the repository
-//! besides owning it ([`RepoGrants`]: their collaborator role; their teams' levels from M11). The
-//! `*_with_grants` functions and [`list`] read both in one query, for the user passed as `viewer`.
+//! besides owning it ([`RepoGrants`]: their collaborator role, whether they own or belong to the
+//! organization that owns it; their teams' levels from E05.11). The `*_with_grants` functions and
+//! [`list`] read both in one query, for the user passed as `viewer` (the SQL is in `crate::grants`).
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
+use crate::grants::{push_grant_columns, push_org_member, push_org_owner};
 use crate::ids::{RepoId, UserId};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
@@ -24,33 +27,34 @@ use crate::users::like_prefix;
 /// A macro, so the queries that are not built at run time stay `&'static str` (`concat!`).
 macro_rules! repo_columns {
     () => {
-        "r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, r.website, \
-         r.visibility, r.default_branch, r.object_format, r.is_empty, r.git_size, r.is_archived, \
-         r.archived_at, r.created_at, r.updated_at"
+        "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
+         r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
+         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.created_at, r.updated_at"
     };
 }
 
-/// The columns of [`RepoGrants`] for the viewer bound as `$p` (a literal such as `"$2"`); a `NULL` viewer
-/// reads no grants.
-macro_rules! grant_columns {
-    ($p:literal) => {
-        concat!(
-            "(SELECT c.role FROM repository_collaborators c WHERE c.repository_id = r.id AND c.user_id = ",
-            $p,
-            ") AS collaborator_role"
-        )
+/// The owner named `$1` (lowercase): the user or organization of that name, or else the one an old name
+/// redirects to (`owner_redirects`).
+macro_rules! owner_named {
+    () => {
+        "COALESCE((SELECT o.id FROM users o WHERE o.lower_name = $1), \
+         (SELECT x.owner_id FROM owner_redirects x WHERE x.lower_name = $1))"
     };
 }
 
-/// The condition of [`get_by_name`]: the repository `$2` of the owner `$1`, or else the one an old name
-/// of that owner redirects to.
+/// The condition of [`get_by_name`]: the repository `$2` of the owner named `$1` ([`owner_named!`]), or
+/// else the one an old name of that owner redirects to.
 macro_rules! by_name_or_redirect {
     () => {
-        " WHERE r.id = COALESCE(\
-           (SELECT n.id FROM repositories n JOIN users o ON o.id = n.owner_id \
-             WHERE o.lower_name = $1 AND n.lower_name = $2), \
-           (SELECT d.repository_id FROM repository_redirects d JOIN users o ON o.id = d.owner_id \
-             WHERE o.lower_name = $1 AND d.lower_name = $2))"
+        concat!(
+            " WHERE r.id = COALESCE(\
+             (SELECT n.id FROM repositories n WHERE n.owner_id = ",
+            owner_named!(),
+            " AND n.lower_name = $2), \
+             (SELECT d.repository_id FROM repository_redirects d WHERE d.owner_id = ",
+            owner_named!(),
+            " AND d.lower_name = $2))"
+        )
     };
 }
 
@@ -66,6 +70,10 @@ pub struct RepoRow {
     pub owner_id: UserId,
     /// The owner's name.
     pub owner_name: String,
+    /// The owner's kind: `user` or `organization`.
+    pub owner_kind: String,
+    /// The owner's visibility: `public`, `limited` or `private` (users: `public`).
+    pub owner_visibility: String,
     /// The name as given.
     pub name: String,
     /// The name in lowercase (unique per owner).
@@ -101,7 +109,11 @@ pub struct RepoGrants {
     /// The viewer's collaborator role (`read`, `write` or `admin`); `None` when they are no collaborator
     /// or no viewer was given.
     pub collaborator_role: Option<String>,
-    // M11: the levels of the viewer's teams in the owning organization.
+    /// The viewer owns the organization that owns the repository.
+    pub org_owner: bool,
+    /// The viewer is a member of the organization that owns the repository (until E05.12: an owner).
+    pub org_member: bool,
+    // E05.11: the levels of the viewer's teams in the owning organization.
 }
 
 /// A repository with the grants of the viewer it was read for.
@@ -192,9 +204,10 @@ pub async fn get<'e>(
     Ok(row)
 }
 
-/// The repository `lower_name` of the user `owner_lower_name` (both lowercase): the repository of that
-/// name, or else the one an old name of that owner redirects to ([`add_redirect`]). The row has the
-/// current names; the caller sees a redirect by comparing them with what it asked for. One query.
+/// The repository `lower_name` of the owner `owner_lower_name` (both lowercase; the owner may be an old
+/// name of a renamed owner): the repository of that name, or else the one an old name of that owner
+/// redirects to ([`add_redirect`]). The row has the current names; the caller sees a redirect by comparing
+/// them with what it asked for. One query.
 pub async fn get_by_name<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     owner_lower_name: &str,
@@ -256,7 +269,7 @@ pub async fn get_by_name_with_grants<'e>(
     Ok(row)
 }
 
-/// Lets the old name `lower_name` of `owner` lead to `repository` (after a rename, or a transfer in M11),
+/// Lets the old name `lower_name` of `owner` lead to `repository` (after a rename or a transfer),
 /// replacing a redirect of that name to another repository.
 // Ported from Gitea (MIT), models/repo/redirect.go (`NewRedirect`), see THIRD-PARTY-NOTICES.md.
 pub async fn add_redirect(
@@ -422,8 +435,9 @@ pub enum Visible {
     All,
     /// Public repositories only (anonymous visitors).
     Public,
-    /// What a signed-in user sees: public and internal repositories, their own, and those they
-    /// collaborate on (M11: and those of their teams).
+    /// What a signed-in user sees: public and internal repositories of owners they may see, their own,
+    /// those they collaborate on and those of the organizations they own (E05.11: and those of their
+    /// teams).
     SignedIn(UserId),
 }
 
@@ -436,7 +450,7 @@ pub struct ListRepos<'a> {
     pub only: Option<&'a [RepoId]>,
     /// The user whose grants are read with each row (see [`RepoWithGrants`]).
     pub viewer: Option<UserId>,
-    /// Only repositories of the user with this lowercase name.
+    /// Only repositories of the owner (user or organization) with this lowercase name.
     pub owner_lower_name: Option<&'a str>,
     /// Only repositories of this visibility (`public`, `internal` or `private`).
     pub visibility: Option<&'a str>,
@@ -487,35 +501,44 @@ pub async fn list<'e>(
 /// [`list`] and the discovery searches.
 pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
-        "SELECT {REPO_COLUMNS}, (SELECT c.role FROM repository_collaborators c \
-         WHERE c.repository_id = r.id AND c.user_id = "
-    ));
-    query
-        .push_bind(viewer)
-        .push(") AS collaborator_role FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1");
+    let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT {REPO_COLUMNS}, "));
+    push_grant_columns(&mut query, viewer);
+    query.push(" FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1");
     query
 }
 
-/// Appends the conditions that restrict a query over `repositories r` to what an actor may see (the SQL
-/// twin of the access decision, see `cove_core::repos`): shared by [`list`] and the discovery searches, so
-/// no list has a rule of its own.
+/// Appends the conditions that restrict a query over `repositories r JOIN users u` (the owner) to what
+/// an actor may see (the SQL twin of the access decision, see `cove_core::repos::access`): shared by
+/// [`list`] and the discovery searches, so no list has a rule of its own.
+///
+/// A signed-in user sees a public or internal repository whose owner they may see (a public or limited
+/// owner, or an organization they belong to), their own, those they collaborate on and those of the
+/// organizations they own; anonymous visitors public repositories of public owners.
+// Owner visibility ported from Gitea (MIT), models/organization/org.go (`HasOrgOrUserVisible`), see
+// THIRD-PARTY-NOTICES.md.
 pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible, only: Option<&[RepoId]>) {
     match visible {
         Visible::All => {}
         Visible::Public => {
-            query.push(" AND r.visibility = 'public'");
+            query.push(" AND r.visibility = 'public' AND u.visibility = 'public'");
         }
         Visible::SignedIn(user) => {
+            query.push(
+                " AND ((r.visibility IN ('public', 'internal') \
+                 AND (u.visibility IN ('public', 'limited') OR",
+            );
+            push_org_member(query, "r.owner_id", user);
             query
-                .push(" AND (r.visibility IN ('public', 'internal') OR r.owner_id = ")
+                .push(")) OR r.owner_id = ")
                 .push_bind(user)
                 .push(
-                    " OR EXISTS (SELECT 1 FROM repository_collaborators m \
-                     WHERE m.repository_id = r.id AND m.user_id = ",
+                    " OR EXISTS (SELECT 1 FROM repository_collaborators k \
+                     WHERE k.repository_id = r.id AND k.user_id = ",
                 )
                 .push_bind(user)
-                .push("))");
+                .push(") OR");
+            push_org_owner(query, "r.owner_id", user);
+            query.push(")");
         }
     }
     if let Some(only) = only {
@@ -530,4 +553,44 @@ pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible
             query.push(")");
         }
     }
+}
+
+/// The grants of `viewer` on the repository `id` (all false when there is no such repository or no
+/// viewer), for a row read without them.
+pub async fn grants<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: RepoId,
+    viewer: Option<UserId>,
+) -> Result<RepoGrants, StoreError> {
+    let grants = sqlx::query_as(concat!(
+        "SELECT ",
+        grant_columns!("$2"),
+        " FROM repositories r WHERE r.id = $1"
+    ))
+    .bind(id)
+    .bind(viewer)
+    .fetch_optional(executor)
+    .await?;
+    Ok(grants.unwrap_or_default())
+}
+
+/// Gives a repository to another owner, as a change at `now` (a transfer, E05.13).
+/// [`StoreError::NotFound`] when there is no such repository, [`StoreError::Conflict`] when the new owner
+/// has a repository of the same name.
+pub async fn set_owner(
+    tx: &mut WriteTx,
+    id: RepoId,
+    owner: UserId,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query("UPDATE repositories SET owner_id = $2, updated_at = $3 WHERE id = $1")
+        .bind(id)
+        .bind(owner)
+        .bind(now)
+        .execute(tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
 }

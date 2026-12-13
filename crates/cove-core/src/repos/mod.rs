@@ -14,7 +14,14 @@
 //! its output carries the current name ([`Repository::full_name`]). A name is taken back as soon as a
 //! repository gets it: creating a repository or renaming one to that name drops the redirect, and renaming
 //! back to an old name works. Deleting a repository drops its redirects. Redirects belong to the owner the
-//! old name lived under, so a transfer (M11) can leave one behind as well.
+//! old name lived under, so a transfer (`transfer.rs`) leaves one behind as well, and an old name of a
+//! renamed organization leads to its repositories too (`crate::orgs`).
+//!
+//! # Owners
+//!
+//! A repository is owned by a user or an organization ([`OwnerKind`]); owners of an organization create
+//! and administer its repositories, and an organization the actor may not see hides its repositories
+//! (`access.rs`). A repository moves to another owner by a transfer (`transfer.rs`).
 //!
 //! # Storage
 //!
@@ -41,7 +48,7 @@
 //! id moves it to the trash before it is created (`RepoStorage::init`).
 
 pub(crate) mod access;
-mod rules;
+pub(crate) mod rules;
 mod settings;
 
 use std::time::Duration;
@@ -49,11 +56,12 @@ use std::time::Duration;
 use cove_git::{GitError, InitRepository};
 use cove_store::Timestamp;
 use cove_store::ids::{RepoId, UserId};
+use cove_store::orgs as org_store;
 use cove_store::repos::{self as store, ListRepos, NewRepo, RepoUpdate};
 use cove_store::users as user_store;
 use serde::{Deserialize, Serialize};
 
-use self::access::{Authorized, Db, Wanted};
+use self::access::{Authorized, Db, NewOwner, Wanted};
 pub use self::access::{RepoAccess, Role, Unit, Visibility};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
@@ -65,6 +73,8 @@ use crate::ctx::Ctx;
 use crate::deadline::library_deadline;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, RepositoryCreated, RepositoryDeleted, RepositoryUpdated};
+use crate::orgs::OrgVisibility;
+use crate::orgs::policy as org_policy;
 use crate::page::{Cursor, Page, PageRequest};
 use crate::uow::UnitOfWork;
 use crate::users::UserRef;
@@ -160,14 +170,39 @@ pub struct Repository {
     pub updated_at: Timestamp,
 }
 
-/// The owner of a repository (a user until organizations arrive, M10).
+/// The owner of a repository: a user or an organization.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct RepositoryOwner {
-    /// The user.
+    /// The user or organization (one table, one namespace: the id is a user id).
     pub id: UserId,
-    /// The user's name.
+    /// Its name.
     pub name: String,
+    /// A user or an organization.
+    pub kind: OwnerKind,
+}
+
+/// What owns a repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnerKind {
+    /// A user.
+    User,
+    /// An organization.
+    Organization,
+}
+
+impl OwnerKind {
+    pub(crate) fn from_db(text: &str) -> Result<Self, Error> {
+        match text {
+            "user" => Ok(Self::User),
+            "organization" => Ok(Self::Organization),
+            other => {
+                tracing::error!(kind = other, "unknown owner kind in the database");
+                Err(Error::Internal)
+            }
+        }
+    }
 }
 
 /// The clone URLs of a repository, from the instance's `base_url`.
@@ -214,8 +249,9 @@ impl From<RepoId> for RepoRef {
 /// break callers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct CreateRepository {
-    /// The owner; the acting user when `None` (`System` must name one). Only administrators and
-    /// `System` create repositories for other users.
+    /// The owner, a user or an organization (by name or id); the acting user when `None` (`System` must
+    /// name one). Owners of an organization create repositories for it; only administrators and `System`
+    /// create repositories for other users.
     #[serde(default)]
     pub owner: Option<UserRef>,
     /// The name (Gitea's rules): ASCII letters, digits, `-`, `_` and `.`, no `..`, at most
@@ -239,7 +275,7 @@ pub struct CreateRepository {
 /// Filter of [`list_repositories`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct RepositoryQuery {
-    /// Only repositories of this user (name, without regard to case).
+    /// Only repositories of this owner, a user or an organization (name, without regard to case).
     #[serde(default)]
     pub owner: Option<String>,
     /// Only repositories of this visibility.
@@ -301,9 +337,10 @@ pub struct TrashPurge {
 /// Creates a repository: its row and its bare repository on disk (see "Order of database and disk work"
 /// in the module documentation).
 ///
-/// Errors: `Unauthenticated`, `Forbidden` (another owner without being an administrator, a token without
-/// `write:repository`, a read-only or restricted token); `Invalid` on `owner` (`required` for `System`,
-/// `unknown`), `name` (`required`, `too_long`, `invalid`, `reserved`), `description` (`too_long`,
+/// Errors: `Unauthenticated`, `Forbidden` (another user, or an organization one does not own, without being
+/// an administrator; a token without `write:repository`, a read-only or restricted token); `Invalid` on
+/// `owner` (`required` for `System`, `unknown`: also an organization the actor may not see), `name`
+/// (`required`, `too_long`, `invalid`, `reserved`), `description` (`too_long`,
 /// `invalid`), `default_branch` (`required`, `too_long`, `invalid`); `Conflict` with
 /// [`codes::NAME_TAKEN`] when the owner has a repository of that name. Publishes
 /// [`Event::RepositoryCreated`].
@@ -330,11 +367,14 @@ pub async fn create_repository(
 
     // 3. One unit of work: the row, then the directory, then the commit.
     let mut uow = ctx.write(actor).await?;
-    let owner = match &input.owner {
-        Some(owner) => load_user(&mut uow, owner).await?,
-        None => actor.user_id().ok_or(Error::Internal)?,
+    let new_owner = match &input.owner {
+        Some(owner) => load_owner(&mut uow, actor, owner, "owner").await?.0,
+        None => NewOwner::User(actor.user_id().ok_or(Error::Internal)?),
     };
-    access::create(actor, Some(owner))?;
+    access::create(actor, Some(new_owner))?;
+    let owner = match new_owner {
+        NewOwner::User(id) | NewOwner::Organization { id, .. } => id,
+    };
     if store::name_taken(uow.tx(), owner, &lower_name, None).await? {
         return Err(Error::conflict(codes::NAME_TAKEN));
     }
@@ -677,15 +717,40 @@ pub async fn purge_trash(
     })
 }
 
-/// The user a [`UserRef`] names, inside a command's transaction; `Invalid { owner: unknown }` when there
-/// is none.
-async fn load_user(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserId, Error> {
-    let row = match user {
-        UserRef::Id(id) => user_store::get(uow.tx(), *id).await?,
-        UserRef::Name(name) => user_store::get_by_lower_name(uow.tx(), &name.to_ascii_lowercase()).await?,
+/// The owner (a user or an organization) a [`UserRef`] names, inside a command's transaction, as the
+/// access check wants it, with its row; `Invalid { <field>: unknown }` when there is none or it is an
+/// organization the actor may not see.
+pub(crate) async fn load_owner(
+    uow: &mut UnitOfWork,
+    actor: &Actor,
+    owner: &UserRef,
+    field: &'static str,
+) -> Result<(NewOwner, user_store::OwnerRow), Error> {
+    let row = match owner {
+        UserRef::Id(id) => user_store::get_owner(uow.tx(), *id).await?,
+        UserRef::Name(name) => {
+            user_store::get_owner_by_lower_name(uow.tx(), &name.to_ascii_lowercase()).await?
+        }
     };
-    row.map(|row| row.id)
-        .ok_or_else(|| Error::invalid("owner", codes::UNKNOWN))
+    let row = row.ok_or_else(|| Error::invalid(field, codes::UNKNOWN))?;
+    match OwnerKind::from_db(&row.kind)? {
+        OwnerKind::User => Ok((NewOwner::User(row.id), row)),
+        OwnerKind::Organization => {
+            let membership = match actor.user_id() {
+                Some(user) => org_store::membership(uow.tx(), row.id, user).await?,
+                None => org_store::Membership::default(),
+            };
+            let visibility = OrgVisibility::from_db(&row.visibility)?;
+            if !org_policy::sees(actor, visibility, membership.member || membership.owner) {
+                return Err(Error::invalid(field, codes::UNKNOWN));
+            }
+            let new_owner = NewOwner::Organization {
+                id: row.id,
+                actor_owns: membership.owner,
+            };
+            Ok((new_owner, row))
+        }
+    }
 }
 
 /// Whether every repository in `ids` exists and may be read by `owner`, decided inside a command's
@@ -729,6 +794,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         owner: RepositoryOwner {
             id: row.owner_id,
             name: row.owner_name.clone(),
+            kind: OwnerKind::from_db(&row.owner_kind)?,
         },
         name: row.name.clone(),
         full_name: format!("{}/{}", row.owner_name, row.name),

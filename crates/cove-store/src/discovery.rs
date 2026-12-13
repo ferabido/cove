@@ -1,5 +1,6 @@
-//! Discovery queries (migration `0010_discovery.sql`): sorted, keyset-paginated searches over
-//! repositories and users by a text that may occur in the name or description.
+//! Discovery queries (migrations `0010_discovery.sql`, `0011_organizations.sql`): sorted, keyset-paginated
+//! searches over repositories, users and organizations by a text that may occur in the name or
+//! description.
 //!
 //! Which rows an actor may see is decided in `cove-core` and passed in (`Visible`, `only`, the flag for
 //! disabled users); this module only turns it into SQL. The text is matched as a substring, without regard
@@ -11,6 +12,7 @@ use sqlx::sqlite::Sqlite;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
+use crate::orgs::{OrgRow, OrgsVisible, push_org_visibility, select_orgs};
 use crate::repos::{RepoWithGrants, Visible, push_visibility, select_with_grants};
 use crate::time::Timestamp;
 use crate::users::{USER_COLUMNS, UserRow, like_contains};
@@ -49,7 +51,7 @@ pub struct SearchRepos<'a> {
     pub only: Option<&'a [RepoId]>,
     /// The user whose grants are read with each row (see [`RepoWithGrants`]).
     pub viewer: Option<UserId>,
-    /// Only repositories of the user with this lowercase name.
+    /// Only repositories of the owner (user or organization) with this lowercase name.
     pub owner_lower_name: Option<&'a str>,
     /// Only repositories of this visibility (`public`, `internal` or `private`).
     pub visibility: Option<&'a str>,
@@ -161,7 +163,8 @@ pub async fn search_users<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &SearchUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE 1 = 1"));
+    let mut query =
+        QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if !filter.include_disabled {
         query.push(" AND state = 'active'");
     }
@@ -186,6 +189,53 @@ pub async fn search_users<'e>(
         &mut query,
         key,
         "id",
+        filter.descending,
+        filter.after,
+        filter.limit,
+    );
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// The filter, order and position of [`search_orgs`].
+#[derive(Clone, Copy, Debug)]
+pub struct SearchOrgs<'a> {
+    /// The organizations the actor may see.
+    pub visible: OrgsVisible,
+    /// The user whose ownership and membership are read with each row.
+    pub viewer: Option<UserId>,
+    /// Only organizations whose name or display name contains this lowercase text.
+    pub text: Option<&'a str>,
+    /// The order.
+    pub sort: Sort,
+    /// Largest key first.
+    pub descending: bool,
+    /// Only rows after this position in the order.
+    pub after: Option<After<'a>>,
+    /// At most this many rows.
+    pub limit: u32,
+}
+
+/// Organizations whose name or display name contains the text, in the asked order. One query.
+pub async fn search_orgs<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    filter: &SearchOrgs<'_>,
+) -> Result<Vec<OrgRow>, StoreError> {
+    let mut query = select_orgs(filter.viewer);
+    push_org_visibility(&mut query, filter.visible);
+    if let Some(text) = filter.text {
+        let pattern = like_contains(text);
+        query
+            .push(" AND (u.lower_name LIKE ")
+            .push_bind(pattern.clone())
+            .push(" ESCAPE '\\' OR u.display_name LIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '\\')");
+    }
+    let key = column(filter.sort, "u.lower_name", "u.updated_at", "u.created_at");
+    push_order_and_position(
+        &mut query,
+        key,
+        "u.id",
         filter.descending,
         filter.after,
         filter.limit,

@@ -10,12 +10,18 @@
 //!
 //! | Source | Level |
 //! |---|---|
-//! | `System`, an administrator of the instance, the owner | admin |
+//! | `System`, an administrator of the instance, the owner, an owner of the owning organization (E05.10) | admin |
 //! | a collaborator ([`Role`] read, write or admin) | the role |
-//! | a team of the owning organization (M11; the hook is [`Grants::team_levels`], empty until then) | the team's level |
+//! | a team of the owning organization (E05.11; the hook is [`Grants::team_levels`], empty until then) | the team's level |
 //! | the [`Visibility`]: `public` for everyone (anonymous visitors only while the instance does not require signing in), `internal` for every signed-in user | read |
 //!
-//! A `private` repository gives nothing by its visibility. What a level allows is decided per **unit**
+//! A `private` repository gives nothing by its visibility. Neither does any repository of an **owner the
+//! actor may not see** ([`OrgVisibility`], Gitea's `HasOrgOrUserVisible`): a `limited` organization's
+//! repositories count as `internal` at most (never for anonymous visitors), a `private` organization's as
+//! `private` for everyone but its members (until E05.12: its owners). Grants (collaborators, teams,
+//! ownership) are not affected. Users are always `public` owners for now.
+//!
+//! What a level allows is decided per **unit**
 //! ([`Unit`]) by one table, [`RepoAccess::allows`]:
 //!
 //! | Level | code, issues, pull requests, releases, wiki | settings |
@@ -60,7 +66,9 @@
 //! | Other action | Allowed to |
 //! |---|---|
 //! | Create a repository owned by oneself | every user; a token needs `write:repository`, not read-only and not restricted to repositories |
+//! | Create a repository owned by an organization | its owners (E05.11: teams that may create repositories), administrators and `System` (tokens as above) |
 //! | Create a repository owned by another user | administrators and `System` (tokens as above) |
+//! | Accept or decline a transfer to an owner | whoever may create a repository owned by it (the rows above) |
 //! | Empty the trash | administrators and `System`; an administrator's token needs `write:admin` |
 //! | Add, change and remove collaborators | admins of the repository (writing the settings unit) |
 //! | List collaborators | admins of the repository (reading the settings unit: an admin's read token will do) |
@@ -69,7 +77,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cove_store::collaborators as collaborator_store;
 use cove_store::ids::{RepoId, UserId};
 use cove_store::repos::{self as store, RepoGrants, RepoRow, RepoWithGrants, Visible};
 use cove_store::{Store, WriteTx};
@@ -79,6 +86,7 @@ use super::{RepoRef, rules};
 use crate::actor::{Access, Actor, Scope, ScopeCategory};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
+use crate::orgs::OrgVisibility;
 
 /// What an actor may do with a repository, in increasing order: each level includes the ones before.
 /// What each level allows per unit is [`RepoAccess::allows`].
@@ -265,18 +273,35 @@ impl Wanted {
 pub(crate) struct Subject {
     pub(crate) id: RepoId,
     pub(crate) owner: UserId,
+    /// Who may see the owner (users: `public`).
+    pub(crate) owner_visibility: OrgVisibility,
     pub(crate) visibility: Visibility,
     pub(crate) archived: bool,
 }
 
 impl Subject {
-    fn of(row: &RepoRow) -> Result<Self, Error> {
+    pub(crate) fn of(row: &RepoRow) -> Result<Self, Error> {
         Ok(Self {
             id: row.id,
             owner: row.owner_id,
+            owner_visibility: OrgVisibility::from_db(&row.owner_visibility)?,
             visibility: Visibility::from_db(&row.visibility)?,
             archived: row.archived,
         })
+    }
+
+    /// The visibility that counts for someone who is a member of the owning organization or not: an
+    /// owner they may not see hides the repository. Ported from Gitea (MIT),
+    /// models/organization/org.go (`HasOrgOrUserVisible`) and models/perm/access/repo_permission.go,
+    /// see THIRD-PARTY-NOTICES.md.
+    pub(crate) fn visibility_for(self, member: bool) -> Visibility {
+        match self.owner_visibility {
+            OrgVisibility::Public => self.visibility,
+            OrgVisibility::Limited if self.visibility == Visibility::Public => Visibility::Internal,
+            OrgVisibility::Limited => self.visibility,
+            OrgVisibility::Private if member => self.visibility,
+            OrgVisibility::Private => Visibility::Private,
+        }
     }
 }
 
@@ -285,8 +310,14 @@ impl Subject {
 pub(crate) struct Grants {
     /// Their collaborator role.
     pub(crate) collaborator: Option<Role>,
-    /// The levels of their teams that have the repository (M11: organizations and teams). Empty until
-    /// then; the decision already takes the highest.
+    /// They own the organization that owns the repository (E05.10; E05.11: they are in its owners team):
+    /// admin.
+    pub(crate) org_owner: bool,
+    /// They are a member of the organization that owns the repository (until E05.12: an owner): they see
+    /// it even when it is private.
+    pub(crate) org_member: bool,
+    /// The levels of their teams that have the repository (E05.11). Empty until then; the decision
+    /// already takes the highest.
     pub(crate) team_levels: Vec<RepoAccess>,
 }
 
@@ -298,6 +329,8 @@ impl Grants {
                 .as_deref()
                 .map(Role::from_db)
                 .transpose()?,
+            org_owner: grants.org_owner,
+            org_member: grants.org_member,
             team_levels: Vec::new(),
         })
     }
@@ -308,13 +341,19 @@ impl Grants {
             .map(Role::level)
             .into_iter()
             .chain(self.team_levels.iter().copied())
+            .chain(self.org_owner.then_some(RepoAccess::Admin))
             .max()
     }
 
-    /// Whether they give anything (the list filter's view of them).
+    /// Whether they belong to the owning organization (an owner does).
+    fn member(&self) -> bool {
+        self.org_member || self.org_owner
+    }
+
+    /// Whether they give a level (the list filter's view of them).
     #[cfg(test)]
     fn any(&self) -> bool {
-        self.collaborator.is_some() || !self.team_levels.is_empty()
+        self.collaborator.is_some() || self.org_owner || !self.team_levels.is_empty()
     }
 }
 
@@ -335,7 +374,8 @@ pub(crate) fn decide(
     let Some((repo, grants)) = repo else {
         return Err(Error::NotFound);
     };
-    let level = level(actor, repo, grants, wanted.unit.scope_category());
+    let visibility = repo.visibility_for(grants.member());
+    let level = level(actor, repo, visibility, grants, wanted.unit.scope_category());
     if let Some((own, most)) = level
         && own
             .allows(wanted.unit)
@@ -351,7 +391,7 @@ pub(crate) fn decide(
     }
     // Without any level, only a public repository may be known to exist; a token restricted to other
     // repositories does not see this one at all, public or not (E03.4).
-    if level.is_none() && (repo.visibility != Visibility::Public || !actor.may_access_repository(repo.id)) {
+    if level.is_none() && (visibility != Visibility::Public || !actor.may_access_repository(repo.id)) {
         Err(Error::NotFound)
     } else if matches!(actor, Actor::Anonymous) {
         Err(Error::Unauthenticated)
@@ -360,18 +400,20 @@ pub(crate) fn decide(
     }
 }
 
-/// The level of the actor's user on `repo` and the most a token lets it do with it for the scope
-/// `category` (`Write` without a token); `None` when it may not even read.
+/// The level of the actor's user on `repo` (whose `visibility` counts for them, see
+/// [`Subject::visibility_for`]) and the most a token lets it do with it for the scope `category` (`Write`
+/// without a token); `None` when it may not even read.
 fn level(
     actor: &Actor,
     repo: Subject,
+    visibility: Visibility,
     grants: &Grants,
     category: ScopeCategory,
 ) -> Option<(RepoAccess, Access)> {
     let (user, is_admin) = match actor {
         Actor::System => return Some((RepoAccess::Admin, Access::Write)),
         Actor::Anonymous => {
-            return (repo.visibility == Visibility::Public).then_some((RepoAccess::Read, Access::Read));
+            return (visibility == Visibility::Public).then_some((RepoAccess::Read, Access::Read));
         }
         Actor::User(user) => (user.id(), user.is_admin()),
         Actor::Token(token) => (token.user(), token.is_admin()),
@@ -379,7 +421,7 @@ fn level(
     let own = if is_admin || user == repo.owner {
         Some(RepoAccess::Admin)
     } else {
-        let seen = (repo.visibility != Visibility::Private).then_some(RepoAccess::Read);
+        let seen = (visibility != Visibility::Private).then_some(RepoAccess::Read);
         seen.max(grants.level())
     }?;
     if !matches!(actor, Actor::Token(_)) {
@@ -542,13 +584,11 @@ impl<'a> Resolver<'a> {
         if let Some(grants) = self.grants.get(&repo.id) {
             return Ok(grants.clone());
         }
-        let role = match db {
-            Db::Reader(store) => collaborator_store::role_of(store.reader(), repo.id, viewer).await?,
-            Db::Tx(tx) => collaborator_store::role_of(tx, repo.id, viewer).await?,
+        let stored: RepoGrants = match db {
+            Db::Reader(store) => store::grants(store.reader(), repo.id, Some(viewer)).await?,
+            Db::Tx(tx) => store::grants(tx, repo.id, Some(viewer)).await?,
         };
-        let grants = Grants::from_store(&RepoGrants {
-            collaborator_role: role,
-        })?;
+        let grants = Grants::from_store(&stored)?;
         self.grants.insert(repo.id, grants.clone());
         Ok(grants)
     }
@@ -590,12 +630,27 @@ pub(crate) struct Listing {
     pub(crate) only: Option<Arc<[RepoId]>>,
 }
 
-/// Create a repository owned by `owner`; with `None` (the owner is not known yet) only the actor's own
-/// part is checked, so anonymous actors and tokens that may not create are refused before the input is
-/// looked at.
+/// The owner of a repository to be created, or of a repository on offer (accepting a transfer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NewOwner {
+    /// A user.
+    User(UserId),
+    /// An organization, and whether the acting user owns it (E05.11: or is in a team that may create
+    /// repositories in it).
+    Organization {
+        /// The organization.
+        id: UserId,
+        /// The acting user owns it.
+        actor_owns: bool,
+    },
+}
+
+/// Create a repository owned by `owner` (also: accept or decline a transfer to it); with `None` (the
+/// owner is not known yet) only the actor's own part is checked, so anonymous actors and tokens that may
+/// not create are refused before the input is looked at.
 ///
 /// Errors: `Unauthenticated` (anonymous), `Forbidden`.
-pub(crate) fn create(actor: &Actor, owner: Option<UserId>) -> Result<(), Error> {
+pub(crate) fn create(actor: &Actor, owner: Option<NewOwner>) -> Result<(), Error> {
     let (user, is_admin) = match actor {
         Actor::System => return Ok(()),
         Actor::Anonymous => return Err(Error::Unauthenticated),
@@ -610,7 +665,11 @@ pub(crate) fn create(actor: &Actor, owner: Option<UserId>) -> Result<(), Error> 
         }
     };
     match owner {
-        Some(owner) if owner != user && !is_admin => Err(Error::Forbidden),
+        _ if is_admin => Ok(()),
+        Some(NewOwner::User(owner)) if owner != user => Err(Error::Forbidden),
+        Some(NewOwner::Organization {
+            actor_owns: false, ..
+        }) => Err(Error::Forbidden),
         _ => Ok(()),
     }
 }
@@ -653,9 +712,9 @@ pub(crate) fn purge_trash(actor: &Actor) -> Result<(), Error> {
 pub(crate) fn listing_shows(listing: &Listing, repo: Subject, grants: &Grants) -> bool {
     let visible = match listing.visible {
         Visible::All => true,
-        Visible::Public => repo.visibility == Visibility::Public,
+        Visible::Public => repo.visibility_for(false) == Visibility::Public,
         Visible::SignedIn(user) => {
-            repo.visibility != Visibility::Private || repo.owner == user || grants.any()
+            repo.visibility_for(grants.member()) != Visibility::Private || repo.owner == user || grants.any()
         }
     };
     visible && listing.only.as_ref().is_none_or(|only| only.contains(&repo.id))
@@ -675,6 +734,7 @@ mod tests {
     const READER: UserId = UserId::new(4);
     const WRITER: UserId = UserId::new(5);
     const MAINTAINER: UserId = UserId::new(6);
+    const ORG: UserId = UserId::new(7);
     const REPO: RepoId = RepoId::new(10);
     const ELSEWHERE: RepoId = RepoId::new(11);
 
@@ -706,7 +766,7 @@ mod tests {
         .map(|(_, role)| role);
         Grants {
             collaborator,
-            team_levels: Vec::new(),
+            ..Grants::default()
         }
     }
 
@@ -714,6 +774,7 @@ mod tests {
         Subject {
             id: REPO,
             owner: OWNER,
+            owner_visibility: OrgVisibility::Public,
             visibility,
             archived: false,
         }
@@ -937,8 +998,8 @@ mod tests {
         // The hook for M11: a team's level counts like a collaborator role; the highest grant wins.
         let other = user(OTHER, false);
         let team = Grants {
-            collaborator: None,
             team_levels: vec![RepoAccess::Read, RepoAccess::Write],
+            ..Grants::default()
         };
         assert_eq!(
             row(&other, false, subject(Visibility::Private), &team),
@@ -947,6 +1008,7 @@ mod tests {
         let both = Grants {
             collaborator: Some(Role::Read),
             team_levels: vec![RepoAccess::Admin],
+            ..Grants::default()
         };
         assert_eq!(
             row(&other, false, subject(Visibility::Private), &both),
@@ -954,8 +1016,8 @@ mod tests {
         );
         // A grant below what the visibility gives changes nothing.
         let low = Grants {
-            collaborator: None,
             team_levels: vec![RepoAccess::Read],
+            ..Grants::default()
         };
         assert_eq!(
             row(&other, false, subject(Visibility::Internal), &low),
@@ -987,15 +1049,28 @@ mod tests {
     fn lists_show_exactly_what_the_check_lets_read() {
         // Repositories of three owners in every visibility, two ids each; the collaborators of
         // `grants_of` collaborate on every one of them.
-        let repos: Vec<Subject> = [OWNER, OTHER, ADMIN, READER]
+        // The organization `ORG` owns repositories in every owner visibility; `OTHER` owns it, `WRITER` is
+        // a member.
+        let owners = [OWNER, OTHER, ADMIN, READER]
+            .map(|owner| (owner, OrgVisibility::Public))
             .into_iter()
-            .flat_map(|owner| {
+            .chain(
+                [
+                    OrgVisibility::Public,
+                    OrgVisibility::Limited,
+                    OrgVisibility::Private,
+                ]
+                .map(|v| (ORG, v)),
+            );
+        let repos: Vec<Subject> = owners
+            .flat_map(|(owner, owner_visibility)| {
                 [REPO, ELSEWHERE].into_iter().flat_map(move |id| {
                     [Visibility::Public, Visibility::Internal, Visibility::Private]
                         .into_iter()
                         .map(move |visibility| Subject {
                             id,
                             owner,
+                            owner_visibility,
                             visibility,
                             archived: false,
                         })
@@ -1007,6 +1082,12 @@ mod tests {
             let grants = |repo: &Subject| {
                 if actor.user_id() == Some(repo.owner) {
                     Grants::default()
+                } else if repo.owner == ORG {
+                    Grants {
+                        org_owner: actor.user_id() == Some(OTHER),
+                        org_member: [Some(OTHER), Some(WRITER)].contains(&actor.user_id()),
+                        ..grants_of(actor.user_id())
+                    }
                 } else {
                     grants_of(actor.user_id())
                 }
@@ -1075,29 +1156,30 @@ mod tests {
     #[test]
     fn who_may_create_and_purge() {
         #[rustfmt::skip]
-        let expected: &[(&str, char, char, char, char)] = &[
-            // actor                          any owner (before it is known), own, another user's; purge
-            ("system",                          'y', 'y', 'y', 'y'),
-            ("admin",                           'y', 'y', 'y', 'y'),
-            ("owner",                           'y', 'y', 'F', 'F'),
-            ("collaborator read",               'y', 'y', 'F', 'F'),
-            ("collaborator write",              'y', 'y', 'F', 'F'),
-            ("collaborator admin",              'y', 'y', 'F', 'F'),
-            ("other",                           'y', 'y', 'F', 'F'),
-            ("anonymous",                       'U', 'U', 'U', 'U'),
-            ("owner token all",                 'y', 'y', 'F', 'F'),
-            ("owner token write:repository",    'y', 'y', 'F', 'F'),
-            ("owner token read:repository",     'F', 'F', 'F', 'F'),
-            ("owner token write:issue",         'F', 'F', 'F', 'F'),
-            ("owner token read-only",           'F', 'F', 'F', 'F'),
-            ("owner token this repository",     'F', 'F', 'F', 'F'),
-            ("owner token other repository",    'F', 'F', 'F', 'F'),
-            ("writer token repository+issue",   'y', 'y', 'F', 'F'),
-            ("maintainer token read-only",      'F', 'F', 'F', 'F'),
-            ("reader token this repository",    'F', 'F', 'F', 'F'),
-            ("other token all",                 'y', 'y', 'F', 'F'),
-            ("admin token write:repository",    'y', 'y', 'y', 'F'),
-            ("admin token write:admin",         'F', 'F', 'F', 'y'),
+        let expected: &[(&str, &str)] = &[
+            // actor: any owner (before it is known), own, another user's, an organization the actor owns,
+            // one it does not; purge
+            ("system",                          "yyyyyy"),
+            ("admin",                           "yyyyyy"),
+            ("owner",                           "yyFyFF"),
+            ("collaborator read",               "yyFyFF"),
+            ("collaborator write",              "yyFyFF"),
+            ("collaborator admin",              "yyFyFF"),
+            ("other",                           "yyFyFF"),
+            ("anonymous",                       "UUUUUU"),
+            ("owner token all",                 "yyFyFF"),
+            ("owner token write:repository",    "yyFyFF"),
+            ("owner token read:repository",     "FFFFFF"),
+            ("owner token write:issue",         "FFFFFF"),
+            ("owner token read-only",           "FFFFFF"),
+            ("owner token this repository",     "FFFFFF"),
+            ("owner token other repository",    "FFFFFF"),
+            ("writer token repository+issue",   "yyFyFF"),
+            ("maintainer token read-only",      "FFFFFF"),
+            ("reader token this repository",    "FFFFFF"),
+            ("other token all",                 "yyFyFF"),
+            ("admin token write:repository",    "yyyyyF"),
+            ("admin token write:admin",         "FFFFFy"),
         ];
         let short = |result: Result<(), Error>| match result {
             Ok(()) => 'y',
@@ -1107,18 +1189,81 @@ mod tests {
         };
         let actors = actors();
         assert_eq!(actors.len(), expected.len());
-        for ((name, actor), (row, any, own, others, purge)) in actors.iter().zip(expected) {
+        for ((name, actor), (row, want)) in actors.iter().zip(expected) {
             assert_eq!(name, row);
             let me = actor.user_id().unwrap_or(OWNER);
             let someone_else = if me == OTHER { OWNER } else { OTHER };
-            assert_eq!(short(create(actor, None)), *any, "{name}: any");
-            assert_eq!(short(create(actor, Some(me))), *own, "{name}: own");
-            assert_eq!(
-                short(create(actor, Some(someone_else))),
-                *others,
-                "{name}: another's"
-            );
-            assert_eq!(short(purge_trash(actor)), *purge, "{name}: purge");
+            let org = |actor_owns| NewOwner::Organization { id: ORG, actor_owns };
+            let got: String = [
+                create(actor, None),
+                create(actor, Some(NewOwner::User(me))),
+                create(actor, Some(NewOwner::User(someone_else))),
+                create(actor, Some(org(true))),
+                create(actor, Some(org(false))),
+                purge_trash(actor),
+            ]
+            .into_iter()
+            .map(short)
+            .collect();
+            assert_eq!(&got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn organization_repositories_follow_the_owner_visibility() {
+        const ALL: &str = "AAAAAAAAAAAA";
+        const READS: &str = "RFRFRFRFRFFF";
+        const NONE: &str = "NNNNNNNNNNNN";
+        const ANON_PUBLIC: &str = "RURURURURUUU";
+        let owner = Grants {
+            org_owner: true,
+            org_member: true,
+            ..Grants::default()
+        };
+        let member = Grants {
+            org_member: true,
+            ..Grants::default()
+        };
+        let reader = Grants {
+            collaborator: Some(Role::Read),
+            ..Grants::default()
+        };
+        let none = Grants::default();
+        #[rustfmt::skip]
+        let expected: &[(&str, Actor, &Grants, OrgVisibility, [&str; 3])] = &[
+            // actor, grants, owner visibility: public, internal, private repository
+            ("org owner",  user(OTHER, false), &owner,  OrgVisibility::Public,  [ALL, ALL, ALL]),
+            ("org owner",  user(OTHER, false), &owner,  OrgVisibility::Limited, [ALL, ALL, ALL]),
+            ("org owner",  user(OTHER, false), &owner,  OrgVisibility::Private, [ALL, ALL, ALL]),
+            ("member",     user(OTHER, false), &member, OrgVisibility::Public,  [READS, READS, NONE]),
+            ("member",     user(OTHER, false), &member, OrgVisibility::Limited, [READS, READS, NONE]),
+            ("member",     user(OTHER, false), &member, OrgVisibility::Private, [READS, READS, NONE]),
+            ("reader",     user(READER, false), &reader, OrgVisibility::Private, [READS, READS, READS]),
+            ("other",      user(OTHER, false), &none,   OrgVisibility::Public,  [READS, READS, NONE]),
+            ("other",      user(OTHER, false), &none,   OrgVisibility::Limited, [READS, READS, NONE]),
+            ("other",      user(OTHER, false), &none,   OrgVisibility::Private, [NONE, NONE, NONE]),
+            ("anonymous",  Actor::Anonymous,   &none,   OrgVisibility::Public,  [ANON_PUBLIC, NONE, NONE]),
+            ("anonymous",  Actor::Anonymous,   &none,   OrgVisibility::Limited, [NONE, NONE, NONE]),
+            ("anonymous",  Actor::Anonymous,   &none,   OrgVisibility::Private, [NONE, NONE, NONE]),
+            ("admin",      user(ADMIN, true),  &none,   OrgVisibility::Private, [ALL, ALL, ALL]),
+            ("other token", token(OTHER, false, "all", None, false), &none, OrgVisibility::Private,
+                [NONE, NONE, NONE]),
+            ("owner token", token(OTHER, false, "read:repository", None, false), &owner,
+                OrgVisibility::Private, ["RFFFRFRFRFRF", "RFNNRFRFRFRF", "RFNNRFRFRFRF"]),
+        ];
+        for (name, actor, grants, owner_visibility, cells) in expected {
+            for (visibility, want) in [Visibility::Public, Visibility::Internal, Visibility::Private]
+                .into_iter()
+                .zip(cells)
+            {
+                let repo = Subject {
+                    owner: ORG,
+                    owner_visibility: *owner_visibility,
+                    ..subject(visibility)
+                };
+                let got = row(actor, false, repo, grants);
+                assert_eq!(&got, want, "{name}, {owner_visibility:?}, {visibility:?}");
+            }
         }
     }
 }

@@ -276,7 +276,8 @@ pub struct RestrictedHolder {
     pub is_admin: bool,
     /// How many of the user's tokens are restricted to the repository.
     pub tokens: i64,
-    /// What the user holds on the repository besides owning it (their collaborator role).
+    /// What the user holds on the repository besides owning it (their collaborator role, organization
+    /// ownership and membership).
     #[sqlx(flatten)]
     pub grants: RepoGrants,
 }
@@ -290,17 +291,17 @@ pub async fn restricted_to<'e>(
     now: Timestamp,
     limit: u32,
 ) -> Result<Vec<RestrictedHolder>, StoreError> {
-    let rows = sqlx::query_as(
-        "SELECT t.user_id, u.is_admin, count(*) AS tokens, \
-         (SELECT c.role FROM repository_collaborators c WHERE c.repository_id = $1 AND c.user_id = t.user_id) \
-         AS collaborator_role \
-         FROM access_token_repositories r \
-         JOIN access_tokens t ON t.id = r.token_id \
+    let rows = sqlx::query_as(concat!(
+        "SELECT t.user_id, u.is_admin, count(*) AS tokens, ",
+        grant_columns!("$1", "p.owner_id", "t.user_id"),
+        " FROM access_token_repositories a \
+         JOIN access_tokens t ON t.id = a.token_id \
          JOIN users u ON u.id = t.user_id \
-         WHERE r.repository_id = $1 AND t.restricted = 1 AND u.state = 'active' \
+         JOIN repositories p ON p.id = a.repository_id \
+         WHERE a.repository_id = $1 AND t.restricted = 1 AND u.state = 'active' \
          AND (t.expires_at IS NULL OR t.expires_at > $2) \
-         GROUP BY t.user_id, u.is_admin ORDER BY t.user_id LIMIT $3",
-    )
+         GROUP BY t.user_id, u.is_admin, p.owner_id ORDER BY t.user_id LIMIT $3"
+    ))
     .bind(repository)
     .bind(now)
     .bind(i64::from(limit))

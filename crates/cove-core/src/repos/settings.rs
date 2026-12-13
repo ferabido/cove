@@ -142,7 +142,7 @@ pub async fn preview_visibility_change(
         return Ok(change);
     }
 
-    let (before, after) = (subject(row, from), subject(row, visibility));
+    let (before, after) = (subject(row, from)?, subject(row, visibility)?);
     let reads = |actor: &Actor, repo: Subject, grants: &Grants| {
         access::decide(actor, require_sign_in, Some((repo, grants)), Wanted::REPOSITORY).is_ok()
     };
@@ -283,13 +283,11 @@ async fn set_archived(
 }
 
 /// The facts the access check sees of `row` with the visibility `visibility`.
-fn subject(row: &RepoRow, visibility: Visibility) -> Subject {
-    Subject {
-        id: row.id,
-        owner: row.owner_id,
+fn subject(row: &RepoRow, visibility: Visibility) -> Result<Subject, Error> {
+    Ok(Subject {
         visibility,
-        archived: row.archived,
-    }
+        ..Subject::of(row)?
+    })
 }
 
 /// The confirmation of changing `row` to `to`: 16 hex digits of a SHA-256 over what the preview depended

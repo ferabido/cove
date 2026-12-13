@@ -163,3 +163,25 @@ pub async fn list<'e>(
     let rows = query.build_query_as().fetch_all(executor).await?;
     Ok(rows)
 }
+
+/// Removes the collaborators of `repo` who are `owner` itself or members of the organization `owner`
+/// (the new owner of a transferred repository: their access comes from the owner now) and returns them
+/// with their roles, ordered by user id.
+// Ported from Gitea (MIT), services/repository/transfer.go (`transferOwnership`), see THIRD-PARTY-NOTICES.md.
+pub async fn remove_owner_side(
+    tx: &mut WriteTx,
+    repo: RepoId,
+    owner: UserId,
+) -> Result<Vec<(UserId, String)>, StoreError> {
+    let mut removed: Vec<(UserId, String)> = sqlx::query_as(concat!(
+        "DELETE FROM repository_collaborators WHERE repository_id = $1 AND (user_id = $2 OR ",
+        org_member_sql!("$2", "repository_collaborators.user_id"),
+        ") RETURNING user_id, role"
+    ))
+    .bind(repo)
+    .bind(owner)
+    .fetch_all(tx)
+    .await?;
+    removed.sort();
+    Ok(removed)
+}

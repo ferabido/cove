@@ -353,7 +353,7 @@ async fn require_sign_in_shuts_anonymous_actors_out() {
 
 /// The public functions of a Rust source at the top level (`pub fn` / `pub async fn` in column 0) with
 /// their bodies (up to the next `}` in column 0).
-fn top_level_functions(source: &str) -> Vec<(String, String)> {
+pub(super) fn top_level_functions(source: &str) -> Vec<(String, String)> {
     let mut functions = Vec::new();
     let mut current: Option<(String, String)> = None;
     for line in source.lines() {
@@ -381,7 +381,7 @@ fn top_level_functions(source: &str) -> Vec<(String, String)> {
 }
 
 /// The functions that do not call into `access::` (the module that decides).
-fn bypassing(source: &str) -> Vec<String> {
+pub(super) fn bypassing(source: &str) -> Vec<String> {
     top_level_functions(source)
         .into_iter()
         .filter(|(_, body)| !body.contains("access::"))

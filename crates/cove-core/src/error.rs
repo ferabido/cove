@@ -187,7 +187,8 @@ pub mod codes {
     pub const UNKNOWN_REPOSITORY: &str = "unknown_repository";
     /// The value names a disabled user account (a new collaborator).
     pub const DISABLED: &str = "disabled";
-    /// The value names the repository's owner, who cannot be its collaborator.
+    /// The value names the repository's owner, who cannot be its collaborator (nor the new owner of a
+    /// transfer).
     pub const IS_OWNER: &str = "is_owner";
 
     // Conflict codes.
@@ -211,6 +212,10 @@ pub mod codes {
     pub const COLLABORATOR_EXISTS: &str = "collaborator_exists";
     /// The user is no collaborator of the repository (the owner never is).
     pub const NOT_COLLABORATOR: &str = "not_collaborator";
+    /// The organization still owns repositories: transfer or delete them first.
+    pub const HAS_REPOSITORIES: &str = "has_repositories";
+    /// The repository has a pending transfer already: it is accepted, declined or cancelled first.
+    pub const TRANSFER_PENDING: &str = "transfer_pending";
 }
 
 #[cfg(test)]

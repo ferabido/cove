@@ -9,6 +9,10 @@
 //!
 //! The rules for SQL, migrations and query counting are in `docs/dev/database.md`.
 
+// The SQL of grants, first: its macros are used by the modules below.
+#[macro_use]
+mod grants;
+
 pub mod audit;
 pub mod collaborators;
 mod count;
@@ -19,10 +23,12 @@ pub mod idempotency;
 pub mod ids;
 pub mod meta;
 mod migrate;
+pub mod orgs;
 pub mod repos;
 mod store;
 mod time;
 pub mod tokens;
+pub mod transfers;
 pub mod users;
 
 pub use count::{QueryCounter, count_queries, propagate_query_scope};

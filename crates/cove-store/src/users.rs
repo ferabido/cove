@@ -1,7 +1,12 @@
-//! The `users` table: user accounts (migration `0002_users.sql`).
+//! The `users` table: user accounts (migrations `0002_users.sql`, `0011_organizations.sql`).
 //!
 //! Rules (name forms, permissions, passwords) live in `cove-core`; this module only stores and finds rows.
 //! Names and e-mail addresses are looked up by their lowercase form, which the caller computes.
+//!
+//! The table also holds organizations (`kind = 'organization'`, see `crate::orgs`): users and
+//! organizations share one namespace. Every function here reads and writes users (`kind = 'user'`) only,
+//! except where it says otherwise: [`taken`] and [`name_taken`] look at the names of both kinds, and
+//! [`get_owner`] and [`get_owner_by_lower_name`] find owners of either kind.
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
@@ -92,31 +97,41 @@ pub struct Taken {
     pub name: bool,
     /// A user other than `except` has the e-mail address.
     pub email: bool,
+    /// The name is an old name of a renamed owner (`owner_redirects`); a new owner of the name takes it
+    /// back.
+    pub redirect: bool,
 }
 
-/// Whether `lower_name` or `lower_email` is used by a user other than `except`, in one query.
+/// Whether `lower_name` is the name of a user or an organization, or `lower_email` the e-mail address of
+/// a user, other than `except`, and whether the name leads to a renamed owner, in one query.
 pub async fn taken<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     lower_name: &str,
     lower_email: &str,
     except: Option<UserId>,
 ) -> Result<Taken, StoreError> {
-    // At most two rows: one user per unique key.
-    let rows: Vec<(UserId, String, String)> = sqlx::query_as(
-        "SELECT id, lower_name, lower_email FROM users \
-         WHERE lower_name = $1 OR lower_email = $2 LIMIT 2",
+    // At most three rows: one owner per name, one user per e-mail address, one redirect per name.
+    let rows: Vec<(UserId, String, String, bool)> = sqlx::query_as(
+        "SELECT id, lower_name, lower_email, FALSE FROM users \
+         WHERE lower_name = $1 OR (lower_email = $2 AND kind = 'user') \
+         UNION ALL SELECT owner_id, lower_name, '', TRUE FROM owner_redirects WHERE lower_name = $1 \
+         LIMIT 3",
     )
     .bind(lower_name)
     .bind(lower_email)
     .fetch_all(executor)
     .await?;
     let mut taken = Taken::default();
-    for (id, name, email) in rows {
+    for (id, name, email, redirect) in rows {
+        if redirect {
+            taken.redirect = true;
+            continue;
+        }
         if Some(id) == except {
             continue;
         }
         taken.name |= name == lower_name;
-        taken.email |= email == lower_email;
+        taken.email |= !email.is_empty() && email == lower_email;
     }
     Ok(taken)
 }
@@ -128,7 +143,7 @@ pub async fn get<'e>(
 ) -> Result<Option<UserRow>, StoreError> {
     let row = sqlx::query_as(
         "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
-         updated_at FROM users WHERE id = $1",
+         updated_at FROM users WHERE id = $1 AND kind = 'user'",
     )
     .bind(id)
     .fetch_optional(executor)
@@ -143,7 +158,7 @@ pub async fn get_by_lower_name<'e>(
 ) -> Result<Option<UserRow>, StoreError> {
     let row = sqlx::query_as(
         "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
-         updated_at FROM users WHERE lower_name = $1",
+         updated_at FROM users WHERE lower_name = $1 AND kind = 'user'",
     )
     .bind(lower_name)
     .fetch_optional(executor)
@@ -170,7 +185,7 @@ pub async fn find_login<'e>(
 ) -> Result<Option<LoginRow>, StoreError> {
     let row = sqlx::query_as(
         "SELECT id, name, lower_name, email, lower_email, display_name, is_admin, state, created_at, \
-         updated_at, password_hash FROM users WHERE lower_name = $1 OR lower_email = $1 \
+         updated_at, password_hash FROM users WHERE (lower_name = $1 OR lower_email = $1) AND kind = 'user' \
          ORDER BY CASE WHEN lower_name = $1 THEN 0 ELSE 1 END LIMIT 1",
     )
     .bind(lower_login)
@@ -212,7 +227,7 @@ pub struct UserUpdate<'a> {
 pub async fn update(tx: &mut WriteTx, id: UserId, user: &UserUpdate<'_>) -> Result<(), StoreError> {
     let done = sqlx::query(
         "UPDATE users SET email = $2, lower_email = $3, display_name = $4, is_admin = $5, state = $6, \
-         updated_at = $7 WHERE id = $1",
+         updated_at = $7 WHERE id = $1 AND kind = 'user'",
     )
     .bind(id)
     .bind(user.email)
@@ -237,12 +252,13 @@ pub async fn set_password_hash(
     hash: Option<&str>,
     now: Timestamp,
 ) -> Result<(), StoreError> {
-    let done = sqlx::query("UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1")
-        .bind(id)
-        .bind(hash)
-        .bind(now)
-        .execute(tx)
-        .await?;
+    let done =
+        sqlx::query("UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1 AND kind = 'user'")
+            .bind(id)
+            .bind(hash)
+            .bind(now)
+            .execute(tx)
+            .await?;
     if done.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
@@ -297,12 +313,75 @@ pub async fn email_taken<'e>(
     lower_email: &str,
     except: UserId,
 ) -> Result<bool, StoreError> {
-    let taken = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE lower_email = $1 AND id <> $2)")
-        .bind(lower_email)
-        .bind(except)
-        .fetch_one(executor)
-        .await?;
+    let taken = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE lower_email = $1 AND kind = 'user' AND id <> $2)",
+    )
+    .bind(lower_email)
+    .bind(except)
+    .fetch_one(executor)
+    .await?;
     Ok(taken)
+}
+
+/// Whether a user or an organization other than `except` has the lowercase name `lower_name` (the one
+/// namespace of owners).
+pub async fn name_taken<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    lower_name: &str,
+    except: Option<UserId>,
+) -> Result<bool, StoreError> {
+    let taken = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE lower_name = $1 AND id <> COALESCE($2, 0))",
+    )
+    .bind(lower_name)
+    .bind(except)
+    .fetch_one(executor)
+    .await?;
+    Ok(taken)
+}
+
+/// An owner of repositories: a user or an organization.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct OwnerRow {
+    /// The id.
+    pub id: UserId,
+    /// The name as given.
+    pub name: String,
+    /// The name in lowercase.
+    pub lower_name: String,
+    /// `user` or `organization`.
+    pub kind: String,
+    /// `public`, `limited` or `private` (users: `public`).
+    pub visibility: String,
+    /// `active` or `disabled` (organizations: `active`).
+    pub state: String,
+}
+
+/// The owner (user or organization) with this id.
+pub async fn get_owner<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: UserId,
+) -> Result<Option<OwnerRow>, StoreError> {
+    let row = sqlx::query_as("SELECT id, name, lower_name, kind, visibility, state FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(row)
+}
+
+/// The owner (user or organization) with this lowercase name. Old names of renamed owners do not lead
+/// anywhere here.
+pub async fn get_owner_by_lower_name<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    lower_name: &str,
+) -> Result<Option<OwnerRow>, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT id, name, lower_name, kind, visibility, state FROM users WHERE lower_name = $1",
+    )
+    .bind(lower_name)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
 }
 
 /// The filter and position of [`list`].
@@ -322,7 +401,8 @@ pub async fn list<'e>(
     filter: &ListUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE 1 = 1"));
+    let mut query =
+        QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if let Some(prefix) = filter.lower_name_prefix {
         query
             .push(" AND lower_name LIKE ")

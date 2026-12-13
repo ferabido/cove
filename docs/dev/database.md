@@ -210,6 +210,47 @@ Statements:
 The few SQLite-specific statements of the store itself (`sqlite_schema`, `VACUUM INTO`, `PRAGMA` in
 tests) live in `src/migrate.rs` and tests, which get a PostgreSQL counterpart in M47.
 
+## Owners: users and organizations (E05.10)
+
+Decided for M11: an **organization is a row of `users`** with `kind = 'organization'`, as in Gitea.
+
+- **One namespace.** `users_lower_name` (unique over `lower_name`) holds for both kinds, so a name is
+  never a user and an organization at once, without regard to case, also under concurrent attempts (the
+  second insert is a unique violation). Reserved names are refused for both by `users::rules::check_name`.
+  `users::name_taken` checks both kinds; creating a user or an organization uses it before the insert.
+- **One id space.** Every `owner_id` (repositories, redirects, transfers) stays a foreign key to
+  `users(id)`; an organization's id is a `UserId`. Nothing that already points at owners changes.
+- **What an organization is not.** It has the e-mail address `''` (the unique index on `lower_email` is
+  partial: `WHERE kind = 'user'`), no password, `is_admin = 0`, is never an actor, never holds tokens and
+  is never a collaborator. Every query of the user services (`cove_store::users`: get, find for login,
+  list, search, update) filters `kind = 'user'`, so organizations do not appear there. `get_owner` and
+  `get_owner_by_lower_name` read either kind (repository owners).
+- **Visibility.** `users.visibility` (`public`, `limited`, `private`; `public` for every user) hides an
+  organization and its repositories (Gitea's `HasOrgOrUserVisible`): limited ones from anonymous
+  visitors, private ones from non-members. The repository list filter (`repos::push_visibility`) and the
+  access decision (`Subject::visibility_for`) apply it; grants (collaborators, organization owners) still
+  count.
+- **Membership.** `organization_owners (organization_id, user_id)` holds the owners: the creator first.
+  Owners manage the organization and are admins of all its repositories. All SQL that asks "owns" or "is
+  a member" goes through the macros and helpers of `cove-store/src/grants.rs` (`org_owner_sql!`,
+  `org_member_sql!`, `grant_columns!`, `push_grant_columns`, `push_org_owner`, `push_org_member`), which
+  produce the columns `collaborator_role, org_owner, org_member` read with every repository
+  (`RepoGrants`).
+- **Old names.** `owner_redirects (lower_name, owner_id)` keeps the old names of renamed organizations
+  (Gitea's `user_redirect`); looking a repository up by owner name follows it, creating a user or an
+  organization with that name deletes it.
+- **Transfers.** `repository_transfers (repository_id, doer_id, recipient_id)`: at most one pending
+  transfer per repository (the primary key); everything goes with the repository, the doer or the
+  recipient through foreign keys.
+
+**Hand-over to teams (E05.11, E05.12).** `organization_owners` is the stand-in for the owners team. The
+teams work changes only `cove-store/src/grants.rs`: `org_owner_sql!` becomes "member of the owners
+team" (or keeps reading `organization_owners` after migrating its rows into that team), `org_member_sql!`
+becomes "member of any team" (it is "owner" today), and the team levels fill `Grants::team_levels` in
+`repos/access.rs`, which already counts them. `cove_store::orgs::add_owner`/`is_owner`/`membership` are
+the only other places that read the table. `access::NewOwner::Organization { actor_owns }` is where a
+team's "may create repositories" right joins (`cove_core::repos::load_owner`).
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

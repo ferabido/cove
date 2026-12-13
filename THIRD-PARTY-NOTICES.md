@@ -101,6 +101,46 @@ The license text is the one of the entry "User name rules, reserved names and e-
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
 
+### Organizations: owner kinds, visibility, old names and form limits (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/user/user.go` (users and
+  organizations in one table, `UserType`), `models/organization/org.go` (`CreateOrganization`: the creator
+  becomes the first owner, the name is checked against users and organizations; `HasOrgOrUserVisible`),
+  `models/perm/access/repo_permission.go` (an owner the doer may not see hides its repositories),
+  `models/structs/visible_type.go` (public, limited, private), `models/user/redirect.go` (`user_redirect`,
+  `NewUserRedirect`, `DeleteUserRedirect`), `services/user/user.go` (`RenameUser`), `services/forms/org.go`
+  (the length limits of description and website)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-store/migrations/0011_organizations.sql`, `crates/cove-store/src/orgs.rs`
+  (`add_owner_redirect`, `delete_owner_redirect`, `get_by_lower_name`), `crates/cove-store/src/repos.rs`
+  (`owner_named!`, `push_visibility`), `crates/cove-core/src/orgs/` (`create_organization`,
+  `update_organization`, `policy::sees`, `rules.rs`), `crates/cove-core/src/repos/access.rs`
+  (`Subject::visibility_for`), `crates/cove-core/src/users/mod.rs` (`create_user`)
+- Changes: written in Rust and portable SQL; owners stand in for teams until E05.11; one query follows a
+  redirect together with the name; a change of case leaves no redirect.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.
+
+### Transfers of repositories (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `services/repository/transfer.go`
+  (`StartRepositoryTransfer`: a direct transfer when the doer may create repositories for the new owner,
+  else a pending one; `AcceptTransferOwnership`, `RejectRepositoryTransfer`, `CancelRepositoryTransfer`;
+  `transferOwnership`: the redirect from the old owner and name, collaborators who are the new owner or its
+  members removed), `models/repo/transfer.go` (one pending transfer per repository)
+- License: MIT
+- Copyright: Copyright (c) 2021 The Gitea Authors
+- Used in: `crates/cove-store/src/transfers.rs`, `crates/cove-store/src/collaborators.rs`
+  (`remove_owner_side`), `crates/cove-core/src/repos/transfer.rs`
+- Changes: written in Rust; the storage path is by repository id, so nothing moves on disk; starting needs
+  owner rights (Gitea's `reqOwner`); a pending transfer to a user does not make them a collaborator; the
+  name is checked again on acceptance.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.
+
 ### List of common passwords (SecLists)
 
 - Origin: SecLists, https://github.com/danielmiessler/SecLists, commit
