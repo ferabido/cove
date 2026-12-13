@@ -177,10 +177,10 @@ impl Instance {
                     return Err(StartError::Setup(error));
                 }
             }
-            // The web UI behind the session layer, which gives its pages the viewer and checks CSRF.
+            // The web UI; its pages sit behind the session layer (viewer, CSRF), its fallback does not.
             auth = cove_web::styled(auth);
             let web = cove_web::router(ctx.clone(), auth.clone(), setup_token.clone());
-            routes = routes.merge(auth.protect(web));
+            routes = routes.merge(web);
         }
         // Sign-in, sign-out and consent: for the web UI and for OAuth of MCP clients (M18).
         if settings.interfaces.web || settings.interfaces.mcp {

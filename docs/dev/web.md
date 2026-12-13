@@ -166,7 +166,9 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   `Shell::new(ctx, &viewer, path, active)` (one query: the user's name) or `Shell::minimal` (no
   navigation: setup, sign-in, consent). Icons come from the macros of `layout/macros.html`
   (`{{ m::icon("plus") }}`).
-- **Sessions.** `cove_web::router(ctx, auth, setup_token)` is mounted behind `auth.protect(..)`; handlers
+- **Sessions.** `cove_web::router(ctx, auth, setup_token)` is mounted at `/` and puts its pages behind
+  `auth.protect(..)` itself (the assets and the fallback stay outside, so `POST /mcp` of a switched-off endpoint
+  answers 404, not a CSRF 403); handlers
   take `Viewer` or `SignedInUser`. `cove_web::styled(auth)` gives the `AuthWeb` a `PageRenderer`, so
   `/user/login`, sign-out and consent are rendered with the design system (templates in
   `templates/pages/auth/`, same forms and element ids as the plain pages of `cove-auth-web`).
