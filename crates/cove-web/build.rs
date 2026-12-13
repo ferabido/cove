@@ -3,7 +3,7 @@
 //!
 //! Writes `$OUT_DIR/assets.rs` with:
 //! - `ASSETS`: one [`Asset`](crate::assets::Asset) per file, sorted by logical path;
-//! - `STYLESHEETS`: the logical paths of `css/*.css` in file name order (the base layout links them all);
+//! - `STYLESHEETS`: the logical paths of `css/*.css` in file name order, without the gallery's own sheet (the base layout links them all);
 //! - `IMPORT_MAP` and `IMPORT_MAP_CSP_HASH`: the import map of the ES modules under `js/` (bare specifiers
 //!   `cove/<path>` to hashed URLs) and its `sha256-` source for the content security policy.
 //!
@@ -72,7 +72,11 @@ fn main() {
         )
         .unwrap();
 
-        if logical.starts_with("css/") && !logical[4..].contains('/') && logical.ends_with(".css") {
+        if logical.starts_with("css/")
+            && !logical[4..].contains('/')
+            && logical.ends_with(".css")
+            && logical != "css/gallery.css"
+        {
             stylesheets.push(logical.clone());
         }
         if let Some(rest) = logical.strip_prefix("js/")
