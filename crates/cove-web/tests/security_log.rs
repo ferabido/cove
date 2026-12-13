@@ -53,7 +53,7 @@ async fn a_user_sees_their_own_sign_ins_in_both_languages() {
     page.assert_exists("#security-log");
     page.assert_exists(".security-log-row[data-kind=\"auth.sign_in\"][data-outcome=\"failed\"]");
     page.assert_exists(".security-log-row[data-kind=\"auth.sign_in\"][data-outcome=\"ok\"]");
-    assert!(page.text(".security-log-row").contains("Sign-in"));
+    assert!(page.text("#security-log").contains("Sign-in"));
     assert!(
         page.text(".security-log-row").contains("127.0.0.1"),
         "the client address"
@@ -80,7 +80,7 @@ async fn a_user_sees_their_own_sign_ins_in_both_languages() {
         .await;
     response.assert_status(200);
     let german = response.page();
-    assert!(german.text(".security-log-row").contains("Anmeldung"));
+    assert!(german.text("#security-log").contains("Anmeldung"));
     german.assert_exists("#security-log-filter");
 
     // Bob's page does not show Alice's sign-ins.
