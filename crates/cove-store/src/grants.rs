@@ -111,14 +111,16 @@ macro_rules! grant_columns {
     };
 }
 
-/// `EXISTS (...)`: a team of `$user` covering `$repo` lets them read its code (the list filter's part of
-/// the teams: what `Wanted::REPOSITORY` asks for).
-macro_rules! team_reads_code_sql {
-    ($repo:literal, $owner:literal, $user:literal) => {
+/// `EXISTS (...)`: a team of `$user` covering `$repo` lets them read the unit column `$column` (the list
+/// filter's part of the teams: `unit_code` is what `Wanted::REPOSITORY` asks for).
+macro_rules! team_reads_unit_sql {
+    ($column:literal, $repo:literal, $owner:literal, $user:literal) => {
         concat!(
             "EXISTS (SELECT 1",
             team_cover_sql!($repo, $owner, $user),
-            " AND gt.unit_code > 0)"
+            " AND gt.",
+            $column,
+            " > 0)"
         )
     };
 }
@@ -159,15 +161,27 @@ pub(crate) fn push_org_member(query: &mut QueryBuilder<Sqlite>, org_column: &'st
     push_template(query, org_member_sql!("{org}", "{user}"), org_column, Some(user));
 }
 
-/// Appends `team_reads_code_sql!` for repositories `r` and the bound user.
-pub(crate) fn push_team_reads_code(query: &mut QueryBuilder<Sqlite>, user: UserId) {
+/// Appends `team_reads_unit_sql!` for repositories `r` and the bound user. `unit` is the team's unit
+/// (`code`, `issues`, `pull_requests`).
+pub(crate) fn push_team_reads_unit(query: &mut QueryBuilder<Sqlite>, user: UserId, unit: TeamUnit) {
     query.push(" ");
-    push_template(
-        query,
-        team_reads_code_sql!("r.id", "{org}", "{user}"),
-        "r.owner_id",
-        Some(user),
-    );
+    let template = match unit {
+        TeamUnit::Code => team_reads_unit_sql!("unit_code", "r.id", "{org}", "{user}"),
+        TeamUnit::Issues => team_reads_unit_sql!("unit_issues", "r.id", "{org}", "{user}"),
+        TeamUnit::PullRequests => team_reads_unit_sql!("unit_pull_requests", "r.id", "{org}", "{user}"),
+    };
+    push_template(query, template, "r.owner_id", Some(user));
+}
+
+/// The unit of a team that a list filter asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamUnit {
+    /// The git data (repository lists).
+    Code,
+    /// Issues.
+    Issues,
+    /// Pull requests.
+    PullRequests,
 }
 
 /// Appends `<owner> AS viewer_owner, <member> AS viewer_member` for organizations `u` and the bound
