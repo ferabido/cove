@@ -40,9 +40,11 @@ pub(crate) struct WebState {
     pub(crate) setup: Option<Arc<SetupToken>>,
 }
 
-/// The routes of the web UI, with the security headers. Mount at `/`, behind `auth.protect(..)` (it hands
-/// the pages the viewer and checks CSRF). `auth` should be the one [`styled`] returned, so the sign-in
-/// pages share the design. `setup` is the one-time token of the first-run setup (while the instance has no
+/// The routes of the web UI, with the security headers. Mount at `/`. The pages sit behind
+/// `auth.protect(..)` (it hands them the viewer and checks CSRF); the assets and the fallback do not, so a
+/// request for a path that is not a page (`POST /mcp` of a switched-off endpoint, `/api/..`) answers `404`
+/// instead of failing the CSRF check. `auth` should be the one [`styled`] returned, so the sign-in pages
+/// share the design. `setup` is the one-time token of the first-run setup (while the instance has no
 /// administrator): every page but the assets and the UI's own `/-/` routes leads to `/-/setup` then.
 pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
     let setup = setup.map(Arc::new);
@@ -53,8 +55,16 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
     };
     Router::new()
         .route("/assets/{*path}", get(assets::serve))
-        .merge(pages::routes())
-        .layer(axum::Extension(WebState { auth, setup }))
+        .merge(
+            auth.protect(
+                pages::routes()
+                    .layer(axum::Extension(WebState {
+                        auth: auth.clone(),
+                        setup,
+                    }))
+                    .with_state(ctx.clone()),
+            ),
+        )
         .fallback(error_pages::not_found)
         // Innermost first: the setup redirect, the error pages (they see the locale), the locale, and the
         // security headers around everything.
@@ -62,7 +72,6 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
         .layer(axum::middleware::from_fn(error_pages::layer))
         .layer(axum::middleware::from_fn(i18n::layer))
         .layer(axum::middleware::from_fn(security::headers))
-        .with_state(ctx)
 }
 
 #[derive(Clone)]
