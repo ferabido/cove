@@ -206,6 +206,10 @@ def sync(milestones, todo, nums):
 def main():
     milestones, epics = parse()
     nums = number(epics)
+    # Issues that exist keep their numbers: the prediction above follows the plan order, which changes
+    # when an issue moves to another milestone (13.12.2026: a sync with predicted numbers wrote 33 issues).
+    if STATE.exists():
+        nums.update({key: entry["number"] for key, entry in json.loads(STATE.read_text()).items()})
     todo = items(milestones, epics, nums)
     print(f"{len(milestones)} milestones, {len(epics)} epics, {len(todo) - len(epics)} sub-issues, {len(todo)} issues in total")
     if "--check" in sys.argv:
