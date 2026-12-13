@@ -50,6 +50,12 @@ pub struct Texts {
     /// Text of the built-in pages.
     pub denied: &'static str,
     /// Text of the built-in pages.
+    pub consent_redirect: &'static str,
+    /// Text of the built-in pages.
+    pub authorize_invalid_title: &'static str,
+    /// Text of the built-in pages.
+    pub authorize_invalid_text: &'static str,
+    /// Text of the built-in pages.
     pub not_found_title: &'static str,
     /// Text of the built-in pages.
     pub not_found_text: &'static str,
@@ -78,6 +84,9 @@ pub(crate) const EN: Texts = Texts {
     deny_button: "Deny",
     approved: "Access was granted. You can close this page.",
     denied: "Access was denied. You can close this page.",
+    consent_redirect: "After your decision your browser is sent to:",
+    authorize_invalid_title: "Invalid request",
+    authorize_invalid_text: "The application's request is invalid: its client or redirect address is not known here. Nothing was sent to the application.",
     not_found_title: "Not found",
     not_found_text: "This request does not exist or has expired.",
 };
@@ -105,6 +114,9 @@ pub(crate) const DE: Texts = Texts {
     deny_button: "Ablehnen",
     approved: "Der Zugriff wurde erlaubt. Sie können diese Seite schließen.",
     denied: "Der Zugriff wurde abgelehnt. Sie können diese Seite schließen.",
+    consent_redirect: "Nach Ihrer Entscheidung wird Ihr Browser weitergeleitet an:",
+    authorize_invalid_title: "Ungültige Anfrage",
+    authorize_invalid_text: "Die Anfrage der Anwendung ist ungültig: Ihr Client oder die Weiterleitungsadresse ist hier nicht bekannt. Es wurde nichts an die Anwendung gesendet.",
     not_found_title: "Nicht gefunden",
     not_found_text: "Diese Anfrage gibt es nicht oder sie ist abgelaufen.",
 };

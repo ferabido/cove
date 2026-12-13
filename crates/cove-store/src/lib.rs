@@ -27,6 +27,7 @@ pub mod labels;
 pub mod meta;
 mod migrate;
 pub mod milestones;
+pub mod oauth;
 pub mod orgs;
 pub mod profiles;
 pub mod registration;

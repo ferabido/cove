@@ -423,7 +423,11 @@ async fn the_protected_resource_metadata_describes_the_endpoint() {
         ] {
             assert!(scopes.contains(&scope), "{scope}");
         }
-        assert!(metadata.get("authorization_servers").is_none());
+        // The instance is its own authorization server (M18).
+        assert_eq!(
+            metadata["authorization_servers"],
+            json!([server.base_url().trim_end_matches('/')])
+        );
     }
 
     // A refused token gets the same pointer with its error.

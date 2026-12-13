@@ -51,3 +51,13 @@ pub type MilestoneId = Id<MilestoneMarker>;
 pub enum SessionMarker {}
 /// The id of a browser session (not its secret value, which is never stored).
 pub type SessionId = Id<SessionMarker>;
+
+/// Marker of the OAuth applications (table `oauth_applications`, migration 0024).
+pub enum ApplicationMarker {}
+/// The id of an OAuth application (not its public `client_id`).
+pub type ApplicationId = Id<ApplicationMarker>;
+
+/// Marker of the OAuth grants (table `oauth_grants`, migration 0024).
+pub enum GrantMarker {}
+/// The id of an OAuth grant: what a user consented to for an application.
+pub type GrantId = Id<GrantMarker>;

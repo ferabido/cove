@@ -10,6 +10,7 @@ mod issue_queries;
 mod issue_references;
 mod issues;
 mod issues_organize;
+mod oauth;
 mod orgs;
 mod passwords;
 mod profile;

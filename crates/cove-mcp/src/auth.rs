@@ -14,7 +14,8 @@
 //! - **Challenges**: every `401` carries `WWW-Authenticate: Bearer resource_metadata="<base
 //!   URL>/.well-known/oauth-protected-resource"` (plus `error="invalid_token"` for a refused token). That
 //!   document, the protected resource metadata of RFC 9728 ([`resource_metadata`]), names the MCP URL,
-//!   the bearer method and the scopes; the authorization servers follow with OAuth (M18).
+//!   the bearer method, the scopes and the authorization server (the instance itself, whose metadata is at
+//!   `/.well-known/oauth-authorization-server`, RFC 8414; see `cove_core::oauth`).
 //! - **Sessions belong to their credentials**: a request on a session opened with other credentials (or
 //!   with none) is answered `404`, like an unknown session.
 //!
@@ -263,11 +264,12 @@ pub(crate) fn resource_metadata_url(config: &McpConfig) -> String {
 
 /// The protected resource metadata of the MCP endpoint (RFC 9728, as the MCP authorization
 /// specification of revision 2025-11-25 asks): the resource, bearer tokens in the `Authorization`
-/// header, the scope names. No authorization server yet: access tokens are created by their users
-/// (M18 adds OAuth and `authorization_servers`).
+/// header, the scope names and the authorization server: the instance's own OAuth 2.1 server (M18). Users
+/// can still create access tokens by hand.
 pub fn resource_metadata(config: &McpConfig) -> Value {
     json!({
         "resource": resource_url(config),
+        "authorization_servers": [cove_core::oauth::issuer(&config.base_url)],
         "resource_name": SERVER_NAME,
         "bearer_methods_supported": ["header"],
         "scopes_supported": scope_names(),
@@ -346,6 +348,10 @@ mod tests {
             "https://git.example.org/forge/.well-known/oauth-protected-resource"
         );
         assert_eq!(metadata["bearer_methods_supported"], json!(["header"]));
+        assert_eq!(
+            metadata["authorization_servers"],
+            json!(["https://git.example.org/forge"])
+        );
         let names = scope_names();
         assert_eq!(names.len(), 1 + 2 * ScopeCategory::ALL.len());
         assert_eq!(names[..3], ["all", "read:activitypub", "write:activitypub"]);

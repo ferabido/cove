@@ -33,6 +33,22 @@ A token never goes on a command line of the bridge (it would show in `ps` and in
 there is no `COVE_*` variable for it: `COVE_*` variables are settings of the instance, and unknown ones are
 refused.
 
+## OAuth sign-in (no token to copy)
+
+A client that supports the MCP authorization flow (revision 2025-11-25) needs no token: it follows the
+`WWW-Authenticate` challenge of the endpoint to `/.well-known/oauth-protected-resource`, finds the instance as
+authorization server (`/.well-known/oauth-authorization-server`), and sends you to `/login/oauth/authorize`.
+You sign in, see which scopes (and repositories) the application asks for and where your approval is sent,
+and approve. The client gets a one-hour access token and a refresh token that rotates on every use.
+
+The client must be registered first: in **Settings > Applications** (user), for an organization or by an
+administrator for the instance, or with the tools of the `applications` toolset. Register a public client
+(no secret, PKCE only) for command-line and desktop tools with the redirect address the tool uses
+(`http://127.0.0.1/callback` accepts any port); register a confidential client when the client can keep a
+secret, and keep the secret shown once. Client id and secret go into the client's OAuth settings.
+**Settings > Applications** lists the applications you authorized with a revoke button; revoking ends their
+tokens at once.
+
 ## Toolsets
 
 A session starts with the `instance` toolset only (`get_instance`, `whoami`, `list_toolsets`,

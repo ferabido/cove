@@ -12,7 +12,7 @@ mod policy;
 use std::fmt;
 
 use cove_store::Timestamp;
-use cove_store::ids::{RepoId, TokenId, UserId};
+use cove_store::ids::{GrantId, RepoId, TokenId, UserId};
 use cove_store::tokens::{self as store, Candidate, ListTokens, NewToken, TokenRow};
 use cove_store::users as user_store;
 use serde::{Deserialize, Serialize, Serializer};
@@ -220,6 +220,7 @@ pub async fn create_token(ctx: &Ctx, actor: &Actor, input: CreateToken) -> Resul
             read_only: input.read_only,
             expires_at: input.expires_at,
             repositories,
+            oauth_grant: None,
         },
     )
     .await?;
@@ -242,6 +243,9 @@ pub(crate) struct NewTokenInput<'a> {
     pub(crate) expires_at: Option<Timestamp>,
     /// The repository restriction, sorted, without duplicates, not empty.
     pub(crate) repositories: Option<Vec<RepoId>>,
+    /// The OAuth grant the token is issued under. The token is then named after the grant and its own
+    /// lookup prefix, so the name is unique without a check by the caller; `name` is ignored.
+    pub(crate) oauth_grant: Option<GrantId>,
 }
 
 /// Generates the value of a validated token and inserts the token inside a command's transaction.
@@ -254,10 +258,15 @@ pub(crate) async fn insert_token(
     let secret = TokenSecret::generate()?;
     let hash = hash_value(secret.expose());
     let prefix = lookup_prefix(secret.expose()).to_owned();
-    let lower_name = new.name.to_lowercase();
+    let name = match new.oauth_grant {
+        Some(grant) => format!("oauth:{grant}:{prefix}"),
+        None => new.name.to_owned(),
+    };
+    let name = name.as_str();
+    let lower_name = name.to_lowercase();
     let scopes_text = new.scopes.to_string();
 
-    if store::name_taken(uow.tx(), new.owner, &lower_name).await? {
+    if new.oauth_grant.is_none() && store::name_taken(uow.tx(), new.owner, &lower_name).await? {
         return Err(Error::conflict(codes::NAME_TAKEN));
     }
     let now = uow.now();
@@ -265,7 +274,7 @@ pub(crate) async fn insert_token(
         uow.tx(),
         &NewToken {
             user_id: new.owner,
-            name: new.name,
+            name,
             lower_name: &lower_name,
             prefix: &prefix,
             token_hash: &hash,
@@ -274,6 +283,7 @@ pub(crate) async fn insert_token(
             restricted: new.repositories.is_some(),
             expires_at: new.expires_at,
             now,
+            oauth_grant_id: new.oauth_grant,
         },
     )
     .await?;
@@ -284,7 +294,7 @@ pub(crate) async fn insert_token(
         token: TokenInfo {
             id,
             user: new.owner,
-            name: new.name.to_owned(),
+            name: name.to_owned(),
             prefix: display_prefix(&prefix),
             scopes: new.scopes,
             read_only: new.read_only,
@@ -437,6 +447,30 @@ pub async fn authenticate_token(ctx: &Ctx, value: &str) -> Result<Actor, Error> 
         repositories,
         token.read_only,
     )))
+}
+
+/// The token a presented value stands for, whatever its state (expired or not): for revoking by value.
+/// `None` for an unknown value or one of the wrong form. Compared in constant time, like
+/// [`authenticate_token`].
+pub(crate) async fn find_by_value(ctx: &Ctx, value: &str) -> Result<Option<TokenRow>, Error> {
+    if !well_formed(value) {
+        return Ok(None);
+    }
+    let candidates = store::find_by_prefix(ctx.store().reader(), lookup_prefix(value)).await?;
+    let hash = hash_value(value);
+    let mut found = None;
+    for candidate in candidates {
+        if bool::from(candidate.token_hash.as_bytes().ct_eq(hash.as_bytes())) {
+            found = Some(candidate.token);
+        }
+    }
+    Ok(found)
+}
+
+/// Lowercase hex SHA-256 of a secret value (for the other secrets of the OAuth flow, which have full
+/// entropy too).
+pub(crate) fn hash_secret(value: &str) -> String {
+    hash_value(value)
 }
 
 /// Records a use. A failure is logged; the authentication still succeeds.

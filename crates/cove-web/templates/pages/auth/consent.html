@@ -6,6 +6,7 @@
 <form class="box" method="post" action="/user/consent" id="consent">
 <div class="box-header"><h2 id="consent-client"><strong>{{ request.client_name }}</strong> {{ texts.consent_intro }}</h2></div>
 <div class="box-body stack">
+<p class="muted" id="consent-redirect">{{ texts.consent_redirect }} <code>{{ request.redirect_host }}</code></p>
 <div>
 <h3>{{ texts.consent_scopes }}</h3>
 <ul id="consent-scopes">
