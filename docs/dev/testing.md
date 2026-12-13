@@ -211,6 +211,11 @@ through a variable. The generated reference `docs/mcp/tools.md` and the schema s
 drift by `tests/reference.rs` and `tests/schemas.rs`. The inspector's command line runs against the built
 binary in CI (`scripts/mcp-conformance.sh`, see [ci.md](ci.md)).
 
+**Browser smoke tests.** `e2e/` holds a small Playwright suite (setup, sign-in, sign-out, new repository,
+German locale) that `scripts/e2e.sh` runs against the built binary; the CI job `e2e` runs it, a local build
+and `cargo test` never need it. Select elements by role and label, not by CSS or test ids, and add a flow
+for each new critical page (see [ci.md](ci.md)).
+
 ## The access matrix of repositories
 
 `cove_test::access_matrix` holds one written-down table of who may do what with a repository (E05.4,

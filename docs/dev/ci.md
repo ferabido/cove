@@ -23,6 +23,7 @@ makes a newer push to the pull request cancel the run in progress.
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
 | `mcp-conformance` | builds `rgit-cove`, runs `scripts/mcp-conformance.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users` |
+| `e2e` | builds `rgit-cove`, runs `scripts/e2e.sh` (Playwright, Chromium) | a browser flow of the web smoke suite fails; screenshots and traces are uploaded as the `e2e-failures` artifact |
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1) and in the workflow, so a new Rust release
 cannot turn a run red with a new lint or deprecation; move both together and on purpose. The `msrv` job
@@ -74,6 +75,19 @@ bearer token: `--method tools/list` and `--method tools/call --tool-name list_us
 and fails on any error; the server and the directory are removed at the end. It needs node and npx and runs
 locally as well: `scripts/mcp-conformance.sh` (builds `rgit-cove` when `target/debug/rgit-cove` is missing).
 Move the inspector version on purpose, like the toolchain.
+
+## End-to-end smoke suite
+
+`scripts/e2e.sh [binary]` starts the built server on a temporary data directory and a free port, reads the
+one-time setup token from the start banner (`setup  open ... token: ...`) and runs the Playwright suite in
+`e2e/` (own `package.json` and lockfile, `@playwright/test` pinned) against it: first-run setup, sign-in,
+sign-out, creating a repository and finding it on the dashboard, and the German texts with
+`Accept-Language: de`. The flows run in order on one instance. It is CI only by design (the Rust build never
+needs node) but works locally with node/npx: Chromium is installed into `~/.cache/ms-playwright`
+(`PLAYWRIGHT_BROWSERS_PATH` overrides it); CI sets `E2E_INSTALL_DEPS=1` for `--with-deps`. Failures leave
+screenshots and traces in `e2e/test-results`. Locators use roles and labels, so a page keeps working when
+its markup changes; each web milestone adds its flows to `e2e/tests/`. Move the Playwright version on
+purpose, like the toolchain.
 
 ## Running the checks locally
 
