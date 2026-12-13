@@ -10,4 +10,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# The functions: every business rule. No SQL here (that is `cove-store`), no rgit (that is `cove-git`).
 [dependencies]
+cove-store.workspace = true
+tokio.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

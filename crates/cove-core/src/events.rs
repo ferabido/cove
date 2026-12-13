@@ -1,0 +1,312 @@
+//! Domain events and the in-process event bus (E01.10).
+//!
+//! A command records its events in its unit of work while its transaction is open; they are delivered
+//! only after the transaction has committed. A rolled-back or dropped unit of work discards them. There is
+//! no external broker.
+//!
+//! Subscribers register once, at start, on an [`EventBusBuilder`] (the wiring in `rgit-cove`'s `app.rs`),
+//! and each chooses how it runs:
+//!
+//! | Delivery | Registered with | Runs | For |
+//! |---|---|---|---|
+//! | Inline | [`EventBusBuilder::inline`] | synchronously on the publisher's task, right after the commit, before the command returns | cheap work: counters, cache invalidation |
+//! | Task | [`EventBusBuilder::task`] | on its own tokio task; the command does not wait | work that may take a while but may be lost on a crash |
+//! | Job (M06) | not yet | on the job workers, persisted, with retries | work that must not be lost: webhooks, mail, statistics |
+//!
+//! **Seam for job workers (M06).** A durable subscriber will register a job kind instead of a closure.
+//! [`UnitOfWork::commit`](crate::uow::UnitOfWork::commit) will enqueue one job per event for it *inside the
+//! transaction, before the commit* (an outbox): the job then exists exactly when the change committed, and
+//! the workers deliver it with retries. Inline and task subscribers keep working as they do now.
+//!
+//! A subscriber's failure never reaches the publisher: an error or a panic is logged with the
+//! subscriber's name and the event kind, and the other subscribers and later events are still delivered.
+
+use std::fmt;
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
+
+use cove_store::Timestamp;
+use cove_store::ids::UserId;
+use serde::Serialize;
+use tokio::sync::Notify;
+
+use crate::actor::ActorRef;
+
+/// Something that happened and was committed. New kinds are added as their domains arrive
+/// (`RepositoryCreated`, `RepositoryDeleted` and `RepositoryPushed` with M03).
+///
+/// Events are created only by the services of this crate: the payload structs cannot be built elsewhere.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Event {
+    /// A user account was created.
+    UserCreated(UserCreated),
+}
+
+impl Event {
+    /// A stable name of the kind, for logs and later for the event feed: `user.created`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::UserCreated(_) => "user.created",
+        }
+    }
+}
+
+/// A user account was created.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct UserCreated {
+    /// The new user.
+    pub user: UserId,
+    /// The user's name at creation.
+    pub name: String,
+}
+
+impl UserCreated {
+    #[allow(dead_code, reason = "the user service arrives with E03.1")]
+    pub(crate) fn new(user: UserId, name: impl Into<String>) -> Self {
+        Self {
+            user,
+            name: name.into(),
+        }
+    }
+}
+
+/// An event as subscribers receive it: what happened, who caused it and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Envelope {
+    /// What happened.
+    pub event: Event,
+    /// Who caused it.
+    pub actor: ActorRef,
+    /// The time of the command that caused it (the time its rows carry).
+    pub at: Timestamp,
+}
+
+impl Envelope {
+    pub(crate) fn new(event: Event, actor: ActorRef, at: Timestamp) -> Self {
+        Self { event, actor, at }
+    }
+}
+
+/// What a subscriber returns: an error is logged, never passed to the publisher.
+pub type SubscriberResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
+
+type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+type InlineHandler = Box<dyn Fn(&Envelope) -> SubscriberResult + Send + Sync>;
+type TaskHandler = Arc<dyn Fn(Arc<Envelope>) -> BoxFuture<SubscriberResult> + Send + Sync>;
+
+enum Handler {
+    Inline(InlineHandler),
+    Task(TaskHandler),
+}
+
+struct Subscriber {
+    name: &'static str,
+    handler: Handler,
+}
+
+/// Registers the subscribers; [`build`](Self::build) freezes them into an [`EventBus`].
+#[derive(Default)]
+pub struct EventBusBuilder {
+    subscribers: Vec<Subscriber>,
+}
+
+impl EventBusBuilder {
+    /// Registers a subscriber that runs inline: synchronously on the publisher's task, right after the
+    /// commit and before the command returns. It delays the command, so keep it cheap; it must not block.
+    pub fn inline<F>(mut self, name: &'static str, handler: F) -> Self
+    where
+        F: Fn(&Envelope) -> SubscriberResult + Send + Sync + 'static,
+    {
+        self.subscribers.push(Subscriber {
+            name,
+            handler: Handler::Inline(Box::new(handler)),
+        });
+        self
+    }
+
+    /// Registers a subscriber that runs on its own tokio task after the commit. The command does not wait
+    /// for it; the events of one commit reach it in order. Work in flight is lost if the process dies:
+    /// work that must not be lost waits for the job workers (M06).
+    pub fn task<F, Fut>(mut self, name: &'static str, handler: F) -> Self
+    where
+        F: Fn(Arc<Envelope>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = SubscriberResult> + Send + 'static,
+    {
+        let handler: TaskHandler = Arc::new(move |envelope| Box::pin(handler(envelope)));
+        self.subscribers.push(Subscriber {
+            name,
+            handler: Handler::Task(handler),
+        });
+        self
+    }
+
+    /// The bus with the registered subscribers.
+    pub fn build(self) -> EventBus {
+        EventBus {
+            inner: Arc::new(Inner {
+                subscribers: self.subscribers,
+                running: AtomicUsize::new(0),
+                idle: Notify::new(),
+            }),
+        }
+    }
+}
+
+/// The in-process event bus: delivers committed events to the subscribers registered at start. Cheap to
+/// clone. [`EventBus::default`] has no subscribers.
+#[derive(Clone)]
+pub struct EventBus {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    subscribers: Vec<Subscriber>,
+    /// Task subscribers still running.
+    running: AtomicUsize,
+    /// Notified when `running` drops to zero.
+    idle: Notify,
+}
+
+impl Default for EventBus {
+    fn default() -> Self {
+        EventBusBuilder::default().build()
+    }
+}
+
+impl fmt::Debug for EventBus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EventBus")
+            .field("subscribers", &self.subscriber_names().collect::<Vec<_>>())
+            .field("running", &self.running_tasks())
+            .finish()
+    }
+}
+
+impl EventBus {
+    /// A builder to register subscribers.
+    pub fn builder() -> EventBusBuilder {
+        EventBusBuilder::default()
+    }
+
+    /// The names of the registered subscribers, in registration order.
+    pub fn subscriber_names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.inner.subscribers.iter().map(|s| s.name)
+    }
+
+    /// The number of task subscribers still running.
+    pub fn running_tasks(&self) -> usize {
+        self.inner.running.load(Ordering::SeqCst)
+    }
+
+    /// Waits until no task subscriber is running (at shutdown, before the store closes, and in tests).
+    pub async fn wait_idle(&self) {
+        loop {
+            // Created before the check: `notify_waiters` wakes every `Notified` that exists at that time.
+            let idle = self.inner.idle.notified();
+            if self.running_tasks() == 0 {
+                return;
+            }
+            idle.await;
+        }
+    }
+
+    /// Delivers the events of one committed unit of work. Called only after the commit.
+    pub(crate) fn deliver(&self, envelopes: Vec<Envelope>) {
+        if envelopes.is_empty() || self.inner.subscribers.is_empty() {
+            return;
+        }
+        let envelopes: Arc<[Arc<Envelope>]> = envelopes.into_iter().map(Arc::new).collect();
+        for subscriber in &self.inner.subscribers {
+            match &subscriber.handler {
+                Handler::Inline(handler) => {
+                    for envelope in envelopes.iter() {
+                        let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| handler(envelope)));
+                        report(subscriber.name, envelope, outcome);
+                    }
+                }
+                Handler::Task(handler) => {
+                    let handler = Arc::clone(handler);
+                    let envelopes = Arc::clone(&envelopes);
+                    let name = subscriber.name;
+                    let guard = Running::start(&self.inner);
+                    tokio::spawn(async move {
+                        let _guard = guard;
+                        for envelope in envelopes.iter() {
+                            let outcome = CatchUnwind(handler(Arc::clone(envelope))).await;
+                            report(name, envelope, outcome);
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Logs the failure of a subscriber; success is silent.
+fn report(subscriber: &'static str, envelope: &Envelope, outcome: std::thread::Result<SubscriberResult>) {
+    match outcome {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::warn!(
+            subscriber,
+            event = envelope.event.kind(),
+            error = %error,
+            "event subscriber failed"
+        ),
+        Err(panic) => {
+            let message = panic
+                .downcast_ref::<&str>()
+                .copied()
+                .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("(no message)");
+            tracing::error!(
+                subscriber,
+                event = envelope.event.kind(),
+                panic = message,
+                "event subscriber panicked"
+            );
+        }
+    }
+}
+
+/// Counts a running task subscriber; dropping it (also while unwinding) counts it down.
+struct Running(Arc<Inner>);
+
+impl Running {
+    fn start(inner: &Arc<Inner>) -> Self {
+        inner.running.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(inner))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if self.0.running.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.idle.notify_waiters();
+        }
+    }
+}
+
+/// Polls a future and turns a panic into an `Err`, so one failing event does not stop the delivery of the
+/// next ones.
+struct CatchUnwind<T>(BoxFuture<T>);
+
+impl<T> Future for CatchUnwind<T> {
+    type Output = std::thread::Result<T>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let future = self.get_mut().0.as_mut();
+        match std::panic::catch_unwind(AssertUnwindSafe(|| future.poll(cx))) {
+            Ok(Poll::Pending) => Poll::Pending,
+            Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
+            Err(panic) => Poll::Ready(Err(panic)),
+        }
+    }
+}
