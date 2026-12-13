@@ -15,7 +15,7 @@ async fn servers_run_side_by_side_with_their_own_directories() {
     for server in [&a, &b] {
         let client = server.client();
         client.get("/healthz").await.assert_status(200);
-        client.get("/no-such-page").await.assert_status(404);
+        client.get("/-/no-such-page").await.assert_status(404);
         assert!(server.data_dir().join("rgit-cove.db").is_file());
     }
     let root = a.root().to_owned();
@@ -44,7 +44,7 @@ async fn start_errors_are_returned_by_try_start() {
 async fn the_server_starts_no_processes() {
     let server = TestServer::start().await;
     let client = server.client();
-    for path in ["/healthz", "/", "/no-such-page"] {
+    for path in ["/healthz", "/", "/-/no-such-page"] {
         client.get(path).await;
     }
     assert!(
