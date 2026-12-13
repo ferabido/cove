@@ -1,18 +1,20 @@
 {% extends "layout/base.html" %}
-{% block title %}Sample{% endblock %}
+{% block title %}{{ crate::i18n::t("sample.title") }}{% endblock %}
 {% block content %}
-<h1>Template chain</h1>
+<h1>{{ crate::i18n::t("sample.heading") }}</h1>
 <form method="get" action="/-/sample" data-swap="greeting">
-<label for="name">Name</label>
+<label for="name">{{ crate::i18n::t("sample.name") }}</label>
 <input id="name" name="name" value="{{ name }}" maxlength="64" autocomplete="off">
-<button type="submit">Greet</button>
+<button type="submit">{{ crate::i18n::t("sample.greet") }}</button>
 </form>
-<output id="greeting" for="name" aria-live="polite">{% if !name.is_empty() %}Hello, {{ name }}!{% endif %}</output>
+<output id="greeting" for="name" aria-live="polite">{% if !name.is_empty() %}{{ crate::i18n::tf("sample.hello", "name", name) }}{% endif %}</output>
+<p id="count">{{ crate::i18n::tn("sample.items", count) }}</p>
+<p id="when">{{ crate::i18n::tf("sample.updated", "when", crate::i18n::ago(updated).as_str()) }} ({{ crate::i18n::datetime(updated) }})</p>
 <section id="later" data-defer="/-/sample/later">
 {%- if later %}
-<p>Loaded later.</p>
+<p>{{ crate::i18n::t("sample.loaded_later") }}</p>
 {%- else %}
-<a href="/-/sample/later" data-prefetch>Show the deferred part</a>
+<a href="/-/sample/later" data-prefetch>{{ crate::i18n::t("sample.show_later") }}</a>
 {%- endif %}
 </section>
 {% endblock %}

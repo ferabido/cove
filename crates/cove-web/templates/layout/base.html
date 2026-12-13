@@ -2,7 +2,7 @@
     the blocks `title` (required), `head` (extra links or module scripts), `content` (inside <main>).
     Assets are linked by logical path through crate::assets::url, which yields the hashed URL. -#}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ crate::i18n::lang() }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,7 +16,7 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip-link" href="#main">{{ crate::i18n::t("layout.skip") }}</a>
 <header class="app-header">
 <div class="container app-header-inner">
 <a class="app-brand" href="/"><span class="app-brand-mark"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-git-fork"></use></svg></span><span>rgit-cove</span></a>

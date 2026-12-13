@@ -1,0 +1,88 @@
+# English message catalogue of the web UI. Keys are dotted paths (tables flatten into them); every key must
+# exist in de.toml too. Plural messages have the forms `one` and `other`; `{name}` marks a placeholder.
+
+[layout]
+skip = "Skip to content"
+
+[sample]
+title = "Sample"
+heading = "Template chain"
+name = "Name"
+greet = "Greet"
+hello = "Hello, {name}!"
+loaded_later = "Loaded later."
+show_later = "Show the deferred part"
+language = "Language"
+items = { one = "{n} item", other = "{n} items" }
+updated = "Updated {when}"
+
+[month]
+1 = "Jan"
+2 = "Feb"
+3 = "Mar"
+4 = "Apr"
+5 = "May"
+6 = "Jun"
+7 = "Jul"
+8 = "Aug"
+9 = "Sep"
+10 = "Oct"
+11 = "Nov"
+12 = "Dec"
+
+[format]
+date = "{month} {day}, {year}"
+time = "{hour}:{minute} UTC"
+datetime = "{date}, {time}"
+
+[relative]
+now = "just now"
+past = { second = { one = "{n} second ago", other = "{n} seconds ago" }, minute = { one = "{n} minute ago", other = "{n} minutes ago" }, hour = { one = "{n} hour ago", other = "{n} hours ago" }, day = { one = "{n} day ago", other = "{n} days ago" }, month = { one = "{n} month ago", other = "{n} months ago" }, year = { one = "{n} year ago", other = "{n} years ago" } }
+future = { second = { one = "in {n} second", other = "in {n} seconds" }, minute = { one = "in {n} minute", other = "in {n} minutes" }, hour = { one = "in {n} hour", other = "in {n} hours" }, day = { one = "in {n} day", other = "in {n} days" }, month = { one = "in {n} month", other = "in {n} months" }, year = { one = "in {n} year", other = "in {n} years" } }
+
+[status]
+home = "Back to the start page"
+request_id = "Request ID"
+not_found = { title = "Page not found", text = "This page does not exist, or you may not see it." }
+forbidden = { title = "Access denied", text = "You are not allowed to do this." }
+internal = { title = "Something went wrong", text = "The server could not handle the request. Please try again later; if it keeps happening, tell an administrator and quote the request ID." }
+maintenance = { title = "Down for maintenance", text = "rgit-cove is not available right now. Please try again in a few minutes." }
+
+[error]
+not_found = "This does not exist, or you may not see it."
+forbidden = "You are not allowed to do this."
+unauthenticated = "Sign in to continue."
+conflict = "The request conflicts with the current state."
+invalid = "Some input is invalid."
+deadline_exceeded = "The request took too long. Try again, perhaps with less data."
+rate_limited = "Too many requests. Try again in a moment."
+internal = "Something went wrong on the server."
+unavailable = "The service is not available right now."
+unknown = "An unknown error occurred."
+
+# Field and conflict codes of cove_core::error::codes.
+[error.code]
+required = "This field is required."
+too_long = "The value is too long."
+too_short = "The value is too short."
+invalid = "The value is not allowed."
+reserved = "This name is reserved."
+out_of_range = "The number is out of range."
+too_common = "This password is too common."
+incorrect = "The value is incorrect."
+in_the_past = "The time must be in the future."
+unknown = "This does not exist."
+unknown_repository = "This repository does not exist, or you may not see it."
+disabled = "This account is disabled."
+is_owner = "This is the owner."
+already_exists = "This already exists."
+reference_conflict = "This is still in use or refers to something missing."
+name_taken = "This name is taken."
+email_taken = "This e-mail address is taken."
+last_admin = "The instance needs at least one active administrator."
+admin_exists = "The instance has an administrator already."
+repository_archived = "The repository is archived and read-only."
+collaborator_exists = "This user is a collaborator already."
+not_collaborator = "This user is not a collaborator."
+has_repositories = "It still owns repositories; transfer or delete them first."
+transfer_pending = "A transfer is pending already."

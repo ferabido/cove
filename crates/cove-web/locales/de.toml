@@ -1,0 +1,86 @@
+# Deutscher Meldungskatalog der Web-Oberfläche. Schlüssel und Platzhalter wie in en.toml.
+
+[layout]
+skip = "Zum Inhalt springen"
+
+[sample]
+title = "Beispiel"
+heading = "Vorlagenkette"
+name = "Name"
+greet = "Begrüßen"
+hello = "Hallo, {name}!"
+loaded_later = "Später geladen."
+show_later = "Den nachgeladenen Teil zeigen"
+language = "Sprache"
+items = { one = "{n} Eintrag", other = "{n} Einträge" }
+updated = "Aktualisiert {when}"
+
+[month]
+1 = "Jan."
+2 = "Feb."
+3 = "März"
+4 = "Apr."
+5 = "Mai"
+6 = "Juni"
+7 = "Juli"
+8 = "Aug."
+9 = "Sept."
+10 = "Okt."
+11 = "Nov."
+12 = "Dez."
+
+[format]
+date = "{day}. {month} {year}"
+time = "{hour}:{minute} UTC"
+datetime = "{date}, {time}"
+
+[relative]
+now = "gerade eben"
+past = { second = { one = "vor {n} Sekunde", other = "vor {n} Sekunden" }, minute = { one = "vor {n} Minute", other = "vor {n} Minuten" }, hour = { one = "vor {n} Stunde", other = "vor {n} Stunden" }, day = { one = "vor {n} Tag", other = "vor {n} Tagen" }, month = { one = "vor {n} Monat", other = "vor {n} Monaten" }, year = { one = "vor {n} Jahr", other = "vor {n} Jahren" } }
+future = { second = { one = "in {n} Sekunde", other = "in {n} Sekunden" }, minute = { one = "in {n} Minute", other = "in {n} Minuten" }, hour = { one = "in {n} Stunde", other = "in {n} Stunden" }, day = { one = "in {n} Tag", other = "in {n} Tagen" }, month = { one = "in {n} Monat", other = "in {n} Monaten" }, year = { one = "in {n} Jahr", other = "in {n} Jahren" } }
+
+[status]
+home = "Zurück zur Startseite"
+request_id = "Anfragekennung"
+not_found = { title = "Seite nicht gefunden", text = "Diese Seite gibt es nicht, oder Sie dürfen sie nicht sehen." }
+forbidden = { title = "Zugriff verweigert", text = "Das dürfen Sie nicht." }
+internal = { title = "Etwas ist schiefgegangen", text = "Der Server konnte die Anfrage nicht bearbeiten. Bitte später erneut versuchen; tritt es weiter auf, bitte einer Administratorin oder einem Administrator die Anfragekennung nennen." }
+maintenance = { title = "Wartungsarbeiten", text = "rgit-cove ist gerade nicht erreichbar. Bitte in einigen Minuten erneut versuchen." }
+
+[error]
+not_found = "Das gibt es nicht, oder Sie dürfen es nicht sehen."
+forbidden = "Das dürfen Sie nicht."
+unauthenticated = "Zum Fortfahren bitte anmelden."
+conflict = "Die Anfrage widerspricht dem aktuellen Stand."
+invalid = "Einige Eingaben sind ungültig."
+deadline_exceeded = "Die Anfrage hat zu lange gedauert. Bitte erneut versuchen, vielleicht mit weniger Daten."
+rate_limited = "Zu viele Anfragen. Bitte gleich noch einmal versuchen."
+internal = "Auf dem Server ist etwas schiefgegangen."
+unavailable = "Der Dienst ist gerade nicht verfügbar."
+unknown = "Es ist ein unbekannter Fehler aufgetreten."
+
+[error.code]
+required = "Dieses Feld ist erforderlich."
+too_long = "Der Wert ist zu lang."
+too_short = "Der Wert ist zu kurz."
+invalid = "Der Wert ist nicht erlaubt."
+reserved = "Dieser Name ist reserviert."
+out_of_range = "Die Zahl liegt außerhalb des erlaubten Bereichs."
+too_common = "Dieses Passwort ist zu verbreitet."
+incorrect = "Der Wert ist falsch."
+in_the_past = "Die Zeit muss in der Zukunft liegen."
+unknown = "Das gibt es nicht."
+unknown_repository = "Dieses Repository gibt es nicht, oder Sie dürfen es nicht sehen."
+disabled = "Dieses Konto ist deaktiviert."
+is_owner = "Das ist der Eigentümer."
+already_exists = "Das gibt es schon."
+reference_conflict = "Das ist noch in Benutzung oder verweist auf etwas Fehlendes."
+name_taken = "Dieser Name ist vergeben."
+email_taken = "Diese E-Mail-Adresse ist vergeben."
+last_admin = "Die Instanz braucht mindestens eine aktive Administration."
+admin_exists = "Die Instanz hat bereits eine Administration."
+repository_archived = "Das Repository ist archiviert und schreibgeschützt."
+collaborator_exists = "Diese Person ist bereits Mitarbeitende."
+not_collaborator = "Diese Person ist keine Mitarbeitende."
+has_repositories = "Es besitzt noch Repositorys; diese zuerst übertragen oder löschen."
+transfer_pending = "Eine Übertragung ist bereits offen."

@@ -9,6 +9,7 @@
 //! Every response of these routes carries the security headers of [`security`].
 
 pub mod assets;
+pub mod i18n;
 mod pages;
 mod render;
 pub mod security;
@@ -24,6 +25,8 @@ pub fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/assets/{*path}", get(assets::serve))
         .merge(pages::routes())
+        // Innermost first: error pages see the locale, the security headers cover everything.
+        .layer(axum::middleware::from_fn(i18n::layer))
         .layer(axum::middleware::from_fn(security::headers))
         .with_state(ctx)
 }
