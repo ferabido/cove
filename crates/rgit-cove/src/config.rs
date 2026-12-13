@@ -29,6 +29,8 @@ pub struct Settings {
     pub http: HttpSettings,
     /// Interfaces switched on.
     pub interfaces: InterfaceSettings,
+    /// The MCP server.
+    pub mcp: McpSettings,
     /// The first administrator, created at start (for containers).
     pub bootstrap: BootstrapSettings,
 }
@@ -41,6 +43,7 @@ impl Default for Settings {
             log: LogSettings::default(),
             http: HttpSettings::default(),
             interfaces: InterfaceSettings::default(),
+            mcp: McpSettings::default(),
             bootstrap: BootstrapSettings::default(),
         }
     }
@@ -118,6 +121,35 @@ impl Default for InterfaceSettings {
             mcp: true,
             web: true,
             api: true,
+        }
+    }
+}
+
+/// The MCP server at `/mcp` (docs/concept/03-mcp.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpSettings {
+    /// Browser origins allowed besides the instance's own (`https://app.example.org`,
+    /// `http://localhost:*`). Clients without an `Origin` header always pass.
+    pub allowed_origins: Vec<String>,
+    /// Largest request body in bytes.
+    pub max_request_bytes: u64,
+    /// Most sessions open at the same time.
+    pub max_sessions: u64,
+    /// Seconds after which a session without requests is closed.
+    pub session_idle_secs: u64,
+    /// Time limit of one tool call in seconds; it becomes the deadline of the services the tool calls.
+    pub call_timeout_secs: u64,
+}
+
+impl Default for McpSettings {
+    fn default() -> Self {
+        Self {
+            allowed_origins: Vec::new(),
+            max_request_bytes: 4 * 1024 * 1024,
+            max_sessions: 64,
+            session_idle_secs: 30 * 60,
+            call_timeout_secs: 30,
         }
     }
 }
@@ -231,6 +263,36 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Serve the REST API at `/api/v1`."
+    ),
+    key!(
+        "mcp.allowed_origins",
+        None,
+        "list of origins (comma-separated in the environment)",
+        "Browser origins allowed to call `/mcp` besides the instance's own, like `https://app.example.org` or `http://localhost:*`. Requests without an `Origin` header (every non-browser client) always pass; other origins get 403."
+    ),
+    key!(
+        "mcp.max_request_bytes",
+        None,
+        "integer (bytes)",
+        "Largest request body the MCP endpoint accepts (413 above it)."
+    ),
+    key!(
+        "mcp.max_sessions",
+        None,
+        "integer",
+        "Most MCP sessions open at the same time; a new session beyond it is answered with 503."
+    ),
+    key!(
+        "mcp.session_idle_secs",
+        None,
+        "integer (seconds)",
+        "An MCP session without requests for this long is closed."
+    ),
+    key!(
+        "mcp.call_timeout_secs",
+        None,
+        "integer (seconds)",
+        "Time limit of one MCP tool call. It becomes the deadline of the services and library calls the tool makes; a call over it is stopped and answered with `deadline_exceeded`."
     ),
     key!(
         "bootstrap.admin_name",
@@ -511,6 +573,13 @@ impl Builder {
                         origin: source.clone(),
                         message: format!("`{text}` is not an integer"),
                     })?,
+                Some(toml::Value::Array(_)) => toml::Value::Array(
+                    text.split(',')
+                        .map(str::trim)
+                        .filter(|item| !item.is_empty())
+                        .map(|item| toml::Value::String(item.to_owned()))
+                        .collect(),
+                ),
                 _ => toml::Value::String(text.to_owned()),
             };
         self.set(info, value, source)
@@ -777,6 +846,35 @@ mod tests {
         assert!(shown.contains("(flag --listen)"));
         assert!(shown.contains("(env COVE_BASE_URL)"));
         assert!(shown.contains(&format!("(file {})", file.display())));
+    }
+
+    #[test]
+    fn lists_come_from_files_and_comma_separated_variables() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        std::fs::write(
+            &file,
+            "[mcp]\nallowed_origins = [\"https://a.example\"]\ncall_timeout_secs = 5\n",
+        )
+        .unwrap();
+        let l = Settings::load(&input(&dir)).unwrap();
+        assert_eq!(l.settings.mcp.allowed_origins, ["https://a.example"]);
+        assert_eq!(l.settings.mcp.call_timeout_secs, 5);
+
+        let mut i = input(&dir);
+        i.env = env(&[(
+            "COVE_MCP_ALLOWED_ORIGINS",
+            "https://b.example, http://localhost:*,",
+        )]);
+        let l = Settings::load(&i).unwrap();
+        assert_eq!(
+            l.settings.mcp.allowed_origins,
+            ["https://b.example", "http://localhost:*"]
+        );
+        assert_eq!(
+            l.sources.get("mcp.allowed_origins"),
+            Some(&Source::Env("COVE_MCP_ALLOWED_ORIGINS".into()))
+        );
     }
 
     #[test]

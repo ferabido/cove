@@ -1,0 +1,264 @@
+//! Tool errors: results with `isError: true` and one JSON object as their text,
+//! `{"error": {"code", "message", "fields", "conflict", "retry_after_secs"}}` (docs/mcp/design.md,
+//! "Errors").
+//!
+//! A service error ([`cove_core::Error`]) becomes a tool error by its code, with a short English message
+//! that says what to do. Protocol errors (JSON-RPC) are only for requests the server cannot route: an
+//! unknown tool, a malformed request.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use cove_core::{Error, codes};
+use serde::Serialize;
+use serde_json::json;
+
+/// An error result of a tool call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToolError {
+    code: Cow<'static, str>,
+    message: Cow<'static, str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fields: Vec<ToolFieldError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conflict: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_secs: Option<u64>,
+}
+
+/// One invalid argument.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToolFieldError {
+    /// The argument, as named in the tool's input schema (`name`, `cursor`).
+    pub field: Cow<'static, str>,
+    /// What is wrong with it: one of `cove_core::codes` (`required`, `too_long`, `invalid`, ...).
+    pub code: &'static str,
+}
+
+/// The stable codes of tool errors. The service error codes (`not_found`, `forbidden`,
+/// `unauthenticated`, `conflict`, `invalid`, `deadline_exceeded`, `rate_limited`, `internal`) keep their
+/// names; these are the ones the MCP layer adds.
+pub mod error_codes {
+    /// The call was cancelled by the client.
+    pub const CANCELLED: &str = "cancelled";
+    /// The result was larger than the tool's output budget (a fault of the tool; logged).
+    pub const RESULT_TOO_LARGE: &str = "result_too_large";
+}
+
+impl ToolError {
+    /// An error with a code and a message. Prefer the conversions from service errors; a tool that
+    /// finds a problem itself uses a code of `cove_core::codes` or [`error_codes`].
+    pub fn new(code: impl Into<Cow<'static, str>>, message: impl Into<Cow<'static, str>>) -> ToolError {
+        ToolError {
+            code: code.into(),
+            message: message.into(),
+            fields: Vec::new(),
+            conflict: None,
+            retry_after_secs: None,
+        }
+    }
+
+    /// `invalid` on one argument.
+    pub fn invalid(field: impl Into<Cow<'static, str>>, code: &'static str) -> ToolError {
+        ToolError::from(Error::invalid(field, code))
+    }
+
+    /// The arguments do not match the input schema (a missing or unknown field, a wrong type).
+    pub(crate) fn arguments(error: &serde_json::Error) -> ToolError {
+        ToolError {
+            fields: vec![ToolFieldError {
+                field: Cow::Borrowed("arguments"),
+                code: codes::INVALID,
+            }],
+            ..ToolError::new(
+                "invalid",
+                format!("The arguments do not match the input schema: {error}. Fix them and call again."),
+            )
+        }
+    }
+
+    /// The server failed; the cause is in its log.
+    pub fn internal() -> ToolError {
+        ToolError::from(Error::Internal)
+    }
+
+    /// The call ran longer than `timeout` and was stopped.
+    pub(crate) fn deadline_exceeded(timeout: Duration) -> ToolError {
+        ToolError::new(
+            "deadline_exceeded",
+            format!(
+                "The call took longer than its time limit of {} s and was stopped; nothing was changed. Narrow it (a smaller limit or range) and call again.",
+                timeout.as_secs().max(1)
+            ),
+        )
+    }
+
+    /// The client cancelled the call.
+    pub(crate) fn cancelled() -> ToolError {
+        ToolError::new(error_codes::CANCELLED, "The call was cancelled by the client.")
+    }
+
+    /// The result was larger than `budget` bytes.
+    pub(crate) fn result_too_large(budget: usize) -> ToolError {
+        ToolError::new(
+            error_codes::RESULT_TOO_LARGE,
+            format!(
+                "The result is larger than this tool's output budget of {budget} bytes. Ask for less (a smaller limit or range)."
+            ),
+        )
+    }
+
+    /// Renames an argument in the field errors: for a tool whose argument has another name than the
+    /// service's input field (`user` for the service's `user_ref`).
+    pub fn rename_field(mut self, from: &str, to: &'static str) -> ToolError {
+        for field in &mut self.fields {
+            if field.field == from {
+                field.field = Cow::Borrowed(to);
+            }
+        }
+        self
+    }
+
+    /// The stable code.
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+
+    /// The English message.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The invalid arguments (for `invalid`).
+    pub fn fields(&self) -> &[ToolFieldError] {
+        &self.fields
+    }
+
+    /// The conflict's code (for `conflict`).
+    pub fn conflict(&self) -> Option<&'static str> {
+        self.conflict
+    }
+
+    /// The text of the error result: `{"error": {...}}`.
+    pub fn to_text(&self) -> String {
+        json!({ "error": self }).to_string()
+    }
+}
+
+impl From<Error> for ToolError {
+    fn from(error: Error) -> ToolError {
+        let code = error.code();
+        let mut tool_error = ToolError::new(code, "");
+        tool_error.message = Cow::Borrowed(match &error {
+            Error::NotFound => {
+                "Not found, or not visible with this connection's access. Check the name or id; the list tools show what exists."
+            }
+            Error::Forbidden => {
+                "Not allowed: this connection's user or token lacks the permission or scope for this action."
+            }
+            Error::Unauthenticated => {
+                "This needs a signed-in user: connect with an access token (Authorization: Bearer <token>)."
+            }
+            Error::Conflict { code } => conflict_message(code),
+            Error::Invalid { fields } if fields.iter().any(|f| f.field == "cursor") => {
+                "The cursor does not belong to this list or is damaged. Start again without a cursor."
+            }
+            Error::Invalid { .. } => "Invalid arguments: fix the fields listed in `fields` and call again.",
+            Error::DeadlineExceeded => {
+                "The call took too long and was stopped; nothing was changed. Narrow it and call again."
+            }
+            Error::RateLimited { .. } => "Too many calls. Wait `retry_after_secs` seconds and call again.",
+            _ => "The server failed; its log has the cause. Calling again may help.",
+        });
+        match error {
+            Error::Conflict { code } => tool_error.conflict = Some(code),
+            Error::Invalid { fields } => {
+                tool_error.fields = fields
+                    .into_iter()
+                    .map(|f| ToolFieldError {
+                        field: f.field,
+                        code: f.code,
+                    })
+                    .collect();
+            }
+            Error::RateLimited { retry_after } => {
+                tool_error.retry_after_secs = Some(retry_after.as_secs().max(1));
+            }
+            _ => {}
+        }
+        tool_error
+    }
+}
+
+/// The message of a conflict, by its code.
+fn conflict_message(code: &str) -> &'static str {
+    match code {
+        codes::NAME_TAKEN => "The name is taken. Choose another name.",
+        codes::EMAIL_TAKEN => "The e-mail address belongs to another user. Use another address.",
+        codes::LAST_ADMIN => {
+            "This would leave the instance without an active administrator. Make another user an administrator first."
+        }
+        codes::ADMIN_EXISTS => "The instance has an administrator already.",
+        codes::ALREADY_EXISTS => "Something with these unique values exists already.",
+        codes::REFERENCE_CONFLICT => "Something this refers to is missing, or something still refers to it.",
+        _ => {
+            "The call contradicts the current state (see `conflict`). Read the current state and decide again."
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cove_core::FieldError;
+    use serde_json::{Value, json};
+
+    fn rendered(error: ToolError) -> Value {
+        serde_json::from_str(&error.to_text()).unwrap()
+    }
+
+    #[test]
+    fn service_errors_keep_their_codes_and_details() {
+        let invalid = rendered(ToolError::from(Error::Invalid {
+            fields: vec![
+                FieldError::new("name", codes::TOO_LONG),
+                FieldError::new("email", codes::REQUIRED),
+            ],
+        }));
+        assert_eq!(invalid["error"]["code"], "invalid");
+        assert_eq!(
+            invalid["error"]["fields"],
+            json!([{ "field": "name", "code": "too_long" }, { "field": "email", "code": "required" }])
+        );
+
+        let conflict = rendered(ToolError::from(Error::conflict(codes::NAME_TAKEN)));
+        assert_eq!(conflict["error"]["code"], "conflict");
+        assert_eq!(conflict["error"]["conflict"], "name_taken");
+        assert!(conflict["error"].get("fields").is_none());
+
+        let limited = rendered(ToolError::from(Error::RateLimited {
+            retry_after: Duration::from_millis(1500),
+        }));
+        assert_eq!(limited["error"]["retry_after_secs"], 1);
+
+        for (error, code) in [
+            (Error::NotFound, "not_found"),
+            (Error::Forbidden, "forbidden"),
+            (Error::Unauthenticated, "unauthenticated"),
+            (Error::DeadlineExceeded, "deadline_exceeded"),
+            (Error::Internal, "internal"),
+        ] {
+            let error = ToolError::from(error);
+            assert_eq!(error.code(), code);
+            assert!(!error.message().is_empty());
+        }
+    }
+
+    #[test]
+    fn fields_can_be_renamed_to_the_tools_arguments() {
+        let error = ToolError::invalid("name_prefix", codes::TOO_LONG).rename_field("name_prefix", "prefix");
+        assert_eq!(error.fields()[0].field, "prefix");
+        let cursor = ToolError::invalid("cursor", codes::INVALID);
+        assert!(cursor.message().contains("cursor"), "{}", cursor.message());
+    }
+}

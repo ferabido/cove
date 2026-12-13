@@ -13,6 +13,7 @@
 //! - [`Error`]: typed codes, never texts; [`codes`] lists the stable detail codes.
 //! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
+//! - [`deadline`]: the deadline of the request a service answers, handed to its library calls.
 //! - Domains: [`users`], [`tokens`], [`repos`]; the run-time instance settings in [`instance`].
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
@@ -20,11 +21,14 @@
 mod actor;
 mod clock;
 mod ctx;
+pub mod deadline;
 mod error;
 pub mod events;
 pub mod instance;
 mod page;
 pub mod repos;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub mod tokens;
 mod uow;
 pub mod users;

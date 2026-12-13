@@ -1,2 +1,38 @@
-//! The MCP server: transports, authorization, tool framework, toolsets, resources and prompts. An interface
-//! crate: it translates tool calls into calls of `cove-core` and holds no rules (ADR 0003). Filled from M04.
+//! The MCP server of rgit-cove (docs/concept/03-mcp.md): the endpoint `/mcp` with the streamable HTTP
+//! transport (E03.2) and the tool framework (E03.3). An interface: it translates between MCP and the
+//! services of `cove-core` and holds no rules (ADR 0003).
+//!
+//! - [`Mcp`] is the server, built once with [`Mcp::builder`]; [`Mcp::router`] mounts `/mcp`,
+//!   [`Mcp::session`] gives the handler for other transports (stdio, E03.6).
+//! - [`Registry`] holds every tool as data ([`ToolSpec`]) with a typed handler; the built-in tools are in
+//!   [`tools`]. A handler gets a [`ToolCall`] (services, actor, session, progress, budget) and its typed
+//!   input, and returns its typed output or a [`ToolError`].
+//! - [`ToolFilter`]s decide per request which tools exist (toolsets, scopes); an [`Authenticator`]
+//!   resolves the actor of each HTTP request.
+//!
+//! The protocol revision is pinned in ADR 0008 ([`PROTOCOL_VERSION`]); the rules every tool follows are
+//! in docs/mcp/design.md.
+
+mod auth;
+mod call;
+mod config;
+mod error;
+mod http;
+mod output;
+mod registry;
+mod server;
+mod session;
+pub mod tools;
+
+pub use auth::{Authenticator, BearerTokens, Rejection};
+pub use call::ToolCall;
+pub use config::McpConfig;
+pub use error::{ToolError, ToolFieldError, error_codes};
+pub use http::MCP_PATH;
+pub use output::{Listing, ToolOutput, Truncation, TruncationReason, Untrusted};
+pub use registry::{BoxFuture, Budget, Effect, RegisteredTool, Registry, ToolSpec, Toolset};
+pub use server::{Caller, Mcp, McpBuilder, McpSession, PROTOCOL_VERSION, SERVER_NAME};
+pub use session::{ClientIdent, LogLevel, RequestScope, Session, ToolFilter, ToolsetFilter};
+
+/// The `rmcp` crate, for transports and clients built on the same version.
+pub use rmcp;

@@ -36,6 +36,12 @@ hyper = { version = "1" }
 hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "service", "http1", "http2"] }
 http = "1"
 
+# MCP: the official Rust SDK (Apache-2.0), its JSON Schemas (schemars 1) and the cancellation token type
+# of its request context (tokio-util). Features are chosen per crate (ADR 0008).
+rmcp = { version = "3.13", default-features = false }
+schemars = "1"
+tokio-util = "0.7"
+
 # Database
 # `sqlite-bundled` only: the 0.9 feature `sqlite` would also switch on extension loading.
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }

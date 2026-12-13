@@ -37,6 +37,11 @@ pub enum Error {
         /// The invalid fields, in input order.
         fields: Vec<FieldError>,
     },
+    /// The call ran out of time: the deadline of the request it answers
+    /// ([`deadline::with_deadline`](crate::deadline::with_deadline)) or the service's own limit passed, and
+    /// the library work was cancelled. Nothing was changed; the call may be repeated, perhaps narrower.
+    #[error("deadline exceeded")]
+    DeadlineExceeded,
     /// Too many attempts; try again after `retry_after`.
     #[error("rate limited, retry after {retry_after:?}")]
     RateLimited {
@@ -58,8 +63,8 @@ fn describe(fields: &[FieldError]) -> String {
 
 impl Error {
     /// The stable code of the error's kind: `not_found`, `forbidden`, `unauthenticated`, `conflict`,
-    /// `invalid`, `rate_limited` or `internal`. Details are in the variant's data (the conflict's code, the
-    /// field errors).
+    /// `invalid`, `deadline_exceeded`, `rate_limited` or `internal`. Details are in the variant's data (the
+    /// conflict's code, the field errors).
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotFound => "not_found",
@@ -67,6 +72,7 @@ impl Error {
             Self::Unauthenticated => "unauthenticated",
             Self::Conflict { .. } => "conflict",
             Self::Invalid { .. } => "invalid",
+            Self::DeadlineExceeded => "deadline_exceeded",
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal => "internal",
         }
@@ -209,6 +215,7 @@ mod tests {
             (Error::Unauthenticated, "unauthenticated"),
             (Error::conflict(codes::NAME_TAKEN), "conflict"),
             (Error::invalid("name", codes::REQUIRED), "invalid"),
+            (Error::DeadlineExceeded, "deadline_exceeded"),
             (
                 Error::RateLimited {
                     retry_after: Duration::from_secs(1),

@@ -784,6 +784,7 @@ pub fn describe(op: &AdminOp, error: &ErrorBody) -> Vec<String> {
             "too many attempts; try again in {} seconds",
             error.retry_after_secs.unwrap_or(1)
         )],
+        "deadline_exceeded" => vec!["the operation took too long and was stopped; try again".to_owned()],
         "internal" => vec!["internal error; the server's log has the cause".to_owned()],
         ops::BAD_REQUEST => vec![format!(
             "the server did not understand the request: {}",
