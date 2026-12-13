@@ -9,6 +9,7 @@
 //!   input, and returns its typed output or a [`ToolError`].
 //! - [`ToolFilter`]s decide per request which tools exist (toolsets, scopes); an [`Authenticator`]
 //!   resolves the actor of each HTTP request.
+//! - [`reference`] generates `docs/mcp/tools.md` and the schema snapshots.
 //!
 //! The protocol revision is pinned in ADR 0008 ([`PROTOCOL_VERSION`]); the rules every tool follows are
 //! in docs/mcp/design.md.
@@ -19,6 +20,7 @@ mod config;
 mod error;
 mod http;
 mod output;
+pub mod reference;
 mod registry;
 mod server;
 mod session;
