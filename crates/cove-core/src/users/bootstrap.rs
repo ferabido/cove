@@ -103,6 +103,7 @@ async fn create(ctx: &Ctx, actor: &Actor, input: CreateUser, mode: Mode) -> Resu
                 read_only: false,
                 expires_at: None,
                 repositories: None,
+                oauth_grant: None,
             },
         )
         .await?;

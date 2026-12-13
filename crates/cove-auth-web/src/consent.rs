@@ -22,6 +22,9 @@ pub struct ConsentRequest {
     pub client_name: String,
     /// The scopes it asks for, in their text form (`read:repository`).
     pub scopes: Vec<String>,
+    /// Where the browser goes after the decision: the host of the client's redirect address (with the port),
+    /// or the scheme of an app's address. Shown so users see where their approval is sent.
+    pub redirect_host: String,
     /// The repositories it would be restricted to (`owner/name`); empty when not restricted.
     pub repositories: Vec<String>,
 }

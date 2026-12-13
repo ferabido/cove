@@ -19,10 +19,14 @@ axum.workspace = true
 http.workspace = true
 serde.workspace = true
 serde_urlencoded.workspace = true
+serde_json.workspace = true
+base64ct.workspace = true
+url.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 # A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
 cove-test.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 reqwest.workspace = true

@@ -412,6 +412,7 @@ async fn the_holders_of_tokens_restricted_to_a_repository() {
                 restricted,
                 expires_at: expires_at.map(Timestamp::from_unix_millis),
                 now: Timestamp::UNIX_EPOCH,
+                oauth_grant_id: None,
             },
         )
         .await

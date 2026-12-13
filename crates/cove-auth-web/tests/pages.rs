@@ -381,11 +381,13 @@ impl ConsentHandler for TestConsent {
             match request {
                 "r1" => Ok(ConsentRequest {
                     client_name: "<Agent> & Co".into(),
+                    redirect_host: "agent.example".into(),
                     scopes: vec!["read:repository".into(), "write:issue".into()],
                     repositories: vec!["alice/one".into()],
                 }),
                 "r2" => Ok(ConsentRequest {
                     client_name: "Editor".into(),
+                    redirect_host: "editor.example".into(),
                     scopes: vec!["read:user".into()],
                     repositories: vec![],
                 }),

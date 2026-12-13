@@ -51,7 +51,7 @@ pub(crate) fn escape(text: &str) -> String {
 /// A whole page with the security headers. `form_action_self` limits where forms may post (not on the
 /// consent page, whose decision may redirect to the client). With a [`PageRenderer`](crate::PageRenderer)
 /// the styled page replaces the built-in one.
-fn page(
+pub(crate) fn page(
     renderer: Option<&dyn crate::PageRenderer>,
     status: StatusCode,
     view: AuthPage<'_>,
@@ -144,7 +144,7 @@ pub(crate) fn csrf_failed(auth: &AuthWeb, headers: &HeaderMap) -> Response {
     )
 }
 
-fn not_found(auth: &AuthWeb, t: &'static Texts) -> Response {
+pub(crate) fn not_found(auth: &AuthWeb, t: &'static Texts) -> Response {
     page(
         auth.renderer(),
         StatusCode::NOT_FOUND,
@@ -358,9 +358,12 @@ pub(crate) async fn sign_out(State(auth): State<AuthWeb>, request: Request) -> R
 
 fn consent_body(t: &Texts, csrf: &CsrfToken, request_id: &str, request: &crate::ConsentRequest) -> String {
     let mut body = format!(
-        "<p id=\"consent-client\"><strong>{}</strong> {}</p>\n<h2>{}</h2>\n<ul id=\"consent-scopes\">\n",
+        "<p id=\"consent-client\"><strong>{}</strong> {}</p>\n\
+         <p id=\"consent-redirect\">{} <code>{}</code></p>\n<h2>{}</h2>\n<ul id=\"consent-scopes\">\n",
         escape(&request.client_name),
         escape(t.consent_intro),
+        escape(t.consent_redirect),
+        escape(&request.redirect_host),
         escape(t.consent_scopes),
     );
     for scope in &request.scopes {

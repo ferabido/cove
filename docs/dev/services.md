@@ -121,8 +121,52 @@ lets interfaces depend on it): `AuthWeb::protect(routes)` puts the session layer
 method, `Sec-Fetch-Site: cross-site` refused), the extractors `Viewer`, `SignedInUser` and `CsrfToken` give
 handlers the actor and the token, and `AuthWeb::router()` serves the built-in pages `/user/login`,
 `/user/logout` and `/user/consent` (plain forms, English and German, no script). The consent page asks
-a `ConsentHandler` (OAuth, M18) what to show and where to go after the decision. The cookie rules for
-plain HTTP are in the crate documentation.
+a `ConsentHandler` what to show and where to go after the decision; the built-in one is the OAuth server
+below. The cookie rules for plain HTTP are in the crate documentation.
+
+## OAuth 2.1 authorization server
+
+`cove_core::oauth` (E03.14, E03.17) lets MCP clients and other programs obtain access tokens for a user.
+The tokens are ordinary rows of `access_tokens` (column `oauth_grant_id` links them to a grant), so the MCP
+endpoint and every interface accept them with the same scope and repository checks as tokens made by hand;
+`list_tokens` leaves them out because the user manages them as grants.
+
+Model (migrations 0024 and 0025): an **application** (`oauth_applications`: public or confidential, owned by
+a user, an organization or the instance, exact `oauth_redirect_uris`, the secret stored as a SHA-256 hash),
+a **grant** (`oauth_grants`: user, application, scopes, optional `oauth_grant_repositories`), pending
+**authorization requests** (waiting for consent, 10 minutes), **codes** (60 seconds, single use) and
+**refresh tokens** (30 days, rotated on every use). Every secret is stored as a hash only. Access tokens
+last one hour.
+
+Service functions (all take an `Actor`): `begin_authorization`, `pending_authorization`,
+`decide_authorization` (the user in a browser session), `issue_tokens` (the token endpoint),
+`revoke` (RFC 7009), `authorization_server_metadata`; `create_application`, `list_applications`,
+`get_application`, `update_application`, `rotate_application_secret`, `delete_application`;
+`list_grants`, `get_grant`, `revoke_grant`. Permissions are in `oauth/policy.rs`: users manage their
+applications and grants, organization owners their organization's, administrators the instance's and
+anyone's.
+
+Security properties, all with tests (`crates/cove-core/src/tests/oauth.rs`, `crates/cove-auth-web/tests/oauth.rs`):
+
+- PKCE `S256` is required for every client; `plain` and a missing challenge are refused; a wrong verifier,
+  client or redirect address burns the code.
+- Redirect URIs are registered per application and matched exactly (loopback IP literals may differ in
+  the port, RFC 8252). An unknown client or address gets an error page, never a redirect; other errors
+  redirect to the registered address with `state` and `iss` (RFC 9207).
+- A second use of a code revokes the grant made from it, with all its tokens. A rotated refresh token used
+  again revokes the grant. A refresh may narrow the scopes, never widen them.
+- Consent is bound to the user who started the request, single use, and protected by the CSRF check of the
+  session layer. `scope` is required; administration scopes only for administrators. `resource`
+  (RFC 8707) must name this instance.
+- Revoking a grant, or deleting its application, deletes its tokens in the same transaction.
+
+The HTTP side lives in `cove-auth-web` on Gitea's paths: `GET /login/oauth/authorize` (behind the session
+layer, leads to `/user/consent`), `POST /login/oauth/access_token` and `POST /login/oauth/revoke` (no
+cookies, no CSRF: client authentication by HTTP Basic or `client_secret` in the body, CORS open without
+credentials), and `GET /.well-known/oauth-authorization-server` (RFC 8414). The MCP resource metadata names
+the instance as `authorization_servers`. Restricting a grant to repositories uses the extra authorization
+parameter `repository=owner/name` (repeatable); the consent page lists them. Dynamic client registration is
+not offered: applications are registered by people (settings page or MCP tools).
 
 ## Permissions: one helper per domain
 

@@ -7,7 +7,7 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::ids::{RepoId, TokenId, UserId};
+use crate::ids::{GrantId, RepoId, TokenId, UserId};
 use crate::repos::RepoGrants;
 use crate::store::WriteTx;
 use crate::time::Timestamp;
@@ -64,6 +64,8 @@ pub struct NewToken<'a> {
     pub expires_at: Option<Timestamp>,
     /// Creation time.
     pub now: Timestamp,
+    /// The OAuth grant the token was issued under; `None` for a token made by hand.
+    pub oauth_grant_id: Option<GrantId>,
 }
 
 /// Inserts a token and returns its id. A name the user already uses is [`StoreError::Conflict`]; check
@@ -71,7 +73,8 @@ pub struct NewToken<'a> {
 pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, StoreError> {
     let id = sqlx::query_scalar(
         "INSERT INTO access_tokens (user_id, name, lower_name, prefix, token_hash, scopes, read_only, \
-         restricted, expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+         restricted, expires_at, created_at, oauth_grant_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
     )
     .bind(token.user_id)
     .bind(token.name)
@@ -83,6 +86,7 @@ pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, S
     .bind(token.restricted)
     .bind(token.expires_at)
     .bind(token.now)
+    .bind(token.oauth_grant_id)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -236,7 +240,7 @@ pub async fn list<'e>(
 ) -> Result<Vec<TokenRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
     let mut query = QueryBuilder::<Sqlite>::new(format!(
-        "SELECT {TOKEN_COLUMNS} FROM access_tokens WHERE user_id = "
+        "SELECT {TOKEN_COLUMNS} FROM access_tokens WHERE oauth_grant_id IS NULL AND user_id = "
     ));
     query.push_bind(filter.user);
     if let Some(after) = filter.after {

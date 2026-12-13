@@ -50,6 +50,7 @@ mod consent;
 mod cookies;
 mod extract;
 mod layer;
+mod oauth;
 mod pages;
 mod renderer;
 mod texts;
@@ -59,6 +60,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::get;
 use cove_core::Ctx;
+use cove_core::oauth as core_oauth;
 
 pub use consent::{BoxFuture, ConsentHandler, ConsentOutcome, ConsentRequest};
 pub use cookies::CookieMode;
@@ -122,14 +124,14 @@ impl AuthWeb {
             inner: Arc::new(Inner {
                 ctx,
                 config,
-                consent: None,
+                consent: Some(Arc::new(oauth::OAuthConsent)),
                 renderer: None,
             }),
         }
     }
 
-    /// The same, with the handler behind the consent page (OAuth, M18). Without one the consent page
-    /// answers `404`.
+    /// The same, with another handler behind the consent page than the built-in OAuth authorization server
+    /// (for tests and other flows).
     pub fn with_consent(self, handler: Arc<dyn ConsentHandler>) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -184,7 +186,24 @@ impl AuthWeb {
             .route(SIGN_IN_PATH, get(pages::sign_in_page).post(pages::sign_in))
             .route(SIGN_OUT_PATH, axum::routing::post(pages::sign_out))
             .route(CONSENT_PATH, get(pages::consent_page).post(pages::consent_decide))
+            .route(core_oauth::AUTHORIZE_PATH, get(oauth::authorize))
             .with_state(self.clone());
-        self.protect(pages)
+        // The endpoints programs call carry no cookies: they are not behind the session layer.
+        let endpoints = Router::new()
+            .route(
+                core_oauth::TOKEN_PATH,
+                axum::routing::post(oauth::token).options(oauth::preflight),
+            )
+            .route(
+                core_oauth::REVOKE_PATH,
+                axum::routing::post(oauth::revoke).options(oauth::preflight),
+            )
+            .route(core_oauth::METADATA_PATH, get(oauth::metadata))
+            .route(
+                &format!("{}/{{*issuer_path}}", core_oauth::METADATA_PATH),
+                get(oauth::metadata),
+            )
+            .with_state(self.clone());
+        self.protect(pages).merge(endpoints)
     }
 }
