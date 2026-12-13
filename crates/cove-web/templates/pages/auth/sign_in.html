@@ -19,4 +19,7 @@
 </div>
 <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">{{ texts.sign_in_button }}</button></div>
 </form>
+{%- if signup %}
+<p class="hint" id="sign-up-link">{{ crate::i18n::t("sign_up.no_account") }} <a href="/user/sign_up">{{ crate::i18n::t("sign_up.link") }}</a></p>
+{%- endif %}
 {% endblock %}

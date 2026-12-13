@@ -7,6 +7,7 @@ use std::sync::Arc;
 use askama::Template;
 use cove_auth_web::{AuthPage, AuthWeb, PageRenderer, RenderedPage, Texts};
 use cove_core::Ctx;
+use cove_core::users::{self, RegistrationPolicy};
 
 use crate::i18n::{self, Locale};
 use crate::pages::shell::Shell;
@@ -31,6 +32,8 @@ struct SignInPage<'a> {
     login: &'a str,
     redirect_to: &'a str,
     error: Option<&'a str>,
+    /// The instance lets people register: link to the sign-up page.
+    signup: bool,
 }
 
 #[derive(Template)]
@@ -77,6 +80,7 @@ impl PageRenderer for Styled {
                 login,
                 redirect_to,
                 error: *error,
+                signup: users::registration_policy(&self.ctx) != RegistrationPolicy::Closed,
             }
             .render(),
             AuthPage::SignedIn { texts, csrf } => SignedInPage {

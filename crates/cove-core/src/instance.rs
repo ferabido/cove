@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::actor::{Access, Actor, Scope, ScopeCategory};
 use crate::ctx::{Ctx, CtxError};
 use crate::error::{Error, Validation, codes};
+use crate::users::RegistrationPolicy;
 
 /// The longest trash period, in days (about ten years).
 pub const REPOSITORY_TRASH_DAYS_MAX: u32 = 3650;
@@ -47,6 +48,9 @@ pub struct InstanceSettings {
     pub audit_retention_days: u32,
     /// Users who are not administrators may create organizations (administrators always may).
     pub users_may_create_organizations: bool,
+    /// Who may register (E04.6); changed with
+    /// [`update_registration_settings`](crate::users::update_registration_settings).
+    pub registration: RegistrationPolicy,
 }
 
 impl Default for InstanceSettings {
@@ -57,6 +61,7 @@ impl Default for InstanceSettings {
             repository_trash_days: 7,
             audit_retention_days: 90,
             users_may_create_organizations: true,
+            registration: RegistrationPolicy::Closed,
         }
     }
 }
@@ -101,6 +106,20 @@ impl Settings {
         *self.current.read().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Takes the lock that serializes changes; hold it from the write to the call of
+    /// [`set_registration`](Self::set_registration).
+    pub(crate) async fn lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.changing.lock().await
+    }
+
+    /// Records the registration policy that was committed (the caller holds [`lock`](Self::lock)).
+    pub(crate) fn set_registration(&self, policy: RegistrationPolicy) {
+        self.current
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .registration = policy;
+    }
+
     fn set(&self, settings: InstanceSettings) {
         *self.current.write().unwrap_or_else(|e| e.into_inner()) = settings;
     }
@@ -141,6 +160,12 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
                 });
             }
         };
+    }
+    if let Some(text) = meta::get(store.reader(), crate::users::REGISTRATION_POLICY_KEY).await? {
+        settings.registration =
+            RegistrationPolicy::from_stored(&text).map_err(|_| CtxError::InvalidSetting {
+                key: crate::users::REGISTRATION_POLICY_KEY,
+            })?;
     }
     if let Some(text) = meta::get(store.reader(), TRASH_DAYS_KEY).await? {
         settings.repository_trash_days = text

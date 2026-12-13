@@ -104,6 +104,18 @@ pub const ENABLE_USER: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `approve_user`.
+pub const APPROVE_USER: ToolSpec = ToolSpec {
+    name: "approve_user",
+    title: "Approve a sign-up",
+    description: "Approve a sign-up that waits for an administrator (registration policy \"approval\"): the account becomes active and can sign in. Approving an account that does not wait changes nothing (administrators only). Returns the profile.",
+    toolset: "users",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: ADMIN_WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools of the toolset.
 pub fn register(registry: &mut Registry) {
     registry
@@ -112,7 +124,8 @@ pub fn register(registry: &mut Registry) {
         .add(CREATE_USER, create_user)
         .add(UPDATE_USER, update_user)
         .add(DISABLE_USER, disable_user)
-        .add(ENABLE_USER, enable_user);
+        .add(ENABLE_USER, enable_user)
+        .add(APPROVE_USER, approve_user);
 }
 
 /// Input of `list_users`.
@@ -325,6 +338,14 @@ pub struct EnableUserInput {
     pub user: UserArg,
 }
 
+/// Input of `approve_user`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApproveUserInput {
+    /// The user: the name (case does not matter) or the numeric id.
+    pub user: UserArg,
+}
+
 async fn create_user(call: ToolCall, input: CreateUserInput) -> Result<UserProfile, ToolError> {
     const TOOL: &str = "create_user";
     if let Some(key) = &input.idempotency_key
@@ -374,5 +395,10 @@ async fn disable_user(call: ToolCall, input: DisableUserInput) -> Result<UserPro
 
 async fn enable_user(call: ToolCall, input: EnableUserInput) -> Result<UserProfile, ToolError> {
     let user = users::enable_user(call.ctx(), call.actor(), input.user.into()).await?;
+    Ok(UserProfile::from(user))
+}
+
+async fn approve_user(call: ToolCall, input: ApproveUserInput) -> Result<UserProfile, ToolError> {
+    let user = users::approve_user(call.ctx(), call.actor(), input.user.into()).await?;
     Ok(UserProfile::from(user))
 }

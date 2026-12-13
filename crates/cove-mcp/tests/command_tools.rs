@@ -103,6 +103,35 @@ async fn user_commands() {
         .unwrap();
     assert_eq!(enabled["private"]["state"], "active");
 
+    // A sign-up that waits for approval is approved by the tool.
+    let ctx = server.services();
+    cove_core::users::update_registration_settings(
+        ctx,
+        &cove_core::Actor::System,
+        cove_core::users::UpdateRegistrationSettings {
+            policy: Some(cove_core::users::RegistrationPolicy::Approval),
+            email_domains: None,
+        },
+    )
+    .await
+    .unwrap();
+    cove_core::users::register(
+        ctx,
+        &cove_core::Actor::Anonymous,
+        cove_core::users::Register {
+            name: "pat".into(),
+            email: "pat@example.com".into(),
+            display_name: None,
+            password: cove_core::users::Password::new("a long enough passphrase"),
+        },
+    )
+    .await
+    .unwrap();
+    let waiting = client.call("get_user", json!({"user": "pat"})).await.unwrap();
+    assert_eq!(waiting["private"]["state"], "disabled");
+    let approved = client.call("approve_user", json!({"user": "pat"})).await.unwrap();
+    assert_eq!(approved["private"]["state"], "active");
+
     // The last administrator stays.
     let last = client
         .call("disable_user", json!({"user": "root", "confirm": "root"}))
