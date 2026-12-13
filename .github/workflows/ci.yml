@@ -112,3 +112,36 @@ jobs:
       # Starts the built server with a bootstrap administrator and runs the MCP inspector's CLI
       # (pinned in the script) against /mcp: tools/list and a tools/call.
       - run: scripts/mcp-conformance.sh target/debug/rgit-cove
+
+  e2e:
+    name: e2e smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep equal to rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - run: cargo build -p rgit-cove
+      # Starts the built server on a temporary data directory, reads the setup token from its banner and
+      # runs the Playwright suite in Chromium (`npx playwright install --with-deps chromium`).
+      - run: scripts/e2e.sh target/debug/rgit-cove
+        env:
+          E2E_INSTALL_DEPS: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-failures
+          path: e2e/test-results
+          if-no-files-found: ignore
