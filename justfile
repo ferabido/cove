@@ -43,6 +43,11 @@ no-processes:
 msrv:
     cargo +1.94 check --workspace
 
-# Regenerate generated documentation (needs the config_docs test of rgit-cove, E01.6).
+# Regenerate generated documentation: docs/config.md (E01.6) and docs/mcp/tools.md (E03.10).
 docs:
     COVE_DEV_UPDATE_DOCS=1 cargo test -p rgit-cove --test config_docs
+    COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-mcp --test reference
+
+# Rewrite the schema snapshots of the MCP tools after an intended change (review the diff).
+mcp-snapshots:
+    COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-mcp --test schemas
