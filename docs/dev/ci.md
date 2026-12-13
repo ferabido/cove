@@ -22,7 +22,7 @@ makes a newer push to the pull request cancel the run in progress.
 | `deny` | `cargo deny check licenses advisories bans sources` with `deny.toml` | GPL/AGPL/LGPL or unlisted license, advisory, banned crate, unknown source |
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
-| `mcp-conformance` | builds `rgit-cove`, runs `scripts/mcp-conformance.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users` |
+| `mcp-conformance` | builds `rgit-cove`, runs `scripts/mcp-conformance.sh` and `scripts/mcp-oauth-check.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users`; the headless OAuth client fails a step of the flow |
 | `e2e` | builds `rgit-cove`, runs `scripts/e2e.sh` (Playwright, Chromium) | a browser flow of the web smoke suite fails; screenshots and traces are uploaded as the `e2e-failures` artifact |
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1) and in the workflow, so a new Rust release
@@ -75,6 +75,18 @@ bearer token: `--method tools/list` and `--method tools/call --tool-name list_us
 and fails on any error; the server and the directory are removed at the end. It needs node and npx and runs
 locally as well: `scripts/mcp-conformance.sh` (builds `rgit-cove` when `target/debug/rgit-cove` is missing).
 Move the inspector version on purpose, like the toolchain.
+
+`scripts/mcp-oauth-check.sh [binary]` (E03.18) runs the same job's second step: the server starts with a
+bootstrap administrator who has a password (`COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE`), and
+`scripts/mcp-oauth-client.mjs` runs the OAuth flow of the MCP authorization specification with the
+TypeScript SDK's own OAuth client (`@modelcontextprotocol/sdk`, version pinned in the script as
+`SDK_VERSION`, installed into the temporary directory): discovery from the resource metadata, dynamic
+client registration, PKCE, the `resource` indicator, the code exchange. The browser is a scripted one that
+signs in and approves on the instance's real pages with a cookie jar (no test-only consent exists in the
+server, in any build). It then lists the tools, calls `whoami`, revokes the grant and checks that the
+token is refused. It needs node, npm and the npm registry; locally: `scripts/mcp-oauth-check.sh`. The
+client ID metadata document path needs a public HTTPS URL and is covered by the harness tests
+(`crates/cove-auth-web/tests/mcp_oauth.rs`) instead.
 
 ## End-to-end smoke suite
 

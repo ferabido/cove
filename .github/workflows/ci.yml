@@ -112,6 +112,10 @@ jobs:
       # Starts the built server with a bootstrap administrator and runs the MCP inspector's CLI
       # (pinned in the script) against /mcp: tools/list and a tools/call.
       - run: scripts/mcp-conformance.sh target/debug/rgit-cove
+      # The same server through the whole OAuth flow, headless: the TypeScript SDK's OAuth client (version
+      # pinned in the script) registers itself, a scripted browser signs in and consents on the real
+      # pages, then tools/list and a tools/call run with the token it got.
+      - run: scripts/mcp-oauth-check.sh target/debug/rgit-cove
 
   e2e:
     name: e2e smoke
