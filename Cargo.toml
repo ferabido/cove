@@ -20,6 +20,7 @@ cove-jobs = { path = "crates/cove-jobs" }
 cove-transport = { path = "crates/cove-transport" }
 cove-mcp = { path = "crates/cove-mcp" }
 cove-web = { path = "crates/cove-web" }
+cove-auth-web = { path = "crates/cove-auth-web" }
 cove-test = { path = "crates/cove-test" }
 rgit-cove = { path = "crates/rgit-cove" }
 
@@ -55,6 +56,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
 strsim = "0.11"
+# Form bodies of the sign-in pages and the CSRF check (already in the tree through axum and reqwest).
+serde_urlencoded = "0.7"
 
 # Logging and errors
 tracing = "0.1"

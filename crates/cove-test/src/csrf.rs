@@ -1,7 +1,7 @@
 //! The CSRF convention of the web UI, from the client's side.
 //!
-//! The server has no CSRF protection yet; the web UI (M19) must follow this convention so the harness can
-//! drive its forms:
+//! The session layer of `cove-auth-web` (E03.16) implements it for the built-in sign-in pages and the web
+//! UI, so the harness can drive their forms:
 //!
 //! - Every page with a form that changes state carries the token as a hidden input named
 //!   [`FIELD`] (`<input type="hidden" name="_csrf" value="...">`) inside the form, and pages that send

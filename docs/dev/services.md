@@ -17,7 +17,7 @@ These two are the sample command and query; they live in `crates/cove-core/src/u
 
 | Layer | Crate | Holds |
 |---|---|---|
-| Interfaces | `cove-mcp`, `cove-transport`, `cove-web`, `cove-api`, the CLI in `rgit-cove` | parsing input, calling a service, rendering its output or error; no SQL, no rgit, no permission decision |
+| Interfaces | `cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, `cove-api`, the CLI in `rgit-cove` | parsing input, calling a service, rendering its output or error; no SQL, no rgit, no permission decision |
 | Functions | `cove-core` | services, `Actor`, permission helpers, validation, events, `Ctx` |
 | Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with rgit), `cove-jobs` | query functions, git operations, the job queue |
 
@@ -96,6 +96,33 @@ The first administrator of an instance gets an access token `bootstrap` with the
 same transaction (`users::bootstrap_admin`, `System` only, refused with `admin_exists` once an active
 administrator exists; `users::create_admin` does the same for the first administrator and creates further
 administrators without a token). `users::admin_exists` says whether the bootstrap is over.
+
+## Browser sessions
+
+`cove_core::sessions` (E03.16) signs users in on web pages. `sign_in(ctx, actor, SignIn)` checks the
+password through `users::authenticate`, always creates a new session with a new random 256-bit value
+(`SessionSecret`, 43 base64url characters, returned once) and ends the session the browser presented
+before (`SignIn::previous`), so a planted value is never upgraded (session fixation). The table
+`sessions` (migration 0020) keeps only the SHA-256 hash of the value. `authenticate_session(ctx, value)`
+resolves a value to `ActiveSession { session, actor }`: a session ends `SESSION_LIFETIME` (30 days) after
+the sign-in or after `SESSION_IDLE` (7 days) without use, a disabled user's sessions stop at once, and the
+administrator flag is read on every request. `sign_out`, `revoke_session` (one, own or as administrator),
+`revoke_sessions` (all of a user) and `purge_ended_sessions` (`System`, for a job) end sessions.
+
+Failed sign-ins are throttled in memory per account (lowercase login, known or not) and per client
+address (IPv6 by /64): 5 and 20 free failures, then blocks doubling from 2 seconds to 15 minutes,
+forgotten an hour after the last failure (`sessions::throttle`); a blocked sign-in is `RateLimited`
+without checking the password. CSRF tokens are derived from the session value (or, before the sign-in,
+from a random `CsrfSeed`): `csrf_token(binding)`, `csrf_valid(binding, presented)`.
+
+The HTTP side is the interface crate `cove-auth-web`, which the web UI builds on (the architecture test
+lets interfaces depend on it): `AuthWeb::protect(routes)` puts the session layer in front of routes
+(session cookie `__Host-cove_session`, seed cookie `__Host-cove_csrf`, the CSRF check on every unsafe
+method, `Sec-Fetch-Site: cross-site` refused), the extractors `Viewer`, `SignedInUser` and `CsrfToken` give
+handlers the actor and the token, and `AuthWeb::router()` serves the built-in pages `/user/login`,
+`/user/logout` and `/user/consent` (plain forms, English and German, no script). The consent page asks
+a `ConsentHandler` (OAuth, M18) what to show and where to go after the decision. The cookie rules for
+plain HTTP are in the crate documentation.
 
 ## Permissions: one helper per domain
 

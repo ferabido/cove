@@ -29,6 +29,7 @@ mod migrate;
 pub mod milestones;
 pub mod orgs;
 pub mod repos;
+pub mod sessions;
 mod store;
 pub mod teams;
 mod time;

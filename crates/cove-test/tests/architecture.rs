@@ -2,9 +2,9 @@
 //!
 //! 1. Foundations: only `cove-git` depends on rgit, only `cove-store` on sqlx (rule table over
 //!    `cargo metadata`).
-//! 2. Interfaces (`cove-mcp`, `cove-transport`, `cove-web`, later `cove-api`) depend among the
-//!    workspace crates on `cove-core` only (tests may also use `cove-test`), and never on sqlx,
-//!    `cove-store`, `cove-git` or rgit.
+//! 2. Interfaces (`cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, later `cove-api`) depend
+//!    among the workspace crates on `cove-core` only (and on `cove-auth-web`, the browser sessions the web
+//!    UI builds on; tests may also use `cove-test`), and never on sqlx, `cove-store`, `cove-git` or rgit.
 //! 3. The sources of the interfaces contain no SQL and no path into sqlx, `cove-store`, `cove-git` or rgit.
 //! 4. The sources of `cove-core` contain no path into rgit: the services call the typed operations of
 //!    `cove-git` (`RepoStorage`), never the library (and `cove-git` re-exports none of its types).
@@ -50,13 +50,20 @@ const RULES: &[Rule] = &[
 
 /// The interface crates. Crates of later milestones are listed already: the rules apply as soon as they
 /// exist.
-const INTERFACES: &[&str] = &["cove-mcp", "cove-transport", "cove-web", "cove-api"];
+const INTERFACES: &[&str] = &[
+    "cove-mcp",
+    "cove-transport",
+    "cove-auth-web",
+    "cove-web",
+    "cove-api",
+];
 
-/// The workspace crates an interface may depend on (normal and build dependencies).
-const INTERFACE_MAY_USE: &[&str] = &["cove-core"];
+/// The workspace crates an interface may depend on (normal and build dependencies): the services, and the
+/// browser sessions over HTTP (an interface itself, which holds no rules either).
+const INTERFACE_MAY_USE: &[&str] = &["cove-core", "cove-auth-web"];
 
 /// The workspace crates an interface's tests may also depend on (dev-dependencies).
-const INTERFACE_TESTS_MAY_USE: &[&str] = &["cove-core", "cove-test"];
+const INTERFACE_TESTS_MAY_USE: &[&str] = &["cove-core", "cove-auth-web", "cove-test"];
 
 /// Packages an interface never depends on, in any kind of dependency.
 const INTERFACE_NEVER_USES: &[&str] = &["sqlx", "cove-store", "cove-git"];
@@ -197,6 +204,7 @@ fn the_rules_see_the_real_dependencies() {
     assert!(has("cove-mcp", "cove-core"));
     assert!(has("cove-transport", "cove-core"));
     assert!(has("cove-web", "cove-core"));
+    assert!(has("cove-auth-web", "cove-core"));
 }
 
 #[test]

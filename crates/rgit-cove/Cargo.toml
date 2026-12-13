@@ -34,6 +34,7 @@ cove-transport.workspace = true
 cove-mcp.workspace = true
 # The web UI; the server builds without it (`--no-default-features`) and runs without it (`interfaces.web`).
 cove-web = { workspace = true, optional = true }
+cove-auth-web.workspace = true
 # Standard input and output for `rgit-cove mcp`.
 tokio = { workspace = true, features = ["io-std"] }
 axum.workspace = true

@@ -1,0 +1,419 @@
+//! Browser sessions (E03.16): sign in with a password, resolve a session value to its actor, sign out,
+//! revoke one or all sessions of a user, and the CSRF tokens bound to a session.
+//!
+//! # Session values
+//!
+//! A session's value (its id as the browser knows it) is 256 bits from the system's random source, written
+//! as 43 base64url characters ([`SessionSecret`]). It lives only in the browser's cookie: the database
+//! keeps its SHA-256 hash, the value is never logged, stored or returned again. [`sign_in`] always creates
+//! a new session with a new value and deletes the session the browser presented before, if any: a value
+//! an attacker planted in a browser before the sign-in (session fixation) is never upgraded to a signed-in
+//! session.
+//!
+//! # Expiry
+//!
+//! A session ends [`SESSION_LIFETIME`] after the sign-in, or when it was not used for [`SESSION_IDLE`].
+//! Its use is recorded at most once a minute. A disabled user's sessions stop working at once; whether the
+//! user is an administrator is read on every request, so a changed role applies at the next one.
+//!
+//! # CSRF tokens
+//!
+//! A form that changes state carries a token bound to the browser: [`csrf_token`] derives it from the
+//! session value (a SHA-256 of a fixed label and the value, so a token reveals nothing about the value),
+//! or, for a visitor not signed in (the sign-in form itself), from a random [`CsrfSeed`] the interface
+//! keeps in its own cookie. [`csrf_valid`] checks a presented token in constant time. The token changes
+//! with the session, so a token from before a sign-in is worthless after it.
+//!
+//! # Throttling
+//!
+//! Failed sign-ins are throttled per account and per client address ([`throttle`]); while blocked,
+//! [`sign_in`] answers `RateLimited` without checking the password.
+//!
+//! Who may do what is decided in `policy.rs`.
+
+mod policy;
+pub mod throttle;
+
+pub(crate) use throttle::SignInThrottle;
+
+use std::fmt;
+use std::net::IpAddr;
+use std::time::Duration;
+
+use base64ct::{Base64UrlUnpadded, Encoding};
+use cove_store::Timestamp;
+use cove_store::ids::{SessionId, UserId};
+use cove_store::sessions::{self as store, NewSession};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+
+use crate::actor::{Actor, UserActor};
+use crate::ctx::Ctx;
+use crate::error::Error;
+use crate::users::{self, Credentials, User, UserRef};
+
+/// A session ends this long after the sign-in at the latest.
+pub const SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// A session ends when it was not used for this long.
+pub const SESSION_IDLE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// A use is recorded at most this often per session.
+const TOUCH_GAP_MILLIS: i64 = 60_000;
+/// Random bytes of a session value and of a CSRF seed.
+const RANDOM_BYTES: usize = 32;
+/// Characters of their base64url form.
+const VALUE_LEN: usize = 43;
+/// The label in front of a value when a CSRF token is derived from it.
+const CSRF_LABEL: &[u8] = b"rgit-cove csrf v1\0";
+
+/// The value of a session, as set in the browser's cookie. `Debug` prints `SessionSecret(***)`; it has no
+/// `Display`, `Serialize` or `Deserialize`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SessionSecret(String);
+
+impl SessionSecret {
+    /// The value, for the cookie.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SessionSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SessionSecret(***)")
+    }
+}
+
+/// A random value a visitor who is not signed in keeps in a cookie, so the forms they see (the sign-in
+/// form) carry a CSRF token bound to their browser. Made by [`new_csrf_seed`]; `Debug` prints
+/// `CsrfSeed(***)`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CsrfSeed(String);
+
+impl CsrfSeed {
+    /// The value, for the cookie.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for CsrfSeed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CsrfSeed(***)")
+    }
+}
+
+/// A session, without its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Session {
+    /// The id (not the value).
+    pub id: SessionId,
+    /// The signed-in user.
+    pub user: UserId,
+    /// When the user signed in.
+    pub created_at: Timestamp,
+    /// When the session was last used, to the minute.
+    pub last_seen_at: Timestamp,
+    /// When it ends at the latest; it ends earlier after [`SESSION_IDLE`] without use.
+    pub expires_at: Timestamp,
+}
+
+/// A resolved session and the actor it stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ActiveSession {
+    /// The session.
+    pub session: Session,
+    /// The signed-in user as an actor ([`Actor::User`]).
+    pub actor: Actor,
+}
+
+/// The result of [`sign_in`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SignedIn {
+    /// The new session.
+    pub session: Session,
+    /// Its value, for the cookie; never available again.
+    pub secret: SessionSecret,
+    /// The user, with the private fields.
+    pub user: User,
+    /// The signed-in user as an actor.
+    pub actor: Actor,
+}
+
+/// Input of [`sign_in`].
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct SignIn {
+    /// The user's name or e-mail address and the password.
+    pub credentials: Credentials,
+    /// The client's address, for the throttle; `None` when unknown.
+    pub client: Option<IpAddr>,
+    /// The session value the browser presented, if any: that session is ended (rotation).
+    pub previous: Option<String>,
+}
+
+impl SignIn {
+    /// A sign-in with `credentials` from `client`, without a previous session.
+    pub fn new(credentials: Credentials, client: Option<IpAddr>) -> Self {
+        Self {
+            credentials,
+            client,
+            previous: None,
+        }
+    }
+
+    /// The session value the browser presented, ended by the sign-in.
+    pub fn previous(mut self, value: Option<String>) -> Self {
+        self.previous = value;
+        self
+    }
+}
+
+/// Signs a user in with a password and creates a new session. The session the browser presented before,
+/// if any, is ended, so the value always changes on sign-in. The actor asking does not matter (the
+/// credentials decide); pass the actor of the request.
+///
+/// Failed attempts are throttled per account and per client address; while blocked the password is not
+/// checked. Unknown users, wrong passwords and users without a password are all `Unauthenticated` and
+/// take the same time.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (a disabled user with the right password), `RateLimited`.
+pub async fn sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<SignedIn, Error> {
+    let account = input.credentials.login.to_lowercase();
+    let throttle = ctx.sign_ins();
+    if let Err(retry_after) = throttle.check(&account, input.client, ctx.now()) {
+        tracing::info!("sign-in refused: too many failed attempts");
+        return Err(Error::RateLimited { retry_after });
+    }
+    let authenticated = match users::authenticate(ctx, actor, input.credentials).await {
+        Ok(authenticated) => authenticated,
+        Err(Error::Unauthenticated) => {
+            throttle.failed(&account, input.client, ctx.now());
+            return Err(Error::Unauthenticated);
+        }
+        Err(other) => return Err(other),
+    };
+    throttle.succeeded(&account);
+
+    let secret = SessionSecret(random_value()?);
+    let hash = hash_value(secret.expose());
+    let user_id = authenticated.user.id;
+    let mut uow = ctx.write(&authenticated.actor).await?;
+    let now = uow.now();
+    if let Some(previous) = input.previous.as_deref().filter(|v| well_formed(v))
+        && let Some(old) = store::find_by_hash(uow.tx(), &hash_value(previous)).await?
+    {
+        store::delete(uow.tx(), old.session.id).await?;
+    }
+    store::delete_ended(uow.tx(), now, idle_cutoff(now), Some(user_id)).await?;
+    let expires_at = now.checked_add(SESSION_LIFETIME).ok_or(Error::Internal)?;
+    let id = store::insert(
+        uow.tx(),
+        &NewSession {
+            user_id,
+            session_hash: &hash,
+            now,
+            expires_at,
+        },
+    )
+    .await?;
+    uow.commit().await?;
+    tracing::debug!(session = %id, user = %user_id, "signed in");
+    Ok(SignedIn {
+        session: Session {
+            id,
+            user: user_id,
+            created_at: now,
+            last_seen_at: now,
+            expires_at,
+        },
+        secret,
+        user: authenticated.user,
+        actor: authenticated.actor,
+    })
+}
+
+/// Resolves a presented session value to its session and actor. An unknown, ended or malformed value and
+/// the session of a disabled user are all `Unauthenticated`, not told apart. An ended session is deleted.
+/// The use is recorded at most once a minute.
+///
+/// Errors: `Unauthenticated`.
+pub async fn authenticate_session(ctx: &Ctx, value: &str) -> Result<ActiveSession, Error> {
+    if !well_formed(value) {
+        return Err(Error::Unauthenticated);
+    }
+    let found = store::find_by_hash(ctx.store().reader(), &hash_value(value))
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    let now = ctx.now();
+    let row = found.session;
+    if row.expires_at <= now || row.last_seen_at <= idle_cutoff(now) {
+        end(ctx, row.id).await;
+        return Err(Error::Unauthenticated);
+    }
+    if found.owner_state != "active" {
+        return Err(Error::Unauthenticated);
+    }
+    let mut last_seen_at = row.last_seen_at;
+    if now.as_unix_millis() - row.last_seen_at.as_unix_millis() >= TOUCH_GAP_MILLIS {
+        touch(ctx, row.id, now).await;
+        last_seen_at = now;
+    }
+    Ok(ActiveSession {
+        actor: Actor::User(UserActor::new(row.user_id, found.owner_is_admin)),
+        session: Session {
+            id: row.id,
+            user: row.user_id,
+            created_at: row.created_at,
+            last_seen_at,
+            expires_at: row.expires_at,
+        },
+    })
+}
+
+/// Signs out: ends the session with this value. An unknown value is fine (nothing to end).
+///
+/// Errors: only internal ones.
+pub async fn sign_out(ctx: &Ctx, value: &str) -> Result<(), Error> {
+    if !well_formed(value) {
+        return Ok(());
+    }
+    let mut tx = ctx.store().write().await?;
+    if let Some(found) = store::find_by_hash(&mut tx, &hash_value(value)).await? {
+        store::delete(&mut tx, found.session.id).await?;
+        tracing::debug!(session = %found.session.id, user = %found.session.user_id, "signed out");
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Ends one session. Users end their own sessions; administrators and `System` anyone's.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (no such session, or not the actor's to know).
+pub async fn revoke_session(ctx: &Ctx, actor: &Actor, session: SessionId) -> Result<(), Error> {
+    policy::signed_in(actor)?;
+    let mut uow = ctx.write(actor).await?;
+    let row = store::get(uow.tx(), session).await?.ok_or(Error::NotFound)?;
+    policy::access_existing(actor, row.user_id)?;
+    store::delete(uow.tx(), session).await?;
+    uow.commit().await?;
+    tracing::debug!(session = %session, user = %row.user_id, "session revoked");
+    Ok(())
+}
+
+/// Ends every session of a user and returns how many there were. Users end their own; administrators
+/// and `System` anyone's.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (the user).
+pub async fn revoke_sessions(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<u64, Error> {
+    policy::signed_in(actor)?;
+    let owner = users::get_user(ctx, &Actor::System, user).await?.id;
+    policy::access(actor, owner)?;
+    let mut uow = ctx.write(actor).await?;
+    let ended = store::delete_of_user(uow.tx(), owner).await?;
+    uow.commit().await?;
+    tracing::debug!(user = %owner, ended, "all sessions of a user revoked");
+    Ok(ended)
+}
+
+/// Deletes the sessions that ended (expired or idle) of all users, for a periodic job. `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn purge_ended_sessions(ctx: &Ctx, actor: &Actor) -> Result<u64, Error> {
+    policy::system(actor)?;
+    let mut tx = ctx.store().write().await?;
+    let now = ctx.now();
+    let ended = store::delete_ended(&mut tx, now, idle_cutoff(now), None).await?;
+    tx.commit().await?;
+    Ok(ended)
+}
+
+/// A new random seed for the CSRF tokens of a visitor who is not signed in.
+///
+/// Errors: `Internal` (no randomness).
+pub fn new_csrf_seed() -> Result<CsrfSeed, Error> {
+    Ok(CsrfSeed(random_value()?))
+}
+
+/// The CSRF token bound to `binding`: a session value, or the [`CsrfSeed`] of a visitor not signed in.
+/// `None` for a malformed binding (forms then cannot be sent until the browser has a proper one).
+pub fn csrf_token(binding: &str) -> Option<String> {
+    if !well_formed(binding) {
+        return None;
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(CSRF_LABEL);
+    hasher.update(binding.as_bytes());
+    Some(Base64UrlUnpadded::encode_string(&hasher.finalize()))
+}
+
+/// Whether `presented` is the CSRF token bound to `binding`, compared in constant time. A malformed
+/// binding admits nothing.
+pub fn csrf_valid(binding: &str, presented: &str) -> bool {
+    match csrf_token(binding) {
+        Some(expected) => bool::from(expected.as_bytes().ct_eq(presented.as_bytes())),
+        None => false,
+    }
+}
+
+fn idle_cutoff(now: Timestamp) -> Timestamp {
+    now.checked_sub(SESSION_IDLE)
+        .unwrap_or(Timestamp::from_unix_millis(i64::MIN))
+}
+
+/// Ends a session that was found ended. A failure is logged; the caller answers `Unauthenticated` anyway.
+async fn end(ctx: &Ctx, id: SessionId) {
+    let result = async {
+        let mut tx = ctx.store().write().await?;
+        store::delete(&mut tx, id).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(session = %id, %error, "could not delete an ended session");
+    }
+}
+
+/// Records a use. A failure is logged; the authentication still succeeds.
+async fn touch(ctx: &Ctx, id: SessionId, now: Timestamp) {
+    let result = async {
+        let mut tx = ctx.store().write().await?;
+        store::touch(&mut tx, id, now, TOUCH_GAP_MILLIS).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(session = %id, %error, "could not record the use of a session");
+    }
+}
+
+fn random_value() -> Result<String, Error> {
+    let mut bytes = [0u8; RANDOM_BYTES];
+    getrandom::fill(&mut bytes).map_err(|error| {
+        tracing::error!(%error, "no randomness for a session");
+        Error::Internal
+    })?;
+    Ok(Base64UrlUnpadded::encode_string(&bytes))
+}
+
+/// 43 base64url characters.
+fn well_formed(value: &str) -> bool {
+    value.len() == VALUE_LEN
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Lowercase hex SHA-256 of the value.
+fn hash_value(value: &str) -> String {
+    use fmt::Write;
+    let digest = Sha256::digest(value.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest.iter() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}

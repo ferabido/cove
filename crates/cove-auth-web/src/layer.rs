@@ -1,0 +1,180 @@
+//! The session layer: resolves the session cookie, keeps the CSRF seed and checks the CSRF token of every
+//! unsafe request.
+
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request, State};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use cove_core::sessions::{self, Session};
+use cove_core::{Actor, Error};
+use http::{HeaderValue, Method, StatusCode, header};
+
+use crate::AuthWeb;
+use crate::cookies;
+use crate::pages;
+
+/// The form field with the CSRF token.
+pub const CSRF_FIELD: &str = "_csrf";
+/// The request header with the CSRF token.
+pub const CSRF_HEADER: &str = "x-csrf-token";
+/// The `name` of the `<meta>` element with the CSRF token, for scripts.
+pub const CSRF_META: &str = "csrf-token";
+
+/// The largest `application/x-www-form-urlencoded` body the layer reads to find the token.
+const MAX_FORM_BYTES: usize = 2 * 1024 * 1024;
+
+/// What the layer learned about a request; the extractors read it.
+#[derive(Clone, Debug)]
+pub(crate) struct Resolved {
+    pub(crate) actor: Actor,
+    pub(crate) session: Option<Session>,
+    /// The session value the browser presented and that resolved, for sign-out and rotation.
+    pub(crate) session_value: Option<String>,
+    /// The CSRF token for forms on this page.
+    pub(crate) csrf: String,
+}
+
+fn safe(method: &Method) -> bool {
+    matches!(
+        *method,
+        Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE
+    )
+}
+
+/// The middleware of [`AuthWeb::protect`].
+pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request, next: Next) -> Response {
+    let mode = auth.config().cookies;
+    let (mut parts, body) = request.into_parts();
+    let presented = cookies::get(&parts.headers, mode.session_cookie()).map(str::to_owned);
+
+    let mut clear_session = false;
+    let (actor, session, session_value) = match presented {
+        Some(value) => match sessions::authenticate_session(auth.ctx(), &value).await {
+            Ok(active) => (active.actor, Some(active.session), Some(value)),
+            Err(Error::Unauthenticated) => {
+                clear_session = true;
+                (Actor::Anonymous, None, None)
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not resolve a session");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        },
+        None => (Actor::Anonymous, None, None),
+    };
+
+    // The value the CSRF token is bound to: the session, else the seed cookie, else a new seed.
+    let mut new_seed = None;
+    let binding = match &session_value {
+        Some(value) => value.clone(),
+        None => match cookies::get(&parts.headers, mode.seed_cookie())
+            .filter(|seed| sessions::csrf_token(seed).is_some())
+        {
+            Some(seed) => seed.to_owned(),
+            None => match sessions::new_csrf_seed() {
+                Ok(seed) => {
+                    let value = seed.expose().to_owned();
+                    new_seed = Some(value.clone());
+                    value
+                }
+                Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            },
+        },
+    };
+    let Some(csrf) = sessions::csrf_token(&binding) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+
+    let mut body = body;
+    if !safe(&parts.method) {
+        let cross_site = parts
+            .headers
+            .get("sec-fetch-site")
+            .is_some_and(|site| site.as_bytes().eq_ignore_ascii_case(b"cross-site"));
+        let (token, rebuilt) = match presented_token(&parts, body).await {
+            Ok(found) => found,
+            Err(response) => return response,
+        };
+        body = rebuilt;
+        let valid = token.is_some_and(|token| sessions::csrf_valid(&binding, &token));
+        if cross_site || !valid {
+            tracing::info!(method = %parts.method, path = %parts.uri.path(), "request refused: CSRF check failed");
+            let mut response = pages::csrf_failed(&parts.headers);
+            if let Some(seed) = &new_seed {
+                append_cookie(&mut response, mode.set_cookie(mode.seed_cookie(), seed, None));
+            }
+            return response;
+        }
+    }
+
+    parts.extensions.insert(Resolved {
+        actor,
+        session,
+        session_value,
+        csrf,
+    });
+    let mut response = next.run(Request::from_parts(parts, body)).await;
+    let sets = |response: &Response, name: &str| {
+        response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .any(|value| value.as_bytes().starts_with(format!("{name}=").as_bytes()))
+    };
+    if let Some(seed) = new_seed
+        && !sets(&response, mode.seed_cookie())
+        && !sets(&response, mode.session_cookie())
+    {
+        append_cookie(&mut response, mode.set_cookie(mode.seed_cookie(), &seed, None));
+    }
+    if clear_session && !sets(&response, mode.session_cookie()) {
+        append_cookie(&mut response, mode.delete_cookie(mode.session_cookie()));
+    }
+    response
+}
+
+pub(crate) fn append_cookie(response: &mut Response, value: HeaderValue) {
+    response.headers_mut().append(header::SET_COOKIE, value);
+}
+
+/// The token a request presents (header, query parameter, or form field of a URL-encoded body) and the
+/// body to pass on (the same bytes when it was read).
+async fn presented_token(
+    parts: &http::request::Parts,
+    body: Body,
+) -> Result<(Option<String>, Body), Response> {
+    if let Some(value) = parts.headers.get(CSRF_HEADER) {
+        return Ok((value.to_str().ok().map(str::to_owned), body));
+    }
+    if let Some(query) = parts.uri.query()
+        && let Some(token) = field(query.as_bytes())
+    {
+        return Ok((Some(token), body));
+    }
+    let urlencoded = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|mime| {
+            mime.trim()
+                .eq_ignore_ascii_case("application/x-www-form-urlencoded")
+        });
+    if !urlencoded {
+        return Ok((None, body));
+    }
+    let bytes = to_bytes(body, MAX_FORM_BYTES)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE.into_response())?;
+    let token = field(&bytes);
+    Ok((token, Body::from(bytes)))
+}
+
+/// The value of the field [`CSRF_FIELD`] of a URL-encoded text.
+fn field(encoded: &[u8]) -> Option<String> {
+    serde_urlencoded::from_bytes::<Vec<(String, String)>>(encoded)
+        .ok()?
+        .into_iter()
+        .find(|(name, _)| name == CSRF_FIELD)
+        .map(|(_, value)| value)
+}
