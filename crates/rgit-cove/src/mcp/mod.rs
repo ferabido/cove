@@ -2,7 +2,7 @@
 //! (docs/concept/03-mcp.md, "Transports"; the client configurations are in docs/mcp/clients.md).
 //!
 //! - **Bridge** (`--url <server>/mcp [--token-file <file>]`). Relays every message between stdio and the
-//!   streamable HTTP endpoint of an instance, here or on another machine ([`bridge`]). The access token
+//!   streamable HTTP endpoint of an instance, here or on another machine (`bridge`). The access token
 //!   comes from a file, never from an argument (it would land in the shell history and in `ps`) and
 //!   never from a `COVE_*` variable (those are settings). Without a token file the bridge connects
 //!   anonymously.
@@ -44,7 +44,7 @@ use crate::{http, logging};
 #[derive(Debug, Args)]
 #[command(group(ArgGroup::new("mode").required(true).args(["url", "local"])))]
 pub struct McpArgs {
-    /// Relay to the MCP endpoint at this URL, for example https://git.example.org/mcp (a URL without a
+    /// Relay to the MCP endpoint at this URL, for example `https://git.example.org/mcp` (a URL without a
     /// path gets /mcp).
     #[arg(long, value_name = "URL")]
     pub url: Option<String>,

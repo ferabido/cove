@@ -2,7 +2,7 @@
 //!
 //! An interface that limits the time of a request (the MCP server's per-call timeout) runs the service
 //! call inside [`with_deadline`]. Services hand the earlier of their own time limit and that deadline to
-//! the library calls they make ([`library_deadline`]), so the library work stops through its `Cancel`
+//! the library calls they make (`library_deadline`), so the library work stops through its `Cancel`
 //! token when the request's time is up, and the service answers [`Error::DeadlineExceeded`] instead of
 //! running on for nobody.
 //!

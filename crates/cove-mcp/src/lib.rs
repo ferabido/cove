@@ -11,7 +11,7 @@
 //! - [`ToolFilter`]s decide per request which tools exist (toolsets, [`ScopeFilter`]); an
 //!   [`Authenticator`] resolves the actor of each HTTP request; [`resource_metadata`] is the protected
 //!   resource metadata served at [`RESOURCE_METADATA_PATH`] (E03.4).
-//! - [`reference`] generates `docs/mcp/tools.md` and the schema snapshots.
+//! - [`reference`](mod@reference) generates `docs/mcp/tools.md` and the schema snapshots.
 //!
 //! The protocol revision is pinned in ADR 0008 ([`PROTOCOL_VERSION`]); the rules every tool follows are
 //! in docs/mcp/design.md.
