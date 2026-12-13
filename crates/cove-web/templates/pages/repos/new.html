@@ -1,0 +1,47 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("repo_new.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("repo_new.title") }}</h1></div>
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/repo/new" id="new-repository-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<span class="label" id="owner-label">{{ crate::i18n::t("repo_new.owner_and_name") }}<span class="required" aria-hidden="true">*</span></span>
+<div class="input-group" role="group" aria-labelledby="owner-label">
+<select class="select" id="owner" name="owner" aria-label="{{ crate::i18n::t("repo_new.owner") }}"{% if errors.owner.is_some() %} aria-invalid="true" aria-describedby="owner-error"{% endif %}>
+{%- for owner in owners %}
+<option value="{{ owner.name }}"{% if owner.name == selected_owner %} selected{% endif %}>{{ owner.name }}{% if owner.organization %} ({{ crate::i18n::t("repo_new.organization") }}){% endif %}</option>
+{%- endfor %}
+</select>
+<span class="input-addon">/</span>
+<input class="input" id="name" name="name" value="{{ name }}" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" aria-label="{{ crate::i18n::t("repo_new.name") }}"{% if errors.name.is_some() %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+</div>
+{%- if let Some(error) = errors.owner %}<p class="field-error" id="owner-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+{%- if let Some(error) = errors.name %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("repo_new.name_hint") }}</p>
+</div>
+<div class="field">
+<label class="label" for="description">{{ crate::i18n::t("repo_new.description") }}</label>
+<textarea class="textarea" id="description" name="description" rows="3" maxlength="2048"{% if errors.description.is_some() %} aria-invalid="true" aria-describedby="description-error"{% endif %}>{{ description }}</textarea>
+{%- if let Some(error) = errors.description %}<p class="field-error" id="description-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("repo_new.visibility") }}</legend>
+<label class="check"><input type="radio" name="visibility" value="private"{% if visibility == "private" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_private") }}</span><span class="hint">{{ crate::i18n::t("repo_new.private_hint") }}</span></span></label>
+<label class="check"><input type="radio" name="visibility" value="internal"{% if visibility == "internal" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_internal") }}</span><span class="hint">{{ crate::i18n::t("repo_new.internal_hint") }}</span></span></label>
+<label class="check"><input type="radio" name="visibility" value="public"{% if visibility == "public" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_public") }}</span><span class="hint">{{ crate::i18n::t("repo_new.public_hint") }}</span></span></label>
+</fieldset>
+<div class="field">
+<label class="label" for="default_branch">{{ crate::i18n::t("repo_new.default_branch") }}</label>
+<input class="input input-mono" id="default_branch" name="default_branch" value="{{ default_branch }}" autocomplete="off" spellcheck="false" maxlength="255"{% if errors.default_branch.is_some() %} aria-invalid="true" aria-describedby="default_branch-error"{% endif %}>
+{%- if let Some(error) = errors.default_branch %}<p class="field-error" id="default_branch-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ crate::i18n::t("repo_new.submit") }}</button>
+<a class="btn" href="/">{{ crate::i18n::t("repo_new.cancel") }}</a>
+</div>
+</form>
+{% endblock %}
