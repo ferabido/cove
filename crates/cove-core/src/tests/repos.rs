@@ -627,9 +627,10 @@ async fn update_repository_errors() {
             Error::Forbidden,
         ),
         (token(f.alice, false, "all", None, true), Error::Forbidden),
+        // A token restricted to other repositories does not see this one at all.
         (
             token(f.alice, false, "all", Some(&[RepoId::new(999)]), false),
-            Error::Forbidden,
+            Error::NotFound,
         ),
     ] {
         let result = repos::update_repository(f.ctx(), &actor, rename("a..b")).await;

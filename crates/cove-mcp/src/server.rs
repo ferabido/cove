@@ -17,7 +17,7 @@ use rmcp::{ErrorData, Peer, RoleServer, ServerHandler};
 use tokio_util::sync::CancellationToken;
 
 use crate::audit::Trail;
-use crate::auth::{Authenticated, Authenticator, BearerTokens};
+use crate::auth::{Authenticated, Authenticator, BearerTokens, ScopeFilter};
 use crate::call::{CallParts, ToolCall};
 use crate::config::McpConfig;
 use crate::error::ToolError;
@@ -67,7 +67,8 @@ impl std::fmt::Debug for Mcp {
 }
 
 /// Builds an [`Mcp`]: the built-in tools ([`crate::tools::registry`]) unless another registry is given,
-/// the toolset filter plus any added filters, bearer tokens unless another authenticator is given.
+/// the toolset filter and the [`ScopeFilter`] (always on) plus any added filters, bearer tokens unless
+/// another authenticator is given.
 pub struct McpBuilder {
     ctx: Ctx,
     config: McpConfig,
@@ -130,7 +131,7 @@ impl Mcp {
             ctx,
             config,
             registry: None,
-            filters: Vec::new(),
+            filters: vec![Arc::new(ScopeFilter)],
             authenticator: Arc::new(BearerTokens),
         }
     }
@@ -255,15 +256,31 @@ impl McpSession {
             .find(|tool| tool.spec().name == request.name)
             .cloned()
         else {
+            // Not there for this connection; the trail says why. A tool the filters refuse (scopes, a
+            // read-only token, anonymous) or whose toolset is off is the same protocol error as one that
+            // does not exist: listing is not the only guard.
+            let registered = self.mcp.registry().get(&request.name);
+            let outcome = match registered {
+                None => "unknown_tool",
+                Some(tool)
+                    if self
+                        .mcp
+                        .available_tools(&actor, &self.session)
+                        .any(|available| available.spec().name == tool.spec().name) =>
+                {
+                    "toolset_disabled"
+                }
+                Some(_) => "refused",
+            };
             Trail::start(
                 self.mcp.ctx(),
                 &actor,
                 &request.name,
                 request.arguments.as_ref(),
-                &[],
+                registered.map_or(&[][..], |tool| tool.secret_fields()),
                 None,
             )
-            .finish("unknown_tool");
+            .finish(outcome);
             return Err(ErrorData::invalid_params(
                 format!("unknown tool: {}", request.name),
                 None,

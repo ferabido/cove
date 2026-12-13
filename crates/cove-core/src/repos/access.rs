@@ -24,6 +24,7 @@
 //! | anonymous, the instance requires signing in (whether the repository exists or not) | `Unauthenticated` |
 //! | the repository does not exist | `NotFound` |
 //! | the actor may not read the private repository | `NotFound` (never `Forbidden`) |
+//! | a token restricted to other repositories, public or private | `NotFound` |
 //! | anonymous, may read but wants more | `Unauthenticated` |
 //! | anyone else who may see the repository but wants more | `Forbidden` |
 //!
@@ -102,7 +103,8 @@ pub(crate) fn decide(
     {
         return Ok(level);
     }
-    if level.is_none() && repo.private {
+    // A token restricted to other repositories does not see this one at all, public or not (E03.4).
+    if level.is_none() && (repo.private || !actor.may_access_repository(repo.id)) {
         Err(Error::NotFound)
     } else if matches!(actor, Actor::Anonymous) {
         Err(Error::Unauthenticated)
@@ -367,7 +369,7 @@ mod tests {
             ("owner token read-only",     "RFF", "RFF",          "RFF", "RFF"),
             ("owner token no scope",      "FFF", "NNN",          "FFF", "NNN"),
             ("owner token this repo",     "AAA", "AAA",          "AAA", "AAA"),
-            ("owner token other repo",    "FFF", "NNN",          "FFF", "NNN"),
+            ("owner token other repo",    "NNN", "NNN",          "NNN", "NNN"),
             ("other token write",         "RFF", "NNN",          "RFF", "NNN"),
             ("admin token write",         "AAA", "AAA",          "AAA", "AAA"),
             ("admin token admin scope",   "FFF", "NNN",          "FFF", "NNN"),

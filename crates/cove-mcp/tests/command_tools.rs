@@ -128,6 +128,22 @@ async fn a_user_cannot_use_the_administrator_commands() {
         .await
         .unwrap();
     let bob = connect(&server.url("/mcp?toolsets=all"), token["secret"].as_str()).await;
+    // Without `write:admin` the tool does not exist for the token (E03.4) ...
+    assert!(
+        bob.try_call_raw("create_user", json!({"name": "eve", "email": "eve@example.org"}))
+            .await
+            .is_err()
+    );
+    bob.close().await;
+    // ... and with it the service refuses a user who is no administrator.
+    let token = client
+        .call(
+            "create_token",
+            json!({"name": "bobs-admin", "user": "bob", "scopes": ["write:admin"]}),
+        )
+        .await
+        .unwrap();
+    let bob = connect(&server.url("/mcp?toolsets=all"), token["secret"].as_str()).await;
     let denied = bob
         .call("create_user", json!({"name": "eve", "email": "eve@example.org"}))
         .await

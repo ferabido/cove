@@ -133,7 +133,22 @@ Each tool declares its effect; the annotations follow from it:
 | `Effect::Destructive { idempotent }` | false | true | as declared | `delete_*`, `revoke_token`, force updates |
 
 `open_world` is true only for tools that reach outside the forge (fetch a URL, deliver a webhook).
-A read-only token never sees a tool whose effect mutates (E03.4).
+
+## Scopes
+
+`ToolSpec::scopes` decides which connections have the tool at all (`ScopeFilter`, E03.4); the services still
+decide every call.
+
+- A token has the tool when it has one of the listed scopes (`write:x` implies `read:x`, `all` everything).
+  For a tool that mutates only write access counts: list the `write:` scopes. An empty list means no scope
+  is needed (`get_instance`, `whoami`, the discovery tools); a tool that mutates always needs one.
+- A read-only token never sees a tool whose effect mutates, whatever its scopes.
+- Anonymous connections (only while the instance does not require signing in) see the read tools that need
+  no scope or a scope of a category other than `admin`.
+- Users and `System` (stdio, local administration) see every tool.
+- A tool that is not there for a connection is missing from `tools/list`, and calling it is the protocol
+  error "unknown tool" (recorded in the audit trail as `refused`, or `toolset_disabled` when only its
+  toolset is off).
 
 ## Confirmation of destructive tools
 

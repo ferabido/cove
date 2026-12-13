@@ -2,8 +2,9 @@
 //! or one stdio connection) and the filters that decide which tools exist for a request.
 //!
 //! The tool list a request sees is the registry minus every tool a [`ToolFilter`] refuses. The server
-//! always applies [`ToolsetFilter`] (the session's enabled toolsets); more filters are added with
-//! [`McpBuilder::filter`](crate::McpBuilder::filter): scopes and read-only tokens (E03.4).
+//! always applies [`ToolsetFilter`] (the session's enabled toolsets) and [`ScopeFilter`](crate::ScopeFilter)
+//! (the token's scopes and read-only flag, anonymous connections); more filters are added with
+//! [`McpBuilder::filter`](crate::McpBuilder::filter).
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, OnceLock, RwLock};
