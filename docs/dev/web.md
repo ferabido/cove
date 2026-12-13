@@ -214,3 +214,18 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   identicon, outside the session layer. `prefs::layer` (behind the session layer, one query for a signed-in
   user) puts the user's language before the cookie and `Accept-Language` and sets `data-theme` on `<html>`;
   saving the language also sets the `cove_lang` cookie for the pages outside the session.
+
+## Issue page and the Markdown editor (E10.11)
+
+- `/{owner}/{repo}/issues/{number}` (`pages/issue_page.rs`): timeline from `issues::list_timeline` (cursor in
+  `?cursor=`, 30 entries a page), comments rendered by `pages/markup.rs` (`cove-markup` in comment mode, cache
+  key = entry plus a hash of the text), then `@name` and `#123` linked per request for users and issues the
+  viewer may see (`link_references`; lookups capped at 24 per page). Every change is a plain `POST` form
+  (`comment`, `title`, `state`, `labels`, `milestone`, `assignees`, `comments/{id}/edit`, `comments/{id}/delete`
+  with a confirmation page) that redirects back; a refused form re-renders the page with status 422. The page
+  only hides controls (`can_write`, author); the services decide.
+- The editor is the macro `layout/editor.html` (a textarea; the toolbar and tabs are `hidden` until
+  `js/editor.js` runs) and three endpoints behind the session layer (`pages/editor.rs`): `POST /-/preview`
+  (CSRF header from the page's `<meta name="csrf-token">`), `GET /-/complete/mentions` (participants, then
+  user search) and `GET /-/complete/issues` (number prefix or title words). Pages that use the editor add
+  the meta tag and the module script in their `head` block.

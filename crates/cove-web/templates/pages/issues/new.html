@@ -1,7 +1,10 @@
 {% extends "layout/app.html" %}
 {% import "layout/macros.html" as m %}
+{% import "layout/editor.html" as e %}
 {% block title %}{{ crate::i18n::t("issues.new") }}{% endblock %}
-{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}
+<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
 <div class="page-header"><h2>{{ crate::i18n::t("issues.new") }}</h2></div>
@@ -16,8 +19,7 @@
 {%- if let Some(error) = errors.title %}<p class="field-error" id="title-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
 </div>
 <div class="field">
-<label class="label" for="body">{{ crate::i18n::t("issues.field_body") }}</label>
-<textarea class="textarea" id="body" name="body" rows="10"{% if errors.body.is_some() %} aria-invalid="true" aria-describedby="body-error"{% endif %}>{{ body }}</textarea>
+{{ e::editor("body", "body", body, 10, crate::i18n::t("issues.field_body"), repo_path, 0) }}
 {%- if let Some(error) = errors.body %}<p class="field-error" id="body-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
 </div>
 {%- if repo.can_write %}

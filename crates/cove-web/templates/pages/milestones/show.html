@@ -22,7 +22,7 @@
 </div>
 <div class="box box-body" id="milestone-summary">
 <div class="list-meta">{% if let Some(due) = milestone.due %}{{ m::icon_sm("clock") }} {{ due }}{% if milestone.overdue %} <span class="badge badge-danger">{{ crate::i18n::t("milestones.overdue") }}</span>{% endif %}{% else %}{{ crate::i18n::t("milestones.no_due") }}{% endif %}</div>
-{%- if !milestone.description.is_empty() %}<p class="milestone-description">{{ milestone.description }}</p>{%- endif %}
+{%- if !description_html.is_empty() %}<div class="markdown milestone-description">{{ description_html|safe }}</div>{%- endif %}
 <div class="milestone-progress"><progress class="progress" max="100" value="{{ milestone.percent }}" aria-label="{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}">{{ milestone.percent }}%</progress> <span class="list-meta">{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}</span></div>
 </div>
 <div class="issue-bar">

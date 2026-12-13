@@ -185,6 +185,7 @@ struct ShowPage {
     shell: Shell,
     repo: RepoHeader,
     milestone: MilestoneView,
+    description_html: String,
     css: Option<String>,
     done: Option<String>,
     general_error: Option<String>,
@@ -242,6 +243,12 @@ async fn show(
     let (rows, css) = issue_list::rows(&page.items);
     render(&ShowPage {
         shell: Shell::new(&ctx, &viewer, &path, "").await,
+        description_html: super::markup::render(
+            Some(&format!("milestone:{}", milestone.id.get())),
+            &milestone.description,
+        )
+        .html()
+        .to_owned(),
         milestone: view(&header, &milestone),
         css,
         done: done_text,

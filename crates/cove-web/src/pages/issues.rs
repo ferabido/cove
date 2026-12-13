@@ -234,6 +234,7 @@ struct NewPage {
     repo: RepoHeader,
     css: Option<String>,
     action: String,
+    repo_path: String,
     cancel_url: String,
     title: String,
     body: String,
@@ -298,6 +299,7 @@ async fn new_view(
     let response = render(&NewPage {
         shell: Shell::new(ctx, viewer, path, "").await,
         action: header.path("/issues/new"),
+        repo_path: format!("{}/{}", header.owner, header.name),
         cancel_url: header.path("/issues"),
         repo: header,
         css,
