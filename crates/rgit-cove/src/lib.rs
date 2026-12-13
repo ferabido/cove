@@ -4,11 +4,13 @@
 pub mod admin;
 pub mod app;
 pub mod bootstrap;
+pub mod cli;
 pub mod config;
 pub mod control;
 pub mod datadir;
 pub mod http;
 pub mod logging;
+pub mod mcp;
 
 pub use app::{Instance, StartError};
 

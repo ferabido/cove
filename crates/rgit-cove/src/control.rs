@@ -1,5 +1,6 @@
 //! The local control socket (E14.1): `<data>/control.sock`, through which `rgit-cove admin ...`
-//! administers a running instance.
+//! administers a running instance and `rgit-cove mcp --local` opens an administrator MCP session in it
+//! (E03.6).
 //!
 //! - **Life cycle.** The server creates the socket at start, inside the data directory (mode 0700), with
 //!   mode 0600. A socket file left behind by a crash is replaced: the instance lock guarantees that no
@@ -9,7 +10,8 @@
 //!   (`SO_PEERCRED` and its equivalents, through tokio) must equal the owner of the socket file. Such a
 //!   process could open the data directory itself, so the socket gives it nothing it could not take; its
 //!   requests run as `Actor::System`, like the command line on a stopped instance
-//!   (docs/concept/08-security.md, "Local administration").
+//!   (docs/concept/08-security.md, "Local administration"). The same holds for an MCP session on the
+//!   socket: whoever can reach the socket is the administrator.
 //! - **Protocol, version 1.** One JSON object per line in each direction (UTF-8, ending in `\n`; a request
 //!   at most [`MAX_REQUEST_BYTES`]). A request is `{"v":1,"op":"<operation>",...}`: the version and one of
 //!   the closed set of [`AdminOp`]s with its arguments, for example
@@ -19,6 +21,12 @@
 //! - **Protocol errors.** A request of another version is answered with `unsupported_version` (the answer
 //!   carries the server's version in `v`), a line that is no request with `bad_request`; the connection
 //!   stays open. A line over the limit is answered with `bad_request` and the connection is closed.
+//! - **MCP session.** The request `{"v":1,"op":"mcp_session"}` ([`MCP_SESSION_OP`], not an admin
+//!   operation) is answered with `{"v":1,"ok":{"kind":"mcp_session"}}`; from the next byte on the
+//!   connection carries one MCP session in the framing of MCP's stdio transport (one JSON-RPC message per
+//!   line), served by the instance's MCP server with `Actor::System` as the caller, until either side
+//!   closes it or the server shuts down. No admin request follows on that connection. A server older
+//!   than E03.6 answers the request with `bad_request` (an unknown operation).
 
 use std::fs::{self, Permissions};
 use std::io;
@@ -26,7 +34,8 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use cove_core::Ctx;
+use cove_core::{Actor, Ctx};
+use cove_mcp::{Caller, Mcp, StreamEnd};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -44,6 +53,8 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// The longest answer line the client reads, in bytes.
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+/// The request that turns a connection into an MCP session.
+pub const MCP_SESSION_OP: &str = "mcp_session";
 
 /// The control socket of the instance with data directory `data_dir`.
 pub fn socket_path(data_dir: &Path) -> PathBuf {
@@ -97,8 +108,9 @@ pub(crate) struct ControlServer {
 
 impl ControlServer {
     /// Creates the socket in `data_dir` (replacing a stale one) and starts accepting on a background task.
-    /// The caller holds the data directory's lock.
-    pub(crate) fn start(data_dir: &Path, ctx: Ctx) -> io::Result<ControlServer> {
+    /// Admin requests run through `ctx`, MCP sessions through `mcp`. The caller holds the data directory's
+    /// lock.
+    pub(crate) fn start(data_dir: &Path, ctx: Ctx, mcp: Mcp) -> io::Result<ControlServer> {
         let path = socket_path(data_dir);
         match fs::remove_file(&path) {
             Ok(()) => tracing::info!(path = %path.display(), "replaced a stale control socket"),
@@ -118,7 +130,7 @@ impl ControlServer {
             }
         };
         let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(accept(listener, ctx, owner, stopped));
+        let task = tokio::spawn(accept(listener, ctx, mcp, owner, stopped));
         Ok(ControlServer {
             path,
             stop,
@@ -164,6 +176,7 @@ impl Drop for ControlServer {
 async fn accept(
     listener: UnixListener,
     ctx: Ctx,
+    mcp: Mcp,
     owner: u32,
     mut stopped: watch::Receiver<bool>,
 ) -> JoinSet<()> {
@@ -177,7 +190,7 @@ async fn accept(
         };
         match accepted {
             Ok((stream, _)) => {
-                connections.spawn(serve(stream, ctx.clone(), owner, signal.clone()));
+                connections.spawn(serve(stream, ctx.clone(), mcp.clone(), owner, signal.clone()));
             }
             Err(error) => {
                 tracing::warn!(error = %error, "control socket: cannot accept a connection");
@@ -190,8 +203,9 @@ async fn accept(
 }
 
 /// Serves one connection: checks the peer, then answers request lines until the end of the input, an
-/// error or the stop signal (which is noticed between requests).
-async fn serve(mut stream: UnixStream, ctx: Ctx, owner: u32, mut stopped: watch::Receiver<bool>) {
+/// error or the stop signal (which is noticed between requests), or turns the connection into an MCP
+/// session.
+async fn serve(mut stream: UnixStream, ctx: Ctx, mcp: Mcp, owner: u32, mut stopped: watch::Receiver<bool>) {
     match stream.peer_cred() {
         Ok(peer) if peer.uid() == owner => {}
         Ok(peer) => {
@@ -231,7 +245,22 @@ async fn serve(mut stream: UnixStream, ctx: Ctx, owner: u32, mut stopped: watch:
                 let _ = write_line(&mut write, &too_long).await;
                 break;
             }
-            Ok(Line::Complete) => handle(&ctx, &line).await,
+            Ok(Line::Complete) => match handle(&ctx, &line).await {
+                Handled::Answer(response) => *response,
+                Handled::McpSession => {
+                    let accepted = SessionAnswer {
+                        v: PROTOCOL_VERSION,
+                        ok: Some(SessionOk {
+                            kind: MCP_SESSION_OP.to_owned(),
+                        }),
+                        error: None,
+                    };
+                    if write_line(&mut write, &accepted).await.is_ok() {
+                        mcp_session(&mcp, reader, write, stopped).await;
+                    }
+                    return;
+                }
+            },
         };
         if write_line(&mut write, &response).await.is_err() {
             break;
@@ -239,29 +268,47 @@ async fn serve(mut stream: UnixStream, ctx: Ctx, owner: u32, mut stopped: watch:
     }
 }
 
-/// Answers one request line.
-async fn handle(ctx: &Ctx, line: &[u8]) -> Response {
+/// What a request line asks for.
+enum Handled {
+    /// An admin operation (or a refused request) and its answer.
+    Answer(Box<Response>),
+    /// An MCP session on this connection.
+    McpSession,
+}
+
+/// Answers one request line, or recognizes the request for an MCP session.
+async fn handle(ctx: &Ctx, line: &[u8]) -> Handled {
     #[derive(Deserialize)]
     struct Version {
         v: u32,
+        #[serde(default)]
+        op: Option<String>,
     }
-    let Ok(Version { v }) = serde_json::from_slice::<Version>(line) else {
-        return Response::new(Err(ErrorBody::protocol(
+    let Ok(Version { v, op }) = serde_json::from_slice::<Version>(line) else {
+        return Handled::Answer(Box::new(Response::new(Err(ErrorBody::protocol(
             BAD_REQUEST,
             "expected a JSON object with the protocol version `v`",
-        )));
+        )))));
     };
     if v != PROTOCOL_VERSION {
-        return Response::new(Err(ErrorBody::protocol(
+        return Handled::Answer(Box::new(Response::new(Err(ErrorBody::protocol(
             UNSUPPORTED_VERSION,
             format!("this server speaks version {PROTOCOL_VERSION} of the control protocol, not {v}"),
-        )));
+        )))));
+    }
+    if op.as_deref() == Some(MCP_SESSION_OP) {
+        return Handled::McpSession;
     }
     let request = match serde_json::from_slice::<Request>(line) {
         Ok(request) => request,
         // The parser's message goes back to the local client only, never into the log: it may quote a
         // value of the request.
-        Err(error) => return Response::new(Err(ErrorBody::protocol(BAD_REQUEST, error.to_string()))),
+        Err(error) => {
+            return Handled::Answer(Box::new(Response::new(Err(ErrorBody::protocol(
+                BAD_REQUEST,
+                error.to_string(),
+            )))));
+        }
     };
     let op = request.op.name();
     let result = ops::execute(ctx, request.op).await;
@@ -269,7 +316,44 @@ async fn handle(ctx: &Ctx, line: &[u8]) -> Response {
         Ok(_) => tracing::info!(op, "control request"),
         Err(error) => tracing::info!(op, error = %error.code, "control request failed"),
     }
-    Response::new(result)
+    Handled::Answer(Box::new(Response::new(result)))
+}
+
+/// Runs an MCP session as `Actor::System` on an accepted connection until it ends or the control
+/// server stops. Bytes the reader has buffered already belong to the session.
+async fn mcp_session(
+    mcp: &Mcp,
+    read: BufReader<OwnedReadHalf>,
+    write: OwnedWriteHalf,
+    mut stopped: watch::Receiver<bool>,
+) {
+    tracing::info!("control socket: MCP session of the administrator started");
+    let session = mcp.serve_stream(Caller::Fixed(Actor::System), read, write);
+    tokio::select! {
+        _ = stopped.wait_for(|stop| *stop) => {
+            tracing::info!("control socket: MCP session ended by the shutdown");
+        }
+        end = session => match end {
+            Ok(StreamEnd::ShutDown) => tracing::info!("control socket: MCP session ended by the shutdown"),
+            Ok(_) => tracing::info!("control socket: MCP session ended"),
+            Err(error) => tracing::info!(%error, "control socket: MCP session did not start"),
+        },
+    }
+}
+
+/// The answer to [`MCP_SESSION_OP`]: `{"v":1,"ok":{"kind":"mcp_session"}}` or an error.
+#[derive(Debug, Serialize, Deserialize)]
+struct SessionAnswer {
+    v: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ok: Option<SessionOk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<ErrorBody>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SessionOk {
+    kind: String,
 }
 
 /// How a line read ended.
@@ -319,6 +403,16 @@ pub enum ClientError {
     BadResponse(String),
 }
 
+/// A connection of the control socket that carries an MCP session
+/// ([`ControlClient::into_mcp_session`]): MCP's stdio framing in both directions.
+#[derive(Debug)]
+pub struct McpChannel {
+    /// From the server; may hold bytes read already.
+    pub read: BufReader<OwnedReadHalf>,
+    /// To the server; shut it down to end the session.
+    pub write: OwnedWriteHalf,
+}
+
 /// The client end: one connection to a running instance's control socket.
 #[derive(Debug)]
 pub struct ControlClient {
@@ -361,6 +455,44 @@ impl ControlClient {
     }
 }
 
+impl ControlClient {
+    /// Asks the server to turn this connection into an MCP session as the administrator. On success the
+    /// connection carries MCP messages from now on; the server's refusal is an [`ErrorBody`]
+    /// (`bad_request` from a server older than E03.6).
+    pub async fn into_mcp_session(mut self) -> Result<Result<McpChannel, ErrorBody>, ClientError> {
+        #[derive(Serialize)]
+        struct Open {
+            v: u32,
+            op: &'static str,
+        }
+        let open = Open {
+            v: PROTOCOL_VERSION,
+            op: MCP_SESSION_OP,
+        };
+        write_line(&mut self.writer, &open).await?;
+        let mut line = Vec::new();
+        match read_line(&mut self.reader, &mut line, MAX_RESPONSE_BYTES).await? {
+            Line::Complete => {}
+            Line::End => return Err(ClientError::Closed),
+            Line::TooLong => return Err(ClientError::BadResponse("the answer is too long".into())),
+        }
+        let answer: SessionAnswer =
+            serde_json::from_slice(&line).map_err(|e| ClientError::BadResponse(e.to_string()))?;
+        match answer {
+            SessionAnswer {
+                error: Some(error), ..
+            } => Ok(Err(error)),
+            SessionAnswer { ok: Some(ok), .. } if ok.kind == MCP_SESSION_OP => Ok(Ok(McpChannel {
+                read: self.reader,
+                write: self.writer,
+            })),
+            SessionAnswer { .. } => Err(ClientError::BadResponse(
+                "neither an MCP session nor an error".into(),
+            )),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,6 +512,24 @@ mod tests {
             r#"{"v":1,"op":"user_set_admin","user":"alice","admin":false}"#
         );
         assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
+    }
+
+    #[test]
+    fn the_mcp_session_answer_is_a_versioned_kind() {
+        let accepted = SessionAnswer {
+            v: PROTOCOL_VERSION,
+            ok: Some(SessionOk {
+                kind: MCP_SESSION_OP.into(),
+            }),
+            error: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&accepted).unwrap(),
+            r#"{"v":1,"ok":{"kind":"mcp_session"}}"#
+        );
+        // The request is no admin operation: an older server refuses it as an unknown one.
+        let request = r#"{"v":1,"op":"mcp_session"}"#;
+        assert!(serde_json::from_str::<Request>(request).is_err());
     }
 
     #[test]

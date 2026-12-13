@@ -22,7 +22,9 @@ $ ./rgit-cove admin user create --admin --email florian@example.com florian
 In a container the administrator comes from bootstrap environment variables (`COVE_BOOTSTRAP_ADMIN_NAME`,
 `COVE_BOOTSTRAP_ADMIN_EMAIL`, `COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE`, `COVE_BOOTSTRAP_TOKEN_FILE`): at start,
 while the instance has no administrator, it is created and its access token is written to the token file
-(mode 0600), never to the log; once an administrator exists the variables are ignored. From M19 on a browser shows a
+(mode 0600), never to the log; once an administrator exists the variables are ignored. Once an administrator
+exists, the banner of `serve` ends with the `claude mcp add` line for the instance's endpoint; the
+configurations of other clients are in [docs/mcp/clients.md](../mcp/clients.md). From M19 on a browser shows a
 setup page instead, protected by a one-time token printed at start. Until an administrator exists nothing
 but the health endpoint and the setup path answers.
 

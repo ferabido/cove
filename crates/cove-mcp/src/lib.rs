@@ -1,9 +1,10 @@
 //! The MCP server of rgit-cove (docs/concept/03-mcp.md): the endpoint `/mcp` with the streamable HTTP
-//! transport (E03.2) and the tool framework (E03.3). An interface: it translates between MCP and the
+//! transport (E03.2), the stdio transport (E03.6) and the tool framework (E03.3). An interface: it translates between MCP and the
 //! services of `cove-core` and holds no rules (ADR 0003).
 //!
 //! - [`Mcp`] is the server, built once with [`Mcp::builder`]; [`Mcp::router`] mounts `/mcp`,
-//!   [`Mcp::session`] gives the handler for other transports (stdio, E03.6).
+//!   [`Mcp::serve_stream`] serves one session over a byte stream with the stdio framing (E03.6),
+//!   [`Mcp::session`] gives the handler for other transports.
 //! - [`Registry`] holds every tool as data ([`ToolSpec`]) with a typed handler; the built-in tools are in
 //!   [`tools`]. A handler gets a [`ToolCall`] (services, actor, session, progress, budget) and its typed
 //!   input, and returns its typed output or a [`ToolError`].
@@ -25,6 +26,7 @@ pub mod reference;
 mod registry;
 mod server;
 mod session;
+mod stdio;
 pub mod tools;
 
 pub use auth::{Authenticator, BearerTokens, Rejection};
@@ -36,6 +38,7 @@ pub use output::{Listing, ToolOutput, Truncation, TruncationReason, Untrusted};
 pub use registry::{BoxFuture, Budget, Effect, RegisteredTool, Registry, ToolSpec, Toolset};
 pub use server::{Caller, Mcp, McpBuilder, McpSession, PROTOCOL_VERSION, SERVER_NAME};
 pub use session::{ClientIdent, LogLevel, RequestScope, Session, ToolFilter, ToolsetFilter};
+pub use stdio::{StreamEnd, StreamError};
 
 /// The `rmcp` crate, for transports and clients built on the same version.
 pub use rmcp;

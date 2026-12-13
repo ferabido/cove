@@ -25,7 +25,7 @@ effective value and its source.
 | `http.listen` | `COVE_HTTP_LISTEN` | `--listen` | socket address | `"0.0.0.0:3000"` | Address and port the HTTP server listens on. |
 | `http.request_timeout_secs` | `COVE_HTTP_REQUEST_TIMEOUT_SECS` | - | integer (seconds) | `60` | Longest time a request may take before it is answered with 503. Streaming git transfers set their own limits. |
 | `http.shutdown_grace_secs` | `COVE_HTTP_SHUTDOWN_GRACE_SECS` | - | integer (seconds) | `30` | Longest time a shutdown waits for requests in flight before it closes them. |
-| `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. |
+| `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. The local administrator session (`rgit-cove mcp --local`) stays available. |
 | `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
 | `mcp.allowed_origins` | `COVE_MCP_ALLOWED_ORIGINS` | - | list of origins (comma-separated in the environment) | `[]` | Browser origins allowed to call `/mcp` besides the instance's own, like `https://app.example.org` or `http://localhost:*`. Requests without an `Origin` header (every non-browser client) always pass; other origins get 403. |

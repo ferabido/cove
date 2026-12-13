@@ -255,7 +255,7 @@ pub const KEYS: &[KeyInfo] = &[
         "interfaces.mcp",
         None,
         "boolean",
-        "Serve the MCP server at `/mcp`."
+        "Serve the MCP server at `/mcp`. The local administrator session (`rgit-cove mcp --local`) stays available."
     ),
     key!("interfaces.web", None, "boolean", "Serve the web UI."),
     key!(

@@ -199,13 +199,38 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
     // Nothing was written outside the data directory.
     assert_eq!(std::fs::read_dir(&cwd).unwrap().count(), 0);
 
-    // A restart adopts the existing directory.
+    // With an administrator (created on the stopped instance) a restart adopts the existing directory
+    // and the banner says how to connect an MCP client (E03.6).
+    let created = Command::new(env!("CARGO_BIN_EXE_rgit-cove"))
+        .arg("--data-dir")
+        .arg(&data)
+        .args([
+            "admin",
+            "user",
+            "create",
+            "root",
+            "--admin",
+            "--email",
+            "root@example.org",
+        ])
+        .current_dir(&cwd)
+        .env_clear()
+        .output()
+        .expect("run rgit-cove admin");
+    assert!(created.status.success(), "{created:?}");
     let again = start(&cwd, &data);
     let data_line = format!("data      {}", data.display());
     assert!(
         again.banner.iter().any(|l| l.trim() == data_line),
         "{:?}",
         again.banner
+    );
+    assert_eq!(
+        again.next_line().trim(),
+        format!(
+            "connect an MCP client:  claude mcp add --transport http rgit http://{}/mcp --header \"Authorization: Bearer <access token>\"",
+            again.addr
+        )
     );
     let (exit, stderr) = terminate(again);
     assert_eq!(exit.code(), Some(0), "stderr:\n{stderr}");

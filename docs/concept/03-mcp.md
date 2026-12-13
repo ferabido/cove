@@ -13,8 +13,11 @@ built on the official Rust SDK (`rmcp`).
 | Transport | Use |
 |---|---|
 | Streamable HTTP at `/mcp` | The normal case: local and remote clients connect to the running server |
-| stdio, `rgit-cove mcp --url <server> --token-file <file>` | A bridge for clients that only start local processes |
-| stdio, `rgit-cove mcp --local` | Administrator session through the control socket of the instance on the same machine; no token needed, permissions of the operating system user |
+| stdio, `rgit-cove mcp --url <server>/mcp --token-file <file>` | A bridge for clients that only start local processes: relays every message to the HTTP endpoint, keeps the session, opens a new one when the server lost it |
+| stdio, `rgit-cove mcp --local` | Administrator session of the instance on the same machine, as `System`: through the control socket of a running instance, or in the command's own process on a stopped one; no token needed, permissions of the operating system user |
+
+Ready-made configurations for Claude Code, Claude Desktop and other clients: [docs/mcp/clients.md](../mcp/clients.md)
+(checked by a test against the command line).
 
 ## Authorization
 

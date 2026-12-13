@@ -1,86 +1,19 @@
 //! The `rgit-cove` command.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand};
+use clap::Parser;
 use cove_core::Actor;
 use cove_core::users;
-use rgit_cove::admin::AdminArgs;
-use rgit_cove::config::{Flags, LoadInput, Settings};
+use rgit_cove::cli::{Cli, Command, ConfigCommand};
+use rgit_cove::config::Settings;
 use rgit_cove::{Instance, StartError, http, logging};
-
-#[derive(Debug, Parser)]
-#[command(name = "rgit-cove", version = rgit_cove::VERSION, about = "A software forge on the rgit library")]
-struct Cli {
-    #[command(flatten)]
-    global: GlobalArgs,
-    #[command(subcommand)]
-    command: Option<Command>,
-}
-
-/// Flags that override settings; valid before or after the subcommand.
-#[derive(Debug, Args)]
-struct GlobalArgs {
-    /// Config file (default: ./config.toml if it exists).
-    #[arg(long, global = true, value_name = "PATH")]
-    config: Option<PathBuf>,
-    /// Data directory.
-    #[arg(long, global = true, value_name = "PATH")]
-    data_dir: Option<String>,
-    /// Address and port to listen on.
-    #[arg(long, global = true, value_name = "ADDR")]
-    listen: Option<String>,
-    /// Public URL of the instance.
-    #[arg(long, global = true, value_name = "URL")]
-    base_url: Option<String>,
-    /// Log format: text or json.
-    #[arg(long, global = true, value_name = "FORMAT")]
-    log_format: Option<String>,
-    /// Log filter, for example info or info,cove_store=debug.
-    #[arg(long, global = true, value_name = "FILTER")]
-    log_level: Option<String>,
-}
-
-#[derive(Debug, Subcommand)]
-enum Command {
-    /// Start the server (the default when no command is given).
-    Serve,
-    /// Inspect the configuration.
-    Config {
-        #[command(subcommand)]
-        command: ConfigCommand,
-    },
-    /// Administer users and access tokens, on a stopped instance or through the control socket of a
-    /// running one.
-    Admin(AdminArgs),
-}
-
-#[derive(Debug, Subcommand)]
-enum ConfigCommand {
-    /// Print the effective settings and the source of every value.
-    Show,
-}
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let g = cli.global;
-    let input = LoadInput {
-        config_file: g.config,
-        env: std::env::vars_os()
-            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-            .filter(|(k, _)| k.starts_with("COVE_"))
-            .collect(),
-        flags: Flags {
-            data_dir: g.data_dir,
-            listen: g.listen,
-            base_url: g.base_url,
-            log_format: g.log_format,
-            log_level: g.log_level,
-        },
-        ..LoadInput::default()
-    };
+    let env = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+    let input = cli.global.load_input(env);
     let loaded = match Settings::load(&input) {
         Ok(l) => l,
         Err(e) => {
@@ -97,6 +30,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Admin(args) => rgit_cove::admin::main(&loaded, args),
+        Command::Mcp(args) => rgit_cove::mcp::main(&loaded, args),
     }
 }
 
@@ -163,6 +97,11 @@ fn print_banner(settings: &Settings, instance: &Instance, admin_exists: bool) {
         text.push_str(&format!(
             "  no administrator yet - create one:  {}\n",
             rgit_cove::bootstrap::admin_hint(settings)
+        ));
+    } else if settings.interfaces.mcp {
+        text.push_str(&format!(
+            "  connect an MCP client:  {}\n",
+            rgit_cove::mcp::claude_code_hint(&instance.mcp().config().base_url)
         ));
     }
     let mut out = std::io::stdout().lock();
