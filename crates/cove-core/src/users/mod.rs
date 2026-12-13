@@ -595,6 +595,35 @@ pub async fn authenticate(ctx: &Ctx, actor: &Actor, input: Credentials) -> Resul
     Ok(Authenticated { user, actor })
 }
 
+/// Whether `password` is the user's current password (`false` for a user without a password). For services
+/// that ask a signed-in user to confirm the password before a sensitive change.
+///
+/// Errors: `NotFound`.
+pub(crate) async fn verify_password(ctx: &Ctx, user: UserId, password: &Password) -> Result<bool, Error> {
+    if password.expose().len() > password::PASSWORD_MAX_BYTES {
+        return Ok(false);
+    }
+    let stored = store::password_hash(ctx.store().reader(), user)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let outcome = ctx.passwords().verify(password, stored.as_deref()).await?;
+    Ok(matches!(outcome, password::Verified::Match { .. }))
+}
+
+/// The user and actor of a sign-in that was proven by other means than a password (a passkey, or the second
+/// factor after the password).
+///
+/// Errors: `NotFound`, `Forbidden` (a disabled account).
+pub(crate) async fn authenticated_for(ctx: &Ctx, user: UserId) -> Result<Authenticated, Error> {
+    let row = load(ctx, &UserRef::Id(user)).await?;
+    if UserState::from_db(&row.state)? == UserState::Disabled {
+        return Err(Error::Forbidden);
+    }
+    let actor = Actor::User(UserActor::new(row.id, row.is_admin));
+    let user = user_from_row(row, &actor)?;
+    Ok(Authenticated { user, actor })
+}
+
 /// Replaces a hash made with older parameters. A failure is logged; the sign-in still succeeds.
 async fn rehash_password(ctx: &Ctx, user: UserId, old: &str, password: &Password) {
     let result = async {

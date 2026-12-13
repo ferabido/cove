@@ -124,6 +124,40 @@ handlers the actor and the token, and `AuthWeb::router()` serves the built-in pa
 a `ConsentHandler` what to show and where to go after the decision; the built-in one is the OAuth server
 below. The cookie rules for plain HTTP are in the crate documentation.
 
+## Two-factor authentication
+
+`cove_core::twofa` (E04.8, E04.9, migrations 0028 and 0029) adds a second step to signing in. A user has a
+second factor when a TOTP secret is confirmed (`user_totp`) or a WebAuthn credential is registered
+(`webauthn_credentials`): `has_second_factor(ctx, user)`. Then
+`sessions::begin_sign_in(ctx, actor, SignIn)` answers `SignInStep::SecondFactor(PendingSignIn)` instead of
+creating a session (the one-step `sessions::sign_in` answers `Conflict(second_factor_required)`), and
+`sessions::complete_second_factor(ctx, token, SecondFactorAnswer, client, previous)` creates the session
+after a TOTP code, a recovery code or a WebAuthn assertion was accepted. The pending sign-in
+(`second_factor_challenges`, SHA-256 of a random cookie value, 5 minutes, 5 wrong answers) is the
+"pending second factor" state; no session exists before it ends well, so everything behind a session,
+the OAuth authorization endpoint included, needs the second factor. Wrong answers count in the account's sign-in throttle
+(key `2fa:<user>`) and a successful password step does not clear it, so a stolen password does not allow
+guessing codes. `sessions::sign_in_with_passkey` signs in with a discoverable credential alone.
+
+- **TOTP**: RFC 6238 (HMAC-SHA1 through `ring`, 6 digits, 30 s, secret of 20 random bytes stored in the
+  database like the OIDC keys), one step early or late accepted, each step once (`last_step`, replay protection).
+  `begin_totp`, `pending_totp`, `confirm_totp` (returns ten `RecoveryCodes`, shown once, stored as SHA-256
+  hashes, single use), `disable_totp` (password and a code or recovery code), `regenerate_recovery_codes`
+  (password). The QR code is rendered by `cove-web` (crate `qrcode`, inline SVG; the CSP forbids inline script).
+- **WebAuthn**: `begin_credential_registration` / `finish_credential_registration` (a passkey: resident key and
+  user verification required; a security key: a second factor), `begin_passkey_sign_in`,
+  `begin_second_factor_webauthn`, `list_credentials`, `rename_credential`, `delete_credential` (password).
+  The relying party is the host of the instance base URL. Ceremonies are single-use challenges
+  (`webauthn_ceremonies`, 5 minutes). `webauthn-rs` needs OpenSSL, so the verification is ours (`twofa/webauthn.rs`,
+  `twofa/cbor.rs`): clientDataJSON, relying-party hash, flags, signature counter and the signature (`ring`: ES256,
+  EdDSA, RS256); attestation is not checked (`attestation: "none"`).
+- **Policy**: `InstanceSettings::require_two_factor` (MCP tool `set_two_factor_policy`, toolset `admin`);
+  `enrolment_required(ctx, user)`. The session layer of `cove-auth-web` then lets users without a second factor
+  reach only `/user/settings/security`, sign-out and the sign-in paths.
+- **Git over HTTP**: the transport asks `password_allowed_for_git(ctx, actor, user)`; with a second factor the
+  password does not open git (an access token does).
+- `reset_two_factor` (administrators, lost device) removes every second factor of a user.
+
 ## OAuth 2.1 authorization server
 
 `cove_core::oauth` (E03.14, E03.17) lets MCP clients and other programs obtain access tokens for a user.

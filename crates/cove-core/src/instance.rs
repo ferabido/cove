@@ -9,6 +9,7 @@
 //! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
 //! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
 //! | `oauth_dynamic_registration` | on | clients may register themselves (RFC 7591) at the OAuth server, for MCP authorization |
+//! | `require_two_factor` | off | users without a second factor (E04.8) must set one up after signing in |
 //! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
@@ -32,6 +33,7 @@ const TRASH_DAYS_KEY: &str = "repository.trash_days";
 const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
 const USERS_CREATE_ORGS_KEY: &str = "organization.users_may_create";
 const OAUTH_REGISTRATION_KEY: &str = "oauth.dynamic_registration";
+const REQUIRE_TWO_FACTOR_KEY: &str = "auth.require_two_factor";
 
 /// The longest audit retention, in days (about ten years).
 pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
@@ -53,6 +55,9 @@ pub struct InstanceSettings {
     /// Clients may register themselves at the OAuth server (RFC 7591), as MCP clients do: public clients
     /// with HTTPS or loopback redirect URIs, rate limited, deleted when unused.
     pub oauth_dynamic_registration: bool,
+    /// Users without a second factor are sent to set one up after signing in, and may do nothing else
+    /// on the web interface until they have (E04.8). Access tokens are not affected.
+    pub require_two_factor: bool,
     /// Who may register (E04.6); changed with
     /// [`update_registration_settings`](crate::users::update_registration_settings).
     pub registration: RegistrationPolicy,
@@ -67,6 +72,7 @@ impl Default for InstanceSettings {
             audit_retention_days: 90,
             users_may_create_organizations: true,
             oauth_dynamic_registration: true,
+            require_two_factor: false,
             registration: RegistrationPolicy::Closed,
         }
     }
@@ -93,6 +99,9 @@ pub struct UpdateInstanceSettings {
     /// Let clients register themselves at the OAuth server.
     #[serde(default)]
     pub oauth_dynamic_registration: Option<bool>,
+    /// Require every user to have a second factor (users without one enrol after signing in).
+    #[serde(default)]
+    pub require_two_factor: Option<bool>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -177,6 +186,17 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             _ => {
                 return Err(CtxError::InvalidSetting {
                     key: OAUTH_REGISTRATION_KEY,
+                });
+            }
+        };
+    }
+    if let Some(text) = meta::get(store.reader(), REQUIRE_TWO_FACTOR_KEY).await? {
+        settings.require_two_factor = match text.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(CtxError::InvalidSetting {
+                    key: REQUIRE_TWO_FACTOR_KEY,
                 });
             }
         };
@@ -290,6 +310,11 @@ pub async fn update_instance_settings(
         new.oauth_dynamic_registration = allow;
         let text = if allow { "true" } else { "false" };
         meta::set(uow.tx(), OAUTH_REGISTRATION_KEY, text, now).await?;
+    }
+    if let Some(require) = input.require_two_factor {
+        new.require_two_factor = require;
+        let text = if require { "true" } else { "false" };
+        meta::set(uow.tx(), REQUIRE_TWO_FACTOR_KEY, text, now).await?;
     }
     uow.commit().await?;
     settings.set(new);

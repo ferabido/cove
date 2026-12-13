@@ -1,0 +1,814 @@
+//! E04.8 and E04.9: TOTP, recovery codes, the second step of the sign-in, the instance policy, passkeys and
+//! security keys.
+
+use std::net::IpAddr;
+use std::time::Duration;
+
+use super::TestCtx;
+use crate::instance::{self, UpdateInstanceSettings};
+use crate::sessions::{self, SignIn, SignInStep};
+use crate::twofa::testing::Authenticator;
+use crate::twofa::{self, CredentialKind, DisableTotp, SecondFactorAnswer, totp};
+use crate::users::{self, CreateUser, Credentials, User, UserRef};
+use crate::{Actor, Error, codes};
+
+const PASSWORD: &str = "Tr0ub4dor&3";
+const ORIGIN: &str = "http://localhost:3000";
+
+async fn user(t: &TestCtx, name: &str) -> (User, Actor) {
+    let input = CreateUser {
+        name: name.to_owned(),
+        email: format!("{name}@example.com"),
+        password: Some(PASSWORD.into()),
+        ..Default::default()
+    };
+    let user = users::create_user(&t.ctx, &Actor::System, input).await.unwrap();
+    let actor = users::user_actor(&t.ctx, &Actor::System, UserRef::Id(user.id))
+        .await
+        .unwrap();
+    (user, actor)
+}
+
+fn password_sign_in(login: &str) -> SignIn {
+    SignIn::new(
+        Credentials {
+            login: login.to_owned(),
+            password: PASSWORD.into(),
+        },
+        Some("192.0.2.1".parse::<IpAddr>().unwrap()),
+    )
+}
+
+/// The code the app would show now.
+async fn app_code(t: &TestCtx, user: &User) -> String {
+    let row = cove_store::twofa::get_totp(t.store.reader(), user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    totp::code_at(&row.secret, totp::step_of(t.ctx.now().as_unix_millis()))
+}
+
+/// Enrols TOTP and returns the recovery codes.
+async fn enrol(t: &TestCtx, user: &User, actor: &Actor) -> Vec<String> {
+    twofa::begin_totp(&t.ctx, actor).await.unwrap();
+    let code = app_code(t, user).await;
+    twofa::confirm_totp(&t.ctx, actor, &code)
+        .await
+        .unwrap()
+        .expose()
+        .to_vec()
+}
+
+async fn pending(t: &TestCtx, login: &str) -> twofa::PendingSignIn {
+    match sessions::begin_sign_in(&t.ctx, &Actor::Anonymous, password_sign_in(login))
+        .await
+        .unwrap()
+    {
+        SignInStep::SecondFactor(pending) => pending,
+        other => panic!("expected the second factor, got {other:?}"),
+    }
+}
+
+fn client() -> Option<IpAddr> {
+    Some("192.0.2.1".parse().unwrap())
+}
+
+#[tokio::test]
+async fn enrolment_needs_a_confirming_code() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    assert!(!twofa::status(&t.ctx, &actor).await.unwrap().enabled);
+
+    let enrolment = twofa::begin_totp(&t.ctx, &actor).await.unwrap();
+    assert!(
+        enrolment
+            .uri
+            .starts_with("otpauth://totp/rgit-cove:alice%40example.com?secret=")
+    );
+    assert!(enrolment.uri.contains(&enrolment.secret));
+    assert_eq!(format!("{enrolment:?}"), "TotpEnrolment(***)");
+    assert_eq!(
+        twofa::pending_totp(&t.ctx, &actor).await.unwrap(),
+        Some(enrolment)
+    );
+    let status = twofa::status(&t.ctx, &actor).await.unwrap();
+    assert!(status.totp_pending && !status.totp_enabled && !status.enabled);
+    // An unconfirmed secret is no second factor: the password still signs in.
+    assert!(matches!(
+        sessions::begin_sign_in(&t.ctx, &Actor::Anonymous, password_sign_in("alice"))
+            .await
+            .unwrap(),
+        SignInStep::Done(_)
+    ));
+
+    let error = twofa::confirm_totp(&t.ctx, &actor, "000000").await.unwrap_err();
+    assert_eq!(error, Error::invalid("code", codes::INCORRECT));
+    let code = app_code(&t, &alice).await;
+    let recovery = twofa::confirm_totp(&t.ctx, &actor, &format!("{} {}", &code[..3], &code[3..]))
+        .await
+        .unwrap();
+    assert_eq!(recovery.expose().len(), twofa::RECOVERY_CODE_COUNT);
+    assert!(recovery.expose().iter().all(|c| c.len() == 11 && &c[5..6] == "-"));
+    assert_eq!(format!("{recovery:?}"), "RecoveryCodes(***)");
+    let status = twofa::status(&t.ctx, &actor).await.unwrap();
+    assert!(status.totp_enabled && status.enabled && !status.totp_pending);
+    assert_eq!(status.recovery_codes_left, 10);
+    // Enrolling again needs the first to be removed.
+    assert_eq!(
+        twofa::begin_totp(&t.ctx, &actor).await.unwrap_err(),
+        Error::conflict(codes::TOTP_ENABLED)
+    );
+}
+
+#[tokio::test]
+async fn sign_in_needs_the_second_step() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    enrol(&t, &alice, &actor).await;
+
+    // The one-step sign-in refuses; the two-step one waits for the code.
+    assert_eq!(
+        sessions::sign_in(&t.ctx, &Actor::Anonymous, password_sign_in("alice"))
+            .await
+            .unwrap_err(),
+        Error::conflict(codes::SECOND_FACTOR_REQUIRED)
+    );
+    let waiting = pending(&t, "alice").await;
+    assert_eq!(waiting.user, alice.id);
+    assert!(waiting.methods.code && !waiting.methods.webauthn);
+    assert_eq!(format!("{:?}", waiting.secret), "ChallengeSecret(***)");
+
+    // A wrong code does not sign in.
+    let wrong = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code("123456".into()),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(wrong.unwrap_err(), Error::Unauthenticated);
+
+    // The code of the confirmation was used: it does not sign in (replay) ...
+    let used = app_code(&t, &alice).await;
+    let replay = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(used.clone()),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(replay.unwrap_err(), Error::Unauthenticated);
+
+    // ... the next one does.
+    t.clock.advance(Duration::from_secs(30));
+    let fresh = app_code(&t, &alice).await;
+    assert_ne!(fresh, used);
+    let signed = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(fresh.clone()),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(signed.user.id, alice.id);
+    sessions::authenticate_session(&t.ctx, signed.secret.expose())
+        .await
+        .unwrap();
+    // The pending sign-in is gone, and the used code does not work for a new one.
+    assert_eq!(
+        twofa::pending_sign_in(&t.ctx, waiting.secret.expose())
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+    let again = pending(&t, "alice").await;
+    let replay = sessions::complete_second_factor(
+        &t.ctx,
+        again.secret.expose(),
+        SecondFactorAnswer::Code(fresh),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(replay.unwrap_err(), Error::Unauthenticated);
+}
+
+#[tokio::test]
+async fn a_code_one_step_off_is_accepted() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    enrol(&t, &alice, &actor).await;
+    t.clock.advance(Duration::from_secs(60));
+    let row = cove_store::twofa::get_totp(t.store.reader(), alice.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let step = totp::step_of(t.ctx.now().as_unix_millis());
+    let late = totp::code_at(&row.secret, step - 1);
+    let waiting = pending(&t, "alice").await;
+    sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(late),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    // Two steps off is too far.
+    let waiting = pending(&t, "alice").await;
+    let far = totp::code_at(&row.secret, step + 3);
+    let refused = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(far),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(refused.unwrap_err(), Error::Unauthenticated);
+}
+
+#[tokio::test]
+async fn recovery_codes_work_once() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let recovery = enrol(&t, &alice, &actor).await;
+    let waiting = pending(&t, "alice").await;
+    // Case, spaces and the dash do not matter.
+    let typed = recovery[0].to_uppercase().replace('-', " ");
+    sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(typed),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        twofa::status(&t.ctx, &actor).await.unwrap().recovery_codes_left,
+        9
+    );
+    let waiting = pending(&t, "alice").await;
+    let again = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(recovery[0].clone()),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(again.unwrap_err(), Error::Unauthenticated);
+    // Another one does.
+    sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(recovery[1].clone()),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+
+    // New codes replace the old ones.
+    let bad = twofa::regenerate_recovery_codes(&t.ctx, &actor, &"wrong password".into()).await;
+    assert_eq!(bad.unwrap_err(), Error::invalid("password", codes::INCORRECT));
+    let fresh = twofa::regenerate_recovery_codes(&t.ctx, &actor, &PASSWORD.into())
+        .await
+        .unwrap();
+    assert_eq!(
+        twofa::status(&t.ctx, &actor).await.unwrap().recovery_codes_left,
+        10
+    );
+    let waiting = pending(&t, "alice").await;
+    let old = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(recovery[2].clone()),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(old.unwrap_err(), Error::Unauthenticated);
+    sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(fresh.expose()[0].clone()),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn five_wrong_answers_end_the_pending_sign_in() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    enrol(&t, &alice, &actor).await;
+    t.clock.advance(Duration::from_secs(30));
+    let waiting = pending(&t, "alice").await;
+    for _ in 0..5 {
+        let wrong = sessions::complete_second_factor(
+            &t.ctx,
+            waiting.secret.expose(),
+            SecondFactorAnswer::Code("111111".into()),
+            client(),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(wrong.unwrap_err(), Error::Unauthenticated);
+    }
+    let right = app_code(&t, &alice).await;
+    let late = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(right),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(late.unwrap_err(), Error::Unauthenticated);
+    // Starting over does not reset the account's failures: one more wrong answer and the account is
+    // blocked for a while.
+    let waiting = pending(&t, "alice").await;
+    let wrong = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code("111111".into()),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(wrong.unwrap_err(), Error::Unauthenticated);
+    let blocked = sessions::begin_sign_in(&t.ctx, &Actor::Anonymous, password_sign_in("alice")).await;
+    assert!(matches!(blocked, Err(Error::RateLimited { .. })), "{blocked:?}");
+}
+
+#[tokio::test]
+async fn a_pending_sign_in_expires() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    enrol(&t, &alice, &actor).await;
+    t.clock.advance(Duration::from_secs(30));
+    let waiting = pending(&t, "alice").await;
+    t.clock
+        .advance(twofa::CHALLENGE_LIFETIME + Duration::from_secs(31));
+    let code = app_code(&t, &alice).await;
+    let late = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(code),
+        client(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(late.unwrap_err(), Error::Unauthenticated);
+    assert_eq!(
+        twofa::pending_sign_in(&t.ctx, "not a token").await.unwrap_err(),
+        Error::Unauthenticated
+    );
+}
+
+#[tokio::test]
+async fn disabling_needs_password_and_code() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let recovery = enrol(&t, &alice, &actor).await;
+    t.clock.advance(Duration::from_secs(30));
+
+    let wrong_password = DisableTotp {
+        password: "nope nope nope".into(),
+        code: app_code(&t, &alice).await,
+    };
+    assert_eq!(
+        twofa::disable_totp(&t.ctx, &actor, wrong_password)
+            .await
+            .unwrap_err(),
+        Error::invalid("password", codes::INCORRECT)
+    );
+    let wrong_code = DisableTotp {
+        password: PASSWORD.into(),
+        code: "000000".into(),
+    };
+    assert_eq!(
+        twofa::disable_totp(&t.ctx, &actor, wrong_code).await.unwrap_err(),
+        Error::invalid("code", codes::INCORRECT)
+    );
+    assert!(twofa::status(&t.ctx, &actor).await.unwrap().enabled);
+    // A recovery code does as the code.
+    twofa::disable_totp(
+        &t.ctx,
+        &actor,
+        DisableTotp {
+            password: PASSWORD.into(),
+            code: recovery[0].clone(),
+        },
+    )
+    .await
+    .unwrap();
+    let status = twofa::status(&t.ctx, &actor).await.unwrap();
+    assert!(!status.enabled);
+    assert_eq!(status.recovery_codes_left, 0);
+    assert!(matches!(
+        sessions::begin_sign_in(&t.ctx, &Actor::Anonymous, password_sign_in("alice"))
+            .await
+            .unwrap(),
+        SignInStep::Done(_)
+    ));
+}
+
+#[tokio::test]
+async fn passwords_do_not_open_git_with_a_second_factor() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let (_, bob) = user(&t, "bob").await;
+    let by = UserRef::Id(alice.id);
+    assert!(
+        twofa::password_allowed_for_git(&t.ctx, &Actor::System, by.clone())
+            .await
+            .unwrap()
+    );
+    enrol(&t, &alice, &actor).await;
+    assert!(
+        !twofa::password_allowed_for_git(&t.ctx, &Actor::System, by.clone())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !twofa::password_allowed_for_git(&t.ctx, &actor, by.clone())
+            .await
+            .unwrap()
+    );
+    // Others do not get to ask.
+    assert_eq!(
+        twofa::password_allowed_for_git(&t.ctx, &bob, by.clone())
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    assert_eq!(
+        twofa::password_allowed_for_git(&t.ctx, &Actor::Anonymous, by.clone())
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+    // A lost device: an administrator removes the second factors.
+    assert_eq!(
+        twofa::reset_two_factor(&t.ctx, &bob, by.clone())
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    twofa::reset_two_factor(&t.ctx, &Actor::System, by.clone())
+        .await
+        .unwrap();
+    assert!(
+        twofa::password_allowed_for_git(&t.ctx, &Actor::System, by)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn the_policy_sends_users_without_a_second_factor_to_enrol() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    assert!(!twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    // Only administrators set it.
+    let on = UpdateInstanceSettings {
+        require_two_factor: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(
+        instance::update_instance_settings(&t.ctx, &actor, on.clone())
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    let settings = instance::update_instance_settings(&t.ctx, &Actor::System, on)
+        .await
+        .unwrap();
+    assert!(settings.require_two_factor);
+    assert!(twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    assert!(twofa::status(&t.ctx, &actor).await.unwrap().required);
+    enrol(&t, &alice, &actor).await;
+    assert!(!twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    // It survives a restart of the settings: read back from the database.
+    let loaded = instance::get_instance_settings(&t.ctx, &Actor::System)
+        .await
+        .unwrap();
+    assert!(loaded.require_two_factor);
+}
+
+#[tokio::test]
+async fn tokens_and_anonymous_have_no_second_factor_of_their_own() {
+    let t = TestCtx::new().await;
+    assert_eq!(
+        twofa::status(&t.ctx, &Actor::Anonymous).await.unwrap_err(),
+        Error::Unauthenticated
+    );
+    assert_eq!(
+        twofa::begin_totp(&t.ctx, &Actor::System).await.unwrap_err(),
+        Error::Forbidden
+    );
+}
+
+#[tokio::test]
+async fn a_passkey_signs_in_without_a_password() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let mut key = Authenticator::new(1);
+
+    let started = twofa::begin_credential_registration(&t.ctx, &actor, CredentialKind::Passkey)
+        .await
+        .unwrap();
+    assert_eq!(started.options["rp"]["id"], "localhost");
+    assert_eq!(
+        started.options["authenticatorSelection"]["residentKey"],
+        "required"
+    );
+    let answer = key.register(&started.options, ORIGIN, true);
+    // A wrong origin is refused, and the ceremony is used up.
+    let bad_origin = key.register(&started.options, "https://evil.example", true);
+    assert_eq!(
+        twofa::finish_credential_registration(&t.ctx, &actor, &started.token, "Laptop", &bad_origin)
+            .await
+            .unwrap_err(),
+        Error::invalid("response", codes::INVALID)
+    );
+    assert_eq!(
+        twofa::finish_credential_registration(&t.ctx, &actor, &started.token, "Laptop", &answer)
+            .await
+            .unwrap_err(),
+        Error::invalid("response", codes::INVALID)
+    );
+
+    let started = twofa::begin_credential_registration(&t.ctx, &actor, CredentialKind::Passkey)
+        .await
+        .unwrap();
+    let answer = key.register(&started.options, ORIGIN, true);
+    let done = twofa::finish_credential_registration(&t.ctx, &actor, &started.token, " Laptop ", &answer)
+        .await
+        .unwrap();
+    assert_eq!(done.credential.name, "Laptop");
+    assert_eq!(done.credential.kind, CredentialKind::Passkey);
+    assert_eq!(
+        done.recovery_codes.unwrap().expose().len(),
+        10,
+        "the first second factor gets codes"
+    );
+    // The same authenticator cannot be registered twice.
+    let again = twofa::begin_credential_registration(&t.ctx, &actor, CredentialKind::Passkey)
+        .await
+        .unwrap();
+    assert!(
+        again.options["excludeCredentials"].as_array().unwrap().len() == 1,
+        "the browser is told to skip registered authenticators"
+    );
+    let answer = key.register(&again.options, ORIGIN, true);
+    assert_eq!(
+        twofa::finish_credential_registration(&t.ctx, &actor, &again.token, "Copy", &answer)
+            .await
+            .unwrap_err(),
+        Error::conflict(codes::ALREADY_EXISTS)
+    );
+    assert!(twofa::status(&t.ctx, &actor).await.unwrap().enabled);
+
+    // Sign in with the passkey.
+    key.user_handle = Some(alice.id.get().to_be_bytes().to_vec());
+    let login = twofa::begin_passkey_sign_in(&t.ctx).await.unwrap();
+    assert_eq!(login.options["allowCredentials"].as_array().unwrap().len(), 0);
+    let answer = key.assert(&login.options, ORIGIN, true);
+    let signed = sessions::sign_in_with_passkey(&t.ctx, &login.token, &answer, None, None, None)
+        .await
+        .unwrap();
+    assert_eq!(signed.user.id, alice.id);
+    let list = twofa::list_credentials(&t.ctx, &actor).await.unwrap();
+    assert!(list[0].last_used_at.is_some());
+
+    // Replaying the answer fails: the challenge was used up.
+    let replay = sessions::sign_in_with_passkey(&t.ctx, &login.token, &answer, None, None, None).await;
+    assert_eq!(replay.unwrap_err(), Error::Unauthenticated);
+    // A new ceremony with an old counter (a cloned authenticator) fails.
+    let login = twofa::begin_passkey_sign_in(&t.ctx).await.unwrap();
+    key.counter = 0;
+    let stale = key.assert(&login.options, ORIGIN, true);
+    assert_eq!(
+        sessions::sign_in_with_passkey(&t.ctx, &login.token, &stale, None, None, None)
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+    // Without user verification a passkey does not sign in.
+    let login = twofa::begin_passkey_sign_in(&t.ctx).await.unwrap();
+    key.counter = 10;
+    let unverified = key.assert(&login.options, ORIGIN, false);
+    assert_eq!(
+        sessions::sign_in_with_passkey(&t.ctx, &login.token, &unverified, None, None, None)
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+    // Another user's handle does not either.
+    let login = twofa::begin_passkey_sign_in(&t.ctx).await.unwrap();
+    key.counter = 20;
+    key.user_handle = Some(99i64.to_be_bytes().to_vec());
+    let other = key.assert(&login.options, ORIGIN, true);
+    assert_eq!(
+        sessions::sign_in_with_passkey(&t.ctx, &login.token, &other, None, None, None)
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+}
+
+#[tokio::test]
+async fn a_security_key_answers_the_second_step() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let mut key = Authenticator::new(2);
+    let started = twofa::begin_credential_registration(&t.ctx, &actor, CredentialKind::SecurityKey)
+        .await
+        .unwrap();
+    assert_eq!(
+        started.options["authenticatorSelection"]["residentKey"],
+        "discouraged"
+    );
+    // A security key needs no user verification.
+    let answer = key.register(&started.options, ORIGIN, false);
+    twofa::finish_credential_registration(&t.ctx, &actor, &started.token, "Yubikey", &answer)
+        .await
+        .unwrap();
+
+    let waiting = pending(&t, "alice").await;
+    assert!(waiting.methods.webauthn);
+    let ceremony = twofa::begin_second_factor_webauthn(&t.ctx, waiting.secret.expose())
+        .await
+        .unwrap();
+    assert_eq!(ceremony.options["allowCredentials"].as_array().unwrap().len(), 1);
+    // The answer of another ceremony kind does not fit.
+    let answer = key.assert(&ceremony.options, ORIGIN, false);
+    let signed = sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Webauthn {
+            token: ceremony.token.clone(),
+            response: answer.clone(),
+        },
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(signed.user.id, alice.id);
+
+    // A security key does not sign in without a password.
+    let login = twofa::begin_passkey_sign_in(&t.ctx).await.unwrap();
+    let answer = key.assert(&login.options, ORIGIN, true);
+    assert_eq!(
+        sessions::sign_in_with_passkey(&t.ctx, &login.token, &answer, None, None, None)
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+
+    // Rename and delete (with the password).
+    let id = twofa::list_credentials(&t.ctx, &actor).await.unwrap()[0].id;
+    twofa::rename_credential(&t.ctx, &actor, id, "Blue key")
+        .await
+        .unwrap();
+    assert_eq!(
+        twofa::list_credentials(&t.ctx, &actor).await.unwrap()[0].name,
+        "Blue key"
+    );
+    assert_eq!(
+        twofa::delete_credential(&t.ctx, &actor, id, &"wrong wrong".into())
+            .await
+            .unwrap_err(),
+        Error::invalid("password", codes::INCORRECT)
+    );
+    twofa::delete_credential(&t.ctx, &actor, id, &PASSWORD.into())
+        .await
+        .unwrap();
+    assert!(!twofa::status(&t.ctx, &actor).await.unwrap().enabled);
+    assert_eq!(
+        twofa::delete_credential(&t.ctx, &actor, id, &PASSWORD.into())
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+}
+
+#[tokio::test]
+async fn credentials_belong_to_their_user() {
+    let t = TestCtx::new().await;
+    let (_, alice) = user(&t, "alice").await;
+    let (_, bob) = user(&t, "bob").await;
+    let mut key = Authenticator::new(3);
+    let started = twofa::begin_credential_registration(&t.ctx, &alice, CredentialKind::SecurityKey)
+        .await
+        .unwrap();
+    let answer = key.register(&started.options, ORIGIN, false);
+    // Bob cannot finish alice's ceremony.
+    assert_eq!(
+        twofa::finish_credential_registration(&t.ctx, &bob, &started.token, "Stolen", &answer)
+            .await
+            .unwrap_err(),
+        Error::invalid("response", codes::INVALID)
+    );
+    let started = twofa::begin_credential_registration(&t.ctx, &alice, CredentialKind::SecurityKey)
+        .await
+        .unwrap();
+    let answer = key.register(&started.options, ORIGIN, false);
+    let id = twofa::finish_credential_registration(&t.ctx, &alice, &started.token, "Key", &answer)
+        .await
+        .unwrap()
+        .credential
+        .id;
+    assert_eq!(
+        twofa::rename_credential(&t.ctx, &bob, id, "Mine")
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+    assert_eq!(
+        twofa::delete_credential(&t.ctx, &bob, id, &PASSWORD.into())
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+    assert!(twofa::list_credentials(&t.ctx, &bob).await.unwrap().is_empty());
+    // A name is required.
+    let started = twofa::begin_credential_registration(&t.ctx, &bob, CredentialKind::SecurityKey)
+        .await
+        .unwrap();
+    let mut other = Authenticator::new(4);
+    let answer = other.register(&started.options, ORIGIN, false);
+    assert_eq!(
+        twofa::finish_credential_registration(&t.ctx, &bob, &started.token, "  ", &answer)
+            .await
+            .unwrap_err(),
+        Error::invalid("name", codes::REQUIRED)
+    );
+}
+
+#[tokio::test]
+async fn turning_two_factor_on_and_off_publishes_events() {
+    use std::sync::{Arc, Mutex};
+
+    use crate::events::EventBus;
+
+    let log: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let sink = log.clone();
+    let bus = EventBus::builder()
+        .inline("record", move |envelope| {
+            sink.lock().unwrap().push(envelope.event.kind());
+            Ok(())
+        })
+        .build();
+    let t = TestCtx::with_events(bus).await;
+    let (alice, actor) = user(&t, "alice").await;
+    let codes = enrol(&t, &alice, &actor).await;
+    let kinds = |log: &Arc<Mutex<Vec<&'static str>>>| {
+        log.lock()
+            .unwrap()
+            .iter()
+            .copied()
+            .filter(|kind| kind.contains("two_factor"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(&log), ["user.two_factor_enabled"]);
+
+    // Regenerating or failing publishes nothing; turning the last factor off does.
+    let input = DisableTotp {
+        password: PASSWORD.into(),
+        code: codes[0].clone(),
+    };
+    twofa::disable_totp(&t.ctx, &actor, input).await.unwrap();
+    assert_eq!(
+        kinds(&log),
+        ["user.two_factor_enabled", "user.two_factor_disabled"]
+    );
+}

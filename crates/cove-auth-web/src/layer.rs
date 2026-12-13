@@ -4,14 +4,15 @@
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use cove_core::sessions::{self, Session};
+use cove_core::twofa;
 use cove_core::{Actor, Error};
 use http::{HeaderValue, Method, StatusCode, header};
 
-use crate::AuthWeb;
 use crate::cookies;
 use crate::pages;
+use crate::{AuthWeb, SECURITY_SETTINGS_PATH, SIGN_IN_PATH, SIGN_OUT_PATH};
 
 /// The form field with the CSRF token.
 pub const CSRF_FIELD: &str = "_csrf";
@@ -43,6 +44,15 @@ pub(crate) struct Resolved {
     pub(crate) session_value: Option<String>,
     /// The CSRF token for forms on this page.
     pub(crate) csrf: String,
+}
+
+/// Paths users without a second factor may use while the instance requires one.
+fn two_factor_exempt(path: &str) -> bool {
+    path == SECURITY_SETTINGS_PATH
+        || path.starts_with(&format!("{SECURITY_SETTINGS_PATH}/"))
+        || path == SIGN_OUT_PATH
+        || path == SIGN_IN_PATH
+        || path.starts_with(&format!("{SIGN_IN_PATH}/"))
 }
 
 fn safe(method: &Method) -> bool {
@@ -115,6 +125,26 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
                 append_cookie(&mut response, mode.set_cookie(mode.seed_cookie(), seed, None));
             }
             return response;
+        }
+    }
+
+    // The instance requires a second factor and this user has none: only the security settings (where they
+    // set one up) and sign-out are open to them.
+    if let Actor::User(user) = &actor
+        && !two_factor_exempt(parts.uri.path())
+    {
+        match twofa::enrolment_required(auth.ctx(), user.id()).await {
+            Ok(false) => {}
+            Ok(true) => {
+                if matches!(parts.method, Method::GET | Method::HEAD) {
+                    return Redirect::to(&format!("{SECURITY_SETTINGS_PATH}?required=1")).into_response();
+                }
+                return pages::two_factor_required(&auth, &parts.headers);
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not check the two-factor policy");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
         }
     }
 

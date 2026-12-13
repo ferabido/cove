@@ -138,6 +138,11 @@ pub enum Event {
     AccountDeletionCancelled(AccountChange),
     /// An account was deleted for good; what it wrote stays with the ghost as author.
     AccountDeleted(AccountChange),
+    /// A user turned two-factor authentication on: the first second factor (an authenticator app, a
+    /// passkey or a security key) was confirmed (E04.8, E04.9).
+    TwoFactorEnabled(TwoFactorChange),
+    /// A user's last second factor was removed, by the user or by an administrator.
+    TwoFactorDisabled(TwoFactorChange),
 }
 
 impl Event {
@@ -188,6 +193,8 @@ impl Event {
             Self::AccountDeletionRequested(_) => "user.deletion_requested",
             Self::AccountDeletionCancelled(_) => "user.deletion_cancelled",
             Self::AccountDeleted(_) => "user.deleted",
+            Self::TwoFactorEnabled(_) => "user.two_factor_enabled",
+            Self::TwoFactorDisabled(_) => "user.two_factor_disabled",
         }
     }
 }
@@ -1124,6 +1131,20 @@ impl NewDeviceSignIn {
             device,
             address,
         }
+    }
+}
+
+/// Two-factor authentication of a user was turned on or off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TwoFactorChange {
+    /// The user.
+    pub user: UserId,
+}
+
+impl TwoFactorChange {
+    pub(crate) fn new(user: UserId) -> Self {
+        Self { user }
     }
 }
 

@@ -37,6 +37,24 @@ pub enum AuthPage<'a> {
         /// The CSRF token for the form.
         csrf: &'a CsrfToken,
     },
+    /// The second step of a sign-in (E04.8): a form `POST` to
+    /// [`SECOND_FACTOR_PATH`](crate::SECOND_FACTOR_PATH) with the field `code` (a TOTP or recovery code) and
+    /// the hidden `redirect_to`; with `webauthn` also a button that runs the script (a security key or
+    /// passkey answers instead).
+    SecondFactor {
+        /// The texts.
+        texts: &'static Texts,
+        /// The CSRF token for the form.
+        csrf: &'a CsrfToken,
+        /// The local path to return to after signing in.
+        redirect_to: &'a str,
+        /// A code can be entered (an authenticator app or recovery codes exist).
+        code: bool,
+        /// A passkey or security key can answer.
+        webauthn: bool,
+        /// Why the last attempt failed.
+        error: Option<&'a str>,
+    },
     /// What an application asks for, with the buttons `approve` and `deny` (the field `decision`).
     Consent {
         /// The texts.
@@ -69,6 +87,7 @@ impl<'a> AuthPage<'a> {
         match self {
             Self::SignIn { texts, .. }
             | Self::SignedIn { texts, .. }
+            | Self::SecondFactor { texts, .. }
             | Self::Consent { texts, .. }
             | Self::Message { texts, .. } => texts,
         }
@@ -78,6 +97,7 @@ impl<'a> AuthPage<'a> {
     pub fn title(&self) -> &'a str {
         match self {
             Self::SignIn { texts, .. } | Self::SignedIn { texts, .. } => texts.sign_in_title,
+            Self::SecondFactor { texts, .. } => texts.second_factor_title,
             Self::Consent { texts, .. } => texts.consent_title,
             Self::Message { title, .. } => title,
         }

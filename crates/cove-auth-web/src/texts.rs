@@ -67,6 +67,32 @@ pub struct Texts {
     pub not_found_title: &'static str,
     /// Text of the built-in pages.
     pub not_found_text: &'static str,
+    /// Second-factor page (E04.8).
+    pub second_factor_title: &'static str,
+    /// Second-factor page: what to enter.
+    pub second_factor_intro: &'static str,
+    /// Second-factor page: the label of the code field.
+    pub code_label: &'static str,
+    /// Second-factor page: the hint under the code field.
+    pub code_hint: &'static str,
+    /// Second-factor page: the button.
+    pub verify_button: &'static str,
+    /// Second-factor page: a wrong code.
+    pub wrong_code: &'static str,
+    /// Second-factor page: the pending sign-in ended.
+    pub second_factor_expired: &'static str,
+    /// Second-factor page: the button for a security key or passkey.
+    pub use_security_key: &'static str,
+    /// Sign-in page: the button for a passkey.
+    pub passkey_button: &'static str,
+    /// Shown by the script when the browser's ceremony failed.
+    pub webauthn_failed: &'static str,
+    /// Shown when the script's answer was refused.
+    pub webauthn_refused: &'static str,
+    /// The separator between the password form and the passkey button.
+    pub or_text: &'static str,
+    /// Why a page is replaced by the security settings (the instance requires two-factor).
+    pub enrolment_required: &'static str,
 }
 
 pub(crate) const EN: Texts = Texts {
@@ -101,6 +127,19 @@ pub(crate) const EN: Texts = Texts {
     authorize_invalid_text: "The application's request is invalid: its client or redirect address is not known here. Nothing was sent to the application.",
     not_found_title: "Not found",
     not_found_text: "This request does not exist or has expired.",
+    second_factor_title: "Two-factor authentication",
+    second_factor_intro: "Enter the code of your authenticator app, or one of your recovery codes.",
+    code_label: "Code",
+    code_hint: "Six digits from the app, or a recovery code like abcde-fghij.",
+    verify_button: "Verify",
+    wrong_code: "The code is wrong or was used already.",
+    second_factor_expired: "The sign-in took too long or failed too often. Sign in again.",
+    use_security_key: "Use a passkey or security key",
+    passkey_button: "Use a passkey",
+    webauthn_failed: "The passkey or security key could not be used.",
+    webauthn_refused: "The passkey or security key was not accepted.",
+    or_text: "or",
+    enrolment_required: "This instance requires two-factor authentication. Set it up to continue.",
 };
 
 pub(crate) const DE: Texts = Texts {
@@ -135,6 +174,19 @@ pub(crate) const DE: Texts = Texts {
     authorize_invalid_text: "Die Anfrage der Anwendung ist ungültig: Ihr Client oder die Weiterleitungsadresse ist hier nicht bekannt. Es wurde nichts an die Anwendung gesendet.",
     not_found_title: "Nicht gefunden",
     not_found_text: "Diese Anfrage gibt es nicht oder sie ist abgelaufen.",
+    second_factor_title: "Zwei-Faktor-Authentifizierung",
+    second_factor_intro: "Geben Sie den Code Ihrer Authenticator-App oder einen Ihrer Wiederherstellungscodes ein.",
+    code_label: "Code",
+    code_hint: "Sechs Ziffern aus der App oder ein Wiederherstellungscode wie abcde-fghij.",
+    verify_button: "Bestätigen",
+    wrong_code: "Der Code ist falsch oder wurde schon verwendet.",
+    second_factor_expired: "Die Anmeldung hat zu lange gedauert oder ist zu oft fehlgeschlagen. Bitte erneut anmelden.",
+    use_security_key: "Passkey oder Sicherheitsschlüssel verwenden",
+    passkey_button: "Passkey verwenden",
+    webauthn_failed: "Der Passkey oder Sicherheitsschlüssel konnte nicht verwendet werden.",
+    webauthn_refused: "Der Passkey oder Sicherheitsschlüssel wurde nicht akzeptiert.",
+    or_text: "oder",
+    enrolment_required: "Diese Instanz verlangt eine Zwei-Faktor-Authentifizierung. Richten Sie sie ein, um fortzufahren.",
 };
 
 impl Texts {
