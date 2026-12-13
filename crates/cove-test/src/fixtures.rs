@@ -12,7 +12,7 @@
 //! let dev = repo.rev_parse("dev");
 //! ```
 //!
-//! Commit dates start at [`FIXED_TIME`](crate::clients::FIXED_TIME) and advance by one minute per commit,
+//! Commit dates start at [`FIXED_TIME`] and advance by one minute per commit,
 //! so the same fixture always has the same object ids.
 //!
 //! Users: the user model arrives with the services in M02 (`cove-core`). A user fixture will create users

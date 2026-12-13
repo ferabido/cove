@@ -42,6 +42,10 @@ jobs:
         with:
           key: clippy
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: API documentation
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: "-D warnings"
 
   test:
     name: test
