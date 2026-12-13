@@ -231,3 +231,44 @@ async fn refuses_a_changed_migration() {
         "{error:?}"
     );
 }
+
+#[tokio::test]
+async fn migration_0005_flags_the_tokens_that_were_restricted() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let before: Vec<Migration> = MIGRATOR.iter().filter(|m| m.version < 5).cloned().collect();
+    assert_eq!(before.last().unwrap().version, 4);
+    Store::open_with(options.clone(), &Migrator::with_migrations(before))
+        .await
+        .unwrap()
+        .close()
+        .await;
+
+    // Tokens as the schema of 0004 knew them: one with rows (restricted), one without.
+    let mut conn = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(&options.db_path)
+            .foreign_keys(false),
+    )
+    .await
+    .unwrap();
+    for sql in [
+        "INSERT INTO users (id, name, lower_name, email, lower_email, display_name, is_admin, state, \
+         created_at, updated_at) VALUES (1, 'a', 'a', 'a@x', 'a@x', 'a', 0, 'active', 0, 0)",
+        "INSERT INTO access_tokens (id, user_id, name, lower_name, prefix, token_hash, scopes, read_only, \
+         created_at) VALUES (1, 1, 'r', 'r', 'p1', 'h1', 'all', 0, 0), (2, 1, 'o', 'o', 'p2', 'h2', 'all', 0, 0)",
+        "INSERT INTO access_token_repositories (token_id, repository_id) VALUES (1, 7), (1, 8)",
+    ] {
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+    }
+    conn.close().await.unwrap();
+
+    let store = Store::open(options).await.unwrap();
+    assert_eq!(store.migration_report().applied, vec![5]);
+    let flags: Vec<(i64, bool)> = sqlx::query_as("SELECT id, restricted FROM access_tokens ORDER BY id")
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+    assert_eq!(flags, vec![(1, true), (2, false)]);
+    store.close().await;
+}

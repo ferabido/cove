@@ -19,10 +19,11 @@ use serde::{Deserialize, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::actor::{Access, Actor, Scopes, TokenActor};
+use crate::actor::{Access, Actor, Scopes, TokenActor, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::page::{Cursor, Page, PageRequest};
+use crate::repos;
 use crate::uow::UnitOfWork;
 use crate::users::UserRef;
 
@@ -137,7 +138,8 @@ pub struct CreateToken {
     /// The token stops working at this time; it must lie in the future.
     #[serde(default)]
     pub expires_at: Option<Timestamp>,
-    /// Restrict the token to these repositories (at least one, at most [`TOKEN_REPOSITORIES_MAX`]).
+    /// Restrict the token to these repositories (at least one, at most [`TOKEN_REPOSITORIES_MAX`]); each
+    /// must exist and be readable by the token's owner. Duplicates are removed.
     #[serde(default)]
     pub repositories: Option<Vec<RepoId>>,
     /// The token may only read, whatever its scopes say.
@@ -161,7 +163,8 @@ pub struct TokenQuery {
 ///
 /// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (the user); `Invalid` on `user` (`required`), `name`
 /// (`required`, `too_long`, `invalid`), `scopes` (`required`), `expires_at` (`in_the_past`),
-/// `repositories` (`required`, `too_long`); `Conflict` with [`codes::NAME_TAKEN`].
+/// `repositories` (`required`, `too_long`, `unknown_repository`: a repository that does not exist or that
+/// the token's owner may not read, not told apart); `Conflict` with [`codes::NAME_TAKEN`].
 pub async fn create_token(ctx: &Ctx, actor: &Actor, input: CreateToken) -> Result<CreatedToken, Error> {
     policy::signed_in(actor)?;
     let owner = match (&input.user, actor.user_id()) {
@@ -198,6 +201,16 @@ pub async fn create_token(ctx: &Ctx, actor: &Actor, input: CreateToken) -> Resul
     policy::may_grant(actor, input.scopes, repositories.as_deref())?;
 
     let mut uow = ctx.write(actor).await?;
+    if let Some(list) = &repositories {
+        repos::check_readable_by(
+            &mut uow,
+            UserActor::new(owner.id, owner.is_admin),
+            list,
+            ctx.instance().require_sign_in,
+        )
+        .await
+        .map_err(|_| Error::invalid("repositories", codes::UNKNOWN_REPOSITORY))?;
+    }
     let created = insert_token(
         &mut uow,
         NewTokenInput {
@@ -258,6 +271,7 @@ pub(crate) async fn insert_token(
             token_hash: &hash,
             scopes: &scopes_text,
             read_only: new.read_only,
+            restricted: new.repositories.is_some(),
             expires_at: new.expires_at,
             now,
         },
@@ -330,7 +344,7 @@ pub async fn list_tokens(
                 .filter(|(token, _)| *token == row.id)
                 .map(|(_, repo)| *repo)
                 .collect();
-            let restricted = (!repos.is_empty()).then_some(repos);
+            let restricted = row.restricted.then_some(repos);
             Ok((row.id.get(), info_from_row(row, restricted)?))
         })
         .collect::<Result<Vec<_>, Error>>()?;
@@ -388,7 +402,8 @@ pub async fn authenticate_token(ctx: &Ctx, value: &str) -> Result<Actor, Error> 
     }
     let scopes = parse_scopes(&token)?;
     let repos = store::repositories(ctx.store().reader(), token.id).await?;
-    let repositories: Option<std::sync::Arc<[RepoId]>> = (!repos.is_empty()).then(|| repos.into());
+    // A restricted token with no row left (its repositories are deleted) admits nothing.
+    let repositories: Option<std::sync::Arc<[RepoId]>> = token.restricted.then(|| repos.into());
 
     let due = token
         .last_used_at

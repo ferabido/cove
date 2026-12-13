@@ -79,7 +79,11 @@ events.
 `activitypub`, `admin`, `issue`, `misc`, `notification`, `organization`, `package`, `repository`, `user`.
 `write:x` implies `read:x`; `all` is write access to everything. The text form is Gitea's comma-separated
 list, normalized (`Scopes::parse`, `Display`, serde as a string). A read-only token never writes, whatever
-its scopes; a repository restriction limits it to the listed repositories.
+its scopes; a repository restriction limits it to the listed repositories. A token is restricted when its
+`restricted` flag says so (not when it has rows): `create_token` refuses a restriction to a repository that
+does not exist or that the token's owner may not read (`Invalid` on `repositories`,
+`codes::UNKNOWN_REPOSITORY`, the same for both), deleting a repository removes it from every restriction,
+and a restricted token left with no repository admits nothing.
 
 Services enforce the token's part through `actor.require_scope(Scope::..)`, `actor.may_access_repository(id)`
 and `actor.is_read_only()`. Tokens are created, listed and revoked by `cove_core::tokens`

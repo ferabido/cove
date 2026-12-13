@@ -12,7 +12,7 @@ use crate::store::WriteTx;
 use crate::time::Timestamp;
 
 const TOKEN_COLUMNS: &str =
-    "id, user_id, name, prefix, scopes, read_only, expires_at, created_at, last_used_at";
+    "id, user_id, name, prefix, scopes, read_only, restricted, expires_at, created_at, last_used_at";
 
 /// A token as stored, without its hash.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -29,6 +29,9 @@ pub struct TokenRow {
     pub scopes: String,
     /// Whether the token may only read.
     pub read_only: bool,
+    /// Whether the token is restricted to the repositories of `access_token_repositories`. A restricted
+    /// token with no row left admits no repository.
+    pub restricted: bool,
     /// When it expires; `None` never.
     pub expires_at: Option<Timestamp>,
     /// Creation time.
@@ -54,6 +57,8 @@ pub struct NewToken<'a> {
     pub scopes: &'a str,
     /// Whether the token may only read.
     pub read_only: bool,
+    /// Whether the token is restricted to repositories (inserted with [`insert_repositories`]).
+    pub restricted: bool,
     /// When it expires.
     pub expires_at: Option<Timestamp>,
     /// Creation time.
@@ -65,7 +70,7 @@ pub struct NewToken<'a> {
 pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, StoreError> {
     let id = sqlx::query_scalar(
         "INSERT INTO access_tokens (user_id, name, lower_name, prefix, token_hash, scopes, read_only, \
-         expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+         restricted, expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
     )
     .bind(token.user_id)
     .bind(token.name)
@@ -74,6 +79,7 @@ pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, S
     .bind(token.token_hash)
     .bind(token.scopes)
     .bind(token.read_only)
+    .bind(token.restricted)
     .bind(token.expires_at)
     .bind(token.now)
     .fetch_one(tx)
@@ -121,8 +127,8 @@ pub async fn get<'e>(
     id: TokenId,
 ) -> Result<Option<TokenRow>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT id, user_id, name, prefix, scopes, read_only, expires_at, created_at, last_used_at \
-         FROM access_tokens WHERE id = $1",
+        "SELECT id, user_id, name, prefix, scopes, read_only, restricted, expires_at, created_at, \
+         last_used_at FROM access_tokens WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(executor)
@@ -164,8 +170,8 @@ pub async fn find_by_prefix<'e>(
     prefix: &str,
 ) -> Result<Vec<Candidate>, StoreError> {
     let rows = sqlx::query_as(
-        "SELECT t.id, t.user_id, t.name, t.prefix, t.scopes, t.read_only, t.expires_at, t.created_at, \
-         t.last_used_at, t.token_hash, u.is_admin AS owner_is_admin, u.state AS owner_state \
+        "SELECT t.id, t.user_id, t.name, t.prefix, t.scopes, t.read_only, t.restricted, t.expires_at, \
+         t.created_at, t.last_used_at, t.token_hash, u.is_admin AS owner_is_admin, u.state AS owner_state \
          FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.prefix = $1 LIMIT 20",
     )
     .bind(prefix)
@@ -174,7 +180,8 @@ pub async fn find_by_prefix<'e>(
     Ok(rows)
 }
 
-/// The repositories a token is restricted to (empty: not restricted), ordered.
+/// The repository rows of a token, ordered. Whether the token is restricted is [`TokenRow::restricted`],
+/// not whether rows exist.
 pub async fn repositories<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     token: TokenId,

@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 use self::access::Authorized;
 pub use self::access::RepoAccess;
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN};
-use crate::actor::Actor;
+use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, RepositoryCreated, RepositoryDeleted, RepositoryUpdated};
@@ -657,6 +657,25 @@ async fn load_in(uow: &mut UnitOfWork, repo: &RepoRef) -> Result<Option<RepoRow>
         }
     };
     Ok(row)
+}
+
+/// Whether every repository in `ids` exists and may be read by `owner`, decided inside a command's
+/// transaction by the access check, as the user acting (not the actor creating a token for them).
+///
+/// Errors: `NotFound` for the first repository that does not exist or that `owner` may not read (both
+/// look the same).
+pub(crate) async fn check_readable_by(
+    uow: &mut UnitOfWork,
+    owner: UserActor,
+    ids: &[RepoId],
+    require_sign_in: bool,
+) -> Result<(), Error> {
+    let owner = Actor::User(owner);
+    for id in ids {
+        let row = store::get(uow.tx(), *id).await?;
+        access::authorize(&owner, require_sign_in, row, RepoAccess::Read).map_err(|_| Error::NotFound)?;
+    }
+    Ok(())
 }
 
 /// Logs a failure of the git layer and answers `Internal`.

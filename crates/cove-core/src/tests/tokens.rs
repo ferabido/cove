@@ -6,11 +6,12 @@ use std::time::Duration;
 use cove_store::count_queries;
 
 use super::{T0, TestCtx};
+use crate::repos::{self, CreateRepository, RepoRef, Visibility};
 use crate::tokens::{self, CreateToken, CreatedToken, TokenInfo, TokenQuery};
 use crate::users::{self, CreateUser, UserRef};
 use crate::{
-    Access, Actor, Error, FieldError, PageRequest, RepoId, Scope, ScopeCategory, Scopes, TokenId, UserId,
-    codes,
+    Access, Actor, Error, FieldError, PageRequest, RepoId, Scope, ScopeCategory, Scopes, TokenId, UserActor,
+    UserId, codes,
 };
 
 async fn make_user(t: &TestCtx, name: &str, is_admin: bool) -> UserId {
@@ -63,6 +64,22 @@ async fn token_actor(t: &TestCtx, user: UserId, input: CreateToken) -> (CreatedT
         .await
         .unwrap();
     (created, actor)
+}
+
+/// A repository of `owner`, made by that user.
+async fn make_repo(t: &TestCtx, owner: UserId, name: &str, visibility: Visibility) -> RepoId {
+    repos::create_repository(
+        &t.ctx,
+        &Actor::User(UserActor::new(owner, false)),
+        CreateRepository {
+            name: name.to_owned(),
+            visibility,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .id
 }
 
 fn later(secs: u64) -> cove_store::Timestamp {
@@ -326,7 +343,12 @@ async fn token_actors_may_manage_tokens_within_their_own_rights() {
     let admin = make_user(&t, "root", true).await;
     let alice = make_user(&t, "alice", false).await;
     let bob = make_user(&t, "bob", false).await;
-    let repo = |n| RepoId::new(n);
+    let made = [
+        make_repo(&t, alice, "one", Visibility::Public).await,
+        make_repo(&t, alice, "two", Visibility::Private).await,
+        make_repo(&t, alice, "three", Visibility::Public).await,
+    ];
+    let repo = |n: usize| made[n - 1];
 
     // A read-only token cannot create or revoke tokens, even with `all`; it can list its user's.
     let (_, read_only) = token_actor(
@@ -429,13 +451,15 @@ async fn authenticate_resolves_a_value_to_a_token_actor() {
     let t = TestCtx::new().await;
     let admin = make_user(&t, "root", true).await;
     let alice = make_user(&t, "alice", false).await;
+    let first = make_repo(&t, alice, "first", Visibility::Private).await;
+    let second = make_repo(&t, alice, "second", Visibility::Private).await;
 
     let created = create(
         &t,
         &Actor::System,
         CreateToken {
             user: Some(alice.into()),
-            repositories: Some(vec![RepoId::new(7), RepoId::new(3)]),
+            repositories: Some(vec![second, first]),
             read_only: true,
             ..input("ci", "write:repository,read:issue")
         },
@@ -453,7 +477,7 @@ async fn authenticate_resolves_a_value_to_a_token_actor() {
     assert!(!token.is_admin());
     assert_eq!(token.token(), created.token.id);
     assert_eq!(token.scopes().to_string(), "read:issue,write:repository");
-    assert_eq!(token.repositories(), Some(&[RepoId::new(3), RepoId::new(7)][..]));
+    assert_eq!(token.repositories(), Some(&[first, second][..]));
     assert!(token.read_only());
 
     let (_, admin_actor) = token_actor(&t, admin, input("a", "all")).await;
@@ -497,14 +521,15 @@ async fn scope_restriction_and_read_only_are_enforced_on_the_resolved_actor() {
     assert_eq!(all.require_scope(Scope::All), Ok(()));
     assert!(!all.is_read_only());
 
+    let inside = make_repo(&t, alice, "inside", Visibility::Private).await;
     let restricted = CreateToken {
-        repositories: Some(vec![RepoId::new(4)]),
+        repositories: Some(vec![inside]),
         ..input("rs", "all")
     };
     let (_, restricted) = token_actor(&t, alice, restricted).await;
-    assert!(restricted.may_access_repository(RepoId::new(4)));
-    assert!(!restricted.may_access_repository(RepoId::new(5)));
-    assert!(all.may_access_repository(RepoId::new(5)));
+    assert!(restricted.may_access_repository(inside));
+    assert!(!restricted.may_access_repository(RepoId::new(inside.get() + 1)));
+    assert!(all.may_access_repository(RepoId::new(inside.get() + 1)));
 }
 
 #[tokio::test]
@@ -635,12 +660,13 @@ async fn last_used_is_written_at_most_once_a_minute() {
 async fn debug_and_json_output_never_contain_the_token_value() {
     let t = TestCtx::new().await;
     let alice = make_user(&t, "alice", false).await;
+    let mine = make_repo(&t, alice, "mine", Visibility::Private).await;
     let created = create(
         &t,
         &Actor::System,
         CreateToken {
             user: Some(alice.into()),
-            repositories: Some(vec![RepoId::new(1)]),
+            repositories: Some(vec![mine]),
             expires_at: Some(later(60)),
             ..input("debugged", "write:repository,read:user")
         },
@@ -672,4 +698,130 @@ async fn debug_and_json_output_never_contain_the_token_value() {
     // Lists never carry the value; only the creation result does (once).
     assert!(!serde_json::to_string(&page).unwrap().contains(&random));
     assert!(serde_json::to_string(&created).unwrap().contains(&random));
+}
+
+#[tokio::test]
+async fn a_restriction_names_existing_repositories_the_owner_may_read() {
+    let t = TestCtx::new().await;
+    let alice = make_user(&t, "alice", false).await;
+    let bob = make_user(&t, "bob", false).await;
+    let admin = make_user(&t, "root", true).await;
+    let mine = make_repo(&t, alice, "mine", Visibility::Private).await;
+    let public = make_repo(&t, bob, "public", Visibility::Public).await;
+    let secret = make_repo(&t, bob, "secret", Visibility::Private).await;
+    let missing = RepoId::new(secret.get() + 100);
+    let with = |name: &str, user: UserId, list: Vec<RepoId>| CreateToken {
+        user: Some(user.into()),
+        repositories: Some(list),
+        ..input(name, "read:repository")
+    };
+
+    // A missing id and another user's private repository are refused with the very same error, also
+    // when an administrator or `System` creates the token for the user (the owner's view counts).
+    let unknown = Error::invalid("repositories", codes::UNKNOWN_REPOSITORY);
+    for creator in [
+        Actor::System,
+        actor_of(&t, admin).await,
+        actor_of(&t, alice).await,
+    ] {
+        assert_eq!(
+            create(&t, &creator, with("a", alice, vec![missing]))
+                .await
+                .unwrap_err(),
+            unknown
+        );
+        assert_eq!(
+            create(&t, &creator, with("b", alice, vec![secret]))
+                .await
+                .unwrap_err(),
+            unknown
+        );
+        assert_eq!(
+            create(&t, &creator, with("c", alice, vec![mine, secret]))
+                .await
+                .unwrap_err(),
+            unknown
+        );
+    }
+    assert!(
+        list(&t, &Actor::System, Some(alice.into()))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Own repositories and public ones of others are fine; duplicates are removed.
+    let made = create(
+        &t,
+        &Actor::System,
+        with("ok", alice, vec![public, mine, public, mine]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(made.token.repositories, Some(vec![mine, public]));
+    // An administrator owner may read the private repository.
+    create(&t, &Actor::System, with("adm", admin, vec![secret]))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn deleting_the_only_repository_of_a_restricted_token_leaves_it_admitting_nothing() {
+    let t = TestCtx::new().await;
+    let alice = make_user(&t, "alice", false).await;
+    let doomed = make_repo(&t, alice, "doomed", Visibility::Public).await;
+    let kept = make_repo(&t, alice, "kept", Visibility::Public).await;
+    let (only, _) = token_actor(
+        &t,
+        alice,
+        CreateToken {
+            repositories: Some(vec![doomed]),
+            ..input("only", "all")
+        },
+    )
+    .await;
+    let (both, _) = token_actor(
+        &t,
+        alice,
+        CreateToken {
+            repositories: Some(vec![doomed, kept]),
+            ..input("both", "all")
+        },
+    )
+    .await;
+    let (open, _) = token_actor(&t, alice, input("open", "all")).await;
+
+    repos::delete_repository(
+        &t.ctx,
+        &Actor::User(UserActor::new(alice, false)),
+        RepoRef::Id(doomed),
+    )
+    .await
+    .unwrap();
+
+    let only_actor = tokens::authenticate_token(&t.ctx, only.secret.expose())
+        .await
+        .unwrap();
+    // Not unrestricted: restricted to nothing.
+    let Actor::Token(token) = &only_actor else {
+        panic!()
+    };
+    assert_eq!(token.repositories(), Some(&[][..]));
+    assert!(!only_actor.may_access_repository(kept));
+    assert!(!only_actor.may_access_repository(doomed));
+    let listed = list(&t, &Actor::System, Some(alice.into())).await.unwrap();
+    let find = |id: TokenId| listed.iter().find(|info| info.id == id).unwrap();
+    assert_eq!(find(both.token.id).repositories, Some(vec![kept]));
+    assert_eq!(find(open.token.id).repositories, None);
+
+    // The token that keeps a repository keeps working; the unrestricted one still admits everything.
+    let both_actor = tokens::authenticate_token(&t.ctx, both.secret.expose())
+        .await
+        .unwrap();
+    assert!(both_actor.may_access_repository(kept));
+    assert!(!both_actor.may_access_repository(RepoId::new(kept.get() + 50)));
+    let open_actor = tokens::authenticate_token(&t.ctx, open.secret.expose())
+        .await
+        .unwrap();
+    assert!(open_actor.may_access_repository(kept));
 }

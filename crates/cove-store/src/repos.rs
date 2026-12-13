@@ -185,9 +185,13 @@ pub async fn update(tx: &mut WriteTx, id: RepoId, repo: &RepoUpdate<'_>) -> Resu
 
 /// Deletes a repository's row. [`StoreError::NotFound`] when there is no such repository.
 ///
-/// Rows of `access_token_repositories` naming it stay: deleting them would lift the restriction of a
-/// token restricted to this repository only. Ids are never reused, so they admit nothing any more.
+/// Also deletes the rows of `access_token_repositories` naming it. That is safe: a token's restriction is
+/// decided by its `restricted` flag, so a token restricted to this repository only admits nothing.
 pub async fn delete(tx: &mut WriteTx, id: RepoId) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM access_token_repositories WHERE repository_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     let done = sqlx::query("DELETE FROM repositories WHERE id = $1")
         .bind(id)
         .execute(tx)
