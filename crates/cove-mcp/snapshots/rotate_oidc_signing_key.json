@@ -1,0 +1,42 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "active": {
+        "description": "Whether it is the key new tokens are signed with.",
+        "type": "boolean"
+      },
+      "algorithm": {
+        "description": "The signature algorithm, `ES256`.",
+        "type": "string"
+      },
+      "created_at": {
+        "description": "When it was made (RFC 3339, UTC).",
+        "type": "string"
+      },
+      "kid": {
+        "description": "The key id (`kid`) of ID tokens and of the key set.",
+        "type": "string"
+      },
+      "published": {
+        "description": "Whether the key set still publishes it.",
+        "type": "boolean"
+      },
+      "retired_at": {
+        "description": "When it was replaced (RFC 3339, UTC); absent for the active key.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "kid",
+      "algorithm",
+      "active",
+      "published",
+      "created_at"
+    ],
+    "type": "object"
+  }
+}

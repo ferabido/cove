@@ -6,6 +6,9 @@
 //! | `POST /login/oauth/access_token` | the token endpoint (authorization code and refresh token grants) |
 //! | `POST /login/oauth/revoke` | token revocation (RFC 7009) |
 //! | `GET /.well-known/oauth-authorization-server` | the metadata (RFC 8414) |
+//! | `GET /.well-known/openid-configuration` | the OpenID Connect discovery document (E04.4) |
+//! | `GET /login/oauth/keys` | the public keys of ID tokens (JWKS) |
+//! | `GET`, `POST /login/oauth/userinfo` | the claims of the user of a bearer token whose grant has `openid` |
 //!
 //! The authorization endpoint and the consent page sit behind the session layer (cookies, CSRF). The
 //! token, revocation and metadata endpoints do not: they are called by programs, carry no cookies, and
@@ -49,7 +52,13 @@ impl ConsentHandler for OAuthConsent {
             Ok(ConsentRequest {
                 client_name: pending.application_name,
                 redirect_host: pending.redirect_host,
-                scopes: pending.scopes.to_vec().iter().map(ToString::to_string).collect(),
+                scopes: pending
+                    .identity_scopes
+                    .names()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .chain(pending.scopes.to_vec().iter().map(ToString::to_string))
+                    .collect(),
                 repositories: pending.repositories.unwrap_or_default(),
             })
         })
@@ -118,10 +127,11 @@ pub(crate) async fn authorize(
     else {
         return invalid_page();
     };
-    let Some(request) = authorize_request(pairs) else {
+    let Some(mut request) = authorize_request(pairs) else {
         // A parameter given twice (RFC 6749 section 3.1): nothing can be trusted, no redirect.
         return invalid_page();
     };
+    request.auth_time = Some(user.session().created_at);
     match oauth::begin_authorization(auth.ctx(), user.actor(), request).await {
         Ok(id) => {
             let query = serde_urlencoded::to_string([("request", id)]).unwrap_or_default();
@@ -169,6 +179,7 @@ fn authorize_request(pairs: Vec<(String, String)>) -> Option<AuthorizeRequest> {
             "code_challenge" => request.code_challenge = Some(value),
             "code_challenge_method" => request.code_challenge_method = Some(value),
             "resource" => request.resource = Some(value),
+            "nonce" => request.nonce = Some(value),
             "repository" => request.repositories.push(value),
             _ => {}
         }
@@ -335,16 +346,19 @@ pub(crate) async fn token(State(auth): State<AuthWeb>, request: Request) -> Resp
         client: client.credentials,
     };
     match oauth::issue_tokens(auth.ctx(), token_request).await {
-        Ok(issued) => json_response(
-            StatusCode::OK,
-            json!({
+        Ok(issued) => {
+            let mut body = json!({
                 "access_token": issued.access_token.expose(),
                 "token_type": "Bearer",
                 "expires_in": issued.expires_in,
                 "refresh_token": issued.refresh_token.expose(),
                 "scope": issued.scope(),
-            }),
-        ),
+            });
+            if let (Some(id_token), Some(map)) = (&issued.id_token, body.as_object_mut()) {
+                map.insert("id_token".into(), json!(id_token.expose()));
+            }
+            json_response(StatusCode::OK, body)
+        }
         Err(error) => error_response(error, client.basic),
     }
 }
@@ -370,6 +384,81 @@ pub(crate) async fn revoke(State(auth): State<AuthWeb>, request: Request) -> Res
     }
 }
 
+/// The JSON document at `path`, `Cache-Control: public` (it is the same for everybody), cross-origin
+/// readable.
+fn public_json(document: serde_json::Value, max_age: u32) -> Response {
+    let mut response = (StatusCode::OK, document.to_string()).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&format!("public, max-age={max_age}")) {
+        headers.insert(header::CACHE_CONTROL, value);
+    }
+    cors(&mut response);
+    response
+}
+
+/// `GET /.well-known/openid-configuration` (and the form with the issuer's path appended).
+pub(crate) async fn openid_configuration(State(auth): State<AuthWeb>, request: Request) -> Response {
+    let base = auth.ctx().base_url();
+    if request.method() != Method::GET && request.method() != Method::HEAD {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    // Both forms of RFC 8414 (the issuer's path inserted) are served; the document is the same.
+    let issuer_path = oauth::metadata_path(&base).replacen(oauth::METADATA_PATH, "", 1);
+    let expected = format!("{}{issuer_path}", oauth::oidc::OPENID_CONFIGURATION_PATH);
+    if request.uri().path() != expected {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    public_json(oauth::oidc::discovery_document(&base), 300)
+}
+
+/// `GET /login/oauth/keys`: the public keys ID tokens are signed with.
+pub(crate) async fn jwks(State(auth): State<AuthWeb>) -> Response {
+    match oauth::oidc::published_jwks(auth.ctx()).await {
+        // Clients cache the key set; a rotation keeps the old key published long past this.
+        Ok(document) => public_json(document, 300),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// `GET` and `POST /login/oauth/userinfo` (OpenID Connect Core section 5.3): the claims of the user the
+/// access token (`Authorization: Bearer`) belongs to.
+pub(crate) async fn userinfo(State(auth): State<AuthWeb>, headers: HeaderMap) -> Response {
+    let bearer_error = |status: StatusCode, challenge: &'static str| {
+        let mut response = status.into_response();
+        response
+            .headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static(challenge));
+        no_store(&mut response);
+        cors(&mut response);
+        response
+    };
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+        .map(|(_, token)| token.trim());
+    let Some(token) = token else {
+        return bearer_error(StatusCode::UNAUTHORIZED, "Bearer realm=\"rgit-cove\"");
+    };
+    match oauth::oidc::userinfo(auth.ctx(), token).await {
+        Ok(claims) => json_response(StatusCode::OK, claims),
+        Err(oauth::UserinfoError::InvalidToken) => bearer_error(
+            StatusCode::UNAUTHORIZED,
+            "Bearer realm=\"rgit-cove\", error=\"invalid_token\"",
+        ),
+        Err(oauth::UserinfoError::InsufficientScope) => bearer_error(
+            StatusCode::FORBIDDEN,
+            "Bearer realm=\"rgit-cove\", error=\"insufficient_scope\", scope=\"openid\"",
+        ),
+        Err(oauth::UserinfoError::Server) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 /// `OPTIONS` of the token and revocation endpoints: the CORS preflight of browser clients.
 pub(crate) async fn preflight() -> Response {
     let mut response = StatusCode::NO_CONTENT.into_response();
@@ -384,6 +473,16 @@ pub(crate) async fn preflight() -> Response {
         HeaderValue::from_static("content-type, authorization"),
     );
     headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+    response
+}
+
+/// `OPTIONS` of the userinfo endpoint: the CORS preflight of browser clients.
+pub(crate) async fn userinfo_preflight() -> Response {
+    let mut response = preflight().await;
+    response.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
     response
 }
 

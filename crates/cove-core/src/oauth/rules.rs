@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use url::{Host, Url};
 
+use super::oidc::IdentityScopes;
 use crate::actor::{ScopeCategory, Scopes};
 use crate::error::codes;
 
@@ -144,23 +145,34 @@ pub(crate) fn verifier_matches(verifier: &str, challenge: &str) -> bool {
     bool::from(computed.as_bytes().ct_eq(challenge.as_bytes()))
 }
 
-/// Parses the `scope` parameter: names separated by spaces (RFC 6749 section 3.3), Gitea's names.
-pub(crate) fn parse_scope_parameter(scope: &str) -> Result<Scopes, ()> {
+/// Parses the `scope` parameter of a request that may carry the identity scopes (`openid`, `profile`,
+/// `email`, `groups`) next to the API scopes. Identity scopes alone are fine (the access token then opens
+/// nothing but the userinfo endpoint); an empty parameter or an unknown name is not.
+pub(crate) fn parse_scope_request(scope: &str) -> Result<(Scopes, IdentityScopes), ()> {
     let items: Vec<&str> = scope.split(' ').filter(|item| !item.is_empty()).collect();
     if items.is_empty() {
         return Err(());
     }
     let mut scopes = Scopes::NONE;
+    let mut identity = IdentityScopes::NONE;
     for item in items {
-        let parsed = item.parse::<crate::actor::Scope>().map_err(|_| ())?;
-        scopes.insert(parsed);
+        if identity.insert(item) {
+            continue;
+        }
+        scopes.insert(item.parse::<crate::actor::Scope>().map_err(|_| ())?);
     }
-    Ok(scopes)
+    Ok((scopes, identity))
 }
 
 /// The scopes in the form of the `scope` parameter and response field (spaces).
-pub(crate) fn scope_parameter(scopes: Scopes) -> String {
-    scopes.to_string().replace(',', " ")
+pub(crate) fn scope_parameter(scopes: Scopes, identity: IdentityScopes) -> String {
+    let api = scopes.to_string().replace(',', " ");
+    let identity = identity.to_string();
+    match (api.is_empty(), identity.is_empty()) {
+        (_, true) => api,
+        (true, false) => identity,
+        (false, false) => format!("{api} {identity}"),
+    }
 }
 
 /// Whether the scopes include the administration category (only administrators may grant it).
@@ -247,12 +259,26 @@ mod tests {
     }
 
     #[test]
+    fn identity_scopes_may_stand_alone_or_beside_api_scopes() {
+        let (scopes, identity) = parse_scope_request("openid email read:user").unwrap();
+        assert_eq!(scope_parameter(scopes, identity), "read:user openid email");
+        let (scopes, identity) = parse_scope_request("openid").unwrap();
+        assert!(scopes.is_empty());
+        assert_eq!(scope_parameter(scopes, identity), "openid");
+        assert!(parse_scope_request("").is_err());
+        assert!(parse_scope_request("openid nonsense").is_err());
+    }
+
+    #[test]
     fn scope_parameters() {
-        let scopes = parse_scope_parameter("read:repository write:issue").unwrap();
-        assert_eq!(scope_parameter(scopes), "write:issue read:repository");
-        assert!(parse_scope_parameter("").is_err());
-        assert!(parse_scope_parameter("read:nothing").is_err());
-        assert!(parse_scope_parameter("read:repository,write:issue").is_err());
+        let (scopes, _) = parse_scope_request("read:repository write:issue").unwrap();
+        assert_eq!(
+            scope_parameter(scopes, IdentityScopes::NONE),
+            "write:issue read:repository"
+        );
+        assert!(parse_scope_request("").is_err());
+        assert!(parse_scope_request("read:nothing").is_err());
+        assert!(parse_scope_request("read:repository,write:issue").is_err());
         assert_eq!(redirect_label("https://a.example:8443/x"), "a.example:8443");
         assert_eq!(redirect_label("cursor://x/y"), "x");
         assert_eq!(redirect_label("com.example.app:/cb"), "com.example.app:");

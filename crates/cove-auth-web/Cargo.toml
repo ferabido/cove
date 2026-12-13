@@ -28,5 +28,6 @@ tracing.workspace = true
 # A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
 cove-test.workspace = true
 sha2.workspace = true
+ring.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
