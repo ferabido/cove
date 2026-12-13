@@ -201,6 +201,8 @@ pub mod codes {
     pub const LAST_ADMIN: &str = "last_admin";
     /// The instance has an active administrator already: the bootstrap of the first one is over.
     pub const ADMIN_EXISTS: &str = "admin_exists";
+    /// The repository is archived: it is read-only until an admin unarchives it.
+    pub const REPOSITORY_ARCHIVED: &str = "repository_archived";
 }
 
 #[cfg(test)]

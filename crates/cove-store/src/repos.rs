@@ -1,10 +1,15 @@
-//! The `repositories` table (migrations `0004_repositories.sql`, `0009_repository_settings.sql`) and the
-//! redirects of old repository names (`repository_redirects`, 0009).
+//! The `repositories` table (migrations `0004_repositories.sql`, `0008_permissions.sql`,
+//! `0009_repository_settings.sql`) and the redirects of old repository names (`repository_redirects`,
+//! 0009).
 //!
 //! Rules (name forms, who may see or change what, when a redirect is written or dropped, the order of
 //! database and disk work) live in `cove-core`; this module only stores and finds rows. Rows are read
 //! together with their owner's name. Names are looked up by their lowercase form, which the caller
 //! computes.
+//!
+//! The access check of `cove-core` needs, besides the row, what the acting user holds on the repository
+//! besides owning it ([`RepoGrants`]: their collaborator role; their teams' levels from M11). The
+//! `*_with_grants` functions and [`list`] read both in one query, for the user passed as `viewer`.
 
 use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
@@ -20,13 +25,37 @@ use crate::users::like_prefix;
 macro_rules! repo_columns {
     () => {
         "r.id, r.owner_id, u.name AS owner_name, r.name, r.lower_name, r.description, r.website, \
-         r.is_private, r.default_branch, r.object_format, r.is_empty, r.git_size, r.is_archived, \
+         r.visibility, r.default_branch, r.object_format, r.is_empty, r.git_size, r.is_archived, \
          r.archived_at, r.created_at, r.updated_at"
     };
 }
 
+/// The columns of [`RepoGrants`] for the viewer bound as `$p` (a literal such as `"$2"`); a `NULL` viewer
+/// reads no grants.
+macro_rules! grant_columns {
+    ($p:literal) => {
+        concat!(
+            "(SELECT c.role FROM repository_collaborators c WHERE c.repository_id = r.id AND c.user_id = ",
+            $p,
+            ") AS collaborator_role"
+        )
+    };
+}
+
+/// The condition of [`get_by_name`]: the repository `$2` of the owner `$1`, or else the one an old name
+/// of that owner redirects to.
+macro_rules! by_name_or_redirect {
+    () => {
+        " WHERE r.id = COALESCE(\
+           (SELECT n.id FROM repositories n JOIN users o ON o.id = n.owner_id \
+             WHERE o.lower_name = $1 AND n.lower_name = $2), \
+           (SELECT d.repository_id FROM repository_redirects d JOIN users o ON o.id = d.owner_id \
+             WHERE o.lower_name = $1 AND d.lower_name = $2))"
+    };
+}
+
 /// [`repo_columns!`] as a constant, for the queries built at run time.
-pub(crate) const REPO_COLUMNS: &str = repo_columns!();
+const REPO_COLUMNS: &str = repo_columns!();
 
 /// A repository as stored, with its owner's name.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -45,8 +74,8 @@ pub struct RepoRow {
     pub description: String,
     /// The website (an http or https URL), empty when not given.
     pub website: String,
-    /// Private (visible to the owner and administrators only) or public.
-    pub is_private: bool,
+    /// `public`, `internal` or `private`.
+    pub visibility: String,
     /// The short name of the default branch.
     pub default_branch: String,
     /// `sha1` or `sha256`.
@@ -66,6 +95,26 @@ pub struct RepoRow {
     pub updated_at: Timestamp,
 }
 
+/// What one user (the viewer of a query) holds on a repository besides owning it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct RepoGrants {
+    /// The viewer's collaborator role (`read`, `write` or `admin`); `None` when they are no collaborator
+    /// or no viewer was given.
+    pub collaborator_role: Option<String>,
+    // M11: the levels of the viewer's teams in the owning organization.
+}
+
+/// A repository with the grants of the viewer it was read for.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct RepoWithGrants {
+    /// The repository.
+    #[sqlx(flatten)]
+    pub row: RepoRow,
+    /// What the viewer holds on it.
+    #[sqlx(flatten)]
+    pub grants: RepoGrants,
+}
+
 /// A repository to insert. It starts empty, with no objects.
 #[derive(Clone, Copy, Debug)]
 pub struct NewRepo<'a> {
@@ -77,8 +126,8 @@ pub struct NewRepo<'a> {
     pub lower_name: &'a str,
     /// The description.
     pub description: &'a str,
-    /// Private or public.
-    pub is_private: bool,
+    /// `public`, `internal` or `private`.
+    pub visibility: &'a str,
     /// The short name of the default branch.
     pub default_branch: &'a str,
     /// `sha1` or `sha256`.
@@ -91,7 +140,7 @@ pub struct NewRepo<'a> {
 /// check with [`name_taken`] first.
 pub async fn insert(tx: &mut WriteTx, repo: &NewRepo<'_>) -> Result<RepoId, StoreError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO repositories (owner_id, name, lower_name, description, is_private, default_branch, \
+        "INSERT INTO repositories (owner_id, name, lower_name, description, visibility, default_branch, \
          object_format, is_empty, git_size, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 0, $8, $8) RETURNING id",
     )
@@ -99,7 +148,7 @@ pub async fn insert(tx: &mut WriteTx, repo: &NewRepo<'_>) -> Result<RepoId, Stor
     .bind(repo.name)
     .bind(repo.lower_name)
     .bind(repo.description)
-    .bind(repo.is_private)
+    .bind(repo.visibility)
     .bind(repo.default_branch)
     .bind(repo.object_format)
     .bind(repo.now)
@@ -154,15 +203,54 @@ pub async fn get_by_name<'e>(
     let row = sqlx::query_as(concat!(
         "SELECT ",
         repo_columns!(),
-        " FROM repositories r JOIN users u ON u.id = r.owner_id \
-         WHERE r.id = COALESCE(\
-           (SELECT n.id FROM repositories n JOIN users o ON o.id = n.owner_id \
-             WHERE o.lower_name = $1 AND n.lower_name = $2), \
-           (SELECT d.repository_id FROM repository_redirects d JOIN users o ON o.id = d.owner_id \
-             WHERE o.lower_name = $1 AND d.lower_name = $2))"
+        " FROM repositories r JOIN users u ON u.id = r.owner_id",
+        by_name_or_redirect!()
     ))
     .bind(owner_lower_name)
     .bind(lower_name)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// [`get`] with the grants of `viewer` on the repository, in one query.
+pub async fn get_with_grants<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: RepoId,
+    viewer: Option<UserId>,
+) -> Result<Option<RepoWithGrants>, StoreError> {
+    let row = sqlx::query_as(concat!(
+        "SELECT ",
+        repo_columns!(),
+        ", ",
+        grant_columns!("$2"),
+        " FROM repositories r JOIN users u ON u.id = r.owner_id WHERE r.id = $1"
+    ))
+    .bind(id)
+    .bind(viewer)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// [`get_by_name`] (redirects included) with the grants of `viewer` on the repository, in one query.
+pub async fn get_by_name_with_grants<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    owner_lower_name: &str,
+    lower_name: &str,
+    viewer: Option<UserId>,
+) -> Result<Option<RepoWithGrants>, StoreError> {
+    let row = sqlx::query_as(concat!(
+        "SELECT ",
+        repo_columns!(),
+        ", ",
+        grant_columns!("$3"),
+        " FROM repositories r JOIN users u ON u.id = r.owner_id",
+        by_name_or_redirect!()
+    ))
+    .bind(owner_lower_name)
+    .bind(lower_name)
+    .bind(viewer)
     .fetch_optional(executor)
     .await?;
     Ok(row)
@@ -234,31 +322,50 @@ pub struct RepoUpdate<'a> {
     pub description: &'a str,
     /// The website.
     pub website: &'a str,
-    /// Private or public.
-    pub is_private: bool,
     /// The short name of the default branch.
     pub default_branch: &'a str,
     /// The time of the change.
     pub now: Timestamp,
 }
 
-/// Writes the changeable fields of a repository. [`StoreError::NotFound`] when there is no such
-/// repository, [`StoreError::Conflict`] when the owner has another repository with the new name.
+/// Writes the changeable fields of a repository (the visibility changes through [`set_visibility`], the
+/// archive through [`set_archived`]). [`StoreError::NotFound`] when there is no such repository,
+/// [`StoreError::Conflict`] when the owner has another repository with the new name.
 pub async fn update(tx: &mut WriteTx, id: RepoId, repo: &RepoUpdate<'_>) -> Result<(), StoreError> {
     let done = sqlx::query(
         "UPDATE repositories SET name = $2, lower_name = $3, description = $4, website = $5, \
-         is_private = $6, default_branch = $7, updated_at = $8 WHERE id = $1",
+         default_branch = $6, updated_at = $7 WHERE id = $1",
     )
     .bind(id)
     .bind(repo.name)
     .bind(repo.lower_name)
     .bind(repo.description)
     .bind(repo.website)
-    .bind(repo.is_private)
     .bind(repo.default_branch)
     .bind(repo.now)
     .execute(tx)
     .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Sets the visibility (`public`, `internal` or `private`) of a repository, as a change at `now`.
+/// [`StoreError::NotFound`] when there is no such repository; an unknown value is
+/// [`StoreError::Constraint`].
+pub async fn set_visibility(
+    tx: &mut WriteTx,
+    id: RepoId,
+    visibility: &str,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query("UPDATE repositories SET visibility = $2, updated_at = $3 WHERE id = $1")
+        .bind(id)
+        .bind(visibility)
+        .bind(now)
+        .execute(tx)
+        .await?;
     if done.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
@@ -290,7 +397,7 @@ pub async fn set_archived(
 
 /// Deletes a repository's row. [`StoreError::NotFound`] when there is no such repository.
 ///
-/// Its redirects go with it (`ON DELETE CASCADE`). Also deletes the rows of `access_token_repositories`
+/// Its redirects and collaborators go with it (`ON DELETE CASCADE`). Also deletes the rows of `access_token_repositories`
 /// naming it. That is safe: a token's restriction is
 /// decided by its `restricted` flag, so a token restricted to this repository only admits nothing.
 pub async fn delete(tx: &mut WriteTx, id: RepoId) -> Result<(), StoreError> {
@@ -313,10 +420,11 @@ pub async fn delete(tx: &mut WriteTx, id: RepoId) -> Result<(), StoreError> {
 pub enum Visible {
     /// Every repository.
     All,
-    /// Public repositories only.
+    /// Public repositories only (anonymous visitors).
     Public,
-    /// Public repositories and the private ones of this owner.
-    PublicOrOwnedBy(UserId),
+    /// What a signed-in user sees: public and internal repositories, their own, and those they
+    /// collaborate on (M11: and those of their teams).
+    SignedIn(UserId),
 }
 
 /// The filter and position of [`list`].
@@ -326,10 +434,12 @@ pub struct ListRepos<'a> {
     pub visible: Visible,
     /// Only these repositories (a token's restriction).
     pub only: Option<&'a [RepoId]>,
+    /// The user whose grants are read with each row (see [`RepoWithGrants`]).
+    pub viewer: Option<UserId>,
     /// Only repositories of the user with this lowercase name.
     pub owner_lower_name: Option<&'a str>,
-    /// Only private (`true`) or only public (`false`) repositories.
-    pub is_private: Option<bool>,
+    /// Only repositories of this visibility (`public`, `internal` or `private`).
+    pub visibility: Option<&'a str>,
     /// Only names starting with this lowercase prefix.
     pub lower_name_prefix: Option<&'a str>,
     /// Only repositories after this `(lowercase name, id)` (the cursor).
@@ -338,21 +448,18 @@ pub struct ListRepos<'a> {
     pub limit: u32,
 }
 
-/// Repositories ordered by lowercase name, then id.
+/// Repositories ordered by lowercase name, then id, each with the grants of `filter.viewer`.
 pub async fn list<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &ListRepos<'_>,
-) -> Result<Vec<RepoRow>, StoreError> {
-    // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
-        "SELECT {REPO_COLUMNS} FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1"
-    ));
+) -> Result<Vec<RepoWithGrants>, StoreError> {
+    let mut query = select_with_grants(filter.viewer);
     push_visibility(&mut query, filter.visible, filter.only);
     if let Some(owner) = filter.owner_lower_name {
         query.push(" AND u.lower_name = ").push_bind(owner);
     }
-    if let Some(is_private) = filter.is_private {
-        query.push(" AND r.is_private = ").push_bind(is_private);
+    if let Some(visibility) = filter.visibility {
+        query.push(" AND r.visibility = ").push_bind(visibility);
     }
     if let Some(prefix) = filter.lower_name_prefix {
         query
@@ -375,6 +482,21 @@ pub async fn list<'e>(
     Ok(rows)
 }
 
+/// The start of a query for [`RepoWithGrants`] rows: `SELECT` of the columns and of the grants of
+/// `viewer`, `FROM repositories r JOIN users u`, and `WHERE 1 = 1` for the conditions to follow. Shared by
+/// [`list`] and the discovery searches.
+pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite> {
+    // Only constants are formatted into the SQL; values are bound.
+    let mut query = QueryBuilder::<Sqlite>::new(format!(
+        "SELECT {REPO_COLUMNS}, (SELECT c.role FROM repository_collaborators c \
+         WHERE c.repository_id = r.id AND c.user_id = "
+    ));
+    query
+        .push_bind(viewer)
+        .push(") AS collaborator_role FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1");
+    query
+}
+
 /// Appends the conditions that restrict a query over `repositories r` to what an actor may see (the SQL
 /// twin of the access decision, see `cove_core::repos`): shared by [`list`] and the discovery searches, so
 /// no list has a rule of its own.
@@ -382,13 +504,18 @@ pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible
     match visible {
         Visible::All => {}
         Visible::Public => {
-            query.push(" AND r.is_private = 0");
+            query.push(" AND r.visibility = 'public'");
         }
-        Visible::PublicOrOwnedBy(owner) => {
+        Visible::SignedIn(user) => {
             query
-                .push(" AND (r.is_private = 0 OR r.owner_id = ")
-                .push_bind(owner)
-                .push(")");
+                .push(" AND (r.visibility IN ('public', 'internal') OR r.owner_id = ")
+                .push_bind(user)
+                .push(
+                    " OR EXISTS (SELECT 1 FROM repository_collaborators m \
+                     WHERE m.repository_id = r.id AND m.user_id = ",
+                )
+                .push_bind(user)
+                .push("))");
         }
     }
     if let Some(only) = only {

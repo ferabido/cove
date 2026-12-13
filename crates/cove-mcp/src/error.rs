@@ -208,6 +208,9 @@ fn conflict_message(code: &str) -> &'static str {
         codes::ADMIN_EXISTS => "The instance has an administrator already.",
         codes::ALREADY_EXISTS => "Something with these unique values exists already.",
         codes::REFERENCE_CONFLICT => "Something this refers to is missing, or something still refers to it.",
+        codes::REPOSITORY_ARCHIVED => {
+            "The repository is archived and read-only. An administrator of the repository can take it out of the archive."
+        }
         _ => {
             "The call contradicts the current state (see `conflict`). Read the current state and decide again."
         }

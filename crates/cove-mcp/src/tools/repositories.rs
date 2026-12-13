@@ -24,7 +24,7 @@ const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::R
 pub const CREATE_REPOSITORY: ToolSpec = ToolSpec {
     name: "create_repository",
     title: "Create a repository",
-    description: "Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.",
+    description: "Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is internal (every signed-in user) or public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.",
     toolset: "repositories",
     effect: Effect::Write { idempotent: false },
     open_world: false,
@@ -96,6 +96,7 @@ pub fn register(registry: &mut Registry) {
 #[serde(rename_all = "snake_case")]
 pub enum VisibilityArg {
     Public,
+    Internal,
     Private,
 }
 
@@ -103,6 +104,7 @@ impl From<VisibilityArg> for Visibility {
     fn from(value: VisibilityArg) -> Visibility {
         match value {
             VisibilityArg::Public => Visibility::Public,
+            VisibilityArg::Internal => Visibility::Internal,
             VisibilityArg::Private => Visibility::Private,
         }
     }
@@ -112,6 +114,7 @@ impl From<Visibility> for VisibilityArg {
     fn from(value: Visibility) -> VisibilityArg {
         match value {
             Visibility::Public => VisibilityArg::Public,
+            Visibility::Internal => VisibilityArg::Internal,
             Visibility::Private => VisibilityArg::Private,
         }
     }
@@ -177,7 +180,8 @@ pub struct CreateRepositoryInput {
     /// The description, at most 2048 characters.
     #[serde(default)]
     pub description: Option<String>,
-    /// `private` (default) or `public`.
+    /// `private` (default: the owner, collaborators and administrators), `internal` (every signed-in
+    /// user) or `public` (everyone).
     #[serde(default)]
     pub visibility: Option<VisibilityArg>,
     /// `sha1` (default, what every git client reads) or `sha256`; fixed at creation.
@@ -199,7 +203,7 @@ pub struct ListRepositoriesInput {
     /// Only repositories of this user (name).
     #[serde(default)]
     pub owner: Option<String>,
-    /// Only public or only private repositories.
+    /// Only repositories of this visibility: `public`, `internal` or `private`.
     #[serde(default)]
     pub visibility: Option<VisibilityArg>,
     /// Only repositories whose name starts with this text (case does not matter).
@@ -271,7 +275,7 @@ pub struct RepositoryView {
     /// The website (user content); absent when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub website: Option<Untrusted>,
-    /// `public` or `private`.
+    /// `public`, `internal` or `private`.
     pub visibility: VisibilityArg,
     /// Archived: read-only until it is taken out of the archive.
     pub archived: bool,

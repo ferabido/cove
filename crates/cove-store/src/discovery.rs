@@ -10,8 +10,8 @@ use sqlx::QueryBuilder;
 use sqlx::sqlite::Sqlite;
 
 use crate::error::StoreError;
-use crate::ids::RepoId;
-use crate::repos::{REPO_COLUMNS, RepoRow, Visible, push_visibility};
+use crate::ids::{RepoId, UserId};
+use crate::repos::{RepoWithGrants, Visible, push_visibility, select_with_grants};
 use crate::time::Timestamp;
 use crate::users::{USER_COLUMNS, UserRow, like_contains};
 use sqlx::Executor;
@@ -47,10 +47,12 @@ pub struct SearchRepos<'a> {
     pub visible: Visible,
     /// Only these repositories (a token's restriction).
     pub only: Option<&'a [RepoId]>,
+    /// The user whose grants are read with each row (see [`RepoWithGrants`]).
+    pub viewer: Option<UserId>,
     /// Only repositories of the user with this lowercase name.
     pub owner_lower_name: Option<&'a str>,
-    /// Only private (`true`) or only public (`false`) repositories.
-    pub is_private: Option<bool>,
+    /// Only repositories of this visibility (`public`, `internal` or `private`).
+    pub visibility: Option<&'a str>,
     /// Only repositories whose name or description contains this lowercase text.
     pub text: Option<&'a str>,
     /// The order.
@@ -98,21 +100,19 @@ fn push_order_and_position(
         .push_bind(i64::from(limit));
 }
 
-/// Repositories whose name or description contains the text, in the asked order. One query.
+/// Repositories whose name or description contains the text, in the asked order, each with the grants
+/// of `filter.viewer`. One query.
 pub async fn search_repos<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &SearchRepos<'_>,
-) -> Result<Vec<RepoRow>, StoreError> {
-    // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
-        "SELECT {REPO_COLUMNS} FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1"
-    ));
+) -> Result<Vec<RepoWithGrants>, StoreError> {
+    let mut query = select_with_grants(filter.viewer);
     push_visibility(&mut query, filter.visible, filter.only);
     if let Some(owner) = filter.owner_lower_name {
         query.push(" AND u.lower_name = ").push_bind(owner);
     }
-    if let Some(is_private) = filter.is_private {
-        query.push(" AND r.is_private = ").push_bind(is_private);
+    if let Some(visibility) = filter.visibility {
+        query.push(" AND r.visibility = ").push_bind(visibility);
     }
     if let Some(text) = filter.text {
         let pattern = like_contains(text);

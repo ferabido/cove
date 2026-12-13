@@ -1,9 +1,11 @@
-//! The `repositories` table: constraints, the list query, redirects of old names, the archive flag and
-//! the holders of restricted tokens (the rules are tested in `cove-core`).
+//! The `repositories` and `repository_collaborators` tables: constraints, the grants read with a row, the
+//! list query, redirects of old names, the archive flag and the holders of restricted tokens (the rules
+//! are tested in `cove-core`).
 
 use super::open_temp;
+use crate::collaborators::{self, ListCollaborators};
 use crate::ids::{RepoId, UserId};
-use crate::repos::{self, ListRepos, NewRepo, RepoUpdate, Visible};
+use crate::repos::{self, ListRepos, NewRepo, RepoGrants, RepoUpdate, Visible};
 use crate::tokens::{self, NewToken, RestrictedHolder};
 use crate::users::{self, NewUser};
 use crate::{Store, StoreError, Timestamp};
@@ -32,6 +34,11 @@ async fn user(store: &Store, name: &str) -> UserId {
 }
 
 async fn repo(store: &Store, owner: UserId, name: &str, is_private: bool) -> Result<RepoId, StoreError> {
+    let visibility = if is_private { "private" } else { "public" };
+    repo_with(store, owner, name, visibility).await
+}
+
+async fn repo_with(store: &Store, owner: UserId, name: &str, visibility: &str) -> Result<RepoId, StoreError> {
     let mut tx = store.write().await.unwrap();
     let id = repos::insert(
         &mut tx,
@@ -40,7 +47,7 @@ async fn repo(store: &Store, owner: UserId, name: &str, is_private: bool) -> Res
             name,
             lower_name: &name.to_lowercase(),
             description: "",
-            is_private,
+            visibility,
             default_branch: "main",
             object_format: "sha1",
             now: Timestamp::UNIX_EPOCH,
@@ -55,8 +62,9 @@ fn list_all() -> ListRepos<'static> {
     ListRepos {
         visible: Visible::All,
         only: None,
+        viewer: None,
         owner_lower_name: None,
-        is_private: None,
+        visibility: None,
         lower_name_prefix: None,
         after: None,
         limit: 100,
@@ -68,7 +76,7 @@ async fn names(store: &Store, filter: &ListRepos<'_>) -> Vec<String> {
         .await
         .unwrap()
         .into_iter()
-        .map(|row| format!("{}/{}", row.owner_name, row.name))
+        .map(|listed| format!("{}/{}", listed.row.owner_name, listed.row.name))
         .collect()
 }
 
@@ -103,6 +111,7 @@ async fn names_are_unique_per_owner_in_lowercase() {
     );
     assert!(row.is_empty);
     assert_eq!(row.git_size, 0);
+    assert_eq!(row.visibility, "public");
     assert_eq!(row.website, "");
     assert!(!row.archived);
     assert_eq!(row.archived_at, None);
@@ -129,14 +138,32 @@ async fn constraints_hold() {
         Err(StoreError::ForeignKey { .. })
     ));
 
-    // Unknown object formats are refused.
+    // Unknown object formats and visibilities are refused.
     let mut tx = store.write().await.unwrap();
     let result = sqlx::query("UPDATE repositories SET object_format = 'md5' WHERE id = $1")
         .bind(id)
         .execute(&mut tx)
         .await;
     assert!(result.is_err());
+    assert!(matches!(
+        repos::set_visibility(&mut tx, id, "secret", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::Constraint { .. })
+    ));
     tx.rollback().await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    repos::set_visibility(&mut tx, id, "internal", Timestamp::from_unix_millis(3))
+        .await
+        .unwrap();
+    assert!(matches!(
+        repos::set_visibility(&mut tx, RepoId::new(999), "public", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::NotFound)
+    ));
+    tx.commit().await.unwrap();
+    let row = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.visibility.as_str(), row.updated_at),
+        ("internal", Timestamp::from_unix_millis(3))
+    );
 
     // Update and delete.
     let mut tx = store.write().await.unwrap();
@@ -145,7 +172,6 @@ async fn constraints_hold() {
         lower_name: "renamed",
         description: "text",
         website: "https://example.com",
-        is_private: true,
         default_branch: "dev",
         now: Timestamp::from_unix_millis(5),
     };
@@ -157,10 +183,10 @@ async fn constraints_hold() {
             row.name.as_str(),
             row.description.as_str(),
             row.website.as_str(),
-            row.is_private,
+            row.visibility.as_str(),
             row.default_branch.as_str()
         ),
-        ("Renamed", "text", "https://example.com", true, "dev")
+        ("Renamed", "text", "https://example.com", "internal", "dev")
     );
     assert_eq!(row.updated_at, Timestamp::from_unix_millis(5));
 
@@ -203,15 +229,18 @@ async fn the_list_filters_and_pages() {
     let (store, _dir) = open_temp().await;
     let alice = user(&store, "alice").await;
     let bob = user(&store, "bob").await;
+    let carol = user(&store, "carol").await;
     let a = repo(&store, alice, "b", false).await.unwrap();
     let b_priv = repo(&store, bob, "a_x", true).await.unwrap();
     repo(&store, bob, "B", false).await.unwrap();
-    repo(&store, alice, "ax", true).await.unwrap();
+    let a_priv = repo(&store, alice, "ax", true).await.unwrap();
+    repo_with(&store, alice, "c-int", "internal").await.unwrap();
+    collaborate(&store, a_priv, carol, "write").await;
 
     // Byte order of the lowercase names: `_` (0x5F) before `x`.
     assert_eq!(
         names(&store, &list_all()).await,
-        ["bob/a_x", "alice/ax", "alice/b", "bob/B"]
+        ["bob/a_x", "alice/ax", "alice/b", "bob/B", "alice/c-int"]
     );
     let public = ListRepos {
         visible: Visible::Public,
@@ -219,10 +248,35 @@ async fn the_list_filters_and_pages() {
     };
     assert_eq!(names(&store, &public).await, ["alice/b", "bob/B"]);
     let bobs_view = ListRepos {
-        visible: Visible::PublicOrOwnedBy(bob),
+        visible: Visible::SignedIn(bob),
         ..list_all()
     };
-    assert_eq!(names(&store, &bobs_view).await, ["bob/a_x", "alice/b", "bob/B"]);
+    assert_eq!(
+        names(&store, &bobs_view).await,
+        ["bob/a_x", "alice/b", "bob/B", "alice/c-int"]
+    );
+    // A collaborator sees the private repository shared with them, and the grants come with it.
+    let carols_view = ListRepos {
+        visible: Visible::SignedIn(carol),
+        viewer: Some(carol),
+        ..list_all()
+    };
+    assert_eq!(
+        names(&store, &carols_view).await,
+        ["alice/ax", "alice/b", "bob/B", "alice/c-int"]
+    );
+    let roles: Vec<Option<String>> = repos::list(store.reader(), &carols_view)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|listed| listed.grants.collaborator_role)
+        .collect();
+    assert_eq!(roles, [Some("write".to_owned()), None, None, None]);
+    let internal = ListRepos {
+        visibility: Some("internal"),
+        ..list_all()
+    };
+    assert_eq!(names(&store, &internal).await, ["alice/c-int"]);
     let only = [a, b_priv];
     let restricted = ListRepos {
         only: Some(&only),
@@ -236,7 +290,7 @@ async fn the_list_filters_and_pages() {
     assert!(names(&store, &nothing).await.is_empty());
     let owner = ListRepos {
         owner_lower_name: Some("bob"),
-        is_private: Some(false),
+        visibility: Some("public"),
         ..list_all()
     };
     assert_eq!(names(&store, &owner).await, ["bob/B"]);
@@ -367,6 +421,8 @@ async fn the_holders_of_tokens_restricted_to_a_repository() {
             .unwrap();
     }
     tx.commit().await.unwrap();
+    collaborate(&store, id, bob, "read").await;
+    collaborate(&store, elsewhere, alice, "admin").await;
 
     let holders = tokens::restricted_to(store.reader(), id, Timestamp::from_unix_millis(50), 10)
         .await
@@ -377,12 +433,16 @@ async fn the_holders_of_tokens_restricted_to_a_repository() {
             RestrictedHolder {
                 user_id: alice,
                 is_admin: false,
-                tokens: 1
+                tokens: 1,
+                grants: RepoGrants::default(),
             },
             RestrictedHolder {
                 user_id: bob,
                 is_admin: false,
-                tokens: 2
+                tokens: 2,
+                grants: RepoGrants {
+                    collaborator_role: Some("read".to_owned()),
+                },
             },
         ]
     );
@@ -390,5 +450,141 @@ async fn the_holders_of_tokens_restricted_to_a_repository() {
         .await
         .unwrap();
     assert_eq!(first.len(), 1);
+    store.close().await;
+}
+
+async fn collaborate(store: &Store, repo: RepoId, user: UserId, role: &str) {
+    let mut tx = store.write().await.unwrap();
+    collaborators::insert(&mut tx, repo, user, role, Timestamp::from_unix_millis(1))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn grants_are_read_with_the_row_for_a_viewer() {
+    let (store, _dir) = open_temp().await;
+    let alice = user(&store, "alice").await;
+    let bob = user(&store, "bob").await;
+    let id = repo(&store, alice, "demo", true).await.unwrap();
+    collaborate(&store, id, bob, "admin").await;
+    let reader = store.reader();
+    let as_bob = repos::get_with_grants(reader, id, Some(bob))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(as_bob.grants.collaborator_role.as_deref(), Some("admin"));
+    assert_eq!(as_bob.row, repos::get(reader, id).await.unwrap().unwrap());
+    for viewer in [None, Some(alice), Some(UserId::new(999))] {
+        let got = repos::get_by_name_with_grants(reader, "alice", "demo", viewer)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(got.grants, RepoGrants::default(), "{viewer:?}");
+    }
+    assert_eq!(
+        repos::get_with_grants(reader, RepoId::new(999), Some(bob))
+            .await
+            .unwrap(),
+        None
+    );
+    store.close().await;
+}
+
+#[tokio::test]
+async fn collaborators_are_stored_once_per_repository_and_user() {
+    let (store, _dir) = open_temp().await;
+    let alice = user(&store, "alice").await;
+    let bob = user(&store, "Bob").await;
+    let carol = user(&store, "carol").await;
+    let id = repo(&store, alice, "demo", true).await.unwrap();
+    collaborate(&store, id, carol, "read").await;
+    collaborate(&store, id, bob, "write").await;
+
+    let mut tx = store.write().await.unwrap();
+    assert!(matches!(
+        collaborators::insert(&mut tx, id, bob, "admin", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::Conflict { .. })
+    ));
+    assert!(matches!(
+        collaborators::insert(&mut tx, RepoId::new(999), bob, "read", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::ForeignKey { .. })
+    ));
+    assert!(matches!(
+        collaborators::insert(&mut tx, id, alice, "owner", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::Constraint { .. })
+    ));
+    tx.rollback().await.unwrap();
+
+    let mut tx = store.write().await.unwrap();
+    collaborators::set_role(&mut tx, id, bob, "admin", Timestamp::from_unix_millis(9))
+        .await
+        .unwrap();
+    assert!(matches!(
+        collaborators::set_role(&mut tx, id, alice, "admin", Timestamp::UNIX_EPOCH).await,
+        Err(StoreError::NotFound)
+    ));
+    tx.commit().await.unwrap();
+    let reader = store.reader();
+    let row = collaborators::get(reader, id, bob).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            row.user_name.as_str(),
+            row.role.as_str(),
+            row.created_at,
+            row.updated_at
+        ),
+        (
+            "Bob",
+            "admin",
+            Timestamp::from_unix_millis(1),
+            Timestamp::from_unix_millis(9)
+        )
+    );
+    assert_eq!(
+        collaborators::role_of(reader, id, carol)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("read")
+    );
+    assert_eq!(collaborators::role_of(reader, id, alice).await.unwrap(), None);
+
+    // Pages by lowercase name, then id.
+    let first = ListCollaborators {
+        repository_id: id,
+        after: None,
+        limit: 1,
+    };
+    let page: Vec<String> = collaborators::list(reader, &first)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.user_name)
+        .collect();
+    assert_eq!(page, ["Bob"]);
+    let rest = ListCollaborators {
+        after: Some(("bob", bob)),
+        limit: 10,
+        ..first
+    };
+    let page: Vec<String> = collaborators::list(reader, &rest)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.user_name)
+        .collect();
+    assert_eq!(page, ["carol"]);
+
+    // Removing one, then the repository with the rest.
+    let mut tx = store.write().await.unwrap();
+    collaborators::delete(&mut tx, id, carol).await.unwrap();
+    assert!(matches!(
+        collaborators::delete(&mut tx, id, carol).await,
+        Err(StoreError::NotFound)
+    ));
+    repos::delete(&mut tx, id).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(collaborators::get(store.reader(), id, bob).await.unwrap(), None);
     store.close().await;
 }

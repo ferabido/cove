@@ -34,7 +34,7 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::page::{Cursor, Page, PageRequest};
-use crate::repos::access::{self, RepoAccess};
+use crate::repos::access::{self, Db, Wanted};
 use crate::repos::{self, Repository};
 use crate::users::{UserSummary, policy, summary_from_row};
 
@@ -188,8 +188,8 @@ pub async fn search_repositories(
     page: PageRequest,
 ) -> Result<Page<Repository>, Error> {
     gate(ctx, actor)?;
-    let require_sign_in = ctx.instance().require_sign_in;
-    let listing = access::listing(actor, require_sign_in)?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let listing = resolver.listing()?;
     let text = needle(query.text.as_deref())?;
     let order = query.order.unwrap_or_else(|| query.sort.natural_order());
     let position: Option<Position> = page
@@ -209,8 +209,9 @@ pub async fn search_repositories(
         &SearchRepos {
             visible: listing.visible,
             only: listing.only.as_deref(),
+            viewer: resolver.viewer(),
             owner_lower_name: owner.as_deref(),
-            is_private: None,
+            visibility: None,
             text: text.as_deref(),
             sort: query.sort.to_store(),
             descending: order == SortOrder::Desc,
@@ -219,12 +220,17 @@ pub async fn search_repositories(
         },
     )
     .await?;
-    // The filter in SQL and the check agree (tested); the check runs on every row all the same.
+    // The filter in SQL and the check agree (tested); the check runs on every row all the same, with the
+    // grants the search read (no query per row).
     let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
+    for found in rows {
+        let row = resolver.remember(found)?;
         let position = repo_position(&row, query.sort, order);
         let id: RepoId = row.id;
-        match access::authorize(actor, require_sign_in, Some(row), RepoAccess::Read) {
+        match resolver
+            .authorize(Db::Reader(ctx.store()), Some(row), Wanted::REPOSITORY)
+            .await
+        {
             Ok(granted) => items.push((position, repos::output(ctx, &granted)?)),
             Err(_) => tracing::error!(repo = %id, "the search filter showed a repository the check refuses"),
         }

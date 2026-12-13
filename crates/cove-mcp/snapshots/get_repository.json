@@ -93,6 +93,7 @@
         "description": "Who can see a repository.",
         "enum": [
           "public",
+          "internal",
           "private"
         ],
         "type": "string"
@@ -166,7 +167,7 @@
       },
       "visibility": {
         "$ref": "#/$defs/VisibilityArg",
-        "description": "`public` or `private`."
+        "description": "`public`, `internal` or `private`."
       },
       "website": {
         "$ref": "#/$defs/Untrusted",

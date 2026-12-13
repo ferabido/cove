@@ -273,3 +273,55 @@ async fn migration_0005_flags_the_tokens_that_were_restricted() {
     assert_eq!(flags, vec![(1, true), (2, false)]);
     store.close().await;
 }
+
+#[tokio::test]
+async fn migration_0008_keeps_the_visibility_of_repositories() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    let before: Vec<Migration> = MIGRATOR.iter().filter(|m| m.version < 8).cloned().collect();
+    assert_eq!(before.last().unwrap().version, 7);
+    Store::open_with(options.clone(), &Migrator::with_migrations(before))
+        .await
+        .unwrap()
+        .close()
+        .await;
+
+    // Repositories as the schema of 0004 knew them: one private, one public.
+    let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&options.db_path))
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO users (id, name, lower_name, email, lower_email, display_name, is_admin, state, \
+         created_at, updated_at) VALUES (1, 'a', 'a', 'a@x', 'a@x', 'a', 0, 'active', 0, 0)",
+        "INSERT INTO repositories (id, owner_id, name, lower_name, description, is_private, default_branch, \
+         object_format, is_empty, git_size, created_at, updated_at) VALUES \
+         (1, 1, 'secret', 'secret', '', 1, 'main', 'sha1', 1, 0, 0, 0), \
+         (2, 1, 'open', 'open', '', 0, 'main', 'sha1', 1, 0, 0, 0)",
+    ] {
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+    }
+    conn.close().await.unwrap();
+
+    let store = Store::open(options).await.unwrap();
+    assert_eq!(store.migration_report().applied.first(), Some(&8));
+    let rows: Vec<(i64, String)> = sqlx::query_as("SELECT id, visibility FROM repositories ORDER BY id")
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+    assert_eq!(rows, vec![(1, "private".to_owned()), (2, "public".to_owned())]);
+    let has_flag: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('repositories') WHERE name = 'is_private')",
+    )
+    .fetch_one(store.reader())
+    .await
+    .unwrap();
+    assert!(!has_flag, "is_private is gone");
+    let collaborators: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'repository_collaborators')",
+    )
+    .fetch_one(store.reader())
+    .await
+    .unwrap();
+    assert!(collaborators);
+    store.close().await;
+}
