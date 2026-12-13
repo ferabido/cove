@@ -50,6 +50,7 @@
 pub(crate) mod access;
 pub(crate) mod rules;
 mod settings;
+mod transfer;
 
 use std::time::Duration;
 
@@ -67,6 +68,10 @@ pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WE
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
     preview_visibility_change, unarchive_repository,
+};
+pub use self::transfer::{
+    RepositoryTransfer, StartTransfer, TransferParty, TransferStarted, accept_transfer, cancel_transfer,
+    decline_transfer, get_transfer, list_incoming_transfers, start_transfer,
 };
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;

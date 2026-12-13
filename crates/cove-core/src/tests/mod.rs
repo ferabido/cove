@@ -12,6 +12,7 @@ mod repos;
 mod repos_access;
 mod repos_settings;
 mod tokens;
+mod transfers;
 mod users;
 
 use std::sync::Arc;
