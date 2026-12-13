@@ -20,12 +20,12 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M05 rgit library II: forge primitives](#m05) | In the rgit repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls. | 7 | 1 | 4 | 2 |  |
 | [M06 MCP: reading code](#m06) | An agent explores a large repository through MCP alone (directories, files, history, diffs, blame, comparison, search) within the service budgets and with results sized for a model's context. | 10 | 1 | 4 | 5 |  |
 | [M07 MCP: writing code](#m07) | An agent creates branches and tags and commits multi-file changes or patches through MCP without cloning; the resulting objects equal what git produces. | 5 |  | 4 | 1 |  |
-| [M08 SSH](#m08) | Users register SSH keys and clone, fetch and push through the built-in SSH server with OpenSSH clients. | 5 | 1 | 3 | 1 |  |
+| [M08 SSH](#m08) | Users register SSH keys and clone, fetch and push through the built-in SSH server with OpenSSH clients. | 6 | 2 | 3 | 1 |  |
 | [M09 First release: packaging and operations](#m09) | Version 0.1, a headless git server with MCP: static binaries and a container image, built-in HTTPS, backup and restore, maintenance, doctor, metrics, administration through MCP, documentation with a quick start for MCP clients and a first benchmark against Gitea. | 11 | 1 | 10 |  |  |
-| [M10 Permissions and collaborators](#m10) | Public, internal and private repositories with collaborators and roles are enforced identically over HTTP, SSH and MCP. | 6 | 1 | 4 | 1 |  |
+| [M10 Permissions and collaborators](#m10) | Public, internal and private repositories with collaborators and roles are decided by one access function that MCP, git over HTTP and git over SSH all use; the MCP side is tested here, the transports in M03 and M08. | 5 |  | 4 | 1 |  |
 | [M11 Organizations and teams](#m11) | Organizations own repositories, teams grant access, repositories can be transferred. | 5 |  | 4 | 1 |  |
-| [M12 Issues](#m12) | Issues with comments, labels, milestones, assignees, mentions, references and closing keywords, fully operable through MCP; filters and text search stay fast with 100,000 issues. | 9 |  | 5 | 4 |  |
-| [M13 Pull requests I](#m13) | A pull request between two branches is opened, read as a diff, checked for conflicts and merged with every merge style through MCP, all without a work tree. | 7 |  | 3 | 4 |  |
+| [M12 Issues](#m12) | Issues with comments, labels, milestones, assignees, mentions, references and closing keywords, fully operable through MCP; filters and text search stay fast with 100,000 issues. | 8 |  | 4 | 4 |  |
+| [M13 Pull requests I](#m13) | A pull request between two branches is opened, read as a diff, checked for conflicts and merged with every merge style through MCP, all without a work tree. | 8 |  | 4 | 4 |  |
 | [M14 Pull requests II: reviews](#m14) | Inline comments, reviews with approval or change requests, review requests, drafts and branch updates; an agent can review a pull request end to end. | 7 | 1 | 4 | 2 |  |
 | [M15 Forks](#m15) | Forks share objects with their network; pull requests across forks work. | 5 | 2 | 1 | 2 |  |
 | [M16 Webhooks and commit statuses](#m16) | Gitea-compatible webhooks are delivered reliably; commit statuses are stored and combined; agents follow an event feed. | 5 |  | 3 | 2 |  |
@@ -212,11 +212,12 @@ Users register SSH keys and clone, fetch and push through the built-in SSH serve
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #88 | E06.7 | Built-in SSH server | L | E06 | #31 |
-| #89 | E06.8 | SSH keys: service and MCP tools | M | E06 | #44, #62 |
-| #90 | E06.9 | git over SSH | M | E06 | #88, #89, #55 |
-| #91 | E06.10 | SSH URLs and settings | S | E06 | #90 |
-| #92 | E06.11 | Client compatibility tests over SSH | M | E06 | #90 |
+| #88 | E05.7 | Deploy keys | S | E05 | #91, #49 |
+| #89 | E06.7 | Built-in SSH server | L | E06 | #31 |
+| #90 | E06.8 | SSH keys: service and MCP tools | M | E06 | #44, #62 |
+| #91 | E06.9 | git over SSH | M | E06 | #89, #90, #55 |
+| #92 | E06.10 | SSH URLs and settings | S | E06 | #91 |
+| #93 | E06.11 | Client compatibility tests over SSH | M | E06 | #91 |
 
 <a id="m09"></a>
 ### M09 First release: packaging and operations
@@ -225,31 +226,30 @@ Version 0.1, a headless git server with MCP: static binaries and a container ima
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #93 | E14.2 | Release builds | M | E14 | #26 |
-| #94 | E14.3 | Container image | M | E14 | #93 |
-| #95 | E14.4 | Backup and restore | M | E14 | #99 |
-| #96 | E14.5 | Service installation and reverse proxies | M | E14 | #30 |
-| #97 | E14.6 | Built-in HTTPS | M | E14 | #33, #73 |
-| #98 | E14.7 | Health and metrics | S | E14 | #33 |
-| #99 | E14.8 | Upgrade safety and doctor | M | E14 | #32 |
-| #100 | E14.9 | Repository maintenance | M | E14 | #73, #50 |
-| #101 | E14.10 | Instance settings and MCP toolset: administration | M | E14 | #62, #95, #100 |
-| #102 | E24.4 | Benchmark against Gitea | M | E24 | #82 |
-| #103 | E24.5 | Documentation v0.1 | M | E24 | #94, #63 |
+| #94 | E14.2 | Release builds | M | E14 | #26 |
+| #95 | E14.3 | Container image | M | E14 | #94 |
+| #96 | E14.4 | Backup and restore | M | E14 | #100 |
+| #97 | E14.5 | Service installation and reverse proxies | M | E14 | #30 |
+| #98 | E14.6 | Built-in HTTPS | M | E14 | #33, #73 |
+| #99 | E14.7 | Health and metrics | S | E14 | #33 |
+| #100 | E14.8 | Upgrade safety and doctor | M | E14 | #32 |
+| #101 | E14.9 | Repository maintenance | M | E14 | #73, #50 |
+| #102 | E14.10 | Instance settings and MCP toolset: administration | M | E14 | #62, #96, #101 |
+| #103 | E24.4 | Benchmark against Gitea | M | E24 | #82 |
+| #104 | E24.5 | Documentation v0.1 | M | E24 | #95, #63 |
 
 <a id="m10"></a>
 ### M10 Permissions and collaborators
 
-Public, internal and private repositories with collaborators and roles are enforced identically over HTTP, SSH and MCP.
+Public, internal and private repositories with collaborators and roles are decided by one access function that MCP, git over HTTP and git over SSH all use; the MCP side is tested here, the transports in M03 and M08.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #104 | E05.4 | Permission model | L | E05 | #49 |
-| #105 | E05.5 | Collaborators | M | E05 | #104 |
-| #106 | E05.6 | Repository settings service | M | E05 | #104 |
-| #107 | E05.7 | Deploy keys | S | E05 | #90, #104 |
-| #108 | E05.8 | Discovery queries | M | E05 | #104 |
-| #109 | E05.9 | MCP toolset: access and settings | M | E05 | #105, #106, #108, #62 |
+| #105 | E05.4 | Permission model | L | E05 | #49 |
+| #106 | E05.5 | Collaborators | M | E05 | #105 |
+| #107 | E05.6 | Repository settings service | M | E05 | #105 |
+| #108 | E05.8 | Discovery queries | M | E05 | #105 |
+| #109 | E05.9 | MCP toolset: access and settings | M | E05 | #106, #107, #108, #62 |
 
 <a id="m11"></a>
 ### M11 Organizations and teams
@@ -258,10 +258,10 @@ Organizations own repositories, teams grant access, repositories can be transfer
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #110 | E05.10 | Organization model and service | M | E05 | #104 |
+| #110 | E05.10 | Organization model and service | M | E05 | #105 |
 | #111 | E05.11 | Teams | L | E05 | #110 |
 | #112 | E05.12 | Membership | M | E05 | #111 |
-| #113 | E05.13 | Repository transfer | M | E05 | #110, #106 |
+| #113 | E05.13 | Repository transfer | M | E05 | #110, #107 |
 | #114 | E05.14 | MCP toolset: organizations and teams | M | E05 | #111, #112, #113 |
 
 <a id="m12"></a>
@@ -271,15 +271,14 @@ Issues with comments, labels, milestones, assignees, mentions, references and cl
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #115 | E10.1 | Issue model and numbering | L | E10 | #104 |
+| #115 | E10.1 | Issue model and numbering | L | E10 | #105 |
 | #116 | E10.2 | Issue queries: list, filter, search | L | E10 | #115 |
 | #117 | E10.3 | Comments and timeline | L | E10 | #115 |
 | #118 | E10.4 | Labels | M | E10 | #115 |
 | #119 | E10.5 | Milestones | M | E10 | #115 |
 | #120 | E10.6 | Assignees and mentions | M | E10 | #117 |
 | #121 | E10.7 | References and cross-links | M | E10 | #117 |
-| #122 | E10.8 | Closing keywords from commits | M | E10 | #121, #55 |
-| #123 | E10.9 | MCP toolset: issues | L | E10 | #116, #117, #118, #119, #120, #65 |
+| #122 | E10.9 | MCP toolset: issues | L | E10 | #116, #117, #118, #119, #120, #65 |
 
 <a id="m13"></a>
 ### M13 Pull requests I
@@ -288,11 +287,12 @@ A pull request between two branches is opened, read as a diff, checked for confl
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
+| #123 | E10.8 | Closing keywords from commits | M | E10 | #121, #55 |
 | #124 | E11.1 | Pull request model | L | E11 | #115, #55 |
 | #125 | E11.2 | Create and update pull requests | M | E11 | #124, #78 |
 | #126 | E11.3 | Mergeability check | L | E11 | #124, #73 |
 | #127 | E11.4 | Merge styles | L | E11 | #126, #66, #71 |
-| #128 | E11.5 | Close, reopen, retarget, auto-close | M | E11 | #127, #122 |
+| #128 | E11.5 | Close, reopen, retarget, auto-close | M | E11 | #127, #123 |
 | #129 | E11.6 | Pull request queries | M | E11 | #124, #78, #116 |
 | #130 | E11.7 | MCP toolset: pull requests | L | E11 | #127, #128, #129, #65 |
 
@@ -318,7 +318,7 @@ Forks share objects with their network; pull requests across forks work.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #138 | E05.15 | Fork model and shared object storage | L | E05 | #104, #100 |
+| #138 | E05.15 | Fork model and shared object storage | L | E05 | #105, #101 |
 | #139 | E05.16 | Fork maintenance | M | E05 | #138 |
 | #140 | E05.17 | MCP tools: forks | S | E05 | #138 |
 | #141 | E11.14 | Cross-repository pull requests | L | E11 | #138, #127 |
@@ -450,7 +450,7 @@ Profile and explore pages, organization and team pages, repository settings incl
 |---:|---|---|---|---|---|
 | #196 | E05.18 | Web: user profile and explore pages | M | E05 | #108, #164 |
 | #197 | E05.19 | Web: organization and team pages | M | E05 | #111, #164 |
-| #198 | E05.20 | Web: repository settings pages | L | E05 | #106, #148, #144 |
+| #198 | E05.20 | Web: repository settings pages | L | E05 | #107, #148, #144 |
 | #199 | E05.21 | Web: dashboard context switcher and transfer flow | S | E05 | #113, #168 |
 
 <a id="m25"></a>
@@ -460,10 +460,10 @@ Version 0.3, the forge with its web UI: the admin panel completes the browser co
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #200 | E05.22 | Repository features and limits | M | E05 | #106 |
+| #200 | E05.22 | Repository features and limits | M | E05 | #107 |
 | #201 | E14.11 | Web: admin panel for users, organizations, repositories | L | E14 | #111, #164 |
-| #202 | E14.12 | Web: instance settings | M | E14 | #101 |
-| #203 | E14.13 | Web: system and jobs | M | E14 | #101 |
+| #202 | E14.12 | Web: instance settings | M | E14 | #102 |
+| #203 | E14.13 | Web: system and jobs | M | E14 | #102 |
 | #204 | E14.14 | Instance limits | S | E14 | #55 |
 
 <a id="m26"></a>
@@ -589,7 +589,7 @@ Git-backed wiki with editing, history and search.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #257 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #104 |
+| #257 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #105 |
 | #258 | E17.2 | Web: wiki pages and editing | M | E17 | #257, #170, #232 |
 | #259 | E17.3 | Wiki history | M | E17 | #257, #179 |
 | #260 | E17.4 | Wiki search and API | S | E17 | #257 |
@@ -645,7 +645,7 @@ Git LFS batch API, locks, UI and mirror support pass the git-lfs client tests.
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #280 | E19.1 | Batch API and transfers | L | E19 | #226, #54 |
-| #281 | E19.2 | LFS over SSH | M | E19 | #280, #90 |
+| #281 | E19.2 | LFS over SSH | M | E19 | #280, #91 |
 | #282 | E19.3 | Locks | M | E19 | #280 |
 | #283 | E19.4 | LFS in the code services and the UI | M | E19 | #280, #174 |
 | #284 | E19.5 | LFS in mirrors, migration and archives | M | E19 | #280, #271 |
@@ -671,7 +671,7 @@ Signatures on commits and tags are verified against user keys; the instance can 
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #291 | E20.4 | Signing keys | M | E20 | #89 |
+| #291 | E20.4 | Signing keys | M | E20 | #90 |
 | #292 | E20.5 | Signature verification | L | E20 | #291, #70 |
 | #293 | E20.6 | Instance signing | M | E20 | #292, #83 |
 | #294 | E20.7 | Require signed commits | S | E20 | #292, #148 |
@@ -772,7 +772,7 @@ PostgreSQL and S3-compatible object storage as options; behaviour verified on a 
 | #333 | E14.15 | PostgreSQL | XL | E14 | #32 |
 | #334 | E14.16 | S3-compatible object storage | L | E14 | #226 |
 | #335 | E14.17 | Multi-process readiness | M | E14 | #333 |
-| #336 | E14.18 | Large instance tuning | M | E14 | #102 |
+| #336 | E14.18 | Large instance tuning | M | E14 | #103 |
 
 <a id="m48"></a>
 ### M48 API completeness and integrations
@@ -782,7 +782,7 @@ The remaining Gitea API surface, chat webhook formats, custom hooks, external Op
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #337 | E03.19 | Interactive views in MCP clients | M | E03 | #137 |
-| #338 | E06.12 | External OpenSSH mode | M | E06 | #90 |
+| #338 | E06.12 | External OpenSSH mode | M | E06 | #91 |
 | #339 | E06.13 | Custom server-side hooks | M | E06 | #55 |
 | #340 | E09.16 | Remaining Gitea API surface | XL | E09 | #213 |
 | #341 | E09.17 | Tool integrations check | M | E09 | #340 |
@@ -803,8 +803,8 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | #348 | E08.10 | Translations | M | E08 | #166 |
 | #349 | E20.8 | Security review | L | E20 | #241 |
 | #350 | E20.9 | Fuzzing | M | E20 | #170 |
-| #351 | E24.9 | Performance gate | L | E24 | #102 |
-| #352 | E24.10 | Documentation complete | M | E24 | #103 |
+| #351 | E24.9 | Performance gate | L | E24 | #103 |
+| #352 | E24.10 | Documentation complete | M | E24 | #104 |
 | #353 | E24.11 | 1.0 release checklist | S | E24 | #349, #351, #345 |
 
 ## Epics
