@@ -9,6 +9,7 @@ use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
 
+use crate::error::Error;
 use cove_store::ids::{RepoId, TokenId, UserId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -61,8 +62,7 @@ pub struct TokenActor {
 }
 
 impl TokenActor {
-    /// Made when a token is resolved (E04.2).
-    #[allow(dead_code, reason = "access tokens arrive with E04.2")]
+    /// Made when a token is resolved ([`tokens::authenticate_token`](crate::tokens::authenticate_token)).
     pub(crate) fn new(
         user: UserId,
         is_admin: bool,
@@ -119,7 +119,6 @@ impl TokenActor {
     }
 
     /// Whether the repository restriction admits `repo`.
-    #[allow(dead_code, reason = "repositories arrive with M03")]
     pub(crate) fn admits_repository(&self, repo: RepoId) -> bool {
         self.repositories.as_ref().is_none_or(|list| list.contains(&repo))
     }
@@ -142,6 +141,44 @@ impl Actor {
     /// The user behind the actor, if there is one.
     pub fn user_id(&self) -> Option<UserId> {
         self.reference().user()
+    }
+
+    /// Whether the actor may only read: a token with the read-only flag. Users, `System` and anonymous
+    /// actors are not limited this way (anonymous actors can only read anyway, by their permissions).
+    pub fn is_read_only(&self) -> bool {
+        matches!(self, Self::Token(token) if token.read_only)
+    }
+
+    /// Enforcement helper for services: `Ok` when the actor's token (if it is one) has `scope`.
+    ///
+    /// Users and `System` are not limited by scopes and pass. A token needs the scope (`write:x` implies
+    /// `read:x`, `all` implies everything) and, for any write scope, must not be read-only. Services call
+    /// this for the token's part of a decision; the user's own rights are checked by the domain's
+    /// permission helper.
+    ///
+    /// Errors: `Unauthenticated` for [`Actor::Anonymous`], `Forbidden` for a token without the scope.
+    pub fn require_scope(&self, scope: Scope) -> Result<(), Error> {
+        match self {
+            Self::Anonymous => Err(Error::Unauthenticated),
+            Self::User(_) | Self::System => Ok(()),
+            Self::Token(token) => {
+                let allowed = match scope {
+                    Scope::All => !token.read_only && token.scopes == Scopes::ALL,
+                    Scope::Category(access, category) => token.permits(category, access),
+                };
+                if allowed { Ok(()) } else { Err(Error::Forbidden) }
+            }
+        }
+    }
+
+    /// Whether the actor's repository restriction admits `repo`: `false` only for a token restricted to
+    /// other repositories. This is only the restriction; whether the actor may see or change the
+    /// repository is the repository permission helper's decision.
+    pub fn may_access_repository(&self, repo: RepoId) -> bool {
+        match self {
+            Self::Token(token) => token.admits_repository(repo),
+            Self::Anonymous | Self::User(_) | Self::System => true,
+        }
     }
 }
 
@@ -346,6 +383,11 @@ impl Scopes {
             Access::Write => self.write,
         };
         mask & category.bit() != 0
+    }
+
+    /// Whether every access `other` grants is also granted by this set.
+    pub fn contains(&self, other: Scopes) -> bool {
+        other.read & !self.read == 0 && other.write & !self.write == 0
     }
 
     /// Whether the set is empty.
@@ -557,5 +599,75 @@ mod tests {
         );
         assert_eq!(actor.user_id(), Some(UserId::new(1)));
         assert_eq!(Actor::System.user_id(), None);
+    }
+
+    fn token_actor(scopes: &str, repos: Option<&[i64]>, read_only: bool) -> Actor {
+        Actor::Token(TokenActor::new(
+            UserId::new(1),
+            false,
+            TokenId::new(2),
+            Scopes::parse(scopes).unwrap(),
+            repos.map(|ids| ids.iter().map(|id| RepoId::new(*id)).collect()),
+            read_only,
+        ))
+    }
+
+    #[test]
+    fn require_scope_enforces_scopes_and_read_only() {
+        let write = Scope::Category(Access::Write, ScopeCategory::Repository);
+        let read = Scope::Category(Access::Read, ScopeCategory::Repository);
+
+        let token = token_actor("write:repository", None, false);
+        assert_eq!(token.require_scope(write), Ok(()));
+        assert_eq!(token.require_scope(read), Ok(()));
+        assert_eq!(token.require_scope(Scope::All), Err(Error::Forbidden));
+        let other = Scope::Category(Access::Read, ScopeCategory::Issue);
+        assert_eq!(token.require_scope(other), Err(Error::Forbidden));
+
+        let reader = token_actor("read:repository", None, false);
+        assert_eq!(reader.require_scope(read), Ok(()));
+        assert_eq!(reader.require_scope(write), Err(Error::Forbidden));
+
+        // The read-only flag beats the scope.
+        let read_only = token_actor("all", None, true);
+        assert_eq!(read_only.require_scope(read), Ok(()));
+        assert_eq!(read_only.require_scope(write), Err(Error::Forbidden));
+        assert_eq!(read_only.require_scope(Scope::All), Err(Error::Forbidden));
+
+        let all = token_actor("all", None, false);
+        assert_eq!(all.require_scope(Scope::All), Ok(()));
+        assert_eq!(all.require_scope(write), Ok(()));
+
+        assert_eq!(Actor::System.require_scope(write), Ok(()));
+        assert_eq!(
+            Actor::User(UserActor::new(UserId::new(1), false)).require_scope(Scope::All),
+            Ok(())
+        );
+        assert_eq!(Actor::Anonymous.require_scope(read), Err(Error::Unauthenticated));
+    }
+
+    #[test]
+    fn repository_restriction_and_read_only_flag_are_visible_on_the_actor() {
+        let restricted = token_actor("all", Some(&[5, 6]), false);
+        assert!(restricted.may_access_repository(RepoId::new(5)));
+        assert!(!restricted.may_access_repository(RepoId::new(7)));
+        assert!(token_actor("all", None, false).may_access_repository(RepoId::new(7)));
+        assert!(Actor::System.may_access_repository(RepoId::new(7)));
+        assert!(Actor::Anonymous.may_access_repository(RepoId::new(7)));
+
+        assert!(token_actor("all", None, true).is_read_only());
+        assert!(!restricted.is_read_only());
+        assert!(!Actor::System.is_read_only());
+    }
+
+    #[test]
+    fn contains_compares_scope_sets() {
+        let wide = Scopes::parse("write:issue,read:repository").unwrap();
+        assert!(wide.contains(Scopes::parse("read:issue").unwrap()));
+        assert!(wide.contains(Scopes::parse("write:issue,read:repository").unwrap()));
+        assert!(!wide.contains(Scopes::parse("write:repository").unwrap()));
+        assert!(!wide.contains(Scopes::ALL));
+        assert!(Scopes::ALL.contains(wide));
+        assert!(wide.contains(Scopes::NONE));
     }
 }

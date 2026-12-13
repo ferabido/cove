@@ -172,6 +172,8 @@ pub mod codes {
     pub const TOO_COMMON: &str = "too_common";
     /// The value does not match (the current password when changing it).
     pub const INCORRECT: &str = "incorrect";
+    /// A time that must lie in the future does not (an expiry).
+    pub const IN_THE_PAST: &str = "in_the_past";
 
     // Conflict codes.
 

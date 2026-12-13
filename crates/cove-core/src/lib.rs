@@ -13,7 +13,7 @@
 //! - [`Error`]: typed codes, never texts; [`codes`] lists the stable detail codes.
 //! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
-//! - Domains: [`users`].
+//! - Domains: [`users`], [`tokens`].
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
@@ -23,6 +23,7 @@ mod ctx;
 mod error;
 pub mod events;
 mod page;
+pub mod tokens;
 mod uow;
 pub mod users;
 
