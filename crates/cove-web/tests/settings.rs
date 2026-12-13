@@ -119,7 +119,7 @@ async fn the_settings_need_a_session_and_list_their_sections() {
     }
     let client = signed_in(&server, "alice").await;
     let page = client.get_page("/user/settings").await;
-    page.assert_count(".settings-nav a", 5)
+    page.assert_count(".settings-nav a", 6)
         .assert_exists(".settings-nav a[aria-current=page][href='/user/settings']")
         .assert_exists("a#settings-link[href='/user/settings']");
     // The two placeholders say which milestone brings the feature.
@@ -530,5 +530,120 @@ async fn oauth_applications_and_connected_applications_are_managed_on_the_page()
         .await
         .assert_status(303);
     client.get_page(page).await.assert_exists("#apps-empty");
+    server.shutdown().await;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E04.10: sessions and devices
+
+#[tokio::test]
+async fn the_sessions_page_lists_devices_and_revokes_sessions() {
+    let server = instance().await;
+    let here = signed_in(&server, "alice").await;
+    let other = signed_in(&server, "alice").await;
+    let page = "/user/settings/sessions";
+
+    let listed = here.get_page(page).await;
+    listed
+        .assert_count(".session-row", 2)
+        .assert_count("#current-session", 1)
+        .assert_exists("#revoke-others");
+
+    // The other browser is still signed in; revoking its session signs it out at its next request.
+    other
+        .get_page("/user/settings")
+        .await
+        .assert_exists("#avatar-section");
+    let sessions = cove_core::sessions::list_sessions(
+        server.services(),
+        &Actor::System,
+        Some(UserRef::Name("alice".into())),
+    )
+    .await
+    .unwrap();
+    assert_eq!(sessions.len(), 2);
+    let own = here_session_id(&here).await;
+    let revoked = sessions.iter().find(|s| s.id != own).unwrap().id;
+    post(
+        &here,
+        page,
+        &format!("/user/settings/sessions/{}/revoke", revoked.get()),
+        &[],
+    )
+    .await
+    .assert_status(303);
+    let after = other.get("/user/settings").await;
+    after.assert_status(303);
+    assert!(after.header("location").unwrap().starts_with("/user/login"));
+    here.get_page(page).await.assert_count(".session-row", 1);
+    server.shutdown().await;
+}
+
+async fn here_session_id(client: &TestClient) -> cove_core::SessionId {
+    // The row marked as current on the page is the one this client uses.
+    let page = client.get_page("/user/settings/sessions").await;
+    let id = page
+        .attr("#current-session", "data-session")
+        .expect("the current session is marked with its id");
+    cove_core::SessionId::new(id.parse().unwrap())
+}
+
+#[tokio::test]
+async fn revoking_all_other_sessions_keeps_this_one_and_signing_out_the_current_one_works() {
+    let server = instance().await;
+    let here = signed_in(&server, "alice").await;
+    let a = signed_in(&server, "alice").await;
+    let b = signed_in(&server, "alice").await;
+    let page = "/user/settings/sessions";
+
+    post(&here, page, "/user/settings/sessions/revoke-others", &[])
+        .await
+        .assert_status(303);
+    for gone in [&a, &b] {
+        gone.get("/user/settings").await.assert_status(303);
+    }
+    here.get_page(page)
+        .await
+        .assert_count(".session-row", 1)
+        .assert_missing("#revoke-others");
+
+    let own = here_session_id(&here).await;
+    let response = post(
+        &here,
+        page,
+        &format!("/user/settings/sessions/{}/revoke", own.get()),
+        &[],
+    )
+    .await;
+    response.assert_status(303);
+    assert!(response.header("set-cookie").unwrap().contains("Max-Age=0"));
+    here.get("/user/settings").await.assert_status(303);
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn changing_the_password_ends_other_sessions_and_keeps_this_browser_signed_in() {
+    let server = instance().await;
+    let here = signed_in(&server, "alice").await;
+    let elsewhere = signed_in(&server, "alice").await;
+    let page = "/user/settings/account";
+    let changed = post(
+        &here,
+        page,
+        page,
+        &[
+            ("current_password", PASSWORD),
+            ("new_password", NEW_PASSWORD),
+            ("password_confirm", NEW_PASSWORD),
+        ],
+    )
+    .await;
+    changed.assert_status(303);
+    // A new session value was set for this browser.
+    assert!(changed.header("set-cookie").unwrap().contains("cove_session="));
+    here.get_page("/user/settings")
+        .await
+        .assert_exists("#avatar-section");
+    elsewhere.get("/user/settings").await.assert_status(303);
     server.shutdown().await;
 }

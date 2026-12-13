@@ -229,10 +229,16 @@ async fn a_disabled_user_loses_the_sessions_and_a_new_role_applies_at_once() {
     let t = TestCtx::new().await;
     user(&t, "root", true).await;
     user(&t, "alice", false).await;
-    let signed = sign_in(&t, "alice").await;
+    let before = sign_in(&t, "alice").await;
     let mut input = users::UpdateUser::of(UserRef::Name("alice".into()));
     input.is_admin = Some(true);
     users::update_user(&t.ctx, &Actor::System, input).await.unwrap();
+    // The change of privileges ends the sessions (E04.10); the next sign-in has the new role.
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, before.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    let signed = sign_in(&t, "alice").await;
     let active = sessions::authenticate_session(&t.ctx, signed.secret.expose())
         .await
         .unwrap();
@@ -240,6 +246,7 @@ async fn a_disabled_user_loses_the_sessions_and_a_new_role_applies_at_once() {
     let mut input = users::UpdateUser::of(UserRef::Name("alice".into()));
     input.is_admin = Some(false);
     users::update_user(&t.ctx, &Actor::System, input).await.unwrap();
+    let signed = sign_in(&t, "alice").await;
     let active = sessions::authenticate_session(&t.ctx, signed.secret.expose())
         .await
         .unwrap();
@@ -327,4 +334,324 @@ fn csrf_tokens_are_bound_to_their_session_or_seed() {
     assert!(!sessions::csrf_valid(seed.expose(), &token[1..]));
     assert_eq!(sessions::csrf_token("not a seed"), None);
     assert!(!sessions::csrf_valid("", ""));
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Devices and rotation (E04.10)
+
+const FIREFOX_LINUX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0";
+const SAFARI_IOS: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 \
+    (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+#[test]
+fn user_agents_are_summarised_to_browser_and_system() {
+    use crate::sessions::summarize_user_agent as summary;
+    assert_eq!(summary(FIREFOX_LINUX), "Firefox, Linux");
+    assert_eq!(summary(SAFARI_IOS), "Safari, iOS");
+    assert_eq!(
+        summary(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0"
+        ),
+        "Edge, Windows"
+    );
+    assert_eq!(
+        summary("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"),
+        "Chrome, Android"
+    );
+    assert_eq!(summary("something-else/1.0"), "");
+    assert_eq!(summary(""), "");
+    // Bounded, and never splits a character.
+    assert_eq!(summary(&"\u{e9}".repeat(1000)), "");
+}
+
+#[tokio::test]
+async fn sessions_list_with_device_and_address_and_mark_new_devices() {
+    use std::sync::{Arc, Mutex};
+
+    use crate::events::{Envelope, Event};
+    use crate::{EventBus, UserId};
+
+    let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
+    let sink = events.clone();
+    let bus = EventBus::builder()
+        .inline("collect", move |envelope| {
+            sink.lock().unwrap().push(envelope.clone());
+            Ok(())
+        })
+        .build();
+    let t = TestCtx::with_events(bus).await;
+    let alice = user(&t, "alice", false).await;
+    let _: UserId = alice.id;
+
+    let first = sessions::sign_in(
+        &t.ctx,
+        &Actor::Anonymous,
+        input("alice", PASSWORD).user_agent(Some(FIREFOX_LINUX)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.session.device, "Firefox, Linux");
+    assert_eq!(first.session.address.as_deref(), Some("192.0.2.1"));
+    // The same device again: no second event.
+    sessions::sign_in(
+        &t.ctx,
+        &Actor::Anonymous,
+        input("alice", PASSWORD).user_agent(Some(FIREFOX_LINUX)),
+    )
+    .await
+    .unwrap();
+    let phone = sessions::sign_in(
+        &t.ctx,
+        &Actor::Anonymous,
+        input("alice", PASSWORD).user_agent(Some(SAFARI_IOS)),
+    )
+    .await
+    .unwrap();
+
+    let new_devices: Vec<String> = events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|envelope| match &envelope.event {
+            Event::NewDeviceSignIn(event) => {
+                assert_eq!(event.user, alice.id);
+                Some(event.device.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(new_devices, ["Firefox, Linux", "Safari, iOS"]);
+
+    let listed = sessions::list_sessions(&t.ctx, &first.actor, None).await.unwrap();
+    assert_eq!(listed.len(), 3);
+    assert!(!listed[0].device.is_empty());
+    assert!(
+        listed
+            .iter()
+            .any(|s| s.id == phone.session.id && s.device == "Safari, iOS")
+    );
+
+    // Someone else does not see them; an administrator does.
+    user(&t, "bob", false).await;
+    let bob = sign_in(&t, "bob").await;
+    assert_eq!(
+        sessions::list_sessions(&t.ctx, &bob.actor, Some(UserRef::Name("alice".into()))).await,
+        Err(Error::Forbidden)
+    );
+    assert_eq!(
+        sessions::list_sessions(&t.ctx, &Actor::System, Some(UserRef::Name("alice".into())))
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        sessions::revoke_session(&t.ctx, &bob.actor, first.session.id).await,
+        Err(Error::NotFound)
+    );
+}
+
+#[tokio::test]
+async fn the_last_use_is_recorded_at_most_once_a_minute() {
+    let t = TestCtx::new().await;
+    user(&t, "alice", false).await;
+    let signed = sign_in(&t, "alice").await;
+    t.clock.advance(Duration::from_secs(30));
+    let (active, queries) =
+        cove_store::count_queries(sessions::authenticate_session(&t.ctx, signed.secret.expose())).await;
+    assert_eq!(active.unwrap().session.last_seen_at, signed.session.last_seen_at);
+    assert_eq!(queries, 1, "no write inside the minute");
+    t.clock.advance(Duration::from_secs(40));
+    let active = sessions::authenticate_session(&t.ctx, signed.secret.expose())
+        .await
+        .unwrap();
+    assert!(active.session.last_seen_at > signed.session.last_seen_at);
+}
+
+#[tokio::test]
+async fn a_revoked_session_is_refused_and_others_can_be_revoked_at_once() {
+    let t = TestCtx::new().await;
+    user(&t, "alice", false).await;
+    let one = sign_in(&t, "alice").await;
+    let two = sign_in(&t, "alice").await;
+    let three = sign_in(&t, "alice").await;
+
+    sessions::revoke_session(&t.ctx, &one.actor, two.session.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, two.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    let ended = sessions::revoke_sessions_except(
+        &t.ctx,
+        &one.actor,
+        UserRef::Name("alice".into()),
+        Some(one.session.id),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ended, 1);
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, three.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    assert!(
+        sessions::authenticate_session(&t.ctx, one.secret.expose())
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn rotation_ends_other_sessions_and_gives_the_kept_one_a_new_value() {
+    let t = TestCtx::new().await;
+    user(&t, "alice", false).await;
+    let keep = sign_in(&t, "alice").await;
+    let other = sign_in(&t, "alice").await;
+
+    let rotated = sessions::rotate_sessions_of(
+        &t.ctx,
+        &keep.actor,
+        UserRef::Name("alice".into()),
+        Some(keep.session.id),
+    )
+    .await
+    .unwrap();
+    assert_eq!(rotated.ended, 1);
+    let fresh = rotated.secret.expect("the kept session has a new value");
+    assert_ne!(fresh, keep.secret);
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, keep.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, other.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    let active = sessions::authenticate_session(&t.ctx, fresh.expose())
+        .await
+        .unwrap();
+    assert_eq!(active.session.id, keep.session.id);
+}
+
+#[tokio::test]
+async fn a_password_change_rotates_the_sessions_of_the_user() {
+    let t = TestCtx::new().await;
+    let alice = user(&t, "alice", false).await;
+    let here = sign_in(&t, "alice").await;
+    let elsewhere = sign_in(&t, "alice").await;
+    let bob = user(&t, "bob", false).await;
+    let bobs = sign_in(&t, "bob").await;
+    let _ = bob;
+
+    let rotated = users::set_password_keeping(
+        &t.ctx,
+        &here.actor,
+        users::SetPassword {
+            user: alice.id.into(),
+            current: Some(PASSWORD.into()),
+            new: "a different long passphrase".into(),
+        },
+        here.session.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(rotated.ended, 1);
+    let fresh = rotated.secret.unwrap();
+    assert!(
+        sessions::authenticate_session(&t.ctx, fresh.expose())
+            .await
+            .is_ok()
+    );
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, here.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, elsewhere.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    // Other users are not touched.
+    assert!(
+        sessions::authenticate_session(&t.ctx, bobs.secret.expose())
+            .await
+            .is_ok()
+    );
+
+    // The plain function ends every session of the user.
+    users::set_password(
+        &t.ctx,
+        &Actor::System,
+        users::SetPassword {
+            user: alice.id.into(),
+            current: None,
+            new: "yet another long passphrase".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, fresh.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+}
+
+#[tokio::test]
+async fn changing_the_administrator_flag_ends_the_sessions_of_that_user() {
+    let t = TestCtx::new().await;
+    user(&t, "root", true).await;
+    let alice = user(&t, "alice", false).await;
+    let session = sign_in(&t, "alice").await;
+    let root = sign_in(&t, "root").await;
+
+    users::update_user(
+        &t.ctx,
+        &root.actor,
+        users::UpdateUser {
+            display_name: Some("Alice".into()),
+            ..users::UpdateUser::of(alice.id)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        sessions::authenticate_session(&t.ctx, session.secret.expose())
+            .await
+            .is_ok()
+    );
+
+    users::update_user(
+        &t.ctx,
+        &root.actor,
+        users::UpdateUser {
+            is_admin: Some(true),
+            ..users::UpdateUser::of(alice.id)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        sessions::authenticate_session(&t.ctx, session.secret.expose()).await,
+        Err(Error::Unauthenticated)
+    );
+    assert!(
+        sessions::authenticate_session(&t.ctx, root.secret.expose())
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn a_user_keeps_a_bounded_number_of_sessions() {
+    let t = TestCtx::new().await;
+    let alice = user(&t, "alice", false).await;
+    for _ in 0..sessions::MAX_SESSIONS_PER_USER + 5 {
+        t.clock.advance(Duration::from_secs(1));
+        sign_in(&t, "alice").await;
+    }
+    let listed = sessions::list_sessions(&t.ctx, &Actor::System, Some(alice.id.into()))
+        .await
+        .unwrap();
+    assert_eq!(listed.len(), sessions::MAX_SESSIONS_PER_USER as usize);
 }

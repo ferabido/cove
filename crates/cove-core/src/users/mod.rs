@@ -13,7 +13,7 @@ mod registration;
 pub(crate) mod rules;
 
 use cove_store::Timestamp;
-use cove_store::ids::UserId;
+use cove_store::ids::{SessionId, UserId};
 use cove_store::meta;
 use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,7 @@ use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, UserCreated};
 use crate::page::{Cursor, Page, PageRequest};
+use crate::sessions::{self, Rotated};
 use crate::uow::UnitOfWork;
 
 /// The state of an account.
@@ -429,6 +430,10 @@ pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<
         if row.is_admin && !is_admin && UserState::from_db(&row.state)? == UserState::Active {
             ensure_other_admin(&mut uow, row.id).await?;
         }
+        if row.is_admin != is_admin {
+            // Privileges changed: the user's sessions end, so none outlives the change (E04.10).
+            sessions::rotate_in(uow.tx(), row.id, None).await?;
+        }
         row.is_admin = is_admin;
     }
     row.updated_at = uow.now();
@@ -477,9 +482,33 @@ async fn set_state(ctx: &Ctx, actor: &Actor, user: UserRef, state: UserState) ->
 /// Sets a user's password. Users (administrators too) change their own with the current password;
 /// administrators and `System` set other users' passwords without it.
 ///
+/// Every session of the user ends with the change (rotation, E04.10); [`set_password_keeping`] keeps one.
+///
 /// Errors: `Unauthenticated`, `NotFound`, `Forbidden`; `Invalid` on `current` (`required`, `incorrect`)
 /// and `new` (`too_short`, `too_long`, `too_common`).
 pub async fn set_password(ctx: &Ctx, actor: &Actor, input: SetPassword) -> Result<(), Error> {
+    set_password_in(ctx, actor, input, None).await.map(|_| ())
+}
+
+/// Like [`set_password`], for a user changing their own password in a browser: the session `keep` stays
+/// and gets a new value (returned for the cookie), all other sessions end.
+///
+/// Errors: as [`set_password`].
+pub async fn set_password_keeping(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: SetPassword,
+    keep: SessionId,
+) -> Result<Rotated, Error> {
+    set_password_in(ctx, actor, input, Some(keep)).await
+}
+
+async fn set_password_in(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: SetPassword,
+    keep: Option<SessionId>,
+) -> Result<Rotated, Error> {
     policy::signed_in(actor)?;
     let row = load(ctx, &input.user).await?;
     policy::update(actor, row.id)?;
@@ -505,8 +534,9 @@ pub async fn set_password(ctx: &Ctx, actor: &Actor, input: SetPassword) -> Resul
     let mut uow = ctx.write(actor).await?;
     let now = uow.now();
     store::set_password_hash(uow.tx(), row.id, Some(&hash), now).await?;
+    let rotated = sessions::rotate_in(uow.tx(), row.id, keep).await?;
     uow.commit().await?;
-    Ok(())
+    Ok(rotated)
 }
 
 /// Signs in with a name or e-mail address and a password, and returns the user and the actor to act as.

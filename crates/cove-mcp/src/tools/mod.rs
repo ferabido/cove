@@ -11,6 +11,7 @@ pub mod oidc;
 pub mod orgs;
 pub mod repositories;
 pub mod search;
+pub mod sessions;
 pub mod settings;
 mod shared;
 pub mod teams;
@@ -126,6 +127,7 @@ pub fn registry() -> Registry {
     discovery::register(&mut registry);
     users::register(&mut registry);
     tokens::register(&mut registry);
+    sessions::register(&mut registry);
     repositories::register(&mut registry);
     collaborators::register(&mut registry);
     settings::register(&mut registry);

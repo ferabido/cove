@@ -15,6 +15,7 @@ mod my_issues;
 mod repo_header;
 mod repo_new;
 mod sample;
+mod sessions;
 mod settings;
 mod setup;
 pub(crate) mod shell;
@@ -37,6 +38,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(my_issues::routes())
         .merge(repo_new::routes())
         .merge(sample::routes())
+        .merge(sessions::routes())
         .merge(settings::routes())
         .merge(setup::routes())
         .merge(sign_up::routes())

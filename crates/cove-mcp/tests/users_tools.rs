@@ -194,3 +194,96 @@ async fn tools_act_as_the_tokens_user() {
     anonymous.close().await;
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn sessions_are_listed_and_revoked_through_the_tools() {
+    use cove_core::Actor;
+    use cove_core::sessions::{self, SignIn};
+    use cove_core::users::{self, CreateUser, Credentials, Password};
+
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    for name in ["alice", "bob"] {
+        let input = CreateUser {
+            name: name.into(),
+            email: format!("{name}@example.org"),
+            password: Some(Password::new("a long test passphrase")),
+            ..Default::default()
+        };
+        users::create_user(ctx, &Actor::System, input).await.unwrap();
+    }
+    let sign_in = |login: &'static str| async move {
+        let credentials = Credentials {
+            login: login.into(),
+            password: Password::new("a long test passphrase"),
+        };
+        sessions::sign_in(
+            ctx,
+            &Actor::Anonymous,
+            SignIn::new(credentials, None).user_agent(Some(
+                "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
+            )),
+        )
+        .await
+        .unwrap()
+    };
+    let one = sign_in("alice").await;
+    let two = sign_in("alice").await;
+    let bobs = sign_in("bob").await;
+    let token = create_token(ctx, "alice", "all").await;
+    let client = connect(&server.url("/mcp?toolsets=users"), Some(&token)).await;
+
+    let listed = client.call("list_sessions", json!({})).await.unwrap();
+    let rows = listed["sessions"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{listed}");
+    assert!(
+        rows.iter()
+            .all(|row| row["device"].to_string().contains("Firefox, Linux")),
+        "{listed}"
+    );
+    // No session value anywhere.
+    assert!(!listed.to_string().contains(one.secret.expose()));
+
+    let wrong = client
+        .call(
+            "revoke_session",
+            json!({"session": one.session.id.get(), "confirm": "nope"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(wrong["fields"][0]["field"], "confirm");
+    client
+        .call(
+            "revoke_session",
+            json!({"session": one.session.id.get(), "confirm": one.session.id.get().to_string()}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        sessions::authenticate_session(ctx, one.secret.expose())
+            .await
+            .is_err()
+    );
+    assert!(
+        sessions::authenticate_session(ctx, two.secret.expose())
+            .await
+            .is_ok()
+    );
+
+    // Another user's session does not exist for this token.
+    let foreign = client
+        .call(
+            "revoke_session",
+            json!({"session": bobs.session.id.get(), "confirm": bobs.session.id.get().to_string()}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(foreign["code"], "not_found");
+    assert!(
+        sessions::authenticate_session(ctx, bobs.secret.expose())
+            .await
+            .is_ok()
+    );
+    client.close().await;
+    server.shutdown().await;
+}

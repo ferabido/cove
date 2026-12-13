@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `/user/settings` | profile: display name, biography, website, avatar |
 //! | `/user/settings/account` | password |
+//! | `/user/settings/sessions` | signed-in devices and connected applications, revoke (`sessions.rs`) |
 //! | `/user/settings/appearance` | language and theme |
 //! | `/user/settings/keys` | SSH keys (a placeholder until M08) |
 //! | `/user/settings/applications` | access tokens, connected applications (OAuth grants) with revoke, the user's own OAuth applications |
@@ -19,7 +20,7 @@ use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
-use cove_auth_web::SignedInUser;
+use cove_auth_web::{SessionCookieUpdate, SignedInUser};
 use cove_core::oauth::{
     self, ApplicationInfo, ApplicationQuery, CreateApplication, GrantInfo, GrantQuery, UpdateApplication,
 };
@@ -81,9 +82,9 @@ pub(crate) fn routes() -> Router<Ctx> {
 }
 
 #[derive(Default, Deserialize)]
-struct SavedQuery {
+pub(super) struct SavedQuery {
     #[serde(default)]
-    saved: Option<String>,
+    pub(super) saved: Option<String>,
 }
 
 fn unprocessable(mut response: Response) -> Response {
@@ -341,8 +342,17 @@ async fn password_save(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) 
         current: Some(Password::new(form.current_password)),
         new: Password::new(form.new_password),
     };
-    match users::set_password(&ctx, user.actor(), input).await {
-        Ok(()) => return Redirect::to("/user/settings/account?saved=1").into_response(),
+    // The other sessions end and this one gets a new value (E04.10).
+    match users::set_password_keeping(&ctx, user.actor(), input, user.session().id).await {
+        Ok(rotated) => {
+            let mut response = Redirect::to("/user/settings/account?saved=1").into_response();
+            if let Some(secret) = rotated.secret {
+                response
+                    .extensions_mut()
+                    .insert(SessionCookieUpdate::NewValue(secret));
+            }
+            return response;
+        }
         Err(Error::Invalid { fields }) => {
             for field in fields {
                 let text = text_for(field.code);

@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -417,6 +417,52 @@ Result:
 | `message` | string | yes | What happened and how to go on. |
 
 Schemas: [`snapshots/revoke_token.json`](../../crates/cove-mcp/snapshots/revoke_token.json)
+
+### `list_sessions`: List browser sessions
+
+List the browser sessions signed in to your account (or another user's as an administrator), most recently used first, with device, address and last use. Never shows session values. Use revoke_session to end one.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | no | Whose sessions: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sessions` | array of SessionView | yes | The sessions, most recently used first (at most 50). |
+
+Schemas: [`snapshots/list_sessions.json`](../../crates/cove-mcp/snapshots/list_sessions.json)
+
+### `revoke_session`: Revoke a browser session
+
+End a browser session by id: the browser is signed out at its next request. Give confirm with the session's id as text. Cannot be undone; the user signs in again.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The session's id as text, to confirm which session ends. A wrong value changes nothing. |
+| `session` | integer | yes | The session's id, from list_sessions. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the ended session. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/revoke_session.json`](../../crates/cove-mcp/snapshots/revoke_session.json)
 
 ## Toolset `repositories`: Repositories
 
