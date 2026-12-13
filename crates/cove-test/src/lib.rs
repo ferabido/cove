@@ -27,8 +27,10 @@
 //! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |
 //! | Repositories with history | [`RepoFixture`] |
 //! | Query budgets | [`count_queries`], [`assert_query_budget`], [`TestServer::count_queries`] |
+//! | Who may do what with a repository, over a transport | [`access_matrix`] |
 //! | Processes of the server | [`TestServer::assert_no_child_processes`], [`processes`] |
 
+pub mod access_matrix;
 pub mod clients;
 pub mod csrf;
 pub mod fixtures;

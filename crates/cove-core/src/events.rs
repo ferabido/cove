@@ -35,7 +35,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
-use crate::repos::Visibility;
+use crate::repos::{Role, Visibility};
 
 /// Something that happened and was committed. New kinds are added as their domains arrive.
 ///
@@ -60,6 +60,12 @@ pub enum Event {
     RepositoryDeleted(RepositoryDeleted),
     /// References of a repository were updated by a push (published by the git transport, M03).
     RepositoryPushed(RepositoryPushed),
+    /// A user became a collaborator of a repository.
+    CollaboratorAdded(CollaboratorAdded),
+    /// A collaborator's role changed.
+    CollaboratorChanged(CollaboratorChanged),
+    /// A collaborator was removed, or left.
+    CollaboratorRemoved(CollaboratorRemoved),
 }
 
 impl Event {
@@ -74,6 +80,9 @@ impl Event {
             Self::RepositoryUnarchived(_) => "repository.unarchived",
             Self::RepositoryDeleted(_) => "repository.deleted",
             Self::RepositoryPushed(_) => "repository.pushed",
+            Self::CollaboratorAdded(_) => "repository.collaborator_added",
+            Self::CollaboratorChanged(_) => "repository.collaborator_changed",
+            Self::CollaboratorRemoved(_) => "repository.collaborator_removed",
         }
     }
 }
@@ -253,6 +262,78 @@ impl RepositoryPushed {
     #[allow(dead_code, reason = "published by the git transport, M03")]
     pub(crate) fn new(repository: RepoId) -> Self {
         Self { repository }
+    }
+}
+
+/// A user became a collaborator of a repository.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CollaboratorAdded {
+    /// The repository.
+    pub repository: RepoId,
+    /// The new collaborator.
+    pub user: UserId,
+    /// Their role.
+    pub role: Role,
+}
+
+impl CollaboratorAdded {
+    pub(crate) fn new(repository: RepoId, user: UserId, role: Role) -> Self {
+        Self {
+            repository,
+            user,
+            role,
+        }
+    }
+}
+
+/// A collaborator's role changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CollaboratorChanged {
+    /// The repository.
+    pub repository: RepoId,
+    /// The collaborator.
+    pub user: UserId,
+    /// The new role.
+    pub role: Role,
+    /// The role before.
+    pub previous_role: Role,
+}
+
+impl CollaboratorChanged {
+    pub(crate) fn new(repository: RepoId, user: UserId, role: Role, previous_role: Role) -> Self {
+        Self {
+            repository,
+            user,
+            role,
+            previous_role,
+        }
+    }
+}
+
+/// A collaborator was removed by an admin of the repository, or left it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CollaboratorRemoved {
+    /// The repository.
+    pub repository: RepoId,
+    /// The former collaborator.
+    pub user: UserId,
+    /// The role they had.
+    pub role: Role,
+    /// They left on their own.
+    pub left: bool,
+}
+
+impl CollaboratorRemoved {
+    pub(crate) fn new(repository: RepoId, user: UserId, role: Role, left: bool) -> Self {
+        Self {
+            repository,
+            user,
+            role,
+            left,
+        }
     }
 }
 

@@ -185,6 +185,10 @@ pub mod codes {
     /// A repository does not exist or may not be seen by the one it is meant for (one code for both, so
     /// nothing is revealed).
     pub const UNKNOWN_REPOSITORY: &str = "unknown_repository";
+    /// The value names a disabled user account (a new collaborator).
+    pub const DISABLED: &str = "disabled";
+    /// The value names the repository's owner, who cannot be its collaborator.
+    pub const IS_OWNER: &str = "is_owner";
 
     // Conflict codes.
 
@@ -203,6 +207,10 @@ pub mod codes {
     pub const ADMIN_EXISTS: &str = "admin_exists";
     /// The repository is archived: it is read-only until an admin unarchives it.
     pub const REPOSITORY_ARCHIVED: &str = "repository_archived";
+    /// The user is a collaborator of the repository already (change the role instead).
+    pub const COLLABORATOR_EXISTS: &str = "collaborator_exists";
+    /// The user is no collaborator of the repository (the owner never is).
+    pub const NOT_COLLABORATOR: &str = "not_collaborator";
 }
 
 #[cfg(test)]

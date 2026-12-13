@@ -133,11 +133,17 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
   built from one, so a service cannot hand out a repository it did not check.
 - The grants (collaborator role) are read with the row and kept for the rest of the call, never across
   calls; a command uses `Db::Tx(uow.tx())` so it sees its own changes.
-- Lists filter in SQL with `resolver.listing()` and read the grants with the rows
-  (`ListRepos::viewer`, `resolver.remember(row)`); tests compare that filter with the check for every kind
-  of actor, visibility and role.
+- Lists and discovery searches filter in SQL with `resolver.listing()` and read the grants with the rows
+  (`viewer`, `resolver.remember(row)`); tests compare that filter with the check for every kind of
+  actor, visibility and role.
+- Collaborators (`cove_core::collaborators`: add, set role, remove, list, leave) are repository settings:
+  their services decide through the same resolver (`Wanted::SETTINGS`, `Wanted::read(Unit::Settings)`
+  for the list).
 - A source scan in `crates/cove-core/src/tests/repos_access.rs` proves that every public function of
-  `repos/mod.rs` and `repos/settings.rs` calls into `access`.
+  `repos/mod.rs`, `repos/settings.rs` and `collaborators/mod.rs` calls into `access`, and classifies each
+  by what it does on an archived repository.
+- `cove_test::access_matrix` checks one table of personas, credentials and visibilities over every
+  transport ([testing.md](testing.md)).
 
 ## A command
 

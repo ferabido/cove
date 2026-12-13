@@ -1,0 +1,823 @@
+//! The access matrix of repositories (E05.4, E05.5): one table of who may do what with a repository of
+//! each visibility, checked over every transport.
+//!
+//! A row of the table ([`table`]) is a [`Who`]: a [`Persona`] (anonymous, an administrator of the
+//! instance, the owner, a collaborator of each [`Role`], another user) with a [`Credential`] (the user
+//! themself, or an access token with scopes, read-only, restricted). A cell is the outcome of an
+//! [`Action`] on the repository of one visibility. The table is written down, not computed from the
+//! access check, so it is the specification the transports are held to.
+//!
+//! A transport ([`Transport`]) performs an action as someone and reports what it saw ([`Outcome`]);
+//! [`check`] builds the users, repositories, collaborators and tokens through the services
+//! ([`World::build`]), runs every cell once without and once with "require sign-in" and fails with
+//! every cell that differs. A transport that cannot perform an action yet (no tool for it) answers
+//! `None` and the cell is skipped; one that hides an action from a caller (MCP lists only the tools a
+//! token's scopes allow) answers [`Outcome::Unavailable`], which counts as any refusal.
+//!
+//! ```no_run
+//! use cove_test::TestServer;
+//! use cove_test::access_matrix::{self, McpTransport};
+//!
+//! # async fn example() {
+//! let server = TestServer::start().await;
+//! let world = access_matrix::World::build(&server).await;
+//! let report = access_matrix::check(&world, &mut McpTransport::new(&server)).await;
+//! assert!(report.checked > 0);
+//! # }
+//! ```
+
+use std::collections::HashMap;
+use std::future::Future;
+
+use cove_core::collaborators::{self, AddCollaborator, RemoveCollaborator, Role};
+use cove_core::instance::{self, UpdateInstanceSettings};
+use cove_core::repos::{
+    self, CreateRepository, RepoAccess, RepoRef, RepositoryQuery, UpdateRepository, Visibility,
+};
+use cove_core::tokens::{self, CreateToken};
+use cove_core::users::{self, CreateUser, UserRef};
+use cove_core::{Actor, Ctx, Error, PageRequest, RepoId, Scopes, UserId};
+use serde_json::{Value, json};
+
+use crate::{McpClient, TestServer};
+
+/// The visibilities, in the order of the cells of a [`Row`].
+pub const VISIBILITIES: [Visibility; 3] = [Visibility::Public, Visibility::Internal, Visibility::Private];
+
+/// The person acting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Persona {
+    /// Not signed in.
+    Anonymous,
+    /// An administrator of the instance.
+    Admin,
+    /// The owner of the repositories.
+    Owner,
+    /// A collaborator of the repositories with this role.
+    Collaborator(Role),
+    /// A signed-in user without a role in the repositories.
+    Other,
+}
+
+/// Which repositories a token is restricted to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Restriction {
+    /// None.
+    None,
+    /// The repositories of the matrix.
+    Targets,
+    /// Another repository of the owner.
+    Elsewhere,
+}
+
+/// How a persona acts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Credential {
+    /// As the user themself: a session (a token with every scope where a transport knows only tokens).
+    User,
+    /// An access token.
+    Token {
+        /// The scopes, as `Scopes::parse` reads them.
+        scopes: &'static str,
+        /// Read-only.
+        read_only: bool,
+        /// The repository restriction.
+        restriction: Restriction,
+    },
+}
+
+/// A row's actor: a persona with a credential.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Who {
+    /// The person.
+    pub persona: Persona,
+    /// How they act.
+    pub credential: Credential,
+}
+
+/// What is done with a repository; the characters of a cell, in this order ([`ACTIONS`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Action {
+    /// Get it (code, read): the permission shown.
+    Read,
+    /// List the owner's repositories by its name: listed or not.
+    List,
+    /// Change its description (settings, write).
+    UpdateSettings,
+    /// Delete it (settings, write).
+    Delete,
+    /// List its collaborators (settings, read).
+    ListCollaborators,
+    /// Add a collaborator (settings, write).
+    AddCollaborator,
+}
+
+/// The actions, in the order of the characters of a cell.
+pub const ACTIONS: [Action; 6] = [
+    Action::Read,
+    Action::List,
+    Action::UpdateSettings,
+    Action::Delete,
+    Action::ListCollaborators,
+    Action::AddCollaborator,
+];
+
+/// A row of the table: who, and per visibility ([`VISIBILITIES`]) one character per action ([`ACTIONS`]):
+/// `R`, `W`, `A` read with that permission; `Y` listed or done; `-` not listed; `N` not found, `F`
+/// forbidden, `U` unauthenticated. With "require sign-in" anonymous actors get `U` everywhere and
+/// nothing else changes.
+#[derive(Clone, Copy, Debug)]
+pub struct Row {
+    /// Who acts.
+    pub who: Who,
+    /// The cells: public, internal, private.
+    pub cells: [&'static str; 3],
+}
+
+/// The expected outcomes.
+pub fn table() -> Vec<Row> {
+    use Persona::{Admin, Anonymous, Collaborator, Other, Owner};
+    const ALL: &str = "AYYYYY";
+    const READER: &str = "RYFFFF";
+    const WRITER: &str = "WYFFFF";
+    // An admin's read token: reads the settings (the collaborators) too, changes nothing.
+    const ADMIN_READER: &str = "RYFFYF";
+    const HIDDEN: &str = "N-NNNN";
+    let user = |persona| Who {
+        persona,
+        credential: Credential::User,
+    };
+    let token = |persona, scopes, read_only, restriction| Who {
+        persona,
+        credential: Credential::Token {
+            scopes,
+            read_only,
+            restriction,
+        },
+    };
+    let row = |who, public, internal, private| Row {
+        who,
+        cells: [public, internal, private],
+    };
+    let none = Restriction::None;
+    vec![
+        row(user(Anonymous), "RYUUUU", HIDDEN, HIDDEN),
+        row(user(Admin), ALL, ALL, ALL),
+        row(user(Owner), ALL, ALL, ALL),
+        row(user(Collaborator(Role::Read)), READER, READER, READER),
+        row(user(Collaborator(Role::Write)), WRITER, WRITER, WRITER),
+        row(user(Collaborator(Role::Admin)), ALL, ALL, ALL),
+        row(user(Other), READER, READER, HIDDEN),
+        row(token(Owner, "all", false, none), ALL, ALL, ALL),
+        row(
+            token(Owner, "read:repository", false, none),
+            ADMIN_READER,
+            ADMIN_READER,
+            ADMIN_READER,
+        ),
+        row(
+            token(Owner, "write:repository", true, none),
+            ADMIN_READER,
+            ADMIN_READER,
+            ADMIN_READER,
+        ),
+        row(
+            token(Owner, "write:issue", false, none),
+            "FFFFFF",
+            "NFNNNN",
+            "NFNNNN",
+        ),
+        row(token(Owner, "all", false, Restriction::Targets), ALL, ALL, ALL),
+        row(
+            token(Owner, "all", false, Restriction::Elsewhere),
+            HIDDEN,
+            HIDDEN,
+            HIDDEN,
+        ),
+        row(
+            token(Collaborator(Role::Read), "all", false, Restriction::Targets),
+            READER,
+            READER,
+            READER,
+        ),
+        row(
+            token(Collaborator(Role::Write), "write:repository", false, none),
+            WRITER,
+            WRITER,
+            WRITER,
+        ),
+        row(
+            token(Collaborator(Role::Admin), "read:repository", false, none),
+            ADMIN_READER,
+            ADMIN_READER,
+            ADMIN_READER,
+        ),
+        row(token(Other, "all", false, none), READER, READER, HIDDEN),
+        row(
+            token(Admin, "write:admin", false, none),
+            "FFFFFF",
+            "NFNNNN",
+            "NFNNNN",
+        ),
+    ]
+}
+
+/// A repository of the matrix.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// The id.
+    pub id: RepoId,
+    /// The owner's name.
+    pub owner: String,
+    /// The repository's name.
+    pub name: String,
+    /// Its visibility.
+    pub visibility: Visibility,
+}
+
+impl Target {
+    /// `owner/name`.
+    pub fn full_name(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+/// What a transport needs to act as a [`Who`].
+#[derive(Clone, Copy, Debug)]
+pub enum Credentials<'a> {
+    /// Not signed in.
+    Anonymous,
+    /// The user themself: their id, and a token with every scope for transports that know only tokens.
+    User {
+        /// The user.
+        id: UserId,
+        /// A token of the user with the scope `all`.
+        token: &'a str,
+    },
+    /// An access token.
+    Token(&'a str),
+}
+
+/// The users, repositories, collaborators and tokens of the matrix, made through the services.
+pub struct World {
+    ctx: Ctx,
+    users: HashMap<Persona, UserId>,
+    user_tokens: HashMap<Persona, String>,
+    tokens: HashMap<Who, String>,
+    newcomer: UserId,
+    targets: Vec<Target>,
+    /// Copies to delete, per row, visibility and "require sign-in".
+    copies: HashMap<(Who, Visibility, bool), Target>,
+}
+
+/// The owner's name.
+const OWNER: &str = "owner";
+/// The user added by [`Action::AddCollaborator`] (and removed again).
+const NEWCOMER: &str = "newcomer";
+
+impl World {
+    /// Makes the users, repositories, collaborators and tokens through the services of `server`.
+    pub async fn build(server: &TestServer) -> World {
+        let ctx = server.services().clone();
+        let system = Actor::System;
+        let mut users = HashMap::new();
+        for (persona, name, is_admin) in [
+            (Persona::Admin, "root", true),
+            (Persona::Owner, OWNER, false),
+            (Persona::Collaborator(Role::Read), "reader", false),
+            (Persona::Collaborator(Role::Write), "writer", false),
+            (Persona::Collaborator(Role::Admin), "maintainer", false),
+            (Persona::Other, "outsider", false),
+        ] {
+            users.insert(persona, create_user(&ctx, name, is_admin).await);
+        }
+        let newcomer = create_user(&ctx, NEWCOMER, false).await;
+
+        // The targets, a copy per expected deletion, and a repository the restricted tokens may not see.
+        let mut targets = Vec::new();
+        for visibility in VISIBILITIES {
+            targets.push(create_repo(&ctx, &format!("{visibility:?}").to_lowercase(), visibility).await);
+        }
+        let mut copies = HashMap::new();
+        let delete = ACTIONS
+            .iter()
+            .position(|action| *action == Action::Delete)
+            .unwrap_or_default();
+        for (n, row) in table().into_iter().enumerate() {
+            for (cells, visibility) in row.cells.into_iter().zip(VISIBILITIES) {
+                for require_sign_in in [false, true] {
+                    let anonymous = require_sign_in && row.who.persona == Persona::Anonymous;
+                    if cells.as_bytes()[delete] == b'Y' && !anonymous {
+                        let name = format!("delete-{n}-{visibility:?}-{require_sign_in}").to_lowercase();
+                        let copy = create_repo(&ctx, &name, visibility).await;
+                        copies.insert((row.who, visibility, require_sign_in), copy);
+                    }
+                }
+            }
+        }
+        let elsewhere = create_repo(&ctx, "elsewhere", Visibility::Private).await;
+        for target in targets.iter().chain(copies.values()) {
+            for role in [Role::Read, Role::Write, Role::Admin] {
+                let input = AddCollaborator {
+                    repo: target.id.into(),
+                    user: users[&Persona::Collaborator(role)].into(),
+                    role,
+                };
+                collaborators::add_collaborator(&ctx, &system, input)
+                    .await
+                    .expect("add a collaborator");
+            }
+        }
+
+        // A token with every scope per user, and the tokens of the rows.
+        let mut user_tokens = HashMap::new();
+        for (persona, user) in &users {
+            let secret = create_token(&ctx, *user, "session", "all", false, None).await;
+            user_tokens.insert(*persona, secret);
+        }
+        let all_targets: Vec<RepoId> = targets
+            .iter()
+            .chain(copies.values())
+            .map(|target| target.id)
+            .collect();
+        let mut tokens = HashMap::new();
+        for (n, row) in table().into_iter().enumerate() {
+            let Credential::Token {
+                scopes,
+                read_only,
+                restriction,
+            } = row.who.credential
+            else {
+                continue;
+            };
+            let repositories = match restriction {
+                Restriction::None => None,
+                Restriction::Targets => Some(all_targets.clone()),
+                Restriction::Elsewhere => Some(vec![elsewhere.id]),
+            };
+            let user = users[&row.who.persona];
+            let secret = create_token(&ctx, user, &format!("row-{n}"), scopes, read_only, repositories).await;
+            tokens.insert(row.who, secret);
+        }
+        World {
+            ctx,
+            users,
+            user_tokens,
+            tokens,
+            newcomer,
+            targets,
+            copies,
+        }
+    }
+
+    /// The service context.
+    pub fn ctx(&self) -> &Ctx {
+        &self.ctx
+    }
+
+    /// How `who` acts.
+    pub fn credentials(&self, who: &Who) -> Credentials<'_> {
+        match (who.persona, who.credential) {
+            (Persona::Anonymous, _) => Credentials::Anonymous,
+            (persona, Credential::User) => Credentials::User {
+                id: self.users[&persona],
+                token: &self.user_tokens[&persona],
+            },
+            (_, Credential::Token { .. }) => Credentials::Token(&self.tokens[who]),
+        }
+    }
+
+    /// The user [`Action::AddCollaborator`] adds.
+    pub fn newcomer(&self) -> (UserId, &'static str) {
+        (self.newcomer, NEWCOMER)
+    }
+
+    /// The repository of `visibility`.
+    pub fn target(&self, visibility: Visibility) -> &Target {
+        self.targets
+            .iter()
+            .find(|target| target.visibility == visibility)
+            .expect("a target per visibility")
+    }
+
+    /// Turns "require sign-in" on or off.
+    pub async fn set_require_sign_in(&self, on: bool) {
+        let input = UpdateInstanceSettings {
+            require_sign_in: Some(on),
+            ..Default::default()
+        };
+        instance::update_instance_settings(&self.ctx, &Actor::System, input)
+            .await
+            .expect("change require sign-in");
+    }
+
+    /// Takes the newcomer out of `target` again after a successful [`Action::AddCollaborator`].
+    async fn remove_newcomer(&self, target: &Target) {
+        let input = RemoveCollaborator {
+            repo: target.id.into(),
+            user: self.newcomer.into(),
+        };
+        collaborators::remove_collaborator(&self.ctx, &Actor::System, input)
+            .await
+            .expect("remove the newcomer");
+    }
+}
+
+async fn create_user(ctx: &Ctx, name: &str, is_admin: bool) -> UserId {
+    let input = CreateUser {
+        name: name.to_owned(),
+        email: format!("{name}@example.org"),
+        is_admin,
+        ..Default::default()
+    };
+    users::create_user(ctx, &Actor::System, input)
+        .await
+        .expect("create a user")
+        .id
+}
+
+async fn create_repo(ctx: &Ctx, name: &str, visibility: Visibility) -> Target {
+    let input = CreateRepository {
+        owner: Some(UserRef::Name(OWNER.to_owned())),
+        name: name.to_owned(),
+        visibility,
+        ..Default::default()
+    };
+    let repo = repos::create_repository(ctx, &Actor::System, input)
+        .await
+        .expect("create a repository");
+    Target {
+        id: repo.id,
+        owner: OWNER.to_owned(),
+        name: repo.name,
+        visibility,
+    }
+}
+
+async fn create_token(
+    ctx: &Ctx,
+    user: UserId,
+    name: &str,
+    scopes: &str,
+    read_only: bool,
+    repositories: Option<Vec<RepoId>>,
+) -> String {
+    let input = CreateToken {
+        user: Some(user.into()),
+        name: name.to_owned(),
+        scopes: Scopes::parse(scopes).expect("scopes"),
+        read_only,
+        repositories,
+        ..Default::default()
+    };
+    let created = tokens::create_token(ctx, &Actor::System, input)
+        .await
+        .expect("create a token");
+    created.secret.expose().to_owned()
+}
+
+/// A refusal, by the service error it stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// `not_found`.
+    NotFound,
+    /// `forbidden`.
+    Forbidden,
+    /// `unauthenticated`.
+    Unauthenticated,
+}
+
+impl Refusal {
+    /// The refusal of an error code (`not_found`, ...), `None` for any other code.
+    pub fn from_code(code: &str) -> Option<Refusal> {
+        match code {
+            "not_found" => Some(Refusal::NotFound),
+            "forbidden" => Some(Refusal::Forbidden),
+            "unauthenticated" => Some(Refusal::Unauthenticated),
+            _ => None,
+        }
+    }
+
+    fn letter(self) -> char {
+        match self {
+            Refusal::NotFound => 'N',
+            Refusal::Forbidden => 'F',
+            Refusal::Unauthenticated => 'U',
+        }
+    }
+}
+
+/// What a transport saw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Read, with the permission shown.
+    Read(RepoAccess),
+    /// The list showed the repository (`true`) or not.
+    Listed(bool),
+    /// Done.
+    Done,
+    /// Refused.
+    Refused(Refusal),
+    /// Not offered to this caller (an MCP tool hidden by the token's scopes): counts as any refusal.
+    Unavailable,
+    /// Anything else (an unexpected error code, a malformed answer).
+    Failed(String),
+}
+
+impl Outcome {
+    /// The outcome of a service error.
+    pub fn of_error(error: &Error) -> Outcome {
+        match Refusal::from_code(error.code()) {
+            Some(refusal) => Outcome::Refused(refusal),
+            None => Outcome::Failed(format!("{error:?}")),
+        }
+    }
+
+    /// Whether this outcome is what the character `expected` of a [`Row`] says.
+    pub fn matches(&self, expected: char) -> bool {
+        match self {
+            Outcome::Read(level) => {
+                let letter = match level {
+                    RepoAccess::Read => 'R',
+                    RepoAccess::Write => 'W',
+                    RepoAccess::Admin => 'A',
+                };
+                letter == expected
+            }
+            Outcome::Listed(listed) => expected == if *listed { 'Y' } else { '-' },
+            Outcome::Done => expected == 'Y',
+            Outcome::Refused(refusal) => refusal.letter() == expected,
+            Outcome::Unavailable => matches!(expected, 'N' | 'F' | 'U'),
+            Outcome::Failed(_) => false,
+        }
+    }
+}
+
+/// A way to act on the forge: the services, MCP, the web UI, REST, git transports.
+pub trait Transport {
+    /// Its name, for failure messages.
+    fn name(&self) -> &'static str;
+
+    /// Forgets what it holds for the callers (connections): "require sign-in" changed.
+    fn reset(&mut self) -> impl Future<Output = ()>;
+
+    /// Performs `action` on `target` as `who` (credentials from `world`); `None` when the transport
+    /// has no way to perform the action yet.
+    fn perform(
+        &mut self,
+        world: &World,
+        who: &Who,
+        action: Action,
+        target: &Target,
+    ) -> impl Future<Output = Option<Outcome>>;
+}
+
+/// What [`check`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Report {
+    /// Cells compared.
+    pub checked: usize,
+    /// Cells the transport cannot perform yet.
+    pub skipped: usize,
+}
+
+/// Runs every cell of [`table`] over `transport`, without and with "require sign-in"; panics with
+/// every cell whose outcome differs from the table.
+pub async fn check<T: Transport>(world: &World, transport: &mut T) -> Report {
+    let mut mismatches = Vec::new();
+    let mut report = Report {
+        checked: 0,
+        skipped: 0,
+    };
+    for require_sign_in in [false, true] {
+        world.set_require_sign_in(require_sign_in).await;
+        transport.reset().await;
+        for row in table() {
+            let anonymous = require_sign_in && row.who.persona == Persona::Anonymous;
+            for (cells, visibility) in row.cells.into_iter().zip(VISIBILITIES) {
+                for (action, expected) in ACTIONS.into_iter().zip(cells.chars()) {
+                    let expected = if anonymous { 'U' } else { expected };
+                    let target = match world.copies.get(&(row.who, visibility, require_sign_in)) {
+                        Some(copy) if action == Action::Delete && expected == 'Y' => copy,
+                        _ => world.target(visibility),
+                    };
+                    let Some(outcome) = transport.perform(world, &row.who, action, target).await else {
+                        report.skipped += 1;
+                        continue;
+                    };
+                    report.checked += 1;
+                    if action == Action::AddCollaborator && outcome == Outcome::Done {
+                        world.remove_newcomer(target).await;
+                    }
+                    if !outcome.matches(expected) {
+                        mismatches.push(format!(
+                            "{:?} {:?} {visibility:?} {action:?} (sign-in {require_sign_in}): expected {expected}, got {outcome:?}",
+                            row.who.persona, row.who.credential
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    world.set_require_sign_in(false).await;
+    transport.reset().await;
+    assert!(
+        mismatches.is_empty(),
+        "the access matrix over {} has {} wrong cells:\n{}",
+        transport.name(),
+        mismatches.len(),
+        mismatches.join("\n")
+    );
+    report
+}
+
+/// The services of `cove-core`, called directly: the reference transport.
+#[derive(Debug, Default)]
+pub struct ServiceTransport;
+
+impl ServiceTransport {
+    async fn actor(world: &World, who: &Who) -> Result<Actor, Error> {
+        match world.credentials(who) {
+            Credentials::Anonymous => Ok(Actor::Anonymous),
+            Credentials::User { id, .. } => users::user_actor(world.ctx(), &Actor::System, id.into()).await,
+            Credentials::Token(secret) => tokens::authenticate_token(world.ctx(), secret).await,
+        }
+    }
+}
+
+impl Transport for ServiceTransport {
+    fn name(&self) -> &'static str {
+        "the services"
+    }
+
+    async fn reset(&mut self) {}
+
+    async fn perform(
+        &mut self,
+        world: &World,
+        who: &Who,
+        action: Action,
+        target: &Target,
+    ) -> Option<Outcome> {
+        let ctx = world.ctx();
+        let actor = match Self::actor(world, who).await {
+            Ok(actor) => actor,
+            Err(error) => return Some(Outcome::of_error(&error)),
+        };
+        let repo = RepoRef::Id(target.id);
+        let result = match action {
+            Action::Read => repos::get_repository(ctx, &actor, repo)
+                .await
+                .map(|repo| Outcome::Read(repo.permission)),
+            Action::List => {
+                let query = RepositoryQuery {
+                    owner: Some(target.owner.clone()),
+                    name_prefix: Some(target.name.clone()),
+                    ..Default::default()
+                };
+                repos::list_repositories(ctx, &actor, query, PageRequest::first().with_limit(100))
+                    .await
+                    .map(|page| Outcome::Listed(page.items.iter().any(|item| item.id == target.id)))
+            }
+            Action::UpdateSettings => {
+                let mut change = UpdateRepository::of(target.id);
+                change.description = Some(format!("changed by {:?}", who.persona));
+                repos::update_repository(ctx, &actor, change)
+                    .await
+                    .map(|_| Outcome::Done)
+            }
+            Action::Delete => repos::delete_repository(ctx, &actor, repo)
+                .await
+                .map(|()| Outcome::Done),
+            Action::ListCollaborators => {
+                collaborators::list_collaborators(ctx, &actor, repo, PageRequest::first())
+                    .await
+                    .map(|_| Outcome::Done)
+            }
+            Action::AddCollaborator => {
+                let input = AddCollaborator {
+                    repo,
+                    user: world.newcomer().0.into(),
+                    role: Role::Read,
+                };
+                collaborators::add_collaborator(ctx, &actor, input)
+                    .await
+                    .map(|_| Outcome::Done)
+            }
+        };
+        Some(result.unwrap_or_else(|error| Outcome::of_error(&error)))
+    }
+}
+
+/// The MCP endpoint (`/mcp?toolsets=all`), one connection per row; users act through a token with every
+/// scope. The collaborator actions have no tools yet (E05.9) and are skipped.
+pub struct McpTransport {
+    url: String,
+    clients: HashMap<Who, Result<McpClient, String>>,
+}
+
+impl McpTransport {
+    /// The transport of `server`'s MCP endpoint.
+    pub fn new(server: &TestServer) -> McpTransport {
+        McpTransport {
+            url: server.url("/mcp?toolsets=all"),
+            clients: HashMap::new(),
+        }
+    }
+
+    /// Calls `tool` as `who`: its structured result or the outcome of its refusal.
+    async fn call(
+        &mut self,
+        world: &World,
+        who: &Who,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Value, Outcome> {
+        if !self.clients.contains_key(who) {
+            let token = match world.credentials(who) {
+                Credentials::Anonymous => None,
+                Credentials::User { token, .. } | Credentials::Token(token) => Some(token),
+            };
+            let client = McpClient::try_connect(&self.url, token).await;
+            self.clients.insert(*who, client);
+        }
+        let client = match &self.clients[who] {
+            Ok(client) => client,
+            // The endpoint refuses anonymous connections while the instance requires signing in.
+            Err(_) if who.persona == Persona::Anonymous => {
+                return Err(Outcome::Refused(Refusal::Unauthenticated));
+            }
+            Err(error) => return Err(Outcome::Failed(format!("cannot connect: {error}"))),
+        };
+        match client.try_call_raw(tool, arguments).await {
+            Err(error) if error.to_string().contains("unknown tool") => Err(Outcome::Unavailable),
+            Err(error) => Err(Outcome::Failed(error.to_string())),
+            Ok(result) if result.is_error == Some(true) => {
+                let error = crate::mcp::error_of(&result);
+                let code = error["code"].as_str().unwrap_or_default();
+                Err(match Refusal::from_code(code) {
+                    Some(refusal) => Outcome::Refused(refusal),
+                    None => Outcome::Failed(error.to_string()),
+                })
+            }
+            Ok(result) => Ok(result.structured_content.unwrap_or_default()),
+        }
+    }
+}
+
+impl Transport for McpTransport {
+    fn name(&self) -> &'static str {
+        "MCP"
+    }
+
+    async fn reset(&mut self) {
+        for (_, client) in self.clients.drain() {
+            if let Ok(client) = client {
+                client.close().await;
+            }
+        }
+    }
+
+    async fn perform(
+        &mut self,
+        world: &World,
+        who: &Who,
+        action: Action,
+        target: &Target,
+    ) -> Option<Outcome> {
+        let id = target.id.get();
+        let (tool, arguments) = match action {
+            Action::Read => ("get_repository", json!({ "repository": id })),
+            Action::List => (
+                "list_repositories",
+                json!({ "owner": target.owner, "name_prefix": target.name, "limit": 100 }),
+            ),
+            Action::UpdateSettings => (
+                "update_repository",
+                json!({ "repository": id, "description": format!("changed by {:?}", who.persona) }),
+            ),
+            Action::Delete => (
+                "delete_repository",
+                json!({ "repository": id, "confirm": target.full_name() }),
+            ),
+            Action::ListCollaborators | Action::AddCollaborator => return None,
+        };
+        let result = match self.call(world, who, tool, arguments).await {
+            Ok(result) => result,
+            Err(outcome) => return Some(outcome),
+        };
+        Some(match action {
+            Action::Read => match result["permission"].as_str() {
+                Some("read") => Outcome::Read(RepoAccess::Read),
+                Some("write") => Outcome::Read(RepoAccess::Write),
+                Some("admin") => Outcome::Read(RepoAccess::Admin),
+                _ => Outcome::Failed(format!("no permission in {result}")),
+            },
+            Action::List => {
+                let items = result["items"].as_array().cloned().unwrap_or_default();
+                Outcome::Listed(items.iter().any(|item| item["id"] == json!(id)))
+            }
+            _ => Outcome::Done,
+        })
+    }
+}

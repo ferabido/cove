@@ -210,6 +210,24 @@ through a variable. The generated reference `docs/mcp/tools.md` and the schema s
 drift by `tests/reference.rs` and `tests/schemas.rs`. The inspector's command line runs against the built
 binary in CI (`scripts/mcp-conformance.sh`, see [ci.md](ci.md)).
 
+## The access matrix of repositories
+
+`cove_test::access_matrix` holds one written-down table of who may do what with a repository (E05.4,
+E05.5): rows are personas (anonymous, administrator, owner, collaborator of each role, another user) with
+a credential (the user, or a token with scopes, read-only, restricted), cells the outcome of an action
+(read with the permission shown, list, change settings, delete, list and add collaborators) on a public,
+an internal and a private repository. `World::build(&server)` makes the users, repositories,
+collaborators and tokens through the services; `check(&world, &mut transport)` runs every cell without
+and with "require sign-in" and fails listing every wrong cell.
+
+A transport implements `Transport::perform(world, who, action, target)`: `None` when it has no way to do
+the action yet (the cell is skipped), `Outcome::Unavailable` when it hides the action from this caller (an
+MCP tool filtered by the token's scopes; it counts as any refusal). `ServiceTransport` (the services
+directly, `crates/cove-test/tests/access_matrix.rs`) is the reference; `McpTransport`
+(`crates/cove-mcp/tests/access_matrix.rs`) is the first interface. A new interface (web UI, REST, git
+over HTTP and SSH) adds its transport and a test of three lines; a new repository action adds a column
+and a branch in every transport.
+
 ## Query budgets
 
 Every query of the store is counted ([database.md](database.md#query-counter)).
