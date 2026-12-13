@@ -5,8 +5,8 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-# Equal to rgit's minimum supported Rust version.
-rust-version = "1.88"
+# sqlx 0.9 (needed for a bundled SQLite >= 3.54, RUSTSEC-2026-0459) requires Rust 1.94.
+rust-version = "1.94"
 license = "MIT"
 repository = "https://github.com/FloMaetschke/rgit-cove"
 publish = false
@@ -37,7 +37,10 @@ hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-grac
 http = "1"
 
 # Database
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+# `sqlite-bundled` only: the 0.9 feature `sqlite` would also switch on extension loading.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }
+# Named in `cove-store`'s `sqlx::Executor` implementations (boxed stream type).
+futures-core = "0.3"
 
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }
