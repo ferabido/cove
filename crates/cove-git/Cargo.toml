@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Test support for the tests of other crates (`RepoStorage::wait_for_cancel`); never in a release build.
+test-support = []
+
 # The only crate that depends on rgit.
 [dependencies]
 rgit.workspace = true

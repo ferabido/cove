@@ -13,3 +13,20 @@ workspace = true
 # An interface crate: it depends on cove-core and on nothing below it (ADR 0003).
 [dependencies]
 cove-core.workspace = true
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+axum.workspace = true
+http.workspace = true
+
+[dev-dependencies]
+# The slow test service behind the cancellation tests (`cove_core::testing`).
+cove-core = { workspace = true, features = ["test-support"] }
+# A real server of the harness for the endpoint tests (a dev-dependency cycle cargo allows for tests).
+cove-test.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
+reqwest.workspace = true

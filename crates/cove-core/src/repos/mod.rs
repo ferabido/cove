@@ -46,6 +46,7 @@ pub use self::access::RepoAccess;
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN};
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
+use crate::deadline::library_deadline;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, RepositoryCreated, RepositoryDeleted, RepositoryUpdated};
 use crate::page::{Cursor, Page, PageRequest};
@@ -55,7 +56,9 @@ use crate::users::UserRef;
 /// The default branch of a new repository when none is given.
 pub const DEFAULT_BRANCH: &str = "main";
 
-/// Time for the git work of a command (creating, `HEAD`, moving to the trash).
+/// Time for the git work of a command (creating, `HEAD`, moving to the trash); the deadline of the
+/// request, when earlier, cuts it short ([`library_deadline`]). Undoing work after a failed commit always
+/// gets the full time.
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time for emptying the trash (removing large directories).
 const PURGE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -351,7 +354,7 @@ pub async fn create_repository(
     };
     // Dropping `uow` on an error rolls the row back.
     ctx.repos()
-        .init(id.get(), init, GIT_TIMEOUT)
+        .init(id.get(), init, library_deadline(GIT_TIMEOUT))
         .await
         .map_err(|e| git_failed("create", id, &e))?;
     uow.publish(Event::RepositoryCreated(RepositoryCreated::new(
@@ -528,7 +531,7 @@ pub async fn update_repository(
     if head_moved {
         match ctx
             .repos()
-            .set_default_branch(old.id.get(), &new.default_branch, GIT_TIMEOUT)
+            .set_default_branch(old.id.get(), &new.default_branch, library_deadline(GIT_TIMEOUT))
             .await
         {
             Ok(()) => {}
@@ -578,7 +581,7 @@ pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Resul
     let deleted_at = uow.now().to_system_time();
     let entry = ctx
         .repos()
-        .trash(row.id.get(), deleted_at, GIT_TIMEOUT)
+        .trash(row.id.get(), deleted_at, library_deadline(GIT_TIMEOUT))
         .await
         .map_err(|e| git_failed("move to the trash", row.id, &e))?;
     if entry.is_none() {
@@ -680,6 +683,10 @@ pub(crate) async fn check_readable_by(
 
 /// Logs a failure of the git layer and answers `Internal`.
 fn git_failed(what: &'static str, repo: RepoId, error: &GitError) -> Error {
+    if matches!(error, GitError::DeadlineExceeded) {
+        tracing::warn!(repo = %repo, "cannot {what} a repository on disk in time");
+        return Error::DeadlineExceeded;
+    }
     tracing::error!(repo = %repo, error = %error, "cannot {what} a repository on disk");
     Error::Internal
 }

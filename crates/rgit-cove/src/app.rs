@@ -5,9 +5,9 @@
 //! migrations), binds the HTTP listener, builds the service context ([`Ctx`]: store, repository storage
 //! with its git executor, base URL, event bus with its subscribers, clock; built by `build_ctx`, which the
 //! admin command line shares), creates the first administrator from the bootstrap settings
-//! ([`crate::bootstrap`]), opens the control socket ([`crate::control`]) and serves in a background task.
-//! The returned [`Instance`] is the
-//! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
+//! ([`crate::bootstrap`]), opens the control socket ([`crate::control`]), mounts the MCP endpoint `/mcp`
+//! when `interfaces.mcp` is on ([`cove_mcp`]) and serves in a background task. The returned [`Instance`] is
+//! the handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
 //!
 //! Start-up does nothing expensive: the target is under 100 ms to ready on a warm machine
@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use axum::Router;
 use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
+use cove_mcp::{Mcp, McpConfig};
 use cove_store::{Store, StoreError, StoreOptions};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -86,6 +87,9 @@ pub struct Instance {
     store: Store,
     ctx: Ctx,
     git: GitExecutor,
+    // The MCP server, when `interfaces.mcp` is on: stopped first at shutdown, so open event streams do
+    // not hold the HTTP server's drain.
+    mcp: Option<Mcp>,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -144,7 +148,15 @@ impl Instance {
             }
         };
 
-        let router = http::router(Router::new(), &settings.http);
+        let mcp = settings
+            .interfaces
+            .mcp
+            .then(|| Mcp::builder(ctx.clone(), mcp_config(settings, local_addr)).build());
+        let mut routes = Router::new();
+        if let Some(mcp) = &mcp {
+            routes = routes.merge(mcp.router());
+        }
+        let router = http::router(routes, &settings.http);
         let (stop, stopped) = oneshot::channel::<()>();
         // The shutdown future completes on `shutdown` and also when the handle is dropped.
         let serve = tokio::spawn(server.serve(router, async move {
@@ -165,6 +177,7 @@ impl Instance {
             store,
             ctx,
             git,
+            mcp,
             stop: Some(stop),
             serve: Some(serve),
             control: Some(control),
@@ -207,6 +220,9 @@ impl Instance {
     /// event subscribers, closes the store, removes the control socket and releases the data directory
     /// lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
+        if let Some(mcp) = self.mcp.take() {
+            mcp.shutdown();
+        }
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
@@ -276,6 +292,18 @@ fn base_url(settings: &Settings, local_addr: SocketAddr) -> String {
         std::net::IpAddr::V6(ip) => format!("[{ip}]"),
     };
     format!("http://{host}:{}", local_addr.port())
+}
+
+/// The settings of the MCP server from the instance settings.
+fn mcp_config(settings: &Settings, local_addr: SocketAddr) -> McpConfig {
+    let mcp = &settings.mcp;
+    let mut config = McpConfig::new(base_url(settings, local_addr));
+    config.allowed_origins = mcp.allowed_origins.clone();
+    config.max_request_bytes = usize::try_from(mcp.max_request_bytes).unwrap_or(usize::MAX);
+    config.max_sessions = usize::try_from(mcp.max_sessions).unwrap_or(usize::MAX);
+    config.session_idle = std::time::Duration::from_secs(mcp.session_idle_secs);
+    config.call_timeout = std::time::Duration::from_secs(mcp.call_timeout_secs);
+    config
 }
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).

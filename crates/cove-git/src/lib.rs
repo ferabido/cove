@@ -17,6 +17,8 @@
 mod cache;
 mod executor;
 mod storage;
+#[cfg(feature = "test-support")]
+mod testing;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +27,8 @@ use std::path::{Path, PathBuf};
 pub use cache::{CacheStats, RepoCache};
 pub use executor::{Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
 pub use storage::{InitRepository, ObjectFormat, PurgeReport, RepoFacts, RepoStorage, TrashEntry};
+#[cfg(feature = "test-support")]
+pub use testing::CancelProbe;
 
 /// Errors of the git layer. The rgit error is kept as text so its type does not leak to callers.
 #[derive(Debug, thiserror::Error)]

@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Test support for the tests of the interfaces (`testing::wait_for_cancel`); never in a release build.
+test-support = ["cove-git/test-support"]
+
 # The functions: every business rule. No SQL here (that is `cove-store`), no rgit (that is `cove-git`).
 [dependencies]
 cove-store.workspace = true

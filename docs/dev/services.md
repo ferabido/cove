@@ -200,6 +200,7 @@ pub async fn list_users(ctx: &Ctx, actor: &Actor, query: UserQuery, page: PageRe
 | `Unauthenticated` | `unauthenticated` | needs a signed-in actor, or the credentials were refused |
 | `Conflict { code }` | `conflict` | contradicts the current state; `code` from `codes` (`name_taken`, ...) |
 | `Invalid { fields }` | `invalid` | every invalid field as `FieldError { field, code }` (`required`, `too_long`, `invalid`, ...) |
+| `DeadlineExceeded` | `deadline_exceeded` | the call ran out of time (the request's deadline or the service's own limit); its library work was cancelled |
 | `RateLimited { retry_after }` | `rate_limited` | too many attempts |
 | `Internal` | `internal` | a fault of the server; the cause was logged where it happened |
 
@@ -209,6 +210,15 @@ pub async fn list_users(ctx: &Ctx, actor: &Actor, query: UserQuery, page: PageRe
   `Conflict { reference_conflict }`, everything else is logged and becomes `Internal`.
 - `Display` is for logs. Interfaces render their own text from the code and data (English and German on
   the web).
+
+## Deadlines
+
+An interface that limits the time of a request runs the service call inside
+`cove_core::deadline::with_deadline(deadline, call)` (the MCP server does, with its per-call timeout).
+Services pass `library_deadline(OWN_LIMIT)` to their library calls: the earlier of their own limit and the
+request's deadline. When it passes, the library call is cancelled through its `Cancel` token and the service
+answers `DeadlineExceeded`; a command rolls back. Work that undoes a failed commit keeps its own limit.
+Dropping a service future (a cancelled request) cancels its running library call as well.
 
 ## Pagination
 
