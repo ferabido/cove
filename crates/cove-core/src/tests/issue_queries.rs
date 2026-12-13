@@ -613,9 +613,13 @@ fn every_query_function_goes_through_the_access_check() {
     let source = include_str!("../issues/query.rs");
     let functions = super::repos_access::top_level_functions(source);
     let names: Vec<&str> = functions.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["list_issues", "count_issues"]);
-    // Both read through `scoped`, which asks the access check (one repository) or the listing.
-    for (name, body) in &functions {
+    assert_eq!(names, ["list_issues", "count_issues", "list_issues_detailed"]);
+    // The detailed list reads its issues through `list_issues` and only adds data of that page.
+    let (_, detailed) = &functions[2];
+    assert!(detailed.contains("list_issues(ctx, actor, query, page)"));
+    assert!(!detailed.contains("Where::"));
+    // The others read through `scoped`, which asks the access check (one repository) or the listing.
+    for (name, body) in &functions[..2] {
         assert!(body.contains("scoped(ctx, actor, &query"), "{name}");
         assert!(!body.contains("Where::"), "{name} builds its own scope");
     }
