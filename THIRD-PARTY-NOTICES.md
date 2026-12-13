@@ -63,6 +63,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+### Repository name rules, reserved repository names and branch name form (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/repo/repo.go`
+  (`IsUsableRepoName`: the valid and invalid name patterns, `reservedRepoNames`,
+  `reservedRepoNamePatterns`), `models/db/name.go` (`IsUsableName`), `modules/git/ref.go`
+  (`IsValidRefPattern`), `modules/validation/binding.go` (the `GitRefName` rule) and the length limits of
+  `services/forms/repo_form.go` (`CreateRepoForm`: `MaxSize(100)` for names, `MaxSize(2048)` for
+  descriptions, `MaxSize(100)` for the default branch)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-core/src/repos/rules.rs`
+- Changes: rewritten in Rust without regular expressions; for default branches rgit-cove also refuses a
+  leading `-` and the name `HEAD` (marked separately in the code).
+
+The license text is the one of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above.
+
 ### List of common passwords (SecLists)
 
 - Origin: SecLists, https://github.com/danielmiessler/SecLists, commit

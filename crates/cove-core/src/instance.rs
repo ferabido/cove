@@ -1,0 +1,163 @@
+//! Instance settings that change at run time (E05.3): stored in the `meta` table, loaded when the
+//! context is built and kept in memory (the access check reads them on every call without a query),
+//! read and changed by administrators and `System`.
+//!
+//! | Setting | Default | Meaning |
+//! |---|---|---|
+//! | `require_sign_in` | off | anonymous actors see nothing, not even public repositories |
+//! | `repository_trash_days` | 7 | days a deleted repository stays in the trash before a job removes it |
+//!
+//! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
+
+use std::sync::RwLock;
+
+use cove_store::{Store, meta};
+use serde::{Deserialize, Serialize};
+
+use crate::actor::{Access, Actor, Scope, ScopeCategory};
+use crate::ctx::{Ctx, CtxError};
+use crate::error::{Error, Validation, codes};
+
+/// The longest trash period, in days (about ten years).
+pub const REPOSITORY_TRASH_DAYS_MAX: u32 = 3650;
+
+const REQUIRE_SIGN_IN_KEY: &str = "instance.require_sign_in";
+const TRASH_DAYS_KEY: &str = "repository.trash_days";
+
+/// The instance settings that change at run time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct InstanceSettings {
+    /// Anonymous actors see nothing: every service answers them `Unauthenticated`.
+    pub require_sign_in: bool,
+    /// Days a deleted repository stays in the trash (0: until the next run of the purge job).
+    pub repository_trash_days: u32,
+}
+
+impl Default for InstanceSettings {
+    fn default() -> Self {
+        Self {
+            require_sign_in: false,
+            repository_trash_days: 7,
+        }
+    }
+}
+
+/// Input of [`update_instance_settings`]: fields left `None` stay as they are.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct UpdateInstanceSettings {
+    /// Require signing in to see anything.
+    #[serde(default)]
+    pub require_sign_in: Option<bool>,
+    /// Days a deleted repository stays in the trash, at most [`REPOSITORY_TRASH_DAYS_MAX`].
+    #[serde(default)]
+    pub repository_trash_days: Option<u32>,
+}
+
+/// The settings in memory, and the lock that serializes their changes (so the memory always holds the
+/// last committed values).
+#[derive(Debug)]
+pub(crate) struct Settings {
+    current: RwLock<InstanceSettings>,
+    changing: tokio::sync::Mutex<()>,
+}
+
+impl Settings {
+    pub(crate) fn new(settings: InstanceSettings) -> Self {
+        Self {
+            current: RwLock::new(settings),
+            changing: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub(crate) fn get(&self) -> InstanceSettings {
+        *self.current.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn set(&self, settings: InstanceSettings) {
+        *self.current.write().unwrap_or_else(|e| e.into_inner()) = settings;
+    }
+}
+
+/// Reads the settings from the database; missing keys have their default.
+pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
+    let mut settings = InstanceSettings::default();
+    if let Some(text) = meta::get(store.reader(), REQUIRE_SIGN_IN_KEY).await? {
+        settings.require_sign_in = match text.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(CtxError::InvalidSetting {
+                    key: REQUIRE_SIGN_IN_KEY,
+                });
+            }
+        };
+    }
+    if let Some(text) = meta::get(store.reader(), TRASH_DAYS_KEY).await? {
+        settings.repository_trash_days = text
+            .parse()
+            .ok()
+            .filter(|days| *days <= REPOSITORY_TRASH_DAYS_MAX)
+            .ok_or(CtxError::InvalidSetting { key: TRASH_DAYS_KEY })?;
+    }
+    Ok(settings)
+}
+
+/// Administrators and `System`; an administrator's token needs the `admin` scope at `access`.
+fn administer(actor: &Actor, access: Access) -> Result<(), Error> {
+    match actor {
+        Actor::System => Ok(()),
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::User(user) if user.is_admin() => Ok(()),
+        Actor::Token(token) if token.is_admin() => {
+            actor.require_scope(Scope::Category(access, ScopeCategory::Admin))
+        }
+        Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
+    }
+}
+
+/// The instance settings. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (also an administrator's token without `read:admin`).
+pub async fn get_instance_settings(ctx: &Ctx, actor: &Actor) -> Result<InstanceSettings, Error> {
+    administer(actor, Access::Read)?;
+    Ok(ctx.instance())
+}
+
+/// Changes instance settings; they apply to the next service call. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (also an administrator's token without `write:admin`);
+/// `Invalid` on `repository_trash_days` (`out_of_range`).
+pub async fn update_instance_settings(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: UpdateInstanceSettings,
+) -> Result<InstanceSettings, Error> {
+    administer(actor, Access::Write)?;
+    let mut v = Validation::new();
+    if input
+        .repository_trash_days
+        .is_some_and(|days| days > REPOSITORY_TRASH_DAYS_MAX)
+    {
+        v.check("repository_trash_days", Err(codes::OUT_OF_RANGE));
+    }
+    v.finish()?;
+
+    let settings = ctx.settings();
+    let _changing = settings.changing.lock().await;
+    let mut new = settings.get();
+    let mut uow = ctx.write(actor).await?;
+    let now = uow.now();
+    if let Some(require) = input.require_sign_in {
+        new.require_sign_in = require;
+        let text = if require { "true" } else { "false" };
+        meta::set(uow.tx(), REQUIRE_SIGN_IN_KEY, text, now).await?;
+    }
+    if let Some(days) = input.repository_trash_days {
+        new.repository_trash_days = days;
+        meta::set(uow.tx(), TRASH_DAYS_KEY, &days.to_string(), now).await?;
+    }
+    uow.commit().await?;
+    settings.set(new);
+    Ok(new)
+}

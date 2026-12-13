@@ -459,8 +459,9 @@ impl Target {
                 backup.display()
             );
         }
-        match app::build_ctx(settings, &data_dir, &store).await {
-            Ok(ctx) => Ok(Target::Local {
+        // The git executor lives inside the context's repository storage; the CLI does not close it.
+        match app::build_ctx(settings, &data_dir, &store, settings.http.listen).await {
+            Ok((ctx, _git)) => Ok(Target::Local {
                 store,
                 ctx,
                 _data_dir: data_dir,

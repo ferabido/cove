@@ -2,7 +2,9 @@
 
 mod bootstrap;
 mod events;
+mod instance;
 mod passwords;
+mod repos;
 mod tokens;
 mod users;
 

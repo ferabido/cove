@@ -7,13 +7,13 @@
 //!     -> Result<Page<UserSummary>, Error>
 //! ```
 //!
-//! - [`Ctx`]: the context of the services (store, event bus, clock, instance parameters), built once at
-//!   start.
+//! - [`Ctx`]: the context of the services (store, repository storage, event bus, clock, instance
+//!   parameters), built once at start.
 //! - [`Actor`]: who acts (a user, a token with [`Scopes`], anonymous, the system).
 //! - [`Error`]: typed codes, never texts; [`codes`] lists the stable detail codes.
 //! - [`PageRequest`] and [`Page`]: cursor pagination of every list.
 //! - [`events`]: typed domain events, delivered after the commit by the in-process [`EventBus`].
-//! - Domains: [`users`], [`tokens`].
+//! - Domains: [`users`], [`tokens`], [`repos`]; the run-time instance settings in [`instance`].
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
@@ -22,7 +22,9 @@ mod clock;
 mod ctx;
 mod error;
 pub mod events;
+pub mod instance;
 mod page;
+pub mod repos;
 pub mod tokens;
 mod uow;
 pub mod users;

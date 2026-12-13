@@ -3,18 +3,20 @@
 use std::fmt;
 use std::sync::Arc;
 
+use cove_git::{GitExecutor, RepoStorage};
 use cove_store::{Store, StoreError, Timestamp};
 
 use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
+use crate::instance::{self, InstanceSettings, Settings};
 use crate::uow::UnitOfWork;
 use crate::users::PasswordParams;
 use crate::users::password::{self, Passwords};
 
-/// The context of the services: the store, the event bus, the clock and the instance parameters the
-/// services need. Built once at start by the wiring (`rgit-cove`'s `app.rs`) with [`Ctx::builder`] and
-/// passed by reference to every service. Cheap to clone.
+/// The context of the services: the store, the repository storage, the event bus, the clock and the
+/// instance parameters the services need. Built once at start by the wiring (`rgit-cove`'s `app.rs`) with
+/// [`Ctx::builder`] and passed by reference to every service. Cheap to clone.
 #[derive(Clone)]
 pub struct Ctx {
     inner: Arc<Inner>,
@@ -22,18 +24,24 @@ pub struct Ctx {
 
 struct Inner {
     store: Store,
+    repos: RepoStorage,
+    base_url: String,
     events: EventBus,
     clock: Arc<dyn Clock>,
     passwords: Passwords,
+    settings: Settings,
 }
 
 impl fmt::Debug for Ctx {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Ctx")
             .field("store", &self.inner.store)
+            .field("repos", &self.inner.repos)
+            .field("base_url", &self.inner.base_url)
             .field("events", &self.inner.events)
             .field("clock", &self.inner.clock)
             .field("passwords", &self.inner.passwords)
+            .field("settings", &self.inner.settings)
             .finish()
     }
 }
@@ -43,6 +51,8 @@ impl Ctx {
     pub fn builder(store: Store) -> CtxBuilder {
         CtxBuilder {
             store,
+            repos: None,
+            base_url: None,
             events: EventBus::default(),
             clock: Arc::new(SystemClock),
             initial_password_params: PasswordParams::DEFAULT,
@@ -69,6 +79,26 @@ impl Ctx {
         &self.inner.passwords
     }
 
+    /// Where the repositories live and the typed git operations on them.
+    pub(crate) fn repos(&self) -> &RepoStorage {
+        &self.inner.repos
+    }
+
+    /// The public URL of the instance, without a trailing `/` (clone URLs, links).
+    pub(crate) fn base_url(&self) -> &str {
+        &self.inner.base_url
+    }
+
+    /// The current instance settings.
+    pub(crate) fn instance(&self) -> InstanceSettings {
+        self.inner.settings.get()
+    }
+
+    /// The instance settings in memory, for their service.
+    pub(crate) fn settings(&self) -> &Settings {
+        &self.inner.settings
+    }
+
     /// Starts the unit of work of a command by `actor`: a write transaction (waiting while another is
     /// open) whose events are delivered after its commit. The command's time is read from the clock now.
     pub(crate) async fn write(&self, actor: &Actor) -> Result<UnitOfWork, StoreError> {
@@ -82,9 +112,14 @@ impl Ctx {
     }
 }
 
+/// The base URL when the wiring gives none.
+const DEFAULT_BASE_URL: &str = "http://localhost:3000";
+
 /// Builds a [`Ctx`]; from [`Ctx::builder`].
 pub struct CtxBuilder {
     store: Store,
+    repos: Option<RepoStorage>,
+    base_url: Option<String>,
     events: EventBus,
     clock: Arc<dyn Clock>,
     initial_password_params: PasswordParams,
@@ -97,6 +132,21 @@ impl fmt::Debug for CtxBuilder {
 }
 
 impl CtxBuilder {
+    /// Where the repositories live (`repos/` and `trash/` of the data directory) and the git executor
+    /// they are operated through. Default: `repos/` and `trash/` next to the database file, with an
+    /// executor of default size.
+    pub fn repositories(mut self, repos: RepoStorage) -> Self {
+        self.repos = Some(repos);
+        self
+    }
+
+    /// The public URL of the instance, for clone URLs and links (default `http://localhost:3000`). A
+    /// trailing `/` is removed.
+    pub fn base_url(mut self, url: impl Into<String>) -> Self {
+        self.base_url = Some(url.into());
+        self
+    }
+
     /// The event bus with the subscribers registered at start (default: no subscribers).
     pub fn events(mut self, events: EventBus) -> Self {
         self.events = events;
@@ -122,12 +172,31 @@ impl CtxBuilder {
     pub async fn build(self) -> Result<Ctx, CtxError> {
         let params =
             password::load_params(&self.store, self.initial_password_params, self.clock.now()).await?;
+        let settings = instance::load(&self.store).await?;
+        let repos = self.repos.unwrap_or_else(|| {
+            let data = self
+                .store
+                .db_path()
+                .parent()
+                .map(ToOwned::to_owned)
+                .unwrap_or_default();
+            RepoStorage::new(GitExecutor::default(), data.join("repos"), data.join("trash"))
+        });
+        let base_url = self
+            .base_url
+            .as_deref()
+            .unwrap_or(DEFAULT_BASE_URL)
+            .trim_end_matches('/')
+            .to_owned();
         Ok(Ctx {
             inner: Arc::new(Inner {
                 store: self.store,
+                repos,
+                base_url,
                 events: self.events,
                 clock: self.clock,
                 passwords: Passwords::new(params),
+                settings: Settings::new(settings),
             }),
         })
     }

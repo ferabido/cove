@@ -82,6 +82,7 @@ async fn create_user_writes_the_account_and_publishes_an_event() {
             assert_eq!(event.user, created.id);
             assert_eq!(event.name, "Alice");
         }
+        other => panic!("unexpected event {other:?}"),
     }
 }
 

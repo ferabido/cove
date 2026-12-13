@@ -174,6 +174,8 @@ pub mod codes {
     pub const INCORRECT: &str = "incorrect";
     /// A time that must lie in the future does not (an expiry).
     pub const IN_THE_PAST: &str = "in_the_past";
+    /// The value names something that does not exist (the owner of a new repository, a branch).
+    pub const UNKNOWN: &str = "unknown";
 
     // Conflict codes.
 
@@ -181,7 +183,8 @@ pub mod codes {
     pub const ALREADY_EXISTS: &str = "already_exists";
     /// A referenced thing is missing, or the thing is still referenced.
     pub const REFERENCE_CONFLICT: &str = "reference_conflict";
-    /// A user with this name exists (names are compared without regard to case).
+    /// Something with this name exists: a user, a token of the same user, a repository of the same owner
+    /// (names are compared without regard to case).
     pub const NAME_TAKEN: &str = "name_taken";
     /// A user with this e-mail address exists (compared without regard to case).
     pub const EMAIL_TAKEN: &str = "email_taken";
