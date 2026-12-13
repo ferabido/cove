@@ -63,12 +63,30 @@ test("create a label, open an issue with it, see it in the list filtered by that
   await expect(page.locator("#done")).toBeVisible();
   await expect(page.locator("#label-list a.label-chip", { hasText: "bug" })).toBeVisible();
 
-  // An issue with the label, from the new issue form (the issue page itself comes with E10.11).
+  // An issue with the label, from the new issue form.
   await page.goto(`/${admin.name}/smoke/issues/new`);
   await page.getByLabel("Title").fill("Something is broken");
   await page.locator("#new-issue-labels").getByText("bug").click();
   await page.getByRole("button", { name: "Create issue" }).click();
   await page.waitForURL(/\/issues\/1$/);
+  await expect(page).toHaveTitle(/Something is broken \(#1\)/);
+  await expect(page.locator("#issue-heading")).toHaveText("Something is broken");
+
+  // A comment with a preview, then closing the issue (the editor needs its module: toolbar and preview tab).
+  const editor = page.locator("#comment-form .editor");
+  await expect(editor.locator(".editor-controls")).toBeVisible();
+  await editor.locator("textarea").fill("It **really** is, see #1");
+  await editor.getByRole("tab", { name: "Preview" }).click();
+  await expect(editor.locator(".editor-preview strong")).toHaveText("really");
+  await expect(editor.locator(".editor-preview a.issue-ref")).toBeVisible();
+  await editor.getByRole("tab", { name: "Write" }).click();
+  await page.locator("#comment-submit").click();
+  await expect(page.locator("#timeline article.comment .markdown strong")).toHaveText("really");
+  await page.locator("#close-issue").click();
+  await expect(page.locator("#issue-state")).toContainText("Closed");
+  await expect(page.locator("#timeline")).toContainText("closed this as completed");
+  await page.locator("#reopen-issue").click();
+  await expect(page.locator("#issue-state")).toContainText("Open");
 
   // Unfiltered and filtered by the label, as in the URL.
   await page.goto(`/${admin.name}/smoke/issues`);

@@ -3,10 +3,13 @@
 
 pub(crate) mod avatar;
 mod dashboard;
+mod editor;
 mod issue_list;
+mod issue_page;
 mod issues;
 pub(crate) mod label_css;
 mod labels;
+mod markup;
 mod milestones;
 mod my_issues;
 mod repo_header;
@@ -26,6 +29,8 @@ use cove_core::Ctx;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .merge(dashboard::routes())
+        .merge(editor::routes())
+        .merge(issue_page::routes())
         .merge(issues::routes())
         .merge(labels::routes())
         .merge(milestones::routes())

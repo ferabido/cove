@@ -247,10 +247,210 @@ a.label-chip:hover {
 }
 
 .milestone-description {
-  white-space: pre-wrap;
+  margin-top: var(--space-4);
 }
 
 #new-label,
 #confirm {
   margin-top: var(--space-6);
+}
+
+/* The issue page (E10.11) */
+.issue-title h2 {
+  overflow-wrap: anywhere;
+}
+
+.issue-state {
+  margin-bottom: var(--space-6);
+}
+
+.issue-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--space-8);
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .issue-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.issue-main > * + *,
+.timeline > * + * {
+  margin-top: var(--space-5);
+}
+
+.comment-head {
+  justify-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.comment-actions {
+  margin-left: auto;
+}
+
+.comment-edit-form {
+  position: absolute;
+  right: 0;
+  z-index: var(--z-menu);
+  width: min(640px, 90vw);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.comment-edit {
+  position: relative;
+}
+
+.comment-edit > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.event {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding-left: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.event-icon {
+  color: var(--color-text-subtle);
+}
+
+.issue-title-edit {
+  display: inline-block;
+}
+
+.issue-title-edit > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.issue-sidebar {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.side-section {
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.side-section h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.inline-form {
+  display: inline;
+  margin-left: auto;
+}
+
+.select-inline {
+  width: auto;
+}
+
+/* The editor: the controls stay hidden until editor.js unhides them. */
+.editor {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.editor [hidden] {
+  display: none !important;
+}
+
+.editor-head,
+.editor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.editor-tabs {
+  border-bottom: 0;
+}
+
+.editor-toolbar {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.editor-preview {
+  min-height: 120px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.editor-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: var(--z-menu);
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  max-height: 240px;
+  overflow: auto;
+  top: 100%;
+}
+
+.editor-suggest li {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.editor-suggest li[aria-selected="true"] {
+  background: var(--color-selected);
+}
+
+.markdown a.mention,
+.markdown a.issue-ref {
+  font-weight: var(--weight-medium);
+}
+
+.editor-tabs .tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+}
+
+.editor-tabs .tab[aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
 }

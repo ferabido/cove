@@ -746,6 +746,7 @@ dependencies = [
  "brotli",
  "cove-auth-web",
  "cove-core",
+ "cove-markup",
  "cove-test",
  "flate2",
  "http",

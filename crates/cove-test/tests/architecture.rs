@@ -66,10 +66,11 @@ const LEAF_FOUNDATIONS: &[&str] = &["cove-markup"];
 
 /// The workspace crates an interface may depend on (normal and build dependencies): the services, and the
 /// browser sessions over HTTP (an interface itself, which holds no rules either).
-const INTERFACE_MAY_USE: &[&str] = &["cove-core", "cove-auth-web"];
+/// `cove-markup` is a leaf foundation (text in, sanitized HTML out) the pages render user content with.
+const INTERFACE_MAY_USE: &[&str] = &["cove-core", "cove-auth-web", "cove-markup"];
 
 /// The workspace crates an interface's tests may also depend on (dev-dependencies).
-const INTERFACE_TESTS_MAY_USE: &[&str] = &["cove-core", "cove-auth-web", "cove-test"];
+const INTERFACE_TESTS_MAY_USE: &[&str] = &["cove-core", "cove-auth-web", "cove-markup", "cove-test"];
 
 /// Packages an interface never depends on, in any kind of dependency.
 const INTERFACE_NEVER_USES: &[&str] = &["sqlx", "cove-store", "cove-git"];
