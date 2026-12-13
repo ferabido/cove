@@ -138,7 +138,16 @@ async fn submit(
             base_url: Some(form.base_url.clone()),
         };
         match setup::complete_setup(&ctx, token, input).await {
-            Ok(_) => return signed_in(&ctx, &state, &form, client.map(|c| c.0.0.ip())).await,
+            Ok(_) => {
+                return signed_in(
+                    &ctx,
+                    &state,
+                    form.name.trim(),
+                    &form.password,
+                    client.map(|c| c.0.0.ip()),
+                )
+                .await;
+            }
             Err(Error::Conflict { code }) if code == codes::ADMIN_EXISTS => return gone(&ctx, &viewer),
             Err(Error::Conflict { code }) if code == codes::NAME_TAKEN => {
                 errors.name = Some(i18n::error_text(locale, code));
@@ -177,16 +186,17 @@ async fn submit(
     response
 }
 
-/// Signs the new administrator in and leads to the dashboard.
-async fn signed_in(
+/// Signs the new account in and leads to the dashboard (the sign-in page when that fails).
+pub(crate) async fn signed_in(
     ctx: &Ctx,
     state: &WebState,
-    form: &SetupForm,
+    login: &str,
+    password: &str,
     client: Option<std::net::IpAddr>,
 ) -> Response {
     let credentials = Credentials {
-        login: form.name.trim().to_owned(),
-        password: Password::new(form.password.clone()),
+        login: login.to_owned(),
+        password: Password::new(password.to_owned()),
     };
     let signed = sessions::sign_in(
         ctx,

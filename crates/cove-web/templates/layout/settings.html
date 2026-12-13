@@ -1,0 +1,25 @@
+{#- The layout of the settings pages: a section list beside the form. A page struct has `frame` (shell, saved,
+    general_error) and `section`; it fills the block `section`. -#}
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("settings.title") }}</h1></div>
+<div class="settings">
+<nav class="settings-nav" aria-label="{{ crate::i18n::t("settings.nav") }}">
+<a href="/user/settings"{% if section == "profile" %} aria-current="page"{% endif %}>{{ m::icon("user") }}{{ crate::i18n::t("settings.profile") }}</a>
+<a href="/user/settings/account"{% if section == "account" %} aria-current="page"{% endif %}>{{ m::icon("lock") }}{{ crate::i18n::t("settings.account") }}</a>
+<a href="/user/settings/appearance"{% if section == "appearance" %} aria-current="page"{% endif %}>{{ m::icon("sun-moon") }}{{ crate::i18n::t("settings.appearance") }}</a>
+<a href="/user/settings/keys"{% if section == "keys" %} aria-current="page"{% endif %}>{{ m::icon("key-round") }}{{ crate::i18n::t("settings.keys") }}</a>
+<a href="/user/settings/applications"{% if section == "applications" %} aria-current="page"{% endif %}>{{ m::icon("terminal") }}{{ crate::i18n::t("settings.applications") }}</a>
+</nav>
+<div class="settings-body">
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{% block section %}{% endblock %}
+</div>
+</div>
+{% endblock %}

@@ -183,3 +183,19 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   (`q`, `sort=<field>-<asc|desc>`, `cursor`); field errors are the service's codes, written by
   `i18n::error_text`. A created repository leads to `/?created=<owner>/<name>` until the repository page
   exists.
+- **Registration** (`/user/sign_up`, E04.6): the policy is an instance setting in `cove_core::users`
+  (`RegistrationPolicy`: `closed` by default, `open`, `approval`; `update_registration_settings` also takes an
+  allow-list of e-mail domains; migration 0022 keeps the sign-ups that wait). `users::register` creates the
+  account (disabled and pending under `approval`), `users::approve_user` (MCP tool `approve_user`) or
+  `enable_user` approves it. Closed: the page is 404 and the sign-in page has no link; open: the new account is
+  signed in; approval: the page says an administrator has to approve first.
+- **Settings** (`/user/settings`, E04.7): `profile`, `account` (password), `appearance`, `keys` (placeholder
+  until M08), `applications` (access tokens on `cove_core::tokens`; connected applications are a placeholder
+  until M18). The profile, the preferences (language `en`/`de` or empty for the browser's, theme
+  `system`/`light`/`dark`) and the avatar are in `cove_core::users` (migration 0023). The avatar upload is a
+  multipart form whose CSRF token is in the action's query (`?_csrf=`); the service decodes it (`image`
+  crate, pure Rust: PNG, JPEG, GIF, WebP, at most 1 MiB and 8192 px a side), crops it square, scales it to
+  256 px and stores a freshly encoded PNG, so no metadata survives. `/-/avatar/{name}` serves it, or an SVG
+  identicon, outside the session layer. `prefs::layer` (behind the session layer, one query for a signed-in
+  user) puts the user's language before the cookie and `Accept-Language` and sets `data-theme` on `<html>`;
+  saving the language also sets the `cove_lang` cookie for the pages outside the session.

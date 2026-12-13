@@ -1,0 +1,23 @@
+{% extends "layout/settings.html" %}
+{% block title %}{{ crate::i18n::t("settings.appearance") }}{% endblock %}
+{% block section %}
+<form class="box box-body form" method="post" action="/user/settings/appearance" id="appearance-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="language">{{ crate::i18n::t("settings.language") }}</label>
+<select class="select" id="language" name="language">
+<option value=""{% if language == "" %} selected{% endif %}>{{ crate::i18n::t("settings.language_auto") }}</option>
+{%- for (code, name) in languages %}
+<option value="{{ code }}"{% if language == *code %} selected{% endif %}>{{ name }}</option>
+{%- endfor %}
+</select>
+</div>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("settings.theme") }}</legend>
+<label class="check"><input type="radio" name="theme" value="system"{% if theme == "system" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.theme_system") }}</span></span></label>
+<label class="check"><input type="radio" name="theme" value="light"{% if theme == "light" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.theme_light") }}</span></span></label>
+<label class="check"><input type="radio" name="theme" value="dark"{% if theme == "dark" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.theme_dark") }}</span></span></label>
+</fieldset>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.save") }}</button></div>
+</form>
+{% endblock %}

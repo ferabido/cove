@@ -12,6 +12,8 @@ mod issues;
 mod issues_organize;
 mod orgs;
 mod passwords;
+mod profile;
+mod registration;
 mod repos;
 mod repos_access;
 mod repos_settings;

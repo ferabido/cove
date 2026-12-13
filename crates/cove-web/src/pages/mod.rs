@@ -1,11 +1,14 @@
 //! The pages, one module per area. Each module has its template structs (templates under
 //! `templates/pages/<area>/`) and handlers, and adds its routes in [`routes`].
 
+pub(crate) mod avatar;
 mod dashboard;
 mod repo_new;
 mod sample;
+mod settings;
 mod setup;
 pub(crate) mod shell;
+mod sign_up;
 
 pub(crate) use setup::SETUP_PATH;
 
@@ -18,5 +21,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(dashboard::routes())
         .merge(repo_new::routes())
         .merge(sample::routes())
+        .merge(settings::routes())
         .merge(setup::routes())
+        .merge(sign_up::routes())
 }

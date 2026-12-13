@@ -8,6 +8,8 @@
 mod bootstrap;
 pub(crate) mod password;
 pub(crate) mod policy;
+mod profile;
+mod registration;
 pub(crate) mod rules;
 
 use cove_store::Timestamp;
@@ -18,6 +20,17 @@ use serde::{Deserialize, Serialize};
 
 pub use self::bootstrap::{BOOTSTRAP_TOKEN_NAME, CreatedAdmin, admin_exists, bootstrap_admin, create_admin};
 pub use self::password::{PASSWORD_MAX_LEN, PASSWORD_MIN_LEN, Password, PasswordParams};
+pub use self::profile::{
+    AVATAR_MAX_UPLOAD_BYTES, AVATAR_PIXELS, Avatar, BIOGRAPHY_MAX_LEN, Preferences, Profile, Theme,
+    UpdatePreferences, UpdateProfile, WEBSITE_MAX_LEN, avatar, get_preferences, get_profile, remove_avatar,
+    set_avatar, update_preferences, update_profile,
+};
+pub(crate) use self::registration::REGISTRATION_POLICY_KEY;
+pub use self::registration::{
+    EMAIL_DOMAINS_MAX, Register, Registered, RegistrationPolicy, RegistrationSettings,
+    UpdateRegistrationSettings, approve_user, get_registration_settings, is_pending_approval,
+    list_pending_users, register, registration_policy, update_registration_settings,
+};
 pub use self::rules::{DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN};
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;
@@ -235,7 +248,7 @@ pub async fn create_user(ctx: &Ctx, actor: &Actor, input: CreateUser) -> Result<
 
     // 3. One transaction: check, write, record the event.
     let mut uow = ctx.write(actor).await?;
-    let row = insert_user(&mut uow, new).await?;
+    let row = insert_user(&mut uow, new, UserState::Active).await?;
 
     // 4. Commit; the events are delivered after it.
     uow.commit().await?;
@@ -282,7 +295,7 @@ async fn prepare_user(ctx: &Ctx, input: CreateUser) -> Result<NewUserInput, Erro
 /// Inserts a prepared user inside a command's transaction and records [`Event::UserCreated`].
 ///
 /// Errors: `Conflict` with [`codes::NAME_TAKEN`] or [`codes::EMAIL_TAKEN`].
-async fn insert_user(uow: &mut UnitOfWork, new: NewUserInput) -> Result<UserRow, Error> {
+async fn insert_user(uow: &mut UnitOfWork, new: NewUserInput, state: UserState) -> Result<UserRow, Error> {
     let taken = store::taken(uow.tx(), &new.lower_name, &new.lower_email, None).await?;
     if taken.name {
         return Err(Error::conflict(codes::NAME_TAKEN));
@@ -296,7 +309,6 @@ async fn insert_user(uow: &mut UnitOfWork, new: NewUserInput) -> Result<UserRow,
         cove_store::orgs::delete_owner_redirect(uow.tx(), &new.lower_name).await?;
     }
     let now = uow.now();
-    let state = UserState::Active;
     let input = new.input;
     let id = store::insert(
         uow.tx(),
@@ -454,6 +466,10 @@ async fn set_state(ctx: &Ctx, actor: &Actor, user: UserRef, state: UserState) ->
     row.state = state.as_db().to_owned();
     row.updated_at = uow.now();
     write_row(&mut uow, &row).await?;
+    if state == UserState::Active {
+        // Enabling a sign-up that waits for approval approves it.
+        cove_store::registration::remove_pending(uow.tx(), row.id).await?;
+    }
     uow.commit().await?;
     user_from_row(row, actor)
 }

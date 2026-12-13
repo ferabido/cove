@@ -28,6 +28,8 @@ pub mod meta;
 mod migrate;
 pub mod milestones;
 pub mod orgs;
+pub mod profiles;
+pub mod registration;
 pub mod repos;
 pub mod sessions;
 mod store;

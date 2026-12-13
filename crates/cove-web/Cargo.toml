@@ -17,7 +17,8 @@ workspace = true
 cove-core.workspace = true
 cove-auth-web.workspace = true
 askama.workspace = true
-axum.workspace = true
+# `multipart`: the avatar upload of the settings page.
+axum = { workspace = true, features = ["multipart"] }
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -34,6 +35,8 @@ flate2.workspace = true
 brotli.workspace = true
 
 [dev-dependencies]
+# EXIF test pictures for the avatar upload.
+image.workspace = true
 # A real server of the harness for the page tests (a dev-dependency cycle cargo allows for tests).
 cove-test.workspace = true
 sha2.workspace = true

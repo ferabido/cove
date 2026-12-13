@@ -1,0 +1,28 @@
+{% extends "layout/settings.html" %}
+{% block title %}{{ crate::i18n::t("settings.account") }}{% endblock %}
+{% block section %}
+<form class="box box-body form" method="post" action="/user/settings/account" id="password-form">
+<h2>{{ crate::i18n::t("settings.password") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="current_password">{{ crate::i18n::t("settings.current_password") }}</label>
+<input class="input" id="current_password" name="current_password" type="password" required autocomplete="current-password"{% if errors.current.is_some() %} aria-invalid="true" aria-describedby="current-error"{% endif %}>
+{%- if let Some(error) = errors.current %}<p class="field-error" id="current-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="new_password">{{ crate::i18n::t("settings.new_password") }}</label>
+<input class="input" id="new_password" name="new_password" type="password" required autocomplete="new-password"{% if errors.new.is_some() %} aria-invalid="true" aria-describedby="new-error"{% endif %}>
+{%- if let Some(error) = errors.new %}<p class="field-error" id="new-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="password_confirm">{{ crate::i18n::t("setup.password_confirm") }}</label>
+<input class="input" id="password_confirm" name="password_confirm" type="password" required autocomplete="new-password"{% if errors.confirm.is_some() %} aria-invalid="true" aria-describedby="confirm-error"{% endif %}>
+{%- if let Some(error) = errors.confirm %}<p class="field-error" id="confirm-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.password_submit") }}</button></div>
+</form>
+<section class="box box-body">
+<h2>{{ crate::i18n::t("settings.email") }}</h2>
+<p id="account-email"><code>{{ email }}</code></p>
+</section>
+{% endblock %}

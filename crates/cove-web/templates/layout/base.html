@@ -2,7 +2,7 @@
     the blocks `title` (required), `head` (extra links or module scripts), `content` (inside <main>).
     Assets are linked by logical path through crate::assets::url, which yields the hashed URL. -#}
 <!DOCTYPE html>
-<html lang="{{ crate::i18n::lang() }}">
+<html lang="{{ crate::i18n::lang() }}"{{ crate::prefs::theme_attribute()|safe }}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
