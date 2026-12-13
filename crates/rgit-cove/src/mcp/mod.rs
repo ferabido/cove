@@ -234,6 +234,9 @@ async fn local_running(data_dir: &Path, signal: impl Future<Output = ()>) -> Res
     relay(channel, tokio::io::stdin(), tokio::io::stdout(), signal).await
 }
 
+/// The error when the instance ends a session the client still uses.
+const ENDED_BY_INSTANCE: &str = "the instance ended the MCP session (it is shutting down)";
+
 /// How copying one direction ended.
 enum Pumped {
     /// The reading side ended.
@@ -280,15 +283,17 @@ async fn relay(
     loop {
         tokio::select! {
             () = &mut signal => return Ok(()),
-            _ = &mut up, if !client_done => client_done = true,
+            pumped = &mut up, if !client_done => match pumped {
+                // Forwarding a message failed: the instance closed the session first.
+                Pumped::OutputFailed => return Err(ENDED_BY_INSTANCE.to_owned()),
+                Pumped::InputEnded | Pumped::InputFailed => client_done = true,
+            },
             pumped = &mut down => return match pumped {
                 // The client is gone (its output closed), or it closed its input and the server
                 // finished the session.
                 Pumped::OutputFailed => Ok(()),
                 Pumped::InputEnded | Pumped::InputFailed if client_done => Ok(()),
-                Pumped::InputEnded | Pumped::InputFailed => {
-                    Err("the instance ended the MCP session (it is shutting down)".to_owned())
-                }
+                Pumped::InputEnded | Pumped::InputFailed => Err(ENDED_BY_INSTANCE.to_owned()),
             },
         }
     }
