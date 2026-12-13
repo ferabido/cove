@@ -150,8 +150,8 @@ CI does not set it yet: the runners have git but no rgit. The client matrices in
 `tests/example.rs` writes `git config --global user.name x` through the isolated client, lists the
 configuration with `--show-origin` and asserts that every origin lies inside the temporary directory, and
 that `$HOME/.gitconfig` and `$XDG_CONFIG_HOME/git/config` (or `~/.config/git/config`) have the same
-content and modification time before and after. That test is the only place that looks at those files,
-and it only compares them.
+inode, size and modification time before and after. It looks only at their metadata and never reads
+them.
 
 ## Repository fixtures
 

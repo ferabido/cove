@@ -38,18 +38,18 @@ async fn example_state_response_query_budget_and_no_processes() {
     server.shutdown().await;
 }
 
-/// Content and modification time of a file, or `None` when it does not exist. The content is only
-/// compared, never shown.
+/// Inode, size and modification time of a file, or `None` when it does not exist. Only the metadata is
+/// looked at: no test reads the machine's git configuration (CLAUDE.md).
 #[derive(PartialEq, Eq)]
-struct FileState(Option<(Vec<u8>, SystemTime)>);
+struct FileState(Option<(u64, u64, SystemTime)>);
 
 fn state(path: &Path) -> FileState {
-    let meta = std::fs::metadata(path).ok();
-    let content = std::fs::read(path).ok();
-    FileState(match (content, meta.and_then(|m| m.modified().ok())) {
-        (Some(content), Some(modified)) => Some((content, modified)),
-        _ => None,
-    })
+    use std::os::unix::fs::MetadataExt;
+    FileState(
+        std::fs::metadata(path)
+            .ok()
+            .and_then(|m| Some((m.ino(), m.len(), m.modified().ok()?))),
+    )
 }
 
 /// The machine's global git configuration files: `$HOME/.gitconfig` and `$XDG_CONFIG_HOME/git/config`
