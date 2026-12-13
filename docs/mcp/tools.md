@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -310,6 +310,32 @@ Result:
 | `private` | PrivateFields | no | Present only for yourself and to administrators. |
 
 Schemas: [`snapshots/enable_user.json`](../../crates/cove-mcp/snapshots/enable_user.json)
+
+### `approve_user`: Approve a sign-up
+
+Approve a sign-up that waits for an administrator (registration policy "approval"): the account becomes active and can sign in. Approving an account that does not wait changes nothing (administrators only). Returns the profile.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the account was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The name (letters, digits, `-`, `_`, `.`); case-insensitively unique. |
+| `display_name` | Untrusted | no | The display name the user chose (user content); absent when none. |
+| `private` | PrivateFields | no | Present only for yourself and to administrators. |
+
+Schemas: [`snapshots/approve_user.json`](../../crates/cove-mcp/snapshots/approve_user.json)
 
 ### `create_token`: Create a token
 
