@@ -100,12 +100,10 @@ async fn cancelling_a_call_stops_the_library_call() {
     eventually("the library call saw its Cancel token", || probe.cancelled()).await;
 
     // Progress and the log message arrived while the call ran.
-    {
-        let seen = client.seen.lock().unwrap();
-        assert_eq!(seen.progress.len(), 1, "{:?}", seen.progress);
-        assert_eq!(seen.progress[0].message.as_deref(), Some("waiting"));
-        assert_eq!(seen.logs, [json!("waiting for cancellation")]);
-    }
+    let progress = client.progress();
+    assert_eq!(progress.len(), 1, "{progress:?}");
+    assert_eq!(progress[0].message.as_deref(), Some("waiting"));
+    assert_eq!(client.logs(), [json!("waiting for cancellation")]);
     client.close().await;
     mcp.shutdown();
     server.shutdown().await;
@@ -121,7 +119,7 @@ async fn the_call_timeout_becomes_the_deadline_of_the_library_call() {
 
     // A query is stopped at its deadline.
     let started = Instant::now();
-    let error = support::error(&client.call("wait_read", json!({})).await);
+    let error = support::error(&client.call_raw("wait_read", json!({})).await);
     assert_eq!(error["code"], "deadline_exceeded", "{error}");
     assert!(started.elapsed() < Duration::from_secs(5));
     eventually("the library call saw its Cancel token", || probe.cancelled()).await;
@@ -133,7 +131,7 @@ async fn the_call_timeout_becomes_the_deadline_of_the_library_call() {
     let (url, _task) = serve(&mcp).await;
     let writer = connect(&url, None).await;
     let started = Instant::now();
-    let error = support::error(&writer.call("wait_write", json!({})).await);
+    let error = support::error(&writer.call_raw("wait_write", json!({})).await);
     assert_eq!(error["code"], "deadline_exceeded", "{error}");
     assert!(started.elapsed() < Duration::from_secs(5));
     eventually("the library call saw its Cancel token", || {

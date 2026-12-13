@@ -551,6 +551,7 @@ dependencies = [
  "cove-store",
  "reqwest 0.12.28",
  "rgit-cove",
+ "rmcp",
  "scraper",
  "serde",
  "serde_json",

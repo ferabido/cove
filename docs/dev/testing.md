@@ -182,6 +182,34 @@ Fixtures are built by the isolated git client. Commit dates start at the fixed t
 minute per commit, so a fixture always has the same object ids. `build_bare` leaves `HEAD` on the default
 branch and no remote in the configuration.
 
+## MCP client and tool coverage
+
+`server.mcp(token)` returns an `McpClient` (rmcp's streamable HTTP client, protocol 2025-11-25) for
+`/mcp`; `None` connects anonymously. It records notifications (`tool_list_changed()`,
+`wait_tool_list_changed(n)`, `progress()`, `logs()`).
+
+```rust
+let client = server.mcp(Some(&token)).await;
+let names = client.tool_names().await;                 // or list_tools() for the full definitions
+let page = client.call("list_users", json!({})).await?; // Ok: structured content
+let err = client.call("get_user", json!({"user": "x"})).await.unwrap_err(); // Err: the `error` object
+client.enable_toolset("admin").await?;                 // toolsets() lists them
+client.wait_tool_list_changed(1).await;
+```
+
+`call_raw` / `try_call_raw` return the whole `CallToolResult` (or the protocol error); `cove_test::mcp` has
+the helpers `structured`, `error_of` and `text`. `crates/cove-mcp/tests/support` keeps a custom-registry
+server and user/token helpers.
+
+**Every tool is called by a test.** `crates/cove-mcp/tests/tool_coverage.rs` is a static check: it reads the
+sources of `crates/*/tests/**/*.rs` and requires a `call("<name>"` / `call_raw("<name>"` (also
+`try_call_raw`; whitespace and line breaks are ignored) for every tool of `cove_mcp::tools::registry()`. It
+fails listing the uncalled tools. Static, so it needs no order between test binaries and no shared files;
+the price is that a call in dead code counts. Call the tool with its real name as a string literal, not
+through a variable. The generated reference `docs/mcp/tools.md` and the schema snapshots are checked for
+drift by `tests/reference.rs` and `tests/schemas.rs`. The inspector's command line runs against the built
+binary in CI (`scripts/mcp-conformance.sh`, see [ci.md](ci.md)).
+
 ## Query budgets
 
 Every query of the store is counted ([database.md](database.md#query-counter)).

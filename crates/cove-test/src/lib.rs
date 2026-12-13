@@ -22,6 +22,7 @@
 //! | State through the services | [`TestServer::services`] (the service context, `cove_core::Ctx`) |
 //! | Direct database access | [`TestServer::store`] |
 //! | HTTP | [`TestServer::client`] → [`TestClient`], [`TestResponse`], CSRF in [`csrf`] |
+//! | An MCP client | [`TestServer::mcp`] → [`McpClient`] |
 //! | HTML assertions | [`Page`] |
 //! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |
 //! | Repositories with history | [`RepoFixture`] |
@@ -33,6 +34,7 @@ pub mod csrf;
 pub mod fixtures;
 pub mod html;
 pub mod http;
+pub mod mcp;
 pub mod processes;
 pub mod server;
 
@@ -43,6 +45,7 @@ pub use cove_store::{QueryCounter, count_queries, propagate_query_scope};
 pub use fixtures::{FixtureRepo, RepoFixture};
 pub use html::Page;
 pub use http::{TestClient, TestResponse};
+pub use mcp::McpClient;
 pub use processes::ChildProcess;
 pub use server::{TestServer, TestServerBuilder};
 

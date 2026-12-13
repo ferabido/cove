@@ -12,6 +12,7 @@ use rgit_cove::{Instance, StartError};
 use tempfile::TempDir;
 
 use crate::http::TestClient;
+use crate::mcp::McpClient;
 use crate::processes::{self, ChildProcess};
 
 /// Set to a log filter (`debug`, `info,cove_store=debug`) to see the server's log on stderr.
@@ -133,6 +134,11 @@ impl TestServer {
     /// A new HTTP client for this server, with its own cookie jar.
     pub fn client(&self) -> TestClient {
         TestClient::new(self.base_url())
+    }
+
+    /// A new MCP client of this server's `/mcp` endpoint (streamable HTTP), with a bearer token when given.
+    pub async fn mcp(&self, token: Option<&str>) -> McpClient {
+        McpClient::connect(&self.url("/mcp"), token).await
     }
 
     /// The service context of the server: the way to create state in tests. Call the services of
