@@ -12,6 +12,7 @@ use rmcp::{Peer, RoleServer};
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
+use crate::config::McpConfig;
 use crate::error::ToolError;
 use crate::output::{Listing, Truncation};
 use crate::registry::{Budget, ToolSpec};
@@ -32,6 +33,7 @@ struct Inner {
     progress_token: Option<ProgressToken>,
     cancel: CancellationToken,
     deadline: Instant,
+    config: McpConfig,
 }
 
 impl std::fmt::Debug for ToolCall {
@@ -53,6 +55,7 @@ pub(crate) struct CallParts {
     pub(crate) progress_token: Option<ProgressToken>,
     pub(crate) cancel: CancellationToken,
     pub(crate) deadline: Instant,
+    pub(crate) config: McpConfig,
 }
 
 /// What a listing costs besides its items: the braces, the keys, a cursor and a truncation marker.
@@ -73,6 +76,7 @@ impl ToolCall {
                 progress_token: parts.progress_token,
                 cancel: parts.cancel,
                 deadline: parts.deadline,
+                config: parts.config,
             }),
         }
     }
@@ -86,6 +90,11 @@ impl ToolCall {
     /// administration, anonymous). Pass it to every service unchanged.
     pub fn actor(&self) -> &Actor {
         &self.inner.actor
+    }
+
+    /// The settings of the MCP server (public URL, limits).
+    pub fn config(&self) -> &McpConfig {
+        &self.inner.config
     }
 
     /// The spec of the tool being called.

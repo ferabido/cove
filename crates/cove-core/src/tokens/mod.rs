@@ -356,6 +356,24 @@ pub async fn list_tokens(
     ))
 }
 
+/// One token (no value). Visible to its owner, to administrators and to `System`; anyone else learns
+/// `NotFound`.
+///
+/// Errors: `Unauthenticated`, `NotFound`.
+pub async fn get_token(ctx: &Ctx, actor: &Actor, token: TokenId) -> Result<TokenInfo, Error> {
+    policy::signed_in(actor)?;
+    let mut read = ctx.store().read().await?;
+    let row = store::get(&mut read, token).await?.ok_or(Error::NotFound)?;
+    policy::access_existing(actor, row.user_id, Access::Read)?;
+    let restricted = if row.restricted {
+        Some(store::repositories(&mut read, token).await?)
+    } else {
+        None
+    };
+    drop(read);
+    info_from_row(row, restricted)
+}
+
 /// Revokes a token: it stops working at once and is gone (its name can be used again). Users revoke
 /// their own tokens (also the one they act through); administrators and `System` anyone's.
 ///

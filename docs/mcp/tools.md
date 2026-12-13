@@ -11,9 +11,62 @@ the same JSON as text); errors are results with `isError: true` and the text
 
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
-| `instance` | yes | (none yet) | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | yes | `list_users`, `get_user` | User accounts: list and look up users; administrators create, change and disable them. |
-| `repositories` | yes | (none yet) | Repositories: list, look up, create, change and delete them. |
+| `instance` | yes | `get_instance`, `whoami` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
+| `users` | yes | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `create_token`, `list_tokens`, `revoke_token` | User accounts: list and look up users; administrators create, change and disable them. |
+| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+
+## Toolset `instance`: Instance
+
+The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them.
+
+### `get_instance`: Get the instance
+
+Describe the forge you are connected to: its name, version, public URL, MCP URL, the interfaces it offers and whether signing in is required. Nothing secret. Use whoami to see who you are.
+
+- Effect: read-only
+- Token scopes: none
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `base_url` | string | yes | The public URL of the instance, without a trailing slash. |
+| `interfaces` | array of string | yes | The interfaces the instance offers, by name (`mcp`; more as they are added). |
+| `mcp_url` | string | yes | The URL of this MCP endpoint. |
+| `name` | string | yes | The product name. |
+| `require_sign_in` | boolean | yes | Whether anonymous visitors see nothing: sign in (use a token) to see anything. |
+| `version` | string | yes | The server's version. |
+
+Schemas: [`snapshots/get_instance.json`](../../crates/cove-mcp/snapshots/get_instance.json)
+
+### `whoami`: Who am I
+
+Show who this connection acts as: the user, whether they are an administrator, and for a token its name, scopes, read-only flag and repository restriction. Never shows the token's value.
+
+- Effect: read-only
+- Token scopes: none
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `actor` | `"anonymous"`, `"user"`, `"token"`, `"system"` | yes | `anonymous` (no token), `user`, `token` (the usual case) or `system` (local administration). |
+| `is_admin` | boolean | yes | Administrator of the instance (always true for `system`). |
+| `token` | TokenSummary | no | The token, when the actor is one. |
+| `user` | string | no | The user's name, when it could be read. |
+| `user_id` | integer | no | The user's id; absent for anonymous and system. |
+
+Schemas: [`snapshots/whoami.json`](../../crates/cove-mcp/snapshots/whoami.json)
 
 ## Toolset `users`: Users
 
@@ -70,3 +123,370 @@ Result:
 | `private` | PrivateFields | no | Present only for yourself and to administrators. |
 
 Schemas: [`snapshots/get_user.json`](../../crates/cove-mcp/snapshots/get_user.json)
+
+### `create_user`: Create a user
+
+Create a user account (administrators only). Sets no password: give the user a token with create_token; a password is set on the command line or in the web interface. Pass idempotency_key to make a retry safe. Returns the new profile.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | string | yes | The e-mail address; unique. |
+| `name` | string | yes | The name: ASCII letters, digits, `-`, `_` and `.`, starting with a letter or digit, at most 40 characters. Unique without regard to case. |
+| `display_name` | string | no | The display name; omit for none. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first user instead of creating another. |
+| `is_admin` | boolean | no | Make the user an administrator; default false. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the account was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The name (letters, digits, `-`, `_`, `.`); case-insensitively unique. |
+| `display_name` | Untrusted | no | The display name the user chose (user content); absent when none. |
+| `private` | PrivateFields | no | Present only for yourself and to administrators. |
+
+Schemas: [`snapshots/create_user.json`](../../crates/cove-mcp/snapshots/create_user.json)
+
+### `update_user`: Update a user
+
+Change a user's display name, e-mail address or administrator flag; fields you omit stay as they are. Users may change their own display name and e-mail; the administrator flag needs an administrator. Returns the profile.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+| `display_name` | string | no | A new display name; an empty string removes it. |
+| `email` | string | no | A new e-mail address. |
+| `is_admin` | boolean | no | Grant or revoke the administrator flag (administrators only). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the account was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The name (letters, digits, `-`, `_`, `.`); case-insensitively unique. |
+| `display_name` | Untrusted | no | The display name the user chose (user content); absent when none. |
+| `private` | PrivateFields | no | Present only for yourself and to administrators. |
+
+Schemas: [`snapshots/update_user.json`](../../crates/cove-mcp/snapshots/update_user.json)
+
+### `disable_user`: Disable a user
+
+Disable a user account (administrators only): the user can no longer sign in and their tokens stop working. Nothing is deleted; enable_user undoes it. The last administrator cannot be disabled. Give confirm with the user's name.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The user's name, to confirm which account is disabled. A wrong name changes nothing. |
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the account was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The name (letters, digits, `-`, `_`, `.`); case-insensitively unique. |
+| `display_name` | Untrusted | no | The display name the user chose (user content); absent when none. |
+| `private` | PrivateFields | no | Present only for yourself and to administrators. |
+
+Schemas: [`snapshots/disable_user.json`](../../crates/cove-mcp/snapshots/disable_user.json)
+
+### `enable_user`: Enable a user
+
+Enable a disabled user account again (administrators only). Returns the profile.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When the account was created (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The name (letters, digits, `-`, `_`, `.`); case-insensitively unique. |
+| `display_name` | Untrusted | no | The display name the user chose (user content); absent when none. |
+| `private` | PrivateFields | no | Present only for yourself and to administrators. |
+
+Schemas: [`snapshots/enable_user.json`](../../crates/cove-mcp/snapshots/enable_user.json)
+
+### `create_token`: Create a token
+
+Create an access token for yourself, or for another user as an administrator. The result holds the token's value in `secret`: it is shown only once and cannot be read again, so hand it to its owner at once. A token cannot have more scopes than the token creating it. Pass idempotency_key to make a retry safe; a retry returns the token without its secret.
+
+- Effect: writes
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The token's name, at most 100 characters; unique per user without regard to case. |
+| `scopes` | array of string | yes | The scopes: `all`, or `read:<category>` / `write:<category>` with a category such as `repository`, `user`, `issue`, `organization`, `admin`. At least one. |
+| `expires_at` | string | no | When the token stops working (RFC 3339, UTC, in the future); omit for never. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours does not create another token and does not return the secret again. |
+| `read_only` | boolean | no | The token may only read, whatever its scopes say; default false. |
+| `repositories` | array of integer or RepositoryName | no | Restrict the token to these repositories (id, or owner and name); omit for no restriction. |
+| `user` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `already_created` | boolean | yes | True when the call repeated an earlier one (same idempotency_key): the token already existed and the secret is not available; revoke the token and create another if it was lost. |
+| `token` | TokenView | yes | The token. |
+| `secret` | string | no | SECRET: the token's value. Shown only in this result, never again; do not log or repeat it, give it to its owner. Absent when this call repeated an earlier one with the same idempotency_key. |
+
+Schemas: [`snapshots/create_token.json`](../../crates/cove-mcp/snapshots/create_token.json)
+
+### `list_tokens`: List tokens
+
+List access tokens, oldest first, one page at a time: your own, or another user's as an administrator. Shows names, scopes and expiry, never values. Use revoke_token to remove one.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most tokens on the page, 1 to 100; 50 when omitted. |
+| `user` | integer or string | no | Whose tokens: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TokenView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_tokens.json`](../../crates/cove-mcp/snapshots/list_tokens.json)
+
+### `revoke_token`: Revoke a token
+
+Revoke an access token by id: it stops working at once and cannot be restored (create a new one). Give confirm with the token's name. Revoking the token you are connected with ends your access.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The token's name, to confirm which token is revoked. A wrong name changes nothing. |
+| `token` | integer | yes | The token's id, from create_token or list_tokens. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the revoked token. |
+| `message` | string | yes | What happened and how to go on. |
+
+Schemas: [`snapshots/revoke_token.json`](../../crates/cove-mcp/snapshots/revoke_token.json)
+
+## Toolset `repositories`: Repositories
+
+Repositories: list, look up, create, change and delete them.
+
+### `create_repository`: Create a repository
+
+Create an empty repository for yourself, or for another user as an administrator. Private unless visibility is public. Returns its id and clone URL. Pass idempotency_key to make a retry safe.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The repository's name: ASCII letters, digits, `-`, `_` and `.`, at most 100 characters, not ending in `.git`. Unique per owner without regard to case. |
+| `default_branch` | string | no | The default branch; `main` when omitted. |
+| `description` | string | no | The description, at most 2048 characters. |
+| `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first repository instead of creating another. |
+| `object_format` | `"sha1"`, `"sha256"` | no | `sha1` (default, what every git client reads) or `sha256`; fixed at creation. |
+| `owner` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
+| `visibility` | `"public"`, `"private"` | no | `private` (default) or `public`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/create_repository.json`](../../crates/cove-mcp/snapshots/create_repository.json)
+
+### `list_repositories`: List repositories
+
+List the repositories you may see, ordered by name, one page at a time. Filter by owner, visibility or the start of the name (name_prefix). Use get_repository for one repository.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most repositories on the page, 1 to 100; 50 when omitted. |
+| `name_prefix` | string | no | Only repositories whose name starts with this text (case does not matter). |
+| `owner` | string | no | Only repositories of this user (name). |
+| `visibility` | `"public"`, `"private"` | no | Only public or only private repositories. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of RepositoryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_repositories.json`](../../crates/cove-mcp/snapshots/list_repositories.json)
+
+### `get_repository`: Get a repository
+
+Get one repository by id or by owner and name: visibility, default branch, whether it is empty, size, clone URL and what you may do with it.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/get_repository.json`](../../crates/cove-mcp/snapshots/get_repository.json)
+
+### `update_repository`: Update a repository
+
+Change a repository's name, description, visibility or default branch; fields you omit stay as they are. Renaming changes the clone URL. Needs admin access to the repository. Returns the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `default_branch` | string | no | A new default branch; it must exist unless the repository is empty. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `name` | string | no | A new name (the clone URL changes with it). |
+| `visibility` | `"public"`, `"private"` | no | `private` or `public`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"private"` | yes | `public` or `private`. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+
+Schemas: [`snapshots/update_repository.json`](../../crates/cove-mcp/snapshots/update_repository.json)
+
+### `delete_repository`: Delete a repository
+
+Delete a repository. It moves to the trash and is removed for good after the instance's grace period; its name is free again at once. Give confirm as owner/name. Needs admin access to the repository.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository as `owner/name`, to confirm what is deleted. A wrong name changes nothing. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `full_name` | string | yes | `owner/name` of the deleted repository. |
+| `id` | integer | yes | The id of the deleted repository. |
+| `message` | string | yes | What happened and how to undo it. |
+
+Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)

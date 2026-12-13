@@ -116,6 +116,12 @@ fn administer(actor: &Actor, access: Access) -> Result<(), Error> {
     }
 }
 
+/// Whether the instance requires signing in to see anything. Not a secret: an anonymous client needs to
+/// know it to understand why its calls are refused.
+pub fn require_sign_in(ctx: &Ctx) -> bool {
+    ctx.instance().require_sign_in
+}
+
 /// The instance settings. Administrators and `System` only.
 ///
 /// Errors: `Unauthenticated`, `Forbidden` (also an administrator's token without `read:admin`).

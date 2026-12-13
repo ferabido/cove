@@ -1,6 +1,10 @@
 //! The built-in tools, by toolset. Each toolset module has a `register` function that adds its tools to
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
+pub mod instance;
+pub mod repositories;
+mod shared;
+pub mod tokens;
 pub mod users;
 
 use crate::registry::{Registry, Toolset};
@@ -33,6 +37,9 @@ pub const REPOSITORIES: Toolset = Toolset {
 pub fn registry() -> Registry {
     let mut registry = Registry::new();
     registry.toolset(INSTANCE).toolset(USERS).toolset(REPOSITORIES);
+    instance::register(&mut registry);
     users::register(&mut registry);
+    tokens::register(&mut registry);
+    repositories::register(&mut registry);
     registry
 }
