@@ -478,10 +478,12 @@ dependencies = [
 name = "cove-test"
 version = "0.1.0"
 dependencies = [
+ "cove-git",
  "cove-store",
  "reqwest",
  "rgit-cove",
  "scraper",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
