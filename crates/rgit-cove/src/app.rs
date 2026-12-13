@@ -5,8 +5,9 @@
 //! migrations), binds the HTTP listener, builds the service context ([`Ctx`]: store, repository storage
 //! with its git executor, base URL, event bus with its subscribers, clock; built by `build_ctx`, which the
 //! admin command line shares), creates the first administrator from the bootstrap settings
-//! ([`crate::bootstrap`]), opens the control socket ([`crate::control`]), mounts the MCP endpoint `/mcp`
-//! when `interfaces.mcp` is on ([`cove_mcp`]) and serves in a background task. The returned [`Instance`] is
+//! ([`crate::bootstrap`]), builds the MCP server ([`cove_mcp`]), opens the control socket
+//! ([`crate::control`], which also carries local administrator MCP sessions), mounts the MCP endpoint
+//! `/mcp` when `interfaces.mcp` is on and serves in a background task. The returned [`Instance`] is
 //! the handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
 //!
@@ -87,9 +88,10 @@ pub struct Instance {
     store: Store,
     ctx: Ctx,
     git: GitExecutor,
-    // The MCP server, when `interfaces.mcp` is on: stopped first at shutdown, so open event streams do
+    // The MCP server: at `/mcp` when `interfaces.mcp` is on, and always for the local administrator
+    // sessions over the control socket. Stopped first at shutdown, so open event streams and sessions do
     // not hold the HTTP server's drain.
-    mcp: Option<Mcp>,
+    mcp: Mcp,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -137,7 +139,8 @@ impl Instance {
             store.close().await;
             return Err(StartError::Bootstrap(message));
         }
-        let control = match ControlServer::start(data_dir.root(), ctx.clone()) {
+        let mcp = build_mcp(settings, &ctx, local_addr);
+        let control = match ControlServer::start(data_dir.root(), ctx.clone(), mcp.clone()) {
             Ok(control) => control,
             Err(source) => {
                 store.close().await;
@@ -148,12 +151,8 @@ impl Instance {
             }
         };
 
-        let mcp = settings
-            .interfaces
-            .mcp
-            .then(|| Mcp::builder(ctx.clone(), mcp_config(settings, local_addr)).build());
         let mut routes = Router::new();
-        if let Some(mcp) = &mcp {
+        if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }
         let router = http::router(routes, &settings.http);
@@ -210,6 +209,11 @@ impl Instance {
         &self.data_dir
     }
 
+    /// The MCP server of the instance (served at `/mcp` when `interfaces.mcp` is on).
+    pub fn mcp(&self) -> &Mcp {
+        &self.mcp
+    }
+
     /// The settings the instance was started with.
     pub fn settings(&self) -> &Settings {
         &self.settings
@@ -220,9 +224,7 @@ impl Instance {
     /// event subscribers, closes the store, removes the control socket and releases the data directory
     /// lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
-        if let Some(mcp) = self.mcp.take() {
-            mcp.shutdown();
-        }
+        self.mcp.shutdown();
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
@@ -292,6 +294,13 @@ fn base_url(settings: &Settings, local_addr: SocketAddr) -> String {
         std::net::IpAddr::V6(ip) => format!("[{ip}]"),
     };
     format!("http://{host}:{}", local_addr.port())
+}
+
+/// The MCP server of an instance on its service context: the server's endpoint `/mcp`, the local
+/// administrator session over the control socket and `rgit-cove mcp --local` on a stopped instance (with
+/// the configured listen address) all serve this one, so they offer the same tools.
+pub(crate) fn build_mcp(settings: &Settings, ctx: &Ctx, addr: SocketAddr) -> Mcp {
+    Mcp::builder(ctx.clone(), mcp_config(settings, addr)).build()
 }
 
 /// The settings of the MCP server from the instance settings.

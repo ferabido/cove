@@ -27,7 +27,8 @@ cove-git.workspace = true
 cove-jobs.workspace = true
 cove-transport.workspace = true
 cove-mcp.workspace = true
-tokio.workspace = true
+# Standard input and output for `rgit-cove mcp`.
+tokio = { workspace = true, features = ["io-std"] }
 axum.workspace = true
 tower.workspace = true
 tower-http.workspace = true
@@ -44,9 +45,11 @@ tracing-subscriber.workspace = true
 thiserror.workspace = true
 fs4.workspace = true
 getrandom.workspace = true
+# The HTTP client of the stdio bridge (`rgit-cove mcp --url`): rustls with ring and the system's roots, the
+# TLS stack rgit's HTTP transport uses as well.
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
 
 [dev-dependencies]
 tempfile.workspace = true
-reqwest.workspace = true
 # The admin tests run the binary against a server of the harness (a cycle cargo allows for tests).
 cove-test.workspace = true
