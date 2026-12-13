@@ -1,0 +1,87 @@
+# Developer documentation
+
+Working rules for contributors and agents. The short version of the rules is in
+[CLAUDE.md](../../CLAUDE.md); the decisions behind them are in [docs/adr/](../adr/).
+
+## Index
+
+| Document | Content |
+|---|---|
+| [ci.md](ci.md) | The CI workflow, its jobs, the no-process check and its allow-list |
+| [testing.md](testing.md) | The test harness `cove-test`: server in the test process, clients, fixtures |
+| [database.md](database.md) | The database: migrations, typed ids, test databases |
+| [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
+| [../config.md](../config.md) | The configuration reference (generated) |
+| [../../PROVENANCE.md](../../PROVENANCE.md) | What may be read and ported |
+| [../../THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) | Ported code and its licenses |
+| [../concept/09-testing-and-workflow.md](../concept/09-testing-and-workflow.md) | The workflow in full |
+
+## Build and run
+
+Rust 1.88 or newer (`rust-version` in `Cargo.toml`, checked by CI), edition 2024. The common commands are in
+the `justfile` (`just` lists them); each is a plain `cargo` call.
+
+```
+just build                 # cargo build --workspace
+just run                   # cargo run -p rgit-cove --
+```
+
+Needs only a Rust toolchain: no git program is required to run the server. For `just deny` install
+`cargo-deny`; `just msrv` needs `rustup toolchain install 1.88`.
+
+## Test policy (ADR 0006)
+
+- **Locally, only what was just written is tested:** `just test-one <crate> <filter>`, which is
+  `cargo test -p <crate> <filter>`. Before a commit: `cargo fmt` (`just fmt`) and `just clippy <crate>` for
+  every touched crate.
+- **The complete suite never runs on the workstation.** It runs in CI, on the milestone pull request.
+- Tests use the harness (`cove-test`): temporary data directory, random port, isolated `HOME` and
+  `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` inside the temporary directory. No test
+  reads or writes the machine's git configuration.
+- Tests inside `src/` start no programs; tests that need git or rgit clients live in `tests/` or in
+  `cove-test` ([ci.md](ci.md)).
+- Benchmarks run on the workstation or on titan, never in CI.
+
+## Milestone workflow
+
+1. One milestone at a time, on a local branch `milestone/Mxx-<name>`.
+2. Work the issues in dependency order. After each, run its targeted tests and commit locally.
+3. **Do not push** before every issue of the milestone is done: no work-in-progress branches, no draft pull
+   requests, no manual CI runs. A plain push starts no CI anyway.
+4. Milestone complete: push once and open one pull request `Mxx <title>` whose body has `Closes #<n>` for
+   every issue. CI runs the complete suite ([ci.md](ci.md)).
+5. Red: read the whole run, fix all failures locally with targeted tests, push once. Green: rebase-merge, tag,
+   close the milestone.
+
+Agents working in parallel commit locally in worktrees; the lead integrates their commits. Agents never push.
+
+## Order of work inside an issue (ADR 0003)
+
+1. **Service** function in `cove-core`: permission check, validation, events, tests.
+2. **MCP tool** in `cove-mcp` (see `docs/mcp/design.md`), tested through the MCP client of the harness.
+3. **Page** in `cove-web`, if the issue has one.
+4. **REST endpoint** in `cove-api`, if the issue has one.
+
+Interfaces hold no rules: they call `cove-core` only.
+
+## Commit messages
+
+One commit per issue, subject `E05.2: <what changed>` (epic and issue number of the plan, imperative, no
+trailing period), and `Refs #<issue>` in the body:
+
+```
+E05.2: Repository service
+
+Create, get, list and delete with permission checks and events.
+
+Refs #123
+```
+
+Language of code, comments, documentation and commit messages: English.
+
+## Documentation that is generated
+
+`just docs` regenerates generated documentation: it runs
+`COVE_DEV_UPDATE_DOCS=1 cargo test -p rgit-cove --test config_docs`, which rewrites `docs/config.md` from the
+configuration schema. Without the variable the same test fails when the file is out of date. Commit the
+regenerated files with the change that caused them.
