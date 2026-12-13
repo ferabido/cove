@@ -6,13 +6,20 @@ interfaces are decoupled: everything the forge can do is a service function, the
 functions is an extensive **MCP server** for agents, the web UI comes second, a Gitea-compatible REST API
 third. It is meant to be very fast and to run from one binary with no configuration.
 
-Status: **planning**. There is no code yet. The plan has 50 milestones, 24 epics and 329 issues; work
-starts with milestone M00.
+Status: **milestone M00 (foundation) in progress**. The plan has 50 milestones, 24 epics and 329 issues.
 
 ## Directory
 
 | Path | Content |
 |---|---|
+| `crates/rgit-cove/` | The binary `rgit-cove` and its library: command line, configuration, data directory, HTTP server core, wiring |
+| `crates/cove-core/` | Services: every business rule as a command or query (from M02) |
+| `crates/cove-store/` | Database access: SQLite, migrations, typed ids; the only crate with SQL |
+| `crates/cove-git/` | Git operations through the rgit library; the only crate that depends on rgit |
+| `crates/cove-jobs/` | Persistent job queue and scheduler (from M06) |
+| `crates/cove-transport/` | Smart HTTP and SSH git transport (from M03) |
+| `crates/cove-mcp/` | The MCP server (from M04) |
+| `crates/cove-test/` | Test harness: server in the test process, clients, fixtures |
 | `docs/concept/` | The concept: goal, features by importance, architecture, MCP, git integration, web UI, compatibility, operations, security, testing and workflow, roadmap, risks |
 | `docs/adr/` | Decision records |
 | `plan/plan.txt` | Source of all milestones, epics and issues |
@@ -20,8 +27,6 @@ starts with milestone M00.
 | `plan/roadmap.py` | Generates `docs/concept/10-roadmap.md` from the plan |
 | `plan/created.json` | Issue ids created on GitHub (state of `create_issues.py`) |
 | `CLAUDE.md` | Working rules for agents and contributors |
-
-The Cargo workspace (`crates/cove-*`, binary `rgit-cove`) is created by the first milestone.
 
 ## Documentation
 

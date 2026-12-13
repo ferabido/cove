@@ -1,0 +1,17 @@
+//! The rgit-cove server as a library: configuration, data directory, HTTP server core and the wiring that
+//! starts an instance. The binary `rgit-cove` and the test harness (`cove-test`) both use it.
+
+pub mod config;
+pub mod datadir;
+pub mod http;
+pub mod logging;
+
+/// The version line of `rgit-cove --version`: package version, commit of this repository, rgit revision.
+pub const VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    " (commit ",
+    env!("COVE_COMMIT"),
+    ", rgit ",
+    env!("COVE_RGIT_REVISION"),
+    ")"
+);

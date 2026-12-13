@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# Equal to rgit's minimum supported Rust version.
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/FloMaetschke/rgit-cove"
+publish = false
+
+[workspace.dependencies]
+# Our crates
+cove-core = { path = "crates/cove-core" }
+cove-store = { path = "crates/cove-store" }
+cove-git = { path = "crates/cove-git" }
+cove-jobs = { path = "crates/cove-jobs" }
+cove-transport = { path = "crates/cove-transport" }
+cove-mcp = { path = "crates/cove-mcp" }
+cove-test = { path = "crates/cove-test" }
+rgit-cove = { path = "crates/rgit-cove" }
+
+# rgit, pinned by revision (E01.5). Only `cove-git` may depend on these two.
+# For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
+rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "1319616321f9127243941f5abceb5493d2df19c1" }
+rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "1319616321f9127243941f5abceb5493d2df19c1" }
+
+# Runtime and HTTP
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "tracing", "json", "query", "matched-path", "original-uri"] }
+tower = { version = "0.5", features = ["util", "timeout"] }
+tower-http = { version = "0.6", features = ["trace", "request-id", "catch-panic", "timeout", "compression-zstd", "compression-br", "compression-gzip", "util"] }
+hyper = { version = "1" }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "server-graceful", "http1", "http2"] }
+http = "1"
+
+# Database
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+
+# Configuration, command line, serialisation
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+strsim = "0.11"
+
+# Logging and errors
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+thiserror = "2"
+
+# Files and randomness
+fs4 = { version = "0.13", features = ["sync"] }
+getrandom = "0.3"
+
+# Tests
+tempfile = "3"
+reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "http2"] }
+scraper = "0.24"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+# Keep build directories small: agents build in parallel worktrees.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = "line-tables-only"
+
+# `panic` stays "unwind": the HTTP server turns a panic in a handler into a 500 response.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
