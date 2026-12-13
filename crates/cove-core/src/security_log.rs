@@ -1,5 +1,5 @@
 //! The security log (E20.2): who did what that matters for the safety of accounts and data, from where and
-//! when. It sits on top of the tool call trail ([`audit`](crate::audit)): that records every call of every
+//! when. It sits on top of the tool call trail ([`audit`]): that records every call of every
 //! tool, this keeps the security-relevant facts in a form people can read for years (retention
 //! `audit_retention_days`, see [`purge_security_log`]).
 //!
@@ -7,12 +7,12 @@
 //!
 //! An entry has a stable dotted `kind`, an [`Outcome`], the actor, the account it is about (`subject`),
 //! the organization and repository, the client address and a few facts in `details` (never a secret;
-//! [`audit::redact_arguments`](crate::audit::redact_arguments) cleans them anyway).
+//! [`audit::redact_arguments`] cleans them anyway).
 //!
 //! Entries come from two places, both written **in the transaction of the change** (so an entry exists
 //! exactly when the change committed):
 //!
-//! 1. *Events.* Every event a service publishes ([`Event`](crate::Event)) whose kind
+//! 1. *Events.* Every event a service publishes ([`Event`]) whose kind
 //!    [`is_security_event`] selects is recorded automatically by the unit of work, with its payload as
 //!    `details`. The selection is by kind: the list [`EVENT_KINDS`] and the prefixes [`EVENT_PREFIXES`]
 //!    (`auth.`, `session.`, `totp.`, `two_factor.`, `passkey.`, `webauthn.`, `account.`, `ssh_key.`,

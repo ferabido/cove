@@ -67,12 +67,29 @@ pub fn router_with(
     settings: &HttpSettings,
     guard: Option<std::sync::Arc<crate::limits::Guard>>,
 ) -> Router {
+    router_secured(app_routes, settings, guard, None)
+}
+
+/// Like [`router_with`], with the security headers and the user content host ([`crate::headers`]).
+pub fn router_secured(
+    app_routes: Router,
+    settings: &HttpSettings,
+    guard: Option<std::sync::Arc<crate::limits::Guard>>,
+    security: Option<std::sync::Arc<crate::headers::SecurityHeaders>>,
+) -> Router {
     let health = Router::new().route("/healthz", get(healthz));
     let timeout = Duration::from_secs(settings.request_timeout_secs);
     let mut routes = app_routes.merge(health);
     if let Some(guard) = guard {
         // Innermost, so the response of a refusal still gets the request id and the compression.
         routes = routes.layer(axum::middleware::from_fn_with_state(guard, crate::limits::layer));
+    }
+    if let Some(security) = security {
+        // Outside the guard: a refusal (429) carries the headers too.
+        routes = routes.layer(axum::middleware::from_fn_with_state(
+            security,
+            crate::headers::layer,
+        ));
     }
     routes.layer(
         ServiceBuilder::new()

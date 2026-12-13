@@ -9,6 +9,7 @@ pub mod client_metadata;
 pub mod config;
 pub mod control;
 pub mod datadir;
+pub mod headers;
 pub mod http;
 pub mod limits;
 pub mod logging;

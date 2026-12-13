@@ -229,7 +229,12 @@ impl Instance {
             }
         };
         let guard = Arc::new(limits::Guard::new(proxies, &settings.rate_limit));
-        let router = http::router_with(routes, &settings.http, Some(guard));
+        let router = http::router_secured(
+            routes,
+            &settings.http,
+            Some(guard),
+            Some(Arc::new(crate::headers::SecurityHeaders::new(settings))),
+        );
         let (stop, stopped) = oneshot::channel::<()>();
         // The shutdown future completes on `shutdown` and also when the handle is dropped.
         let serve = tokio::spawn(server.serve(router, async move {
