@@ -25,6 +25,22 @@ in M49.
 | Paths | repository paths never derive from user input; references and paths are validated by the library |
 | Dependencies | cargo-deny for advisories and licenses in every CI run; `unsafe_code = forbid` in the workspace |
 
+## Local administration
+
+`rgit-cove admin ...` (users, access tokens) acts as `Actor::System`, like `gitea admin`: the operating
+system user who can open the data directory owns the instance anyway (its database, keys and
+repositories). On a stopped instance the command opens the data directory itself, taking the instance
+lock. On a running one it sends the operation over the control socket `<data>/control.sock`, which the
+server creates at start and removes at shutdown:
+
+- the socket lies in the data directory (mode 0700) and has mode 0600;
+- the server accepts a connection only when the peer's uid (its socket credentials) equals the owner of
+  the socket file, that is the user the server runs as;
+- the protocol is a closed set of admin operations, one JSON request and one JSON answer per line,
+  versioned (`crates/rgit-cove/src/control.rs`), not a generic call interface;
+- passwords are never command line arguments (`--password-file`, `--password-stdin`, or generated and
+  printed once); token values are printed once.
+
 ## The agent interface
 
 MCP makes agents first-class users. That adds risks a classic forge does not have.

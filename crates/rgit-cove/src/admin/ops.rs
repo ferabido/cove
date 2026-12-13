@@ -1,0 +1,563 @@
+//! The admin operations: a closed set of requests, their results and errors, and [`execute`], which runs
+//! one of them through the services of `cove-core`.
+//!
+//! The same types travel over the control socket ([`crate::control`]) and are run in-process by the
+//! command line on a stopped instance, so both modes behave the same. Every operation acts as
+//! [`Actor::System`]: whoever can open the data directory or its control socket on this machine is
+//! trusted with the instance, like `gitea admin` (docs/concept/08-security.md, "Local administration").
+//!
+//! This is an interface: it translates operations into service calls and service results into these
+//! types. It holds no rules; the services decide.
+
+use std::fmt;
+
+use cove_core::tokens::{self, CreateToken, TokenInfo, TokenQuery};
+use cove_core::users::{
+    self, CreateUser, Password, SetPassword, UpdateUser, User, UserQuery, UserRef, UserState, UserSummary,
+};
+use cove_core::{Actor, Ctx, Cursor, Error, PageRequest, RepoId, Scopes, Timestamp, TokenId, UserId};
+use serde::{Deserialize, Serialize};
+
+/// A secret on the wire (a password): never shown by `Debug`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    /// Wraps a secret.
+    pub fn new(secret: impl Into<String>) -> Self {
+        Self(secret.into())
+    }
+
+    /// The secret, to show it to the person who asked for it.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    fn into_password(self) -> Password {
+        Password::new(self.0)
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(***)")
+    }
+}
+
+/// One admin operation. In JSON the operation's name is the field `op`, its arguments are the other
+/// fields: `{"op":"user_disable","user":"alice"}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum AdminOp {
+    /// Create a user. Without a password the user cannot sign in with one until it is set.
+    UserCreate {
+        /// The name.
+        name: String,
+        /// The e-mail address.
+        email: String,
+        /// The display name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display_name: Option<String>,
+        /// Make the user an administrator.
+        #[serde(default)]
+        admin: bool,
+        /// The password.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<Secret>,
+    },
+    /// One page of users, ordered by name.
+    UserList {
+        /// Only names starting with this text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prefix: Option<String>,
+        /// The `next_cursor` of the previous page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cursor: Option<String>,
+        /// The page size (the service's default and maximum apply).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+    },
+    /// Set a user's password without the current one.
+    UserResetPassword {
+        /// The user's name.
+        user: String,
+        /// The new password.
+        password: Secret,
+    },
+    /// Grant or revoke the administrator flag.
+    UserSetAdmin {
+        /// The user's name.
+        user: String,
+        /// Administrator from now on, or not.
+        admin: bool,
+    },
+    /// Disable a user's account.
+    UserDisable {
+        /// The user's name.
+        user: String,
+    },
+    /// Enable a disabled account again.
+    UserEnable {
+        /// The user's name.
+        user: String,
+    },
+    /// Create an access token for a user; its value is returned once.
+    TokenCreate {
+        /// The owner's name.
+        user: String,
+        /// The token's name.
+        name: String,
+        /// The scopes, in Gitea's comma-separated text form.
+        scopes: Scopes,
+        /// The token stops working at this time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expires_at: Option<Timestamp>,
+        /// The token may only read.
+        #[serde(default)]
+        read_only: bool,
+    },
+    /// One page of a user's tokens, oldest first (no values).
+    TokenList {
+        /// The owner's name.
+        user: String,
+        /// The `next_cursor` of the previous page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cursor: Option<String>,
+        /// The page size (the service's default and maximum apply).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+    },
+    /// Revoke an access token.
+    TokenRevoke {
+        /// The token's id.
+        id: TokenId,
+    },
+}
+
+impl AdminOp {
+    /// The operation's name, as in JSON (`user_create`); safe to log.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::UserCreate { .. } => "user_create",
+            Self::UserList { .. } => "user_list",
+            Self::UserResetPassword { .. } => "user_reset_password",
+            Self::UserSetAdmin { .. } => "user_set_admin",
+            Self::UserDisable { .. } => "user_disable",
+            Self::UserEnable { .. } => "user_enable",
+            Self::TokenCreate { .. } => "token_create",
+            Self::TokenList { .. } => "token_list",
+            Self::TokenRevoke { .. } => "token_revoke",
+        }
+    }
+}
+
+/// The result of an operation. In JSON the field `kind` names the variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum AdminOutput {
+    /// One user (create, set-admin, disable, enable).
+    User(UserInfo),
+    /// A page of users (list).
+    Users(UserPage),
+    /// The password was set (reset-password).
+    PasswordSet {
+        /// The user's name as given.
+        user: String,
+    },
+    /// A token was created (token create).
+    TokenCreated(CreatedTokenInfo),
+    /// A page of tokens (token list).
+    Tokens(TokenPage),
+    /// The token was revoked (token revoke).
+    TokenRevoked {
+        /// Its id.
+        id: TokenId,
+    },
+}
+
+/// A user account as the admin operations return it. The private fields are always present for local
+/// administration; they are optional only because the services decide what an actor sees.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserInfo {
+    /// The id.
+    pub id: UserId,
+    /// The name.
+    pub name: String,
+    /// The display name; empty when not given.
+    pub display_name: String,
+    /// The e-mail address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Administrator of the instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_admin: Option<bool>,
+    /// Active or disabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<UserState>,
+    /// When the account was created (absent in lists).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<Timestamp>,
+    /// When the account was last changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl From<User> for UserInfo {
+    fn from(user: User) -> Self {
+        let private = user.private;
+        Self {
+            id: user.id,
+            name: user.name,
+            display_name: user.display_name,
+            email: private.as_ref().map(|p| p.email.clone()),
+            is_admin: private.as_ref().map(|p| p.is_admin),
+            state: private.as_ref().map(|p| p.state),
+            created_at: Some(user.created_at),
+            updated_at: private.as_ref().map(|p| p.updated_at),
+        }
+    }
+}
+
+impl From<UserSummary> for UserInfo {
+    fn from(user: UserSummary) -> Self {
+        let private = user.private;
+        Self {
+            id: user.id,
+            name: user.name,
+            display_name: user.display_name,
+            email: private.as_ref().map(|p| p.email.clone()),
+            is_admin: private.as_ref().map(|p| p.is_admin),
+            state: private.as_ref().map(|p| p.state),
+            created_at: None,
+            updated_at: private.as_ref().map(|p| p.updated_at),
+        }
+    }
+}
+
+/// One page of users.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserPage {
+    /// The users, ordered by name.
+    pub users: Vec<UserInfo>,
+    /// The cursor of the next page; absent on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// An access token as the admin operations return it: everything but its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenView {
+    /// The id.
+    pub id: TokenId,
+    /// The owner's id.
+    pub user: UserId,
+    /// The name.
+    pub name: String,
+    /// The start of the value, to recognize the token.
+    pub prefix: String,
+    /// The scopes.
+    pub scopes: Scopes,
+    /// Whether the token may only read.
+    pub read_only: bool,
+    /// The repositories the token is restricted to; absent when it is not restricted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<RepoId>>,
+    /// When it expires; absent when never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<Timestamp>,
+    /// When it was created.
+    pub created_at: Timestamp,
+    /// When it was last used, to the minute; absent when never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<Timestamp>,
+}
+
+impl From<TokenInfo> for TokenView {
+    fn from(token: TokenInfo) -> Self {
+        Self {
+            id: token.id,
+            user: token.user,
+            name: token.name,
+            prefix: token.prefix,
+            scopes: token.scopes,
+            read_only: token.read_only,
+            repositories: token.repositories,
+            expires_at: token.expires_at,
+            created_at: token.created_at,
+            last_used_at: token.last_used_at,
+        }
+    }
+}
+
+/// A created token with its value, which is never available again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatedTokenInfo {
+    /// The token.
+    pub token: TokenView,
+    /// Its value.
+    pub secret: Secret,
+}
+
+/// One page of tokens.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenPage {
+    /// The tokens, oldest first.
+    pub tokens: Vec<TokenView>,
+    /// The cursor of the next page; absent on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// An error as the admin operations return it: the service's error code and its data, or an error of the
+/// control protocol. The command line turns it into an English message; it carries no text of its own
+/// except `message` for protocol errors.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrorBody {
+    /// The service's [`Error::code`] (`not_found`, `conflict`, `invalid`, ...) or a protocol code
+    /// ([`BAD_REQUEST`], [`UNSUPPORTED_VERSION`], [`FORBIDDEN`]).
+    pub code: String,
+    /// The code of a conflict (`name_taken`, `last_admin`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<String>,
+    /// The invalid fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<FieldErrorBody>,
+    /// Seconds to wait before trying again (rate limited).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_secs: Option<u64>,
+    /// What the server could not understand (protocol errors only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// The request could not be read: not JSON, an unknown operation, a missing argument, too long.
+pub const BAD_REQUEST: &str = "bad_request";
+/// The request's protocol version is not the server's.
+pub const UNSUPPORTED_VERSION: &str = "unsupported_version";
+/// The connecting process runs as another operating system user (also the service code `forbidden`).
+pub const FORBIDDEN: &str = "forbidden";
+
+impl ErrorBody {
+    /// A protocol error with a message.
+    pub fn protocol(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.to_owned(),
+            conflict: None,
+            fields: Vec::new(),
+            retry_after_secs: None,
+            message: Some(message.into()),
+        }
+    }
+}
+
+/// One invalid field.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldErrorBody {
+    /// The field as the service names it (`name`, `email`, `new`, `cursor`).
+    pub field: String,
+    /// What is wrong with it (`required`, `too_long`, ...).
+    pub code: String,
+}
+
+impl From<Error> for ErrorBody {
+    fn from(error: Error) -> Self {
+        let mut body = Self {
+            code: error.code().to_owned(),
+            conflict: None,
+            fields: Vec::new(),
+            retry_after_secs: None,
+            message: None,
+        };
+        match error {
+            Error::Conflict { code } => body.conflict = Some(code.to_owned()),
+            Error::Invalid { fields } => {
+                body.fields = fields
+                    .into_iter()
+                    .map(|f| FieldErrorBody {
+                        field: f.field.into_owned(),
+                        code: f.code.to_owned(),
+                    })
+                    .collect();
+            }
+            Error::RateLimited { retry_after } => body.retry_after_secs = Some(retry_after.as_secs().max(1)),
+            _ => {}
+        }
+        body
+    }
+}
+
+/// Runs one operation through the services as [`Actor::System`].
+// Service inputs are built with `..Default::default()` even when every field is set, so a new optional
+// field does not break this (docs/dev/services.md).
+#[allow(clippy::needless_update)]
+pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
+    let system = &Actor::System;
+    let output = match op {
+        AdminOp::UserCreate {
+            name,
+            email,
+            display_name,
+            admin,
+            password,
+        } => {
+            let input = CreateUser {
+                name,
+                email,
+                display_name,
+                is_admin: admin,
+                password: password.map(Secret::into_password),
+                ..CreateUser::default()
+            };
+            AdminOutput::User(users::create_user(ctx, system, input).await?.into())
+        }
+        AdminOp::UserList {
+            prefix,
+            cursor,
+            limit,
+        } => {
+            let query = UserQuery {
+                name_prefix: prefix,
+                ..UserQuery::default()
+            };
+            let page = PageRequest {
+                cursor: cursor.map(Cursor::from),
+                limit,
+            };
+            let page = users::list_users(ctx, system, query, page).await?;
+            AdminOutput::Users(UserPage {
+                users: page.items.into_iter().map(UserInfo::from).collect(),
+                next_cursor: page.next_cursor.map(|c| c.to_string()),
+            })
+        }
+        AdminOp::UserResetPassword { user, password } => {
+            let input = SetPassword {
+                user: UserRef::Name(user.clone()),
+                current: None,
+                new: password.into_password(),
+            };
+            users::set_password(ctx, system, input).await?;
+            AdminOutput::PasswordSet { user }
+        }
+        AdminOp::UserSetAdmin { user, admin } => {
+            let input = UpdateUser {
+                is_admin: Some(admin),
+                ..UpdateUser::of(user)
+            };
+            AdminOutput::User(users::update_user(ctx, system, input).await?.into())
+        }
+        AdminOp::UserDisable { user } => AdminOutput::User(
+            users::disable_user(ctx, system, UserRef::Name(user))
+                .await?
+                .into(),
+        ),
+        AdminOp::UserEnable { user } => {
+            AdminOutput::User(users::enable_user(ctx, system, UserRef::Name(user)).await?.into())
+        }
+        AdminOp::TokenCreate {
+            user,
+            name,
+            scopes,
+            expires_at,
+            read_only,
+        } => {
+            let input = CreateToken {
+                user: Some(UserRef::Name(user)),
+                name,
+                scopes,
+                expires_at,
+                read_only,
+                ..CreateToken::default()
+            };
+            let created = tokens::create_token(ctx, system, input).await?;
+            AdminOutput::TokenCreated(CreatedTokenInfo {
+                token: created.token.into(),
+                secret: Secret::new(created.secret.expose()),
+            })
+        }
+        AdminOp::TokenList { user, cursor, limit } => {
+            let query = TokenQuery {
+                user: Some(UserRef::Name(user)),
+                ..TokenQuery::default()
+            };
+            let page = PageRequest {
+                cursor: cursor.map(Cursor::from),
+                limit,
+            };
+            let page = tokens::list_tokens(ctx, system, query, page).await?;
+            AdminOutput::Tokens(TokenPage {
+                tokens: page.items.into_iter().map(TokenView::from).collect(),
+                next_cursor: page.next_cursor.map(|c| c.to_string()),
+            })
+        }
+        AdminOp::TokenRevoke { id } => {
+            tokens::revoke_token(ctx, system, id).await?;
+            AdminOutput::TokenRevoked { id }
+        }
+    };
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn operations_have_a_flat_json_form() {
+        let op = AdminOp::UserCreate {
+            name: "alice".into(),
+            email: "alice@example.com".into(),
+            display_name: None,
+            admin: true,
+            password: Some(Secret::new("correct horse")),
+        };
+        let json = serde_json::to_value(&op).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "op": "user_create",
+                "name": "alice",
+                "email": "alice@example.com",
+                "admin": true,
+                "password": "correct horse"
+            })
+        );
+        assert_eq!(serde_json::from_value::<AdminOp>(json).unwrap(), op);
+        let disable: AdminOp = serde_json::from_str(r#"{"op":"user_disable","user":"bob"}"#).unwrap();
+        assert_eq!(disable, AdminOp::UserDisable { user: "bob".into() });
+        assert_eq!(disable.name(), "user_disable");
+        assert!(serde_json::from_str::<AdminOp>(r#"{"op":"repo_delete","repo":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn secrets_are_not_shown() {
+        let op = AdminOp::UserResetPassword {
+            user: "alice".into(),
+            password: Secret::new("hunter2hunter2"),
+        };
+        let shown = format!("{op:?}");
+        assert!(!shown.contains("hunter2"), "{shown}");
+        assert!(shown.contains("Secret(***)"), "{shown}");
+    }
+
+    #[test]
+    fn service_errors_keep_their_codes() {
+        let body = ErrorBody::from(Error::conflict(cove_core::codes::NAME_TAKEN));
+        assert_eq!(body.code, "conflict");
+        assert_eq!(body.conflict.as_deref(), Some("name_taken"));
+        let body = ErrorBody::from(Error::invalid("email", cove_core::codes::INVALID));
+        assert_eq!(
+            body.fields,
+            [FieldErrorBody {
+                field: "email".into(),
+                code: "invalid".into()
+            }]
+        );
+        assert_eq!(
+            serde_json::to_value(ErrorBody::from(Error::NotFound)).unwrap(),
+            serde_json::json!({"code": "not_found"})
+        );
+    }
+}

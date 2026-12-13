@@ -1,8 +1,10 @@
 //! The rgit-cove server as a library: configuration, data directory, HTTP server core and the wiring that
 //! starts an instance. The binary `rgit-cove` and the test harness (`cove-test`) both use it.
 
+pub mod admin;
 pub mod app;
 pub mod config;
+pub mod control;
 pub mod datadir;
 pub mod http;
 pub mod logging;

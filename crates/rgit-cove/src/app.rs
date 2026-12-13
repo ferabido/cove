@@ -2,7 +2,8 @@
 //! wired together.
 //!
 //! [`Instance::start`] opens the data directory (taking the instance lock), opens the store (applying the
-//! migrations), builds the service context ([`Ctx`]: store, event bus with its subscribers, clock),
+//! migrations), builds the service context ([`Ctx`]: store, event bus with its subscribers, clock; built
+//! by `build_ctx`, which the admin command line shares), opens the control socket ([`crate::control`]),
 //! binds the HTTP listener and serves in a background task. The returned [`Instance`] is the
 //! handle of the running server; [`Instance::shutdown`] stops it gracefully. The binary and the test
 //! harness (`cove-test`) both start the server this way.
@@ -21,6 +22,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use crate::config::{ConfigError, Settings};
+use crate::control::ControlServer;
 use crate::datadir::{DataDir, DataDirError};
 use crate::http;
 use crate::logging::LoggingError;
@@ -78,6 +80,8 @@ pub struct Instance {
     ctx: Ctx,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
+    // Dropping it removes the socket file, before the lock is released.
+    control: Option<ControlServer>,
     // Declared last: dropped after the store, so the lock is released last.
     data_dir: DataDir,
 }
@@ -89,7 +93,7 @@ impl Instance {
         let started = std::time::Instant::now();
         let data_dir = DataDir::open(&settings.data_dir)?;
         let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
-        let ctx = match Ctx::builder(store.clone()).events(event_bus()).build().await {
+        let ctx = match build_ctx(settings, &data_dir, &store).await {
             Ok(ctx) => ctx,
             Err(error) => {
                 store.close().await;
@@ -117,6 +121,16 @@ impl Instance {
                 });
             }
         };
+        let control = match ControlServer::start(data_dir.root(), ctx.clone()) {
+            Ok(control) => control,
+            Err(source) => {
+                store.close().await;
+                return Err(StartError::Io {
+                    what: "cannot create the control socket",
+                    source,
+                });
+            }
+        };
 
         let router = http::router(Router::new(), &settings.http);
         let (stop, stopped) = oneshot::channel::<()>();
@@ -140,6 +154,7 @@ impl Instance {
             ctx,
             stop: Some(stop),
             serve: Some(serve),
+            control: Some(control),
             data_dir,
         })
     }
@@ -175,8 +190,9 @@ impl Instance {
     }
 
     /// Stops the instance gracefully: stops accepting, lets requests in flight finish for at most
-    /// `http.shutdown_grace_secs`, waits as long again for running event subscribers, closes the store and
-    /// releases the data directory lock.
+    /// `http.shutdown_grace_secs` (control socket requests as long again), waits as long again for running
+    /// event subscribers, closes the store, removes the control socket and releases the data directory
+    /// lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
@@ -189,6 +205,9 @@ impl Instance {
             None => Ok(()),
         };
         let grace = std::time::Duration::from_secs(self.settings.http.shutdown_grace_secs);
+        if let Some(control) = self.control.take() {
+            control.shutdown(grace).await;
+        }
         if tokio::time::timeout(grace, self.ctx.events().wait_idle())
             .await
             .is_err()
@@ -204,6 +223,19 @@ impl Instance {
         tracing::info!(data_dir = %root.display(), "instance stopped");
         served
     }
+}
+
+/// Builds the service context of an instance on its opened data directory and store. The server
+/// ([`Instance::start`]) and the admin command line on a stopped instance ([`crate::admin`]) both build it
+/// here, so they run the services with the same parameters and subscribers.
+pub(crate) async fn build_ctx(
+    settings: &Settings,
+    data_dir: &DataDir,
+    store: &Store,
+) -> Result<Ctx, CtxError> {
+    // Unused until the context holds parameters from them (the git executor, the base URL).
+    let _ = (settings, data_dir);
+    Ctx::builder(store.clone()).events(event_bus()).build().await
 }
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
