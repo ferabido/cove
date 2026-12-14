@@ -8,7 +8,7 @@
 //! | [`close_issue`], [`reopen_issue`] | the state, with a [`StateReason`] when closing |
 //! | [`create_comment`], [`edit_comment`], [`delete_comment`] | comments (entries of the timeline) |
 //! | [`list_timeline`] | the timeline, oldest first, cursor-paginated |
-//! | [`list_content_versions`] | the stored versions of an edited body or comment, newest first |
+//! | [`list_content_versions`] | the stored versions of an edited body or comment, newest first (deleting one: `history.rs`, E10.20) |
 //! | [`list_participants`] | the author and everyone who commented |
 //! | [`issues_enabled`], [`set_issues_enabled`] | the switch of the unit |
 //!
@@ -47,6 +47,7 @@
 mod assignees;
 mod bulk;
 mod dependencies;
+mod history;
 mod labels;
 mod mentions;
 mod milestones;
@@ -68,6 +69,7 @@ pub use dependencies::{
     Dependencies, DependencyChange, DependencyIssue, MAX_DEPENDENCIES, Relation, add_dependency,
     list_dependencies, remove_dependency,
 };
+pub use history::delete_content_version;
 pub use labels::{
     CreateLabel, DefaultLabel, Label, LabelRef, UpdateLabel, add_issue_label, create_default_labels,
     create_label, default_labels, delete_label, get_label, list_issue_labels, list_labels,
@@ -427,6 +429,8 @@ mod kinds {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct ContentVersion {
+    /// The id of the version (for [`delete_content_version`]).
+    pub id: i64,
     /// Who wrote this version; `None`: the server, or an account that is gone.
     pub editor: Option<IssueUser>,
     /// The text.
@@ -691,6 +695,7 @@ fn comment_from_row(row: TimelineRow) -> Comment {
 
 fn version_from_row(row: VersionRow) -> ContentVersion {
     ContentVersion {
+        id: row.id,
         editor: IssueUser::of(row.editor_id, row.editor_name, row.editor_display_name),
         body: row.body,
         created_at: row.created_at,

@@ -166,7 +166,7 @@ The license text is the MIT text of the entry "User name rules, reserved names a
   `GetNextResourceIndex`: one number sequence per repository for issues and pull requests, the table
   `issue_index`), `models/issues/comment.go` (one table for comments and the other timeline entries,
   with a type), `models/issues/content_history.go` (`issue_content_history`: earlier versions of an issue
-  body or comment, the original stored with the first edit), `routers/web/repo/issue*.go` and
+  body or comment, the original stored with the first edit), `routers/web/repo/issue_content_history.go` (who may delete a version), `routers/web/repo/issue*.go` and
   `routers/api/v1/repo/issue*.go` (who may open, comment, edit, close and reopen: readers take part,
   authors and writers change)
 - License: MIT

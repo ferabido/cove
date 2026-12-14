@@ -504,3 +504,10 @@ a.label-chip:hover {
 .btn[hidden] {
   display: none;
 }
+
+.history-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, monospace);
+}

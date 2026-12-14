@@ -195,6 +195,10 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   A list page costs the service queries of `issues::list_issues_detailed` (labels, assignees and milestone of
   the whole page in three queries), `count_issues` and the filter options; tests pin the budgets and that
   more issues do not mean more queries. Deleting asks first on a page of its own (`issues/confirm.html`).
+- **Edit history** (E10.20, `pages/issue_history.rs`): the "edited" marker of the issue body and of a comment links to
+  `/{owner}/{repo}/issues/{number}/history[?comment=<id>]`, which lists the versions (`issues::list_content_versions`, 20 a
+  page, text only). A version other than the newest has a delete link to a confirmation page and a `POST`
+  (`.../history/{version}/delete`); the service decides who may (author of the content, admin of the repository).
 - **Label colours** cannot be inline styles (the policy forbids them): a page links `/-/labels.css?c=<rrggbb>&c=..`,
   a generated stylesheet with a class `lc-<rrggbb>` per colour (background and the black or white text with the
   better contrast), immutable and served outside the session layer like avatars (`pages::label_css`).

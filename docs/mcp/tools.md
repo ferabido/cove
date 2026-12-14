@@ -18,6 +18,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_content_history`, `delete_content_version` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -2533,6 +2534,9 @@ Schemas: [`snapshots/update_issue_settings.json`](../../crates/cove-mcp/snapshot
 ### `get_issue_time`: Get the time of an issue
 
 Show the estimate, the tracked time (total and per user), whether you may track time here, whether your stopwatch runs on this issue, and the newest time entries, one page at a time.
+### `list_content_history`: List the edit history of an issue or comment
+
+List the earlier versions of an issue body, or of one comment when comment is given, newest first, one page at a time. Content that was never edited has none. Each version has an id for delete_content_version.
 
 - Effect: read-only
 - Token scopes: `read:issue`
@@ -2546,6 +2550,9 @@ Arguments:
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
 | `limit` | integer | no | The most entries on the page, 1 to 100; 20 when omitted. |
+| `comment` | integer | no | A comment's id: its history instead of the issue body's. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most versions on the page, 1 to 100; 50 when omitted. |
 
 Result:
 
@@ -2625,6 +2632,15 @@ Schemas: [`snapshots/set_issue_estimate.json`](../../crates/cove-mcp/snapshots/s
 ### `delete_time_entry`: Delete a time entry
 
 Delete one of your own entries of tracked time (the id is in get_issue_time). Give confirm with the entry's id as text. Nothing restores it; track_time add enters it again.
+| `items` | array of VersionView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_content_history.json`](../../crates/cove-mcp/snapshots/list_content_history.json)
+
+### `delete_content_version`: Delete a version from the edit history
+
+Delete one version from the edit history of an issue body or comment, for example one that holds a leaked secret: the author of the content or an admin of the repository may. The newest version is the current text and cannot be deleted. Give confirm with the version's id as text. Nothing restores it.
 
 - Effect: destructive
 - Token scopes: `write:issue`
@@ -2638,6 +2654,11 @@ Arguments:
 | `entry` | integer | yes | The entry's id. |
 | `number` | integer | yes | The issue's number in the repository. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `confirm` | string | yes | The version's id as text, to confirm which version goes. A wrong value changes nothing. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `version` | integer | yes | The id of the version (from list_content_history). |
+| `comment` | integer | no | A comment's id when the version belongs to a comment; omit for the issue body. |
 
 Result:
 
@@ -2703,6 +2724,7 @@ Result:
 | `results` | array of BulkItem | yes | One entry per issue, in the order given. |
 
 Schemas: [`snapshots/bulk_update_issues.json`](../../crates/cove-mcp/snapshots/bulk_update_issues.json)
+Schemas: [`snapshots/delete_content_version.json`](../../crates/cove-mcp/snapshots/delete_content_version.json)
 
 ## Toolset `applications`: Applications
 

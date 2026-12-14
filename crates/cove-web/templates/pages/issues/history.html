@@ -1,0 +1,23 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ heading }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ heading }}</h2></div>
+<p><a href="{{ back_url }}">{{ crate::i18n::t("issue_history.back") }}</a></p>
+<section id="history" class="timeline" aria-label="{{ heading }}">
+{%- if versions.is_empty() %}<p class="muted">{{ crate::i18n::t("issue_history.none") }}</p>{%- endif %}
+{%- for v in versions %}
+<article class="box comment">
+<div class="box-header comment-head">
+<strong>{{ v.editor }}</strong>
+<span class="muted" title="{{ v.when_title }}">{{ v.when }}</span>
+{%- if v.newest %}<span class="badge">{{ crate::i18n::t("issue_history.current") }}</span>{%- endif %}
+{%- if let Some(url) = v.delete_url %}<span class="comment-actions cluster"><a class="btn btn-ghost btn-sm" href="{{ url }}" aria-label="{{ crate::i18n::t("issue_history.delete") }}">{{ m::icon_sm("trash-2") }}</a></span>{%- endif %}
+</div>
+<div class="box-body"><pre class="history-body">{{ v.body }}</pre></div>
+</article>
+{%- endfor %}
+{%- if let Some(url) = next_url %}<p><a href="{{ url }}">{{ crate::i18n::t("issue.more") }}</a></p>{%- endif %}
+</section>
+{% endblock %}

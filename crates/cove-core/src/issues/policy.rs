@@ -12,6 +12,7 @@
 //! | Open an issue, comment | every signed-in user who may read the unit (Gitea's rule: a reader may take part) |
 //! | Edit the title or body of an issue, close or reopen it | its author (while they may read the unit), and whoever may write the unit |
 //! | Edit or delete a comment | its author (while they may read the unit), and whoever may write the unit |
+//! | Delete a version from the history of edits | the author of the content (while they may read the unit), and admins of the repository |
 //! | Manage labels and milestones, set labels, milestone and assignees of an issue | whoever may write the unit (Gitea: writers; the author of an issue has no part in this) |
 //! | Switch the issues unit on or off | admins of the repository (the settings) |
 //!
@@ -30,7 +31,7 @@ use crate::UserId;
 use crate::actor::{Access, Actor, Scope};
 use crate::error::{Error, codes};
 use crate::repos::Unit;
-use crate::repos::access::Authorized;
+use crate::repos::access::{Authorized, RepoAccess};
 
 /// The token's part of every change: `write:<category of unit>`, not read-only. Anonymous actors are
 /// `Unauthenticated`.
@@ -88,6 +89,25 @@ pub(crate) fn change(
 pub(crate) fn organize(actor: &Actor, granted: &Authorized, unit: Unit) -> Result<(), Error> {
     may_change(actor, unit)?;
     if !writes(granted, unit) {
+        return Err(Error::Forbidden);
+    }
+    not_archived(granted)
+}
+
+/// Delete a version from the history of content authored by `author` (`None`: an account that is gone) in
+/// `unit` (E10.20): the author of the content, or an admin of the repository (Gitea:
+/// `canSoftDeleteContentHistory`, routers/web/repo/issue_content_history.go).
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden`, `Conflict` [`codes::REPOSITORY_ARCHIVED`].
+pub(crate) fn delete_version(
+    actor: &Actor,
+    granted: &Authorized,
+    unit: Unit,
+    author: Option<UserId>,
+) -> Result<(), Error> {
+    may_change(actor, unit)?;
+    let own = author.is_some() && actor.user_id() == author;
+    if !own && granted.level() != RepoAccess::Admin {
         return Err(Error::Forbidden);
     }
     not_archived(granted)
