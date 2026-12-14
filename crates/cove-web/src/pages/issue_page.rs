@@ -81,6 +81,7 @@ struct CommentView {
     when: String,
     when_title: String,
     edited: Option<String>,
+    history_url: String,
     html: String,
     raw: String,
     can_edit: bool,
@@ -139,6 +140,8 @@ struct ShowPage {
     meta: String,
     author: Option<Person>,
     body_html: String,
+    body_edited: Option<String>,
+    body_history_url: String,
     entries: Vec<EntryView>,
     next_url: Option<String>,
     first_url: Option<String>,
@@ -410,6 +413,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
                         when: ago,
                         when_title: title,
                         edited: edited_at.map(|t| when(t).0),
+                        history_url: header.path(&format!("/issues/{number}/history?comment={id}")),
                         html,
                         raw: body.clone(),
                         can_edit: writable && (header.can_write || mine),
@@ -520,6 +524,8 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         meta,
         author: issue.author.as_ref().map(Person::of),
         body_html: linked(body_rendered.html()),
+        body_edited: issue.edited_at.map(|t| when(t).0),
+        body_history_url: header.path(&format!("/issues/{number}/history")),
         entries,
         next_url: timeline
             .next_cursor

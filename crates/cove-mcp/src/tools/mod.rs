@@ -7,6 +7,7 @@ pub mod collaborators;
 pub mod discovery;
 pub mod instance;
 pub mod issue_planning;
+pub mod issue_history;
 pub mod issues;
 pub mod oidc;
 pub mod orgs;
@@ -139,6 +140,7 @@ pub fn registry() -> Registry {
     transfers::register(&mut registry);
     issues::register(&mut registry);
     issue_planning::register(&mut registry);
+    issue_history::register(&mut registry);
     applications::register(&mut registry);
     admin::register(&mut registry);
     security_log::register(&mut registry);

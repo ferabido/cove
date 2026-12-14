@@ -34,6 +34,7 @@
 <div class="box-header comment-head">
 {%- if let Some(person) = author %}<img class="avatar avatar-sm" src="{{ person.avatar }}" width="24" height="24" alt=""><strong>{{ person.name }}</strong>{%- else %}<strong>{{ crate::i18n::t("issues.ghost") }}</strong>{%- endif %}
 <span class="muted">{{ crate::i18n::t("issue.opened") }}</span>
+{%- if let Some(edited) = body_edited %}<a class="muted" href="{{ body_history_url }}">· {{ crate::i18n::tf("issue.edited", "when", edited) }}</a>{%- endif %}
 </div>
 <div class="box-body">
 {%- if body_html.is_empty() %}<p class="muted">{{ crate::i18n::t("issue.no_description") }}</p>{%- else %}<div class="markdown">{{ body_html|safe }}</div>{%- endif %}
@@ -47,7 +48,7 @@
 <div class="box-header comment-head">
 <img class="avatar avatar-sm" src="{{ c.avatar }}" width="24" height="24" alt=""><strong>{{ c.author }}</strong>
 <span class="muted" title="{{ c.when_title }}">{{ crate::i18n::tf("issue.commented", "when", c.when) }}</span>
-{%- if let Some(edited) = c.edited %}<span class="muted">· {{ crate::i18n::tf("issue.edited", "when", edited) }}</span>{%- endif %}
+{%- if let Some(edited) = c.edited %}<a class="muted" href="{{ c.history_url }}">· {{ crate::i18n::tf("issue.edited", "when", edited) }}</a>{%- endif %}
 {%- if c.can_edit %}
 <span class="comment-actions cluster">
 <details class="comment-edit"><summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::t("issue.edit") }}">{{ m::icon_sm("pencil") }}</summary>

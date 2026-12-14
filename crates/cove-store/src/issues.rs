@@ -486,6 +486,43 @@ pub async fn insert_version(tx: &mut WriteTx, version: &NewVersion<'_>) -> Resul
     Ok(())
 }
 
+/// The newest version of a content (the one that is its current text): its id, or `None` without versions.
+pub async fn newest_version<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issue: IssueId,
+    comment: Option<CommentId>,
+) -> Result<Option<i64>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new("SELECT v.id FROM issue_content_versions v");
+    push_content(&mut query, issue, comment);
+    query.push(" ORDER BY v.created_at DESC, v.id DESC LIMIT 1");
+    Ok(query.build_query_scalar().fetch_optional(executor).await?)
+}
+
+/// Deletes one version of a content (E10.20). `false` when the content has no such version.
+pub async fn delete_version(
+    tx: &mut WriteTx,
+    issue: IssueId,
+    comment: Option<CommentId>,
+    id: i64,
+) -> Result<bool, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM issue_content_versions WHERE id = ");
+    query
+        .push_bind(id)
+        .push(" AND issue_id = ")
+        .push_bind(issue)
+        .push(" AND comment_id IS ");
+    match comment {
+        Some(comment) => {
+            query.push("(SELECT ").push_bind(comment).push(")");
+        }
+        None => {
+            query.push("NULL");
+        }
+    }
+    let done = query.build().execute(tx).await?;
+    Ok(done.rows_affected() > 0)
+}
+
 /// The position of [`list_versions`].
 #[derive(Clone, Copy, Debug)]
 pub struct ListVersions {

@@ -240,6 +240,9 @@ fn conflict_message(code: &str) -> &'static str {
         codes::REPOSITORY_ARCHIVED => {
             "The repository is archived and read-only. An administrator of the repository can take it out of the archive."
         }
+        codes::CURRENT_VERSION => {
+            "The newest version is the current text and stays. Edit the content first, or delete an earlier version."
+        }
         codes::COLLABORATOR_EXISTS => {
             "The user is a collaborator already. Use set_collaborator_role to change their role."
         }
