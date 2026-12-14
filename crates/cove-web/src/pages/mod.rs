@@ -6,6 +6,7 @@ pub(crate) mod avatar;
 mod dashboard;
 mod editor;
 mod issue_history;
+mod issue_extras;
 mod issue_list;
 mod issue_page;
 mod issue_planning;
@@ -39,6 +40,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(dashboard::routes())
         .merge(editor::routes())
         .merge(issue_history::routes())
+        .merge(issue_extras::routes())
         .merge(issue_page::routes())
         .merge(issue_planning::routes())
         .merge(issue_templates::routes())

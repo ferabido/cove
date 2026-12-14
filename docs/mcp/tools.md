@@ -18,6 +18,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_reactions`, `add_reaction`, `remove_reaction` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -2397,6 +2398,9 @@ Schemas: [`snapshots/delete_milestone.json`](../../crates/cove-mcp/snapshots/del
 ### `get_issue_dependencies`: Get issue dependencies
 
 Show which issues block an issue (blocked_by) and which it blocks (blocks), also across repositories. Issues you may not read are only counted (hidden_*), they still keep the issue from closing.
+### `list_reactions`: List reactions
+
+List the reactions on an issue (or on one of its comments, with comment): for each reaction how many users chose it, whether you did, and the first users.
 
 - Effect: read-only
 - Token scopes: `read:issue`
@@ -2408,6 +2412,7 @@ Arguments:
 |---|---|---|---|
 | `number` | integer | yes | The issue's number in the repository. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `comment` | integer | no | A comment's id; omit for the issue itself. |
 
 Result:
 
@@ -2424,6 +2429,15 @@ Schemas: [`snapshots/get_issue_dependencies.json`](../../crates/cove-mcp/snapsho
 ### `add_issue_dependency`: Add an issue dependency
 
 Make an issue blocked by another (blocked_by) or block another (blocks); give exactly one of them. You need write access to both issues. Circles and more than 100 links per issue are refused. While a blocker is open the issue cannot be closed, unless the repository setting is off (update_issue_settings). Returns the dependencies.
+| `issue_number` | integer | yes | The issue's number. |
+| `reactions` | array of ReactionView | yes | The reactions in the order +1, -1, laugh, hooray, confused, heart, rocket, eyes; reactions nobody chose are left out. |
+| `comment` | integer | no | The comment's id; absent: the issue itself. |
+
+Schemas: [`snapshots/list_reactions.json`](../../crates/cove-mcp/snapshots/list_reactions.json)
+
+### `add_reaction`: React
+
+React to an issue (or to one of its comments, with comment) with one of +1, -1, laugh, hooray, confused, heart, rocket, eyes. Reacting twice changes nothing. While the conversation is locked only collaborators may react. Returns the reactions of the target.
 
 - Effect: writes, idempotent
 - Token scopes: `write:issue`
@@ -2437,6 +2451,9 @@ Arguments:
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `blocked_by` | IssueTarget | no | The issue that blocks this one; the other issue may be in another repository. |
 | `blocks` | IssueTarget | no | The issue this one blocks. |
+| `reaction` | `"+1"`, `"-1"`, `"laugh"`, `"hooray"`, `"confused"`, `"heart"`, `"rocket"`, `"eyes"` | yes | `+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket` or `eyes`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `comment` | integer | no | A comment's id; omit for the issue itself. |
 
 Result:
 
@@ -2453,6 +2470,15 @@ Schemas: [`snapshots/add_issue_dependency.json`](../../crates/cove-mcp/snapshots
 ### `remove_issue_dependency`: Remove an issue dependency
 
 Remove the link that makes an issue blocked by another (blocked_by) or block another (blocks); give exactly one of them. Removing a link that does not exist changes nothing. Returns the dependencies.
+| `issue_number` | integer | yes | The issue's number. |
+| `reactions` | array of ReactionView | yes | The reactions in the order +1, -1, laugh, hooray, confused, heart, rocket, eyes; reactions nobody chose are left out. |
+| `comment` | integer | no | The comment's id; absent: the issue itself. |
+
+Schemas: [`snapshots/add_reaction.json`](../../crates/cove-mcp/snapshots/add_reaction.json)
+
+### `remove_reaction`: Take a reaction back
+
+Take back your own reaction on an issue (or on one of its comments, with comment). A reaction you did not give changes nothing. Returns the reactions of the target.
 
 - Effect: writes, idempotent
 - Token scopes: `write:issue`
@@ -2466,6 +2492,9 @@ Arguments:
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `blocked_by` | IssueTarget | no | The issue that blocks this one; the other issue may be in another repository. |
 | `blocks` | IssueTarget | no | The issue this one blocks. |
+| `reaction` | `"+1"`, `"-1"`, `"laugh"`, `"hooray"`, `"confused"`, `"heart"`, `"rocket"`, `"eyes"` | yes | `+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket` or `eyes`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `comment` | integer | no | A comment's id; omit for the issue itself. |
 
 Result:
 
@@ -2869,6 +2898,11 @@ Result:
 | `title` | Untrusted | yes | The issue's title (user content). |
 
 Schemas: [`snapshots/create_issue_from_template.json`](../../crates/cove-mcp/snapshots/create_issue_from_template.json)
+| `issue_number` | integer | yes | The issue's number. |
+| `reactions` | array of ReactionView | yes | The reactions in the order +1, -1, laugh, hooray, confused, heart, rocket, eyes; reactions nobody chose are left out. |
+| `comment` | integer | no | The comment's id; absent: the issue itself. |
+
+Schemas: [`snapshots/remove_reaction.json`](../../crates/cove-mcp/snapshots/remove_reaction.json)
 
 ## Toolset `applications`: Applications
 

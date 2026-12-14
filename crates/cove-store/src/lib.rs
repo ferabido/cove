@@ -34,6 +34,7 @@ pub mod oauth;
 pub mod oidc;
 pub mod orgs;
 pub mod profiles;
+pub mod reactions;
 pub mod registration;
 pub mod repos;
 pub mod security_log;

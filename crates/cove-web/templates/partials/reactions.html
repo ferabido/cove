@@ -1,0 +1,35 @@
+{#- The reaction bar of an issue or a comment (E10.15): a button per reaction given (toggles one's own), and a
+    menu with all reactions for those who may react. Real forms; works without JavaScript. -#}
+{% macro bar(b, csrf) %}
+<div class="reactions" id="{{ b.id }}">
+{%- for rc in b.given %}
+{%- if b.can_react %}
+<form method="post" action="{{ b.url }}" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<input type="hidden" name="comment" value="{{ b.comment }}">
+<input type="hidden" name="reaction" value="{{ rc.name }}">
+<input type="hidden" name="action" value="{{ rc.action }}">
+<button class="reaction{% if rc.mine %} reaction-mine{% endif %}" type="submit" aria-pressed="{{ rc.pressed }}" title="{{ rc.label }}{% if !rc.who.is_empty() %}: {{ rc.who }}{% endif %}"><span aria-hidden="true">{{ rc.emoji }}</span> <span class="reaction-count">{{ rc.count }}</span><span class="visually-hidden"> {{ rc.label }}</span></button>
+</form>
+{%- else %}
+<span class="reaction{% if rc.mine %} reaction-mine{% endif %}" title="{{ rc.label }}{% if !rc.who.is_empty() %}: {{ rc.who }}{% endif %}"><span aria-hidden="true">{{ rc.emoji }}</span> <span class="reaction-count">{{ rc.count }}</span><span class="visually-hidden"> {{ rc.label }}</span></span>
+{%- endif %}
+{%- endfor %}
+{%- if b.can_react %}
+<details class="reaction-menu">
+<summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::t("reaction.add") }}" title="{{ crate::i18n::t("reaction.add") }}">&#x263A;+</summary>
+<div class="reaction-choices">
+{%- for rc in b.menu %}
+<form method="post" action="{{ b.url }}" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<input type="hidden" name="comment" value="{{ b.comment }}">
+<input type="hidden" name="reaction" value="{{ rc.name }}">
+<input type="hidden" name="action" value="{{ rc.action }}">
+<button class="reaction{% if rc.mine %} reaction-mine{% endif %}" type="submit" aria-pressed="{{ rc.pressed }}" title="{{ rc.label }}"><span aria-hidden="true">{{ rc.emoji }}</span><span class="visually-hidden"> {{ rc.label }}</span></button>
+</form>
+{%- endfor %}
+</div>
+</details>
+{%- endif %}
+</div>
+{% endmacro %}
