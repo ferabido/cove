@@ -184,6 +184,10 @@ def sync(milestones, todo, nums):
     ms_numbers = {m["title"].split(" ")[0]: m["number"]
                   for page in api_all(f"repos/{REPO}/milestones?state=all&per_page=100") for m in page}
     changed = 0
+    known = json.loads(STATE.read_text()) if STATE.exists() else {}
+    missing = [key for key, *_ in todo if key not in known]
+    if missing:
+        raise SystemExit(f"not created yet: {', '.join(missing)} - run without --sync first, then sync")
     for key, title, body, ms, _labels, _parent in todo:
         cur = have.get(nums[key])
         if cur is None:
@@ -219,8 +223,19 @@ def main():
     nums = number(epics)
     # Issues that exist keep their numbers: the prediction above follows the plan order, which changes
     # when an issue moves to another milestone (13.12.2026: a sync with predicted numbers wrote 33 issues).
-    if STATE.exists():
-        nums.update({key: entry["number"] for key, entry in json.loads(STATE.read_text()).items()})
+    known = json.loads(STATE.read_text()) if STATE.exists() else {}
+    nums.update({key: entry["number"] for key, entry in known.items()})
+    # An issue added to the plan later gets the next free number on GitHub (pull requests count too), not
+    # its place in the plan order, which belongs to an existing issue (15.12.2026: a sync wrote a new
+    # issue over #299).
+    new = [key for key in nums if key not in known]
+    if known and new and ("--sync" in sys.argv or len(sys.argv) == 1):
+        latest = json.loads(gh("api", f"repos/{REPO}/issues?state=all&sort=created&direction=desc&per_page=1"))
+        following = (latest[0]["number"] if latest else 0) + 1
+        order = [key for key, *_ in items(milestones, epics, nums)]
+        for key in sorted(new, key=order.index):
+            nums[key] = following
+            following += 1
     todo = items(milestones, epics, nums)
     print(f"{len(milestones)} milestones, {len(epics)} epics, {len(todo) - len(epics)} sub-issues, {len(todo)} issues in total")
     if "--check" in sys.argv:
