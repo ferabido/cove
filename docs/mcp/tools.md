@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -490,6 +490,118 @@ Result:
 | `repositories` | array of BlockerView | no | Repositories the user owns and has to transfer or delete first; only when blocked. |
 
 Schemas: [`snapshots/delete_account.json`](../../crates/cove-mcp/snapshots/delete_account.json)
+
+### `add_ssh_key`: Add an SSH key
+
+Add an SSH public key to your account (or another user's as an administrator) so it can clone, fetch and push over SSH. Give the one line of the .pub file (`ssh-ed25519 AAAA... comment`); never a private key. Accepted: ssh-ed25519, ecdsa-sha2-nistp256/384/521, ssh-rsa with at least 3072 bits, and the security key types sk-ssh-ed25519@openssh.com and sk-ecdsa-sha2-nistp256@openssh.com. DSA and shorter RSA keys are refused (weak_key). A key can exist only once on the instance (conflict key_taken). The comment becomes the title unless you give one.
+
+- Effect: writes
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `key` | string | yes | The public key: one line of an OpenSSH .pub file, `<type> <base64> [comment]`. |
+| `title` | string | no | The title, at most 100 characters; default the key's comment, or its type when it has none. |
+| `user` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `bits` | integer | yes | The size in bits (256 for Ed25519). |
+| `created_at` | string | yes | When it was added (RFC 3339, UTC). |
+| `fingerprint` | string | yes | The SHA-256 fingerprint as `ssh-keygen -l` prints it. |
+| `id` | integer | yes | The stable id. |
+| `key_type` | string | yes | The key type as OpenSSH names it, for example `ssh-ed25519`. |
+| `public_key` | string | yes | The public key as `<type> <base64>`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `user_id` | integer | yes | The owner's user id. |
+| `last_used_at` | string | no | When it was last used to sign in, to the minute (RFC 3339, UTC); absent when never. |
+
+Schemas: [`snapshots/add_ssh_key.json`](../../crates/cove-mcp/snapshots/add_ssh_key.json)
+
+### `list_ssh_keys`: List SSH keys
+
+List SSH keys, oldest first, one page at a time: your own, or another user's as an administrator. Shows title, type, size, SHA-256 fingerprint and last use. Use delete_ssh_key to remove one.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most keys on the page, 1 to 100; 50 when omitted. |
+| `user` | integer or string | no | Whose keys: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SshKeyView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_ssh_keys.json`](../../crates/cove-mcp/snapshots/list_ssh_keys.json)
+
+### `get_ssh_key`: Get an SSH key
+
+Get one SSH key by id: title, type, size, fingerprint, the public key line and last use.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `key` | integer | yes | The key's id, from add_ssh_key or list_ssh_keys. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `bits` | integer | yes | The size in bits (256 for Ed25519). |
+| `created_at` | string | yes | When it was added (RFC 3339, UTC). |
+| `fingerprint` | string | yes | The SHA-256 fingerprint as `ssh-keygen -l` prints it. |
+| `id` | integer | yes | The stable id. |
+| `key_type` | string | yes | The key type as OpenSSH names it, for example `ssh-ed25519`. |
+| `public_key` | string | yes | The public key as `<type> <base64>`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `user_id` | integer | yes | The owner's user id. |
+| `last_used_at` | string | no | When it was last used to sign in, to the minute (RFC 3339, UTC); absent when never. |
+
+Schemas: [`snapshots/get_ssh_key.json`](../../crates/cove-mcp/snapshots/get_ssh_key.json)
+
+### `delete_ssh_key`: Delete an SSH key
+
+Delete an SSH key by id: clients using it can no longer sign in over SSH, at once. Give confirm with the key's fingerprint (`SHA256:...`). The key can be added again.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The key's fingerprint (`SHA256:...`), to confirm which key is deleted. A wrong value changes nothing. |
+| `key` | integer | yes | The key's id, from list_ssh_keys. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted key. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_ssh_key.json`](../../crates/cove-mcp/snapshots/delete_ssh_key.json)
 
 ### `list_security_log`: List your security log
 

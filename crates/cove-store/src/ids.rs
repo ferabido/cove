@@ -16,6 +16,11 @@ pub enum TokenMarker {}
 /// The id of an access token.
 pub type TokenId = Id<TokenMarker>;
 
+/// Marker of the SSH public keys (table `ssh_keys`, migration 0035): user keys and, later, deploy keys.
+pub enum SshKeyMarker {}
+/// The id of an SSH key.
+pub type SshKeyId = Id<SshKeyMarker>;
+
 /// Marker of the repositories (table `repositories`, migration 0004).
 pub enum RepoMarker {}
 /// The id of a repository.

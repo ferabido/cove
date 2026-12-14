@@ -41,6 +41,7 @@ pub mod registration;
 pub mod repos;
 pub mod security_log;
 pub mod sessions;
+pub mod ssh_keys;
 mod store;
 pub mod teams;
 mod time;

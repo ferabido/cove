@@ -28,6 +28,7 @@ mod repos_settings;
 mod security_log;
 mod sessions;
 mod setup;
+mod ssh_keys;
 mod teams;
 mod tokens;
 mod transfers;

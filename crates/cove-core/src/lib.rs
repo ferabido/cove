@@ -42,6 +42,7 @@ pub mod repos;
 pub mod security_log;
 pub mod sessions;
 pub mod setup;
+pub mod ssh_keys;
 pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;
@@ -56,7 +57,7 @@ mod tests;
 pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, TeamId, TimeEntryId,
+    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, SshKeyId, TeamId, TimeEntryId,
     TimelineId, TokenId, UserId,
 };
 pub use cove_store::{Id, Timestamp};

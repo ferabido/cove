@@ -10,7 +10,7 @@ use crate::tokens::{self, NewToken, RestrictedHolder};
 use crate::users::{self, NewUser};
 use crate::{Store, StoreError, Timestamp};
 
-async fn user(store: &Store, name: &str) -> UserId {
+pub(super) async fn user(store: &Store, name: &str) -> UserId {
     let mut tx = store.write().await.unwrap();
     let email = format!("{name}@example.com");
     let id = users::insert(
@@ -33,7 +33,12 @@ async fn user(store: &Store, name: &str) -> UserId {
     id
 }
 
-async fn repo(store: &Store, owner: UserId, name: &str, is_private: bool) -> Result<RepoId, StoreError> {
+pub(super) async fn repo(
+    store: &Store,
+    owner: UserId,
+    name: &str,
+    is_private: bool,
+) -> Result<RepoId, StoreError> {
     let visibility = if is_private { "private" } else { "public" };
     repo_with(store, owner, name, visibility).await
 }

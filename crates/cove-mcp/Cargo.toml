@@ -33,3 +33,4 @@ rmcp = { workspace = true, features = ["client", "transport-streamable-http-clie
 reqwest.workspace = true
 sha2.workspace = true
 base64ct.workspace = true
+tempfile.workspace = true

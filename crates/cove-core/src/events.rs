@@ -30,7 +30,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
-use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, SessionId, TeamId, UserId};
+use cove_store::ids::{
+    CommentId, IssueId, LabelId, MilestoneId, RepoId, SessionId, SshKeyId, TeamId, UserId,
+};
 use serde::Serialize;
 use tokio::sync::Notify;
 
@@ -173,6 +175,10 @@ pub enum Event {
     TwoFactorEnabled(TwoFactorChange),
     /// A user's last second factor was removed, by the user or by an administrator.
     TwoFactorDisabled(TwoFactorChange),
+    /// A user's SSH key was added (E06.8).
+    SshKeyAdded(SshKeyChange),
+    /// A user's SSH key was deleted.
+    SshKeyDeleted(SshKeyChange),
 }
 
 impl Event {
@@ -240,6 +246,8 @@ impl Event {
             Self::AccountDeleted(_) => "user.deleted",
             Self::TwoFactorEnabled(_) => "user.two_factor_enabled",
             Self::TwoFactorDisabled(_) => "user.two_factor_disabled",
+            Self::SshKeyAdded(_) => "ssh_key.added",
+            Self::SshKeyDeleted(_) => "ssh_key.deleted",
         }
     }
 }
@@ -1385,5 +1393,36 @@ pub struct AccountChange {
 impl AccountChange {
     pub(crate) fn new(user: UserId, name: String, due_at: Option<Timestamp>) -> Self {
         Self { user, name, due_at }
+    }
+}
+
+/// An SSH key was added or deleted ([`Event::SshKeyAdded`], [`Event::SshKeyDeleted`]). The key itself is
+/// public; its fingerprint identifies it in the security log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct SshKeyChange {
+    /// The key (named `key_id`: a field called `key` would be redacted from the log as a secret).
+    pub key_id: SshKeyId,
+    /// The owner.
+    pub user: UserId,
+    /// The key type, for example `ssh-ed25519`.
+    pub key_type: String,
+    /// The SHA-256 fingerprint.
+    pub fingerprint: String,
+}
+
+impl SshKeyChange {
+    pub(crate) fn new(
+        key: SshKeyId,
+        user: UserId,
+        key_type: impl Into<String>,
+        fingerprint: impl Into<String>,
+    ) -> Self {
+        Self {
+            key_id: key,
+            user,
+            key_type: key_type.into(),
+            fingerprint: fingerprint.into(),
+        }
     }
 }

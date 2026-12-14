@@ -2,8 +2,42 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("settings.keys") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="keys-placeholder">
+<section class="box box-body" id="keys">
 <h2>{{ crate::i18n::t("settings.keys") }}</h2>
-<div class="alert alert-info">{{ m::icon("info") }}<div>{{ crate::i18n::t("settings.keys_placeholder") }}</div></div>
+<p class="muted">{{ crate::i18n::t("settings.keys_text") }}</p>
+{%- if keys.is_empty() %}
+<p class="muted" id="keys-empty">{{ crate::i18n::t("settings.keys_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.key_title") }}</th><th>{{ crate::i18n::t("settings.key_type") }}</th><th>{{ crate::i18n::t("settings.key_added") }}</th><th>{{ crate::i18n::t("settings.key_last_used") }}</th><th></th></tr></thead>
+<tbody>
+{%- for key in keys %}
+<tr class="key-row">
+<td><strong>{{ key.title }}</strong><br><code>{{ key.fingerprint }}</code></td>
+<td><code>{{ key.key_type }}</code> <span class="muted">{{ key.bits }}</span></td>
+<td>{{ crate::i18n::date(key.created) }}</td>
+<td>{% if let Some(at) = key.last_used %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("settings.key_unused") }}{% endif %}</td>
+<td><form method="post" action="/user/settings/keys/{{ key.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.key_delete_label", "title", key.title) }}">{{ crate::i18n::t("settings.key_delete") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
 </section>
+<form class="box box-body form" method="post" action="/user/settings/keys" id="key-form">
+<h2>{{ crate::i18n::t("settings.key_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="key-public">{{ crate::i18n::t("settings.key_public") }}</label>
+<textarea class="textarea" id="key-public" name="key" rows="4" required maxlength="16384" autocomplete="off" spellcheck="false"{% if errors.key.is_some() %} aria-invalid="true" aria-describedby="key-public-error"{% endif %}>{{ key_text }}</textarea>
+<p class="muted">{{ crate::i18n::t("settings.key_public_hint") }}</p>
+{%- if let Some(error) = errors.key %}<p class="field-error" id="key-public-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="key-title">{{ crate::i18n::t("settings.key_title") }}</label>
+<input class="input" id="key-title" name="title" value="{{ title }}" maxlength="100" autocomplete="off"{% if errors.title.is_some() %} aria-invalid="true" aria-describedby="key-title-error"{% endif %}>
+<p class="muted">{{ crate::i18n::t("settings.key_title_hint") }}</p>
+{%- if let Some(error) = errors.title %}<p class="field-error" id="key-title-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.key_add") }}</button></div>
+</form>
 {% endblock %}

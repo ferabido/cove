@@ -6,7 +6,7 @@
 //! | `/user/settings/account` | password, data export and account deletion (`account_data.rs`) |
 //! | `/user/settings/sessions` | signed-in devices and connected applications, revoke (`sessions.rs`) |
 //! | `/user/settings/appearance` | language and theme |
-//! | `/user/settings/keys` | SSH keys (a placeholder until M08) |
+//! | `/user/settings/keys` | SSH keys: list, add, delete |
 //! | `/user/settings/applications` | access tokens, connected applications (OAuth grants) with revoke, the user's own OAuth applications |
 //! | `/user/settings/applications/oauth/{id}` | edit, rotate the secret of and delete an OAuth application |
 //!
@@ -24,14 +24,15 @@ use cove_auth_web::{SessionCookieUpdate, SignedInUser};
 use cove_core::oauth::{
     self, ApplicationInfo, ApplicationQuery, CreateApplication, GrantInfo, GrantQuery, UpdateApplication,
 };
+use cove_core::ssh_keys::{self, AddSshKey, SshKeyQuery};
 use cove_core::tokens::{self, CreateToken, TokenQuery};
 use cove_core::users::{
     self, AVATAR_MAX_UPLOAD_BYTES, Password, SetPassword, Theme, UpdatePreferences, UpdateProfile,
     UpdateUser, UserRef,
 };
 use cove_core::{
-    Access, ApplicationId, Ctx, Error, GrantId, PageRequest, Scope, ScopeCategory, Scopes, Timestamp,
-    TokenId, codes,
+    Access, ApplicationId, Ctx, Error, GrantId, PageRequest, Scope, ScopeCategory, Scopes, SshKeyId,
+    Timestamp, TokenId, codes,
 };
 use serde::Deserialize;
 
@@ -43,6 +44,8 @@ use crate::render;
 const MAX_BODY_BYTES: usize = 32 * 1024;
 /// The most tokens the list shows.
 const MAX_TOKENS: u32 = 100;
+/// The most SSH keys the list shows (a user may have this many).
+const MAX_KEYS: u32 = 100;
 /// Expiry choices of a new token, in days (0: never).
 const EXPIRY_DAYS: [i64; 5] = [0, 7, 30, 90, 365];
 
@@ -56,7 +59,8 @@ pub(crate) fn routes() -> Router<Ctx> {
             "/user/settings/appearance",
             get(appearance_page).post(appearance_save),
         )
-        .route("/user/settings/keys", get(keys_page))
+        .route("/user/settings/keys", get(keys_page).post(key_add))
+        .route("/user/settings/keys/{id}/delete", post(key_delete))
         .route(
             "/user/settings/applications",
             get(applications_page).post(token_create),
@@ -537,6 +541,22 @@ async fn appearance_save(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes
 // ---------------------------------------------------------------------------------------------------
 // SSH keys
 
+struct KeyRow {
+    id: i64,
+    title: String,
+    key_type: String,
+    bits: u32,
+    fingerprint: String,
+    created: i64,
+    last_used: Option<i64>,
+}
+
+#[derive(Default)]
+struct KeyErrors {
+    key: Option<String>,
+    title: Option<String>,
+}
+
 #[derive(Template)]
 #[template(path = "pages/settings/keys.html")]
 struct KeysPage {
@@ -544,15 +564,116 @@ struct KeysPage {
     saved: bool,
     general_error: Option<String>,
     section: &'static str,
+    keys: Vec<KeyRow>,
+    key_text: String,
+    title: String,
+    errors: KeyErrors,
 }
 
-async fn keys_page(State(ctx): State<Ctx>, user: SignedInUser) -> Response {
-    render(&KeysPage {
-        shell: Shell::new(&ctx, user.viewer(), "/user/settings/keys", "settings").await,
-        saved: false,
+async fn keys_view(
+    ctx: &Ctx,
+    user: &SignedInUser,
+    saved: bool,
+    errors: KeyErrors,
+    form: &KeyForm,
+) -> Response {
+    let listed = ssh_keys::list_keys(
+        ctx,
+        user.actor(),
+        SshKeyQuery::default(),
+        PageRequest::first().with_limit(MAX_KEYS),
+    )
+    .await;
+    let Ok(listed) = listed else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let failed = errors.key.is_some() || errors.title.is_some();
+    let response = render(&KeysPage {
+        shell: Shell::new(ctx, user.viewer(), "/user/settings/keys", "settings").await,
+        saved,
         general_error: None,
         section: "keys",
-    })
+        keys: listed
+            .items
+            .into_iter()
+            .map(|key| KeyRow {
+                id: key.id.get(),
+                title: key.title,
+                key_type: key.key_type,
+                bits: key.bits,
+                fingerprint: key.fingerprint,
+                created: key.created_at.as_unix_millis() / 1000,
+                last_used: key.last_used_at.map(|at| at.as_unix_millis() / 1000),
+            })
+            .collect(),
+        key_text: form.key.clone(),
+        title: form.title.clone(),
+        errors,
+    });
+    if failed { unprocessable(response) } else { response }
+}
+
+#[derive(Default, Deserialize)]
+struct KeyForm {
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    title: String,
+}
+
+async fn keys_page(State(ctx): State<Ctx>, user: SignedInUser, Query(q): Query<SavedQuery>) -> Response {
+    keys_view(
+        &ctx,
+        &user,
+        q.saved.is_some(),
+        KeyErrors::default(),
+        &KeyForm::default(),
+    )
+    .await
+}
+
+async fn key_add(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {
+    if body.len() > MAX_BODY_BYTES {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let Ok(form) = serde_urlencoded::from_bytes::<KeyForm>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let input = AddSshKey {
+        title: Some(form.title.clone()),
+        key: form.key.clone(),
+        ..Default::default()
+    };
+    let mut errors = KeyErrors::default();
+    match ssh_keys::add_key(&ctx, user.actor(), input).await {
+        Ok(_) => return Redirect::to("/user/settings/keys?saved=1").into_response(),
+        Err(Error::Conflict { code }) => errors.key = text_for(code),
+        Err(Error::Invalid { fields }) => {
+            for field in fields {
+                let text = text_for(field.code);
+                match field.field.as_ref() {
+                    "key" => errors.key = text,
+                    "title" => errors.title = text,
+                    _ => {}
+                }
+            }
+        }
+        Err(other) => {
+            tracing::warn!(error = %other, "the SSH key could not be added");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
+    keys_view(&ctx, &user, false, errors, &form).await
+}
+
+async fn key_delete(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    match ssh_keys::delete_key(&ctx, user.actor(), SshKeyId::new(id)).await {
+        Ok(()) | Err(Error::NotFound) => Redirect::to("/user/settings/keys?saved=1").into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the SSH key could not be deleted");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------

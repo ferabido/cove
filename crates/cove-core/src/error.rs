@@ -265,6 +265,14 @@ pub mod codes {
     pub const STOPWATCH_RUNNING: &str = "stopwatch_running";
     /// The user has no stopwatch running on the issue (E10.18).
     pub const NO_STOPWATCH: &str = "no_stopwatch";
+    /// The SSH key is refused as too weak (DSA, or RSA with fewer than 3072 bits).
+    pub const WEAK_KEY: &str = "weak_key";
+    /// The SSH key has a type the server does not accept (certificates, unknown algorithms).
+    pub const UNSUPPORTED_KEY_TYPE: &str = "unsupported_key_type";
+    /// The SSH key is on the instance already, as a user key or a deploy key.
+    pub const KEY_TAKEN: &str = "key_taken";
+    /// The limit of what one account may have is reached (SSH keys).
+    pub const LIMIT_REACHED: &str = "limit_reached";
 }
 
 #[cfg(test)]

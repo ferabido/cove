@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The key's fingerprint (`SHA256:...`), to confirm which key is deleted. A wrong value changes nothing.",
+        "type": "string"
+      },
+      "key": {
+        "description": "The key's id, from list_ssh_keys.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "key",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the deleted key.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

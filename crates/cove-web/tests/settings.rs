@@ -1,9 +1,9 @@
 //! E04.7 through a real server: every form of the settings pages, the avatar upload without metadata,
 //! the language and theme of the user, and the access tokens on `cove_core::tokens`.
 
-use cove_core::tokens;
 use cove_core::users::{self, CreateUser, Password, Theme, UserRef};
 use cove_core::{Actor, Ctx};
+use cove_core::{ssh_keys, tokens};
 use cove_test::{TestClient, TestResponse, TestServer};
 
 const PASSWORD: &str = "a long setup passphrase";
@@ -122,11 +122,11 @@ async fn the_settings_need_a_session_and_list_their_sections() {
     page.assert_count(".settings-nav a", 8)
         .assert_exists(".settings-nav a[aria-current=page][href='/user/settings']")
         .assert_exists("a#settings-link[href='/user/settings']");
-    // The two placeholders say which milestone brings the feature.
     client
         .get_page("/user/settings/keys")
         .await
-        .assert_exists("#keys-placeholder");
+        .assert_exists("#keys-empty")
+        .assert_exists("#key-form");
     client
         .get_page("/user/settings/applications")
         .await
@@ -797,5 +797,86 @@ async fn the_data_export_is_a_json_download_without_secrets() {
         .get("/user/settings/account/export")
         .await
         .assert_status(303);
+    server.shutdown().await;
+}
+
+const ED25519: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKu1k9GrmGOYxe1+IrSbhxxdx29GjOQ9Z9Ep5VxXEUBW laptop@home";
+const ED25519_FP: &str = "SHA256:Wln6WrajiGElUI/jtyNqEeGEMbne0h9+rcfPsc+nXes";
+const RSA2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCzm6725bZ9EnqfpGSBTEXpzE73/LJ9euHIKb0YOh0dagQrIALU7i2CnppAWkbMAC+BDEEqITlZjNloKGEqmpwu8qOXuzIZBY25zBmWyHnHaB18w/pVBT3vlksMZpuy1FAVKDnUz1HwCiJTuU+GQD7gdHAZ42F4leDqwSNJBiq3imasXLuRqvCjhidl+CweQC1LarDZZk0J+mOD1Q3o0J31UcmCFtzDGlJNRBUMHwy/FZbyxEElB1l3ZAQrsOVAXtIBzr80XCZQH6D2NBlbi7XlIeEPVOmtTTAjxtpCntUzH68+E6Yl2rz5MRzi2TijOTf0lm89xokZ43ouStjjT4rj old";
+
+#[tokio::test]
+async fn ssh_keys_are_added_listed_and_deleted() {
+    let server = instance().await;
+    let client = signed_in(&server, "alice").await;
+    let page = "/user/settings/keys";
+    client
+        .get_page(page)
+        .await
+        .assert_exists("#keys-empty")
+        .assert_missing(".key-row");
+
+    // Weak and malformed keys are field errors that keep what was typed.
+    let weak = post(&client, page, page, &[("key", RSA2048), ("title", "")]).await;
+    weak.assert_status(422);
+    weak.page().assert_exists("#key-public-error");
+    assert!(weak.page().text("#key-public-error").contains("weak"));
+    let junk = post(&client, page, page, &[("key", "hello"), ("title", "x")]).await;
+    junk.assert_status(422);
+    assert_eq!(junk.page().text("#key-public"), "hello");
+    assert_eq!(junk.page().attr("#key-title", "value").as_deref(), Some("x"));
+
+    // A good key: the comment is the title, the fingerprint is shown.
+    post(&client, page, page, &[("key", ED25519), ("title", "")])
+        .await
+        .assert_status(303);
+    let listed = client.get_page(page).await;
+    assert_eq!(listed.count(".key-row"), 1);
+    assert!(listed.text(".key-row").contains("laptop@home"));
+    assert!(listed.text(".key-row").contains(ED25519_FP));
+    assert!(listed.text(".key-row").contains("ssh-ed25519"));
+
+    // The same key again, here or for another user, is refused.
+    let again = post(&client, page, page, &[("key", ED25519), ("title", "")]).await;
+    again.assert_status(422);
+    assert!(again.page().text("#key-public-error").contains("already"));
+    let bob = signed_in(&server, "bob").await;
+    post(&bob, page, page, &[("key", ED25519), ("title", "")])
+        .await
+        .assert_status(422);
+
+    // The page is translated.
+    let german = client
+        .send(
+            client
+                .reqwest()
+                .get(client.url(page))
+                .header("accept-language", "de"),
+        )
+        .await;
+    german
+        .page()
+        .assert_text("#keys h2", "SSH-Schlüssel")
+        .assert_exists("#key-form");
+
+    // Another user cannot delete it; its owner can.
+    let id = ssh_keys::list_keys(
+        server.services(),
+        &Actor::System,
+        ssh_keys::SshKeyQuery {
+            user: Some("alice".into()),
+        },
+        Default::default(),
+    )
+    .await
+    .unwrap()
+    .items[0]
+        .id
+        .get();
+    let delete = format!("/user/settings/keys/{id}/delete");
+    post(&bob, page, &delete, &[]).await.assert_status(303);
+    assert_eq!(client.get_page(page).await.count(".key-row"), 1);
+    post(&client, page, &delete, &[]).await.assert_status(303);
+    client.get_page(page).await.assert_exists("#keys-empty");
     server.shutdown().await;
 }
