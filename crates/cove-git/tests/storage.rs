@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use cove_git::{GitError, GitExecutor, ObjectFormat, RepoStorage, repo_path};
+use cove_git::{GitError, GitExecutor, ObjectFormat, ReadFiles, RepoStorage, repo_path};
 use cove_test::{GitClient, RepoFixture};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -42,4 +42,75 @@ async fn facts_and_default_branch_of_a_repository_made_by_git() {
         .await
         .unwrap_err();
     assert!(matches!(missing, GitError::NoSuchBranch), "{missing}");
+}
+
+#[tokio::test]
+async fn files_are_read_from_the_default_branch() {
+    let Some(git) = GitClient::find() else {
+        return;
+    };
+    let data = git.env().root().join("data-read");
+    let storage = RepoStorage::new(GitExecutor::default(), data.join("repos"), data.join("trash"));
+    RepoFixture::new()
+        .commit(
+            "Initial commit",
+            &[
+                ("README.md", "# Demo\n"),
+                (".github/ISSUE_TEMPLATE/bug.md", "bug\n"),
+                (".github/ISSUE_TEMPLATE/a.yml", "a\n"),
+                (".github/ISSUE_TEMPLATE/big.md", &"x".repeat(100)),
+                (".github/ISSUE_TEMPLATE/sub/deep.md", "deep\n"),
+                (".github/PULL_REQUEST_TEMPLATE.md", "pr\n"),
+            ],
+        )
+        .branch("dev")
+        .commit("On dev", &[("PULL_REQUEST_TEMPLATE.md", "dev only\n")])
+        .checkout("main")
+        .build_bare(&git, repo_path(storage.repos_dir(), 5));
+    let what = ReadFiles {
+        files: vec![
+            "PULL_REQUEST_TEMPLATE.md".into(),
+            ".github/PULL_REQUEST_TEMPLATE.md".into(),
+            "README.md/not-a-dir".into(),
+        ],
+        dirs: vec![".github/ISSUE_TEMPLATE".into(), "docs".into(), "README.md".into()],
+        max_file_bytes: 50,
+        max_dir_entries: 10,
+    };
+    let read = storage
+        .read_default_branch_files(5, what.clone(), LONG)
+        .await
+        .unwrap();
+    assert_eq!(read.branch.as_deref(), Some("main"));
+    let paths: Vec<&str> = read.files.iter().map(|f| f.path.as_str()).collect();
+    // Single files first, then the directory in name order; the big file, the subdirectory, the missing
+    // and the non-directory paths are skipped; the file of the other branch is not read.
+    assert_eq!(
+        paths,
+        [
+            ".github/PULL_REQUEST_TEMPLATE.md",
+            ".github/ISSUE_TEMPLATE/a.yml",
+            ".github/ISSUE_TEMPLATE/bug.md"
+        ]
+    );
+    assert_eq!(read.files[2].data, b"bug\n");
+
+    // The default branch decides.
+    storage.set_default_branch(5, "dev", LONG).await.unwrap();
+    let read = storage.read_default_branch_files(5, what, LONG).await.unwrap();
+    assert_eq!(read.files[0].path, "PULL_REQUEST_TEMPLATE.md");
+
+    // A repository without commits has no files; a missing one is not found.
+    let empty = RepoFixture::new().build_bare(&git, repo_path(storage.repos_dir(), 6));
+    drop(empty);
+    let none = storage
+        .read_default_branch_files(6, ReadFiles::default(), LONG)
+        .await
+        .unwrap();
+    assert!(none.files.is_empty());
+    let missing = storage
+        .read_default_branch_files(7, ReadFiles::default(), LONG)
+        .await
+        .unwrap_err();
+    assert!(matches!(missing, GitError::NotFound), "{missing}");
 }

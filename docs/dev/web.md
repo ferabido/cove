@@ -195,6 +195,13 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   A list page costs the service queries of `issues::list_issues_detailed` (labels, assignees and milestone of
   the whole page in three queries), `count_issues` and the filter options; tests pin the budgets and that
   more issues do not mean more queries. Deleting asks first on a page of its own (`issues/confirm.html`).
+- **Templates** (E10.14, `pages/issue_templates.rs`): the list's "New issue" button leads to
+  `/{owner}/{repo}/issues/new/choose`, which lists the templates of the default branch, a blank issue where `config.yml`
+  allows it and its contact links, and redirects to the plain form when the repository has none.
+  `/issues/new?template=<file>` pre-fills the ordinary form from a Markdown template (title, body, labels,
+  assignees) and shows a page of its own for a YAML issue form (`issues/new_form.html`, controls named
+  `form-field-<key>`); the POST with a hidden `template` turns the answers into the body through
+  `issues::render_template_issue`, shows required fields as field errors (422) and opens the issue.
 - **Edit history** (E10.20, `pages/issue_history.rs`): the "edited" marker of the issue body and of a comment links to
   `/{owner}/{repo}/issues/{number}/history[?comment=<id>]`, which lists the versions (`issues::list_content_versions`, 20 a
   page, text only). A version other than the newest has a delete link to a confirmation page and a `POST`

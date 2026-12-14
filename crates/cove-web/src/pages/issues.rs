@@ -17,6 +17,7 @@ use cove_core::users::UserRef;
 use cove_core::{Ctx, Error, PageRequest};
 
 use super::issue_list::{self, NO_MILESTONE, OPTIONS_MAX, PAGE_SIZE, Params, SortOption};
+use super::issue_templates::{self, Opened};
 use super::label_css;
 use super::repo_header::{self, RepoHeader};
 use super::shell::Shell;
@@ -195,7 +196,7 @@ async fn list(
         closed_count: counts.closed,
         open_url: p.href(&base, |q| q.closed = false),
         closed_url: p.href(&base, |q| q.closed = true),
-        new_url: format!("{base}/new"),
+        new_url: format!("{base}/new/choose"),
         clear_url: if p.closed {
             format!("{base}?state=closed")
         } else {
@@ -344,6 +345,7 @@ async fn new_page(
     State(ctx): State<Ctx>,
     user: SignedInUser,
     Path((owner, name)): Path<(String, String)>,
+    RawQuery(raw): RawQuery,
     OriginalUri(uri): OriginalUri,
 ) -> Response {
     let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
@@ -366,16 +368,19 @@ async fn new_page(
     {
         return repo_header::failure(&error, &path);
     }
-    new_view(
-        &ctx,
-        &user,
-        header,
-        &path,
-        NewForm::default(),
-        Errors::default(),
-        None,
-    )
-    .await
+    // `?template=` (E10.14): a Markdown template pre-fills the form, a YAML form has a page of its own.
+    let form = match issue_templates::open(&ctx, &user, &header, &path, raw.as_deref()).await {
+        Opened::Blank => NewForm::default(),
+        Opened::Prefill(prefill) => NewForm {
+            title: prefill.title,
+            body: prefill.body,
+            labels: prefill.labels,
+            milestone: String::new(),
+            assignees: prefill.assignees,
+        },
+        Opened::Page(response) => return response,
+    };
+    new_view(&ctx, &user, header, &path, form, Errors::default(), None).await
 }
 
 async fn create(
@@ -387,6 +392,10 @@ async fn create(
 ) -> Response {
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    // A YAML issue form (E10.14) has its own fields.
+    if let Some(response) = issue_templates::submit(&ctx, &user, &headers, &owner, &name, &body).await {
+        return response;
     }
     let Some(form) = NewForm::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();

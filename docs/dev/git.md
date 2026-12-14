@@ -30,6 +30,7 @@ is what services call. Every operation takes a repository id and a deadline and 
 |---|---|
 | `init(id, InitRepository { object_format, default_branch }, deadline)` | creates an empty bare repository (SHA-1 or SHA-256, `files` reference format, `HEAD` at the branch), opened isolated; a leftover directory at the place (a crash between creating and committing) is moved to the trash first |
 | `facts(id, deadline) -> RepoFacts` | `empty` (no references), `head_branch`, `size_bytes` (loose objects and packs), `object_format` |
+| `read_default_branch_files(id, ReadFiles, deadline) -> DefaultBranchFiles` | reads single files and the direct file entries of directories from the tip of `HEAD` (no work tree, bounded: `max_file_bytes`, `max_dir_entries`; links, submodules and big files are skipped; a repository without commits has no files). Used for the issue templates (E10.14). Built from the library's `head`, `rev_parse`, `find_commit`, `find_tree` and `blob_reader`: nothing was missing. |
 | `set_default_branch(id, branch, deadline)` | points `HEAD` at `refs/heads/<branch>`; in a repository with references the branch must exist (`GitError::NoSuchBranch`) |
 | `trash(id, deleted_at, deadline) -> Option<TrashEntry>` | evicts the cached handle and moves the directory to the trash (`None`: there was none) |
 | `restore(id, entry, deadline)` | moves a trashed directory back (a failed commit after `trash`) |

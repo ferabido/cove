@@ -9,6 +9,7 @@ mod issue_history;
 mod issue_list;
 mod issue_page;
 mod issue_planning;
+mod issue_templates;
 mod issues;
 pub(crate) mod label_css;
 mod labels;
@@ -40,6 +41,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(issue_history::routes())
         .merge(issue_page::routes())
         .merge(issue_planning::routes())
+        .merge(issue_templates::routes())
         .merge(issues::routes())
         .merge(labels::routes())
         .merge(milestones::routes())

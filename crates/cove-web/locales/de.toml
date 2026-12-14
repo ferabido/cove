@@ -646,3 +646,12 @@ current = "aktuell"
 delete = "Diese Version löschen"
 delete_heading = "Diese Version aus dem Verlauf löschen?"
 delete_text = "Die Version wird endgültig aus dem Änderungsverlauf entfernt. Der aktuelle Text bleibt. Das lässt sich nicht rückgängig machen."
+
+[issue_templates]
+choose_heading = "Vorlage wählen"
+choose_text = "Wählen Sie die Vorlage, die zu Ihrem Anliegen passt."
+form = "Formular"
+get_started = "Los geht's"
+blank = "Leeres Issue öffnen"
+blank_text = "Nichts Passendes dabei? Beginnen Sie von vorn."
+open_link = "Link öffnen"

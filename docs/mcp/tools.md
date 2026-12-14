@@ -19,6 +19,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_content_history`, `delete_content_version` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -2725,6 +2726,118 @@ Result:
 
 Schemas: [`snapshots/bulk_update_issues.json`](../../crates/cove-mcp/snapshots/bulk_update_issues.json)
 Schemas: [`snapshots/delete_content_version.json`](../../crates/cove-mcp/snapshots/delete_content_version.json)
+
+### `list_issue_templates`: List issue templates
+
+List the issue templates of a repository, read from its default branch (.gitea, .github, .gitlab or the root: ISSUE_TEMPLATE directories and single files, Markdown and YAML forms), with the settings of config.yml (blank issues allowed, contact links) and the files that failed to parse. Use get_issue_template for the fields of one.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `blank_issues_enabled` | boolean | yes | Whether an issue may be opened without a template (config.yml `blank_issues_enabled`). |
+| `contact_links` | array of ContactLinkView | yes | Links to other places (config.yml `contact_links`). |
+| `invalid` | array of TemplateProblemView | yes | Files that did not parse. |
+| `templates` | array of TemplateBrief | yes | The valid templates: directories first, then single files. |
+| `branch` | string | no | The default branch the files were read from; absent when HEAD is detached. |
+
+Schemas: [`snapshots/list_issue_templates.json`](../../crates/cove-mcp/snapshots/list_issue_templates.json)
+
+### `get_issue_template`: Get an issue template
+
+Get one issue template by the file path from list_issue_templates: for a Markdown template its text, title, labels and assignees; for a form its typed fields (kind, key, label, options, required). Fill a form with create_issue_from_template, giving answers by field key.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `file` | string | yes | The template's file path, as in list_issue_templates. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `about` | Untrusted | yes | What it is for (user content). |
+| `assignees` | array of string | yes | The user names it assigns. |
+| `file` | string | yes | The path of the file in the repository (pass it to get_issue_template). |
+| `kind` | `"markdown"`, `"form"` | yes | `markdown` or `form`. |
+| `labels` | array of string | yes | The labels it sets. |
+| `name` | Untrusted | yes | The name (user content). |
+| `content` | Untrusted | no | A pull request template's text (user content), cut when long. |
+| `fields` | array of FieldView | no | A form's fields in order. |
+| `git_ref` | string | no | The ref (branch or tag) the template names, as written. |
+| `text` | Untrusted | no | A Markdown template's text (user content), cut when long. |
+| `title` | Untrusted | no | The title an issue starts with (user content); absent when empty. |
+
+Schemas: [`snapshots/get_issue_template.json`](../../crates/cove-mcp/snapshots/get_issue_template.json)
+
+### `list_pull_request_templates`: List pull request templates
+
+List the pull request templates of a repository, read from its default branch (PULL_REQUEST_TEMPLATE files in the root, .gitea, .github, .gitlab or docs, and PULL_REQUEST_TEMPLATE directories), with their text cut when long.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `invalid` | array of TemplateProblemView | yes | Files that did not parse. |
+| `templates` | array of TemplateBrief | yes | The templates in order of precedence: single files first. |
+
+Schemas: [`snapshots/list_pull_request_templates.json`](../../crates/cove-mcp/snapshots/list_pull_request_templates.json)
+
+### `create_issue_from_template`: Create an issue from a template
+
+Open an issue from an issue template. A form template turns answers (by field key: text, or a list of option labels or positions) into the body, checking required fields; a Markdown template uses its text, or body when given. The title defaults to the template's. The template's labels and assignees are set where you may. Returns the issue's number.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `file` | string | yes | The template's file path, as in list_issue_templates. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `answers` | object | no | A form: the answers by field key (see get_issue_template). Fields left out are answered empty. |
+| `body` | string | no | A Markdown template: the body instead of the template's text. Not for forms. |
+| `title` | string | no | The title; the template's title when omitted. At least one of them must be given. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees_set` | array of string | yes | The assignees that were set. |
+| `labels_set` | array of string | yes | The labels that were set. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `skipped` | array of string | yes | Labels and assignees of the template that could not be set (missing, or you may not set them). |
+| `title` | Untrusted | yes | The issue's title (user content). |
+
+Schemas: [`snapshots/create_issue_from_template.json`](../../crates/cove-mcp/snapshots/create_issue_from_template.json)
 
 ## Toolset `applications`: Applications
 
