@@ -19,6 +19,7 @@ pub mod security_log;
 pub mod sessions;
 pub mod settings;
 mod shared;
+pub mod ssh_keys;
 pub mod teams;
 pub mod tokens;
 pub mod transfers;
@@ -133,6 +134,7 @@ pub fn registry() -> Registry {
     users::register(&mut registry);
     tokens::register(&mut registry);
     sessions::register(&mut registry);
+    ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
     collaborators::register(&mut registry);
     settings::register(&mut registry);

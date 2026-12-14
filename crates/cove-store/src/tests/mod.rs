@@ -6,6 +6,7 @@ mod counter;
 mod migrations;
 mod orgs;
 mod repos;
+mod ssh_keys;
 
 use tempfile::TempDir;
 
