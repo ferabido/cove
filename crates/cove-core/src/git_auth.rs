@@ -7,7 +7,7 @@
 //! |---|---|
 //! | none | the anonymous actor: reads public repositories (`require_sign_in` off) |
 //! | Basic, user name and password | the password of the user; refused for users with a second factor ([`twofa::password_allowed_for_git`]), who use tokens |
-//! | Basic, user name and an access token as the password | the token, like Gitea; the user name may be empty, or has to be the token owner's name or e-mail (else refused) |
+//! | Basic, user name and an access token as the password | the token, like Gitea; the user name may be empty, the placeholder `x-access-token` or `oauth2` (any case), or has to be the token owner's name or e-mail (else refused) |
 //! | Basic, a token as the user name and an empty password | the token (some clients put it there) |
 //! | `Bearer <token>` | the token; no user name is involved |
 //!
@@ -111,7 +111,8 @@ pub async fn authenticate(
         GitCredentials::Basic { login, secret } => {
             let (login, secret) = (login.as_str(), secret.expose());
             if tokens::well_formed(secret) {
-                by_token(ctx, secret, Some(login).filter(|l| !l.is_empty()), client).await
+                let expected = Some(login).filter(|l| !l.is_empty() && !is_token_placeholder(l));
+                by_token(ctx, secret, expected, client).await
             } else if secret.is_empty() && tokens::well_formed(login) {
                 by_token(ctx, login, None, client).await
             } else {
@@ -149,6 +150,12 @@ pub async fn authorize(ctx: &Ctx, actor: &Actor, repo: RepoRef, need: GitNeed) -
         }
         other => other,
     }
+}
+
+/// The user names clients and CI systems put in front of a token (GitHub's and GitLab's conventions): they
+/// name nobody, so they are accepted in place of the token owner's name.
+fn is_token_placeholder(login: &str) -> bool {
+    login.eq_ignore_ascii_case("x-access-token") || login.eq_ignore_ascii_case("oauth2")
 }
 
 fn token_key(client: Option<IpAddr>) -> String {

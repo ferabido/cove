@@ -313,6 +313,27 @@ async fn a_user_name_that_is_not_the_token_owner_is_refused() {
 }
 
 #[tokio::test]
+async fn placeholder_user_names_are_accepted_with_a_token() {
+    let f = F::new().await;
+    let repo = f.repo("open", Visibility::Public).await;
+    let token = f.token(f.alice, "read:repository", |_| {}).await;
+    for login in ["x-access-token", "X-Access-Token", "oauth2", "OAuth2"] {
+        assert!(
+            f.access(&basic(login, &token), &repo, GitNeed::Fetch)
+                .await
+                .is_ok(),
+            "{login}"
+        );
+    }
+    // A placeholder does not make a wrong token right.
+    assert_eq!(
+        f.access(&basic("oauth2", "cove_nonsense"), &repo, GitNeed::Fetch)
+            .await,
+        Err(Error::Unauthenticated)
+    );
+}
+
+#[tokio::test]
 async fn unbound_tokens_work_at_every_interface() {
     let f = F::new().await;
     let repo = f.repo("open", Visibility::Public).await;

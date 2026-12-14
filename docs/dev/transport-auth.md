@@ -19,7 +19,7 @@ and `challenge(realm)` build the responses for other cases. Authenticate before 
 ## Decisions
 
 - Basic with password (refused for users with a second factor), Basic with an access token as password
-  (user name empty or the owner's name or e-mail; another name is refused), Basic with the token as user
+  (user name empty, the placeholder `x-access-token` or `oauth2` in any case, or the owner's name or e-mail; another name is refused), Basic with the token as user
   name and an empty password, and `Bearer`.
 - Audience: git is served by the instance itself, so tokens bound to no resource and OAuth tokens issued
   for the instance work; tokens bound to the MCP endpoint do not.
