@@ -236,9 +236,7 @@ directly, `crates/cove-test/tests/access_matrix.rs`) is the reference; `McpTrans
 (`crates/cove-mcp/tests/access_matrix.rs`) is the first interface. Git over HTTP is `GitHttpTransport` (real `git` client; fetch is `git ls-remote`, push creates a branch; the
 test needs the multi-threaded runtime) and checks the two actions `Fetch` and `Push`, which the other transports
 skip. Git asks anonymous clients to sign in (401) instead of hiding a repository, so the anonymous cells of
-these two actions are `U` where the other actions say `N`. One known divergence is written into the table (`f`/`n` cells, see the comment at `PUBLIC_CODE_FF`): git
-fetches a public repository with any valid token, while `get_repository` refuses a token without
-`read:repository` or restricted to other repositories; with "require sign-in" both agree. A new interface (web UI, REST, SSH) adds its
+these two actions are `U` where the other actions say `N`. The credentials go in an `Authorization` header with the first request (`-c http.extraHeader`): from the URL git sends them only after a 401, so a public repository would be read anonymously and the token never checked. A new interface (web UI, REST, SSH) adds its
 transport and a test of three lines; a new repository action adds a column
 and a branch in every transport.
 
