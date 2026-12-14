@@ -1,0 +1,55 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ template_name }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ template_name }}</h2></div>
+{%- if !about_html.is_empty() %}<div class="markdown muted">{{ about_html|safe }}</div>{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="{{ action }}" id="issue-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="template" value="{{ template_file }}">
+<div class="field">
+<label class="label" for="title">{{ crate::i18n::t("issues.field_title") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="title" name="title" value="{{ title }}" required maxlength="255"{% if title_error.is_some() %} aria-invalid="true" aria-describedby="title-error"{% endif %}>
+{%- if let Some(error) = title_error %}<p class="field-error" id="title-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+{%- for f in fields %}
+{%- if f.kind == "markdown" %}
+<div class="markdown">{{ f.html|safe }}</div>
+{%- else if f.kind == "checkboxes" %}
+<fieldset class="fieldset" id="field-{{ f.control }}">
+<legend class="label">{{ f.label }}</legend>
+{%- if !f.description_html.is_empty() %}<div class="hint markdown">{{ f.description_html|safe }}</div>{%- endif %}
+{%- for o in f.options %}
+<label class="check"><input type="checkbox" name="{{ o.control }}" value="on"{% if o.selected %} checked{% endif %}> {{ o.label }}{% if o.required %}<span class="required" aria-hidden="true">*</span>{% endif %}</label>
+{%- endfor %}
+{%- if let Some(error) = f.error %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+{%- else %}
+<div class="field" id="field-{{ f.control }}">
+<label class="label" for="{{ f.control }}">{{ f.label }}{% if f.required %}<span class="required" aria-hidden="true">*</span>{% endif %}</label>
+{%- if !f.description_html.is_empty() %}<div class="hint markdown">{{ f.description_html|safe }}</div>{%- endif %}
+{%- if f.kind == "textarea" %}
+<textarea class="input" id="{{ f.control }}" name="{{ f.control }}" rows="6" placeholder="{{ f.placeholder }}"{% if f.required %} required{% endif %}>{{ f.value }}</textarea>
+{%- else if f.kind == "dropdown" %}
+<select class="select" id="{{ f.control }}" name="{{ f.control }}"{% if f.multiple %} multiple{% endif %}{% if f.required %} required{% endif %}>
+{%- for o in f.options %}
+<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>
+{%- endfor %}
+</select>
+{%- else %}
+<input class="input" id="{{ f.control }}" name="{{ f.control }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}"{% if f.required %} required{% endif %}{% if f.is_number %} inputmode="decimal"{% endif %}>
+{%- endif %}
+{%- if let Some(error) = f.error %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+{%- endif %}
+{%- endfor %}
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ crate::i18n::t("issues.submit") }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
+</form>
+{% endblock %}

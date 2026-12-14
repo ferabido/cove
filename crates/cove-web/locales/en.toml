@@ -648,3 +648,12 @@ current = "current"
 delete = "Delete this version"
 delete_heading = "Delete this version from the history?"
 delete_text = "The version is removed from the edit history for good. The current text stays. This cannot be undone."
+
+[issue_templates]
+choose_heading = "Choose a template"
+choose_text = "Pick the template that fits what you want to report."
+form = "Form"
+get_started = "Get started"
+blank = "Open a blank issue"
+blank_text = "Not what you are looking for? Start from scratch."
+open_link = "Open link"

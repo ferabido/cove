@@ -268,3 +268,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### Issue and pull request templates (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `modules/issue/template/template.go`
+  (parsing and validating Markdown templates and YAML issue forms, the field rules, `RenderToMarkdown`
+  and the body written from the answers, `ValidateRequired`), `modules/structs/issue.go` (the fields of a
+  template), `routers/web/repo/issue_template.go` and the documentation "Issue and Pull Request
+  templates" (the places searched, `config.yml` with `blank_issues_enabled` and `contact_links`, the
+  examples used in the tests)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-core/src/issues/templates.rs`, `template_parse.rs`, `template_form.rs`

@@ -72,6 +72,39 @@ pub struct RepoFacts {
     pub object_format: ObjectFormat,
 }
 
+/// What [`RepoStorage::read_default_branch_files`] reads from the tip of the default branch.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReadFiles {
+    /// Paths of single files (`.github/ISSUE_TEMPLATE.md`); a missing one is skipped.
+    pub files: Vec<String>,
+    /// Paths of directories whose direct file entries are read (`.github/ISSUE_TEMPLATE`), in name order; a
+    /// missing one is skipped, subdirectories are not entered.
+    pub dirs: Vec<String>,
+    /// Files larger than this many bytes are skipped.
+    pub max_file_bytes: u64,
+    /// At most this many entries of one directory are read.
+    pub max_dir_entries: usize,
+}
+
+/// A file read from a tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFile {
+    /// The path from the root of the repository, `/`-separated.
+    pub path: String,
+    /// The content.
+    pub data: Vec<u8>,
+}
+
+/// The answer of [`RepoStorage::read_default_branch_files`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DefaultBranchFiles {
+    /// The short name of the default branch; `None` when `HEAD` is detached.
+    pub branch: Option<String>,
+    /// The files: the single ones in the order asked, then those of each directory in name order. Empty
+    /// for a repository without commits.
+    pub files: Vec<TreeFile>,
+}
+
 /// A repository directory in the trash, from [`RepoStorage::trash`]; give it to
 /// [`RepoStorage::restore`] to undo the move.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -345,6 +378,96 @@ impl RepoStorage {
             .await
     }
 
+    /// Reads files from the tip of the default branch (`HEAD`) of repository `id`: the single files and the
+    /// direct file entries of the directories named in `what`, without a work tree. For things the forge
+    /// reads from the repository itself, such as the issue templates (E10.14). A repository without commits
+    /// answers no files; links, submodules and files over the limit are skipped.
+    ///
+    /// # Errors
+    /// [`GitError::NotFound`] when there is no repository, [`GitError::DeadlineExceeded`],
+    /// [`GitError::Closed`], [`GitError::Library`].
+    pub async fn read_default_branch_files(
+        &self,
+        id: impl Into<RepoKey>,
+        what: ReadFiles,
+        deadline: impl Into<Deadline>,
+    ) -> Result<DefaultBranchFiles, GitError> {
+        let key = id.into();
+        self.git
+            .with_repo(
+                key,
+                self.path(key),
+                "read_files",
+                deadline,
+                move |repo, cancel| {
+                    let head = repo.head()?;
+                    let branch = head.shorthand().map(|name| name.to_string());
+                    let tip = match repo.rev_parse("HEAD") {
+                        Ok(id) => id,
+                        Err(rgit::Error::RevisionNotFound { .. }) => {
+                            return Ok(DefaultBranchFiles {
+                                branch,
+                                files: Vec::new(),
+                            });
+                        }
+                        Err(e) => return Err(e.into()),
+                    };
+                    let root = repo.find_tree(&repo.find_commit(&tip)?.tree)?;
+                    let mut files = Vec::new();
+                    for path in &what.files {
+                        if cancel.is_cancelled() {
+                            return Err(GitError::Cancelled);
+                        }
+                        if let Some(entry) = walk(repo, &root, path)?
+                            && entry.mode.is_file()
+                            && let Some(data) = read_blob(repo, &entry.id, what.max_file_bytes)?
+                        {
+                            files.push(TreeFile {
+                                path: path.clone(),
+                                data,
+                            });
+                        }
+                    }
+                    for dir in &what.dirs {
+                        if cancel.is_cancelled() {
+                            return Err(GitError::Cancelled);
+                        }
+                        let Some(entry) = walk(repo, &root, dir)? else {
+                            continue;
+                        };
+                        if !entry.mode.is_tree() {
+                            continue;
+                        }
+                        let tree = repo.find_tree(&entry.id)?;
+                        let mut names: Vec<(String, rgit::ObjectId)> = tree
+                            .iter()
+                            .filter(|e| e.mode.is_file())
+                            .map(|e| {
+                                (
+                                    String::from_utf8_lossy(AsRef::<[u8]>::as_ref(e.name)).into_owned(),
+                                    e.id,
+                                )
+                            })
+                            .collect();
+                        names.sort();
+                        for (name, blob) in names.into_iter().take(what.max_dir_entries) {
+                            if cancel.is_cancelled() {
+                                return Err(GitError::Cancelled);
+                            }
+                            if let Some(data) = read_blob(repo, &blob, what.max_file_bytes)? {
+                                files.push(TreeFile {
+                                    path: format!("{dir}/{name}"),
+                                    data,
+                                });
+                            }
+                        }
+                    }
+                    Ok(DefaultBranchFiles { branch, files })
+                },
+            )
+            .await
+    }
+
     /// Points `HEAD` of repository `id` at branch `branch` (short name). In a repository without
     /// references any name is accepted (the branch is born with the first push); otherwise the branch
     /// must exist.
@@ -545,6 +668,45 @@ fn move_to_trash(
         "cannot move a repository to the trash: too many entries for {stamp}-{}",
         key.0
     )))
+}
+
+/// The entry at `path` (`/`-separated, no empty parts) below `root`.
+fn walk(repo: &rgit::Repository, root: &rgit::Tree, path: &str) -> Result<Option<OwnedEntry>, GitError> {
+    let mut parts = path.split('/').peekable();
+    let mut tree = root.clone();
+    while let Some(part) = parts.next() {
+        let Some(entry) = tree.get(part) else {
+            return Ok(None);
+        };
+        let found = OwnedEntry {
+            mode: entry.mode,
+            id: entry.id,
+        };
+        if parts.peek().is_none() {
+            return Ok(Some(found));
+        }
+        if !found.mode.is_tree() {
+            return Ok(None);
+        }
+        tree = repo.find_tree(&found.id)?;
+    }
+    Ok(None)
+}
+
+struct OwnedEntry {
+    mode: rgit::EntryMode,
+    id: rgit::ObjectId,
+}
+
+/// The content of a blob, or `None` when it is larger than `max` bytes.
+fn read_blob(repo: &rgit::Repository, id: &rgit::ObjectId, max: u64) -> Result<Option<Vec<u8>>, GitError> {
+    let mut reader = repo.blob_reader(id)?;
+    if reader.size() > max {
+        return Ok(None);
+    }
+    let mut data = Vec::with_capacity(usize::try_from(reader.size()).unwrap_or(0));
+    std::io::Read::read_to_end(&mut reader, &mut data)?;
+    Ok(Some(data))
 }
 
 #[cfg(test)]

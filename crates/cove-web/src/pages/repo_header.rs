@@ -12,6 +12,7 @@ use super::shell::sign_in_url;
 use crate::i18n;
 
 /// What the header partial (`repo/header.html`) shows. A page struct has a field `repo`.
+#[derive(Clone)]
 pub(crate) struct RepoHeader {
     pub(crate) owner: String,
     pub(crate) name: String,

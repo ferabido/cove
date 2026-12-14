@@ -28,7 +28,10 @@ use std::path::{Path, PathBuf};
 
 pub use cache::{CacheStats, RepoCache};
 pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
-pub use storage::{InitRepository, ObjectFormat, PurgeReport, RepoFacts, RepoStorage, TrashEntry};
+pub use storage::{
+    DefaultBranchFiles, InitRepository, ObjectFormat, PurgeReport, ReadFiles, RepoFacts, RepoStorage,
+    TrashEntry, TreeFile,
+};
 #[cfg(feature = "test-support")]
 pub use testing::CancelProbe;
 
