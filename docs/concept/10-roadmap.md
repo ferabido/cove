@@ -56,7 +56,7 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M39 External authentication](#m39) | Sign-in through OpenID Connect and OAuth2 providers, LDAP and reverse-proxy headers. | 5 | 1 | 2 | 2 |  |
 | [M40 Signed commits](#m40) | Signatures on commits and tags are verified against user keys; the instance can sign the commits it creates. | 4 | 1 | 2 | 1 |  |
 | [M41 Projects](#m41) | Kanban boards for repositories, organizations and users. | 4 |  | 2 | 2 |  |
-| [M42 Pull requests III](#m42) | Auto-merge, CODEOWNERS, suggested changes, revert and cherry-pick, maintainer edits, AGit flow, conflict resolution. | 8 | 1 | 7 |  |  |
+| [M42 Pull requests III](#m42) | Auto-merge, CODEOWNERS, suggested changes, revert and cherry-pick, maintainer edits, AGit flow, conflict resolution. | 9 | 1 | 8 |  |  |
 | [M43 Actions I](#m43) | An unmodified act_runner registers, receives jobs planned from workflow files and streams logs; results appear as checks. | 6 |  | 2 | 3 | 1 |
 | [M44 Actions II](#m44) | Secrets, variables, artifacts, further triggers, administration, MCP tools and API; common workflows run unchanged. | 8 |  | 7 | 1 |  |
 | [M45 Packages I](#m45) | Registry framework, container registry (OCI) and generic packages. | 4 |  | 2 | 2 |  |
@@ -64,7 +64,7 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M47 Scale-out](#m47) | PostgreSQL and S3-compatible object storage as options; behaviour verified on a large synthetic instance. | 4 |  | 2 | 1 | 1 |
 | [M48 API completeness and integrations](#m48) | The remaining Gitea API surface, chat webhook formats, custom hooks, external OpenSSH, incoming mail, tool integrations, interactive MCP views. | 8 | 1 | 6 |  | 1 |
 | [M49 1.0 hardening](#m49) | Security review, fuzzing, performance gate against Gitea, accessibility, translations, complete documentation, frozen MCP surface, release 1.0. | 9 | 1 | 6 | 2 |  |
-| **Total** | | 329 | 42 | 201 | 81 | 5 |
+| **Total** | | 330 | 42 | 202 | 81 | 5 |
 
 ## Order of work
 
@@ -695,14 +695,15 @@ Auto-merge, CODEOWNERS, suggested changes, revert and cherry-pick, maintainer ed
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #299 | E11.28 | Auto-merge | M | E11 | #150 |
-| #300 | E11.29 | CODEOWNERS | M | E11 | #149 |
-| #301 | E11.30 | Suggested changes | M | E11 | #132, #83 |
-| #302 | E11.31 | Revert and cherry-pick | M | E11 | #83, #71 |
-| #303 | E11.32 | Maintainer edits and edit-by-fork | M | E11 | #141, #232 |
-| #304 | E11.33 | AGit flow | M | E11 | #141, #39 |
-| #305 | E11.34 | Merge message templates | S | E11 | #127 |
-| #306 | E11.35 | Conflict resolution | M | E11 | #126, #232 |
+| #299 | E02.15 | proc-receive in the library serving path | M | E02 | #39 |
+| #300 | E11.28 | Auto-merge | M | E11 | #150 |
+| #301 | E11.29 | CODEOWNERS | M | E11 | #149 |
+| #302 | E11.30 | Suggested changes | M | E11 | #132, #83 |
+| #303 | E11.31 | Revert and cherry-pick | M | E11 | #83, #71 |
+| #304 | E11.32 | Maintainer edits and edit-by-fork | M | E11 | #141, #232 |
+| #305 | E11.33 | AGit flow | M | E11 | #141, #299 |
+| #306 | E11.34 | Merge message templates | S | E11 | #127 |
+| #307 | E11.35 | Conflict resolution | M | E11 | #126, #232 |
 
 <a id="m43"></a>
 ### M43 Actions I
@@ -711,12 +712,12 @@ An unmodified act_runner registers, receives jobs planned from workflow files an
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #307 | E22.1 | Runner registration and protocol | L | E22 | #73 |
-| #308 | E22.2 | Workflow parsing and planning | XL | E22 | #307 |
-| #309 | E22.3 | Runs and scheduling | L | E22 | #308 |
-| #310 | E22.4 | Logs and run views | L | E22 | #309 |
-| #311 | E22.5 | Checks integration | M | E22 | #309, #150 |
-| #312 | E22.6 | Job tokens and contexts | M | E22 | #309 |
+| #308 | E22.1 | Runner registration and protocol | L | E22 | #73 |
+| #309 | E22.2 | Workflow parsing and planning | XL | E22 | #308 |
+| #310 | E22.3 | Runs and scheduling | L | E22 | #309 |
+| #311 | E22.4 | Logs and run views | L | E22 | #310 |
+| #312 | E22.5 | Checks integration | M | E22 | #310, #150 |
+| #313 | E22.6 | Job tokens and contexts | M | E22 | #310 |
 
 <a id="m44"></a>
 ### M44 Actions II
@@ -725,14 +726,14 @@ Secrets, variables, artifacts, further triggers, administration, MCP tools and A
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #313 | E22.7 | Secrets and variables | M | E22 | #312 |
-| #314 | E22.8 | Artifacts | L | E22 | #309, #226 |
-| #315 | E22.9 | Cache service | M | E22 | #309 |
-| #316 | E22.10 | Further triggers | M | E22 | #308 |
-| #317 | E22.11 | Actions administration | M | E22 | #309 |
-| #318 | E22.12 | MCP toolset: actions | M | E22 | #310, #313, #316 |
-| #319 | E22.13 | Actions API | M | E22 | #313, #212 |
-| #320 | E22.14 | Workflow compatibility suite | M | E22 | #314, #315, #316 |
+| #314 | E22.7 | Secrets and variables | M | E22 | #313 |
+| #315 | E22.8 | Artifacts | L | E22 | #310, #226 |
+| #316 | E22.9 | Cache service | M | E22 | #310 |
+| #317 | E22.10 | Further triggers | M | E22 | #309 |
+| #318 | E22.11 | Actions administration | M | E22 | #310 |
+| #319 | E22.12 | MCP toolset: actions | M | E22 | #311, #314, #317 |
+| #320 | E22.13 | Actions API | M | E22 | #314, #212 |
+| #321 | E22.14 | Workflow compatibility suite | M | E22 | #315, #316, #317 |
 
 <a id="m45"></a>
 ### M45 Packages I
@@ -741,10 +742,10 @@ Registry framework, container registry (OCI) and generic packages.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #321 | E23.1 | Registry framework | L | E23 | #226, #45 |
-| #322 | E23.2 | Container registry | L | E23 | #321 |
-| #323 | E23.3 | Generic packages | M | E23 | #321 |
-| #324 | E23.4 | Packages API and events | M | E23 | #321, #145 |
+| #322 | E23.1 | Registry framework | L | E23 | #226, #45 |
+| #323 | E23.2 | Container registry | L | E23 | #322 |
+| #324 | E23.3 | Generic packages | M | E23 | #322 |
+| #325 | E23.4 | Packages API and events | M | E23 | #322, #145 |
 
 <a id="m46"></a>
 ### M46 Packages II
@@ -753,14 +754,14 @@ npm, Cargo, PyPI, Maven, NuGet, Go, Composer, Helm and the remaining formats, ea
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #325 | E23.5 | npm | M | E23 | #321 |
-| #326 | E23.6 | Cargo | M | E23 | #321 |
-| #327 | E23.7 | PyPI | M | E23 | #321 |
-| #328 | E23.8 | Maven | M | E23 | #321 |
-| #329 | E23.9 | NuGet | M | E23 | #321 |
-| #330 | E23.10 | Go modules | M | E23 | #321 |
-| #331 | E23.11 | Composer and Helm | M | E23 | #321 |
-| #332 | E23.12 | Remaining formats | XL | E23 | #321 |
+| #326 | E23.5 | npm | M | E23 | #322 |
+| #327 | E23.6 | Cargo | M | E23 | #322 |
+| #328 | E23.7 | PyPI | M | E23 | #322 |
+| #329 | E23.8 | Maven | M | E23 | #322 |
+| #330 | E23.9 | NuGet | M | E23 | #322 |
+| #331 | E23.10 | Go modules | M | E23 | #322 |
+| #332 | E23.11 | Composer and Helm | M | E23 | #322 |
+| #333 | E23.12 | Remaining formats | XL | E23 | #322 |
 
 <a id="m47"></a>
 ### M47 Scale-out
@@ -769,10 +770,10 @@ PostgreSQL and S3-compatible object storage as options; behaviour verified on a 
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #333 | E14.15 | PostgreSQL | XL | E14 | #32 |
-| #334 | E14.16 | S3-compatible object storage | L | E14 | #226 |
-| #335 | E14.17 | Multi-process readiness | M | E14 | #333 |
-| #336 | E14.18 | Large instance tuning | M | E14 | #103 |
+| #334 | E14.15 | PostgreSQL | XL | E14 | #32 |
+| #335 | E14.16 | S3-compatible object storage | L | E14 | #226 |
+| #336 | E14.17 | Multi-process readiness | M | E14 | #334 |
+| #337 | E14.18 | Large instance tuning | M | E14 | #103 |
 
 <a id="m48"></a>
 ### M48 API completeness and integrations
@@ -781,14 +782,14 @@ The remaining Gitea API surface, chat webhook formats, custom hooks, external Op
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #337 | E03.19 | Interactive views in MCP clients | M | E03 | #137 |
-| #338 | E06.12 | External OpenSSH mode | M | E06 | #91 |
-| #339 | E06.13 | Custom server-side hooks | M | E06 | #55 |
-| #340 | E09.16 | Remaining Gitea API surface | XL | E09 | #213 |
-| #341 | E09.17 | Tool integrations check | M | E09 | #340 |
-| #342 | E12.8 | Chat and service webhook formats | M | E12 | #145 |
-| #343 | E13.8 | Incoming mail | M | E13 | #208 |
-| #344 | E17.11 | Federation: decision record | S | E17 |  |
+| #338 | E03.19 | Interactive views in MCP clients | M | E03 | #137 |
+| #339 | E06.12 | External OpenSSH mode | M | E06 | #91 |
+| #340 | E06.13 | Custom server-side hooks | M | E06 | #55 |
+| #341 | E09.16 | Remaining Gitea API surface | XL | E09 | #213 |
+| #342 | E09.17 | Tool integrations check | M | E09 | #341 |
+| #343 | E12.8 | Chat and service webhook formats | M | E12 | #145 |
+| #344 | E13.8 | Incoming mail | M | E13 | #208 |
+| #345 | E17.11 | Federation: decision record | S | E17 |  |
 
 <a id="m49"></a>
 ### M49 1.0 hardening
@@ -797,22 +798,22 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #345 | E03.20 | MCP surface review for 1.0 | M | E03 | #63 |
-| #346 | E08.8 | Accessibility audit | M | E08 | #164 |
-| #347 | E08.9 | Responsive and mobile polish | M | E08 | #164 |
-| #348 | E08.10 | Translations | M | E08 | #166 |
-| #349 | E20.8 | Security review | L | E20 | #241 |
-| #350 | E20.9 | Fuzzing | M | E20 | #184 |
-| #351 | E24.9 | Performance gate | L | E24 | #103 |
-| #352 | E24.10 | Documentation complete | M | E24 | #104 |
-| #353 | E24.11 | 1.0 release checklist | S | E24 | #349, #351, #345 |
+| #346 | E03.20 | MCP surface review for 1.0 | M | E03 | #63 |
+| #347 | E08.8 | Accessibility audit | M | E08 | #164 |
+| #348 | E08.9 | Responsive and mobile polish | M | E08 | #164 |
+| #349 | E08.10 | Translations | M | E08 | #166 |
+| #350 | E20.8 | Security review | L | E20 | #241 |
+| #351 | E20.9 | Fuzzing | M | E20 | #184 |
+| #352 | E24.9 | Performance gate | L | E24 | #103 |
+| #353 | E24.10 | Documentation complete | M | E24 | #104 |
+| #354 | E24.11 | 1.0 release checklist | S | E24 | #350, #352, #346 |
 
 ## Epics
 
 | # | Epic | Area | Issues | Milestones | Goal |
 |---:|---|---|---:|---|---|
 | #1 | E01: Project foundation | infra | 11 | M00–M06 | A workspace, a delivery pipeline and the runtime core (configuration, data directory, database, HTTP server, events, jobs) that every later issue builds on. |
-| #2 | E02: rgit library prerequisites | rgit-lib | 14 | M01–M36 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
+| #2 | E02: rgit library prerequisites | rgit-lib | 15 | M01–M42 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
 | #3 | E03: Service layer and MCP server | mcp | 20 | M02–M49 | Functions and interfaces are decoupled. Every capability of the forge is a service function with permission checks and tests, and the Model Context Protocol server is the first and most complete interface to those functions: an extensive, well-designed tool set that lets an agent operate the whole forge. |
 | #4 | E04: Accounts and authentication | auth | 16 | M02–M39 | People and agents identify themselves to MCP, to git, to the web UI and to the API in every way a self-hosted forge needs, with safe defaults. |
 | #5 | E05: Repositories, permissions, organizations, forks | repo | 22 | M02–M25 | Repositories belong to users and organizations, are stored so that renames and transfers are cheap, and every access goes through one permission model. |
