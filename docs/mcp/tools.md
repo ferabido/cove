@@ -19,6 +19,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_reactions`, `add_reaction`, `remove_reaction` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -1898,11 +1899,11 @@ Schemas: [`snapshots/list_organization_security_log.json`](../../crates/cove-mcp
 
 ## Toolset `issues`: Issues
 
-Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones.
+Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones.
 
 ### `list_issues`: List issues
 
-List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.
+List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.
 
 - Effect: read-only
 - Token scopes: `read:issue`
@@ -1917,13 +1918,17 @@ Arguments:
 | `created_from` | string | no | Opened at or after this time (RFC 3339). |
 | `created_until` | string | no | Opened before this time (RFC 3339). |
 | `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep the filters the same. |
+| `due_after` | string | no | Due at or after this time (RFC 3339). |
+| `due_before` | string | no | Due before this time (RFC 3339). |
 | `labels` | array of string | no | Only issues that carry all of these labels (names). |
 | `limit` | integer | no | The most issues on the page, 1 to 100; 50 when omitted. |
 | `mentioned` | string | no | Only issues that mention this user name in the body or a comment. |
 | `milestone` | string | no | Only issues in the milestone with this title. |
 | `no_assignee` | boolean | no | Only issues without an assignee. |
+| `no_due_date` | boolean | no | Only issues without a due date. |
 | `no_milestone` | boolean | no | Only issues without a milestone. |
 | `order` | `"asc"`, `"desc"` | no | `desc` (default: newest or largest first) or `asc`. |
+| `overdue` | boolean | no | Only open issues past their due date. |
 | `repository` | integer or RepositoryName | no | One repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit for every repository you may read. |
 | `sort` | `"created"`, `"updated"`, `"comments"` | no | `updated` (default), `created` or `comments`. |
 | `state` | `"open"`, `"closed"`, `"all"` | no | `open` (default), `closed` or `all`. |
@@ -1968,7 +1973,9 @@ Result:
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `id` | integer | yes | The issue's id. |
 | `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
 | `number` | integer | yes | The number in the repository. |
+| `overdue` | boolean | yes | Open and past its due date. |
 | `participants` | array of string | yes | The user names of the people who took part (author, commenters, assignees, mentioned), up to 30. |
 | `repository` | string | yes | `owner/name` of the repository. |
 | `repository_id` | integer | yes | The repository's id. |
@@ -1978,7 +1985,10 @@ Result:
 | `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/get_issue.json`](../../crates/cove-mcp/snapshots/get_issue.json)
@@ -2013,7 +2023,9 @@ Result:
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `id` | integer | yes | The issue's id. |
 | `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
 | `number` | integer | yes | The number in the repository. |
+| `overdue` | boolean | yes | Open and past its due date. |
 | `repository` | string | yes | `owner/name` of the repository. |
 | `repository_id` | integer | yes | The repository's id. |
 | `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
@@ -2021,7 +2033,10 @@ Result:
 | `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/create_issue.json`](../../crates/cove-mcp/snapshots/create_issue.json)
@@ -2061,7 +2076,9 @@ Result:
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `id` | integer | yes | The issue's id. |
 | `labels` | array of LabelBrief | yes | The labels on the issue (the first 30). |
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
 | `number` | integer | yes | The number in the repository. |
+| `overdue` | boolean | yes | Open and past its due date. |
 | `repository` | string | yes | `owner/name` of the repository. |
 | `repository_id` | integer | yes | The repository's id. |
 | `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
@@ -2069,7 +2086,10 @@ Result:
 | `updated_at` | string | yes | The last change of the issue or its timeline (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `closed_at` | string | no | While closed: when (RFC 3339, UTC). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/update_issue.json`](../../crates/cove-mcp/snapshots/update_issue.json)
@@ -2903,6 +2923,184 @@ Schemas: [`snapshots/create_issue_from_template.json`](../../crates/cove-mcp/sna
 | `comment` | integer | no | The comment's id; absent: the issue itself. |
 
 Schemas: [`snapshots/remove_reaction.json`](../../crates/cove-mcp/snapshots/remove_reaction.json)
+
+### `list_pinned_issues`: List pinned issues
+
+List the issues pinned in a repository (at most three) in the order they are shown.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of IssueFlags | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_pinned_issues.json`](../../crates/cove-mcp/snapshots/list_pinned_issues.json)
+
+### `pin_issue`: Pin an issue
+
+Pin an issue to the top of its repository's issue list: at most three are pinned; a fourth is refused until one is unpinned. With position (1 to 3) the issue goes there, also when it is pinned already. Writers only. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `position` | integer | no | The place among the pinned issues, 1 to 3; omit to put a new pin last and leave a pinned issue where it is. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
+| `number` | integer | yes | The issue's number. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `state` | string | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+
+Schemas: [`snapshots/pin_issue.json`](../../crates/cove-mcp/snapshots/pin_issue.json)
+
+### `unpin_issue`: Unpin an issue
+
+Unpin an issue; the pins behind it move up. An issue that is not pinned changes nothing. Writers only. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
+| `number` | integer | yes | The issue's number. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `state` | string | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+
+Schemas: [`snapshots/unpin_issue.json`](../../crates/cove-mcp/snapshots/unpin_issue.json)
+
+### `lock_issue`: Lock a conversation
+
+Lock the conversation of an issue: from then on only collaborators (writers) may comment or react; everyone still reads. Optional reason: off_topic, too_heated, resolved or spam. Locking again with another reason replaces it. Writers only. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `reason` | `"off_topic"`, `"too_heated"`, `"resolved"`, `"spam"` | no | Why: `off_topic`, `too_heated`, `resolved` or `spam`; omit for none. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
+| `number` | integer | yes | The issue's number. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `state` | string | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+
+Schemas: [`snapshots/lock_issue.json`](../../crates/cove-mcp/snapshots/lock_issue.json)
+
+### `unlock_issue`: Unlock a conversation
+
+Unlock the conversation of an issue so that everyone who may read it can comment and react again. Writers only. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
+| `number` | integer | yes | The issue's number. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `state` | string | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+
+Schemas: [`snapshots/unlock_issue.json`](../../crates/cove-mcp/snapshots/unlock_issue.json)
+
+### `set_due_date`: Set a due date
+
+Set or change the due date of an issue (RFC 3339), or remove it with clear. An open issue past its due date is overdue (list_issues filters overdue, due_before, due_after, no_due_date). Writers only. Returns the issue.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `clear` | boolean | no | Remove the due date instead. |
+| `due_at` | string | no | The due date (RFC 3339); omit together with `clear`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `locked` | boolean | yes | Locked: only collaborators may comment or react. |
+| `number` | integer | yes | The issue's number. |
+| `overdue` | boolean | yes | Open and past its due date. |
+| `state` | string | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `due_at` | string | no | The due date (RFC 3339, UTC); absent when none. |
+| `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
+| `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+
+Schemas: [`snapshots/set_due_date.json`](../../crates/cove-mcp/snapshots/set_due_date.json)
 
 ## Toolset `applications`: Applications
 

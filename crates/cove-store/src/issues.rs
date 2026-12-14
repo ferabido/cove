@@ -23,7 +23,8 @@ macro_rules! issue_fields {
         "i.id, i.repository_id, i.number, i.kind, i.title, i.body, i.author_id, a.name AS author_name, \
          a.display_name AS author_display_name, i.is_closed, i.closed_at, i.closed_by_id, \
          c.name AS closed_by_name, c.display_name AS closed_by_display_name, i.state_reason, \
-         i.comment_count, i.created_at, i.updated_at, i.edited_at"
+         i.comment_count, i.created_at, i.updated_at, i.edited_at, i.pin_position, i.is_locked, i.lock_reason, \
+         i.due_at"
     };
 }
 
@@ -90,6 +91,14 @@ pub struct IssueRow {
     pub updated_at: Timestamp,
     /// Time of the last edit of the title or body.
     pub edited_at: Option<Timestamp>,
+    /// The position among the pinned issues of the repository; `None`: not pinned.
+    pub pin_position: Option<i64>,
+    /// Locked: only collaborators may comment or react.
+    pub is_locked: bool,
+    /// Why it is locked (`off_topic`, `too_heated`, `resolved`, `spam`); `None`: no reason or not locked.
+    pub lock_reason: Option<String>,
+    /// The due date; `None`: none.
+    pub due_at: Option<Timestamp>,
 }
 
 /// A new issue for [`insert`].
@@ -160,6 +169,22 @@ pub async fn get_by_number<'e>(
     .fetch_optional(executor)
     .await?;
     Ok(row)
+}
+
+/// The pinned issues of `repo` in the order of their positions (E10.16).
+pub async fn pinned_issues<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+) -> Result<Vec<IssueRow>, StoreError> {
+    let rows = sqlx::query_as(concat!(
+        "SELECT ",
+        issue_columns!(),
+        " WHERE i.repository_id = $1 AND i.pin_position IS NOT NULL ORDER BY i.pin_position, i.id"
+    ))
+    .bind(repo)
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
 }
 
 /// Replaces the title and body of an issue, as an edit at `now`.
@@ -613,6 +638,8 @@ pub struct IssueFilter<'a> {
     pub no_assignee: bool,
     /// Only issues that mention the user with this lowercase name (body or a comment).
     pub mentioned_lower_name: Option<&'a str>,
+    /// Conditions on the due date (E10.16).
+    pub due: crate::issue_flags::DueFilter,
 }
 
 impl<'a> IssueFilter<'a> {
@@ -634,6 +661,7 @@ impl<'a> IssueFilter<'a> {
             assignee_lower_name: None,
             no_assignee: false,
             mentioned_lower_name: None,
+            due: crate::issue_flags::DueFilter::default(),
         }
     }
 }
@@ -784,6 +812,7 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
             .push_bind(user.to_owned())
             .push("))");
     }
+    crate::issue_flags::push_due_filter(query, &filter.due);
     for (column, op, bound) in [
         ("i.created_at", ">=", filter.created_from),
         ("i.created_at", "<", filter.created_until),

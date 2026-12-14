@@ -82,6 +82,14 @@
         "description": "The next_cursor of the previous page; omit for the first page. Keep the filters the same.",
         "type": "string"
       },
+      "due_after": {
+        "description": "Due at or after this time (RFC 3339).",
+        "type": "string"
+      },
+      "due_before": {
+        "description": "Due before this time (RFC 3339).",
+        "type": "string"
+      },
       "labels": {
         "default": [],
         "description": "Only issues that carry all of these labels (names).",
@@ -109,6 +117,11 @@
         "description": "Only issues without an assignee.",
         "type": "boolean"
       },
+      "no_due_date": {
+        "default": false,
+        "description": "Only issues without a due date.",
+        "type": "boolean"
+      },
       "no_milestone": {
         "default": false,
         "description": "Only issues without a milestone.",
@@ -117,6 +130,11 @@
       "order": {
         "$ref": "#/$defs/OrderArg",
         "description": "`desc` (default: newest or largest first) or `asc`."
+      },
+      "overdue": {
+        "default": false,
+        "description": "Only open issues past their due date.",
+        "type": "boolean"
       },
       "repository": {
         "$ref": "#/$defs/RepositoryArg",
@@ -163,12 +181,29 @@
             "description": "When it was opened (RFC 3339, UTC).",
             "type": "string"
           },
+          "due_at": {
+            "description": "The due date (RFC 3339, UTC); absent when none.",
+            "type": "string"
+          },
           "id": {
             "description": "The issue's id.",
             "type": "integer"
           },
+          "locked": {
+            "description": "Locked: only collaborators may comment or react.",
+            "type": "boolean"
+          },
           "number": {
             "description": "The number in the repository.",
+            "type": "integer"
+          },
+          "overdue": {
+            "description": "Open and past its due date.",
+            "type": "boolean"
+          },
+          "pin_position": {
+            "description": "The position among the pinned issues (1 to 3); absent when not pinned.",
+            "minimum": 0,
             "type": "integer"
           },
           "repository": {
@@ -204,6 +239,8 @@
           "title",
           "state",
           "comment_count",
+          "locked",
+          "overdue",
           "created_at",
           "updated_at"
         ],

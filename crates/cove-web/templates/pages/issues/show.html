@@ -24,10 +24,15 @@
 </details>
 {%- endif %}
 </div>
+{%- if let Some(note) = lock_note %}
+<div class="alert alert-info" role="status" id="lock-note">{{ m::icon("lock") }}<div>{{ note }}</div></div>
+{%- endif %}
 <div class="issue-state cluster">
 {%- if open %}<span class="badge badge-success" id="issue-state">{{ m::icon_sm("circle-dot") }}{{ state_label }}</span>
 {%- else %}<span class="badge badge-done" id="issue-state">{{ m::icon_sm("circle-check") }}{{ state_label }}{% if let Some(reason) = state_reason %} · {{ reason }}{% endif %}</span>{%- endif %}
 <span class="list-meta">{{ meta }}</span>
+{%- if pinned %}<span class="badge" id="pinned-badge">{{ crate::i18n::t("issue.pinned") }}</span>{%- endif %}
+{%- if let Some(d) = due %}<span class="badge{% if d.overdue %} badge-danger{% endif %}" id="due-badge" title="{{ d.title }}">{{ m::icon_sm("clock") }}{% if d.overdue %}{{ crate::i18n::t("issue.due_overdue") }}: {% endif %}{{ d.text }}</span>{%- endif %}
 </div>
 <div class="issue-layout">
 <div class="issue-main">
@@ -81,7 +86,9 @@
 {%- if let Some(url) = next_url %}<p class="pager"><a class="btn btn-sm" id="next-page" href="{{ url }}">{{ crate::i18n::t("issue.more") }}{{ m::icon_sm("arrow-right") }}</a></p>{%- endif %}
 </section>
 {%- if signed_in %}
-{%- if !repo.archived %}
+{%- if !repo.archived && !can_comment %}
+<p class="muted" id="comment-locked">{{ crate::i18n::t("issue.locked_readonly") }}</p>
+{%- else if !repo.archived %}
 <form class="box box-body form comment-form" id="comment-form" method="post" action="{{ base }}/comment">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 {{ e::editor("new-comment", "body", comment_draft, 6, crate::i18n::t("issue.write_comment"), repo_path, number) }}
@@ -169,6 +176,39 @@
 {%- for person in participants %}<li><img class="avatar avatar-sm" src="{{ person.avatar }}" width="24" height="24" alt=""> {{ person.name }}</li>{%- endfor %}
 </ul>
 </section>
+<section class="side-section" id="side-due">
+<h3>{{ crate::i18n::t("issue.due_heading") }}</h3>
+{%- if let Some(d) = due %}<p{% if d.overdue %} class="due-overdue"{% endif %} title="{{ d.title }}">{{ m::icon_sm("clock") }} {{ d.text }}{% if d.overdue %} · {{ crate::i18n::t("issue.due_overdue") }}{% endif %}</p>{%- else %}<p class="muted">{{ crate::i18n::t("issue.due_none") }}</p>{%- endif %}
+{%- if can_organize %}
+<form method="post" action="{{ base }}/due" class="cluster">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input class="input" type="date" name="due"{% if let Some(d) = due %} value="{{ d.value }}"{% endif %} aria-label="{{ crate::i18n::t("issue.due_field") }}">
+<button class="btn btn-sm" type="submit" name="action" value="set" id="set-due">{{ crate::i18n::t("issue.due_set") }}</button>
+{%- if due.is_some() %}<button class="btn btn-ghost btn-sm" type="submit" name="action" value="clear" id="clear-due">{{ crate::i18n::t("issue.due_clear") }}</button>{%- endif %}
+</form>
+{%- endif %}
+</section>
+{%- if can_organize %}
+<section class="side-section" id="side-moderate">
+<form method="post" action="{{ base }}/pin" class="stack">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{%- if pinned %}<button class="btn btn-sm" type="submit" name="action" value="unpin" id="unpin-issue">{{ crate::i18n::t("issue.unpin") }}</button>
+{%- else %}<button class="btn btn-sm" type="submit" name="action" value="pin" id="pin-issue">{{ crate::i18n::t("issue.pin") }}</button>{%- endif %}
+</form>
+<form method="post" action="{{ base }}/lock" class="stack">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<h3>{{ crate::i18n::t("issue.lock_heading") }}</h3>
+<select class="select" name="reason" aria-label="{{ crate::i18n::t("issue.lock_reason") }}">
+<option value="">{{ crate::i18n::t("issue.lock_none") }}</option>
+{%- for option in lock_reasons %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{%- endfor %}
+</select>
+<div class="cluster">
+<button class="btn btn-sm" type="submit" name="action" value="lock" id="lock-issue">{{ crate::i18n::t("issue.lock_submit") }}</button>
+{%- if locked %}<button class="btn btn-sm" type="submit" name="action" value="unlock" id="unlock-issue">{{ crate::i18n::t("issue.unlock_submit") }}</button>{%- endif %}
+</div>
+</form>
+</section>
+{%- endif %}
 {%- if can_triage %}
 <section class="side-section" id="side-state">
 <form method="post" action="{{ base }}/state" class="stack">

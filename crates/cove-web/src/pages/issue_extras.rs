@@ -10,15 +10,21 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use cove_auth_web::SignedInUser;
-use cove_core::issues::{self, IssueRef, Reaction, ReactionGroup, ReactionTarget, TargetReactions};
+use cove_core::issues::{
+    self, Issue, IssueRef, LockReason, Reaction, ReactionGroup, ReactionTarget, TargetReactions,
+};
 use cove_core::repos::RepoRef;
-use cove_core::{CommentId, Ctx};
+use cove_core::{CommentId, Ctx, Error, Timestamp, codes};
 
 use super::issue_page::{Loc, finish};
 use crate::i18n;
 
 pub(crate) fn routes() -> Router<Ctx> {
-    Router::new().route("/{owner}/{repo}/issues/{number}/react", post(react))
+    Router::new()
+        .route("/{owner}/{repo}/issues/{number}/react", post(react))
+        .route("/{owner}/{repo}/issues/{number}/pin", post(pin))
+        .route("/{owner}/{repo}/issues/{number}/lock", post(lock))
+        .route("/{owner}/{repo}/issues/{number}/due", post(due))
 }
 
 /// The emoji of a reaction.
@@ -209,6 +215,197 @@ async fn react(
         &Loc::new(&owner, &name, number, &path),
         result.map(|_: Vec<ReactionGroup>| Some(anchor)),
         None,
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Pin, lock and due date (E10.16)
+
+/// A due date as the page shows it.
+pub(crate) struct DueView {
+    /// The date in the viewer's language.
+    pub text: String,
+    /// The exact time, for the tooltip.
+    pub title: String,
+    pub overdue: bool,
+    /// `YYYY-MM-DD`, the value of the date field.
+    pub value: String,
+}
+
+/// The due date of a time (unix milliseconds in `due`), overdue as the issue says.
+pub(crate) fn due_view(due: Option<Timestamp>, overdue: bool) -> Option<DueView> {
+    due.map(|at| {
+        let secs = at.as_unix_millis().div_euclid(1000);
+        DueView {
+            text: i18n::date(secs),
+            title: i18n::datetime(secs),
+            overdue,
+            value: at.to_string().chars().take(10).collect(),
+        }
+    })
+}
+
+/// One reason of the lock form.
+pub(crate) struct ReasonOption {
+    pub value: &'static str,
+    pub label: String,
+    pub selected: bool,
+}
+
+/// The reasons of the lock form, `current` selected.
+pub(crate) fn reason_options(current: Option<LockReason>) -> Vec<ReasonOption> {
+    [
+        (LockReason::OffTopic, "lock.off_topic"),
+        (LockReason::TooHeated, "lock.too_heated"),
+        (LockReason::Resolved, "lock.resolved"),
+        (LockReason::Spam, "lock.spam"),
+    ]
+    .into_iter()
+    .map(|(reason, key)| ReasonOption {
+        value: reason.as_str(),
+        label: i18n::t(key).into_owned(),
+        selected: current == Some(reason),
+    })
+    .collect()
+}
+
+/// The words for a lock reason.
+pub(crate) fn reason_label(reason: LockReason) -> String {
+    i18n::t(match reason {
+        LockReason::OffTopic => "lock.off_topic",
+        LockReason::TooHeated => "lock.too_heated",
+        LockReason::Resolved => "lock.resolved",
+        LockReason::Spam => "lock.spam",
+    })
+    .into_owned()
+}
+
+/// What a flag form needs of the request: the number, the parsed fields.
+fn fields(number: &str, body: &Bytes) -> Option<(i64, Vec<(String, String)>)> {
+    let number = number.parse::<i64>().ok().filter(|n| *n > 0)?;
+    let fields = serde_urlencoded::from_bytes::<Vec<(String, String)>>(body).ok()?;
+    Some((number, fields))
+}
+
+fn field<'a>(fields: &'a [(String, String)], key: &str) -> &'a str {
+    fields
+        .iter()
+        .find(|(k, _)| k == key)
+        .map_or("", |(_, v)| v.as_str())
+}
+
+/// Sends the browser back to the sidebar of the page, or shows the refusal.
+async fn back(
+    ctx: &Ctx,
+    user: &SignedInUser,
+    headers: &HeaderMap,
+    loc: &Loc<'_>,
+    result: Result<Issue, Error>,
+) -> Response {
+    finish(
+        ctx,
+        user,
+        headers,
+        loc,
+        result.map(|_| Some("sidebar".to_owned())),
+        None,
+    )
+    .await
+}
+
+async fn pin(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    headers: HeaderMap,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some((number, fields)) = fields(&number, &body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = format!("/{owner}/{name}/issues/{number}");
+    let reference = IssueRef::new(RepoRef::name(owner.clone(), name.clone()), number);
+    let result = if field(&fields, "action") == "unpin" {
+        issues::unpin_issue(&ctx, user.actor(), reference).await
+    } else {
+        issues::pin_issue(&ctx, user.actor(), reference, None).await
+    };
+    back(
+        &ctx,
+        &user,
+        &headers,
+        &Loc::new(&owner, &name, number, &path),
+        result,
+    )
+    .await
+}
+
+async fn lock(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    headers: HeaderMap,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some((number, fields)) = fields(&number, &body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = format!("/{owner}/{name}/issues/{number}");
+    let reference = IssueRef::new(RepoRef::name(owner.clone(), name.clone()), number);
+    let result = if field(&fields, "action") == "unlock" {
+        issues::unlock_issue(&ctx, user.actor(), reference).await
+    } else {
+        let reason = match field(&fields, "reason") {
+            "" => None,
+            text => match LockReason::parse(text) {
+                Some(reason) => Some(reason),
+                None => return StatusCode::BAD_REQUEST.into_response(),
+            },
+        };
+        issues::lock_issue(&ctx, user.actor(), reference, reason).await
+    };
+    back(
+        &ctx,
+        &user,
+        &headers,
+        &Loc::new(&owner, &name, number, &path),
+        result,
+    )
+    .await
+}
+
+async fn due(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    headers: HeaderMap,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some((number, fields)) = fields(&number, &body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = format!("/{owner}/{name}/issues/{number}");
+    let reference = IssueRef::new(RepoRef::name(owner.clone(), name.clone()), number);
+    let wanted = match (field(&fields, "action"), field(&fields, "due").trim()) {
+        ("clear", _) => Ok(None),
+        (_, "") => Err(Error::invalid("due", codes::REQUIRED)),
+        // The date field gives `YYYY-MM-DD`: the due time is the start of that day (UTC).
+        (_, date) => format!("{date}T00:00:00Z")
+            .parse::<Timestamp>()
+            .map(Some)
+            .map_err(|_| Error::invalid("due", codes::INVALID)),
+    };
+    let result = match wanted {
+        Ok(wanted) => issues::set_due_date(&ctx, user.actor(), reference, wanted).await,
+        Err(error) => Err(error),
+    };
+    back(
+        &ctx,
+        &user,
+        &headers,
+        &Loc::new(&owner, &name, number, &path),
+        result,
     )
     .await
 }

@@ -586,3 +586,8 @@ span.reaction {
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
 }
+
+.due-overdue {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}

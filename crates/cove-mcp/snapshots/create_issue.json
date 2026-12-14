@@ -235,6 +235,10 @@
         "description": "When it was opened (RFC 3339, UTC).",
         "type": "string"
       },
+      "due_at": {
+        "description": "The due date (RFC 3339, UTC); absent when none.",
+        "type": "string"
+      },
       "id": {
         "description": "The issue's id.",
         "type": "integer"
@@ -246,12 +250,29 @@
         },
         "type": "array"
       },
+      "lock_reason": {
+        "description": "Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given.",
+        "type": "string"
+      },
+      "locked": {
+        "description": "Locked: only collaborators may comment or react.",
+        "type": "boolean"
+      },
       "milestone": {
         "$ref": "#/$defs/MilestoneBrief",
         "description": "The milestone, if any."
       },
       "number": {
         "description": "The number in the repository.",
+        "type": "integer"
+      },
+      "overdue": {
+        "description": "Open and past its due date.",
+        "type": "boolean"
+      },
+      "pin_position": {
+        "description": "The position among the pinned issues (1 to 3); absent when not pinned.",
+        "minimum": 0,
         "type": "integer"
       },
       "repository": {
@@ -290,6 +311,8 @@
       "comment_count",
       "labels",
       "assignees",
+      "locked",
+      "overdue",
       "created_at",
       "updated_at"
     ],

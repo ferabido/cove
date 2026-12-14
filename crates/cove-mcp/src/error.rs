@@ -246,6 +246,9 @@ fn conflict_message(code: &str) -> &'static str {
         codes::CONVERSATION_LOCKED => {
             "The conversation is locked: only collaborators may comment or react. A writer can unlock it with unlock_issue."
         }
+        codes::PIN_LIMIT => {
+            "Three issues are pinned in this repository already. Unpin one (unpin_issue) or give pin_issue a position to move a pinned one."
+        }
         codes::COLLABORATOR_EXISTS => {
             "The user is a collaborator already. Use set_collaborator_role to change their role."
         }

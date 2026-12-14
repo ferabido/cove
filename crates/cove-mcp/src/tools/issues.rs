@@ -53,7 +53,7 @@ spec!(
     LIST_ISSUES,
     "list_issues",
     "List issues",
-    "List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.",
+    "List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.",
     Effect::Read,
     READ_SCOPES
 );
@@ -385,6 +385,19 @@ pub struct IssueDetail {
     /// The milestone, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub milestone: Option<MilestoneBrief>,
+    /// The position among the pinned issues (1 to 3); absent when not pinned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_position: Option<u32>,
+    /// Locked: only collaborators may comment or react.
+    pub locked: bool,
+    /// Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_reason: Option<String>,
+    /// The due date (RFC 3339, UTC); absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<String>,
+    /// Open and past its due date.
+    pub overdue: bool,
     /// When it was opened (RFC 3339, UTC).
     pub created_at: String,
     /// The last change of the issue or its timeline (RFC 3339, UTC).
@@ -399,7 +412,8 @@ pub struct TimelineItem {
     /// The entry's id; for a comment the comment's id.
     pub id: i64,
     /// `comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,
-    /// `demilestoned`, `assigned`, `unassigned`, `referenced` or `other`.
+    /// `demilestoned`, `assigned`, `unassigned`, `referenced`, `pinned`, `unpinned`, `locked`, `unlocked`,
+    /// `due_changed` or `other`.
     pub kind: String,
     /// Who did it (user name); absent for the server or a deleted account.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -433,6 +447,15 @@ pub struct TimelineItem {
     /// `referenced`: the issue or pull request that mentions this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referenced_by: Option<ReferenceBrief>,
+    /// `locked`: why (`off_topic`, `too_heated`, `resolved`, `spam`); absent when none given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_reason: Option<String>,
+    /// `due_changed`: the due date before (RFC 3339, UTC); absent when there was none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_from: Option<String>,
+    /// `due_changed`: the due date after (RFC 3339, UTC); absent when removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_to: Option<String>,
 }
 
 /// Where another issue mentions this one.
@@ -467,6 +490,9 @@ impl TimelineItem {
             milestone: None,
             assignee: None,
             referenced_by: None,
+            lock_reason: None,
+            due_from: None,
+            due_to: None,
         };
         let kind = match entry.event {
             TimelineEvent::Comment { body, edited_at, .. } => {
@@ -522,6 +548,18 @@ impl TimelineItem {
                 });
                 "referenced"
             }
+            TimelineEvent::Pinned => "pinned",
+            TimelineEvent::Unpinned => "unpinned",
+            TimelineEvent::Locked { reason } => {
+                item.lock_reason = reason.map(|reason| reason.as_str().to_owned());
+                "locked"
+            }
+            TimelineEvent::Unlocked => "unlocked",
+            TimelineEvent::DueChanged { from, to } => {
+                item.due_from = from.map(|at| at.to_string());
+                item.due_to = to.map(|at| at.to_string());
+                "due_changed"
+            }
             _ => "other",
         };
         item.kind = kind.to_owned();
@@ -566,6 +604,16 @@ pub struct IssueItem {
     pub author: Option<String>,
     /// The number of comments.
     pub comment_count: u64,
+    /// The position among the pinned issues (1 to 3); absent when not pinned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_position: Option<u32>,
+    /// Locked: only collaborators may comment or react.
+    pub locked: bool,
+    /// The due date (RFC 3339, UTC); absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<String>,
+    /// Open and past its due date.
+    pub overdue: bool,
     /// When it was opened (RFC 3339, UTC).
     pub created_at: String,
     /// The last change (RFC 3339, UTC).
@@ -735,6 +783,18 @@ pub struct ListIssuesInput {
     /// Changed before this time (RFC 3339).
     #[serde(default)]
     pub updated_until: Option<String>,
+    /// Due before this time (RFC 3339).
+    #[serde(default)]
+    pub due_before: Option<String>,
+    /// Due at or after this time (RFC 3339).
+    #[serde(default)]
+    pub due_after: Option<String>,
+    /// Only open issues past their due date.
+    #[serde(default)]
+    pub overdue: bool,
+    /// Only issues without a due date.
+    #[serde(default)]
+    pub no_due_date: bool,
     /// `updated` (default), `created` or `comments`.
     #[serde(default)]
     pub sort: Option<SortArg>,
@@ -770,6 +830,10 @@ async fn list_issues(call: ToolCall, input: ListIssuesInput) -> Result<Listing<I
     query.created_until = timestamp("created_until", input.created_until)?;
     query.updated_from = timestamp("updated_from", input.updated_from)?;
     query.updated_until = timestamp("updated_until", input.updated_until)?;
+    query.due_before = timestamp("due_before", input.due_before)?;
+    query.due_after = timestamp("due_after", input.due_after)?;
+    query.overdue = input.overdue;
+    query.no_due_date = input.no_due_date;
     query.sort = match input.sort {
         None | Some(SortArg::Updated) => IssueSort::Updated,
         Some(SortArg::Created) => IssueSort::Created,
@@ -779,12 +843,14 @@ async fn list_issues(call: ToolCall, input: ListIssuesInput) -> Result<Listing<I
         OrderArg::Asc => cove_core::discovery::SortOrder::Asc,
         OrderArg::Desc => cove_core::discovery::SortOrder::Desc,
     });
+    let now = call.ctx().now();
     call.page(
         input.cursor,
         input.limit,
         |page| issues::list_issues(call.ctx(), call.actor(), query.clone(), page),
         |listed| {
             let issue = listed.issue;
+            let overdue = issue.is_overdue(now);
             IssueItem {
                 id: issue.id.get(),
                 repository_id: listed.repository.id.get(),
@@ -795,6 +861,10 @@ async fn list_issues(call: ToolCall, input: ListIssuesInput) -> Result<Listing<I
                 state_reason: issue.state_reason.map(ReasonArg::from),
                 author: issue.author.map(|user| user.name),
                 comment_count: issue.comment_count,
+                pin_position: issue.pin_position,
+                locked: issue.locked,
+                due_at: issue.due_at.map(|at| at.to_string()),
+                overdue,
                 created_at: issue.created_at.to_string(),
                 updated_at: issue.updated_at.to_string(),
             }
@@ -828,6 +898,7 @@ async fn detail(call: &ToolCall, issue: Issue) -> Result<IssueDetail, ToolError>
     let labels = issues::list_issue_labels(call.ctx(), call.actor(), reference.clone()).await?;
     let assignees = issues::list_assignees(call.ctx(), call.actor(), reference.clone()).await?;
     let milestone = issues::issue_milestone(call.ctx(), call.actor(), reference).await?;
+    let overdue = issue.is_overdue(call.ctx().now());
     Ok(IssueDetail {
         id: issue.id.get(),
         repository_id: repository.id.get(),
@@ -855,6 +926,11 @@ async fn detail(call: &ToolCall, issue: Issue) -> Result<IssueDetail, ToolError>
             title: Untrusted::bounded(&milestone.title, TEXT_BYTES),
             state: milestone.state.into(),
         }),
+        pin_position: issue.pin_position,
+        locked: issue.locked,
+        lock_reason: issue.lock_reason.map(|reason| reason.as_str().to_owned()),
+        due_at: issue.due_at.map(|at| at.to_string()),
+        overdue,
         created_at: issue.created_at.to_string(),
         updated_at: issue.updated_at.to_string(),
     })

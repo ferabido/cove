@@ -204,3 +204,137 @@ async fn reactions_are_toggled_on_the_issue_and_on_comments() {
     page.assert_exists(&format!("#react-{id} .reaction"));
     page.assert_missing(&format!("#react-{id} form"));
 }
+
+#[tokio::test]
+async fn pin_lock_and_due_date_controls() {
+    let w = world().await;
+    let ctx = w.server.services();
+    let one = open(ctx, &w.alice, "alice", "demo", "One", "body").await;
+    let two = open(ctx, &w.alice, "alice", "demo", "Two", "body").await;
+    let alice = w.server.client();
+    sign_in(&alice, "alice").await;
+    let carol = w.server.client();
+    sign_in(&carol, "carol").await;
+
+    // The controls are for writers.
+    let page = carol.get_page(&page_path(one)).await;
+    for gone in ["#pin-issue", "#lock-issue", "#set-due"] {
+        page.assert_missing(gone);
+    }
+    post(&carol, one, "pin", &[("action", "pin")])
+        .await
+        .assert_status(403);
+    post(&carol, one, "lock", &[("action", "lock")])
+        .await
+        .assert_status(403);
+    post(&carol, one, "due", &[("due", "2030-01-01")])
+        .await
+        .assert_status(403);
+
+    // Pin: the badge on the page, the pinned section above the list.
+    let page = alice.get_page(&page_path(one)).await;
+    page.assert_exists("#pin-issue");
+    post(&alice, one, "pin", &[("action", "pin")])
+        .await
+        .assert_status(303);
+    let page = alice.get_page(&page_path(one)).await;
+    page.assert_exists("#pinned-badge");
+    page.assert_exists("#unpin-issue");
+    assert!(page.text("#timeline").contains("pinned this"));
+    let list = alice.get_page("/alice/demo/issues").await;
+    list.assert_count("#pinned-issues li", 1);
+    assert!(list.text("#pinned-issues").contains("One"));
+    // A filtered list has no pinned section.
+    alice
+        .get_page("/alice/demo/issues?q=two")
+        .await
+        .assert_missing("#pinned-issues");
+    post(&alice, one, "pin", &[("action", "unpin")])
+        .await
+        .assert_status(303);
+    alice
+        .get_page("/alice/demo/issues")
+        .await
+        .assert_missing("#pinned-issues");
+    // The fourth pin shows the refusal.
+    for i in 0..3 {
+        let n = open(ctx, &w.alice, "alice", "demo", &format!("pin {i}"), "").await;
+        post(&alice, n, "pin", &[("action", "pin")])
+            .await
+            .assert_status(303);
+    }
+    let refused = post(&alice, two, "pin", &[("action", "pin")]).await;
+    refused.assert_status(422);
+    assert!(
+        refused
+            .page()
+            .text("#form-error")
+            .contains("Three issues are pinned")
+    );
+
+    // Lock: the banner, no comment form for a reader, reactions refused.
+    post(
+        &alice,
+        two,
+        "lock",
+        &[("action", "lock"), ("reason", "too_heated")],
+    )
+    .await
+    .assert_status(303);
+    let page = carol.get_page(&page_path(two)).await;
+    assert!(page.text("#lock-note").contains("too heated"));
+    page.assert_missing("#comment-form");
+    page.assert_exists("#comment-locked");
+    page.assert_missing("#react-issue .reaction-menu");
+    post(&carol, two, "comment", &[("body", "hi"), ("action", "comment")])
+        .await
+        .assert_status(422);
+    post(
+        &carol,
+        two,
+        "react",
+        &[("reaction", "heart"), ("action", "add"), ("comment", "")],
+    )
+    .await
+    .assert_status(422);
+    // The owner still comments.
+    let page = alice.get_page(&page_path(two)).await;
+    page.assert_exists("#comment-form");
+    page.assert_exists("#unlock-issue");
+    assert!(
+        page.text("#timeline")
+            .contains("locked the conversation as too heated")
+    );
+    post(&alice, two, "lock", &[("action", "unlock")])
+        .await
+        .assert_status(303);
+    carol
+        .get_page(&page_path(two))
+        .await
+        .assert_exists("#comment-form");
+    carol.get_page(&page_path(two)).await.assert_missing("#lock-note");
+
+    // Due date: set, overdue, the list marker and filter, remove.
+    post(&alice, two, "due", &[("due", "2020-02-02"), ("action", "set")])
+        .await
+        .assert_status(303);
+    let page = carol.get_page(&page_path(two)).await;
+    assert!(page.text("#due-badge").contains("Overdue"));
+    assert!(page.text("#side-due").contains("2020"));
+    let list = alice.get_page("/alice/demo/issues?due=overdue").await;
+    list.assert_count("#issue-list li", 1);
+    assert!(list.text("#issue-list").contains("Overdue"));
+    alice
+        .get_page("/alice/demo/issues?due_after=2021-01-01")
+        .await
+        .assert_missing("#issue-list li .due-overdue");
+    let none = alice.get_page("/alice/demo/issues?due=none").await;
+    assert!(!none.text("#issue-list").contains("Two"));
+    post(&alice, two, "due", &[("due", "not a date")])
+        .await
+        .assert_status(422);
+    post(&alice, two, "due", &[("action", "clear")])
+        .await
+        .assert_status(303);
+    alice.get_page(&page_path(two)).await.assert_missing("#due-badge");
+}

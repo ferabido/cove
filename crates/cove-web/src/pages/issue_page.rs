@@ -23,7 +23,7 @@ use cove_core::issues::{
 use cove_core::users::UserRef;
 use cove_core::{CommentId, Ctx, Error, PageRequest, Timestamp};
 
-use super::issue_extras::{self, ReactionBar};
+use super::issue_extras::{self, DueView, ReactionBar, ReasonOption};
 use super::issue_list::Chip;
 use super::issues::{LabelOption, MilestoneOption};
 use super::markup::{self, Targets};
@@ -145,6 +145,12 @@ struct ShowPage {
     body_edited: Option<String>,
     body_history_url: String,
     issue_reactions: ReactionBar,
+    pinned: bool,
+    locked: bool,
+    lock_note: Option<String>,
+    lock_reasons: Vec<ReasonOption>,
+    can_comment: bool,
+    due: Option<DueView>,
     entries: Vec<EntryView>,
     next_url: Option<String>,
     first_url: Option<String>,
@@ -262,6 +268,39 @@ fn event_view(
             view.icon = "user";
             view.verb = i18n::t("issue.ev_unassigned").into_owned();
             view.target = Some(person(assignee));
+        }
+        TimelineEvent::Pinned => {
+            view.icon = "star";
+            view.verb = i18n::t("issue.ev_pinned").into_owned();
+        }
+        TimelineEvent::Unpinned => {
+            view.icon = "star";
+            view.verb = i18n::t("issue.ev_unpinned").into_owned();
+        }
+        TimelineEvent::Locked { reason } => {
+            view.icon = "lock";
+            view.verb = match reason {
+                Some(reason) => i18n::tf(
+                    "issue.ev_locked_because",
+                    "reason",
+                    &issue_extras::reason_label(*reason),
+                ),
+                None => i18n::t("issue.ev_locked").into_owned(),
+            };
+        }
+        TimelineEvent::Unlocked => {
+            view.icon = "lock";
+            view.verb = i18n::t("issue.ev_unlocked").into_owned();
+        }
+        TimelineEvent::DueChanged { to, .. } => {
+            view.icon = "clock";
+            match to {
+                Some(to) => {
+                    view.verb = i18n::t("issue.ev_due_set").into_owned();
+                    view.target = Some(i18n::date(to.as_unix_millis().div_euclid(1000)));
+                }
+                None => view.verb = i18n::t("issue.ev_due_removed").into_owned(),
+            }
         }
         TimelineEvent::Referenced { source } => {
             view.icon = "git-commit-horizontal";
@@ -391,8 +430,10 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
 
     let comment_ids: Vec<CommentId> = comment_rendered.iter().map(|(id, _)| *id).collect();
     let base = header.path(&format!("/issues/{number}"));
+    // A locked conversation is open to collaborators only (E10.16).
+    let can_comment = writable && (!issue.locked || header.can_write);
     let (issue_reactions, mut comment_reactions) =
-        issue_extras::bars(ctx, actor, &reference, &base, &comment_ids, writable).await;
+        issue_extras::bars(ctx, actor, &reference, &base, &comment_ids, can_comment).await;
     let entries: Vec<EntryView> = timeline
         .items
         .iter()
@@ -538,6 +579,19 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         body_edited: issue.edited_at.map(|t| when(t).0),
         body_history_url: header.path(&format!("/issues/{number}/history")),
         issue_reactions,
+        pinned: issue.pin_position.is_some(),
+        locked: issue.locked,
+        lock_note: issue.locked.then(|| match issue.lock_reason {
+            Some(reason) => i18n::tf(
+                "issue.locked_because",
+                "reason",
+                &issue_extras::reason_label(reason),
+            ),
+            None => i18n::t("issue.locked").into_owned(),
+        }),
+        lock_reasons: issue_extras::reason_options(issue.lock_reason),
+        can_comment,
+        due: issue_extras::due_view(issue.due_at, issue.is_overdue(ctx.now())),
         entries,
         next_url: timeline
             .next_cursor

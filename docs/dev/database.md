@@ -337,6 +337,18 @@ counts per target (`counts`), lists the first users of each reaction (`users`, a
 what one user chose (`of_user`), so the page reads a whole conversation in three queries. Rules and events
 in `cove_core::issues` (`issues/reactions.rs`); who may react is `policy::take_part`.
 
+### Pins, locks, due dates (E10.16)
+
+Migration 0040 adds four columns to `issues`: `pin_position` (1 to 3, NULL: not pinned; at most three per
+repository is a rule of `cove_core::issues::pin_issue`, writers are serialized and no unique index is used
+because shifting the positions would trip over it), `is_locked` and `lock_reason` (`off_topic`, `too_heated`,
+`resolved`, `spam`, Gitea's reasons; CHECK) and `due_at`. Partial indexes `issues_pinned` and `issues_due`.
+`cove_store::issue_flags` sets them and pushes the due filters (`DueFilter`: before, after, overdue at a
+time, none) of `list_issues`/`count_issues`; overdue is computed (`Issue::is_overdue(now)`), never stored.
+The timeline gets the kinds `pinned`, `unpinned`, `locked` (`new_value`: the reason), `unlocked` and
+`due_changed` (`old_value`/`new_value`: unix milliseconds). A locked conversation refuses comments and
+reactions from non-collaborators in `policy::take_part` (`conversation_locked`).
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

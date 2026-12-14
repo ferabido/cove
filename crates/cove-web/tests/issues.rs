@@ -812,7 +812,8 @@ async fn issue_pages_stay_within_the_query_budget() {
     let alice_client = w.server.client();
     sign_in(&alice_client, "alice").await;
     let paths = [
-        ("/alice/demo/issues", 16),
+        // One more than before for the pinned issues above the unfiltered first page (E10.16).
+        ("/alice/demo/issues", 17),
         ("/alice/demo/issues?label=bug&q=issue&sort=comments-desc", 16),
         ("/alice/demo/issues/new", 14),
         ("/alice/demo/labels", 12),

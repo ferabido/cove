@@ -101,3 +101,170 @@ async fn reactions() {
         .unwrap();
     assert!(removed["reactions"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn pins_locks_and_due_dates() {
+    let (_server, owner, bob) = start().await;
+    let repo = owner
+        .call(
+            "create_repository",
+            json!({"name": "site", "visibility": "public"}),
+        )
+        .await
+        .unwrap();
+    let id = repo["id"].as_i64().unwrap();
+    for title in ["One", "Two", "Three", "Four"] {
+        owner
+            .call("create_issue", json!({"repository": id, "title": title}))
+            .await
+            .unwrap();
+    }
+
+    // Pins: three at most, in order, writers only.
+    for number in 1..=3 {
+        let pinned = owner
+            .call("pin_issue", json!({"repository": id, "number": number}))
+            .await
+            .unwrap();
+        assert_eq!(pinned["pin_position"], number);
+    }
+    let full = owner
+        .call("pin_issue", json!({"repository": id, "number": 4}))
+        .await
+        .unwrap_err();
+    assert_eq!(full["conflict"], "pin_limit");
+    let moved = owner
+        .call("pin_issue", json!({"repository": id, "number": 3, "position": 1}))
+        .await
+        .unwrap();
+    assert_eq!(moved["pin_position"], 1);
+    let listed = owner
+        .call("list_pinned_issues", json!({"repository": id}))
+        .await
+        .unwrap();
+    let order: Vec<i64> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["number"].as_i64().unwrap())
+        .collect();
+    assert_eq!(order, [3, 1, 2]);
+    let denied = bob
+        .call("pin_issue", json!({"repository": id, "number": 4}))
+        .await
+        .unwrap_err();
+    assert_eq!(denied["code"], "forbidden");
+    let unpinned = owner
+        .call("unpin_issue", json!({"repository": id, "number": 3}))
+        .await
+        .unwrap();
+    assert!(unpinned.get("pin_position").is_none());
+
+    // Locks: a stranger may no longer comment or react; the timeline tells.
+    let locked = owner
+        .call(
+            "lock_issue",
+            json!({"repository": id, "number": 1, "reason": "too_heated"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(locked["locked"], true);
+    assert_eq!(locked["lock_reason"], "too_heated");
+    let refused = bob
+        .call(
+            "comment_on_issue",
+            json!({"repository": id, "number": 1, "body": "hi"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused["conflict"], "conversation_locked");
+    let refused = bob
+        .call(
+            "add_reaction",
+            json!({"repository": id, "number": 1, "reaction": "eyes"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused["conflict"], "conversation_locked");
+    let issue = bob
+        .call("get_issue", json!({"repository": id, "number": 1}))
+        .await
+        .unwrap();
+    assert_eq!(issue["locked"], true);
+    let kinds: Vec<&str> = issue["timeline"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["pinned", "locked"]);
+    let unlocked = owner
+        .call("unlock_issue", json!({"repository": id, "number": 1}))
+        .await
+        .unwrap();
+    assert_eq!(unlocked["locked"], false);
+    bob.call(
+        "comment_on_issue",
+        json!({"repository": id, "number": 1, "body": "hi"}),
+    )
+    .await
+    .unwrap();
+
+    // Due dates, the overdue marker and the list filters.
+    let due = owner
+        .call(
+            "set_due_date",
+            json!({"repository": id, "number": 2, "due_at": "2020-01-01T00:00:00Z"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(due["overdue"], true);
+    owner
+        .call(
+            "set_due_date",
+            json!({"repository": id, "number": 3, "due_at": "2999-01-01T00:00:00Z"}),
+        )
+        .await
+        .unwrap();
+    let overdue = owner
+        .call("list_issues", json!({"repository": id, "overdue": true}))
+        .await
+        .unwrap();
+    assert_eq!(overdue["items"].as_array().unwrap().len(), 1);
+    assert_eq!(overdue["items"][0]["number"], 2);
+    assert_eq!(overdue["items"][0]["overdue"], true);
+    let before = owner
+        .call(
+            "list_issues",
+            json!({"repository": id, "due_before": "3000-01-01T00:00:00Z"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(before["items"].as_array().unwrap().len(), 2);
+    let none = owner
+        .call("list_issues", json!({"repository": id, "no_due_date": true}))
+        .await
+        .unwrap();
+    assert_eq!(none["items"].as_array().unwrap().len(), 2);
+    let cleared = owner
+        .call(
+            "set_due_date",
+            json!({"repository": id, "number": 2, "clear": true}),
+        )
+        .await
+        .unwrap();
+    assert!(cleared.get("due_at").is_none());
+    let neither = owner
+        .call("set_due_date", json!({"repository": id, "number": 2}))
+        .await
+        .unwrap_err();
+    assert_eq!(neither["fields"][0]["field"], "due_at");
+    let bad = owner
+        .call(
+            "set_due_date",
+            json!({"repository": id, "number": 2, "due_at": "soon"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(bad["fields"][0]["field"], "due_at");
+}

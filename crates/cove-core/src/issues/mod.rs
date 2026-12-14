@@ -48,6 +48,7 @@ mod assignees;
 mod bulk;
 mod dependencies;
 mod history;
+mod flags;
 mod labels;
 mod mentions;
 mod milestones;
@@ -74,6 +75,9 @@ pub use dependencies::{
     list_dependencies, remove_dependency,
 };
 pub use history::delete_content_version;
+pub use flags::{
+    LockReason, PINS_MAX, list_pinned_issues, lock_issue, pin_issue, set_due_date, unlock_issue, unpin_issue,
+};
 pub use labels::{
     CreateLabel, DefaultLabel, Label, LabelRef, UpdateLabel, add_issue_label, create_default_labels,
     create_label, default_labels, delete_label, get_label, list_issue_labels, list_labels,
@@ -292,6 +296,22 @@ pub struct Issue {
     pub updated_at: Timestamp,
     /// The last edit of the title or body; `None` when never edited.
     pub edited_at: Option<Timestamp>,
+    /// The position among the pinned issues of the repository (1 to [`PINS_MAX`]); `None`: not pinned
+    /// (E10.16).
+    pub pin_position: Option<u32>,
+    /// Locked: only collaborators may comment or react (E10.16).
+    pub locked: bool,
+    /// Why it is locked; `None`: no reason given, or not locked.
+    pub lock_reason: Option<LockReason>,
+    /// The due date; `None`: none (E10.16).
+    pub due_at: Option<Timestamp>,
+}
+
+impl Issue {
+    /// Whether the issue is open and past its due date at `now` (the interfaces pass `Ctx::now()`).
+    pub fn is_overdue(&self, now: Timestamp) -> bool {
+        self.state == IssueState::Open && self.due_at.is_some_and(|due| due < now)
+    }
 }
 
 /// A comment of an issue.
@@ -397,6 +417,24 @@ pub enum TimelineEvent {
         /// The user; `None` once the account is gone.
         assignee: Option<IssueUser>,
     },
+    /// The issue was pinned (E10.16).
+    Pinned,
+    /// The issue was unpinned (E10.16).
+    Unpinned,
+    /// The conversation was locked (E10.16).
+    Locked {
+        /// Why; `None`: no reason given.
+        reason: Option<LockReason>,
+    },
+    /// The conversation was unlocked (E10.16).
+    Unlocked,
+    /// The due date was set, changed or removed (E10.16).
+    DueChanged {
+        /// The due date before; `None`: none.
+        from: Option<Timestamp>,
+        /// The due date after; `None`: removed.
+        to: Option<Timestamp>,
+    },
     /// Another issue or pull request mentions this one (`#123`, `owner/repo#123`; see `references.rs`).
     /// Only shown to actors who may read the source.
     Referenced {
@@ -437,6 +475,11 @@ mod kinds {
     pub(super) const ASSIGNED: &str = "assigned";
     pub(super) const UNASSIGNED: &str = "unassigned";
     pub(super) const REFERENCED: &str = "referenced";
+    pub(super) const PINNED: &str = "pinned";
+    pub(super) const UNPINNED: &str = "unpinned";
+    pub(super) const LOCKED: &str = "locked";
+    pub(super) const UNLOCKED: &str = "unlocked";
+    pub(super) const DUE_CHANGED: &str = "due_changed";
 }
 
 /// A version of an edited body or comment.
@@ -616,8 +659,8 @@ async fn finish_load(
 }
 
 /// Whether the conversation of the issue is locked (E10.16).
-fn is_locked(_row: &IssueRow) -> bool {
-    false
+fn is_locked(row: &IssueRow) -> bool {
+    row.is_locked
 }
 
 fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {
@@ -645,6 +688,10 @@ fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {
         created_at: row.created_at,
         updated_at: row.updated_at,
         edited_at: row.edited_at,
+        pin_position: row.pin_position.and_then(|position| u32::try_from(position).ok()),
+        locked: row.is_locked,
+        lock_reason: row.lock_reason.as_deref().map(LockReason::from_db).transpose()?,
+        due_at: row.due_at,
     })
 }
 
@@ -684,6 +731,16 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         },
         kinds::UNASSIGNED => TimelineEvent::Unassigned {
             assignee: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
+        },
+        kinds::PINNED => TimelineEvent::Pinned,
+        kinds::UNPINNED => TimelineEvent::Unpinned,
+        kinds::LOCKED => TimelineEvent::Locked {
+            reason: row.new_value.as_deref().map(LockReason::from_db).transpose()?,
+        },
+        kinds::UNLOCKED => TimelineEvent::Unlocked,
+        kinds::DUE_CHANGED => TimelineEvent::DueChanged {
+            from: flags::parse_time(row.old_value.as_deref()),
+            to: flags::parse_time(row.new_value.as_deref()),
         },
         // Built by `list_timeline`, which knows the sources and who may see them.
         kinds::REFERENCED => return Err(Error::Internal),
@@ -1016,15 +1073,17 @@ pub async fn reopen_issue(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Result<I
 // ---------------------------------------------------------------------------------------------------
 // Comments
 
-/// Comments on an issue. Every signed-in user who may read the issue may comment, also on a closed one.
+/// Comments on an issue. Every signed-in user who may read the issue may comment, also on a closed one;
+/// while the conversation is locked (E10.16) only collaborators may.
 ///
-/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`];
-/// `Invalid` on `body` (`required`, `too_long`, `invalid`). Publishes [`Event::IssueCommentCreated`].
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`] and
+/// [`codes::CONVERSATION_LOCKED`]; `Invalid` on `body` (`required`, `too_long`, `invalid`). Publishes
+/// [`Event::IssueCommentCreated`].
 pub async fn create_comment(ctx: &Ctx, actor: &Actor, input: CreateComment) -> Result<Comment, Error> {
     let mut uow = ctx.write(actor).await?;
     let mut resolver = access::Resolver::new(ctx, actor);
     let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &input.issue).await?;
-    let author = policy::participate(actor, &granted, kind.unit())?;
+    let author = policy::take_part(actor, &granted, kind.unit(), is_locked(&row))?;
     let mut v = Validation::new();
     v.check("body", check_comment(&input.body));
     v.finish()?;

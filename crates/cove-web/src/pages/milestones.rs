@@ -269,7 +269,7 @@ async fn show(
         Err(error) => return repo_header::failure(&error, &path),
     };
     let base = header.path(&format!("/milestones/{id}"));
-    let (rows, css) = issue_list::rows(&page.items);
+    let (rows, css) = issue_list::rows(&page.items, ctx.now());
     render(&ShowPage {
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         description_html: super::markup::render(
