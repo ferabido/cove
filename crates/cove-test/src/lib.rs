@@ -49,7 +49,7 @@ pub use html::Page;
 pub use http::{TestClient, TestResponse};
 pub use mcp::McpClient;
 pub use processes::ChildProcess;
-pub use server::{TestServer, TestServerBuilder};
+pub use server::{EventLog, TestServer, TestServerBuilder};
 
 /// Runs `future`, asserts that it ran at most `budget` queries and returns its output.
 ///

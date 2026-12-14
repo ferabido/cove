@@ -120,11 +120,22 @@ impl Default for HttpSettings {
 }
 
 /// Git serving (E06).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GitSettings {
     /// Most fetches that generate a pack at the same time; more wait. 0: the number of processors.
     pub max_concurrent_packs: u64,
+    /// The most one push may send, in bytes (the repositories' `receive.maxInputSize`). 0: no limit.
+    pub max_push_bytes: u64,
+}
+
+impl Default for GitSettings {
+    fn default() -> Self {
+        GitSettings {
+            max_concurrent_packs: 0,
+            max_push_bytes: cove_git::DEFAULT_MAX_PUSH_BYTES,
+        }
+    }
 }
 
 /// Periodic maintenance: the purges of ended sessions, deleted accounts, old audit entries, unused OAuth
@@ -421,6 +432,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer",
         "Most fetches that generate a pack at the same time. Further fetches wait up to a minute for a free slot, then get 503 with `Retry-After`. 0: the number of processors."
+    ),
+    key!(
+        "git.max_push_bytes",
+        None,
+        "integer",
+        "The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit."
     ),
     key!(
         "mcp.allowed_origins",

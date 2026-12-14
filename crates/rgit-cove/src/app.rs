@@ -122,12 +122,18 @@ pub struct Instance {
 pub struct StartOptions {
     /// How client ID metadata documents are fetched. Default: [`SafeFetcher`].
     pub client_metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
+    /// Sees every event after its commit (the harness collects them to assert on). Default: none.
+    pub event_observer: Option<EventObserver>,
 }
+
+/// A function that is called with every event, inline after the commit; it must not block.
+pub type EventObserver = Arc<dyn Fn(&cove_core::events::Envelope) + Send + Sync>;
 
 impl std::fmt::Debug for StartOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StartOptions")
             .field("client_metadata_fetcher", &self.client_metadata_fetcher.is_some())
+            .field("event_observer", &self.event_observer.is_some())
             .finish()
     }
 }
@@ -168,7 +174,16 @@ impl Instance {
         let fetcher = options
             .client_metadata_fetcher
             .unwrap_or_else(|| Arc::new(SafeFetcher::new()));
-        let (ctx, git) = match build_ctx(settings, &data_dir, &store, local_addr, Some(fetcher)).await {
+        let (ctx, git) = match build_ctx(
+            settings,
+            &data_dir,
+            &store,
+            local_addr,
+            Some(fetcher),
+            options.event_observer,
+        )
+        .await
+        {
             Ok(built) => built,
             Err(error) => {
                 store.close().await;
@@ -366,6 +381,7 @@ pub(crate) async fn build_ctx(
     store: &Store,
     addr: SocketAddr,
     fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
+    observer: Option<EventObserver>,
 ) -> Result<(Ctx, GitExecutor), CtxError> {
     let git = GitExecutor::new(git_options(settings));
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
@@ -373,7 +389,7 @@ pub(crate) async fn build_ctx(
     let mut builder = Ctx::builder(store.clone())
         .repositories(repos)
         .fallback_base_url(base_url(settings, addr))
-        .events(event_bus())
+        .events(event_bus(observer))
         .sign_in_limits(sign_in_limits(settings));
     if settings
         .base_url
@@ -391,7 +407,7 @@ pub(crate) async fn build_ctx(
 
 /// The executor's options from `git.*`.
 fn git_options(settings: &Settings) -> ExecutorOptions {
-    let options = ExecutorOptions::default();
+    let options = ExecutorOptions::default().max_push_bytes(settings.git.max_push_bytes);
     match usize::try_from(settings.git.max_concurrent_packs) {
         Ok(0) | Err(_) => options,
         Ok(n) => options.max_concurrent_packs(n),
@@ -473,17 +489,22 @@ fn mcp_config(settings: &Settings, base_url: String) -> McpConfig {
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
 /// Statistics, webhooks, notifications and the agent event feed register here as their milestones arrive.
-fn event_bus() -> EventBus {
-    EventBus::builder()
-        .inline("log", |envelope| {
-            tracing::debug!(
-                event = envelope.event.kind(),
-                actor = ?envelope.actor,
-                "event"
-            );
+fn event_bus(observer: Option<EventObserver>) -> EventBus {
+    let mut builder = EventBus::builder().inline("log", |envelope| {
+        tracing::debug!(
+            event = envelope.event.kind(),
+            actor = ?envelope.actor,
+            "event"
+        );
+        Ok(())
+    });
+    if let Some(observer) = observer {
+        builder = builder.inline("observer", move |envelope| {
+            observer(envelope);
             Ok(())
-        })
-        .build()
+        });
+    }
+    builder.build()
 }
 
 #[cfg(test)]

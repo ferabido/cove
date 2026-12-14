@@ -234,3 +234,40 @@ UploadRequest, deadline)`. The API has no rgit types.
 Tests: unit tests in `serve.rs` (panic, cancellation frees the permit, deadline, bound, back-pressure,
 oversized request) and `crates/cove-test/tests/git_http_fetch.rs` (git client: clone with v0/v1/v2, fetch,
 shallow, partial, token over Basic auth, headers).
+
+## Push over HTTP and the receive hooks (E06.3, E06.5)
+
+`GET .../info/refs?service=git-receive-pack` and `POST .../git-receive-pack` run
+`rgit::serve::receive_pack` on the same serving lane as fetches (`RepoStorage::receive_pack`,
+`cove_core::git_http::receive_pack`): same semaphore, `catch_unwind`, `Cancel` on deadline, client
+disconnect and write failure, bounded channels, no-cache headers. The service header is always written
+(clients never ask for protocol v2 when pushing). Access (`GitNeed::Push`) is decided by E06.4 first.
+
+- **Quarantine** is the library's: the pack goes to a temporary object directory and is moved in only after
+  the checks and `pre_receive` accepted; a refused or cancelled push leaves nothing. A push is not an
+  error of the call: refusals are the protocol's own report (`ng`, `remote: ...` on the sideband).
+- **Size limit.** `git.max_push_bytes` (default 2 GiB, 0 = none) becomes `receive.maxInputSize` on every
+  handle the executor opens (so a change needs a restart); the client reads
+  `remote: fatal: pack exceeds maximum allowed size (...)`. The request body is also capped at the limit
+  plus 8 MiB (`serve_limited`).
+- **Policy on open:** `receive.advertisePushOptions=true` (push options reach the hooks and the event).
+- **Concurrency.** Pushes to one reference are serialised by the library's reference transactions: one
+  wins, the others are told `failed to update ref`.
+- **Not served** (library limits): `proc-receive`, `updateInstead`, push certificates, `receive.autogc`,
+  reflog entries (pushes are events).
+
+### Hooks (`cove_git::receive::PushHooks`, `cove_core::git_receive`)
+
+`PushHooks` has no rgit types (`RefUpdate { name, old, new }` with `None` for absent ids, `PushContext`
+with the push options and `message`). `cove-core` implements it per request. The callbacks are
+synchronous on the blocking thread of the lane; async work uses `Handle::block_on` there with a time limit.
+
+- `pre_receive`: write access is decided again (repository gone, archived, access lost) and refused with
+  a message. Marked extension point for protected branches and per-push limits that need the objects.
+- `post_receive`: records size, emptiness and push time (`repositories.pushed_at`, migration 0034); on a
+  first push whose branches do not contain an unborn `HEAD` branch, sets `HEAD` to the configured default
+  branch if pushed, else the first pushed branch; publishes `repository.pushed` (`refs` with old/new ids,
+  `default_branch` if set, `push_options`); prints `remote: repository: <url>`.
+
+Tests: `crates/cove-test/tests/git_http_push.rs` (the harness has `EventLog` to assert on events; the
+"access lost while the push runs" test sends a hand-made request and changes the world in between).

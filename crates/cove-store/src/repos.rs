@@ -29,7 +29,8 @@ macro_rules! repo_columns {
     () => {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
-         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.created_at, r.updated_at"
+         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.created_at, r.updated_at, \
+         r.pushed_at"
     };
 }
 
@@ -103,6 +104,8 @@ pub struct RepoRow {
     pub created_at: Timestamp,
     /// Time of the last change.
     pub updated_at: Timestamp,
+    /// Time of the last push; `None` until the first one (`0034_repository_pushed_at.sql`).
+    pub pushed_at: Option<Timestamp>,
 }
 
 /// What one user (the viewer of a query) holds on a repository besides owning it.
@@ -434,6 +437,40 @@ pub async fn set_archived(
     .bind(archived_at.is_some())
     .bind(archived_at)
     .bind(now)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// What a push changed about a repository, written together by [`record_push`].
+#[derive(Clone, Copy, Debug)]
+pub struct PushRecord<'a> {
+    /// Whether the repository has no references (any more).
+    pub is_empty: bool,
+    /// Bytes of the object storage, as measured after the push.
+    pub git_size: i64,
+    /// The new default branch (the first push to an empty repository may change it).
+    pub default_branch: Option<&'a str>,
+    /// The time of the push.
+    pub now: Timestamp,
+}
+
+/// Records a push: the push time, whether the repository is empty, its size and, if given, its default
+/// branch. A push is no change of the settings, so `updated_at` stays. [`StoreError::NotFound`] when there
+/// is no such repository.
+pub async fn record_push(tx: &mut WriteTx, id: RepoId, push: &PushRecord<'_>) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE repositories SET pushed_at = $2, is_empty = $3, git_size = $4, \
+         default_branch = COALESCE($5, default_branch) WHERE id = $1",
+    )
+    .bind(id)
+    .bind(push.now)
+    .bind(push.is_empty)
+    .bind(push.git_size)
+    .bind(push.default_branch)
     .execute(tx)
     .await?;
     if done.rows_affected() == 0 {

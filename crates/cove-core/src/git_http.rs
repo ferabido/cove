@@ -55,3 +55,44 @@ pub async fn upload_pack(
         }
     }
 }
+
+/// The longest a push may take (waiting for a permit, receiving the pack, checking and recording it). A
+/// request deadline set by the interface ([`deadline::with_deadline`]) that comes first wins.
+pub const PUSH_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// Serves a push to the repository `access` was granted on ([`crate::git_auth::access`] with
+/// [`GitNeed::Push`](crate::git_auth::GitNeed)): the advertisement of
+/// `GET info/refs?service=git-receive-pack` or one round of `POST git-receive-pack`. The pack goes to a
+/// quarantine; the in-process hooks of `git_receive` check write access again before
+/// anything is stored, and record the push afterwards (size, push time, default branch on the first push,
+/// the "repository pushed" event, the repository URL for the client). A push that is refused is answered
+/// in the git protocol's own report, with the reason as `remote: ...`: this function still returns `Ok`.
+///
+/// The size limit is the configured `git.max_push_bytes`. Dropping the response (the client went away)
+/// cancels the push; a cancelled push has changed nothing.
+///
+/// Errors: as [`upload_pack`].
+pub async fn receive_pack(
+    ctx: &Ctx,
+    access: &GitAccess,
+    request: UploadRequest,
+) -> Result<UploadResponse, Error> {
+    let id = access.repository.id;
+    let hooks = crate::git_receive::ReceiveHooks::new(ctx, &access.actor, id);
+    match ctx
+        .repos()
+        .receive_pack(id.get(), request, hooks, deadline::library_deadline(PUSH_TIMEOUT))
+        .await
+    {
+        Ok(response) => Ok(response),
+        Err(GitError::DeadlineExceeded) => Err(Error::DeadlineExceeded),
+        Err(GitError::Busy) => Err(Error::RateLimited {
+            retry_after: Duration::from_secs(5),
+        }),
+        Err(GitError::Cancelled | GitError::Closed) => Err(Error::DeadlineExceeded),
+        Err(e) => {
+            tracing::error!(repo = %id, error = %e, "cannot serve a push");
+            Err(Error::Internal)
+        }
+    }
+}

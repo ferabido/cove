@@ -591,3 +591,43 @@ async fn collaborators_are_stored_once_per_repository_and_user() {
     assert_eq!(collaborators::get(store.reader(), id, bob).await.unwrap(), None);
     store.close().await;
 }
+
+#[tokio::test]
+async fn a_push_is_recorded_without_touching_the_settings() {
+    let (store, _dir) = open_temp().await;
+    let alice = user(&store, "alice").await;
+    let id = repo(&store, alice, "demo", false).await.unwrap();
+    let before = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(before.pushed_at, None);
+
+    let now = Timestamp::from_unix_millis(5_000);
+    let mut tx = store.write().await.unwrap();
+    let push = |branch| repos::PushRecord {
+        is_empty: false,
+        git_size: 1234,
+        default_branch: branch,
+        now,
+    };
+    repos::record_push(&mut tx, id, &push(None)).await.unwrap();
+    tx.commit().await.unwrap();
+    let row = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.is_empty, row.git_size, row.pushed_at),
+        (false, 1234, Some(now))
+    );
+    assert_eq!(row.default_branch, before.default_branch);
+    assert_eq!(row.updated_at, before.updated_at);
+
+    let mut tx = store.write().await.unwrap();
+    repos::record_push(&mut tx, id, &push(Some("trunk")))
+        .await
+        .unwrap();
+    assert!(matches!(
+        repos::record_push(&mut tx, RepoId::new(999), &push(None)).await,
+        Err(StoreError::NotFound)
+    ));
+    tx.commit().await.unwrap();
+    let row = repos::get(store.reader(), id).await.unwrap().unwrap();
+    assert_eq!(row.default_branch, "trunk");
+    store.close().await;
+}

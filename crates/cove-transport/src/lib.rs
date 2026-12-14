@@ -2,7 +2,7 @@
 //! requests into calls of `cove-core` and holds no rules (ADR 0003). Filled from M03.
 //!
 //! - [`auth`]: who is calling, and may they (E06.4).
-//! - [`smart_http`]: `GET /{owner}/{repo}[.git]/info/refs` and `POST .../git-upload-pack` (E06.2).
+//! - [`smart_http`]: `GET /{owner}/{repo}[.git]/info/refs` and `POST .../git-upload-pack` (E06.2), and the same for `git-receive-pack` (E06.3).
 
 pub mod auth;
 pub mod smart_http;
