@@ -12,6 +12,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::executor::{Deadline, GitExecutor};
@@ -159,6 +160,55 @@ impl RepoStorage {
 
     fn path(&self, key: RepoKey) -> PathBuf {
         repo_path(&self.repos_dir, key)
+    }
+
+    /// Serves a fetch (`git-upload-pack`) of repository `id` on the serving lane: the advertisement of
+    /// `GET info/refs` or one round of `POST git-upload-pack` (see [`crate::serve`]). Returns when the
+    /// first bytes of the answer exist, with the rest as a stream; dropping the response cancels the work.
+    ///
+    /// # Errors
+    /// [`GitError::NotFound`] (no repository), [`GitError::Busy`], [`GitError::DeadlineExceeded`],
+    /// [`GitError::Closed`], [`GitError::Library`] for a request the library refuses.
+    pub async fn upload_pack(
+        &self,
+        id: impl Into<RepoKey>,
+        request: crate::serve::UploadRequest,
+        deadline: impl Into<Deadline>,
+    ) -> Result<crate::serve::UploadResponse, GitError> {
+        let key = id.into();
+        let path = self.path(key);
+        let cache = Arc::clone(self.git.cache_arc());
+        let crate::serve::UploadRequest {
+            git_protocol,
+            kind,
+            body,
+            gzip,
+        } = request;
+        let protocol = rgit::serve::Protocol::from_git_protocol(git_protocol.as_deref());
+        self.git
+            .lane()
+            .serve(
+                "upload_pack",
+                Some(key),
+                deadline.into(),
+                body,
+                gzip,
+                move |input, output, cancel| {
+                    let repo = cache.get(key, &path)?;
+                    let mut options = rgit::serve::UploadPackOptions::default();
+                    options.protocol = protocol;
+                    options.stateless_rpc = true;
+                    if kind == crate::serve::UploadKind::Advertise {
+                        options.advertise_refs = true;
+                        if protocol != rgit::serve::Protocol::V2 {
+                            output.write_all(crate::serve::SERVICE_HEADER)?;
+                        }
+                    }
+                    rgit::serve::upload_pack(&repo, &options, input, output, cancel)?;
+                    Ok(())
+                },
+            )
+            .await
     }
 
     /// Creates the bare repository of `id` with `options`: isolated from the machine's git

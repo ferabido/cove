@@ -52,6 +52,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }
 # Named in `cove-store`'s `sqlx::Executor` implementations (boxed stream type).
 futures-core = "0.3"
+# Request and response bodies of the git transports (already in the tree through axum and hyper).
+bytes = "1"
 
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }

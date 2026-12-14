@@ -1,0 +1,57 @@
+//! Git over HTTP, the service side (E06.2): resolves `owner/repo`, decides whether the actor may read
+//! the code and hands the fetch to the serving lane of `cove-git`. The transport (`cove-transport`) only
+//! translates HTTP into these calls.
+//!
+//! Access is decided by [`git_auth`](crate::git_auth) (E06.4) before this module is called: the caller
+//! holds a [`GitAccess`]. An archived repository can still be fetched; a renamed or transferred one is
+//! found under its old name too (the redirect rules of [`repos`](crate::repos)).
+
+use std::time::Duration;
+
+use cove_git::GitError;
+pub use cove_git::serve::{
+    CHUNK_BYTES, INPUT_CHANNEL_CHUNKS, MAX_REQUEST_BYTES, OUTPUT_CHANNEL_CHUNKS, RequestBody, ResponseStream,
+    UploadKind, UploadRequest, UploadResponse, body_from_stream, empty_body,
+};
+
+use crate::ctx::Ctx;
+use crate::deadline;
+use crate::error::Error;
+use crate::git_auth::GitAccess;
+
+/// The longest a fetch may take (waiting for a pack permit, negotiating, generating and sending). A
+/// request deadline set by the interface ([`deadline::with_deadline`]) that comes first wins.
+pub const FETCH_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// Serves a fetch of the repository `access` was granted on ([`crate::git_auth::access`] with
+/// [`GitNeed::Fetch`](crate::git_auth::GitNeed)): the advertisement of `GET info/refs?service=git-upload-pack`
+/// or one round of `POST git-upload-pack`, as `request` says. The access decision is made once, by
+/// [`crate::git_auth`]; this function only runs the fetch.
+///
+/// The returned response is a stream; dropping it (the client went away) cancels the pack generation.
+///
+/// Errors: `DeadlineExceeded`, `RateLimited` (too many packs being generated, `retry_after` set),
+/// `Internal` (a failure on disk, logged).
+pub async fn upload_pack(
+    ctx: &Ctx,
+    access: &GitAccess,
+    request: UploadRequest,
+) -> Result<UploadResponse, Error> {
+    let id = access.repository.id;
+    match ctx
+        .repos()
+        .upload_pack(id.get(), request, deadline::library_deadline(FETCH_TIMEOUT))
+        .await
+    {
+        Ok(response) => Ok(response),
+        Err(GitError::DeadlineExceeded) => Err(Error::DeadlineExceeded),
+        Err(GitError::Busy) => Err(Error::RateLimited {
+            retry_after: Duration::from_secs(5),
+        }),
+        Err(GitError::Cancelled | GitError::Closed) => Err(Error::DeadlineExceeded),
+        Err(e) => {
+            tracing::error!(repo = %id, error = %e, "cannot serve a fetch");
+            Err(Error::Internal)
+        }
+    }
+}

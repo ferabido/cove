@@ -29,6 +29,7 @@ pub mod discovery;
 mod error;
 pub mod events;
 pub mod git_auth;
+pub mod git_http;
 pub mod idempotency;
 pub mod instance;
 pub mod issues;

@@ -18,8 +18,12 @@ test-support = []
 [dependencies]
 rgit.workspace = true
 rgit-server.workspace = true
+bytes.workspace = true
+flate2.workspace = true
+futures-core.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

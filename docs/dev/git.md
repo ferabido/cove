@@ -204,3 +204,33 @@ and checks with git that `set_default_branch` moved `HEAD`.
 
 The unit tests in `src/cache.rs` and `src/executor.rs` cover the eviction order, path changes, failed
 opens, deadlines in the past, closing and panics.
+
+## The serving lane (fetch over HTTP, E06.2)
+
+`GET /{owner}/{repo}[.git]/info/refs?service=git-upload-pack` and `POST .../git-upload-pack` run
+`rgit::serve::upload_pack` on the **serving lane** of the executor (`crates/cove-git/src/serve.rs`). The
+layers: `cove-transport::smart_http` (HTTP only; access through `cove-transport::auth`, E06.4) calls
+`cove_core::git_http::upload_pack(ctx, &access, request)`, which calls `RepoStorage::upload_pack(id,
+UploadRequest, deadline)`. The API has no rgit types.
+
+- **Own bound.** The lane has a semaphore of its own, `git.max_concurrent_packs` (0 = number of processors),
+  separate from `max_in_flight`, so big clones cannot starve short calls. A request waits for a permit up
+  to a minute (and never past its deadline); then it is answered with 503 and `Retry-After`
+  (`GitError::Busy`).
+- **Blocking thread, bounded channels.** The job runs on tokio's blocking pool. The request body reaches
+  it through a bounded channel (4 chunks) and a blocking `Read` (gzip is decoded there; a decoded request
+  over 64 MiB is refused); the output goes through a `Write` that collects 32 KiB chunks into a bounded
+  channel (4 chunks) that is the HTTP response body. A slow client therefore slows pack generation;
+  memory is flat. The first chunk is awaited before the response is returned, so an error before any
+  output is a real status code; later errors end the body with an error (the connection is cut).
+- **One `Cancel` per request**, fired when the deadline passes (`FETCH_TIMEOUT`, or the request's
+  deadline if earlier), when the response body is dropped (client disconnect) and when a write fails.
+- **Panic isolation.** The job runs inside `catch_unwind`; a panic is logged (`error`), counted
+  (`ServeStats::panics`), ends only that request and frees the permit.
+- **Policy.** Handles are opened with `uploadpack.allowFilter=true` (partial clones). Protocol v0, v1
+  and v2 follow the `Git-Protocol` header. `# service=git-upload-pack` is added for v0/v1 advertisements.
+- Compression middleware skips `application/x-git-*` responses.
+
+Tests: unit tests in `serve.rs` (panic, cancellation frees the permit, deadline, bound, back-pressure,
+oversized request) and `crates/cove-test/tests/git_http_fetch.rs` (git client: clone with v0/v1/v2, fetch,
+shallow, partial, token over Basic auth, headers).

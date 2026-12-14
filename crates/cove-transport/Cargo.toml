@@ -17,6 +17,8 @@ axum.workspace = true
 http.workspace = true
 base64ct.workspace = true
 tracing.workspace = true
+bytes.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 cove-test.workspace = true

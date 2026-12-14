@@ -29,7 +29,7 @@ use tokio::{net::TcpListener, task::JoinSet};
 use tower::{ServiceBuilder, ServiceExt};
 use tower_http::{
     catch_panic::CatchPanicLayer,
-    compression::CompressionLayer,
+    compression::{CompressionLayer, DefaultPredicate, Predicate, predicate::NotForContentType},
     request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer},
     timeout::TimeoutLayer,
     trace::TraceLayer,
@@ -108,7 +108,12 @@ pub fn router_secured(
                 )
             }))
             .layer(PropagateRequestIdLayer::new(REQUEST_ID_HEADER))
-            .layer(CompressionLayer::new())
+            .layer(
+                // Packs are compressed already; compressing a stream of them only costs time.
+                CompressionLayer::new().compress_when(
+                    DefaultPredicate::new().and(NotForContentType::const_new("application/x-git-")),
+                ),
+            )
             .layer(CatchPanicLayer::custom(
                 |_panic: Box<dyn std::any::Any + Send>| {
                     tracing::error!("handler panicked");
