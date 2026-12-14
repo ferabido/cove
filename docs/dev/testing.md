@@ -154,7 +154,10 @@ it kills the process).
 COVE_TEST_RGIT=~/Work/rgit/target/release/rgit COVE_TEST_REQUIRE_CLIENTS=1 cargo test -p cove-test
 ```
 
-CI does not set it yet: the runners have git but no rgit. The client matrices install rgit and set it.
+CI installs the rgit CLI at the revision pinned in the workspace `Cargo.toml` (`cargo install --git ... --rev
+... --locked rgit-cli`, cached by revision), sets `COVE_TEST_RGIT` and `COVE_TEST_REQUIRE_CLIENTS=1`, so no
+rgit cell can pass by skipping there. Locally, point `COVE_TEST_RGIT` at an rgit built from the pinned revision;
+without it the rgit cells print a notice and are skipped.
 
 ### Isolation is tested
 
@@ -230,8 +233,13 @@ A transport implements `Transport::perform(world, who, action, target)`: `None` 
 the action yet (the cell is skipped), `Outcome::Unavailable` when it hides the action from this caller (an
 MCP tool filtered by the token's scopes; it counts as any refusal). `ServiceTransport` (the services
 directly, `crates/cove-test/tests/access_matrix.rs`) is the reference; `McpTransport`
-(`crates/cove-mcp/tests/access_matrix.rs`) is the first interface. A new interface (web UI, REST, git
-over HTTP and SSH) adds its transport and a test of three lines; a new repository action adds a column
+(`crates/cove-mcp/tests/access_matrix.rs`) is the first interface. Git over HTTP is `GitHttpTransport` (real `git` client; fetch is `git ls-remote`, push creates a branch; the
+test needs the multi-threaded runtime) and checks the two actions `Fetch` and `Push`, which the other transports
+skip. Git asks anonymous clients to sign in (401) instead of hiding a repository, so the anonymous cells of
+these two actions are `U` where the other actions say `N`. One known divergence is written into the table (`f`/`n` cells, see the comment at `PUBLIC_CODE_FF`): git
+fetches a public repository with any valid token, while `get_repository` refuses a token without
+`read:repository` or restricted to other repositories; with "require sign-in" both agree. A new interface (web UI, REST, SSH) adds its
+transport and a test of three lines; a new repository action adds a column
 and a branch in every transport.
 
 ## Query budgets
@@ -278,3 +286,25 @@ environment, reads the start banner for the address, checks `/healthz`, that a s
 data directory is refused, that SIGTERM ends it with exit code 0 and that the data directory has the
 documented layout. It starts the binary and `kill` with `std::process::Command`, which is allowed in
 `tests/` (the binary is not a client program).
+
+## Client compatibility over HTTP (E06.6)
+
+`crates/cove-test/tests/git_http_compat.rs` runs the `git` and the `rgit` client against the served
+repositories. Cells the older tests (`git_http_fetch.rs`, `git_http_push.rs`) already check with `git` are run
+for `rgit` only; every test asserts that the server started no child process.
+
+| Cell | git | rgit |
+|---|---|---|
+| push, clone, fetch with protocol v0 and v2 | yes | yes |
+| shallow clone, deepen, unshallow; partial clone (`blob:none`) | fetch test | yes |
+| 100 MB pack (ten incompressible 10 MB blobs, deterministic) up and down | yes | yes |
+| 10,000 references: advertise, clone, delete all in one push | yes | yes |
+| force push, force-with-lease, reference deletion | push test | yes |
+| SHA-256 repository (created with `object_format: sha256`) | yes | yes |
+| concurrent pushes to different references | yes | yes |
+| concurrent pushes to one reference (one winner) | push test | against git |
+| rename (clone and push by the old name), default branch change (`ls-remote --symref`), archive | yes | yes |
+
+The 100 MB pack runs by default; `COVE_TEST_SKIP_LARGE=1` leaves it out on a slow machine. The access matrix over
+HTTP is `git_over_http_follows_the_access_matrix` in `tests/access_matrix.rs`. The MCP scenario of E03.7
+(`crates/cove-mcp/tests/command_tools.rs`) pushes the repository it creates over HTTP and clones it back.

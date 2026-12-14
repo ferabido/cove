@@ -3,7 +3,7 @@
 
 mod support;
 
-use cove_test::TestServer;
+use cove_test::{GitClient, TestServer};
 use serde_json::{Value, json};
 use support::{connect, create_token, create_user};
 
@@ -413,7 +413,7 @@ async fn repository_tools() {
 
 /// The scenario M03 extends with a push over HTTP: an administrator creates a user, the user's token and a
 /// repository, all through MCP; the user then works with its own token.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn scenario_user_token_repository() {
     let (server, admin) = admin().await;
     admin
@@ -450,6 +450,36 @@ async fn scenario_user_token_repository() {
         .unwrap();
     assert_eq!(seen["id"], repo["id"]);
 
+    // Over HTTP (E06.6): carol pushes to the repository with the token the scenario made, and a clone
+    // brings the commit back. The repository is private, so an anonymous clone is refused.
+    let git = GitClient::find();
+    let url = |token: &str| {
+        server
+            .url("/carol/hello.git")
+            .replacen("http://", &format!("http://x-access-token:{token}@"), 1)
+    };
+    let carol_url = url(token["secret"].as_str().unwrap());
+    if let Some(git) = &git {
+        let work = git.env().work_dir();
+        git.run(&work, ["init", "-q", "-b", "main", "local"]);
+        let local = work.join("local");
+        std::fs::write(local.join("README.md"), "# hello\n").unwrap();
+        git.run(&local, ["add", "-A"]);
+        git.run(&local, ["commit", "-q", "-m", "first"]);
+        git.run(&local, ["push", "-q", &carol_url, "main"]);
+        let head = git.run(&local, ["rev-parse", "HEAD"]);
+        git.run(&work, ["clone", "-q", &carol_url, "back"]);
+        assert_eq!(git.run(work.join("back"), ["rev-parse", "HEAD"]), head);
+        git.output(&work, ["ls-remote", &server.url("/carol/hello.git")])
+            .assert_failure();
+        let pushed = admin
+            .call("get_repository", json!({"repository": repo["id"]}))
+            .await
+            .unwrap();
+        assert_eq!(pushed["empty"], false, "the push filled the repository: {pushed}");
+        server.assert_no_child_processes();
+    }
+
     // Collaborators: dave reads the private repository while he is a collaborator, and not after.
     admin
         .call(
@@ -483,6 +513,14 @@ async fn scenario_user_token_repository() {
         .await
         .unwrap();
     assert_eq!(visible["permission"], "read");
+    if let Some(git) = &git {
+        // The same over HTTP: the collaborator's read token clones, but cannot push.
+        let dave_url = url(token["secret"].as_str().unwrap());
+        let work = git.env().work_dir();
+        git.run(&work, ["clone", "-q", &dave_url, "dave-clone"]);
+        git.output(work.join("local"), ["push", &dave_url, "main:refs/heads/dave"])
+            .assert_failure();
+    }
     carol
         .call(
             "remove_collaborator",
