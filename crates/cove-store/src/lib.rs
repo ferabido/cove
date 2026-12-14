@@ -23,6 +23,7 @@ mod id;
 pub mod idempotency;
 pub mod ids;
 pub mod issue_deps;
+pub mod issue_flags;
 pub mod issue_links;
 pub mod issue_time;
 pub mod issues;

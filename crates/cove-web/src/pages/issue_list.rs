@@ -9,6 +9,7 @@
 //! | `label` (repeated) | issues with all these labels |
 //! | `milestone` | a title, or `!none` for issues without one |
 //! | `assignee`, `author`, `mentioned` | user names; `no_assignee=1` for unassigned issues |
+//! | `due` | `overdue` (open and past due) or `none` (no due date); `due_before`, `due_after`: dates `YYYY-MM-DD` |
 //! | `sort` | `<updated\|created\|comments>-<asc\|desc>`, default `updated-desc` |
 //! | `cursor` | the next page |
 
@@ -85,6 +86,12 @@ pub(crate) struct Params {
     pub(crate) no_assignee: bool,
     pub(crate) author: String,
     pub(crate) mentioned: String,
+    /// `overdue`, `none` or empty.
+    pub(crate) due: String,
+    /// `YYYY-MM-DD` or empty.
+    pub(crate) due_before: String,
+    /// `YYYY-MM-DD` or empty.
+    pub(crate) due_after: String,
     pub(crate) cursor: String,
     /// The tab of "your issues": `assigned` (default), `created` or `mentioned`.
     pub(crate) tab: String,
@@ -106,6 +113,9 @@ impl Params {
                 "no_assignee" => params.no_assignee = value == "1",
                 "author" => params.author = value,
                 "mentioned" => params.mentioned = value,
+                "due" if matches!(value.as_str(), "overdue" | "none") => params.due = value,
+                "due_before" if is_date(&value) => params.due_before = value,
+                "due_after" if is_date(&value) => params.due_after = value,
                 "sort" if SORTS.iter().any(|(v, ..)| *v == value) => params.sort = value,
                 "cursor" => params.cursor = value,
                 "tab" if matches!(value.as_str(), "assigned" | "created" | "mentioned") => params.tab = value,
@@ -145,6 +155,9 @@ impl Params {
             || self.no_assignee
             || !self.author.is_empty()
             || !self.mentioned.is_empty()
+            || !self.due.is_empty()
+            || !self.due_before.is_empty()
+            || !self.due_after.is_empty()
     }
 
     /// The URL of `base` with these parameters after `change` (which sees a copy). The cursor is dropped
@@ -171,6 +184,9 @@ impl Params {
             ("assignee", &next.assignee),
             ("author", &next.author),
             ("mentioned", &next.mentioned),
+            ("due", &next.due),
+            ("due_before", &next.due_before),
+            ("due_after", &next.due_after),
         ] {
             if !value.is_empty() {
                 pairs.push((key, value));
@@ -215,6 +231,10 @@ impl Params {
         query.no_assignee = self.no_assignee;
         query.author = text(&self.author);
         query.mentioned = text(&self.mentioned);
+        query.overdue = self.due == "overdue";
+        query.no_due_date = self.due == "none";
+        query.due_before = start_of_day(&self.due_before);
+        query.due_after = start_of_day(&self.due_after);
         let (_, _, sort, order) = SORTS
             .iter()
             .find(|(value, ..)| *value == self.sort_value())
@@ -224,6 +244,27 @@ impl Params {
         query.order = Some(order);
         query
     }
+}
+
+/// Whether `text` is a date `YYYY-MM-DD` (the value of a date field).
+fn is_date(text: &str) -> bool {
+    start_of_day(text).is_some()
+}
+
+/// The start (UTC) of the day `YYYY-MM-DD`.
+fn start_of_day(text: &str) -> Option<cove_core::Timestamp> {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+    if !shaped {
+        return None;
+    }
+    format!("{text}T00:00:00Z").parse().ok()
 }
 
 /// A label chip.
@@ -254,10 +295,14 @@ pub(crate) struct Row {
     pub(crate) comments: i64,
     /// A checkbox for the bulk form of the list is shown.
     pub(crate) selectable: bool,
+    pub(crate) pinned: bool,
+    /// The due date in the viewer's language.
+    pub(crate) due: Option<String>,
+    pub(crate) overdue: bool,
 }
 
 /// The rows of a page and the stylesheet that colours their labels.
-pub(crate) fn rows(items: &[DetailedIssue]) -> (Vec<Row>, Option<String>) {
+pub(crate) fn rows(items: &[DetailedIssue], now: cove_core::Timestamp) -> (Vec<Row>, Option<String>) {
     let css = label_css::stylesheet(
         items
             .iter()
@@ -312,6 +357,11 @@ pub(crate) fn rows(items: &[DetailedIssue]) -> (Vec<Row>, Option<String>) {
                 milestone: item.milestone.clone(),
                 comments: i64::try_from(issue.comment_count).unwrap_or(i64::MAX),
                 selectable: false,
+                pinned: issue.pin_position.is_some(),
+                due: issue
+                    .due_at
+                    .map(|at| i18n::date(at.as_unix_millis().div_euclid(1000))),
+                overdue: issue.is_overdue(now),
             }
         })
         .collect();

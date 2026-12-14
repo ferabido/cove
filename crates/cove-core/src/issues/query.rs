@@ -15,7 +15,8 @@
 //! `kind` (issues by default), `state` (open by default), `author` (a user name), `text` (words, at most [`TEXT_MAX_LEN`]
 //! characters), `created_from`/`created_until` and `updated_from`/`updated_until` (from inclusive, until
 //! exclusive), `labels` (all of them, by name), `milestone` (by title) or `no_milestone`, `assignee` or
-//! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6). All given filters apply together. `text` is a full-text search (SQLite FTS5, migration 0019) over
+//! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6), `due_before`/`due_after`, `overdue` (open and past due now) and
+//! `no_due_date` (E10.16). All given filters apply together. `text` is a full-text search (SQLite FTS5, migration 0019) over
 //! titles, bodies and comments: every word of the text must occur somewhere in the issue, as the start of
 //! a word, without regard to case or accents; punctuation separates words and never reaches the FTS5
 //! syntax; a text without a word matches nothing, a blank one is no filter.
@@ -117,6 +118,14 @@ pub struct IssueQuery {
     pub no_assignee: bool,
     /// Only issues that mention this user (by name) in the body or a comment, who could read them.
     pub mentioned: Option<String>,
+    /// Only issues due before this time (E10.16).
+    pub due_before: Option<Timestamp>,
+    /// Only issues due at or after this time (E10.16).
+    pub due_after: Option<Timestamp>,
+    /// Only open issues that are past their due date now (E10.16).
+    pub overdue: bool,
+    /// Only issues without a due date (E10.16).
+    pub no_due_date: bool,
     /// The sort key ([`list_issues`] only).
     pub sort: IssueSort,
     /// The direction; `None`: descending (newest or largest first).
@@ -141,6 +150,10 @@ impl Default for IssueQuery {
             assignee: None,
             no_assignee: false,
             mentioned: None,
+            due_before: None,
+            due_after: None,
+            overdue: false,
+            no_due_date: false,
             sort: IssueSort::Updated,
             order: None,
         }
@@ -191,6 +204,7 @@ struct Prepared {
     milestone: Option<String>,
     assignee: Option<String>,
     mentioned: Option<String>,
+    overdue_at: Option<Timestamp>,
 }
 
 /// A name filter: trimmed, lowercase, `None` when empty.
@@ -201,7 +215,7 @@ fn lower(name: &Option<String>) -> Option<String> {
         .map(str::to_lowercase)
 }
 
-fn prepare(query: &IssueQuery) -> Result<Prepared, Error> {
+fn prepare(query: &IssueQuery, now: Timestamp) -> Result<Prepared, Error> {
     let text = query.text.as_deref().map(str::trim).unwrap_or_default();
     if text.chars().count() > TEXT_MAX_LEN {
         return Err(Error::invalid("text", codes::TOO_LONG));
@@ -219,6 +233,7 @@ fn prepare(query: &IssueQuery) -> Result<Prepared, Error> {
         milestone: lower(&query.milestone),
         assignee: lower(&query.assignee).map(|name| name.to_ascii_lowercase()),
         mentioned: lower(&query.mentioned).map(|name| name.to_ascii_lowercase()),
+        overdue_at: query.overdue.then_some(now),
     })
 }
 
@@ -241,6 +256,12 @@ fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> I
     filter.assignee_lower_name = prepared.assignee.as_deref().filter(|_| !query.no_assignee);
     filter.no_assignee = query.no_assignee;
     filter.mentioned_lower_name = prepared.mentioned.as_deref();
+    filter.due = cove_store::issue_flags::DueFilter {
+        before: query.due_before,
+        after: query.due_after,
+        overdue_at: prepared.overdue_at,
+        none: query.no_due_date,
+    };
     filter
 }
 
@@ -286,7 +307,7 @@ pub async fn list_issues(
     query: IssueQuery,
     page: PageRequest,
 ) -> Result<Page<ListedIssue>, Error> {
-    let prepared = prepare(&query)?;
+    let prepared = prepare(&query, ctx.now())?;
     let descending = query.order.is_none_or(|order| order == SortOrder::Desc);
     let after = match &page.cursor {
         Some(cursor) => {
@@ -351,7 +372,7 @@ pub async fn list_issues(
 ///
 /// Errors: as for [`list_issues`] but for the cursor.
 pub async fn count_issues(ctx: &Ctx, actor: &Actor, query: IssueQuery) -> Result<IssueCounts, Error> {
-    let prepared = prepare(&query)?;
+    let prepared = prepare(&query, ctx.now())?;
     let (open, closed) = scoped(ctx, actor, &query, async |scope| {
         let counts = store::count_by_state(ctx.store().reader(), &filter(&query, &prepared, scope)).await?;
         Ok(counts)

@@ -47,6 +47,14 @@
 <label class="check"><input type="checkbox" name="no_assignee" value="1"{% if p.no_assignee %} checked{% endif %}><span>{{ crate::i18n::t("issues.unassigned") }}</span></label>
 <label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.author") }}</span><input class="input" type="text" name="author" value="{{ p.author }}" maxlength="64" autocapitalize="none" spellcheck="false"></label>
 <label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.mentioned") }}</span><input class="input" type="text" name="mentioned" value="{{ p.mentioned }}" maxlength="64" autocapitalize="none" spellcheck="false"></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.due") }}</span>
+<select class="select" name="due">
+<option value="">{{ crate::i18n::t("issues.any") }}</option>
+<option value="overdue"{% if p.due == "overdue" %} selected{% endif %}>{{ crate::i18n::t("issue.due_overdue") }}</option>
+<option value="none"{% if p.due == "none" %} selected{% endif %}>{{ crate::i18n::t("issue.due_none") }}</option>
+</select></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.due_after") }}</span><input class="input" type="date" name="due_after" value="{{ p.due_after }}"></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.due_before") }}</span><input class="input" type="date" name="due_before" value="{{ p.due_before }}"></label>
 {%- if filtered %}<a class="btn btn-ghost btn-sm" id="clear-filters" href="{{ clear_url }}">{{ m::icon_sm("x") }} {{ crate::i18n::t("issues.clear") }}</a>{%- endif %}
 </div>
 </form>
@@ -82,6 +90,17 @@
 </select>
 <button class="btn btn-primary btn-sm" type="submit" id="bulk-apply">{{ crate::i18n::t("issues.bulk_apply") }}</button>
 </form>
+{%- endif %}
+{%- if !pinned.is_empty() %}
+<section id="pinned-issues" class="box" aria-label="{{ crate::i18n::t("issue.pinned") }}">
+<ul class="list issue-list">
+{%- for pin in pinned %}
+<li><span class="{% if pin.open %}state-open{% else %}state-closed{% endif %}">{% if pin.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
+<div class="list-main"><a class="list-title" href="{{ pin.url }}">{{ pin.title }}</a> <span class="badge">{{ crate::i18n::t("issue.pinned") }}</span>
+<div class="list-meta">#{{ pin.number }}</div></div></li>
+{%- endfor %}
+</ul>
+</section>
 {%- endif %}
 <section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
 {%- if rows.is_empty() %}

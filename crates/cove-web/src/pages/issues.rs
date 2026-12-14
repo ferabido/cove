@@ -101,6 +101,14 @@ pub(crate) async fn milestone_options(
 // ---------------------------------------------------------------------------------------------------
 // The list
 
+/// A pinned issue shown above the list.
+struct PinnedRow {
+    url: String,
+    number: i64,
+    title: String,
+    open: bool,
+}
+
 #[derive(Template)]
 #[template(path = "pages/issues/list.html")]
 struct ListPage {
@@ -110,6 +118,7 @@ struct ListPage {
     p: Params,
     base: String,
     rows: Vec<issue_list::Row>,
+    pinned: Vec<PinnedRow>,
     show_repo: bool,
     css: Option<String>,
     open_count: u64,
@@ -170,7 +179,7 @@ async fn list(
         Err(error) => return repo_header::failure(&error, &path),
     };
     let base = header.path("/issues");
-    let (mut rows, rows_css) = issue_list::rows(&page.items);
+    let (mut rows, rows_css) = issue_list::rows(&page.items, ctx.now());
     let can_bulk = viewer.is_signed_in() && header.can_write && !header.archived;
     if can_bulk {
         for row in &mut rows {
@@ -184,8 +193,25 @@ async fn list(
     let (label_opts, labels_css) = label_options(&ctx, &viewer, &header, &p.labels).await;
     let milestone_opts = milestone_options(&ctx, &viewer, &header, &p.milestone, false).await;
     let css = merge_css(rows_css, labels_css);
+    // The pinned issues stand above the first page of the unfiltered open list (E10.16).
+    let pinned: Vec<PinnedRow> = if !p.closed && !p.filtered() && p.cursor.is_empty() {
+        issues::list_pinned_issues(&ctx, viewer.actor(), header.repo_ref())
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|issue| PinnedRow {
+                url: header.path(&format!("/issues/{}", issue.number)),
+                number: issue.number,
+                title: issue.title,
+                open: issue.state == issues::IssueState::Open,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let shell = Shell::new(&ctx, &viewer, &path, "").await;
     render(&ListPage {
+        pinned,
         signed_in: shell.user.is_some(),
         shell,
         repo: header,

@@ -219,6 +219,8 @@ pub mod codes {
     pub const REPOSITORY_ARCHIVED: &str = "repository_archived";
     /// The conversation is locked: only collaborators may comment or react (E10.16).
     pub const CONVERSATION_LOCKED: &str = "conversation_locked";
+    /// The repository has three pinned issues already: unpin one first (E10.16).
+    pub const PIN_LIMIT: &str = "pin_limit";
     /// The user is a collaborator of the repository already (change the role instead).
     pub const COLLABORATOR_EXISTS: &str = "collaborator_exists";
     /// The user is no collaborator of the repository (the owner never is).

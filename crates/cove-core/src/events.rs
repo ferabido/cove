@@ -35,7 +35,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
-use crate::issues::{Reaction, StateReason};
+use crate::issues::{LockReason, Reaction, StateReason};
 use crate::orgs::OrgVisibility;
 use crate::repos::{Role, Visibility};
 
@@ -136,6 +136,16 @@ pub enum Event {
     IssueTimeDeleted(IssueTimeChange),
     /// The estimate of an issue changed (E10.18).
     IssueEstimateChanged(IssueTimeChange),
+    /// An issue was pinned.
+    IssuePinned(IssueChange),
+    /// An issue was unpinned.
+    IssueUnpinned(IssueChange),
+    /// The conversation of an issue was locked (or the reason changed).
+    IssueLocked(IssueLockChange),
+    /// The conversation of an issue was unlocked.
+    IssueUnlocked(IssueChange),
+    /// The due date of an issue was set, changed or removed.
+    IssueDueDateChanged(IssueDueChange),
     /// A user reacted to an issue or a comment.
     IssueReactionAdded(IssueReactionChange),
     /// A user took a reaction back.
@@ -207,6 +217,11 @@ impl Event {
             Self::IssueTimeLogged(_) => "issue.time_logged",
             Self::IssueTimeDeleted(_) => "issue.time_deleted",
             Self::IssueEstimateChanged(_) => "issue.estimate_changed",
+            Self::IssuePinned(_) => "issue.pinned",
+            Self::IssueUnpinned(_) => "issue.unpinned",
+            Self::IssueLocked(_) => "issue.locked",
+            Self::IssueUnlocked(_) => "issue.unlocked",
+            Self::IssueDueDateChanged(_) => "issue.due_date_changed",
             Self::IssueReactionAdded(_) => "issue.reaction_added",
             Self::IssueReactionRemoved(_) => "issue.reaction_removed",
             Self::UserMentioned(_) => "user.mentioned",
@@ -959,6 +974,40 @@ impl IssueTimeChange {
         Self { issue, seconds }
     }
 }
+/// The conversation of an issue was locked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueLockChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// Why; `None`: no reason given.
+    pub reason: Option<LockReason>,
+}
+
+impl IssueLockChange {
+    pub(crate) fn new(issue: IssueChange, reason: Option<LockReason>) -> Self {
+        Self { issue, reason }
+    }
+}
+
+/// The due date of an issue changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueDueChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The due date now; `None`: removed.
+    pub due_at: Option<Timestamp>,
+}
+
+impl IssueDueChange {
+    pub(crate) fn new(issue: IssueChange, due_at: Option<Timestamp>) -> Self {
+        Self { issue, due_at }
+    }
+}
+
 /// A user reacted to an issue or a comment, or took the reaction back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]

@@ -94,7 +94,7 @@ async fn page(
         Ok(counts) => counts,
         Err(error) => return repo_header::failure(&error, &path),
     };
-    let (rows, css) = issue_list::rows(&page.items);
+    let (rows, css) = issue_list::rows(&page.items, ctx.now());
     let base = "/issues";
     render(&MinePage {
         shell,

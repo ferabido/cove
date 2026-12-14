@@ -201,6 +201,14 @@
             "description": "When (RFC 3339, UTC).",
             "type": "string"
           },
+          "due_from": {
+            "description": "`due_changed`: the due date before (RFC 3339, UTC); absent when there was none.",
+            "type": "string"
+          },
+          "due_to": {
+            "description": "`due_changed`: the due date after (RFC 3339, UTC); absent when removed.",
+            "type": "string"
+          },
           "edited_at": {
             "description": "A comment's last edit (RFC 3339, UTC), when edited.",
             "type": "string"
@@ -214,11 +222,15 @@
             "type": "integer"
           },
           "kind": {
-            "description": "`comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,\n`demilestoned`, `assigned`, `unassigned`, `referenced` or `other`.",
+            "description": "`comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,\n`demilestoned`, `assigned`, `unassigned`, `referenced`, `pinned`, `unpinned`, `locked`, `unlocked`,\n`due_changed` or `other`.",
             "type": "string"
           },
           "label": {
             "description": "`label_added`, `label_removed`: the label's name.",
+            "type": "string"
+          },
+          "lock_reason": {
+            "description": "`locked`: why (`off_topic`, `too_heated`, `resolved`, `spam`); absent when none given.",
             "type": "string"
           },
           "milestone": {
@@ -324,6 +336,10 @@
         "description": "When it was opened (RFC 3339, UTC).",
         "type": "string"
       },
+      "due_at": {
+        "description": "The due date (RFC 3339, UTC); absent when none.",
+        "type": "string"
+      },
       "id": {
         "description": "The issue's id.",
         "type": "integer"
@@ -335,6 +351,14 @@
         },
         "type": "array"
       },
+      "lock_reason": {
+        "description": "Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given.",
+        "type": "string"
+      },
+      "locked": {
+        "description": "Locked: only collaborators may comment or react.",
+        "type": "boolean"
+      },
       "milestone": {
         "$ref": "#/$defs/MilestoneBrief",
         "description": "The milestone, if any."
@@ -343,12 +367,21 @@
         "description": "The number in the repository.",
         "type": "integer"
       },
+      "overdue": {
+        "description": "Open and past its due date.",
+        "type": "boolean"
+      },
       "participants": {
         "description": "The user names of the people who took part (author, commenters, assignees, mentioned), up to 30.",
         "items": {
           "type": "string"
         },
         "type": "array"
+      },
+      "pin_position": {
+        "description": "The position among the pinned issues (1 to 3); absent when not pinned.",
+        "minimum": 0,
+        "type": "integer"
       },
       "repository": {
         "description": "`owner/name` of the repository.",
@@ -390,6 +423,8 @@
       "comment_count",
       "labels",
       "assignees",
+      "locked",
+      "overdue",
       "created_at",
       "updated_at",
       "participants",

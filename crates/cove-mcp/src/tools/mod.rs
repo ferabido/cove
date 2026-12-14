@@ -80,7 +80,7 @@ pub const ORGANIZATIONS: Toolset = Toolset {
 pub const ISSUES: Toolset = Toolset {
     name: "issues",
     title: "Issues",
-    description: "Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones.",
+    description: "Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones.",
     default: false,
 };
 
