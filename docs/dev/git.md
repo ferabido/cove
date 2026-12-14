@@ -272,3 +272,48 @@ synchronous on the blocking thread of the lane; async work uses `Handle::block_o
 
 Tests: `crates/cove-test/tests/git_http_push.rs` (the harness has `EventLog` to assert on events; the
 "access lost while the push runs" test sends a hand-made request and changes the world in between).
+
+## The SSH server (E06.7)
+
+`cove_transport::ssh`: a `russh` 0.66 server inside the process (Apache-2.0; crypto backend `ring`, which
+rustls already brings, no aws-lc-rs and no OpenSSL; features `ring`, `cipher-aes-gcm`, `key-rsa`). Settings
+`ssh.*` (see `docs/config.md`); `ssh.enabled` switches it off, `ssh.listen` is `0.0.0.0:2222` by default.
+Git over SSH is E06.9, the key service E06.8, URLs and the advertised host E06.10.
+
+- **Host keys**: `<data>/ssh/ssh_host_ed25519_key` (always) and `ssh_host_rsa_key` (`ssh.rsa_host_key`),
+  OpenSSH format, created on the first start (temporary file, mode 0600, rename), `.pub` next to them. A
+  private key readable by group or others stops the start with the path and the fix. The fingerprints are
+  logged at start (`Instance::ssh_host_key_fingerprints`).
+- **Algorithms**: kex `curve25519-sha256` (and the `@libssh.org` alias); ciphers `chacha20-poly1305`,
+  `aes256-gcm`, `aes128-gcm`; host keys `ssh-ed25519`, `rsa-sha2-512/256`; MAC `hmac-sha2-*-etm` only (no AEAD
+  cipher needs one); no compression; no SHA-1 (an `ssh-rsa` signature is refused), no DH groups, no CBC/CTR, no
+  ECDSA. Client keys: Ed25519 and RSA (`rsa-sha2-*`); ECDSA client keys are not supported (`key-ecdsa` of russh is
+  off).
+- **Authentication**: public key only; the server asks `SshAuthenticator::authenticate_key(&KeyOffer)` (the
+  login name, algorithm, `SHA256:` fingerprint, the OpenSSH public key line, the client address) when the key is
+  offered and again after the signature is verified. `Some(SshIdentity { actor, name })` accepts. Password,
+  keyboard-interactive and `none` answer the list `publickey`. The login name (`git@host`) is not an account.
+  Until the key service is wired in, `rgit-cove` uses a lookup that knows no key.
+- **Sessions**: no shell, no pty allocation. A shell request gets `Hi <name>! You've successfully
+  authenticated, but rgit-cove does not provide shell access.` and exit status 0 (a pty request is accepted so
+  that `ssh -tt` works; the greeting then ends in `\r\n`). `env` requests: only `GIT_PROTOCOL` (printable ASCII,
+  at most 256 bytes), kept per channel; all else is refused. Subsystems, X11, agent, port forwarding: refused.
+- **Commands**: `exec` requests go to `SshExecHandler::exec(ExecRequest, &mut ExecChannel) -> u32` (the exit
+  status). `ExecRequest` has the `identity` (actor and name), the key `fingerprint`, `login`, `remote`, the raw
+  `command` (UTF-8, at most 16 KiB; parsing and quoting belong to the handler) and `git_protocol`.
+  `ExecChannel` gives `stdin()` (`AsyncRead`), `stdout()` and `stderr()` (`AsyncWrite`); the server sends exit
+  status, EOF and close after the return. The default `RefuseExec` writes a message to standard error and exits
+  with 1. A write error means the client is gone: return.
+- **Limits**: `ssh.max_connections`, `ssh.max_connections_per_address` (IPv6 per /64; an excess connection is
+  closed before the banner), `ssh.auth_timeout_secs` (from connect, including the version exchange),
+  `ssh.idle_timeout_secs`, `ssh.max_auth_attempts` per connection, 10 channels per connection. A refused login
+  is answered after at least one second. Unread channel data is drained until a command takes the channel
+  over, so a client cannot stall its own connection's loop.
+- **Shutdown**: `SshServer::shutdown` stops accepting, tells open connections to disconnect and cuts what is
+  left after `http.shutdown_grace_secs`. `Instance::shutdown` calls it first.
+
+Tests: `crates/cove-transport/tests/ssh.rs` with the OpenSSH client; the harness has `SshClient` (isolated
+`ssh`/`ssh-keygen`: `-F /dev/null`, known hosts and `HOME` in a temporary directory), `StaticKeys` (the
+key lookup of a test), `EchoExec`, `TestServerBuilder::ssh_authenticator/ssh_exec` and `TestServer::ssh_addr`.
+The harness starts SSH on `127.0.0.1:0`; unit tests of `rgit-cove` that build `Settings` themselves switch it
+off.

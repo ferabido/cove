@@ -28,6 +28,7 @@
 //! | Repositories with history | [`RepoFixture`] |
 //! | Query budgets | [`count_queries`], [`assert_query_budget`], [`TestServer::count_queries`] |
 //! | Who may do what with a repository, over a transport | [`access_matrix`] |
+//! | SSH: the OpenSSH client, a key lookup, an echoing command handler | [`SshClient`], [`StaticKeys`], [`EchoExec`] |
 //! | Processes of the server | [`TestServer::assert_no_child_processes`], [`processes`] |
 
 pub mod access_matrix;
@@ -39,6 +40,7 @@ pub mod http;
 pub mod mcp;
 pub mod processes;
 pub mod server;
+pub mod ssh;
 
 use std::future::Future;
 
@@ -50,6 +52,7 @@ pub use http::{TestClient, TestResponse};
 pub use mcp::McpClient;
 pub use processes::ChildProcess;
 pub use server::{EventLog, TestServer, TestServerBuilder};
+pub use ssh::{ClientKey, EchoExec, SshClient, SshOutput, StaticKeys};
 
 /// Runs `future`, asserts that it ran at most `budget` queries and returns its output.
 ///

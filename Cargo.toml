@@ -55,6 +55,9 @@ futures-core = "0.3"
 # Request and response bodies of the git transports (already in the tree through axum and hyper).
 bytes = "1"
 
+# Built-in SSH server (E06.7): russh (Apache-2.0) with the ring backend (already in the tree through rustls; no aws-lc-rs, no OpenSSL).
+russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-gcm", "key-rsa"] }
+
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
@@ -74,6 +77,8 @@ thiserror = "2"
 # Files and randomness
 fs4 = { version = "0.13", features = ["sync"] }
 getrandom = "0.3"
+# The random number generator traits the SSH key types use (host key generation; see cove-transport).
+rand_core = "0.10"
 
 # Access token hashes (SHA-256) and their constant-time comparison.
 sha2 = { version = "0.11", default-features = false }
@@ -206,3 +211,9 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = "debuginfo"
+
+# RSA host key generation (E06.7) is big-number arithmetic; unoptimized it takes minutes.
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.crypto-bigint]
+opt-level = 3
