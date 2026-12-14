@@ -16,6 +16,7 @@
 
 mod cache;
 mod executor;
+pub mod receive;
 pub mod serve;
 mod storage;
 #[cfg(feature = "test-support")]
@@ -26,7 +27,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 
 pub use cache::{CacheStats, RepoCache};
-pub use executor::{Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
+pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
 pub use storage::{InitRepository, ObjectFormat, PurgeReport, RepoFacts, RepoStorage, TrashEntry};
 #[cfg(feature = "test-support")]
 pub use testing::CancelProbe;
@@ -125,9 +126,17 @@ pub fn repo_path(repos_dir: impl AsRef<Path>, id: impl Into<RepoKey>) -> PathBuf
 
 /// Opens the repository at `path` isolated from the process: no environment, no system or user
 /// configuration. A missing directory or one without a repository is [`GitError::NotFound`].
-fn open_isolated(path: &Path) -> Result<rgit::Repository, GitError> {
-    // Server policy for every repository (as Gitea sets it): partial clones are allowed.
-    let options = rgit::OpenOptions::isolated().config_override("uploadpack.allowFilter", Some("true"));
+///
+/// `max_push_bytes` is the instance's limit for one push (`receive.maxInputSize`; 0: none).
+fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<rgit::Repository, GitError> {
+    // Server policy for every repository (as Gitea sets it): partial clones are allowed, clients may send
+    // push options (the hooks see them) and one push is limited in size (a readable message to the client).
+    let mut options = rgit::OpenOptions::isolated()
+        .config_override("uploadpack.allowFilter", Some("true"))
+        .config_override("receive.advertisePushOptions", Some("true"));
+    if max_push_bytes > 0 {
+        options = options.config_override("receive.maxInputSize", Some(&max_push_bytes.to_string()));
+    }
     match options.open(path) {
         Ok(repo) => Ok(repo),
         Err(rgit::Error::NotARepository { .. }) => Err(GitError::NotFound),
@@ -147,6 +156,12 @@ impl ObjectId {
     #[must_use]
     pub fn to_hex(&self) -> String {
         self.0.to_hex()
+    }
+}
+
+impl ObjectId {
+    pub(crate) fn from_rgit(id: rgit::ObjectId) -> ObjectId {
+        ObjectId(id)
     }
 }
 

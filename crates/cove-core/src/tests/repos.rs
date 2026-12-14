@@ -864,6 +864,13 @@ async fn only_administrators_and_system_empty_the_trash() {
 
 #[test]
 fn the_push_event_exists_for_the_transport() {
-    let event = Event::RepositoryPushed(RepositoryPushed::new(RepoId::new(1)));
+    let event = Event::RepositoryPushed(RepositoryPushed::new(
+        RepoId::new(1),
+        UserId::new(1),
+        "demo",
+        Vec::new(),
+        None,
+        Vec::new(),
+    ));
     assert_eq!(event.kind(), "repository.pushed");
 }

@@ -17,7 +17,7 @@ pub mod maintenance;
 pub mod mcp;
 pub mod proxy;
 
-pub use app::{Instance, StartError, StartOptions};
+pub use app::{EventObserver, Instance, StartError, StartOptions};
 
 /// The version line of `rgit-cove --version`: package version, commit of this repository, rgit revision.
 pub const VERSION: &str = concat!(

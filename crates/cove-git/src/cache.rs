@@ -41,6 +41,7 @@ pub struct CacheStats {
 /// - **Failures are not cached.** A failed open leaves no entry, so a repository created later is found.
 pub struct RepoCache {
     capacity: usize,
+    max_push_bytes: u64,
     state: Mutex<State>,
     hits: AtomicU64,
     misses: AtomicU64,
@@ -80,11 +81,19 @@ impl RepoCache {
     pub(crate) fn new(capacity: usize) -> RepoCache {
         RepoCache {
             capacity: capacity.max(1),
+            max_push_bytes: 0,
             state: Mutex::new(State::default()),
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
             evictions: AtomicU64::new(0),
         }
+    }
+
+    /// Handles opened from now on refuse a push of more than `bytes` (`receive.maxInputSize`; 0: no limit).
+    #[must_use]
+    pub(crate) fn with_max_push_bytes(mut self, bytes: u64) -> RepoCache {
+        self.max_push_bytes = bytes;
+        self
     }
 
     /// The handle of repository `key` at `path`, opened isolated on a miss. Blocking (an open reads the
@@ -102,7 +111,7 @@ impl RepoCache {
             return Ok(Arc::clone(repo));
         }
         self.misses.fetch_add(1, Ordering::Relaxed);
-        match open_isolated(path) {
+        match open_isolated(path, self.max_push_bytes) {
             Ok(repo) => Ok(Arc::clone(slot.repo.get_or_init(|| Arc::new(repo)))),
             Err(e) => {
                 // Leave no entry behind, unless it was replaced meanwhile.

@@ -362,18 +362,67 @@ impl RepositoryDeleted {
     }
 }
 
-/// References of a repository were updated by a push. The payload grows with the transport (M03).
+/// References of a repository were updated by a push (`git-receive-pack` over HTTP; SSH follows).
+///
+/// Published after the push was stored and the references changed, once per push (an atomic or a
+/// partly refused push publishes the references that did change). The actor of the envelope is the pusher.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct RepositoryPushed {
     /// The repository.
     pub repository: RepoId,
+    /// Its owner.
+    pub owner: UserId,
+    /// Its name at the time of the push.
+    pub name: String,
+    /// The references that changed, in the order the client sent them.
+    pub refs: Vec<PushedRef>,
+    /// The default branch this push set (the first push to an empty repository whose default branch it
+    /// did not contain); `None` when it stayed as it was.
+    pub default_branch: Option<String>,
+    /// The push options the client sent (`git push -o key=value`), in order.
+    pub push_options: Vec<String>,
 }
 
 impl RepositoryPushed {
-    #[allow(dead_code, reason = "published by the git transport, M03")]
-    pub(crate) fn new(repository: RepoId) -> Self {
-        Self { repository }
+    pub(crate) fn new(
+        repository: RepoId,
+        owner: UserId,
+        name: impl Into<String>,
+        refs: Vec<PushedRef>,
+        default_branch: Option<String>,
+        push_options: Vec<String>,
+    ) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            refs,
+            default_branch,
+            push_options,
+        }
+    }
+}
+
+/// One reference changed by a push.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PushedRef {
+    /// The full name (`refs/heads/main`, `refs/tags/v1`).
+    pub name: String,
+    /// The object id before the push (hexadecimal); `None` when the reference was created.
+    pub old: Option<String>,
+    /// The object id after the push (hexadecimal); `None` when the reference was deleted.
+    pub new: Option<String>,
+}
+
+impl PushedRef {
+    pub(crate) fn new(name: impl Into<String>, old: Option<String>, new: Option<String>) -> Self {
+        Self {
+            name: name.into(),
+            old,
+            new,
+        }
     }
 }
 

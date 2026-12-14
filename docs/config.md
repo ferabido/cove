@@ -31,6 +31,7 @@ effective value and its source.
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
 | `interfaces.git` | `COVE_INTERFACES_GIT` | - | boolean | `true` | Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`. |
 | `git.max_concurrent_packs` | `COVE_GIT_MAX_CONCURRENT_PACKS` | - | integer | `0` | Most fetches that generate a pack at the same time. Further fetches wait up to a minute for a free slot, then get 503 with `Retry-After`. 0: the number of processors. |
+| `git.max_push_bytes` | `COVE_GIT_MAX_PUSH_BYTES` | - | integer | `2147483648` | The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit. |
 | `mcp.allowed_origins` | `COVE_MCP_ALLOWED_ORIGINS` | - | list of origins (comma-separated in the environment) | `[]` | Browser origins allowed to call `/mcp` besides the instance's own, like `https://app.example.org` or `http://localhost:*`. Requests without an `Origin` header (every non-browser client) always pass; other origins get 403. |
 | `mcp.max_request_bytes` | `COVE_MCP_MAX_REQUEST_BYTES` | - | integer (bytes) | `4194304` | Largest request body the MCP endpoint accepts (413 above it). |
 | `mcp.max_sessions` | `COVE_MCP_MAX_SESSIONS` | - | integer | `64` | Most MCP sessions open at the same time; a new session beyond it is answered with 503. |

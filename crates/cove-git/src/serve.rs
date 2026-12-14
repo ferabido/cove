@@ -48,6 +48,8 @@ pub const INPUT_CHANNEL_CHUNKS: usize = 4;
 /// The most a request body may hold after decompression. Wants, haves and shallow lines are small; this
 /// stops a compression bomb.
 pub const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
+/// What a push body may carry beyond the pack: the commands and the push options.
+pub(crate) const PUSH_BODY_SLACK: u64 = 8 * 1024 * 1024;
 /// How long a request waits for a free pack permit before it is answered with [`GitError::Busy`].
 pub const QUEUE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -320,7 +322,29 @@ impl Lane {
         job: F,
     ) -> Result<UploadResponse, GitError>
     where
-        F: FnOnce(&mut dyn Read, &mut dyn Write, &Cancel) -> Result<(), GitError> + Send + 'static,
+        F: FnOnce(&mut dyn Read, &mut (dyn Write + Send), &Cancel) -> Result<(), GitError> + Send + 'static,
+    {
+        self.serve_limited(op, key, deadline, body, gzip, MAX_REQUEST_BYTES, job)
+            .await
+    }
+
+    /// [`Lane::serve`] with a limit for the (decoded) request body of its own: a push carries a pack.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the lane's one entry point, all parts are distinct"
+    )]
+    pub(crate) async fn serve_limited<F>(
+        self: &Arc<Self>,
+        op: &'static str,
+        key: Option<RepoKey>,
+        deadline: Deadline,
+        body: RequestBody,
+        gzip: bool,
+        max_body_bytes: u64,
+        job: F,
+    ) -> Result<UploadResponse, GitError>
+    where
+        F: FnOnce(&mut dyn Read, &mut (dyn Write + Send), &Cancel) -> Result<(), GitError> + Send + 'static,
     {
         let span = tracing::info_span!("git_serve", op, repo = tracing::field::Empty);
         if let Some(RepoKey(id)) = key {
@@ -363,7 +387,7 @@ impl Lane {
                 } else {
                     Box::new(reader)
                 };
-                let mut limited = Limited::new(&mut input, MAX_REQUEST_BYTES);
+                let mut limited = Limited::new(&mut input, max_body_bytes);
                 let mut writer = ChunkWriter::new(out_tx.clone(), job_signal.clone());
                 job(&mut limited, &mut writer, &cancel)?;
                 writer.finish().map_err(|_| GitError::Cancelled)
@@ -664,6 +688,10 @@ impl Write for ChunkWriter {
 
 /// The `# service=git-upload-pack` header of a v0 or v1 advertisement over HTTP: a pkt-line and a flush.
 pub(crate) const SERVICE_HEADER: &[u8] = b"001e# service=git-upload-pack\n0000";
+
+/// The `# service=git-receive-pack` header of an advertisement over HTTP. A push is always served as
+/// protocol v0 or v1 (git clients do not ask for v2 when pushing), so the header is always sent.
+pub(crate) const RECEIVE_SERVICE_HEADER: &[u8] = b"001f# service=git-receive-pack\n0000";
 
 #[cfg(test)]
 mod tests {

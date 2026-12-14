@@ -62,6 +62,9 @@ pub struct RepoFacts {
     pub empty: bool,
     /// The branch `HEAD` points at (short name); `None` when `HEAD` is detached.
     pub head_branch: Option<String>,
+    /// `HEAD` points at a branch that does not exist (yet): an empty repository, or one whose default
+    /// branch was deleted.
+    pub head_unborn: bool,
     /// Bytes of the object storage: loose objects by their disk space plus packs and their indexes
     /// (`git count-objects -v`).
     pub size_bytes: u64,
@@ -211,6 +214,64 @@ impl RepoStorage {
             .await
     }
 
+    /// Serves a push (`git-receive-pack`) to repository `id` on the serving lane, like
+    /// [`upload_pack`](Self::upload_pack): the advertisement of `GET info/refs?service=git-receive-pack` or
+    /// one `POST git-receive-pack`. The pack goes to a quarantine first; `hooks` decide before anything is
+    /// stored permanently and are told afterwards. A push the hooks or the library refuse is answered in
+    /// the protocol's own report, not as an error of this call. The size limit is the executor's
+    /// ([`ExecutorOptions::max_push_bytes`](crate::ExecutorOptions::max_push_bytes)).
+    ///
+    /// # Errors
+    /// As [`upload_pack`](Self::upload_pack).
+    pub async fn receive_pack(
+        &self,
+        id: impl Into<RepoKey>,
+        request: crate::serve::UploadRequest,
+        hooks: Arc<dyn crate::receive::PushHooks>,
+        deadline: impl Into<Deadline>,
+    ) -> Result<crate::serve::UploadResponse, GitError> {
+        let key = id.into();
+        let path = self.path(key);
+        let cache = Arc::clone(self.git.cache_arc());
+        let crate::serve::UploadRequest {
+            git_protocol,
+            kind,
+            body,
+            gzip,
+        } = request;
+        let protocol = rgit::serve::Protocol::from_git_protocol(git_protocol.as_deref());
+        // A little more than the pack may carry (the commands, the push options): the library's own limit
+        // answers first, with a message the client can read.
+        let max_body = match self.git.max_push_bytes() {
+            0 => u64::MAX,
+            n => n.saturating_add(crate::serve::PUSH_BODY_SLACK),
+        };
+        self.git
+            .lane()
+            .serve_limited(
+                "receive_pack",
+                Some(key),
+                deadline.into(),
+                body,
+                gzip,
+                max_body,
+                move |input, output, cancel| {
+                    let repo = cache.get(key, &path)?;
+                    let mut options = rgit::serve::ReceivePackOptions::default();
+                    options.protocol = protocol;
+                    options.stateless_rpc = true;
+                    if kind == crate::serve::UploadKind::Advertise {
+                        options.advertise_refs = true;
+                        output.write_all(crate::serve::RECEIVE_SERVICE_HEADER)?;
+                    }
+                    let adapter = crate::receive::Adapter(hooks);
+                    rgit::serve::receive_pack(&repo, &options, &adapter, input, output, cancel)?;
+                    Ok(())
+                },
+            )
+            .await
+    }
+
     /// Creates the bare repository of `id` with `options`: isolated from the machine's git
     /// configuration, no template, `HEAD` on the default branch, references as files.
     ///
@@ -268,12 +329,15 @@ impl RepoStorage {
         let key = id.into();
         self.git
             .with_repo(key, self.path(key), "facts", deadline, |repo, _cancel| {
-                let head_branch = repo.head()?.shorthand().map(|name| name.to_string());
+                let head = repo.head()?;
+                let head_branch = head.shorthand().map(|name| name.to_string());
+                let head_unborn = matches!(head, rgit::Head::Branch { id: None, .. });
                 let empty = repo.references("refs/")?.next().is_none();
                 let counts = repo.count_objects()?;
                 Ok(RepoFacts {
                     empty,
                     head_branch,
+                    head_unborn,
                     size_bytes: counts.loose_size.saturating_add(counts.pack_size),
                     object_format: ObjectFormat::from_rgit(repo.object_format()),
                 })

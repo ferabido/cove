@@ -8,10 +8,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cove_core::Ctx;
+use cove_core::events::Envelope;
 use cove_core::oauth::ClientMetadataFetcher;
 use cove_store::Store;
 use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings};
-use rgit_cove::{Instance, StartError, StartOptions};
+use rgit_cove::{EventObserver, Instance, StartError, StartOptions};
 use tempfile::TempDir;
 
 use crate::http::TestClient;
@@ -81,6 +82,12 @@ impl TestServerBuilder {
         self
     }
 
+    /// Collects every event the server publishes into `log`.
+    pub fn event_log(mut self, log: &EventLog) -> Self {
+        self.options.event_observer = Some(log.observer());
+        self
+    }
+
     /// Starts the server; panics with the cause when it cannot start.
     #[track_caller]
     pub fn start(self) -> impl Future<Output = TestServer> {
@@ -101,6 +108,43 @@ impl TestServerBuilder {
             instance: Some(instance),
             root: self.root,
         })
+    }
+}
+
+/// The events a test server published, in order: pass it to [`TestServerBuilder::event_log`]. Cheap to
+/// clone; clones share the list.
+#[derive(Clone, Debug, Default)]
+pub struct EventLog {
+    events: Arc<std::sync::Mutex<Vec<Envelope>>>,
+}
+
+impl EventLog {
+    /// An empty log.
+    pub fn new() -> EventLog {
+        EventLog::default()
+    }
+
+    fn observer(&self) -> EventObserver {
+        let events = Arc::clone(&self.events);
+        Arc::new(move |envelope| {
+            events
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(envelope.clone());
+        })
+    }
+
+    /// Every event so far.
+    pub fn all(&self) -> Vec<Envelope> {
+        self.events.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The events of one kind (`repository.pushed`), oldest first.
+    pub fn of_kind(&self, kind: &str) -> Vec<Envelope> {
+        self.all()
+            .into_iter()
+            .filter(|e| e.event.kind() == kind)
+            .collect()
     }
 }
 

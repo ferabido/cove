@@ -1,0 +1,197 @@
+//! The in-process receive hooks (E06.5): what the forge decides and records around a push.
+//!
+//! The library's `receive-pack` calls hooks at the places where git runs hook scripts; the server never
+//! runs scripts. `cove-git` turns those calls into the [`PushHooks`] trait (no rgit types), this module
+//! implements it, once per request, for the actor who pushes and the repository they push to.
+//!
+//! | Callback | What happens |
+//! |---|---|
+//! | `pre_receive` | the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. A refusal reaches the client as `remote: ...` and stores nothing. The place for the protected-branch rules of a later milestone is marked in the code. |
+//! | `post_receive` | records the push: size, whether the repository is empty and the push time; sets `HEAD` on the first push; publishes [`Event::RepositoryPushed`] with the changed references; prints the repository URL to the client. |
+//!
+//! # First push and the default branch
+//!
+//! A new repository's `HEAD` names an unborn branch (the configured default, `main`). When the first push
+//! does not create that branch, `HEAD` would point nowhere and the repository would look empty. So: if
+//! after the push `HEAD` is still unborn and the push created branches, `HEAD` is set to the configured
+//! default branch if the push created it, else to the first branch of the push (in the order the client
+//! sent them). The stored default branch follows.
+//!
+//! # Async inside a synchronous callback
+//!
+//! The callbacks run on the blocking thread of the serving lane. The async work (the database) runs with
+//! `Handle::block_on` on that thread: it parks the blocking thread, never an async worker. Each step has a
+//! time limit.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cove_git::Deadline;
+use cove_git::receive::{PushContext, PushHooks, PushVerdict, RefUpdate};
+use cove_store::ids::RepoId;
+use cove_store::repos::{self as store, PushRecord};
+use tokio::runtime::Handle;
+
+use crate::actor::Actor;
+use crate::ctx::Ctx;
+use crate::error::Error;
+use crate::events::{Event, PushedRef, RepositoryPushed};
+use crate::repos::{self, RepoRef};
+
+/// The longest a callback's async work may take.
+const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The hooks of one push.
+pub(crate) struct ReceiveHooks {
+    ctx: Ctx,
+    handle: Handle,
+    actor: Actor,
+    repository: RepoId,
+}
+
+impl ReceiveHooks {
+    /// Hooks for `actor` pushing to `repository`; call from async code (it takes the current runtime).
+    pub(crate) fn new(ctx: &Ctx, actor: &Actor, repository: RepoId) -> Arc<ReceiveHooks> {
+        Arc::new(ReceiveHooks {
+            ctx: ctx.clone(),
+            handle: Handle::current(),
+            actor: actor.clone(),
+            repository,
+        })
+    }
+
+    /// Runs async work from the blocking thread of the serving lane, with a time limit.
+    fn block_on<T>(&self, work: impl std::future::Future<Output = Result<T, Error>>) -> Result<T, Error> {
+        self.handle.block_on(async {
+            match tokio::time::timeout(HOOK_TIMEOUT, work).await {
+                Ok(result) => result,
+                Err(_elapsed) => Err(Error::DeadlineExceeded),
+            }
+        })
+    }
+
+    /// The write access, decided again at push time (the same decision as the start of the request).
+    async fn check_write(&self) -> Result<(), String> {
+        match repos::repository_for_git(&self.ctx, &self.actor, RepoRef::Id(self.repository), true).await {
+            Ok(_) => Ok(()),
+            Err(Error::NotFound) => Err("the repository does not exist any more".to_owned()),
+            Err(Error::Conflict { .. }) => Err("the repository is archived and read-only".to_owned()),
+            Err(Error::Forbidden | Error::Unauthenticated) => {
+                Err("you have no write access to this repository".to_owned())
+            }
+            Err(e) => {
+                tracing::error!(repo = %self.repository, error = %e, "cannot check write access during a push");
+                Err("the server cannot check your access right now, try again".to_owned())
+            }
+        }
+    }
+
+    /// Records the push and returns the repository's clone URL; `None` when the repository is gone.
+    async fn record(&self, updates: &[RefUpdate], push_options: &[String]) -> Result<Option<String>, Error> {
+        let id = self.repository;
+        let Some(row) = store::get(self.ctx.store().reader(), id).await? else {
+            return Ok(None);
+        };
+        let facts = self
+            .ctx
+            .repos()
+            .facts(id.get(), Deadline::after(HOOK_TIMEOUT))
+            .await
+            .map_err(|e| {
+                tracing::error!(repo = %id, error = %e, "cannot read the repository after a push");
+                Error::Internal
+            })?;
+
+        let mut default_branch = None;
+        if facts.head_unborn && !facts.empty {
+            let created: Vec<&str> = updates
+                .iter()
+                .filter(|u| u.old.is_none() && u.new.is_some())
+                .filter_map(RefUpdate::branch)
+                .collect();
+            let pick = created
+                .iter()
+                .find(|branch| **branch == row.default_branch)
+                .or(created.first())
+                .copied();
+            if let Some(branch) = pick {
+                match self
+                    .ctx
+                    .repos()
+                    .set_default_branch(id.get(), branch, Deadline::after(HOOK_TIMEOUT))
+                    .await
+                {
+                    Ok(()) => default_branch = Some(branch.to_owned()),
+                    Err(e) => {
+                        tracing::error!(repo = %id, error = %e, "cannot set the default branch after a push");
+                    }
+                }
+            }
+        }
+
+        let mut uow = self.ctx.write(&self.actor).await?;
+        let now = uow.now();
+        store::record_push(
+            uow.tx(),
+            id,
+            &PushRecord {
+                is_empty: facts.empty,
+                git_size: i64::try_from(facts.size_bytes).unwrap_or(i64::MAX),
+                default_branch: default_branch.as_deref().filter(|b| *b != row.default_branch),
+                now,
+            },
+        )
+        .await?;
+        let refs = updates
+            .iter()
+            .map(|u| {
+                PushedRef::new(
+                    &u.name,
+                    u.old.as_ref().map(ToString::to_string),
+                    u.new.as_ref().map(ToString::to_string),
+                )
+            })
+            .collect();
+        uow.publish(Event::RepositoryPushed(RepositoryPushed::new(
+            id,
+            row.owner_id,
+            &row.name,
+            refs,
+            default_branch,
+            push_options.to_vec(),
+        )));
+        uow.commit().await?;
+        Ok(Some(format!(
+            "{}/{}/{}.git",
+            self.ctx.base_url(),
+            row.owner_name,
+            row.name
+        )))
+    }
+}
+
+impl PushHooks for ReceiveHooks {
+    fn pre_receive(&self, _ctx: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
+        if let Err(text) = self.handle.block_on(self.check_write()) {
+            return PushVerdict::Refuse(text);
+        }
+        // EXTENSION POINT (protected branches, a later milestone): decide here, per update, whether the
+        // actor may change the reference (`updates`: name, old and new id) and return
+        // `PushVerdict::Refuse(reason)` for the whole push. Checks that need the pushed objects (file
+        // size limits, E14.14) belong here too: the objects are still in quarantine.
+        let _ = updates;
+        PushVerdict::Accept
+    }
+
+    fn post_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) {
+        match self.block_on(self.record(updates, ctx.push_options)) {
+            Ok(Some(url)) => ctx.message(&format!("repository: {url}")),
+            // Deleted while the push ran: nothing to record.
+            Ok(None) => {}
+            Err(e) => {
+                tracing::error!(repo = %self.repository, error = %e, "cannot record a push");
+                ctx.message("the push is stored, but the server could not record it");
+            }
+        }
+    }
+}

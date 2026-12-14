@@ -460,7 +460,7 @@ impl Target {
             );
         }
         // The git executor lives inside the context's repository storage; the CLI does not close it.
-        match app::build_ctx(settings, &data_dir, &store, settings.http.listen, None).await {
+        match app::build_ctx(settings, &data_dir, &store, settings.http.listen, None, None).await {
             Ok((ctx, _git)) => Ok(Target::Local {
                 store,
                 ctx,

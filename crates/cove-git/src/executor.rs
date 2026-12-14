@@ -81,7 +81,11 @@ pub struct ExecutorOptions {
     max_in_flight: usize,
     cache_capacity: usize,
     max_concurrent_packs: usize,
+    max_push_bytes: u64,
 }
+
+/// The default limit of one push: 2 GiB.
+pub const DEFAULT_MAX_PUSH_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 impl Default for ExecutorOptions {
     /// Twice the number of processors in flight (library calls mix computing and reading files), 256
@@ -92,6 +96,7 @@ impl Default for ExecutorOptions {
             max_in_flight: cpus * 2,
             cache_capacity: 256,
             max_concurrent_packs: cpus,
+            max_push_bytes: DEFAULT_MAX_PUSH_BYTES,
         }
     }
 }
@@ -115,6 +120,14 @@ impl ExecutorOptions {
     #[must_use]
     pub fn max_concurrent_packs(mut self, n: usize) -> ExecutorOptions {
         self.max_concurrent_packs = n.max(1);
+        self
+    }
+
+    /// A push may send at most `bytes` (the repository setting `receive.maxInputSize` of every handle the
+    /// executor opens; 0: no limit). Default: [`DEFAULT_MAX_PUSH_BYTES`].
+    #[must_use]
+    pub fn max_push_bytes(mut self, bytes: u64) -> ExecutorOptions {
+        self.max_push_bytes = bytes;
         self
     }
 
@@ -174,6 +187,7 @@ struct Inner {
     permits: Arc<Semaphore>,
     max_in_flight: usize,
     cache: Arc<RepoCache>,
+    max_push_bytes: u64,
     counters: Counters,
     lane: Arc<crate::serve::Lane>,
 }
@@ -210,7 +224,10 @@ impl GitExecutor {
             inner: Arc::new(Inner {
                 permits: Arc::new(Semaphore::new(options.max_in_flight)),
                 max_in_flight: options.max_in_flight,
-                cache: Arc::new(RepoCache::new(options.cache_capacity)),
+                cache: Arc::new(
+                    RepoCache::new(options.cache_capacity).with_max_push_bytes(options.max_push_bytes),
+                ),
+                max_push_bytes: options.max_push_bytes,
                 counters: Counters::default(),
                 lane: Arc::new(crate::serve::Lane::new(options.max_concurrent_packs)),
             }),
@@ -294,6 +311,11 @@ impl GitExecutor {
     pub fn close(&self) {
         self.inner.permits.close();
         self.inner.lane.close();
+    }
+
+    /// The limit of one push, as configured.
+    pub(crate) fn max_push_bytes(&self) -> u64 {
+        self.inner.max_push_bytes
     }
 
     /// The serving lane (fetches), with its own bound.
