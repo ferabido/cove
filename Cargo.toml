@@ -27,8 +27,8 @@ rgit-cove = { path = "crates/rgit-cove" }
 
 # rgit, pinned by revision (E01.5). Only `cove-git` may depend on these two.
 # For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
-rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "1319616321f9127243941f5abceb5493d2df19c1" }
-rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "1319616321f9127243941f5abceb5493d2df19c1" }
+rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "4fa93503b5a6baebbab5aef643a9064801980baa" }
+rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "4fa93503b5a6baebbab5aef643a9064801980baa" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }
