@@ -47,9 +47,9 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M30 Web editor and uploads](#m30) | Files are created, edited, uploaded, renamed and deleted in the browser on top of the commit service. | 3 | 1 | 1 | 1 |  |
 | [M31 Account security](#m31) | TOTP, passkeys, session management, rate limiting, audit log, hardened headers. | 7 | 1 | 5 | 1 |  |
 | [M32 Search and command palette](#m32) | Global search, indexed code search, command palette, keyboard shortcuts and instant navigation. | 6 | 1 | 4 | 1 |  |
-| [M33 Issues II](#m33) | Templates and forms, reactions, pins, locks, due dates, dependencies, time tracking, bulk edits. | 9 | 1 | 8 |  |  |
+| [M33 Issues II](#m33) | Templates and forms, reactions, pins, locks, due dates, dependencies, time tracking, bulk edits. | 8 | 1 | 7 |  |  |
 | [M34 Wiki](#m34) | Git-backed wiki with editing, history and search. | 4 | 1 | 2 | 1 |  |
-| [M35 Activity and social](#m35) | Activity feeds, heatmap, insights, following, topics, feeds, template repositories. | 7 | 3 | 3 | 1 |  |
+| [M35 Activity and social](#m35) | Activity feeds, heatmap, insights, following, topics, feeds, template repositories. | 8 | 3 | 4 | 1 |  |
 | [M36 Mirrors and repository import](#m36) | Import by URL, pull and push mirrors, adoption of existing bare repositories. | 6 | 1 | 3 | 2 |  |
 | [M37 Migration from other forges](#m37) | Repositories with issues, pull requests and releases migrate from Gitea, GitHub and GitLab; a whole Gitea instance can be imported offline. | 6 |  | 2 | 3 | 1 |
 | [M38 LFS](#m38) | Git LFS batch API, locks, UI and mirror support pass the git-lfs client tests. | 6 | 1 | 4 | 1 |  |
@@ -520,7 +520,7 @@ Releases with assets, attachments in issues and comments, archive downloads.
 | #225 | E12.7 | Release events | S | E12 | #227, #145 |
 | #226 | E15.1 | Attachment storage | M | E15 | #73 |
 | #227 | E15.2 | Releases: service and MCP tools | L | E15 | #226, #84 |
-| #228 | E15.3 | Archive downloads | M | E15 | #68 |
+| #228 | E15.3 | Archive downloads | M | E15 | #68, #91 |
 | #229 | E15.4 | Release notes generation | S | E15 | #227, #127 |
 | #230 | E15.5 | Attachments in issues and comments | M | E15 | #226, #117 |
 | #231 | E15.6 | Web: releases pages | M | E15 | #227, #164 |
@@ -572,15 +572,14 @@ Templates and forms, reactions, pins, locks, due dates, dependencies, time track
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #248 | E09.13 | API: issue extras | M | E09 | #253 |
-| #249 | E10.14 | Issue and pull request templates | M | E10 | #117 |
-| #250 | E10.15 | Reactions | M | E10 | #117 |
-| #251 | E10.16 | Pin, lock, due dates | M | E10 | #117 |
-| #252 | E10.17 | Dependencies | M | E10 | #117 |
-| #253 | E10.18 | Time tracking | M | E10 | #119 |
-| #254 | E10.19 | Bulk actions | M | E10 | #116 |
-| #255 | E10.20 | Content history | S | E10 | #117 |
-| #256 | E10.21 | Organization-level labels | M | E10 | #118, #110 |
+| #248 | E10.14 | Issue and pull request templates | M | E10 | #117 |
+| #249 | E10.15 | Reactions | M | E10 | #117 |
+| #250 | E10.16 | Pin, lock, due dates | M | E10 | #117 |
+| #251 | E10.17 | Dependencies | M | E10 | #117 |
+| #252 | E10.18 | Time tracking | M | E10 | #119 |
+| #253 | E10.19 | Bulk actions | M | E10 | #116 |
+| #254 | E10.20 | Content history | S | E10 | #117 |
+| #255 | E10.21 | Organization-level labels | M | E10 | #118, #110 |
 
 <a id="m34"></a>
 ### M34 Wiki
@@ -589,10 +588,10 @@ Git-backed wiki with editing, history and search.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #257 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #105 |
-| #258 | E17.2 | Web: wiki pages and editing | M | E17 | #257, #184, #232 |
-| #259 | E17.3 | Wiki history | M | E17 | #257, #177 |
-| #260 | E17.4 | Wiki search and API | S | E17 | #257 |
+| #256 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #105 |
+| #257 | E17.2 | Web: wiki pages and editing | M | E17 | #256, #184, #232 |
+| #258 | E17.3 | Wiki history | M | E17 | #256, #177 |
+| #259 | E17.4 | Wiki search and API | S | E17 | #256 |
 
 <a id="m35"></a>
 ### M35 Activity and social
@@ -601,6 +600,7 @@ Activity feeds, heatmap, insights, following, topics, feeds, template repositori
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
+| #260 | E09.13 | API: issue extras | M | E09 | #218, #252 |
 | #261 | E09.14 | API: activity, follow, topics | S | E09 | #262 |
 | #262 | E17.5 | Activity stream | L | E17 | #42 |
 | #263 | E17.6 | Heatmap and profile tabs | M | E17 | #262, #196 |
@@ -686,7 +686,7 @@ Kanban boards for repositories, organizations and users.
 | #295 | E21.1 | Project model and service | L | E21 | #115 |
 | #296 | E21.2 | MCP toolset: projects | M | E21 | #295 |
 | #297 | E21.3 | Web: boards | L | E21 | #295, #164 |
-| #298 | E21.4 | Issue integration | M | E21 | #295, #254 |
+| #298 | E21.4 | Issue integration | M | E21 | #295, #253 |
 
 <a id="m42"></a>
 ### M42 Pull requests III

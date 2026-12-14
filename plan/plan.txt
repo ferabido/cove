@@ -254,7 +254,7 @@ exit: The contract report shows every Gitea operation as implemented or delibera
 - E09.10 M28 [S] API: notifications, stars, watch | The matching endpoints. | The contract check passes for these operations. | E09.1, E13.2
 - E09.11 M29 [M] API: releases, tags, attachments, archives | Releases with assets, tags, issue and comment attachments, archive download. | The contract check passes for these operations. | E15.2
 - E09.12 M32 [S] API: search | Repository, issue and topic search. | The contract check passes for these operations. | E16.1
-- E09.13 M28 [M] API: issue extras | Reactions, time tracking, dependencies, pins, templates. | The contract check passes for these operations. | E09.7, E10.18
+- E09.13 M35 [M] API: issue extras | Reactions, time tracking, dependencies, pins, templates. | The contract check passes for these operations. | E09.7, E10.18
 - E09.14 M35 [S] API: activity, follow, topics | The matching endpoints. | The contract check passes for these operations. | E17.5
 - E09.15 M36 [S] API: migrate and mirrors | `/repos/migrate` for plain git sources, mirror sync, push mirrors. | The contract check passes for these operations. | E18.2
 - E09.16 M48 [XL] Remaining Gitea API surface | Work through the contract report: classify every missing operation (including the admin endpoints) as "implement" or "not applicable" with a reason, and implement the first group area by area. Split when started. | The contract report has no unclassified operation. | E09.2
