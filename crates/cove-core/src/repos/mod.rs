@@ -462,6 +462,26 @@ pub async fn get_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<R
     output(ctx, &granted)
 }
 
+/// The repository for the git transports (`crate::git_auth`): `wanted` is read or write of the code
+/// unit. The errors are those of [`get_repository`], plus `Conflict` ([`codes::REPOSITORY_ARCHIVED`]) for
+/// a push to an archived repository.
+pub(crate) async fn repository_for_git(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    write: bool,
+) -> Result<Repository, Error> {
+    let wanted = if write {
+        Wanted::write(Unit::Code)
+    } else {
+        Wanted::read(Unit::Code)
+    };
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;
+    let granted = resolver.authorize(Db::Reader(ctx.store()), row, wanted).await?;
+    output(ctx, &granted)
+}
+
 /// Lists the repositories the actor may read, ordered by name (without regard to case), then id; one
 /// page at a time.
 ///

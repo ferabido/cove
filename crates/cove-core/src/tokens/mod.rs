@@ -536,7 +536,7 @@ fn check_name(name: &str) -> Result<(), &'static str> {
 }
 
 /// `cove_` and 40 base62 characters.
-fn well_formed(value: &str) -> bool {
+pub(crate) fn well_formed(value: &str) -> bool {
     value
         .strip_prefix(VALUE_PREFIX)
         .is_some_and(|rest| rest.len() == RANDOM_LEN && rest.bytes().all(|byte| byte.is_ascii_alphanumeric()))
