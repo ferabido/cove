@@ -60,8 +60,32 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: test
+      # The rgit client of the HTTP compatibility matrix (E06.6, docs/dev/testing.md): the CLI at the exact
+      # revision the workspace pins (MIT licensed, the same project as the library). The cache key holds the
+      # revision, so a new pin builds it again.
+      - name: Pinned rgit revision
+        id: rgit
+        run: |
+          rev=$(sed -n 's/^rgit = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+          test -n "$rev"
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+      - name: Cache the rgit client
+        id: rgit-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/rgit-client
+          key: rgit-client-${{ steps.rgit.outputs.rev }}
+      - name: Install the rgit client
+        if: steps.rgit-cache.outputs.cache-hit != 'true'
+        run: >
+          cargo install --git https://github.com/BaamStudios/rgit
+          --rev ${{ steps.rgit.outputs.rev }} --locked --root ~/rgit-client rgit-cli
       - name: Tests (unit, integration, benches as tests)
         run: cargo test --workspace --all-targets --no-fail-fast
+        env:
+          COVE_TEST_RGIT: /home/runner/rgit-client/bin/rgit
+          # A missing client must fail the run, never skip a cell.
+          COVE_TEST_REQUIRE_CLIENTS: "1"
       - name: Doc tests
         run: cargo test --workspace --doc --no-fail-fast
 

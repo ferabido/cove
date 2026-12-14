@@ -163,16 +163,22 @@ pub enum Action {
     ListCollaborators,
     /// Add a collaborator (settings, write).
     AddCollaborator,
+    /// Fetch over git (code, read): the repositories' history.
+    Fetch,
+    /// Push a new branch over git (code, write).
+    Push,
 }
 
 /// The actions, in the order of the characters of a cell.
-pub const ACTIONS: [Action; 6] = [
+pub const ACTIONS: [Action; 8] = [
     Action::Read,
     Action::List,
     Action::UpdateSettings,
     Action::Delete,
     Action::ListCollaborators,
     Action::AddCollaborator,
+    Action::Fetch,
+    Action::Push,
 ];
 
 /// Who owns the repositories of a [`Row`].
@@ -214,12 +220,21 @@ pub fn table() -> Vec<Row> {
         Admin, Anonymous, Collaborator, OrgOwner, Other, Owner, TeamAdmin, TeamIssues, TeamMulti, TeamReader,
         TeamWriter,
     };
-    const ALL: &str = "AYYYYY";
-    const READER: &str = "RYFFFF";
-    const WRITER: &str = "WYFFFF";
+    const ALL: &str = "AYYYYYYY";
+    const READER: &str = "RYFFFFYF";
+    const WRITER: &str = "WYFFFFYY";
     // An admin's read token: reads the settings (the collaborators) too, changes nothing.
-    const ADMIN_READER: &str = "RYFFYF";
-    const HIDDEN: &str = "N-NNNN";
+    const ADMIN_READER: &str = "RYFFYFYF";
+    // KNOWN DIVERGENCE (E06.6, reported to the lead): git over HTTP lets any valid token fetch a public
+    // repository, whatever its scopes or repository restriction (`repository_for_git` treats public code
+    // as readable by everyone), while `get_repository` refuses a token without `read:repository` (`F`) and
+    // a token restricted to other repositories (`N`). Fetch is `f`/`n` on these cells: `Y` unless "require sign-in" is on
+    // (then the service's answer `F`/`N`), until it is decided which side is right.
+    const PUBLIC_CODE_FF: &str = "FFFFFFfF";
+    const PUBLIC_CODE_NN: &str = "N-NNNNnN";
+    const HIDDEN: &str = "N-NNNNNN";
+    // Git over HTTP asks anonymous clients to sign in instead of hiding a repository.
+    const ANON_HIDDEN: &str = "N-NNNNUU";
     let user = |persona| Who {
         persona,
         credential: Credential::User,
@@ -249,7 +264,7 @@ pub fn table() -> Vec<Row> {
     };
     let none = Restriction::None;
     let mut rows = vec![
-        row(user(Anonymous), "RYUUUU", HIDDEN, HIDDEN),
+        row(user(Anonymous), "RYUUUUYU", ANON_HIDDEN, ANON_HIDDEN),
         row(user(Admin), ALL, ALL, ALL),
         row(user(Owner), ALL, ALL, ALL),
         row(user(Collaborator(Role::Read)), READER, READER, READER),
@@ -271,14 +286,14 @@ pub fn table() -> Vec<Row> {
         ),
         row(
             token(Owner, "write:issue", false, none),
-            "FFFFFF",
-            "NFNNNN",
-            "NFNNNN",
+            PUBLIC_CODE_FF,
+            "NFNNNNNN",
+            "NFNNNNNN",
         ),
         row(token(Owner, "all", false, Restriction::Targets), ALL, ALL, ALL),
         row(
             token(Owner, "all", false, Restriction::Elsewhere),
-            HIDDEN,
+            PUBLIC_CODE_NN,
             HIDDEN,
             HIDDEN,
         ),
@@ -303,15 +318,15 @@ pub fn table() -> Vec<Row> {
         row(token(Other, "all", false, none), READER, READER, HIDDEN),
         row(
             token(Admin, "write:admin", false, none),
-            "FFFFFF",
-            "NFNNNN",
-            "NFNNNN",
+            PUBLIC_CODE_FF,
+            "NFNNNNNN",
+            "NFNNNNNN",
         ),
         row(user(OrgOwner), READER, READER, HIDDEN),
     ];
     // Repositories of a public organization: its owners administer them, the rest as for a user's.
     rows.extend([
-        org(user(Anonymous), "RYUUUU", HIDDEN, HIDDEN),
+        org(user(Anonymous), "RYUUUUYU", ANON_HIDDEN, ANON_HIDDEN),
         org(user(Admin), ALL, ALL, ALL),
         org(user(OrgOwner), ALL, ALL, ALL),
         org(
@@ -329,7 +344,7 @@ pub fn table() -> Vec<Row> {
     // Repositories of a private organization: hidden from all but its owners, the administrators and
     // the collaborators, whatever their own visibility.
     rows.extend([
-        private_org(user(Anonymous), HIDDEN),
+        private_org(user(Anonymous), ANON_HIDDEN),
         private_org(user(Admin), ALL),
         private_org(user(OrgOwner), ALL),
         private_org(token(OrgOwner, "all", false, none), ALL),
@@ -343,7 +358,7 @@ pub fn table() -> Vec<Row> {
     // Team-granted access (E05.11), the same in both organizations: their members see a private
     // organization's repositories as its members do.
     // Write to the issues only: a private repository is known, its code refused.
-    const ISSUES_ONLY: &str = "F-FFFF";
+    const ISSUES_ONLY: &str = "F-FFFFFF";
     for group in [OwnerGroup::Organization, OwnerGroup::PrivateOrganization] {
         let team_row = |who, public, internal, private| Row {
             who,
@@ -839,6 +854,13 @@ pub async fn check<T: Transport>(world: &World, transport: &mut T) -> Report {
             for (cells, visibility) in row.cells.into_iter().zip(VISIBILITIES) {
                 for (action, expected) in ACTIONS.into_iter().zip(cells.chars()) {
                     let expected = if anonymous { 'U' } else { expected };
+                    // `f` and `n`: done without "require sign-in", refused (`F`, `N`) with it.
+                    let expected = match expected {
+                        'f' | 'n' if !require_sign_in => 'Y',
+                        'f' => 'F',
+                        'n' => 'N',
+                        other => other,
+                    };
                     let copy = world
                         .copies
                         .get(&(row.who, row.owner, visibility, require_sign_in));
@@ -904,6 +926,9 @@ impl Transport for ServiceTransport {
         action: Action,
         target: &Target,
     ) -> Option<Outcome> {
+        if matches!(action, Action::Fetch | Action::Push) {
+            return None;
+        }
         let ctx = world.ctx();
         let actor = match Self::actor(world, who).await {
             Ok(actor) => actor,
@@ -939,6 +964,7 @@ impl Transport for ServiceTransport {
                     .await
                     .map(|_| Outcome::Done)
             }
+            Action::Fetch | Action::Push => unreachable!("answered with `None` above"),
             Action::AddCollaborator => {
                 let input = AddCollaborator {
                     repo,
@@ -1039,6 +1065,7 @@ impl Transport for McpTransport {
     ) -> Option<Outcome> {
         let id = target.id.get();
         let (tool, arguments) = match action {
+            Action::Fetch | Action::Push => return None,
             Action::Read => ("get_repository", json!({ "repository": id })),
             Action::List => (
                 "list_repositories",
@@ -1074,6 +1101,96 @@ impl Transport for McpTransport {
                 Outcome::Listed(items.iter().any(|item| item["id"] == json!(id)))
             }
             _ => Outcome::Done,
+        })
+    }
+}
+
+/// Git over smart HTTP, with the real `git` client: [`Action::Fetch`] is `git ls-remote` (the
+/// advertisement and, with protocol v2, the `ls-refs` request), [`Action::Push`] creates a new branch with
+/// `git push`. Credentials go into the URL (`x-access-token` and the token); an anonymous caller sends
+/// none. The outcome comes from the HTTP status the client reports: 401 `U`, 403 `F`, 404 `N`. Every
+/// other action is `None`.
+///
+/// It runs the client blocking inside the test's runtime, so the test must use the multi-threaded one
+/// (`#[tokio::test(flavor = "multi_thread")]`).
+pub struct GitHttpTransport {
+    git: crate::GitClient,
+    base: String,
+    local: std::path::PathBuf,
+    pushes: usize,
+}
+
+impl GitHttpTransport {
+    /// The transport of `server`'s git endpoints; `None` (after a notice) when `git` is not installed.
+    pub fn new(server: &TestServer) -> Option<GitHttpTransport> {
+        let git = crate::GitClient::find()?;
+        let work = git.env().work_dir();
+        git.run(&work, ["init", "-q", "-b", "main", "matrix"]);
+        let local = work.join("matrix");
+        std::fs::write(local.join("matrix.txt"), "matrix\n").expect("write a file");
+        git.run(&local, ["add", "-A"]);
+        git.run(&local, ["commit", "-q", "-m", "matrix"]);
+        Some(GitHttpTransport {
+            git,
+            base: server.base_url(),
+            local,
+            pushes: 0,
+        })
+    }
+
+    /// The outcome of a failed client, from the status in its message.
+    fn refused(output: &crate::ClientOutput) -> Outcome {
+        let text = output.stderr();
+        if text.contains("returned error: 401")
+            || text.contains("terminal prompts disabled")
+            || text.contains("Authentication failed")
+        {
+            Outcome::Refused(Refusal::Unauthenticated)
+        } else if text.contains("returned error: 403") {
+            Outcome::Refused(Refusal::Forbidden)
+        } else if text.contains("returned error: 404") || text.contains("repository not found") {
+            Outcome::Refused(Refusal::NotFound)
+        } else {
+            Outcome::Failed(text)
+        }
+    }
+}
+
+impl Transport for GitHttpTransport {
+    fn name(&self) -> &'static str {
+        "git over HTTP"
+    }
+
+    async fn reset(&mut self) {}
+
+    async fn perform(
+        &mut self,
+        world: &World,
+        who: &Who,
+        action: Action,
+        target: &Target,
+    ) -> Option<Outcome> {
+        if !matches!(action, Action::Fetch | Action::Push) {
+            return None;
+        }
+        let credentials = match world.credentials(who) {
+            Credentials::Anonymous => String::new(),
+            Credentials::User { token, .. } | Credentials::Token(token) => format!("x-access-token:{token}@"),
+        };
+        let url = self.base.replacen("://", &format!("://{credentials}"), 1)
+            + &format!("/{}/{}.git", target.owner, target.name);
+        self.pushes += 1;
+        let branch = format!("HEAD:refs/heads/matrix-{}", self.pushes);
+        let output = tokio::task::block_in_place(|| match action {
+            Action::Fetch => self.git.output(&self.local, ["ls-remote", url.as_str()]),
+            _ => self
+                .git
+                .output(&self.local, ["push", "-q", url.as_str(), branch.as_str()]),
+        });
+        Some(if output.success() {
+            Outcome::Done
+        } else {
+            Self::refused(&output)
         })
     }
 }

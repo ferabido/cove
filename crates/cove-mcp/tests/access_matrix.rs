@@ -15,6 +15,7 @@ async fn mcp_follows_the_access_matrix() {
         per_action * 6,
         "read, list, update, delete, list and add collaborators"
     );
-    assert_eq!(report.skipped, 0);
+    // Fetch and push are the git transports' (crates/cove-test/tests/access_matrix.rs).
+    assert_eq!(report.skipped, per_action * 2);
     server.shutdown().await;
 }
