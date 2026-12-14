@@ -56,10 +56,10 @@ mod query;
 mod references;
 mod refs;
 mod settings;
-mod time_tracking;
 mod template_form;
 mod template_parse;
 mod templates;
+mod time_tracking;
 
 pub use query::{
     DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,
@@ -87,16 +87,16 @@ pub use milestones::{
 pub use settings::{
     IssueSettings, TimeTrackers, UpdateIssueSettings, get_issue_settings, update_issue_settings,
 };
-pub use time_tracking::{
-    AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
-    UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
-    my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
-};
 pub use template_form::{Answer, FormAnswers};
 pub use templates::{
     ContactLink, DIR_ENTRIES, FILE_BYTES, FieldKind, FormField, FormOption, IssueTemplate, IssueTemplates,
     TemplateConfig, TemplateIssue, TemplateKind, TemplateProblem, get_issue_template, list_issue_templates,
     list_pull_request_templates, prepare_template_issue, render_template_issue,
+};
+pub use time_tracking::{
+    AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
+    UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
+    my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
 };
 
 use cove_store::Timestamp;
