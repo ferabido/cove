@@ -741,7 +741,14 @@ dependencies = [
 name = "cove-transport"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64ct",
  "cove-core",
+ "cove-test",
+ "http",
+ "tokio",
+ "tower",
+ "tracing",
 ]
 
 [[package]]

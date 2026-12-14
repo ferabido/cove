@@ -13,3 +13,12 @@ workspace = true
 # An interface crate: it depends on cove-core and on nothing below it (ADR 0003).
 [dependencies]
 cove-core.workspace = true
+axum.workspace = true
+http.workspace = true
+base64ct.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+cove-test.workspace = true
+tokio.workspace = true
+tower.workspace = true

@@ -6,6 +6,7 @@ mod bootstrap;
 mod collaborators;
 mod discovery;
 mod events;
+mod git_auth;
 mod instance;
 mod issue_queries;
 mod issue_references;
