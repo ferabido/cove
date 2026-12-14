@@ -33,6 +33,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Periodic purges.
     pub maintenance: MaintenanceSettings,
+    /// Git serving (E06).
+    pub git: GitSettings,
     /// Rate limiting (E20.1).
     pub rate_limit: RateLimitSettings,
     /// Security headers and user content (E20.3).
@@ -51,6 +53,7 @@ impl Default for Settings {
             interfaces: InterfaceSettings::default(),
             mcp: McpSettings::default(),
             maintenance: MaintenanceSettings::default(),
+            git: GitSettings::default(),
             rate_limit: RateLimitSettings::default(),
             security: SecuritySettings::default(),
             bootstrap: BootstrapSettings::default(),
@@ -114,6 +117,14 @@ impl Default for HttpSettings {
             trusted_proxies: Vec::new(),
         }
     }
+}
+
+/// Git serving (E06).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GitSettings {
+    /// Most fetches that generate a pack at the same time; more wait. 0: the number of processors.
+    pub max_concurrent_packs: u64,
 }
 
 /// Periodic maintenance: the purges of ended sessions, deleted accounts, old audit entries, unused OAuth
@@ -239,6 +250,8 @@ pub struct InterfaceSettings {
     pub web: bool,
     /// The REST API at `/api/v1`.
     pub api: bool,
+    /// Git over HTTP: clone and fetch at `/{owner}/{repo}.git`.
+    pub git: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -247,6 +260,7 @@ impl Default for InterfaceSettings {
             mcp: true,
             web: true,
             api: true,
+            git: true,
         }
     }
 }
@@ -395,6 +409,18 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Serve the REST API at `/api/v1`."
+    ),
+    key!(
+        "interfaces.git",
+        None,
+        "boolean",
+        "Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`."
+    ),
+    key!(
+        "git.max_concurrent_packs",
+        None,
+        "integer",
+        "Most fetches that generate a pack at the same time. Further fetches wait up to a minute for a free slot, then get 503 with `Retry-After`. 0: the number of processors."
     ),
     key!(
         "mcp.allowed_origins",

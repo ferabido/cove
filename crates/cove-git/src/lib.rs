@@ -16,6 +16,7 @@
 
 mod cache;
 mod executor;
+pub mod serve;
 mod storage;
 #[cfg(feature = "test-support")]
 mod testing;
@@ -56,6 +57,9 @@ pub enum GitError {
     /// the deadline.
     #[error("cancelled")]
     Cancelled,
+    /// Too many fetches were generating packs and none finished in time: try again later.
+    #[error("the server is busy")]
+    Busy,
     /// The executor is closed ([`GitExecutor::close`]) or the runtime is shutting down.
     #[error("git executor closed")]
     Closed,
@@ -122,7 +126,9 @@ pub fn repo_path(repos_dir: impl AsRef<Path>, id: impl Into<RepoKey>) -> PathBuf
 /// Opens the repository at `path` isolated from the process: no environment, no system or user
 /// configuration. A missing directory or one without a repository is [`GitError::NotFound`].
 fn open_isolated(path: &Path) -> Result<rgit::Repository, GitError> {
-    match rgit::OpenOptions::isolated().open(path) {
+    // Server policy for every repository (as Gitea sets it): partial clones are allowed.
+    let options = rgit::OpenOptions::isolated().config_override("uploadpack.allowFilter", Some("true"));
+    match options.open(path) {
         Ok(repo) => Ok(repo),
         Err(rgit::Error::NotARepository { .. }) => Err(GitError::NotFound),
         Err(rgit::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
@@ -232,5 +238,16 @@ impl GitRepo {
                 (r.name.to_string(), target)
             })
             .collect())
+    }
+}
+
+/// I/O errors inside serving jobs: a broken pipe or an interrupt is the client leaving or the request being
+/// cancelled.
+impl From<std::io::Error> for GitError {
+    fn from(e: std::io::Error) -> GitError {
+        match e.kind() {
+            std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::Interrupted => GitError::Cancelled,
+            _ => GitError::Library(e.to_string()),
+        }
     }
 }

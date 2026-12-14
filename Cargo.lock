@@ -646,12 +646,16 @@ dependencies = [
 name = "cove-git"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "cove-test",
+ "flate2",
+ "futures-core",
  "rgit-lib",
  "rgit-server",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
@@ -743,9 +747,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64ct",
+ "bytes",
  "cove-core",
  "cove-test",
  "http",
+ "serde",
  "tokio",
  "tower",
  "tracing",

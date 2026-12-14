@@ -80,6 +80,7 @@ impl From<std::time::Instant> for Deadline {
 pub struct ExecutorOptions {
     max_in_flight: usize,
     cache_capacity: usize,
+    max_concurrent_packs: usize,
 }
 
 impl Default for ExecutorOptions {
@@ -90,6 +91,7 @@ impl Default for ExecutorOptions {
         ExecutorOptions {
             max_in_flight: cpus * 2,
             cache_capacity: 256,
+            max_concurrent_packs: cpus,
         }
     }
 }
@@ -105,6 +107,14 @@ impl ExecutorOptions {
     #[must_use]
     pub fn max_in_flight(mut self, n: usize) -> ExecutorOptions {
         self.max_in_flight = n.max(1);
+        self
+    }
+
+    /// At most `n` fetches generate a pack at the same time (at least one; the serving lane, separate from
+    /// `max_in_flight`). Default: the number of processors.
+    #[must_use]
+    pub fn max_concurrent_packs(mut self, n: usize) -> ExecutorOptions {
+        self.max_concurrent_packs = n.max(1);
         self
     }
 
@@ -165,6 +175,7 @@ struct Inner {
     max_in_flight: usize,
     cache: Arc<RepoCache>,
     counters: Counters,
+    lane: Arc<crate::serve::Lane>,
 }
 
 #[derive(Default)]
@@ -201,6 +212,7 @@ impl GitExecutor {
                 max_in_flight: options.max_in_flight,
                 cache: Arc::new(RepoCache::new(options.cache_capacity)),
                 counters: Counters::default(),
+                lane: Arc::new(crate::serve::Lane::new(options.max_concurrent_packs)),
             }),
         }
     }
@@ -261,6 +273,10 @@ impl GitExecutor {
         self.call(op, None, deadline.into(), job).await
     }
 
+    pub(crate) fn cache_arc(&self) -> &Arc<RepoCache> {
+        &self.inner.cache
+    }
+
     /// The cache of repository handles.
     #[must_use]
     pub fn cache(&self) -> &RepoCache {
@@ -277,6 +293,18 @@ impl GitExecutor {
     /// running finish. For the shutdown of the instance.
     pub fn close(&self) {
         self.inner.permits.close();
+        self.inner.lane.close();
+    }
+
+    /// The serving lane (fetches), with its own bound.
+    pub(crate) fn lane(&self) -> &Arc<crate::serve::Lane> {
+        &self.inner.lane
+    }
+
+    /// The counters of the serving lane.
+    #[must_use]
+    pub fn serve_stats(&self) -> crate::serve::ServeStats {
+        self.inner.lane.stats()
     }
 
     /// The counters now.

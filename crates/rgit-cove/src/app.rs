@@ -192,6 +192,10 @@ impl Instance {
         };
 
         let mut routes = Router::new();
+        // Git over HTTP (fetch; push follows in E06.3), the paths `/{owner}/{repo}[.git]/...`.
+        if settings.interfaces.git {
+            routes = routes.merge(cove_transport::smart_http::router(ctx.clone()));
+        }
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }
@@ -363,7 +367,7 @@ pub(crate) async fn build_ctx(
     addr: SocketAddr,
     fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
 ) -> Result<(Ctx, GitExecutor), CtxError> {
-    let git = GitExecutor::new(ExecutorOptions::default());
+    let git = GitExecutor::new(git_options(settings));
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
     // A configured base URL wins; else the one the web setup stored; else one derived from the address.
     let mut builder = Ctx::builder(store.clone())
@@ -383,6 +387,15 @@ pub(crate) async fn build_ctx(
     }
     let ctx = builder.build().await?;
     Ok((ctx, git))
+}
+
+/// The executor's options from `git.*`.
+fn git_options(settings: &Settings) -> ExecutorOptions {
+    let options = ExecutorOptions::default();
+    match usize::try_from(settings.git.max_concurrent_packs) {
+        Ok(0) | Err(_) => options,
+        Ok(n) => options.max_concurrent_packs(n),
+    }
 }
 
 /// The sign-in throttle limits from `rate_limit.sign_in_*`.
