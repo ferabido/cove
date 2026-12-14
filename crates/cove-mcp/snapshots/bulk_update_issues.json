@@ -1,0 +1,236 @@
+{
+  "input": {
+    "$defs": {
+      "IssueTarget": {
+        "additionalProperties": false,
+        "description": "An issue named by repository and number.",
+        "properties": {
+          "number": {
+            "description": "The issue's number in the repository.",
+            "type": "integer"
+          },
+          "repository": {
+            "$ref": "#/$defs/RepositoryArg",
+            "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+          }
+        },
+        "required": [
+          "repository",
+          "number"
+        ],
+        "type": "object"
+      },
+      "LabelArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter).",
+            "type": "string"
+          }
+        ],
+        "description": "A label by name or id."
+      },
+      "MilestoneArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The title (case does not matter).",
+            "type": "string"
+          }
+        ],
+        "description": "A milestone by title or id."
+      },
+      "ReasonArg": {
+        "description": "Why an issue was closed.",
+        "enum": [
+          "completed",
+          "not_planned",
+          "duplicate"
+        ],
+        "type": "string"
+      },
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StateArg": {
+        "description": "Open or closed.",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "type": "string"
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "add_assignees": {
+        "description": "Users to assign, by name or id; each needs write access to the issue's repository.",
+        "items": {
+          "$ref": "#/$defs/UserArg"
+        },
+        "type": "array"
+      },
+      "add_labels": {
+        "description": "Labels to put on every issue, by name or id.",
+        "items": {
+          "$ref": "#/$defs/LabelArg"
+        },
+        "type": "array"
+      },
+      "clear_milestone": {
+        "default": false,
+        "description": "Take every issue out of its milestone (ignored when milestone is given).",
+        "type": "boolean"
+      },
+      "issues": {
+        "description": "The issues, 1 to 100, each with its repository.",
+        "items": {
+          "$ref": "#/$defs/IssueTarget"
+        },
+        "type": "array"
+      },
+      "milestone": {
+        "$ref": "#/$defs/MilestoneArg",
+        "description": "Put every issue into this milestone, by title or id (of its own repository)."
+      },
+      "remove_assignees": {
+        "description": "Users to take off.",
+        "items": {
+          "$ref": "#/$defs/UserArg"
+        },
+        "type": "array"
+      },
+      "remove_labels": {
+        "description": "Labels to take off every issue.",
+        "items": {
+          "$ref": "#/$defs/LabelArg"
+        },
+        "type": "array"
+      },
+      "state": {
+        "$ref": "#/$defs/StateArg",
+        "description": "`closed` closes the issues, `open` reopens them."
+      },
+      "state_reason": {
+        "$ref": "#/$defs/ReasonArg",
+        "description": "Why they are closed: `completed` (default), `not_planned` or `duplicate`. Only with state `closed`."
+      }
+    },
+    "required": [
+      "issues"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "BulkItem": {
+        "description": "What happened to one issue of a bulk change.",
+        "properties": {
+          "error": {
+            "description": "When not ok: the error code (`not_found`, `forbidden`, `conflict`, `invalid`, ...).",
+            "type": "string"
+          },
+          "failed_part": {
+            "description": "When not ok: the part that failed (`remove_labels`, `add_labels`, `remove_assignees`,\n`add_assignees`, `milestone` or `state`).",
+            "type": "string"
+          },
+          "message": {
+            "description": "When not ok: the conflict's code or what to fix.",
+            "type": "string"
+          },
+          "number": {
+            "description": "The issue's number.",
+            "type": "integer"
+          },
+          "ok": {
+            "description": "Everything applied.",
+            "type": "boolean"
+          },
+          "repository": {
+            "description": "The repository as given: its id, or `owner/name`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "number",
+          "ok"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "applied": {
+        "description": "How many issues were changed completely.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "failed": {
+        "description": "How many issues failed in some part.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "results": {
+        "description": "One entry per issue, in the order given.",
+        "items": {
+          "$ref": "#/$defs/BulkItem"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "applied",
+      "failed",
+      "results"
+    ],
+    "type": "object"
+  }
+}

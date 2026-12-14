@@ -3,6 +3,7 @@
 <ul class="list issue-list">
 {%- for row in rows %}
 <li>
+{%- if row.selectable %}<input class="bulk-check" type="checkbox" form="bulk-form" name="number" value="{{ row.number }}" aria-label="{{ crate::i18n::t("issues.bulk_select") }}">{%- endif %}
 <span class="{% if row.open %}state-open{% else %}state-closed{% endif %}" title="{{ row.state_label }}">{% if row.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
 <div class="list-main">
 <a class="list-title" href="{{ row.url }}">{% if show_repo %}<span class="muted">{{ row.repository }}</span> {% endif %}{{ row.title }}</a>

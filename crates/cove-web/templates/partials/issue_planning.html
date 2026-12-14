@@ -1,0 +1,95 @@
+{#- The dependencies and time sections of the issue sidebar. The page struct has `planning: Sidebar`, `base`, `shell`, `signed_in`. -#}
+{% import "layout/macros.html" as m %}
+{%- if !planning.blocked_by.is_empty() || !planning.blocks.is_empty() || planning.hidden_blocked_by > 0 || planning.hidden_blocks > 0 || planning.can_link %}
+<section class="side-section" id="side-dependencies">
+<h3>{{ crate::i18n::t("planning.dependencies") }}</h3>
+<h4 class="side-sub">{{ crate::i18n::t("planning.blocked_by") }}</h4>
+{%- if planning.blocked_by.is_empty() && planning.hidden_blocked_by == 0 %}<p class="muted">{{ crate::i18n::t("issue.none") }}</p>{%- endif %}
+<ul class="people dependency-list" id="blocked-by">
+{%- for dep in planning.blocked_by %}
+<li><span class="{% if dep.open %}state-open{% else %}state-closed{% endif %}">{% if dep.open %}{{ m::icon_sm("circle-dot") }}{% else %}{{ m::icon_sm("circle-check") }}{% endif %}</span> <a href="{{ dep.url }}" title="{{ dep.title }}">{{ dep.label }} {{ dep.title }}</a>
+{%- if planning.can_link %}
+<form method="post" action="{{ base }}/dependencies" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="side" value="blocked_by"><input type="hidden" name="other" value="{{ dep.reference }}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{ crate::i18n::tf("planning.remove", "issue", dep.label) }}">{{ m::icon_sm("x") }}</button></form>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- if planning.hidden_blocked_by > 0 %}<p class="muted" id="hidden-blocked-by">{{ crate::i18n::tn("planning.hidden", planning.hidden_blocked_by) }}</p>{%- endif %}
+<h4 class="side-sub">{{ crate::i18n::t("planning.blocks") }}</h4>
+{%- if planning.blocks.is_empty() && planning.hidden_blocks == 0 %}<p class="muted">{{ crate::i18n::t("issue.none") }}</p>{%- endif %}
+<ul class="people dependency-list" id="blocks">
+{%- for dep in planning.blocks %}
+<li><span class="{% if dep.open %}state-open{% else %}state-closed{% endif %}">{% if dep.open %}{{ m::icon_sm("circle-dot") }}{% else %}{{ m::icon_sm("circle-check") }}{% endif %}</span> <a href="{{ dep.url }}" title="{{ dep.title }}">{{ dep.label }} {{ dep.title }}</a>
+{%- if planning.can_link %}
+<form method="post" action="{{ base }}/dependencies" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="side" value="blocks"><input type="hidden" name="other" value="{{ dep.reference }}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{ crate::i18n::tf("planning.remove", "issue", dep.label) }}">{{ m::icon_sm("x") }}</button></form>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- if planning.hidden_blocks > 0 %}<p class="muted" id="hidden-blocks">{{ crate::i18n::tn("planning.hidden", planning.hidden_blocks) }}</p>{%- endif %}
+{%- if planning.can_link %}
+<form method="post" action="{{ base }}/dependencies" class="stack" id="add-dependency">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="action" value="add">
+<select class="select" name="side" aria-label="{{ crate::i18n::t("planning.side") }}">
+<option value="blocked_by">{{ crate::i18n::t("planning.blocked_by") }}</option>
+<option value="blocks">{{ crate::i18n::t("planning.blocks") }}</option>
+</select>
+<input class="input" name="other" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{{ crate::i18n::t("planning.other") }}" placeholder="{{ crate::i18n::t("planning.other_hint") }}">
+<button class="btn btn-sm" type="submit" id="add-dependency-button">{{ crate::i18n::t("planning.add") }}</button>
+</form>
+{%- endif %}
+</section>
+{%- endif %}
+{%- if let Some(time) = planning.time %}
+<section class="side-section" id="side-time">
+<h3>{{ crate::i18n::t("planning.time") }}</h3>
+<dl class="time-totals">
+<dt>{{ crate::i18n::t("planning.spent") }}</dt><dd id="time-spent">{{ time.spent }}</dd>
+<dt>{{ crate::i18n::t("planning.estimate") }}</dt><dd id="time-estimate">{% if let Some(estimate) = time.estimate %}{{ estimate }}{% else %}<span class="muted">{{ crate::i18n::t("issue.none") }}</span>{% endif %}</dd>
+</dl>
+{%- if !time.enabled %}<p class="muted">{{ crate::i18n::t("planning.disabled") }}</p>{%- endif %}
+{%- if time.can_track %}
+<form method="post" action="{{ base }}/time" class="cluster" id="stopwatch">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{%- if let Some(since) = time.running %}
+<span class="muted" id="stopwatch-running">{{ crate::i18n::tf("planning.running", "when", since) }}</span>
+<button class="btn btn-sm" type="submit" name="action" value="stop" id="stopwatch-stop">{{ m::icon_sm("clock") }}{{ crate::i18n::t("planning.stop") }}</button>
+<button class="btn btn-ghost btn-sm" type="submit" name="action" value="cancel" id="stopwatch-cancel">{{ crate::i18n::t("planning.cancel") }}</button>
+{%- else %}
+<button class="btn btn-sm" type="submit" name="action" value="start" id="stopwatch-start">{{ m::icon_sm("clock") }}{{ crate::i18n::t("planning.start") }}</button>
+{%- endif %}
+</form>
+<form method="post" action="{{ base }}/time" class="cluster" id="add-time">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="action" value="add">
+<input class="input" name="duration" required autocomplete="off" aria-label="{{ crate::i18n::t("planning.duration") }}" placeholder="{{ crate::i18n::t("planning.duration_hint") }}">
+<button class="btn btn-sm" type="submit" id="add-time-button">{{ crate::i18n::t("planning.add_time") }}</button>
+</form>
+{%- endif %}
+{%- if time.can_estimate %}
+<form method="post" action="{{ base }}/time" class="cluster" id="set-estimate">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="action" value="estimate">
+<input class="input" name="duration" autocomplete="off" aria-label="{{ crate::i18n::t("planning.estimate") }}" placeholder="{{ crate::i18n::t("planning.duration_hint") }}">
+<button class="btn btn-sm" type="submit" id="set-estimate-button">{{ crate::i18n::t("planning.set_estimate") }}</button>
+</form>
+{%- endif %}
+{%- if !time.by_user.is_empty() %}
+<ul class="people" id="time-by-user">
+{%- for item in time.by_user %}<li><span>{{ item.0 }}</span> <span class="muted">{{ item.1 }}</span></li>{%- endfor %}
+</ul>
+{%- endif %}
+{%- if !time.entries.is_empty() %}
+<ul class="people time-entries" id="time-entries">
+{%- for entry in time.entries %}
+<li><span>{{ entry.user }}</span> <strong>{{ entry.duration }}</strong> <span class="muted">{{ entry.when }}</span>
+{%- if entry.can_delete %}
+<form method="post" action="{{ base }}/time" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="entry" value="{{ entry.id }}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{ crate::i18n::t("planning.delete_entry") }}">{{ m::icon_sm("trash-2") }}</button></form>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{%- endif %}

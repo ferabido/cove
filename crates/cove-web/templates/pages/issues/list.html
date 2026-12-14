@@ -1,7 +1,7 @@
 {% extends "layout/app.html" %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::tf("issues.title", "repo", repo.name) }}{% endblock %}
-{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% if can_bulk %}<script type="module" src="{{ crate::assets::url("js/bulk.js") }}"></script>{% endif %}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
 <div class="issue-bar">
@@ -50,6 +50,39 @@
 {%- if filtered %}<a class="btn btn-ghost btn-sm" id="clear-filters" href="{{ clear_url }}">{{ m::icon_sm("x") }} {{ crate::i18n::t("issues.clear") }}</a>{%- endif %}
 </div>
 </form>
+{%- if let Some(notice) = bulk_notice %}
+<div class="alert {% if notice.ok %}alert-success{% else %}alert-danger{% endif %}" role="status" id="bulk-notice">{% if notice.ok %}{{ m::icon("circle-check") }}{% else %}{{ m::icon("circle-x") }}{% endif %}<div>{{ notice.text }}</div></div>
+{%- endif %}
+{%- if can_bulk && !rows.is_empty() %}
+<form class="bulk-bar cluster" id="bulk-form" method="post" action="{{ base }}/bulk">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{%- if p.closed %}<input type="hidden" name="state" value="closed">{%- endif %}
+<label class="check"><input type="checkbox" data-bulk-all id="bulk-all"><span>{{ crate::i18n::t("issues.bulk_select_all") }}</span></label>
+<select class="select select-inline" name="op" aria-label="{{ crate::i18n::t("issues.bulk_op") }}">
+<option value="add_label">{{ crate::i18n::t("issues.bulk_add_label") }}</option>
+<option value="remove_label">{{ crate::i18n::t("issues.bulk_remove_label") }}</option>
+<option value="set_milestone">{{ crate::i18n::t("issues.bulk_set_milestone") }}</option>
+<option value="clear_milestone">{{ crate::i18n::t("issues.bulk_clear_milestone") }}</option>
+<option value="assign">{{ crate::i18n::t("issues.bulk_assign") }}</option>
+<option value="unassign">{{ crate::i18n::t("issues.bulk_unassign") }}</option>
+<option value="close">{{ crate::i18n::t("issues.bulk_close") }}</option>
+<option value="reopen">{{ crate::i18n::t("issues.bulk_reopen") }}</option>
+</select>
+<select class="select select-inline" name="label" aria-label="{{ crate::i18n::t("issues.labels") }}">
+{%- for label in label_opts %}<option value="{{ label.name }}">{{ label.name }}</option>{%- endfor %}
+</select>
+<select class="select select-inline" name="milestone" aria-label="{{ crate::i18n::t("issues.milestone") }}">
+{%- for milestone in milestone_opts %}<option value="{{ milestone.title }}">{{ milestone.title }}</option>{%- endfor %}
+</select>
+<input class="input select-inline" name="user" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{{ crate::i18n::t("issues.bulk_user") }}" placeholder="{{ crate::i18n::t("issues.bulk_user") }}">
+<select class="select select-inline" name="reason" aria-label="{{ crate::i18n::t("issue.reason") }}">
+<option value="completed">{{ crate::i18n::t("issue.reason_completed") }}</option>
+<option value="not_planned">{{ crate::i18n::t("issue.reason_not_planned") }}</option>
+<option value="duplicate">{{ crate::i18n::t("issue.reason_duplicate") }}</option>
+</select>
+<button class="btn btn-primary btn-sm" type="submit" id="bulk-apply">{{ crate::i18n::t("issues.bulk_apply") }}</button>
+</form>
+{%- endif %}
 <section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
 {%- if rows.is_empty() %}
 <div class="empty" id="empty">

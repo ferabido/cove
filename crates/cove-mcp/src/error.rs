@@ -190,6 +190,12 @@ impl From<Error> for ToolError {
             Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::NOT_ASSIGNABLE) => {
                 "The user cannot be assigned: only active users with write access to the repository can. list_collaborators shows who has it."
             }
+            Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::DEPENDENCY_CYCLE) => {
+                "The link would make issues block each other in a circle. Pick another issue, or remove the link the other way round first."
+            }
+            Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::TOO_MANY_DEPENDENCIES) => {
+                "An issue has at most 100 blockers and blocks at most 100 issues. Remove links first."
+            }
             Error::Invalid { fields } if fields.iter().any(|f| f.code == codes::UNKNOWN) => {
                 "A label, milestone or user you named does not exist here. list_labels and list_milestones show what exists."
             }
@@ -265,6 +271,18 @@ fn conflict_message(code: &str) -> &'static str {
         }
         codes::TRANSFER_PENDING => {
             "The repository has a pending transfer. Accept, decline or cancel it first (get_transfer shows it)."
+        }
+        codes::HAS_OPEN_BLOCKERS => {
+            "The issue has open blockers and this repository does not allow closing it then. Close the blockers (get_issue_dependencies), remove the dependency, or turn block_close_with_open_blockers off with update_issue_settings."
+        }
+        codes::TIME_TRACKING_DISABLED => {
+            "Time tracking is switched off for this repository. An administrator turns it on with update_issue_settings."
+        }
+        codes::STOPWATCH_RUNNING => {
+            "Your stopwatch runs on another issue. Stop or cancel it first (track_time status shows where)."
+        }
+        codes::NO_STOPWATCH => {
+            "You have no stopwatch running on this issue. Start one with track_time start."
         }
         _ => {
             "The call contradicts the current state (see `conflict`). Read the current state and decide again."

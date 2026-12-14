@@ -45,6 +45,8 @@
 //! (closing a closed issue, an edit to the same text) publishes nothing.
 
 mod assignees;
+mod bulk;
+mod dependencies;
 mod labels;
 mod mentions;
 mod milestones;
@@ -52,6 +54,8 @@ mod policy;
 mod query;
 mod references;
 mod refs;
+mod settings;
+mod time_tracking;
 
 pub use query::{
     DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,
@@ -59,6 +63,11 @@ pub use query::{
 };
 
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};
+pub use bulk::{BulkChange, BulkFailure, BulkOutcome, BulkResult, MAX_BULK_ISSUES, bulk_update_issues};
+pub use dependencies::{
+    Dependencies, DependencyChange, DependencyIssue, MAX_DEPENDENCIES, Relation, add_dependency,
+    list_dependencies, remove_dependency,
+};
 pub use labels::{
     CreateLabel, DefaultLabel, Label, LabelRef, UpdateLabel, add_issue_label, create_default_labels,
     create_label, default_labels, delete_label, get_label, list_issue_labels, list_labels,
@@ -69,6 +78,14 @@ pub use milestones::{
     CreateMilestone, Milestone, MilestoneRef, UpdateMilestone, close_milestone, create_milestone,
     delete_milestone, get_milestone, issue_milestone, list_milestones, reopen_milestone, set_issue_milestone,
     update_milestone,
+};
+pub use settings::{
+    IssueSettings, TimeTrackers, UpdateIssueSettings, get_issue_settings, update_issue_settings,
+};
+pub use time_tracking::{
+    AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
+    UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
+    my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
 };
 
 use cove_store::Timestamp;
@@ -905,6 +922,7 @@ pub async fn close_issue(
     if row.is_closed {
         return issue_from_row(row);
     }
+    dependencies::ensure_closable(&mut uow, &row).await?;
     let now = uow.now();
     let by = actor.user_id();
     store::set_state(

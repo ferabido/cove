@@ -338,6 +338,15 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
   the policy: any signed-in reader opens issues and comments, authors and writers change content and
   state. A unit switched off (`repositories.issues_enabled`) is `NotFound` in `decide` for everyone. A
   scan in `crates/cove-core/src/tests/issues.rs` proves every public function calls into `access`.
+- Dependencies, time tracking, bulk actions and the issue settings (E10.17 to E10.19,
+  `issues/dependencies.rs`, `time_tracking.rs`, `bulk.rs`, `settings.rs`; migrations 0042 and 0043) load issues
+  with the same `load_issue`/`read_issue` and ask `policy::organize` (writers) or `policy::participate`
+  (trackers: writers, or every reader with `TimeTrackers::Readers`). A dependency needs a writer on both
+  issues; the other issue of a link is `NotFound` unless readable, and related issues the actor cannot read are
+  counted, not shown (they still block closing). The per-repository settings live in `issue_repo_settings`
+  (a repository without a row has the defaults: closing blocked by open blockers, time tracking on, writers
+  only). A bulk change calls the services of the single changes per issue, so each part has its own check; its
+  result lists one outcome per issue.
 - `cove_test::access_matrix` checks one table of personas, credentials and visibilities, for repositories
   of a user, a public and a private organization, over every transport ([testing.md](testing.md)).
 

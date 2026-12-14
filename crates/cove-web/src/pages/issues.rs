@@ -124,6 +124,14 @@ struct ListPage {
     sorts: Vec<SortOption>,
     next_url: Option<String>,
     first_url: Option<String>,
+    can_bulk: bool,
+    bulk_notice: Option<BulkNotice>,
+}
+
+/// The result of a bulk change, shown above the list.
+struct BulkNotice {
+    ok: bool,
+    text: String,
 }
 
 async fn list(
@@ -161,7 +169,17 @@ async fn list(
         Err(error) => return repo_header::failure(&error, &path),
     };
     let base = header.path("/issues");
-    let (rows, rows_css) = issue_list::rows(&page.items);
+    let (mut rows, rows_css) = issue_list::rows(&page.items);
+    let can_bulk = viewer.is_signed_in() && header.can_write && !header.archived;
+    if can_bulk {
+        for row in &mut rows {
+            row.selectable = true;
+        }
+    }
+    let notice_pairs: Vec<(String, String)> =
+        serde_urlencoded::from_str(raw.as_deref().unwrap_or("")).unwrap_or_default();
+    let bulk_notice =
+        super::issue_planning::bulk_notice(&notice_pairs).map(|(ok, text)| BulkNotice { ok, text });
     let (label_opts, labels_css) = label_options(&ctx, &viewer, &header, &p.labels).await;
     let milestone_opts = milestone_options(&ctx, &viewer, &header, &p.milestone, false).await;
     let css = merge_css(rows_css, labels_css);
@@ -192,6 +210,8 @@ async fn list(
             .next_cursor
             .map(|cursor| p.href(&base, |q| q.cursor = cursor.as_str().to_owned())),
         first_url: (!p.cursor.is_empty()).then(|| p.href(&base, |_| {})),
+        can_bulk,
+        bulk_notice,
         base,
         p,
     })

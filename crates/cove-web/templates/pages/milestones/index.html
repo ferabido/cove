@@ -25,6 +25,7 @@
 <div class="list-meta">{% if let Some(due) = milestone.due %}{{ m::icon_sm("clock") }} {{ due }}{% if milestone.overdue %} <span class="badge badge-danger">{{ crate::i18n::t("milestones.overdue") }}</span>{% endif %}{% else %}{{ crate::i18n::t("milestones.no_due") }}{% endif %}</div>
 {%- if !milestone.description.is_empty() %}<div class="list-meta">{{ milestone.description }}</div>{%- endif %}
 <div class="milestone-progress"><progress class="progress" max="100" value="{{ milestone.percent }}" aria-label="{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}">{{ milestone.percent }}%</progress> <span class="list-meta">{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }} · {{ crate::i18n::tn("labels.open_issues", milestone.open) }} · {{ crate::i18n::tn("labels.closed_issues", milestone.closed) }}</span></div>
+{%- if let Some(time) = milestone.time %}<div class="list-meta milestone-time">{{ m::icon_sm("clock") }} {{ time }}</div>{%- endif %}
 </div>
 {%- if repo.can_write %}
 <a class="btn btn-sm" href="{{ milestone.edit_url }}">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>

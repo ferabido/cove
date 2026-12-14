@@ -12,6 +12,7 @@ mod issue_queries;
 mod issue_references;
 mod issues;
 mod issues_organize;
+mod issues_planning;
 mod mcp_oauth;
 mod oauth;
 mod oidc;

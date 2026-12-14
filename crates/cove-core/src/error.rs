@@ -247,6 +247,18 @@ pub mod codes {
     pub const SECOND_FACTOR_REQUIRED: &str = "second_factor_required";
     /// An authenticator app is set up already; remove it before enrolling another.
     pub const TOTP_ENABLED: &str = "totp_enabled";
+    /// The issue has open blockers and the repository does not allow closing it then (E10.17).
+    pub const HAS_OPEN_BLOCKERS: &str = "has_open_blockers";
+    /// The dependency would make issues block each other in a circle (E10.17).
+    pub const DEPENDENCY_CYCLE: &str = "dependency_cycle";
+    /// An issue blocks at most this many others, and is blocked by at most this many (E10.17).
+    pub const TOO_MANY_DEPENDENCIES: &str = "too_many_dependencies";
+    /// Time tracking is switched off for the repository (E10.18).
+    pub const TIME_TRACKING_DISABLED: &str = "time_tracking_disabled";
+    /// The user has a stopwatch running already, on this or another issue (E10.18).
+    pub const STOPWATCH_RUNNING: &str = "stopwatch_running";
+    /// The user has no stopwatch running on the issue (E10.18).
+    pub const NO_STOPWATCH: &str = "no_stopwatch";
 }
 
 #[cfg(test)]

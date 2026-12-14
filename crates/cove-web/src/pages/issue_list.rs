@@ -252,6 +252,8 @@ pub(crate) struct Row {
     pub(crate) assignees: Vec<Person>,
     pub(crate) milestone: Option<String>,
     pub(crate) comments: i64,
+    /// A checkbox for the bulk form of the list is shown.
+    pub(crate) selectable: bool,
 }
 
 /// The rows of a page and the stylesheet that colours their labels.
@@ -309,6 +311,7 @@ pub(crate) fn rows(items: &[DetailedIssue]) -> (Vec<Row>, Option<String>) {
                     .collect(),
                 milestone: item.milestone.clone(),
                 comments: i64::try_from(issue.comment_count).unwrap_or(i64::MAX),
+                selectable: false,
             }
         })
         .collect();

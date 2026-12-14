@@ -17,7 +17,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
-| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -2393,6 +2393,316 @@ Result:
 | `message` | string | yes | What was deleted. |
 
 Schemas: [`snapshots/delete_milestone.json`](../../crates/cove-mcp/snapshots/delete_milestone.json)
+
+### `get_issue_dependencies`: Get issue dependencies
+
+Show which issues block an issue (blocked_by) and which it blocks (blocks), also across repositories. Issues you may not read are only counted (hidden_*), they still keep the issue from closing.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `blocked_by` | array of DependencyLink | yes | The issues that block this one and you may read. |
+| `blocks` | array of DependencyLink | yes | The issues this one blocks and you may read. |
+| `hidden_blocked_by` | integer | yes | How many blockers you may not read. |
+| `hidden_blocks` | integer | yes | How many blocked issues you may not read. |
+| `open_blockers` | integer | yes | How many of all blockers, hidden ones included, are open. |
+
+Schemas: [`snapshots/get_issue_dependencies.json`](../../crates/cove-mcp/snapshots/get_issue_dependencies.json)
+
+### `add_issue_dependency`: Add an issue dependency
+
+Make an issue blocked by another (blocked_by) or block another (blocks); give exactly one of them. You need write access to both issues. Circles and more than 100 links per issue are refused. While a blocker is open the issue cannot be closed, unless the repository setting is off (update_issue_settings). Returns the dependencies.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `blocked_by` | IssueTarget | no | The issue that blocks this one; the other issue may be in another repository. |
+| `blocks` | IssueTarget | no | The issue this one blocks. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `blocked_by` | array of DependencyLink | yes | The issues that block this one and you may read. |
+| `blocks` | array of DependencyLink | yes | The issues this one blocks and you may read. |
+| `hidden_blocked_by` | integer | yes | How many blockers you may not read. |
+| `hidden_blocks` | integer | yes | How many blocked issues you may not read. |
+| `open_blockers` | integer | yes | How many of all blockers, hidden ones included, are open. |
+
+Schemas: [`snapshots/add_issue_dependency.json`](../../crates/cove-mcp/snapshots/add_issue_dependency.json)
+
+### `remove_issue_dependency`: Remove an issue dependency
+
+Remove the link that makes an issue blocked by another (blocked_by) or block another (blocks); give exactly one of them. Removing a link that does not exist changes nothing. Returns the dependencies.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `blocked_by` | IssueTarget | no | The issue that blocks this one; the other issue may be in another repository. |
+| `blocks` | IssueTarget | no | The issue this one blocks. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `blocked_by` | array of DependencyLink | yes | The issues that block this one and you may read. |
+| `blocks` | array of DependencyLink | yes | The issues this one blocks and you may read. |
+| `hidden_blocked_by` | integer | yes | How many blockers you may not read. |
+| `hidden_blocks` | integer | yes | How many blocked issues you may not read. |
+| `open_blockers` | integer | yes | How many of all blockers, hidden ones included, are open. |
+
+Schemas: [`snapshots/remove_issue_dependency.json`](../../crates/cove-mcp/snapshots/remove_issue_dependency.json)
+
+### `get_issue_settings`: Get the issue settings
+
+Show a repository's issue settings: whether issues with open blockers cannot be closed, whether time tracking is on and who may track time (writers or readers).
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `block_close_with_open_blockers` | boolean | yes | An issue with open blockers cannot be closed. |
+| `time_trackers` | `"writers"`, `"readers"` | yes | Who may track time: `writers` (users with write access) or `readers` (every signed-in user who may read the issues). |
+| `time_tracking` | boolean | yes | Time tracking is on. |
+
+Schemas: [`snapshots/get_issue_settings.json`](../../crates/cove-mcp/snapshots/get_issue_settings.json)
+
+### `update_issue_settings`: Update the issue settings
+
+Change a repository's issue settings: block_close_with_open_blockers, time_tracking and time_trackers (writers or readers). Only the given fields change. Needs admin access to the repository. Returns the settings.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `block_close_with_open_blockers` | boolean | no | Block closing an issue while it has open blockers. |
+| `time_trackers` | `"writers"`, `"readers"` | no | Who may track time: `writers` or `readers`. |
+| `time_tracking` | boolean | no | Switch time tracking on or off. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `block_close_with_open_blockers` | boolean | yes | An issue with open blockers cannot be closed. |
+| `time_trackers` | `"writers"`, `"readers"` | yes | Who may track time: `writers` (users with write access) or `readers` (every signed-in user who may read the issues). |
+| `time_tracking` | boolean | yes | Time tracking is on. |
+
+Schemas: [`snapshots/update_issue_settings.json`](../../crates/cove-mcp/snapshots/update_issue_settings.json)
+
+### `get_issue_time`: Get the time of an issue
+
+Show the estimate, the tracked time (total and per user), whether you may track time here, whether your stopwatch runs on this issue, and the newest time entries, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 20 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `by_user` | array of UserSeconds | yes | The time per user, most first (the first 20). |
+| `can_track` | boolean | yes | You may track time on this issue. |
+| `enabled` | boolean | yes | Time tracking is on for the repository. |
+| `entries` | array of TimeEntryView | yes | The newest entries of this page. |
+| `entry_count` | integer | yes | The number of entries. |
+| `estimate_seconds` | integer | yes | The estimate in seconds; 0: none. |
+| `spent_seconds` | integer | yes | All tracked time in seconds. |
+| `next_cursor` | string | no | Pass this as `cursor` to get older entries. Absent on the last page. |
+| `running_since` | string | no | When your stopwatch on this issue was started (RFC 3339, UTC); absent when none runs here. |
+
+Schemas: [`snapshots/get_issue_time.json`](../../crates/cove-mcp/snapshots/get_issue_time.json)
+
+### `track_time`: Track time on an issue
+
+Use your stopwatch or enter time by hand on an issue: action start (one stopwatch per user; another issue's running stopwatch must be stopped first), stop (stores the elapsed time as an entry), cancel (stores nothing), add (seconds, 1 to 3,600,000) or status (your running stopwatch, if any). Needs time tracking switched on and permission to track (get_issue_settings).
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `action` | `"start"`, `"stop"`, `"cancel"`, `"add"`, `"status"` | yes | `start`, `stop`, `cancel`, `add` or `status`. |
+| `number` | integer | no | The issue's number in the repository. Not needed for `status`. |
+| `repository` | integer or RepositoryName | no | The repository: its numeric id, or `{"owner": ..., "name": ...}`. Not needed for `status`. |
+| `seconds` | integer | no | With `add`: the seconds, 1 to 3,600,000. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened, in a sentence. |
+| `entry` | TimeEntryView | no | The entry that `stop` or `add` stored. |
+| `stopwatch` | StopwatchView | no | The stopwatch now running; absent when none runs. |
+
+Schemas: [`snapshots/track_time.json`](../../crates/cove-mcp/snapshots/track_time.json)
+
+### `set_issue_estimate`: Set the estimate of an issue
+
+Set the time estimate of an issue in seconds; 0 removes it. Needs write access and time tracking switched on. Returns the time summary.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `seconds` | integer | yes | The estimate in seconds, 0 to 360,000,000; 0 removes it. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `by_user` | array of UserSeconds | yes | The time per user, most first (the first 20). |
+| `can_track` | boolean | yes | You may track time on this issue. |
+| `enabled` | boolean | yes | Time tracking is on for the repository. |
+| `entries` | array of TimeEntryView | yes | The newest entries of this page. |
+| `entry_count` | integer | yes | The number of entries. |
+| `estimate_seconds` | integer | yes | The estimate in seconds; 0: none. |
+| `spent_seconds` | integer | yes | All tracked time in seconds. |
+| `next_cursor` | string | no | Pass this as `cursor` to get older entries. Absent on the last page. |
+| `running_since` | string | no | When your stopwatch on this issue was started (RFC 3339, UTC); absent when none runs here. |
+
+Schemas: [`snapshots/set_issue_estimate.json`](../../crates/cove-mcp/snapshots/set_issue_estimate.json)
+
+### `delete_time_entry`: Delete a time entry
+
+Delete one of your own entries of tracked time (the id is in get_issue_time). Give confirm with the entry's id as text. Nothing restores it; track_time add enters it again.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The entry's id as text, to confirm which entry goes. A wrong value changes nothing. |
+| `entry` | integer | yes | The entry's id. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_time_entry.json`](../../crates/cove-mcp/snapshots/delete_time_entry.json)
+
+### `get_milestone_time`: Get the time of a milestone
+
+Show the sum of the estimates and of the tracked time of the issues in a milestone, given by title or id.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `milestone` | integer or string | yes | The milestone, by title or id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Time tracking is on for the repository; when off, the sums are 0. |
+| `estimate_seconds` | integer | yes | The sum of the estimates in seconds. |
+| `spent_seconds` | integer | yes | The sum of the tracked time in seconds. |
+
+Schemas: [`snapshots/get_milestone_time.json`](../../crates/cove-mcp/snapshots/get_milestone_time.json)
+
+### `bulk_update_issues`: Change several issues at once
+
+Apply the same change to up to 100 issues of one or more repositories: labels to add or remove, assignees to add or remove, a milestone (or clear_milestone) and a state (closed with a reason, or open). Each issue is checked on its own: the result lists, per issue, whether everything applied or which part failed and why, and the other issues are changed anyway. Parts that ran before a failure stay done; repeating the call is safe.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `issues` | array of IssueTarget | yes | The issues, 1 to 100, each with its repository. |
+| `add_assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the issue's repository. |
+| `add_labels` | array of integer or string | no | Labels to put on every issue, by name or id. |
+| `clear_milestone` | boolean | no | Take every issue out of its milestone (ignored when milestone is given). |
+| `milestone` | integer or string | no | Put every issue into this milestone, by title or id (of its own repository). |
+| `remove_assignees` | array of integer or string | no | Users to take off. |
+| `remove_labels` | array of integer or string | no | Labels to take off every issue. |
+| `state` | `"open"`, `"closed"` | no | `closed` closes the issues, `open` reopens them. |
+| `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | Why they are closed: `completed` (default), `not_planned` or `duplicate`. Only with state `closed`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `applied` | integer | yes | How many issues were changed completely. |
+| `failed` | integer | yes | How many issues failed in some part. |
+| `results` | array of BulkItem | yes | One entry per issue, in the order given. |
+
+Schemas: [`snapshots/bulk_update_issues.json`](../../crates/cove-mcp/snapshots/bulk_update_issues.json)
 
 ## Toolset `applications`: Applications
 

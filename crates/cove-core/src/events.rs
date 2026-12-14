@@ -126,6 +126,16 @@ pub enum Event {
     IssueAssigned(IssueAssigneeChange),
     /// A user was taken off an issue.
     IssueUnassigned(IssueAssigneeChange),
+    /// An issue was made to block another (E10.17); the event names the blocked issue.
+    IssueDependencyAdded(IssueDependencyChange),
+    /// A dependency between two issues was removed (E10.17).
+    IssueDependencyRemoved(IssueDependencyChange),
+    /// Time was tracked on an issue, by a stopwatch or by hand (E10.18).
+    IssueTimeLogged(IssueTimeChange),
+    /// An entry of tracked time was deleted (E10.18).
+    IssueTimeDeleted(IssueTimeChange),
+    /// The estimate of an issue changed (E10.18).
+    IssueEstimateChanged(IssueTimeChange),
     /// A user was mentioned (`@name`) in an issue or a comment for the first time in that text and may
     /// read the issue. Notifications (later) listen to this.
     UserMentioned(UserMentioned),
@@ -188,6 +198,11 @@ impl Event {
             Self::IssueMilestoneChanged(_) => "issue.milestone_changed",
             Self::IssueAssigned(_) => "issue.assigned",
             Self::IssueUnassigned(_) => "issue.unassigned",
+            Self::IssueDependencyAdded(_) => "issue.dependency_added",
+            Self::IssueDependencyRemoved(_) => "issue.dependency_removed",
+            Self::IssueTimeLogged(_) => "issue.time_logged",
+            Self::IssueTimeDeleted(_) => "issue.time_deleted",
+            Self::IssueEstimateChanged(_) => "issue.estimate_changed",
             Self::UserMentioned(_) => "user.mentioned",
             Self::NewDeviceSignIn(_) => "user.new_device_sign_in",
             Self::AccountDeletionRequested(_) => "user.deletion_requested",
@@ -902,6 +917,40 @@ pub struct IssueAssigneeChange {
 impl IssueAssigneeChange {
     pub(crate) fn new(issue: IssueChange, user: UserId) -> Self {
         Self { issue, user }
+    }
+}
+
+/// A dependency between two issues was added or removed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueDependencyChange {
+    /// The blocked issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The issue that blocks it.
+    pub blocker: IssueId,
+}
+
+impl IssueDependencyChange {
+    pub(crate) fn new(issue: IssueChange, blocker: IssueId) -> Self {
+        Self { issue, blocker }
+    }
+}
+
+/// Tracked time or the estimate of an issue changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueTimeChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The seconds logged or deleted, or the new estimate.
+    pub seconds: i64,
+}
+
+impl IssueTimeChange {
+    pub(crate) fn new(issue: IssueChange, seconds: i64) -> Self {
+        Self { issue, seconds }
     }
 }
 
