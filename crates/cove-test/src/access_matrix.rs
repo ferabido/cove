@@ -31,6 +31,8 @@
 use std::collections::HashMap;
 use std::future::Future;
 
+use base64ct::Encoding as _;
+
 use cove_core::collaborators::{self, AddCollaborator, RemoveCollaborator, Role};
 use cove_core::instance::{self, UpdateInstanceSettings};
 use cove_core::orgs::{self, CreateOrganization, OrgVisibility};
@@ -225,13 +227,11 @@ pub fn table() -> Vec<Row> {
     const WRITER: &str = "WYFFFFYY";
     // An admin's read token: reads the settings (the collaborators) too, changes nothing.
     const ADMIN_READER: &str = "RYFFYFYF";
-    // KNOWN DIVERGENCE (E06.6, reported to the lead): git over HTTP lets any valid token fetch a public
-    // repository, whatever its scopes or repository restriction (`repository_for_git` treats public code
-    // as readable by everyone), while `get_repository` refuses a token without `read:repository` (`F`) and
-    // a token restricted to other repositories (`N`). Fetch is `f`/`n` on these cells: `Y` unless "require sign-in" is on
-    // (then the service's answer `F`/`N`), until it is decided which side is right.
-    const PUBLIC_CODE_FF: &str = "FFFFFFfF";
-    const PUBLIC_CODE_NN: &str = "N-NNNNnN";
+    // A token without `read:repository` (`F`) or restricted to other repositories (`N`) gets nothing of a
+    // public repository, over git too: the git transport sends its credentials up front (see
+    // `GitHttpTransport`), so the server decides for the token, not for an anonymous visitor.
+    const PUBLIC_CODE_FF: &str = "FFFFFFFF";
+    const PUBLIC_CODE_NN: &str = "N-NNNNNN";
     const HIDDEN: &str = "N-NNNNNN";
     // Git over HTTP asks anonymous clients to sign in instead of hiding a repository.
     const ANON_HIDDEN: &str = "N-NNNNUU";
@@ -854,13 +854,6 @@ pub async fn check<T: Transport>(world: &World, transport: &mut T) -> Report {
             for (cells, visibility) in row.cells.into_iter().zip(VISIBILITIES) {
                 for (action, expected) in ACTIONS.into_iter().zip(cells.chars()) {
                     let expected = if anonymous { 'U' } else { expected };
-                    // `f` and `n`: done without "require sign-in", refused (`F`, `N`) with it.
-                    let expected = match expected {
-                        'f' | 'n' if !require_sign_in => 'Y',
-                        'f' => 'F',
-                        'n' => 'N',
-                        other => other,
-                    };
                     let copy = world
                         .copies
                         .get(&(row.who, row.owner, visibility, require_sign_in));
@@ -1173,20 +1166,27 @@ impl Transport for GitHttpTransport {
         if !matches!(action, Action::Fetch | Action::Push) {
             return None;
         }
-        let credentials = match world.credentials(who) {
+        // The credentials go in a header sent with the first request. In the URL, git would send them
+        // only after a 401, and would read a public repository anonymously, without ever showing the token.
+        let header = match world.credentials(who) {
             Credentials::Anonymous => String::new(),
-            Credentials::User { token, .. } | Credentials::Token(token) => format!("x-access-token:{token}@"),
+            Credentials::User { token, .. } | Credentials::Token(token) => format!(
+                "http.extraHeader=Authorization: Basic {}",
+                base64ct::Base64::encode_string(format!("x-access-token:{token}").as_bytes())
+            ),
         };
-        let url = self.base.replacen("://", &format!("://{credentials}"), 1)
-            + &format!("/{}/{}.git", target.owner, target.name);
+        let url = format!("{}/{}/{}.git", self.base, target.owner, target.name);
         self.pushes += 1;
         let branch = format!("HEAD:refs/heads/matrix-{}", self.pushes);
-        let output = tokio::task::block_in_place(|| match action {
-            Action::Fetch => self.git.output(&self.local, ["ls-remote", url.as_str()]),
-            _ => self
-                .git
-                .output(&self.local, ["push", "-q", url.as_str(), branch.as_str()]),
-        });
+        let mut args: Vec<&str> = Vec::new();
+        if !header.is_empty() {
+            args.extend(["-c", header.as_str()]);
+        }
+        match action {
+            Action::Fetch => args.extend(["ls-remote", url.as_str()]),
+            _ => args.extend(["push", "-q", url.as_str(), branch.as_str()]),
+        }
+        let output = tokio::task::block_in_place(|| self.git.output(&self.local, args));
         Some(if output.success() {
             Outcome::Done
         } else {

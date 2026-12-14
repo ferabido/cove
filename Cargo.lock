@@ -728,6 +728,7 @@ dependencies = [
 name = "cove-test"
 version = "0.1.0"
 dependencies = [
+ "base64ct",
  "cove-core",
  "cove-git",
  "cove-store",
