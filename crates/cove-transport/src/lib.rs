@@ -3,6 +3,8 @@
 //!
 //! - [`auth`]: who is calling, and may they (E06.4).
 //! - [`smart_http`]: `GET /{owner}/{repo}[.git]/info/refs` and `POST .../git-upload-pack` (E06.2), and the same for `git-receive-pack` (E06.3).
+//! - [`ssh`]: the built-in SSH server (E06.7); git over SSH follows in E06.9.
 
 pub mod auth;
 pub mod smart_http;
+pub mod ssh;

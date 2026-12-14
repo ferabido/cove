@@ -93,6 +93,9 @@ fn print_banner(settings: &Settings, instance: &Instance, admin_exists: bool) {
         ));
     }
     text.push_str(&format!("  http      {}\n", instance.http_url()));
+    if let Some(addr) = instance.ssh_addr() {
+        text.push_str(&format!("  ssh       {addr}\n"));
+    }
     if !admin_exists {
         text.push_str(&format!(
             "  no administrator yet - create one:  {}\n",

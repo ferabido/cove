@@ -29,6 +29,7 @@ use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 use cove_mcp::{Mcp, McpConfig};
 use cove_store::{Store, StoreError, StoreOptions};
+use cove_transport::ssh::{RefuseExec, SshAuthenticator, SshConfig, SshExecHandler, SshServer};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -69,6 +70,9 @@ pub enum StartError {
     /// The first-run setup could not be prepared.
     #[error("cannot prepare the first-run setup: {0}")]
     Setup(#[source] cove_core::Error),
+    /// The SSH server could not start (host keys, listener).
+    #[error(transparent)]
+    Ssh(#[from] cove_transport::ssh::SshError),
     /// The HTTP listener could not be bound.
     #[error("cannot listen on {addr}")]
     Bind {
@@ -105,6 +109,8 @@ pub struct Instance {
     // sessions over the control socket. Stopped first at shutdown, so open event streams and sessions do
     // not hold the HTTP server's drain.
     mcp: Mcp,
+    // The built-in SSH server, when `ssh.enabled`.
+    ssh: Option<SshServer>,
     // The one-time token of the first-run setup page: in memory only, while the instance has no
     // administrator and serves the web UI.
     setup_token: Option<SetupToken>,
@@ -124,6 +130,10 @@ pub struct StartOptions {
     pub client_metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     /// Sees every event after its commit (the harness collects them to assert on). Default: none.
     pub event_observer: Option<EventObserver>,
+    /// Who owns an SSH key. Default: nobody (every key is refused) until the key service is wired in.
+    pub ssh_authenticator: Option<Arc<dyn SshAuthenticator>>,
+    /// Runs the commands of SSH clients. Default: [`RefuseExec`] (git over SSH follows in E06.9).
+    pub ssh_exec: Option<Arc<dyn SshExecHandler>>,
 }
 
 /// A function that is called with every event, inline after the commit; it must not block.
@@ -134,6 +144,8 @@ impl std::fmt::Debug for StartOptions {
         f.debug_struct("StartOptions")
             .field("client_metadata_fetcher", &self.client_metadata_fetcher.is_some())
             .field("event_observer", &self.event_observer.is_some())
+            .field("ssh_authenticator", &self.ssh_authenticator.is_some())
+            .field("ssh_exec", &self.ssh_exec.is_some())
             .finish()
     }
 }
@@ -204,6 +216,21 @@ impl Instance {
                     source,
                 });
             }
+        };
+
+        let ssh = if settings.ssh.enabled {
+            let authenticator = options.ssh_authenticator.unwrap_or_else(|| Arc::new(NoSshKeys));
+            let exec = options.ssh_exec.unwrap_or_else(|| Arc::new(RefuseExec));
+            match SshServer::start(ssh_config(settings, &data_dir), authenticator, exec).await {
+                Ok(server) => Some(server),
+                Err(error) => {
+                    control.shutdown(std::time::Duration::from_secs(1)).await;
+                    store.close().await;
+                    return Err(error.into());
+                }
+            }
+        } else {
+            None
         };
 
         let mut routes = Router::new();
@@ -279,6 +306,7 @@ impl Instance {
             ctx,
             git,
             mcp,
+            ssh,
             setup_token,
             maintenance,
             stop: Some(stop),
@@ -286,6 +314,19 @@ impl Instance {
             control: Some(control),
             data_dir,
         })
+    }
+
+    /// The address the SSH server is bound to; `None` when `ssh.enabled` is off.
+    pub fn ssh_addr(&self) -> Option<SocketAddr> {
+        self.ssh.as_ref().map(SshServer::local_addr)
+    }
+
+    /// The `SHA256:...` fingerprints of the SSH host keys; empty when `ssh.enabled` is off.
+    pub fn ssh_host_key_fingerprints(&self) -> Vec<String> {
+        self.ssh
+            .as_ref()
+            .map(|ssh| ssh.host_key_fingerprints().to_vec())
+            .unwrap_or_default()
     }
 
     /// The one-time token of the first-run setup page; `None` when the instance has an administrator or
@@ -335,6 +376,9 @@ impl Instance {
     /// lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
         self.mcp.shutdown();
+        if let Some(ssh) = self.ssh.take() {
+            ssh.shutdown().await;
+        }
         if let Some(maintenance) = self.maintenance.take() {
             maintenance.stop().await;
         }
@@ -403,6 +447,34 @@ pub(crate) async fn build_ctx(
     }
     let ctx = builder.build().await?;
     Ok((ctx, git))
+}
+
+/// The SSH server's configuration from `ssh.*`; the host keys live in the data directory.
+fn ssh_config(settings: &Settings, data_dir: &DataDir) -> SshConfig {
+    let ssh = &settings.ssh;
+    let count = |n: u64| usize::try_from(n).unwrap_or(usize::MAX).max(1);
+    let secs = |n: u64| std::time::Duration::from_secs(n.max(1));
+    let mut config = SshConfig::new(ssh.listen, data_dir.ssh_dir());
+    config.rsa_host_key = ssh.rsa_host_key;
+    config.max_connections = count(ssh.max_connections);
+    config.max_connections_per_address = count(ssh.max_connections_per_address);
+    config.auth_timeout = secs(ssh.auth_timeout_secs);
+    config.idle_timeout = secs(ssh.idle_timeout_secs);
+    config.max_auth_attempts = count(ssh.max_auth_attempts);
+    config.shutdown_grace = secs(settings.http.shutdown_grace_secs);
+    config
+}
+
+/// The SSH key lookup until the key service is wired in: no key is known, so every login is refused.
+struct NoSshKeys;
+
+impl SshAuthenticator for NoSshKeys {
+    fn authenticate_key<'a>(
+        &'a self,
+        _offer: &'a cove_transport::ssh::KeyOffer,
+    ) -> cove_transport::ssh::BoxFuture<'a, Option<cove_transport::ssh::SshIdentity>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The executor's options from `git.*`.
@@ -519,6 +591,10 @@ mod tests {
                 listen: "127.0.0.1:0".parse().unwrap(),
                 shutdown_grace_secs: 5,
                 ..HttpSettings::default()
+            },
+            ssh: crate::config::SshSettings {
+                enabled: false,
+                ..Default::default()
             },
             ..Settings::default()
         }

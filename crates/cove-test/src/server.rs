@@ -11,7 +11,8 @@ use cove_core::Ctx;
 use cove_core::events::Envelope;
 use cove_core::oauth::ClientMetadataFetcher;
 use cove_store::Store;
-use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings};
+use cove_transport::ssh::{SshAuthenticator, SshExecHandler};
+use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings, SshSettings};
 use rgit_cove::{EventObserver, Instance, StartError, StartOptions};
 use tempfile::TempDir;
 
@@ -31,6 +32,11 @@ pub fn test_settings(root: &Path) -> Settings {
             listen: SocketAddr::from(([127, 0, 0, 1], 0)),
             shutdown_grace_secs: 5,
             ..HttpSettings::default()
+        },
+        // SSH on a random loopback port.
+        ssh: SshSettings {
+            listen: SocketAddr::from(([127, 0, 0, 1], 0)),
+            ..SshSettings::default()
         },
         // Many tests make more requests than a client may in production; the tests of the limits switch
         // them on again.
@@ -79,6 +85,18 @@ impl TestServerBuilder {
     /// address a test server could be reached at).
     pub fn client_metadata_fetcher(mut self, fetcher: Arc<dyn ClientMetadataFetcher>) -> Self {
         self.options.client_metadata_fetcher = Some(fetcher);
+        self
+    }
+
+    /// Replaces the lookup of SSH keys (default: no key is known, every login is refused).
+    pub fn ssh_authenticator(mut self, authenticator: Arc<dyn SshAuthenticator>) -> Self {
+        self.options.ssh_authenticator = Some(authenticator);
+        self
+    }
+
+    /// Replaces the handler of SSH commands (default: every command is refused).
+    pub fn ssh_exec(mut self, exec: Arc<dyn SshExecHandler>) -> Self {
+        self.options.ssh_exec = Some(exec);
         self
     }
 
@@ -186,6 +204,11 @@ impl TestServer {
     /// The address the server listens on.
     pub fn addr(&self) -> SocketAddr {
         self.instance().local_addr()
+    }
+
+    /// The address the SSH server listens on; panics when `ssh.enabled` is off.
+    pub fn ssh_addr(&self) -> SocketAddr {
+        self.instance().ssh_addr().expect("the SSH server is enabled")
     }
 
     /// `http://127.0.0.1:<port>`.

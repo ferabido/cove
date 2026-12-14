@@ -35,6 +35,8 @@ pub struct Settings {
     pub maintenance: MaintenanceSettings,
     /// Git serving (E06).
     pub git: GitSettings,
+    /// The built-in SSH server (E06.7).
+    pub ssh: SshSettings,
     /// Rate limiting (E20.1).
     pub rate_limit: RateLimitSettings,
     /// Security headers and user content (E20.3).
@@ -54,6 +56,7 @@ impl Default for Settings {
             mcp: McpSettings::default(),
             maintenance: MaintenanceSettings::default(),
             git: GitSettings::default(),
+            ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
             security: SecuritySettings::default(),
             bootstrap: BootstrapSettings::default(),
@@ -115,6 +118,43 @@ impl Default for HttpSettings {
             request_timeout_secs: 60,
             shutdown_grace_secs: 30,
             trusted_proxies: Vec::new(),
+        }
+    }
+}
+
+/// The built-in SSH server (E06.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SshSettings {
+    /// Serve SSH.
+    pub enabled: bool,
+    /// Address and port to listen on.
+    pub listen: SocketAddr,
+    /// Also generate and offer an RSA host key (for old clients without Ed25519).
+    pub rsa_host_key: bool,
+    /// Most connections open at once.
+    pub max_connections: u64,
+    /// Most connections open at once from one client address (IPv6: one /64 network).
+    pub max_connections_per_address: u64,
+    /// Seconds a client has to authenticate.
+    pub auth_timeout_secs: u64,
+    /// Seconds after which a connection without traffic is closed.
+    pub idle_timeout_secs: u64,
+    /// Authentication attempts allowed per connection.
+    pub max_auth_attempts: u64,
+}
+
+impl Default for SshSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            listen: SocketAddr::from(([0, 0, 0, 0], 2222)),
+            rsa_host_key: false,
+            max_connections: 100,
+            max_connections_per_address: 10,
+            auth_timeout_secs: 30,
+            idle_timeout_secs: 600,
+            max_auth_attempts: 6,
         }
     }
 }
@@ -438,6 +478,54 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer",
         "The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit."
+    ),
+    key!(
+        "ssh.enabled",
+        None,
+        "boolean",
+        "Serve the built-in SSH server (public key authentication only; git over SSH). Host keys are generated in `<data_dir>/ssh` on the first start."
+    ),
+    key!(
+        "ssh.listen",
+        None,
+        "socket address",
+        "Address and port the SSH server listens on."
+    ),
+    key!(
+        "ssh.rsa_host_key",
+        None,
+        "boolean",
+        "Also generate and offer an RSA host key, for old clients without Ed25519. Ed25519 is always offered."
+    ),
+    key!(
+        "ssh.max_connections",
+        None,
+        "integer",
+        "Most SSH connections open at the same time; further ones are closed at once."
+    ),
+    key!(
+        "ssh.max_connections_per_address",
+        None,
+        "integer",
+        "Most SSH connections open at the same time from one client address (IPv6: one /64 network)."
+    ),
+    key!(
+        "ssh.auth_timeout_secs",
+        None,
+        "integer (seconds)",
+        "Time a client has from connecting to a finished authentication before the connection is closed."
+    ),
+    key!(
+        "ssh.idle_timeout_secs",
+        None,
+        "integer (seconds)",
+        "Time after which an SSH connection without traffic is closed."
+    ),
+    key!(
+        "ssh.max_auth_attempts",
+        None,
+        "integer",
+        "Authentication attempts one SSH connection may make before it is closed."
     ),
     key!(
         "mcp.allowed_origins",

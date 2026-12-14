@@ -18,9 +18,15 @@ http.workspace = true
 base64ct.workspace = true
 tracing.workspace = true
 bytes.workspace = true
+russh.workspace = true
+rand_core.workspace = true
+getrandom.workspace = true
+tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros"] }
+thiserror.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
 cove-test.workspace = true
 tokio.workspace = true
+tempfile.workspace = true
 tower.workspace = true

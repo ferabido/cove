@@ -17,6 +17,7 @@ base64ct.workspace = true
 rgit-cove.workspace = true
 cove-core.workspace = true
 cove-store.workspace = true
+cove-transport.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

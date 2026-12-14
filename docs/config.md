@@ -32,6 +32,14 @@ effective value and its source.
 | `interfaces.git` | `COVE_INTERFACES_GIT` | - | boolean | `true` | Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`. |
 | `git.max_concurrent_packs` | `COVE_GIT_MAX_CONCURRENT_PACKS` | - | integer | `0` | Most fetches that generate a pack at the same time. Further fetches wait up to a minute for a free slot, then get 503 with `Retry-After`. 0: the number of processors. |
 | `git.max_push_bytes` | `COVE_GIT_MAX_PUSH_BYTES` | - | integer | `2147483648` | The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit. |
+| `ssh.enabled` | `COVE_SSH_ENABLED` | - | boolean | `true` | Serve the built-in SSH server (public key authentication only; git over SSH). Host keys are generated in `<data_dir>/ssh` on the first start. |
+| `ssh.listen` | `COVE_SSH_LISTEN` | - | socket address | `"0.0.0.0:2222"` | Address and port the SSH server listens on. |
+| `ssh.rsa_host_key` | `COVE_SSH_RSA_HOST_KEY` | - | boolean | `false` | Also generate and offer an RSA host key, for old clients without Ed25519. Ed25519 is always offered. |
+| `ssh.max_connections` | `COVE_SSH_MAX_CONNECTIONS` | - | integer | `100` | Most SSH connections open at the same time; further ones are closed at once. |
+| `ssh.max_connections_per_address` | `COVE_SSH_MAX_CONNECTIONS_PER_ADDRESS` | - | integer | `10` | Most SSH connections open at the same time from one client address (IPv6: one /64 network). |
+| `ssh.auth_timeout_secs` | `COVE_SSH_AUTH_TIMEOUT_SECS` | - | integer (seconds) | `30` | Time a client has from connecting to a finished authentication before the connection is closed. |
+| `ssh.idle_timeout_secs` | `COVE_SSH_IDLE_TIMEOUT_SECS` | - | integer (seconds) | `600` | Time after which an SSH connection without traffic is closed. |
+| `ssh.max_auth_attempts` | `COVE_SSH_MAX_AUTH_ATTEMPTS` | - | integer | `6` | Authentication attempts one SSH connection may make before it is closed. |
 | `mcp.allowed_origins` | `COVE_MCP_ALLOWED_ORIGINS` | - | list of origins (comma-separated in the environment) | `[]` | Browser origins allowed to call `/mcp` besides the instance's own, like `https://app.example.org` or `http://localhost:*`. Requests without an `Origin` header (every non-browser client) always pass; other origins get 403. |
 | `mcp.max_request_bytes` | `COVE_MCP_MAX_REQUEST_BYTES` | - | integer (bytes) | `4194304` | Largest request body the MCP endpoint accepts (413 above it). |
 | `mcp.max_sessions` | `COVE_MCP_MAX_SESSIONS` | - | integer | `64` | Most MCP sessions open at the same time; a new session beyond it is answered with 503. |

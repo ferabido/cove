@@ -42,6 +42,7 @@ fn command(cwd: &Path, data: &Path) -> Command {
         .args(["--listen", "127.0.0.1:0"])
         .current_dir(cwd)
         .env_clear()
+        .env("COVE_SSH_LISTEN", "127.0.0.1:0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -156,6 +157,13 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
         server.banner
     );
 
+    // The SSH listener comes next (on a random loopback port here, see `command`).
+    let ssh_line = server.next_line();
+    assert!(
+        ssh_line.trim().starts_with("ssh       127.0.0.1:"),
+        "{ssh_line:?}"
+    );
+
     // Without an administrator the banner says what to run (E04.3).
     assert_eq!(
         server.next_line().trim(),
@@ -225,6 +233,7 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
         "{:?}",
         again.banner
     );
+    assert!(again.next_line().trim().starts_with("ssh       127.0.0.1:"));
     assert_eq!(
         again.next_line().trim(),
         format!(
