@@ -157,6 +157,7 @@ struct ShowPage {
     comment_error: Option<String>,
     general_error: Option<String>,
     repo_path: String,
+    planning: super::issue_planning::Sidebar,
 }
 
 fn when(time: Timestamp) -> (String, String) {
@@ -164,7 +165,7 @@ fn when(time: Timestamp) -> (String, String) {
     (i18n::ago(secs), i18n::datetime(secs))
 }
 
-fn parse_number(raw: &str) -> Option<i64> {
+pub(super) fn parse_number(raw: &str) -> Option<i64> {
     raw.parse::<i64>().ok().filter(|n| *n > 0)
 }
 
@@ -279,7 +280,7 @@ fn event_view(
 
 /// Which issue a request is about: owner, repository, number and the path of the page.
 #[derive(Clone, Copy)]
-struct Loc<'a> {
+pub(super) struct Loc<'a> {
     owner: &'a str,
     name: &'a str,
     number: i64,
@@ -287,7 +288,7 @@ struct Loc<'a> {
 }
 
 impl<'a> Loc<'a> {
-    fn new(owner: &'a str, name: &'a str, number: i64, path: &'a str) -> Self {
+    pub(super) fn new(owner: &'a str, name: &'a str, number: i64, path: &'a str) -> Self {
         Loc {
             owner,
             name,
@@ -477,6 +478,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
             .chain(issue_labels.iter().map(|l| l.color.as_str())),
     );
     let base = header.path(&format!("/issues/{number}"));
+    let planning = super::issue_planning::sidebar(ctx, viewer, &header, &reference, can_organize).await;
     let open = issue.state == IssueState::Open;
     let author_name = issue
         .author
@@ -545,6 +547,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         comment_error: extra.comment_error,
         general_error: extra.general_error,
         repo_path: format!("{}/{}", header.owner, header.name),
+        planning,
         base,
         repo: header,
     };
@@ -591,24 +594,24 @@ async fn show(
 // Forms
 
 /// The fields of a posted form (`_csrf` is the session layer's), repeated ones kept in order.
-struct Form(Vec<(String, String)>);
+pub(super) struct Form(Vec<(String, String)>);
 
 impl Form {
-    fn parse(body: &Bytes) -> Option<Form> {
+    pub(super) fn parse(body: &Bytes) -> Option<Form> {
         if body.len() > MAX_BODY_BYTES {
             return None;
         }
         serde_urlencoded::from_bytes(body).ok().map(Form)
     }
 
-    fn get(&self, key: &str) -> &str {
+    pub(super) fn get(&self, key: &str) -> &str {
         self.0
             .iter()
             .find(|(k, _)| k == key)
             .map_or("", |(_, v)| v.as_str())
     }
 
-    fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
+    pub(super) fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
         self.0
             .iter()
             .filter(move |(k, _)| k == key)
@@ -630,7 +633,7 @@ macro_rules! prepare {
 }
 
 /// After a form: the issue page (or an anchor on it) when it worked, the page with the refusal when not.
-async fn finish(
+pub(super) async fn finish(
     ctx: &Ctx,
     user: &SignedInUser,
     headers: &HeaderMap,

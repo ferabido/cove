@@ -56,8 +56,8 @@ mod tests;
 pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, TeamId, TimelineId,
-    TokenId, UserId,
+    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, TeamId, TimeEntryId,
+    TimelineId, TokenId, UserId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME};

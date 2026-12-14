@@ -61,3 +61,8 @@ pub type ApplicationId = Id<ApplicationMarker>;
 pub enum GrantMarker {}
 /// The id of an OAuth grant: what a user consented to for an application.
 pub type GrantId = Id<GrantMarker>;
+
+/// Marker of the tracked times of issues (table `issue_tracked_times`, migration 0043).
+pub enum TimeEntryMarker {}
+/// The id of an entry of tracked time.
+pub type TimeEntryId = Id<TimeEntryMarker>;

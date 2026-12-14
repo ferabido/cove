@@ -63,6 +63,30 @@ struct MilestoneView {
     edit_url: String,
     delete_url: String,
     toggle_url: String,
+    /// The time spent and estimated, when time tracking is on.
+    time: Option<String>,
+}
+
+/// The time text of a milestone (`None` when tracking is off or nothing was tracked or estimated).
+async fn time_text(ctx: &Ctx, viewer: &Viewer, header: &RepoHeader, id: i64) -> Option<String> {
+    let totals = issues::milestone_time(ctx, viewer.actor(), header.repo_ref(), reference(id))
+        .await
+        .ok()?;
+    if !totals.enabled || (totals.spent_seconds == 0 && totals.estimate_seconds == 0) {
+        return None;
+    }
+    let spent = super::issue_planning::format_duration(totals.spent_seconds);
+    Some(if totals.estimate_seconds > 0 {
+        i18n::tf2(
+            "planning.milestone_time",
+            "spent",
+            &spent,
+            "estimate",
+            &super::issue_planning::format_duration(totals.estimate_seconds),
+        )
+    } else {
+        i18n::tf("planning.milestone_spent", "spent", &spent)
+    })
 }
 
 fn view(header: &RepoHeader, milestone: &Milestone) -> MilestoneView {
@@ -80,6 +104,7 @@ fn view(header: &RepoHeader, milestone: &Milestone) -> MilestoneView {
         edit_url: header.path(&format!("/milestones/{id}/edit")),
         delete_url: header.path(&format!("/milestones/{id}/delete")),
         toggle_url: header.path(&format!("/milestones/{id}/toggle")),
+        time: None,
     }
 }
 
@@ -163,6 +188,10 @@ async fn list(
             serde_urlencoded::to_string(&pairs).unwrap_or_default()
         )
     });
+    let mut milestones: Vec<MilestoneView> = page.items.iter().map(|m| view(&header, m)).collect();
+    for (item, milestone) in milestones.iter_mut().zip(&page.items) {
+        item.time = time_text(&ctx, &viewer, &header, milestone.id.get()).await;
+    }
     render(&IndexPage {
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         done: done_text(&query.done),
@@ -170,7 +199,7 @@ async fn list(
         open_url: base.clone(),
         closed_url: format!("{base}?state=closed"),
         new_url: format!("{base}/new"),
-        milestones: page.items.iter().map(|m| view(&header, m)).collect(),
+        milestones,
         next_url,
         repo: header,
     })
@@ -249,7 +278,11 @@ async fn show(
         )
         .html()
         .to_owned(),
-        milestone: view(&header, &milestone),
+        milestone: {
+            let mut item = view(&header, &milestone);
+            item.time = time_text(&ctx, &viewer, &header, id).await;
+            item
+        },
         css,
         done: done_text,
         general_error: None,

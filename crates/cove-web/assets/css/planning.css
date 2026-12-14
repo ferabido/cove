@@ -1,0 +1,39 @@
+/* Dependencies, time tracking and bulk actions of issues (E10.17 to E10.19). */
+.side-sub {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.time-totals {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+
+.time-totals dt {
+  color: var(--color-text-muted);
+}
+
+.time-totals dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.time-entries li {
+  flex-wrap: wrap;
+}
+
+.bulk-bar {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 6px);
+  margin-bottom: var(--space-4);
+  align-items: center;
+}
+
+.bulk-check {
+  margin-right: var(--space-3);
+}

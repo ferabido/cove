@@ -1,0 +1,101 @@
+{
+  "input": {
+    "$defs": {
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      },
+      "TrackersArg": {
+        "description": "Who may track time.",
+        "enum": [
+          "writers",
+          "readers"
+        ],
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "block_close_with_open_blockers": {
+        "description": "Block closing an issue while it has open blockers.",
+        "type": "boolean"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      },
+      "time_trackers": {
+        "$ref": "#/$defs/TrackersArg",
+        "description": "Who may track time: `writers` or `readers`."
+      },
+      "time_tracking": {
+        "description": "Switch time tracking on or off.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "repository"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "TrackersArg": {
+        "description": "Who may track time.",
+        "enum": [
+          "writers",
+          "readers"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "block_close_with_open_blockers": {
+        "description": "An issue with open blockers cannot be closed.",
+        "type": "boolean"
+      },
+      "time_trackers": {
+        "$ref": "#/$defs/TrackersArg",
+        "description": "Who may track time: `writers` (users with write access) or `readers` (every signed-in user who\nmay read the issues)."
+      },
+      "time_tracking": {
+        "description": "Time tracking is on.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "block_close_with_open_blockers",
+      "time_tracking",
+      "time_trackers"
+    ],
+    "type": "object"
+  }
+}
