@@ -327,6 +327,16 @@ Migration 0019 adds `issue_timeline.ref_issue_id` and `ref_comment_id` (both `ON
 body). Parser `issues/refs.rs` (`parse_references`, `strip_code`), rules in `issues/references.rs`
 (who may create one, who sees it, edits).
 
+### Reactions (E10.15)
+
+Migration 0039: `issue_reactions (issue_id, comment_id, user_id, reaction, created_at)`, `comment_id` NULL for
+a reaction to the issue itself; `ON DELETE CASCADE` from `issues`, `issue_timeline` (deleting a comment) and
+`users`. The set of eight names is a CHECK and `cove_core::issues::Reaction`. One reaction of a kind per user
+and target: two partial unique indexes (NULLs are distinct in a unique index). `cove_store::reactions`
+counts per target (`counts`), lists the first users of each reaction (`users`, a `ROW_NUMBER()` window) and
+what one user chose (`of_user`), so the page reads a whole conversation in three queries. Rules and events
+in `cove_core::issues` (`issues/reactions.rs`); who may react is `policy::take_part`.
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

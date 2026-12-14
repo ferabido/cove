@@ -35,7 +35,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::actor::ActorRef;
-use crate::issues::StateReason;
+use crate::issues::{Reaction, StateReason};
 use crate::orgs::OrgVisibility;
 use crate::repos::{Role, Visibility};
 
@@ -136,6 +136,10 @@ pub enum Event {
     IssueTimeDeleted(IssueTimeChange),
     /// The estimate of an issue changed (E10.18).
     IssueEstimateChanged(IssueTimeChange),
+    /// A user reacted to an issue or a comment.
+    IssueReactionAdded(IssueReactionChange),
+    /// A user took a reaction back.
+    IssueReactionRemoved(IssueReactionChange),
     /// A user was mentioned (`@name`) in an issue or a comment for the first time in that text and may
     /// read the issue. Notifications (later) listen to this.
     UserMentioned(UserMentioned),
@@ -203,6 +207,8 @@ impl Event {
             Self::IssueTimeLogged(_) => "issue.time_logged",
             Self::IssueTimeDeleted(_) => "issue.time_deleted",
             Self::IssueEstimateChanged(_) => "issue.estimate_changed",
+            Self::IssueReactionAdded(_) => "issue.reaction_added",
+            Self::IssueReactionRemoved(_) => "issue.reaction_removed",
             Self::UserMentioned(_) => "user.mentioned",
             Self::NewDeviceSignIn(_) => "user.new_device_sign_in",
             Self::AccountDeletionRequested(_) => "user.deletion_requested",
@@ -951,6 +957,36 @@ pub struct IssueTimeChange {
 impl IssueTimeChange {
     pub(crate) fn new(issue: IssueChange, seconds: i64) -> Self {
         Self { issue, seconds }
+    }
+}
+/// A user reacted to an issue or a comment, or took the reaction back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct IssueReactionChange {
+    /// The issue.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The comment; `None`: the issue itself.
+    pub comment: Option<CommentId>,
+    /// Who reacted.
+    pub user: UserId,
+    /// The reaction.
+    pub reaction: Reaction,
+}
+
+impl IssueReactionChange {
+    pub(crate) fn new(
+        issue: IssueChange,
+        comment: Option<CommentId>,
+        user: UserId,
+        reaction: Reaction,
+    ) -> Self {
+        Self {
+            issue,
+            comment,
+            user,
+            reaction,
+        }
     }
 }
 

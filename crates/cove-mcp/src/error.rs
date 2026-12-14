@@ -243,6 +243,9 @@ fn conflict_message(code: &str) -> &'static str {
         codes::CURRENT_VERSION => {
             "The newest version is the current text and stays. Edit the content first, or delete an earlier version."
         }
+        codes::CONVERSATION_LOCKED => {
+            "The conversation is locked: only collaborators may comment or react. A writer can unlock it with unlock_issue."
+        }
         codes::COLLABORATOR_EXISTS => {
             "The user is a collaborator already. Use set_collaborator_role to change their role."
         }

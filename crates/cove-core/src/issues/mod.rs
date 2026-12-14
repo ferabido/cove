@@ -53,6 +53,7 @@ mod mentions;
 mod milestones;
 mod policy;
 mod query;
+mod reactions;
 mod references;
 mod refs;
 mod settings;
@@ -97,6 +98,10 @@ pub use time_tracking::{
     AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
     UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
     my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
+};
+pub use reactions::{
+    REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
+    TargetReactions, add_reaction, list_conversation_reactions, list_reactions, remove_reaction,
 };
 
 use cove_store::Timestamp;
@@ -608,6 +613,11 @@ async fn finish_load(
         (Some(issue), Some(kind)) => Ok((granted, issue, kind)),
         _ => Err(Error::NotFound),
     }
+}
+
+/// Whether the conversation of the issue is locked (E10.16).
+fn is_locked(_row: &IssueRow) -> bool {
+    false
 }
 
 fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {

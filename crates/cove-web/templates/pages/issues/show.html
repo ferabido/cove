@@ -1,6 +1,7 @@
 {% extends "layout/app.html" %}
 {% import "layout/macros.html" as m %}
 {% import "layout/editor.html" as e %}
+{% import "partials/reactions.html" as r %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
 {% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}
@@ -38,6 +39,7 @@
 </div>
 <div class="box-body">
 {%- if body_html.is_empty() %}<p class="muted">{{ crate::i18n::t("issue.no_description") }}</p>{%- else %}<div class="markdown">{{ body_html|safe }}</div>{%- endif %}
+{{ r::bar(issue_reactions, shell.csrf) }}
 </div>
 </article>
 <section id="timeline" class="timeline" aria-label="{{ crate::i18n::t("issue.timeline") }}">
@@ -62,7 +64,8 @@
 </span>
 {%- endif %}
 </div>
-<div class="box-body"><div class="markdown">{{ c.html|safe }}</div></div>
+<div class="box-body"><div class="markdown">{{ c.html|safe }}</div>
+{{ r::bar(c.reactions, shell.csrf) }}</div>
 </article>
 {%- endif %}
 {%- if let Some(ev) = entry.event %}

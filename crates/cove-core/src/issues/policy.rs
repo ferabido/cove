@@ -112,3 +112,22 @@ pub(crate) fn delete_version(
     }
     not_archived(granted)
 }
+/// Take part in the conversation of an issue (comment on it, react to it or to a comment): everyone who
+/// may open an issue ([`participate`]); while the conversation is `locked` only collaborators, the
+/// writers of the unit (Gitea's rule, routers/web/repo/issue.go `NewComment`, `ChangeIssueReaction`).
+/// Returns the user.
+///
+/// Errors: as for [`participate`]; `Conflict` [`codes::CONVERSATION_LOCKED`] for everyone else while the
+/// conversation is locked.
+pub(crate) fn take_part(
+    actor: &Actor,
+    granted: &Authorized,
+    unit: Unit,
+    locked: bool,
+) -> Result<UserId, Error> {
+    let user = participate(actor, granted, unit)?;
+    if locked && !writes(granted, unit) {
+        return Err(Error::conflict(codes::CONVERSATION_LOCKED));
+    }
+    Ok(user)
+}

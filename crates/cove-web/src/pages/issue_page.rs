@@ -23,6 +23,7 @@ use cove_core::issues::{
 use cove_core::users::UserRef;
 use cove_core::{CommentId, Ctx, Error, PageRequest, Timestamp};
 
+use super::issue_extras::{self, ReactionBar};
 use super::issue_list::Chip;
 use super::issues::{LabelOption, MilestoneOption};
 use super::markup::{self, Targets};
@@ -87,6 +88,7 @@ struct CommentView {
     can_edit: bool,
     edit_action: String,
     delete_url: String,
+    reactions: ReactionBar,
 }
 
 struct EventView {
@@ -142,6 +144,7 @@ struct ShowPage {
     body_html: String,
     body_edited: Option<String>,
     body_history_url: String,
+    issue_reactions: ReactionBar,
     entries: Vec<EntryView>,
     next_url: Option<String>,
     first_url: Option<String>,
@@ -386,12 +389,19 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
     let targets: Targets = markup::resolve(ctx, actor, &header.repo_ref(), Some(number), &htmls).await;
     let linked = |html: &str| markup::link(html, &targets, &header.owner, &header.name);
 
+    let comment_ids: Vec<CommentId> = comment_rendered.iter().map(|(id, _)| *id).collect();
+    let base = header.path(&format!("/issues/{number}"));
+    let (issue_reactions, mut comment_reactions) =
+        issue_extras::bars(ctx, actor, &reference, &base, &comment_ids, writable).await;
     let entries: Vec<EntryView> = timeline
         .items
         .iter()
         .filter_map(|entry| {
             let id = entry.id.get();
             if let TimelineEvent::Comment { body, edited_at, .. } = &entry.event {
+                let position = comment_ids.iter().position(|cid| *cid == entry.id)?;
+                let reactions =
+                    std::mem::replace(&mut comment_reactions[position], issue_extras::empty_bar());
                 let (ago, title) = when(entry.created_at);
                 let html = comment_rendered
                     .iter()
@@ -419,6 +429,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
                         can_edit: writable && (header.can_write || mine),
                         edit_action: format!("{base}/edit"),
                         delete_url: format!("{base}/delete"),
+                        reactions,
                     }),
                     event: None,
                 })
@@ -526,6 +537,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         body_html: linked(body_rendered.html()),
         body_edited: issue.edited_at.map(|t| when(t).0),
         body_history_url: header.path(&format!("/issues/{number}/history")),
+        issue_reactions,
         entries,
         next_url: timeline
             .next_cursor
