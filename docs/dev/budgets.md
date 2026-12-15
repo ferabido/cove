@@ -96,7 +96,7 @@ ignored stubs exist):
 | `code.file` | file reading (text, binary, big file) | E07 |
 | `code.history` | history of a branch and of a path (follows renames) | E07 |
 | `code.diff` | diff of a commit and between refs | E07 |
-| `code.search` | code search | E07 |
+| `code.search` | code search (done, E07.5) | E07 |
 | `mcp.*` | the MCP tools on top of them | E24.x per tool |
 | `pages.*` | code pages, 304 on unchanged tip | E24.8 |
 

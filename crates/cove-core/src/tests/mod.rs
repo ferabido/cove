@@ -5,6 +5,7 @@ mod audit;
 mod auth_sources;
 mod bootstrap;
 mod code;
+mod code_search;
 mod collaborators;
 mod deploy_keys;
 mod discovery;

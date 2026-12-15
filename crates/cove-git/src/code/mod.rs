@@ -8,6 +8,7 @@
 //! | `rev` | [`resolve_revision`](crate::RepoStorage::resolve_revision): branch, tag, `HEAD`, full and short ids |
 //! | `refs` | [`list_references`](crate::RepoStorage::list_references): branches and tags with ahead/behind |
 //! | `tree` | [`list_directory`](crate::RepoStorage::list_directory), [`last_commits`](crate::RepoStorage::last_commits), [`find_files`](crate::RepoStorage::find_files) |
+//! | `grep` | [`search_code`](crate::RepoStorage::search_code): the library's grep on a revision |
 //! | `blob` | [`path_info`](crate::RepoStorage::path_info), [`read_file`](crate::RepoStorage::read_file), [`stream_file`](crate::RepoStorage::stream_file) |
 //!
 //! Every operation that takes a revision resolves it inside the same library call, so one call sees one
@@ -19,6 +20,7 @@
 //! the empty path is the root. Names that are not UTF-8 are shown with replacement characters.
 
 mod blob;
+mod grep;
 mod refs;
 mod rev;
 #[cfg(any(test, feature = "test-support"))]
@@ -30,6 +32,7 @@ mod tree;
 pub use blob::{
     FileBytes, FileStream, LfsPointer, MAX_READ_BYTES, PathInfo, ReadFile, StreamFile, parse_lfs_pointer,
 };
+pub use grep::{SearchCode, SearchFile, SearchLine, SearchMode, SearchPosition, SearchResult, SearchStop};
 pub use refs::{Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList};
 pub use rev::{Revision, RevisionKind};
 #[cfg(any(test, feature = "test-support"))]

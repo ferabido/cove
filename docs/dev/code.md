@@ -118,12 +118,59 @@ and has no `next_line`), and a range after the last line is `lines/out_of_range`
 `read_raw` streams bytes for files only (a directory, submodule or symbolic link is `not_a_file`; use
 `read_file` to see what they are). `offset` past the end is `offset/out_of_range`.
 
+## Code search (E07.5)
+
+`RepoStorage::search_code(id, SearchCode, deadline) -> SearchResult` wraps the library's `grep` on the tree
+of a commit; `cove_core::code::search_code(ctx, actor, SearchCode) -> SearchResults` is the service.
+
+```rust
+// cove_core::code
+search_code(ctx, actor, SearchCode { repo, rev, query, mode: Fixed|Regex, case_sensitive, whole_word, under,
+    include: Vec<String>, exclude: Vec<String>, context, max_matches, max_files, max_bytes, cursor }) -> SearchResults
+// SearchResults { revision, files: Vec<SearchFile { path, lines: Vec<SearchLine { line, text, is_match, column,
+//     truncated }>, matches }>, matches, binary_files, complete, status: SearchStatus, next_cursor }
+// SearchStatus: Complete | MatchLimit | FileLimit | ByteLimit | TimeBudget
+```
+
+- Patterns: `Fixed` (plain text) or `Regex` (rgit's Perl mode, the Rust `regex` syntax: linear time, no
+  look-around or back-references). A regex that does not compile is `Invalid query/invalid`. Case is
+  insensitive unless `case_sensitive`; `whole_word` adds word boundaries. A query is one line, 1,024 bytes.
+- Path filters: `under` (a directory) and glob lists `include` / `exclude` (at most 20 globs of 256 bytes).
+  A glob without `/` matches the file name at any depth (`*.rs`), one with `/` is relative to `under`
+  (`src/**/*.rs`); `**`, `*`, `?`, `[..]` as in git's `glob` pathspec. They become library pathspecs, so
+  excluded directories are not read.
+- Context: `context` lines before and after each match (at most 10), marked `is_match: false`.
+- Caps, so a result fits a model's context: `max_matches` (default 50, at most 200), `max_files` (default
+  the number of matches, at most 50), `max_bytes` for the text of all lines (default 32 KiB, at most 256 KiB;
+  the first line is always returned) and 500 bytes per line (`truncated`). A cap stops the search only
+  when more exists; `status` and `complete` say why it ended. `TimeBudget`: `SEARCH_BUDGET` = 5 s, checked
+  between files; the hard deadline of the call (10 s, or the MCP call's) cancels through `Cancel` and is
+  `DeadlineExceeded`.
+- Binary files (NUL in the first 8,000 bytes) are not searched by line; the ones that contain the query
+  are listed in `binary_files` (at most 100). Symbolic links and submodules are not searched.
+- Cursor: `Cursor("search", (commit, path, line))`; the commit pins the revision (`rev` is ignored with a
+  cursor), lines up to `line` of `path` are done (`u64::MAX`: the whole file). A time stop that returned no
+  file has no cursor: narrow the search instead.
+- Errors: `Invalid` on `query`, `revision`, `path`, `include`/`exclude`, `context`, `max_matches`,
+  `max_files`, `max_bytes`, `cursor`.
+
+rgit gaps (worked around in `code/grep.rs`, not reimplemented): (1) the grep iterator yields only files
+**with** matches, so there is no "searched up to here" position after files without matches; (2) it cannot
+start at a path, so resuming searches the files before the cursor again (cheap in result size, not in
+time); (3) there is no time budget in `GrepOptions` (only `Cancel`), so the budget is checked between files
+and one huge file runs until the deadline; (4) no cap on files or bytes (counted here; `max_count` is per
+file and is passed as `max_matches + 1`); (5) globs are lenient (a malformed `[a` matches nothing, it is no
+error). A trigram index (E16.2) is the answer for repeated searches in large repositories.
+
 ## Tests
 
 `cargo test -p cove-git --lib code` (revisions with slashes, short ids, annotated tags, pages with
 divergence, directory kinds and cursors, last commits and an exhausted budget, fuzzy search, every file kind,
-streams, a stalled consumer, a 1 GiB blob), `cargo test -p cove-core --lib tests::code` (permission checks
-of every service, validation, pagination, each content kind).
+streams, a stalled consumer, a 1 GiB blob; `code::grep`: patterns, case, path filters, context, resumption,
+caps, time budget, deadline), `cargo test -p cove-core --lib tests::code` (permission checks
+of every service, validation, pagination, each content kind; `tests::code_search` for the search).
+Budget `code.search` (`cargo test -p cove-test --test budgets code_search`): a full read of the tree, a capped
+search and the page after it on the reference repository.
 
 ## Resources (E03.11)
 

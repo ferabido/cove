@@ -39,6 +39,11 @@ ms = 60000
 queries = 30
 bytes = 20000000
 
+[ci.limits."code.search"]
+ms = 15000
+queries = 8
+bytes = 300000
+
 [local]
 repository = "large"
 
@@ -70,3 +75,8 @@ queries = 8
 ms = 20000
 queries = 20
 bytes = 400000000
+
+[local.limits."code.search"]
+ms = 3000
+queries = 6
+bytes = 300000
