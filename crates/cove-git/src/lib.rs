@@ -15,6 +15,7 @@
 //! for code without a runtime (start-up, tests). A new operation is a typed function here.
 
 mod cache;
+pub mod code;
 mod executor;
 mod last_commit;
 pub mod receive;
@@ -73,6 +74,25 @@ pub enum GitError {
     /// branch).
     #[error("no such branch")]
     NoSuchBranch,
+    /// A revision (branch, tag, commit id) names nothing in the repository, or nothing that leads to a
+    /// commit. See [`code`].
+    #[error("revision not found")]
+    RevisionNotFound,
+    /// An abbreviated object id matches more than one object.
+    #[error("ambiguous revision")]
+    AmbiguousRevision,
+    /// The path does not exist at the revision (or leads through a file or a symbolic link).
+    #[error("path not found")]
+    PathNotFound,
+    /// The path is not a valid path inside a repository (empty or `.`/`..` component, NUL byte).
+    #[error("invalid path")]
+    InvalidPath,
+    /// The path is not a directory (an operation on a directory).
+    #[error("not a directory")]
+    NotADirectory,
+    /// The path is not a file (an operation on file content).
+    #[error("not a file")]
+    NotAFile,
     /// Any other failure of a library call, as text.
     #[error("git operation failed: {0}")]
     Library(String),

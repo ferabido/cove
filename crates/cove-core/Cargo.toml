@@ -37,6 +37,8 @@ toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-# `RepoStorage::test_commit`: history for the tests without a git program.
+# History for the tests without a git program (`RepoStorage::test_commit`, `GitRepo::test_commit`).
 cove-git = { workspace = true, features = ["test-support"] }
+futures-core.workspace = true
+bytes.workspace = true
 tracing-subscriber.workspace = true
