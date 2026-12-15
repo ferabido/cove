@@ -14,7 +14,7 @@
 //!
 //! One [`BulkOutcome`] per issue, in the order given (duplicates dropped): applied, or the first failure
 //! with the step it came at. The parts of one issue run in this order: labels off, labels on, assignees
-//! off, assignees on, milestone, state. Parts that ran before a failure stay done (each is a change of its
+//! off, assignees on, milestone, project off, project on, state. Parts that ran before a failure stay done (each is a change of its
 //! own); repeating the call is safe because every part changes nothing when it already holds. An issue
 //! the actor cannot see fails with `NotFound`, exactly as one that does not exist.
 //!
@@ -23,6 +23,7 @@
 //! At most [`MAX_BULK_ISSUES`] issues (`Invalid` on `issues`: [`codes::TOO_LONG`]), at least one issue
 //! and one change (`Invalid` [`codes::REQUIRED`]).
 
+use cove_store::ids::ProjectId;
 use serde::Deserialize;
 
 use super::{IssueRef, IssueState, LabelRef, MilestoneRef, StateReason};
@@ -57,6 +58,12 @@ pub struct BulkChange {
     /// Take every issue out of its milestone (ignored when `milestone` is given).
     #[serde(default)]
     pub clear_milestone: bool,
+    /// Put every issue on the board of this project, in its default column (E21.4).
+    #[serde(default)]
+    pub add_to_project: Option<ProjectId>,
+    /// Take every issue off the board of this project.
+    #[serde(default)]
+    pub remove_from_project: Option<ProjectId>,
     /// Close or reopen every issue.
     #[serde(default)]
     pub state: Option<IssueState>,
@@ -70,7 +77,7 @@ pub struct BulkChange {
 #[non_exhaustive]
 pub struct BulkFailure {
     /// The part that failed: `remove_labels`, `add_labels`, `remove_assignees`, `add_assignees`,
-    /// `milestone` or `state`; `issue` when the issue itself could not be used.
+    /// `milestone`, `remove_from_project`, `add_to_project` or `state`; `issue` when the issue itself could not be used.
     pub step: &'static str,
     /// The error of that part.
     pub error: Error,
@@ -122,6 +129,8 @@ fn validate(change: &BulkChange) -> Result<(), Error> {
         && change.remove_assignees.is_empty()
         && change.milestone.is_none()
         && !change.clear_milestone
+        && change.add_to_project.is_none()
+        && change.remove_from_project.is_none()
         && change.state.is_none();
     if nothing {
         return Err(Error::invalid("changes", codes::REQUIRED));
@@ -168,6 +177,31 @@ async fn apply(ctx: &Ctx, actor: &Actor, issue: &IssueRef, change: &BulkChange) 
         super::set_issue_milestone(ctx, actor, issue.clone(), None)
             .await
             .map_err(step("milestone"))?;
+    }
+    if let Some(project) = change.remove_from_project {
+        match crate::projects::remove_card(
+            ctx,
+            actor,
+            project,
+            crate::projects::CardRef::Issue(issue.clone()),
+        )
+        .await
+        {
+            // Not on the board: nothing to take off.
+            Ok(()) | Err(Error::NotFound) => {}
+            Err(error) => return Err(step("remove_from_project")(error)),
+        }
+    }
+    if let Some(project) = change.add_to_project {
+        let input = crate::projects::AddCard {
+            project,
+            issue: issue.clone(),
+            column: None,
+            slot: crate::projects::Slot::Bottom,
+        };
+        crate::projects::add_card(ctx, actor, input)
+            .await
+            .map_err(step("add_to_project"))?;
     }
     match change.state {
         Some(IssueState::Closed) => {

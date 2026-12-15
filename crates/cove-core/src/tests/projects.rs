@@ -1196,3 +1196,145 @@ async fn deleting_things_cleans_up() {
         Some(Error::NotFound)
     );
 }
+
+#[tokio::test]
+async fn the_project_filter_and_the_bulk_action() {
+    use crate::issues::{BulkChange, IssueQuery, StateFilter};
+    use crate::repos::RepoRef;
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let repo = f.create(f.alice, "site", Visibility::Public).await;
+    let a = new_issue(&f, &alice, repo.id, "a").await;
+    let b = new_issue(&f, &alice, repo.id, "b").await;
+    let c = new_issue(&f, &alice, repo.id, "c").await;
+    let project = mk(
+        &f,
+        &alice,
+        ProjectOwner::Repository(repo.id.into()),
+        "B",
+        Template::BasicKanban,
+    )
+    .await;
+    let private = mk(
+        &f,
+        &alice,
+        ProjectOwner::User(UserRef::Id(f.alice)),
+        "Mine",
+        Template::None,
+    )
+    .await;
+
+    let change = |issues: Vec<IssueRef>| BulkChange {
+        issues,
+        add_labels: vec![],
+        remove_labels: vec![],
+        add_assignees: vec![],
+        remove_assignees: vec![],
+        milestone: None,
+        clear_milestone: false,
+        add_to_project: Some(project),
+        remove_from_project: None,
+        state: None,
+        state_reason: None,
+    };
+    let ghost = IssueRef::new(repo.id, 99);
+    let result = issues::bulk_update_issues(f.ctx(), &alice, change(vec![a.clone(), b.clone(), ghost]))
+        .await
+        .unwrap();
+    assert_eq!((result.applied(), result.failed()), (2, 1));
+    assert_eq!(
+        result.outcomes[2].failure.as_ref().unwrap().error,
+        Error::NotFound
+    );
+    // Bob only reads: his bulk add fails for every issue, with the permission error.
+    let refused = issues::bulk_update_issues(f.ctx(), &bob, change(vec![c.clone()]))
+        .await
+        .unwrap();
+    let failure = refused.outcomes[0].failure.as_ref().unwrap();
+    assert_eq!(
+        (failure.step, &failure.error),
+        ("add_to_project", &Error::Forbidden)
+    );
+
+    let numbers = |items: Vec<issues::ListedIssue>| -> Vec<i64> {
+        let mut numbers: Vec<i64> = items.iter().map(|i| i.issue.number).collect();
+        numbers.sort_unstable();
+        numbers
+    };
+    let list = |query: IssueQuery| {
+        let (f, alice) = (&f, alice.clone());
+        async move {
+            issues::list_issues(f.ctx(), &alice, query, PageRequest::first())
+                .await
+                .map(|page| numbers(page.items))
+        }
+    };
+    let base = || IssueQuery {
+        repo: Some(RepoRef::Id(repo.id)),
+        state: StateFilter::All,
+        ..IssueQuery::default()
+    };
+    assert_eq!(
+        list(IssueQuery {
+            project: Some(project),
+            ..base()
+        })
+        .await
+        .unwrap(),
+        [1, 2]
+    );
+    assert_eq!(
+        list(IssueQuery {
+            no_project: true,
+            ..base()
+        })
+        .await
+        .unwrap(),
+        [3]
+    );
+    let counts = issues::count_issues(
+        f.ctx(),
+        &alice,
+        IssueQuery {
+            project: Some(project),
+            ..base()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!((counts.open, counts.closed), (2, 0));
+    // A project the actor may not see is not found, also as a filter.
+    assert_eq!(
+        issues::list_issues(
+            f.ctx(),
+            &bob,
+            IssueQuery {
+                project: Some(private),
+                ..base()
+            },
+            PageRequest::first()
+        )
+        .await
+        .err(),
+        Some(Error::NotFound)
+    );
+
+    // Take them off again; an issue that is not on the board is skipped.
+    let off = BulkChange {
+        add_to_project: None,
+        remove_from_project: Some(project),
+        ..change(vec![a.clone(), c.clone()])
+    };
+    let result = issues::bulk_update_issues(f.ctx(), &alice, off).await.unwrap();
+    assert_eq!(result.applied(), 2);
+    assert_eq!(
+        list(IssueQuery {
+            project: Some(project),
+            ..base()
+        })
+        .await
+        .unwrap(),
+        [2]
+    );
+}

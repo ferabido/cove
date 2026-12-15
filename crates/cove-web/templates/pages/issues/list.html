@@ -43,6 +43,16 @@
 <option value="{{ milestone.title }}"{% if milestone.selected %} selected{% endif %}>{{ milestone.title }}</option>
 {%- endfor %}
 </select></label>
+{%- if !project_opts.is_empty() %}
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.project") }}</span>
+<select class="select" name="project">
+<option value="">{{ crate::i18n::t("issues.any") }}</option>
+<option value="!none"{% if no_project_selected %} selected{% endif %}>{{ crate::i18n::t("issues.no_project") }}</option>
+{%- for project in project_opts %}
+<option value="{{ project.id }}"{% if project.selected %} selected{% endif %}>{{ project.title }}</option>
+{%- endfor %}
+</select></label>
+{%- endif %}
 <label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.assignee") }}</span><input class="input" type="text" name="assignee" value="{{ p.assignee }}" maxlength="64" autocapitalize="none" spellcheck="false"></label>
 <label class="check"><input type="checkbox" name="no_assignee" value="1"{% if p.no_assignee %} checked{% endif %}><span>{{ crate::i18n::t("issues.unassigned") }}</span></label>
 <label class="issue-field"><span class="hint">{{ crate::i18n::t("issues.author") }}</span><input class="input" type="text" name="author" value="{{ p.author }}" maxlength="64" autocapitalize="none" spellcheck="false"></label>
@@ -71,6 +81,10 @@
 <option value="remove_label">{{ crate::i18n::t("issues.bulk_remove_label") }}</option>
 <option value="set_milestone">{{ crate::i18n::t("issues.bulk_set_milestone") }}</option>
 <option value="clear_milestone">{{ crate::i18n::t("issues.bulk_clear_milestone") }}</option>
+{%- if !project_opts.is_empty() %}
+<option value="add_to_project">{{ crate::i18n::t("issues.bulk_add_to_project") }}</option>
+<option value="remove_from_project">{{ crate::i18n::t("issues.bulk_remove_from_project") }}</option>
+{%- endif %}
 <option value="assign">{{ crate::i18n::t("issues.bulk_assign") }}</option>
 <option value="unassign">{{ crate::i18n::t("issues.bulk_unassign") }}</option>
 <option value="close">{{ crate::i18n::t("issues.bulk_close") }}</option>
@@ -82,6 +96,11 @@
 <select class="select select-inline" name="milestone" aria-label="{{ crate::i18n::t("issues.milestone") }}">
 {%- for milestone in milestone_opts %}<option value="{{ milestone.title }}">{{ milestone.title }}</option>{%- endfor %}
 </select>
+{%- if !project_opts.is_empty() %}
+<select class="select select-inline" name="project" aria-label="{{ crate::i18n::t("issues.project") }}">
+{%- for project in project_opts %}<option value="{{ project.id }}">{{ project.title }}</option>{%- endfor %}
+</select>
+{%- endif %}
 <input class="input select-inline" name="user" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{{ crate::i18n::t("issues.bulk_user") }}" placeholder="{{ crate::i18n::t("issues.bulk_user") }}">
 <select class="select select-inline" name="reason" aria-label="{{ crate::i18n::t("issue.reason") }}">
 <option value="completed">{{ crate::i18n::t("issue.reason_completed") }}</option>

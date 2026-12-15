@@ -123,7 +123,7 @@ spec!(
     BULK_UPDATE_ISSUES,
     "bulk_update_issues",
     "Change several issues at once",
-    "Apply the same change to up to 100 issues of one or more repositories: labels to add or remove, assignees to add or remove, a milestone (or clear_milestone) and a state (closed with a reason, or open). Each issue is checked on its own: the result lists, per issue, whether everything applied or which part failed and why, and the other issues are changed anyway. Parts that ran before a failure stay done; repeating the call is safe.",
+    "Apply the same change to up to 100 issues of one or more repositories: labels to add or remove, assignees to add or remove, a milestone (or clear_milestone), a project to add them to or remove them from (add_to_project, remove_from_project) and a state (closed with a reason, or open). Each issue is checked on its own: the result lists, per issue, whether everything applied or which part failed and why, and the other issues are changed anyway. Parts that ran before a failure stay done; repeating the call is safe.",
     Effect::Write { idempotent: true },
     WRITE_SCOPES
 );
@@ -780,6 +780,13 @@ pub struct BulkInput {
     /// Take every issue out of its milestone (ignored when milestone is given).
     #[serde(default)]
     pub clear_milestone: bool,
+    /// Put every issue on this project's board (its id), in the default column; each issue must be one
+    /// the project can hold.
+    #[serde(default)]
+    pub add_to_project: Option<i64>,
+    /// Take every issue off this project's board (its id).
+    #[serde(default)]
+    pub remove_from_project: Option<i64>,
     /// `closed` closes the issues, `open` reopens them.
     #[serde(default)]
     pub state: Option<StateArg>,
@@ -798,7 +805,7 @@ pub struct BulkItem {
     /// Everything applied.
     pub ok: bool,
     /// When not ok: the part that failed (`remove_labels`, `add_labels`, `remove_assignees`,
-    /// `add_assignees`, `milestone` or `state`).
+    /// `add_assignees`, `milestone`, `remove_from_project`, `add_to_project` or `state`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed_part: Option<String>,
     /// When not ok: the error code (`not_found`, `forbidden`, `conflict`, `invalid`, ...).
@@ -839,6 +846,8 @@ async fn bulk_update_issues(call: ToolCall, input: BulkInput) -> Result<BulkView
         remove_assignees: input.remove_assignees.into_iter().map(Into::into).collect(),
         milestone: input.milestone.map(Into::into),
         clear_milestone: input.clear_milestone,
+        add_to_project: input.add_to_project.map(cove_core::ProjectId::new),
+        remove_from_project: input.remove_from_project.map(cove_core::ProjectId::new),
         state: input.state.map(Into::into),
         state_reason: input.state_reason.map(Into::into),
     };

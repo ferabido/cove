@@ -21,6 +21,7 @@ use cove_core::issues::{
     self, AddTime, BulkChange, DependencyChange, DependencyIssue, IssueRef, IssueState, LabelRef,
     MilestoneRef, Relation, StateReason,
 };
+use cove_core::projects::{self, AddCard, CardRef, Slot};
 use cove_core::repos::RepoRef;
 use cove_core::users::UserRef;
 use cove_core::{Ctx, Error, PageRequest, TimeEntryId};
@@ -36,6 +37,7 @@ pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/issues/{number}/dependencies", post(dependencies))
         .route("/{owner}/{repo}/issues/{number}/time", post(time))
+        .route("/{owner}/{repo}/issues/{number}/project", post(project))
         .route("/{owner}/{repo}/issues/bulk", post(bulk))
 }
 
@@ -133,6 +135,19 @@ pub(crate) struct TimeBlock {
     pub(crate) by_user: Vec<(String, String)>,
 }
 
+/// A project the issue is on.
+pub(crate) struct ProjectLine {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+    pub(crate) column: String,
+}
+
+/// A project the issue could be put on.
+pub(crate) struct ProjectChoice {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+}
+
 /// What the page of an issue shows for dependencies and time.
 pub(crate) struct Sidebar {
     pub(crate) blocked_by: Vec<DependencyLink>,
@@ -141,6 +156,10 @@ pub(crate) struct Sidebar {
     pub(crate) hidden_blocks: i64,
     pub(crate) can_link: bool,
     pub(crate) time: Option<TimeBlock>,
+    /// The projects the issue is on (E21.4).
+    pub(crate) projects: Vec<ProjectLine>,
+    /// Projects it can be added to; empty unless the viewer may organize.
+    pub(crate) project_choices: Vec<ProjectChoice>,
 }
 
 fn link(header: &RepoHeader, issue: DependencyIssue) -> DependencyLink {
@@ -230,7 +249,35 @@ pub(crate) async fn sidebar(
             time = None;
         }
     }
+    let on: Vec<ProjectLine> = cove_core::projects::issue_projects(ctx, actor, issue.clone())
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|project| ProjectLine {
+            id: project.project.get(),
+            title: project.title,
+            column: project.column_title,
+        })
+        .collect();
+    let project_choices = if can_organize {
+        cove_core::projects::list_candidate_projects(ctx, actor, issue.clone())
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|project| {
+                project.state == IssueState::Open && !on.iter().any(|line| line.id == project.id.get())
+            })
+            .map(|project| ProjectChoice {
+                id: project.id.get(),
+                title: project.title,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Sidebar {
+        projects: on,
+        project_choices,
         blocked_by,
         blocks,
         hidden_blocked_by,
@@ -302,6 +349,54 @@ async fn dependencies(
             .map(|_| Some("side-dependencies".to_owned()))
         }
     };
+    finish(
+        &ctx,
+        &user,
+        &headers,
+        &Loc::new(&owner, &name, number, &path),
+        result,
+        None,
+    )
+    .await
+}
+
+/// Put the issue on a project's board, or take it off.
+async fn project(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    headers: HeaderMap,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (number, form, path) = match prepare(&number, &body, &owner, &name) {
+        Ok(prepared) => prepared,
+        Err(response) => return response,
+    };
+    let issue = IssueRef::new(RepoRef::name(owner.clone(), name.clone()), number);
+    let actor = user.actor();
+    let result = match form.get("project").parse::<i64>() {
+        Err(_) => Err(Error::invalid("project", cove_core::codes::INVALID)),
+        Ok(id) => {
+            let id = cove_core::ProjectId::new(id);
+            if form.get("action") == "remove" {
+                projects::remove_card(&ctx, actor, id, CardRef::Issue(issue)).await
+            } else {
+                projects::add_card(
+                    &ctx,
+                    actor,
+                    AddCard {
+                        project: id,
+                        issue,
+                        column: None,
+                        slot: Slot::Bottom,
+                    },
+                )
+                .await
+                .map(|_| ())
+            }
+        }
+    }
+    .map(|()| Some("side-projects".to_owned()));
     finish(
         &ctx,
         &user,
@@ -419,6 +514,8 @@ async fn bulk(
         remove_assignees: Vec::new(),
         milestone: None,
         clear_milestone: false,
+        add_to_project: None,
+        remove_from_project: None,
         state: None,
         state_reason: None,
     };
@@ -429,6 +526,13 @@ async fn bulk(
             .push(LabelRef::Name(field("label").to_owned())),
         "set_milestone" => change.milestone = Some(MilestoneRef::Title(field("milestone").to_owned())),
         "clear_milestone" => change.clear_milestone = true,
+        "add_to_project" | "remove_from_project" => match field("project").parse::<i64>() {
+            Ok(id) if field("op") == "add_to_project" => {
+                change.add_to_project = Some(cove_core::ProjectId::new(id));
+            }
+            Ok(id) => change.remove_from_project = Some(cove_core::ProjectId::new(id)),
+            Err(_) => return back(vec![(BULK_FAILED, "none".to_owned())]),
+        },
         "assign" => change.add_assignees.push(UserRef::Name(field("user").to_owned())),
         "unassign" => change
             .remove_assignees

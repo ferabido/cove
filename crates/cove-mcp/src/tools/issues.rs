@@ -53,7 +53,7 @@ spec!(
     LIST_ISSUES,
     "list_issues",
     "List issues",
-    "List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.",
+    "List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, project (an id) or no_project, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.",
     Effect::Read,
     READ_SCOPES
 );
@@ -360,6 +360,23 @@ pub struct MilestoneBrief {
     pub state: StateArg,
 }
 
+/// A project an issue is on, with its column there.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ProjectBrief {
+    /// The project's id (for the tools of the projects toolset).
+    pub id: i64,
+    /// The project's title (user content).
+    pub title: Untrusted,
+    /// `repository`, `organization` or `user`.
+    pub scope: &'static str,
+    /// `open` or `closed`.
+    pub state: StateArg,
+    /// The id of the column the issue is in.
+    pub column_id: i64,
+    /// The title of that column (user content).
+    pub column: Untrusted,
+}
+
 /// An issue with what hangs on it.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct IssueDetail {
@@ -395,6 +412,9 @@ pub struct IssueDetail {
     /// The milestone, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub milestone: Option<MilestoneBrief>,
+    /// The projects whose board the issue is on, with its column (up to 30); absent when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ProjectBrief>,
     /// The position among the pinned issues (1 to 3); absent when not pinned.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pin_position: Option<u32>,
@@ -423,7 +443,7 @@ pub struct TimelineItem {
     pub id: i64,
     /// `comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,
     /// `demilestoned`, `assigned`, `unassigned`, `referenced`, `pinned`, `unpinned`, `locked`, `unlocked`,
-    /// `due_changed` or `other`.
+    /// `due_changed`, `project_added`, `project_moved`, `project_removed` or `other`.
     pub kind: String,
     /// Who did it (user name); absent for the server or a deleted account.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -466,6 +486,10 @@ pub struct TimelineItem {
     /// `due_changed`: the due date after (RFC 3339, UTC); absent when removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due_to: Option<String>,
+    /// `project_added`, `project_moved`, `project_removed`: the project's title (user content). The
+    /// columns are in from (before) and to (after) as user content; `project_added` has to only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<Untrusted>,
 }
 
 /// Where another issue mentions this one.
@@ -503,6 +527,7 @@ impl TimelineItem {
             lock_reason: None,
             due_from: None,
             due_to: None,
+            project: None,
         };
         let kind = match entry.event {
             TimelineEvent::Comment { body, edited_at, .. } => {
@@ -569,6 +594,24 @@ impl TimelineItem {
                 item.due_from = from.map(|at| at.to_string());
                 item.due_to = to.map(|at| at.to_string());
                 "due_changed"
+            }
+            TimelineEvent::ProjectAdded { project, column, .. } => {
+                item.project = Some(Untrusted::bounded(&project, TEXT_BYTES));
+                item.to = Some(Untrusted::bounded(&column, TEXT_BYTES));
+                "project_added"
+            }
+            TimelineEvent::ProjectMoved {
+                project, from, to, ..
+            } => {
+                item.project = Some(Untrusted::bounded(&project, TEXT_BYTES));
+                item.from = Some(Untrusted::bounded(&from, TEXT_BYTES));
+                item.to = Some(Untrusted::bounded(&to, TEXT_BYTES));
+                "project_moved"
+            }
+            TimelineEvent::ProjectRemoved { project, column, .. } => {
+                item.project = Some(Untrusted::bounded(&project, TEXT_BYTES));
+                item.from = Some(Untrusted::bounded(&column, TEXT_BYTES));
+                "project_removed"
             }
             _ => "other",
         };
@@ -785,6 +828,12 @@ pub struct ListIssuesInput {
     /// Only issues without an assignee.
     #[serde(default)]
     pub no_assignee: bool,
+    /// Only issues on the board of this project (its id, see list_projects).
+    #[serde(default)]
+    pub project: Option<i64>,
+    /// Only issues on no project board.
+    #[serde(default)]
+    pub no_project: bool,
     /// Only issues that mention this user name in the body or a comment.
     #[serde(default)]
     pub mentioned: Option<String>,
@@ -842,6 +891,8 @@ async fn list_issues(call: ToolCall, input: ListIssuesInput) -> Result<Listing<I
     query.no_milestone = input.no_milestone;
     query.assignee = input.assignee;
     query.no_assignee = input.no_assignee;
+    query.project = input.project.map(cove_core::ProjectId::new);
+    query.no_project = input.no_project;
     query.mentioned = input.mentioned;
     query.created_from = timestamp("created_from", input.created_from)?;
     query.created_until = timestamp("created_until", input.created_until)?;
@@ -914,7 +965,8 @@ async fn detail(call: &ToolCall, issue: Issue) -> Result<IssueDetail, ToolError>
     let reference = IssueRef::new(repo, issue.number);
     let labels = issues::list_issue_labels(call.ctx(), call.actor(), reference.clone()).await?;
     let assignees = issues::list_assignees(call.ctx(), call.actor(), reference.clone()).await?;
-    let milestone = issues::issue_milestone(call.ctx(), call.actor(), reference).await?;
+    let milestone = issues::issue_milestone(call.ctx(), call.actor(), reference.clone()).await?;
+    let projects = cove_core::projects::issue_projects(call.ctx(), call.actor(), reference).await?;
     let overdue = issue.is_overdue(call.ctx().now());
     Ok(IssueDetail {
         id: issue.id.get(),
@@ -947,6 +999,22 @@ async fn detail(call: &ToolCall, issue: Issue) -> Result<IssueDetail, ToolError>
             title: Untrusted::bounded(&milestone.title, TEXT_BYTES),
             state: milestone.state.into(),
         }),
+        projects: projects
+            .into_iter()
+            .take(BRIEF_MAX)
+            .map(|project| ProjectBrief {
+                id: project.project.get(),
+                title: Untrusted::bounded(&project.title, TEXT_BYTES),
+                scope: match project.scope {
+                    cove_core::projects::ProjectScope::Repository => "repository",
+                    cove_core::projects::ProjectScope::Organization => "organization",
+                    cove_core::projects::ProjectScope::User => "user",
+                },
+                state: project.state.into(),
+                column_id: project.column.get(),
+                column: Untrusted::bounded(&project.column_title, TEXT_BYTES),
+            })
+            .collect(),
         pin_position: issue.pin_position,
         locked: issue.locked,
         lock_reason: issue.lock_reason.map(|reason| reason.as_str().to_owned()),

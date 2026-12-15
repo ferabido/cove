@@ -138,6 +138,44 @@
         ],
         "type": "object"
       },
+      "ProjectBrief": {
+        "description": "A project an issue is on, with its column there.",
+        "properties": {
+          "column": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "The title of that column (user content)."
+          },
+          "column_id": {
+            "description": "The id of the column the issue is in.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The project's id (for the tools of the projects toolset).",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "`repository`, `organization` or `user`.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/$defs/StateArg",
+            "description": "`open` or `closed`."
+          },
+          "title": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "The project's title (user content)."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scope",
+          "state",
+          "column_id",
+          "column"
+        ],
+        "type": "object"
+      },
       "ReasonArg": {
         "description": "Why an issue was closed.",
         "enum": [
@@ -227,7 +265,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "`comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,\n`demilestoned`, `assigned`, `unassigned`, `referenced`, `pinned`, `unpinned`, `locked`, `unlocked`,\n`due_changed` or `other`.",
+            "description": "`comment`, `closed`, `reopened`, `title_changed`, `label_added`, `label_removed`, `milestoned`,\n`demilestoned`, `assigned`, `unassigned`, `referenced`, `pinned`, `unpinned`, `locked`, `unlocked`,\n`due_changed`, `project_added`, `project_moved`, `project_removed` or `other`.",
             "type": "string"
           },
           "label": {
@@ -241,6 +279,10 @@
           "milestone": {
             "$ref": "#/$defs/Untrusted",
             "description": "`milestoned`, `demilestoned`: the milestone's title (user content)."
+          },
+          "project": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "`project_added`, `project_moved`, `project_removed`: the project's title (user content). The\ncolumns are in from (before) and to (after) as user content; `project_added` has to only."
           },
           "reason": {
             "$ref": "#/$defs/ReasonArg",
@@ -387,6 +429,13 @@
         "description": "The position among the pinned issues (1 to 3); absent when not pinned.",
         "minimum": 0,
         "type": "integer"
+      },
+      "projects": {
+        "description": "The projects whose board the issue is on, with its column (up to 30); absent when none.",
+        "items": {
+          "$ref": "#/$defs/ProjectBrief"
+        },
+        "type": "array"
       },
       "repository": {
         "description": "`owner/name` of the repository.",

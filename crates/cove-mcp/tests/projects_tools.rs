@@ -408,3 +408,107 @@ async fn the_toolset_is_off_by_default() {
     let tools = client.tool_names().await;
     assert!(!tools.iter().any(|name| name == "list_projects"));
 }
+
+#[tokio::test]
+async fn issues_show_their_projects_filter_by_them_and_join_them_in_bulk() {
+    let (_server, owner, bob, repo) = start().await;
+    let project = owner
+        .call(
+            "create_project",
+            json!({"repository": repo, "title": "Board", "template": "basic_kanban"}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let doing = owner
+        .call("get_project", json!({"project": project}))
+        .await
+        .unwrap()["columns"][1]["id"]
+        .as_i64()
+        .unwrap();
+
+    // Bulk add: issues 1 and 2 (3 does not exist), then the project field of an issue.
+    let bulk = owner
+        .call(
+            "bulk_update_issues",
+            json!({"issues": [
+                {"repository": repo, "number": 1},
+                {"repository": repo, "number": 2},
+                {"repository": repo, "number": 99},
+            ], "add_to_project": project}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (bulk["applied"].as_u64(), bulk["failed"].as_u64()),
+        (Some(2), Some(1))
+    );
+    assert_eq!(bulk["results"][2]["failed_part"], "add_to_project");
+    owner
+        .call(
+            "move_project_card",
+            json!({"project": project, "repository": repo, "number": 2, "column": doing}),
+        )
+        .await
+        .unwrap();
+    let issue = owner
+        .call("get_issue", json!({"repository": repo, "number": 2}))
+        .await
+        .unwrap();
+    assert_eq!(issue["projects"][0]["id"], project);
+    assert_eq!(issue["projects"][0]["column"]["text"], "In Progress");
+    assert_eq!(issue["projects"][0]["title"]["untrusted"], true);
+    let kinds: Vec<&str> = issue["timeline"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["project_added", "project_moved"]);
+    assert_eq!(issue["timeline"]["items"][1]["from"]["text"], "To Do");
+    assert_eq!(issue["timeline"]["items"][1]["project"]["text"], "Board");
+
+    // The filter.
+    let on = owner
+        .call("list_issues", json!({"repository": repo, "project": project}))
+        .await
+        .unwrap();
+    assert_eq!(on["items"].as_array().unwrap().len(), 2);
+    let off = owner
+        .call("list_issues", json!({"repository": repo, "no_project": true}))
+        .await
+        .unwrap();
+    let numbers: Vec<i64> = off["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["number"].as_i64().unwrap())
+        .collect();
+    assert_eq!(numbers, [3]);
+
+    // Taking them off again, in bulk; a project nobody may see is not found.
+    owner
+        .call(
+            "bulk_update_issues",
+            json!({"issues": [{"repository": repo, "number": 1}], "remove_from_project": project}),
+        )
+        .await
+        .unwrap();
+    let left = owner
+        .call("list_issues", json!({"project": project}))
+        .await
+        .unwrap();
+    assert_eq!(left["items"].as_array().unwrap().len(), 1);
+    let mine = owner
+        .call("create_project", json!({"user": "owner", "title": "Private"}))
+        .await
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let hidden = bob
+        .call("list_issues", json!({"project": mine}))
+        .await
+        .unwrap_err();
+    assert_eq!(hidden["code"], "not_found");
+}

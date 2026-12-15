@@ -259,6 +259,23 @@ fn event_view(
             view.target = Some(milestone.clone());
             view.target_url = milestone_id.map(|id| header.path(&format!("/milestones/{}", id.get())));
         }
+        TimelineEvent::ProjectAdded { project, .. } => {
+            view.icon = "folder";
+            view.verb = i18n::t("issue.ev_project_added").into_owned();
+            view.target = Some(project.clone());
+        }
+        TimelineEvent::ProjectRemoved { project, .. } => {
+            view.icon = "folder";
+            view.verb = i18n::t("issue.ev_project_removed").into_owned();
+            view.target = Some(project.clone());
+        }
+        TimelineEvent::ProjectMoved {
+            project, from, to, ..
+        } => {
+            view.icon = "folder";
+            view.verb = i18n::tf2("issue.ev_project_moved", "from", from, "to", to);
+            view.target = Some(project.clone());
+        }
         TimelineEvent::Assigned { assignee } => {
             view.icon = "user";
             view.verb = i18n::t("issue.ev_assigned").into_owned();
