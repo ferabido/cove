@@ -6,6 +6,7 @@ mod auth_sources;
 mod bootstrap;
 mod code;
 mod code_search;
+mod code_history;
 mod collaborators;
 mod deploy_keys;
 mod discovery;

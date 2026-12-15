@@ -226,7 +226,10 @@ fn list(
     })
 }
 
-fn peel_tag(repo: &rgit::Repository, mut id: rgit::ObjectId) -> Result<Option<rgit::ObjectId>, GitError> {
+pub(super) fn peel_tag(
+    repo: &rgit::Repository,
+    mut id: rgit::ObjectId,
+) -> Result<Option<rgit::ObjectId>, GitError> {
     for _ in 0..16 {
         let tag = repo.find_tag(&id)?;
         match tag.target_kind {

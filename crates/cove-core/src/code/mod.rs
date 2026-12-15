@@ -35,7 +35,9 @@
 //! search walks at most [`MAX_FIND_VISITED`] tree entries, the last commit per directory entry is looked up
 //! within [`LAST_COMMIT_BUDGET`] and entries it did not reach are marked.
 
+mod blame;
 mod content;
+mod history;
 mod refs;
 mod resource;
 mod search;
@@ -43,11 +45,17 @@ mod tree;
 
 use std::time::Duration;
 
+pub use blame::{Blame, BlameFile, BlameHunk, BlameLine, DEFAULT_BLAME_LINES, MAX_BLAME_LINES, blame_file};
 pub use content::{
     ContentKind, DEFAULT_TEXT_BYTES, FileContent, LfsInfo, LineRange, MAX_LINE_SCAN_BYTES, MAX_TEXT_BYTES,
     PathStat, RawFile, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,
 };
 pub use cove_git::code::FileStream;
+pub use history::{
+    CONTAINING_LIMIT, CONTAINING_SCAN, Commit, CommitCount, CommitDetails, CommitList, ContainingKind,
+    ContainingRef, CountCommits, DEFAULT_LOG_PAGE, GetCommit, ListCommits, MAX_LOG_PAGE, MAX_MESSAGE_BYTES,
+    Person, Total, count_commits, get_commit, list_commits,
+};
 pub use refs::{
     Branch, Divergence, ListBranches, ListTags, ResolvedRevision, RevisionKind, Tag, list_branches,
     list_tags, resolve_revision,
@@ -170,6 +178,7 @@ pub(crate) fn git_error(repo: crate::RepoId, what: &'static str, error: GitError
             tracing::warn!(repo = %repo, what, "code query ended before it was done");
             Error::DeadlineExceeded
         }
+        GitError::InvalidCursor => Error::invalid("cursor", base_codes::INVALID),
         GitError::NotFound => Error::NotFound,
         other => {
             tracing::error!(repo = %repo, what, error = %other, "cannot read a repository");

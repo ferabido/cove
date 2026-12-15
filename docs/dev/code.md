@@ -161,10 +161,87 @@ time); (3) there is no time budget in `GrepOptions` (only `Cancel`), so the budg
 and one huge file runs until the deadline; (4) no cap on files or bytes (counted here; `max_count` is per
 file and is passed as `max_matches + 1`); (5) globs are lenient (a malformed `[a` matches nothing, it is no
 error). A trigram index (E16.2) is the answer for repeated searches in large repositories.
+## History, commit details, counts and blame (E07.3)
+
+`cove_git::code` (`history.rs`, `blame.rs`): `log(id, LogQuery, deadline) -> CommitLog`,
+`count_commits(id, CountCommits, deadline) -> CommitCount`, `commit_details(id, GetCommit, deadline) ->
+CommitDetails`, `commit_heads(id, ids, deadline) -> Vec<CommitHead>`, `blame(id, Blame, deadline) ->
+BlameResult`. New `GitError`s: `InvalidCursor`, `TooLarge`, `InvalidIgnoreRevs`, `LineRange`,
+`NoMergeBase`.
+
+```rust
+// cove_core::code
+list_commits(ctx, actor, ListCommits { repo, rev, exclude, path, follow, author, message, first_parent,
+                                       with_total, page }) -> CommitList { start, path, commits: Page<Commit>, total }
+get_commit(ctx, actor, GetCommit { repo, rev, containing }) -> CommitDetails
+count_commits(ctx, actor, CountCommits { repo, rev, exclude, path }) -> CommitCount { commit, count: Option<u64>, cached }
+blame_file(ctx, actor, BlameFile { repo, rev, path, start_line, end_line, ignore_revs, ignore_revs_file,
+                                   ignore_whitespace, detect_moves, first_parent }) -> Blame
+```
+
+### The log cursor: no counting, no skipping
+
+A cursor is **the state of the walk**, not a number. `git log` visits commits newest committer date first
+with a queue of commits it has reached; a page ends with the queue in some state and the cursor holds it
+(`LogResume`): the *frontier* (the queue, as commit ids), the commits whose history is excluded (`^x` of a
+range), the commits with the date of the last shown commit that were shown already (`seen`), and the path
+being followed. The next page is an ordinary library walk that starts at the frontier, so page 1,000 costs
+what page 1 costs and nothing counts the history. How the frontier is derived (`history.rs` module docs):
+
+- the queue after the last shown commit `E` = (previous frontier plus the parents of the shown commits)
+  minus the shown commits, restricted to commits not newer than `E` (a newer one was taken off the queue
+  before `E`);
+- a newer commit that was walked past (a filter hid it) is replaced by its followed parents until every
+  member is not newer than `E`; with a path filter a merge is followed through its first parent that has
+  the same entry at the path, as git does; at most 50,000 commits are examined for this;
+- commits with the date of `E` that were shown are skipped when met again (`seen`, at most 256).
+
+The cursor is encoded by `cove_core` together with a fingerprint of the request (repository, revision,
+exclusions, path, follow, filters, first-parent); a cursor used with another request is `Invalid` on
+`cursor`, so is one whose commits do not exist. Ordering among commits with the same date is the walk's and
+is kept across pages (tested against the unpaged log for merges and for many commits with one date). Known
+limits: a clock that runs backwards (a parent newer than its child) can show a commit twice or out of
+place across a page boundary; the frontier is cut at 256 commits (a history with more open lines than that
+at one point loses the rest); with a path filter, a long stretch without a matching commit is walked again
+by the page that ends before it (bounded by the deadline).
+
+Filters: `path` is literal (no globbing) and may be a file or a directory; `author` and `message` are
+case-insensitive substring matches (`Name <email>` of the author; a line of the message); `first_parent`.
+`follow` (file paths only, needs `path`): when the walk has shown the commit that added the file, the page
+looks for a rename source with the library's diff (one tree comparison with rename detection) and goes on
+under the old name; `CommitList::path` tells the name the page ended with. The library has no `--follow`;
+this is the usual approximation (renames at the point the file appears, not copies, not across merges that
+rename on a side branch). `with_total` adds the number of commits (see below; not with author or message
+filters).
+
+### Commit counts
+
+`count_commits` uses the library's count (a bitmap or the commit-graph when the repository has them, else a
+walk) with a 5 s budget; a count that takes longer is `count: None`, never an error. Counts without
+exclusions are cached forever per `(repository, commit, path)` in `commit_count_cache` (migration `0061`,
+`cove_store::commit_counts`; at most 200,000 rows, the oldest are deleted first; rows go with their
+repository). A range (`exclude`) is not cached.
+
+### Commit details
+
+`get_commit` returns the whole message (cut at 256 KiB, `message_truncated`), the parents in short form
+and, on request, the branches then tags that contain the commit: at most 20 reported and 500 references
+looked at (`containing_truncated` says a limit stopped the search); each check is one `is_ancestor`.
+
+### Blame
+
+`blame_file` reads the file at the revision (at most 16 MiB; `path/too_large`), blames **only the lines of
+the range** and returns hunks (runs of lines of one commit, with the commit's path, boundary, ignored and
+unblamable marks), the text of the lines, and the commits the hunks name in short form. A call returns at
+most 2,000 lines (default window 200); `next_line` continues. Ignored revisions come from `ignore_revs`
+(at most 100 ids) and/or `ignore_revs_file`, a path **inside the repository at the revision**
+(`.git-blame-ignore-revs`: one id per line, `#` starts a comment); anything unreadable or not an id is
+`Invalid ignore_revs`. Renames are followed (the library's blame), `detect_moves` and `ignore_whitespace`
+map to its `-M` and `-w`.
 
 ## Tests
 
-`cargo test -p cove-git --lib code` (revisions with slashes, short ids, annotated tags, pages with
+`cargo test -p cove-git --lib code` (`tests_history`: paging equals the unpaged log for linear, merged, equal-date and filtered histories, renames, counts, details, blame) (revisions with slashes, short ids, annotated tags, pages with
 divergence, directory kinds and cursors, last commits and an exhausted budget, fuzzy search, every file kind,
 streams, a stalled consumer, a 1 GiB blob; `code::grep`: patterns, case, path filters, context, resumption,
 caps, time budget, deadline), `cargo test -p cove-core --lib tests::code` (permission checks

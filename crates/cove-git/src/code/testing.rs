@@ -45,6 +45,22 @@ impl GitRepo {
         message: &str,
         seconds: i64,
     ) -> Result<ObjectId, GitError> {
+        self.test_commit_with(branch, &[], edits, message, seconds)
+    }
+
+    /// As [`test_commit`](Self::test_commit), and the commit gets `extra_parents` after the branch tip
+    /// (a merge commit; its tree is the tip's tree with the edits applied).
+    ///
+    /// # Errors
+    /// [`GitError::Library`] when the library refuses.
+    pub fn test_commit_with(
+        &self,
+        branch: &str,
+        extra_parents: &[ObjectId],
+        edits: &[TestEdit],
+        message: &str,
+        seconds: i64,
+    ) -> Result<ObjectId, GitError> {
         let repo = &self.repo;
         let full = format!("refs/heads/{branch}");
         let parent = repo.find_reference(&full).map_err(lib)?.and_then(|r| r.id);
@@ -89,6 +105,9 @@ impl GitRepo {
         let mut commit = rgit::NewCommit::new(tree, who.clone(), who, message);
         if let Some(parent) = parent {
             commit = commit.parent(parent);
+        }
+        for extra in extra_parents {
+            commit = commit.parent(extra.0);
         }
         let id = repo.commit_tree(commit).map_err(lib)?;
         repo.transaction()
