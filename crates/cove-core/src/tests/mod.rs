@@ -17,6 +17,7 @@ mod issues_extras;
 mod issues_organize;
 mod issues_planning;
 mod jobs;
+mod mail_notifications;
 mod mcp_oauth;
 mod notifications;
 mod oauth;
@@ -85,14 +86,32 @@ impl TestCtx {
         Self::build(events, Some(fetcher)).await
     }
 
+    /// With mail switched on (the jobs are queued, nothing delivers them).
+    pub async fn with_events_and_mail(events: EventBus) -> Self {
+        let mail = crate::mail::MailPolicy {
+            enabled: true,
+            ..Default::default()
+        };
+        Self::build_with(events, None, mail).await
+    }
+
     async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
+        Self::build_with(events, fetcher, crate::mail::MailPolicy::default()).await
+    }
+
+    async fn build_with(
+        events: EventBus,
+        fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
+        mail: crate::mail::MailPolicy,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
         let clock = Arc::new(ManualClock::new(T0));
         let mut builder = Ctx::builder(store.clone())
             .events(events)
             .clock(clock.clone())
-            .initial_password_params(TEST_PARAMS);
+            .initial_password_params(TEST_PARAMS)
+            .mail(mail);
         if let Some(fetcher) = fetcher {
             builder = builder.client_metadata_fetcher(fetcher);
         }

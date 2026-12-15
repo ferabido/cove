@@ -14,6 +14,7 @@ mod issue_templates;
 mod issues;
 pub(crate) mod label_css;
 mod labels;
+mod mail_settings;
 mod markup;
 mod milestones;
 mod my_issues;
@@ -50,6 +51,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(issue_templates::routes())
         .merge(issues::routes())
         .merge(labels::routes())
+        .merge(mail_settings::routes())
         .merge(milestones::routes())
         .merge(my_issues::routes())
         .merge(notifications::routes())

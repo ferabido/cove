@@ -11,9 +11,16 @@
 //! - [`send_test_mail`]: the administrators' test message.
 //! - `render.rs`: the templates, English and German, as plain functions (golden tests in `tests/golden`).
 
+mod addresses;
+pub mod notify;
+mod notify_templates;
+pub mod prefs;
 mod render;
+pub mod unsubscribe;
 
 use cove_store::StoreError;
+#[cfg(test)]
+use cove_store::Timestamp;
 use cove_store::jobs::NewJob;
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +31,12 @@ use crate::instance::administer;
 use crate::uow::UnitOfWork;
 use crate::users::rules::check_email;
 
+pub use notify::{NotificationMail, NotifyEvent, attach};
+pub use prefs::{
+    MailClass, MailPreferences, UpdateMailPreferences, get_mail_preferences, update_mail_preferences,
+};
 pub use render::{Prepared, prepare};
+pub use unsubscribe::UnsubscribeTarget;
 
 /// The name of the job that delivers one message.
 pub const JOB: &str = "mail.send";
@@ -111,6 +123,8 @@ pub enum Content {
         /// The administrator who asked.
         requested_by: String,
     },
+    /// A notification about an issue or pull request (E13.4).
+    Notification(notify::NotificationMail),
 }
 
 impl Outgoing {
@@ -197,7 +211,7 @@ pub async fn send_test_mail(ctx: &Ctx, actor: &Actor, to: &str) -> Result<(), Er
 
 #[cfg(test)]
 mod tests {
-    use super::render::{golden, render};
+    use super::render::{self, golden, render};
     use super::*;
 
     #[test]
@@ -221,5 +235,131 @@ mod tests {
         assert_eq!(Language::parse("EN_gb"), Some(Language::En));
         assert_eq!(Language::parse("fr"), None);
         assert_eq!(Language::parse(""), None);
+    }
+
+    fn sample(
+        event: NotifyEvent,
+        reason: crate::notifications::Reason,
+        pull_request: bool,
+    ) -> NotificationMail {
+        let excerpt = match event {
+            NotifyEvent::Opened | NotifyEvent::Commented | NotifyEvent::Mentioned => {
+                Some("Line one with <b>markup</b> & \"quotes\".\n\nLine three, mentioning @alice.".to_owned())
+            }
+            NotifyEvent::ReviewApproved
+            | NotifyEvent::ReviewChangesRequested
+            | NotifyEvent::ReviewCommented => {
+                Some("Looks fine to me, apart from the name of `frobnicate`.".to_owned())
+            }
+            _ => None,
+        };
+        NotificationMail {
+            event,
+            reason,
+            pull_request,
+            repository: "acme/widgets".to_owned(),
+            number: 12,
+            title: "Widgets crash on <start>".to_owned(),
+            actor: "Bob Builder".to_owned(),
+            excerpt,
+            url: "https://forge.example.org/acme/widgets/issues/12#comment-34".to_owned(),
+            thread: 77,
+            event_key: "c34".to_owned(),
+            unsubscribe_url: "https://forge.example.org/unsubscribe?token=3.77.SIGNATURE".to_owned(),
+            preferences_url: "https://forge.example.org/user/settings/notifications".to_owned(),
+            at: Timestamp::from_unix_millis(1_797_163_200_000),
+        }
+    }
+
+    #[test]
+    fn every_notification_template_in_both_languages() {
+        use crate::notifications::Reason::{Assigned, Mentioned, Subscribed, Watching};
+        let cases = [
+            ("notify-opened", NotifyEvent::Opened, Watching, false),
+            ("notify-commented", NotifyEvent::Commented, Subscribed, false),
+            ("notify-mentioned", NotifyEvent::Mentioned, Mentioned, false),
+            ("notify-assigned", NotifyEvent::Assigned, Assigned, false),
+            ("notify-closed", NotifyEvent::Closed, Subscribed, false),
+            ("notify-reopened", NotifyEvent::Reopened, Subscribed, false),
+            ("notify-pr-opened", NotifyEvent::Opened, Watching, true),
+            ("notify-pr-commented", NotifyEvent::Commented, Subscribed, true),
+            (
+                "notify-pr-approved",
+                NotifyEvent::ReviewApproved,
+                Subscribed,
+                true,
+            ),
+            (
+                "notify-pr-changes",
+                NotifyEvent::ReviewChangesRequested,
+                Subscribed,
+                true,
+            ),
+            (
+                "notify-pr-reviewed",
+                NotifyEvent::ReviewCommented,
+                Subscribed,
+                true,
+            ),
+            ("notify-pr-merged", NotifyEvent::Merged, Subscribed, true),
+            ("notify-pr-closed", NotifyEvent::Closed, Subscribed, true),
+            ("notify-pr-reopened", NotifyEvent::Reopened, Watching, true),
+        ];
+        for lang in [Language::En, Language::De] {
+            for (name, event, reason, pull_request) in cases {
+                let out = Outgoing::new(
+                    "carol@example.org",
+                    lang,
+                    Content::Notification(sample(event, reason, pull_request)),
+                );
+                let prepared = render(&golden::site(), &out);
+                assert_eq!(prepared.to, "carol@example.org");
+                golden::check(name, &prepared, lang);
+            }
+        }
+    }
+
+    #[test]
+    fn user_text_is_escaped_in_the_html_and_never_a_header() {
+        let mut n = sample(
+            NotifyEvent::Commented,
+            crate::notifications::Reason::Subscribed,
+            false,
+        );
+        n.title = "Line\r\nBcc: victim@example.org <script>".to_owned();
+        let out = Outgoing::new("carol@example.org", Language::En, Content::Notification(n));
+        let p = render(&golden::site(), &out);
+        assert!(
+            !p.subject.contains('\n') && !p.subject.contains('\r'),
+            "{:?}",
+            p.subject
+        );
+        assert!(!p.html.contains("<script>") && p.html.contains("&lt;script&gt;"));
+        assert!(!p.html.contains("<b>markup</b>"));
+    }
+
+    #[test]
+    fn message_ids_use_the_host_of_the_instance_without_port() {
+        let site = |url: &str| render::Site {
+            name: "F".into(),
+            base_url: url.into(),
+        };
+        let out = Outgoing::new(
+            "c@example.org",
+            Language::En,
+            Content::Notification(sample(
+                NotifyEvent::Opened,
+                crate::notifications::Reason::Watching,
+                false,
+            )),
+        );
+        let id = |url: &str| render(&site(url), &out).message_id.unwrap();
+        assert_eq!(id("https://git.example.org"), "<cove-t77@git.example.org>");
+        assert_eq!(id("http://localhost:3000/prefix"), "<cove-t77@localhost>");
+        assert_eq!(id("http://[::1]:3000"), "<cove-t77@--1>");
+        assert_eq!(
+            id("https://user:pw@git.example.org:8443"),
+            "<cove-t77@git.example.org>"
+        );
     }
 }

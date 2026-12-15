@@ -80,3 +80,38 @@ async fn the_tool_reports_that_mail_is_off() {
     assert_eq!(error["conflict"], "mail_disabled");
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn users_read_and_change_their_notification_mail_preferences() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    create_user(ctx, "alice", None, false).await;
+    let url = server.url("/mcp?toolsets=notifications");
+    let alice = connect(&url, Some(&create_token(ctx, "alice", "all").await)).await;
+    let before = alice.call("get_mail_preferences", json!({})).await.unwrap();
+    assert_eq!(
+        before,
+        json!({"mentions": true, "participating": true, "watching": false})
+    );
+    let after = alice
+        .call(
+            "update_mail_preferences",
+            json!({"watching": true, "participating": false}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        after,
+        json!({"mentions": true, "participating": false, "watching": true})
+    );
+    assert_eq!(
+        alice.call("get_mail_preferences", json!({})).await.unwrap(),
+        after
+    );
+    let nothing = alice
+        .call("update_mail_preferences", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(nothing["code"], "invalid");
+    server.shutdown().await;
+}

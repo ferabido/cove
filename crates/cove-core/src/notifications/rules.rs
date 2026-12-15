@@ -77,7 +77,7 @@ impl Interest {
 }
 
 /// Why a user is notified. In JSON `mentioned`, `assigned`, `subscribed`, `watching`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     /// They were mentioned.

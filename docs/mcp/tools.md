@@ -20,7 +20,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
-| `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
+| `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -4299,6 +4299,54 @@ Result:
 | `source` | string | no | Why the subscription exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`. |
 
 Schemas: [`snapshots/unsubscribe_issue.json`](../../crates/cove-mcp/snapshots/unsubscribe_issue.json)
+
+### `get_mail_preferences`: Get notification mail preferences
+
+Show which of your notifications are also sent by e-mail. Three classes: mentions (you were mentioned or assigned), participating (threads you opened, commented on or follow) and watching (everything that happens in repositories you watch). The defaults are mentions on, participating on, watching off. Your inbox always has every notification, whatever these say.
+
+- Effect: read-only
+- Token scopes: `read:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mentions` | boolean | yes | E-mail about mentions and assignments. |
+| `participating` | boolean | yes | E-mail about threads you take part in. |
+| `watching` | boolean | yes | E-mail about everything in the repositories you watch. |
+
+Schemas: [`snapshots/get_mail_preferences.json`](../../crates/cove-mcp/snapshots/get_mail_preferences.json)
+
+### `update_mail_preferences`: Change notification mail preferences
+
+Switch the e-mail for a class of your notifications on or off: mentions, participating, watching (see get_mail_preferences). Classes you leave out keep their setting; give at least one. Returns all three.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `mentions` | boolean | no | E-mail about mentions and assignments. |
+| `participating` | boolean | no | E-mail about threads you take part in. |
+| `watching` | boolean | no | E-mail about everything in the repositories you watch. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mentions` | boolean | yes | E-mail about mentions and assignments. |
+| `participating` | boolean | yes | E-mail about threads you take part in. |
+| `watching` | boolean | yes | E-mail about everything in the repositories you watch. |
+
+Schemas: [`snapshots/update_mail_preferences.json`](../../crates/cove-mcp/snapshots/update_mail_preferences.json)
 
 ## Toolset `applications`: Applications
 

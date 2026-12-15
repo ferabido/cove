@@ -101,7 +101,7 @@ resolve a repository filter), counters one or two, a mark one, independent of th
 ## Open
 
 - Pull requests (M13): `reviewer` subscriptions, merged and review events as causes.
-- E-mail (E13.3, E13.4): preferences per event class and the sink above.
+- E-mail (E13.3, E13.4, done): the sink above is `cove_core::mail::attach`; see `docs/dev/mail.md`.
 - No cleanup of old read entries yet (a purge job later; pinned entries are kept).
 - A notification of a thread that was deleted goes with it (`ON DELETE CASCADE`).
 

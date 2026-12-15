@@ -32,14 +32,24 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) async fn new() -> Self {
-        Self::build(None, None).await
+        Self::build(None, None, false).await
     }
 
     /// With the notification subscriber on the bus (E13.2); wait for it with `settle`.
     pub(super) async fn with_notifications() -> Self {
         let notifier = crate::notifications::Notifier::new();
-        let f = Self::build(None, Some(&notifier)).await;
+        let f = Self::build(None, Some(&notifier), false).await;
         notifier.bind(f.ctx());
+        f
+    }
+
+    /// With the notification subscriber and the mail sink, mail switched on (E13.4): the mail jobs are queued
+    /// and can be read with `list_jobs`.
+    pub(super) async fn with_mail() -> Self {
+        let notifier = crate::notifications::Notifier::new();
+        let f = Self::build(None, Some(&notifier), true).await;
+        notifier.bind(f.ctx());
+        crate::mail::attach(&notifier, f.ctx());
         f
     }
 
@@ -50,12 +60,13 @@ impl Fixture {
 
     /// With a fetcher of client metadata documents.
     pub(super) async fn with_fetcher(fetcher: Arc<dyn crate::oauth::ClientMetadataFetcher>) -> Self {
-        Self::build(Some(fetcher), None).await
+        Self::build(Some(fetcher), None, false).await
     }
 
     async fn build(
         fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
         notifier: Option<&crate::notifications::Notifier>,
+        mail: bool,
     ) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();
@@ -68,6 +79,7 @@ impl Fixture {
         }
         let bus = builder.build();
         let t = match fetcher {
+            None if mail => TestCtx::with_events_and_mail(bus).await,
             None => TestCtx::with_events(bus).await,
             Some(fetcher) => TestCtx::with_fetcher_and_events(fetcher, bus).await,
         };

@@ -1,0 +1,37 @@
+Subject: Re: [acme/widgets] Widgets crash on <start> (#12)
+Message-ID: <cove-t77-c34@forge.example.org>
+In-Reply-To: <cove-t77@forge.example.org>
+References: <cove-t77@forge.example.org>
+List-Unsubscribe: <https://forge.example.org/unsubscribe?token=3.77.SIGNATURE>
+
+=== text ===
+Bob Builder closed issue #12
+
+acme/widgets · Widgets crash on <start>
+
+View it on the forge:
+https://forge.example.org/acme/widgets/issues/12#comment-34
+
+-- 
+You receive this because you take part in this conversation.
+Unsubscribe from this conversation: https://forge.example.org/unsubscribe?token=3.77.SIGNATURE
+Choose which notifications are mailed: https://forge.example.org/user/settings/notifications
+You receive this message from Forge (https://forge.example.org).
+=== html ===
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Bob Builder closed issue #12</title></head>
+<body style="margin:0;padding:16px;background:#f4f4f5;font-family:sans-serif;color:#18181b">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;padding:24px;border-radius:6px">
+<h1 style="font-size:20px;margin:0 0 16px">Bob Builder closed issue #12</h1>
+<p style="margin:0 0 16px;line-height:1.5">acme/widgets · Widgets crash on &lt;start&gt;</p>
+<p style="margin:0 0 16px"><a href="https://forge.example.org/acme/widgets/issues/12#comment-34" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:4px">View it on the forge</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:#52525b;word-break:break-all">https://forge.example.org/acme/widgets/issues/12#comment-34</p>
+<hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 12px">
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">You receive this because you take part in this conversation.</p>
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">Unsubscribe from this conversation: https://forge.example.org/unsubscribe?token=3.77.SIGNATURE</p>
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">Choose which notifications are mailed: https://forge.example.org/user/settings/notifications</p>
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">You receive this message from Forge (https://forge.example.org).</p>
+</div>
+</body>
+</html>
