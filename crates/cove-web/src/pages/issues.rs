@@ -16,7 +16,7 @@ use cove_core::issues::{self, AssigneeChange, CreateIssue, IssueRef, LabelRef, M
 use cove_core::users::UserRef;
 use cove_core::{Ctx, Error, PageRequest};
 
-use super::issue_list::{self, NO_MILESTONE, OPTIONS_MAX, PAGE_SIZE, Params, SortOption};
+use super::issue_list::{self, NO_MILESTONE, NO_PROJECT, OPTIONS_MAX, PAGE_SIZE, Params, SortOption};
 use super::issue_templates::{self, Opened};
 use super::label_css;
 use super::repo_header::{self, RepoHeader};
@@ -41,6 +41,42 @@ pub(crate) struct LabelOption {
     pub(crate) org: bool,
     pub(crate) class: String,
     pub(crate) checked: bool,
+}
+
+/// A project of the repository as a filter or bulk option.
+pub(crate) struct ProjectOption {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+    pub(crate) selected: bool,
+}
+
+/// The repository's projects as options; empty when none or not readable.
+async fn project_options(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    header: &RepoHeader,
+    selected: &str,
+) -> Vec<ProjectOption> {
+    cove_core::projects::list_projects(
+        ctx,
+        viewer.actor(),
+        cove_core::projects::ProjectOwner::Repository(header.repo_ref()),
+        None,
+        None,
+        PageRequest::first().with_limit(OPTIONS_MAX),
+    )
+    .await
+    .map(|page| {
+        page.items
+            .into_iter()
+            .map(|project| ProjectOption {
+                id: project.id.get(),
+                selected: selected == project.id.get().to_string(),
+                title: project.title,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 pub(crate) struct MilestoneOption {
@@ -141,6 +177,8 @@ struct ListPage {
     label_opts: Vec<LabelOption>,
     milestone_opts: Vec<MilestoneOption>,
     no_milestone_selected: bool,
+    project_opts: Vec<ProjectOption>,
+    no_project_selected: bool,
     sorts: Vec<SortOption>,
     next_url: Option<String>,
     first_url: Option<String>,
@@ -202,6 +240,7 @@ async fn list(
         super::issue_planning::bulk_notice(&notice_pairs).map(|(ok, text)| BulkNotice { ok, text });
     let (label_opts, labels_css) = label_options(&ctx, &viewer, &header, &p.labels).await;
     let milestone_opts = milestone_options(&ctx, &viewer, &header, &p.milestone, false).await;
+    let project_opts = project_options(&ctx, &viewer, &header, &p.project).await;
     let css = merge_css(rows_css, labels_css);
     // The pinned issues stand above the first page of the unfiltered open list (E10.16).
     let pinned: Vec<PinnedRow> = if !p.closed && !p.filtered() && p.cursor.is_empty() {
@@ -242,6 +281,8 @@ async fn list(
         no_milestone_selected: p.milestone == NO_MILESTONE,
         label_opts,
         milestone_opts,
+        project_opts,
+        no_project_selected: p.project == NO_PROJECT,
         sorts: p.sort_options(),
         next_url: page
             .next_cursor

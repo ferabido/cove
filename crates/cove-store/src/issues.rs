@@ -648,6 +648,10 @@ pub struct IssueFilter<'a> {
     pub mentioned_lower_name: Option<&'a str>,
     /// Conditions on the due date (E10.16).
     pub due: crate::issue_flags::DueFilter,
+    /// Only issues on the board of this project (E21.4).
+    pub project: Option<crate::ids::ProjectId>,
+    /// Only issues on no project board.
+    pub no_project: bool,
 }
 
 impl<'a> IssueFilter<'a> {
@@ -670,6 +674,8 @@ impl<'a> IssueFilter<'a> {
             no_assignee: false,
             mentioned_lower_name: None,
             due: crate::issue_flags::DueFilter::default(),
+            project: None,
+            no_project: false,
         }
     }
 }
@@ -825,6 +831,15 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
             )
             .push_bind(user.to_owned())
             .push("))");
+    }
+    if let Some(project) = filter.project {
+        query
+            .push(" AND EXISTS (SELECT 1 FROM project_cards fc WHERE fc.issue_id = i.id AND fc.project_id = ")
+            .push_bind(project)
+            .push(")");
+    }
+    if filter.no_project {
+        query.push(" AND NOT EXISTS (SELECT 1 FROM project_cards fc WHERE fc.issue_id = i.id)");
     }
     crate::issue_flags::push_due_filter(query, &filter.due);
     for (column, op, bound) in [

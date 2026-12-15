@@ -26,6 +26,8 @@ pub(crate) const PAGE_SIZE: u32 = 25;
 pub(crate) const OPTIONS_MAX: u32 = 100;
 /// The milestone parameter's value for "no milestone".
 pub(crate) const NO_MILESTONE: &str = "!none";
+/// The project parameter's value for "on no project board".
+pub(crate) const NO_PROJECT: &str = "!none";
 
 /// The sort choices: the value in the URL and the catalogue key of its label.
 pub(crate) const SORTS: [(&str, &str, IssueSort, SortOrder); 6] = [
@@ -82,6 +84,8 @@ pub(crate) struct Params {
     pub(crate) sort: String,
     pub(crate) labels: Vec<String>,
     pub(crate) milestone: String,
+    /// A project id, `!none` for issues on no board, or empty (E21.4).
+    pub(crate) project: String,
     pub(crate) assignee: String,
     pub(crate) no_assignee: bool,
     pub(crate) author: String,
@@ -109,6 +113,7 @@ impl Params {
                 "q" => params.q = value.chars().take(cove_core::issues::TEXT_MAX_LEN).collect(),
                 "label" if !value.is_empty() && params.labels.len() < 20 => params.labels.push(value),
                 "milestone" => params.milestone = value,
+                "project" if value == NO_PROJECT || value.parse::<i64>().is_ok() => params.project = value,
                 "assignee" => params.assignee = value,
                 "no_assignee" => params.no_assignee = value == "1",
                 "author" => params.author = value,
@@ -151,6 +156,7 @@ impl Params {
         !self.q.is_empty()
             || !self.labels.is_empty()
             || !self.milestone.is_empty()
+            || !self.project.is_empty()
             || !self.assignee.is_empty()
             || self.no_assignee
             || !self.author.is_empty()
@@ -181,6 +187,7 @@ impl Params {
         }
         for (key, value) in [
             ("milestone", &next.milestone),
+            ("project", &next.project),
             ("assignee", &next.assignee),
             ("author", &next.author),
             ("mentioned", &next.mentioned),
@@ -226,6 +233,11 @@ impl Params {
             query.no_milestone = true;
         } else {
             query.milestone = text(&self.milestone);
+        }
+        if self.project == NO_PROJECT {
+            query.no_project = true;
+        } else {
+            query.project = self.project.parse::<i64>().ok().map(cove_core::ProjectId::new);
         }
         query.assignee = text(&self.assignee);
         query.no_assignee = self.no_assignee;

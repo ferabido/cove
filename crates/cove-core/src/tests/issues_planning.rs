@@ -638,6 +638,8 @@ async fn a_bulk_change_applies_everywhere_it_may_and_reports_the_rest() {
         remove_assignees: vec![],
         milestone: None,
         clear_milestone: false,
+        add_to_project: None,
+        remove_from_project: None,
         state: None,
         state_reason: None,
     };
@@ -707,6 +709,8 @@ async fn a_bulk_change_applies_everywhere_it_may_and_reports_the_rest() {
         remove_assignees: vec![],
         milestone: Some(MilestoneRef::Id(ms.id)),
         clear_milestone: false,
+        add_to_project: None,
+        remove_from_project: None,
         state: Some(IssueState::Closed),
         state_reason: Some(issues::StateReason::NotPlanned),
     };
@@ -761,6 +765,8 @@ async fn a_bulk_change_is_validated_as_a_whole() {
         remove_assignees: vec![],
         milestone: None,
         clear_milestone: false,
+        add_to_project: None,
+        remove_from_project: None,
         state: Some(IssueState::Closed),
         state_reason: None,
     };

@@ -2140,7 +2140,7 @@ Issues: list, read, open and change them with labels, assignees, milestones and 
 
 ### `list_issues`: List issues
 
-List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.
+List issues of one repository, or of every repository you may read, newest change first, one page at a time. Filter by state (open by default), author, labels (all must match), milestone or no_milestone, assignee or no_assignee, project (an id) or no_project, mentioned user, due_before, due_after, overdue (open and past due) or no_due_date, word-prefix text search over titles, bodies and comments, and times. Use get_issue for one issue with its timeline.
 
 - Effect: read-only
 - Token scopes: `read:issue`
@@ -2164,8 +2164,10 @@ Arguments:
 | `no_assignee` | boolean | no | Only issues without an assignee. |
 | `no_due_date` | boolean | no | Only issues without a due date. |
 | `no_milestone` | boolean | no | Only issues without a milestone. |
+| `no_project` | boolean | no | Only issues on no project board. |
 | `order` | `"asc"`, `"desc"` | no | `desc` (default: newest or largest first) or `asc`. |
 | `overdue` | boolean | no | Only open issues past their due date. |
+| `project` | integer | no | Only issues on the board of this project (its id, see list_projects). |
 | `repository` | integer or RepositoryName | no | One repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit for every repository you may read. |
 | `sort` | `"created"`, `"updated"`, `"comments"` | no | `updated` (default), `created` or `comments`. |
 | `state` | `"open"`, `"closed"`, `"all"` | no | `open` (default), `closed` or `all`. |
@@ -2226,6 +2228,7 @@ Result:
 | `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
 | `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+| `projects` | array of ProjectBrief | no | The projects whose board the issue is on, with its column (up to 30); absent when none. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/get_issue.json`](../../crates/cove-mcp/snapshots/get_issue.json)
@@ -2274,6 +2277,7 @@ Result:
 | `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
 | `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+| `projects` | array of ProjectBrief | no | The projects whose board the issue is on, with its column (up to 30); absent when none. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/create_issue.json`](../../crates/cove-mcp/snapshots/create_issue.json)
@@ -2327,6 +2331,7 @@ Result:
 | `lock_reason` | string | no | Why it is locked: `off_topic`, `too_heated`, `resolved` or `spam`; absent when none given. |
 | `milestone` | MilestoneBrief | no | The milestone, if any. |
 | `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
+| `projects` | array of ProjectBrief | no | The projects whose board the issue is on, with its column (up to 30); absent when none. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | While closed: why. |
 
 Schemas: [`snapshots/update_issue.json`](../../crates/cove-mcp/snapshots/update_issue.json)
@@ -2934,7 +2939,7 @@ Schemas: [`snapshots/get_milestone_time.json`](../../crates/cove-mcp/snapshots/g
 
 ### `bulk_update_issues`: Change several issues at once
 
-Apply the same change to up to 100 issues of one or more repositories: labels to add or remove, assignees to add or remove, a milestone (or clear_milestone) and a state (closed with a reason, or open). Each issue is checked on its own: the result lists, per issue, whether everything applied or which part failed and why, and the other issues are changed anyway. Parts that ran before a failure stay done; repeating the call is safe.
+Apply the same change to up to 100 issues of one or more repositories: labels to add or remove, assignees to add or remove, a milestone (or clear_milestone), a project to add them to or remove them from (add_to_project, remove_from_project) and a state (closed with a reason, or open). Each issue is checked on its own: the result lists, per issue, whether everything applied or which part failed and why, and the other issues are changed anyway. Parts that ran before a failure stay done; repeating the call is safe.
 
 - Effect: writes, idempotent
 - Token scopes: `write:issue`
@@ -2947,9 +2952,11 @@ Arguments:
 | `issues` | array of IssueTarget | yes | The issues, 1 to 100, each with its repository. |
 | `add_assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the issue's repository. |
 | `add_labels` | array of integer or string or object | no | Labels to put on every issue, by name or id. |
+| `add_to_project` | integer | no | Put every issue on this project's board (its id), in the default column; each issue must be one the project can hold. |
 | `clear_milestone` | boolean | no | Take every issue out of its milestone (ignored when milestone is given). |
 | `milestone` | integer or string | no | Put every issue into this milestone, by title or id (of its own repository). |
 | `remove_assignees` | array of integer or string | no | Users to take off. |
+| `remove_from_project` | integer | no | Take every issue off this project's board (its id). |
 | `remove_labels` | array of integer or string or object | no | Labels to take off every issue. |
 | `state` | `"open"`, `"closed"` | no | `closed` closes the issues, `open` reopens them. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | Why they are closed: `completed` (default), `not_planned` or `duplicate`. Only with state `closed`. |

@@ -138,6 +138,10 @@
         },
         "type": "array"
       },
+      "add_to_project": {
+        "description": "Put every issue on this project's board (its id), in the default column; each issue must be one\nthe project can hold.",
+        "type": "integer"
+      },
       "clear_milestone": {
         "default": false,
         "description": "Take every issue out of its milestone (ignored when milestone is given).",
@@ -160,6 +164,10 @@
           "$ref": "#/$defs/UserArg"
         },
         "type": "array"
+      },
+      "remove_from_project": {
+        "description": "Take every issue off this project's board (its id).",
+        "type": "integer"
       },
       "remove_labels": {
         "description": "Labels to take off every issue.",
@@ -192,7 +200,7 @@
             "type": "string"
           },
           "failed_part": {
-            "description": "When not ok: the part that failed (`remove_labels`, `add_labels`, `remove_assignees`,\n`add_assignees`, `milestone` or `state`).",
+            "description": "When not ok: the part that failed (`remove_labels`, `add_labels`, `remove_assignees`,\n`add_assignees`, `milestone`, `remove_from_project`, `add_to_project` or `state`).",
             "type": "string"
           },
           "message": {

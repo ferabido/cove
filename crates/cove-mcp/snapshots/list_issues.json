@@ -127,6 +127,11 @@
         "description": "Only issues without a milestone.",
         "type": "boolean"
       },
+      "no_project": {
+        "default": false,
+        "description": "Only issues on no project board.",
+        "type": "boolean"
+      },
       "order": {
         "$ref": "#/$defs/OrderArg",
         "description": "`desc` (default: newest or largest first) or `asc`."
@@ -135,6 +140,10 @@
         "default": false,
         "description": "Only open issues past their due date.",
         "type": "boolean"
+      },
+      "project": {
+        "description": "Only issues on the board of this project (its id, see list_projects).",
+        "type": "integer"
       },
       "repository": {
         "$ref": "#/$defs/RepositoryArg",

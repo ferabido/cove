@@ -398,3 +398,94 @@ async fn the_list_changes_the_ticked_issues_and_reports_what_failed() {
             .contains("Select at least one")
     );
 }
+
+#[tokio::test]
+async fn projects_are_set_on_the_page_filtered_in_the_list_and_added_in_bulk() {
+    use cove_core::projects::{self, CreateProject, ProjectOwner, Template};
+    let w = world().await;
+    let ctx = w.server.services();
+    let (a, b, c) = (
+        open(ctx, &w.alice, "demo", "A").await,
+        open(ctx, &w.alice, "demo", "B").await,
+        open(ctx, &w.alice, "demo", "C").await,
+    );
+    let project = projects::create_project(
+        ctx,
+        &w.alice,
+        CreateProject {
+            owner: ProjectOwner::Repository(RepoRef::name("alice", "demo")),
+            title: "Roadmap".into(),
+            description: String::new(),
+            template: Template::BasicKanban,
+        },
+    )
+    .await
+    .unwrap();
+    let alice = w.server.client();
+    sign_in(&alice, "alice").await;
+
+    // The sidebar offers the project; adding shows it with its column.
+    let page = alice.get_page(&format!("/alice/demo/issues/{a}")).await;
+    page.assert_exists("#add-project");
+    post(
+        &alice,
+        a,
+        "project",
+        &[("action", "add"), ("project", &project.id.get().to_string())],
+    )
+    .await
+    .assert_status(303);
+    let page = alice.get_page(&format!("/alice/demo/issues/{a}")).await;
+    assert!(page.text("#issue-projects").contains("Roadmap"));
+    assert!(page.text("#issue-projects").contains("To Do"));
+    page.assert_missing("#add-project");
+    assert!(page.text("main").contains("added this to the project"));
+
+    // Bulk: add B, then the filter finds A and B, and "no project" finds C.
+    let response = alice
+        .submit_form(
+            "/alice/demo/issues",
+            "/alice/demo/issues/bulk",
+            &[
+                ("op", "add_to_project"),
+                ("project", &project.id.get().to_string()),
+                ("number", &b.to_string()),
+            ],
+        )
+        .await;
+    assert!(
+        alice
+            .get_page(response.location().unwrap())
+            .await
+            .text("#bulk-notice")
+            .contains("1 issue changed")
+    );
+    let on = alice
+        .get_page(&format!("/alice/demo/issues?project={}", project.id.get()))
+        .await;
+    on.assert_count("input.bulk-check", 2);
+    let off = alice.get_page("/alice/demo/issues?project=!none").await;
+    off.assert_count("input.bulk-check", 1);
+    assert!(off.text("main").contains("C"));
+    let _ = c;
+
+    // Removing from the sidebar.
+    post(
+        &alice,
+        a,
+        "project",
+        &[("action", "remove"), ("project", &project.id.get().to_string())],
+    )
+    .await
+    .assert_status(303);
+    let page = alice.get_page(&format!("/alice/demo/issues/{a}")).await;
+    page.assert_missing("#issue-projects li");
+    page.assert_exists("#add-project");
+
+    // Readers see no controls.
+    let bob = w.server.client();
+    sign_in(&bob, "bob").await;
+    bob.get_page(&format!("/alice/demo/issues/{b}"))
+        .await
+        .assert_missing("#add-project");
+}

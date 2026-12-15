@@ -93,3 +93,29 @@
 {%- endif %}
 </section>
 {%- endif %}
+
+{%- if !planning.projects.is_empty() || !planning.project_choices.is_empty() %}
+<section class="side-section" id="side-projects">
+<h3>{{ crate::i18n::t("planning.projects") }}</h3>
+{%- if planning.projects.is_empty() %}<p class="muted">{{ crate::i18n::t("issue.none") }}</p>{%- endif %}
+<ul class="people project-list" id="issue-projects">
+{%- for project in planning.projects %}
+<li><span>{{ m::icon_sm("folder") }} {{ project.title }}</span> <span class="muted">{{ crate::i18n::tf("planning.project_in_column", "column", project.column) }}</span>
+{%- if planning.can_link %}
+<form method="post" action="{{ base }}/project" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="project" value="{{ project.id }}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{ crate::i18n::tf("planning.project_remove", "project", project.title) }}">{{ m::icon_sm("x") }}</button></form>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- if !planning.project_choices.is_empty() %}
+<form method="post" action="{{ base }}/project" class="stack" id="add-project">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="action" value="add">
+<select class="select" name="project" aria-label="{{ crate::i18n::t("planning.project_add") }}">
+{%- for project in planning.project_choices %}<option value="{{ project.id }}">{{ project.title }}</option>{%- endfor %}
+</select>
+<button class="btn btn-sm" type="submit" id="add-project-button">{{ crate::i18n::t("planning.project_add") }}</button>
+</form>
+{%- endif %}
+</section>
+{%- endif %}

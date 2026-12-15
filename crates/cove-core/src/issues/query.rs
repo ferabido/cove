@@ -16,7 +16,7 @@
 //! characters), `created_from`/`created_until` and `updated_from`/`updated_until` (from inclusive, until
 //! exclusive), `labels` (all of them, by name), `milestone` (by title) or `no_milestone`, `assignee` or
 //! `no_assignee` (by user name), `mentioned` (a user name; E10.4 to E10.6), `due_before`/`due_after`, `overdue` (open and past due now) and
-//! `no_due_date` (E10.16). All given filters apply together. `text` is a full-text search (SQLite FTS5, migration 0019) over
+//! `no_due_date` (E10.16), `project` or `no_project` (E21.4). All given filters apply together. `text` is a full-text search (SQLite FTS5, migration 0019) over
 //! titles, bodies and comments: every word of the text must occur somewhere in the issue, as the start of
 //! a word, without regard to case or accents; punctuation separates words and never reaches the FTS5
 //! syntax; a text without a word matches nothing, a blank one is no filter.
@@ -36,7 +36,7 @@
 //! same filters (the state ignored), in the same number of queries.
 
 use cove_store::Timestamp;
-use cove_store::ids::{IssueId, RepoId};
+use cove_store::ids::{IssueId, ProjectId, RepoId};
 use cove_store::issues::{self as store, IssueFilter, ListIssues, ListedIssue as StoredIssue, Where};
 use serde::{Deserialize, Serialize};
 
@@ -126,6 +126,10 @@ pub struct IssueQuery {
     pub overdue: bool,
     /// Only issues without a due date (E10.16).
     pub no_due_date: bool,
+    /// Only issues on the board of this project (E21.4); a project the actor may not see is `NotFound`.
+    pub project: Option<ProjectId>,
+    /// Only issues on no project board (`project` is then ignored).
+    pub no_project: bool,
     /// The sort key ([`list_issues`] only).
     pub sort: IssueSort,
     /// The direction; `None`: descending (newest or largest first).
@@ -154,6 +158,8 @@ impl Default for IssueQuery {
             due_after: None,
             overdue: false,
             no_due_date: false,
+            project: None,
+            no_project: false,
             sort: IssueSort::Updated,
             order: None,
         }
@@ -256,6 +262,8 @@ fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> I
     filter.assignee_lower_name = prepared.assignee.as_deref().filter(|_| !query.no_assignee);
     filter.no_assignee = query.no_assignee;
     filter.mentioned_lower_name = prepared.mentioned.as_deref();
+    filter.project = query.project.filter(|_| !query.no_project);
+    filter.no_project = query.no_project;
     filter.due = cove_store::issue_flags::DueFilter {
         before: query.due_before,
         after: query.due_after,
@@ -296,6 +304,16 @@ async fn scoped<T>(
     }
 }
 
+/// The project of the filter must be one the actor may see: else `NotFound`, as for the project itself.
+async fn check_project(ctx: &Ctx, actor: &Actor, query: &IssueQuery) -> Result<(), Error> {
+    match query.project.filter(|_| !query.no_project) {
+        Some(project) => crate::projects::get_project(ctx, actor, project)
+            .await
+            .map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// One page of issues, in the order of the query: those of one repository, or of every repository the
 /// actor may read.
 ///
@@ -308,6 +326,7 @@ pub async fn list_issues(
     page: PageRequest,
 ) -> Result<Page<ListedIssue>, Error> {
     let prepared = prepare(&query, ctx.now())?;
+    check_project(ctx, actor, &query).await?;
     let descending = query.order.is_none_or(|order| order == SortOrder::Desc);
     let after = match &page.cursor {
         Some(cursor) => {
@@ -373,6 +392,7 @@ pub async fn list_issues(
 /// Errors: as for [`list_issues`] but for the cursor.
 pub async fn count_issues(ctx: &Ctx, actor: &Actor, query: IssueQuery) -> Result<IssueCounts, Error> {
     let prepared = prepare(&query, ctx.now())?;
+    check_project(ctx, actor, &query).await?;
     let (open, closed) = scoped(ctx, actor, &query, async |scope| {
         let counts = store::count_by_state(ctx.store().reader(), &filter(&query, &prepared, scope)).await?;
         Ok(counts)
