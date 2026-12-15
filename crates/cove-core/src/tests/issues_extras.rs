@@ -743,3 +743,311 @@ fn every_flag_service_goes_through_the_policy() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Organization labels (E10.21)
+
+async fn org_repo(f: &Fixture, org: &str, name: &str) -> crate::repos::Repository {
+    crate::repos::create_repository(
+        f.ctx(),
+        &user(f.alice, false),
+        crate::repos::CreateRepository {
+            owner: Some(crate::users::UserRef::Name(org.to_owned())),
+            name: name.to_owned(),
+            visibility: Visibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+}
+
+async fn make_org(f: &Fixture, name: &str) {
+    crate::orgs::create_organization(
+        f.ctx(),
+        &user(f.alice, false),
+        crate::orgs::CreateOrganization {
+            name: name.to_owned(),
+            visibility: crate::orgs::OrgVisibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+}
+
+fn new_org_label(org: &str, name: &str) -> issues::CreateOrgLabel {
+    issues::CreateOrgLabel {
+        org: org.to_owned().into(),
+        name: name.to_owned(),
+        color: "#ff0000".to_owned(),
+        description: String::new(),
+        exclusive: false,
+    }
+}
+
+async fn names_on(f: &Fixture, actor: &Actor, issue: &IssueRef) -> Vec<(String, issues::LabelOrigin)> {
+    issues::list_issue_labels(f.ctx(), actor, issue.clone())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| (l.name, l.origin))
+        .collect()
+}
+
+#[tokio::test]
+async fn organization_labels_are_managed_by_owners_only() {
+    let f = Fixture::new().await;
+    make_org(&f, "team").await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let label = issues::create_org_label(f.ctx(), &alice, new_org_label("team", "Bug"))
+        .await
+        .unwrap();
+    assert_eq!(label.origin, issues::LabelOrigin::Organization);
+    assert_eq!(label.repository, None);
+    assert!(label.organization.is_some());
+    // Names are unique per organization without regard to case.
+    assert_eq!(
+        issues::create_org_label(f.ctx(), &alice, new_org_label("team", "bug"))
+            .await
+            .map(|_| ()),
+        Err(Error::conflict(codes::NAME_TAKEN))
+    );
+    // Bob sees the public organization and its labels, but may not change them.
+    let listed = issues::list_org_labels(f.ctx(), &bob, "team".to_owned().into(), PageRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(
+        issues::create_org_label(f.ctx(), &bob, new_org_label("team", "x"))
+            .await
+            .map(|_| ()),
+        Err(Error::Forbidden)
+    );
+    assert_eq!(
+        issues::delete_org_label(
+            f.ctx(),
+            &bob,
+            "team".to_owned().into(),
+            issues::LabelRef::Name("bug".into())
+        )
+        .await,
+        Err(Error::Forbidden)
+    );
+    // Validation like repository labels.
+    assert!(matches!(
+        issues::create_org_label(
+            f.ctx(),
+            &alice,
+            issues::CreateOrgLabel {
+                color: "nope".into(),
+                ..new_org_label("team", "c")
+            }
+        )
+        .await,
+        Err(Error::Invalid { .. })
+    ));
+    // Update and delete.
+    let renamed = issues::update_org_label(
+        f.ctx(),
+        &alice,
+        issues::UpdateOrgLabel {
+            org: "team".to_owned().into(),
+            label: issues::LabelRef::Name("BUG".into()),
+            name: Some("defect".into()),
+            color: None,
+            description: Some("broken".into()),
+            exclusive: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (renamed.name.as_str(), renamed.description.as_str()),
+        ("defect", "broken")
+    );
+    issues::delete_org_label(
+        f.ctx(),
+        &alice,
+        "team".to_owned().into(),
+        issues::LabelRef::Id(renamed.id),
+    )
+    .await
+    .unwrap();
+    assert!(
+        issues::list_org_labels(f.ctx(), &alice, "team".to_owned().into(), PageRequest::default())
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn organization_labels_are_available_in_its_repositories_and_filter_the_list() {
+    let f = Fixture::new().await;
+    make_org(&f, "team").await;
+    let alice = user(f.alice, false);
+    let one = org_repo(&f, "team", "one").await;
+    let two = org_repo(&f, "team", "two").await;
+    let personal = f.create(f.alice, "mine", Visibility::Public).await;
+    let org_label = issues::create_org_label(f.ctx(), &alice, new_org_label("team", "Bug"))
+        .await
+        .unwrap();
+    // A repository label of the same name is allowed; so is a repository-only label.
+    issues::create_label(
+        f.ctx(),
+        &alice,
+        issues::CreateLabel {
+            repo: one.id.into(),
+            name: "bug".into(),
+            color: "#00ff00".into(),
+            description: String::new(),
+            exclusive: false,
+        },
+    )
+    .await
+    .unwrap();
+    let a = new_issue(&f, &alice, one.id, "a").await;
+    let b = new_issue(&f, &alice, two.id, "b").await;
+    // Listing: the repository's label first, then the organization's, both marked.
+    let listed = issues::list_labels(f.ctx(), &alice, one.id.into(), PageRequest::default())
+        .await
+        .unwrap();
+    let origins: Vec<_> = listed.items.iter().map(|l| (l.name.as_str(), l.origin)).collect();
+    assert_eq!(
+        origins,
+        [
+            ("bug", issues::LabelOrigin::Repository),
+            ("Bug", issues::LabelOrigin::Organization)
+        ]
+    );
+    // The other repository only has the organization's; a personal repository has none.
+    let listed = issues::list_labels(f.ctx(), &alice, two.id.into(), PageRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert!(
+        issues::list_labels(f.ctx(), &alice, personal.id.into(), PageRequest::default())
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    // A plain name finds the repository's label first; the organization's is addressed by id.
+    let on = issues::add_issue_label(f.ctx(), &alice, a.clone(), issues::LabelRef::Name("Bug".into()))
+        .await
+        .unwrap();
+    assert_eq!(on.len(), 1);
+    assert_eq!(on[0].origin, issues::LabelOrigin::Repository);
+    let on = issues::add_issue_label(
+        f.ctx(),
+        &alice,
+        a.clone(),
+        issues::LabelRef::Organization {
+            organization_label: org_label.id,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(on.len(), 2);
+    // Where only the organization has the name, the name finds that.
+    let on = issues::add_issue_label(f.ctx(), &alice, b.clone(), issues::LabelRef::Name("bug".into()))
+        .await
+        .unwrap();
+    assert_eq!(on[0].origin, issues::LabelOrigin::Organization);
+    // Counts in a repository are those of that repository.
+    let listed = issues::list_labels(f.ctx(), &alice, two.id.into(), PageRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(listed.items[0].open_issues, 1);
+    // An organization label is not available outside the organization.
+    let outside = new_issue(&f, &alice, personal.id, "c").await;
+    assert_eq!(
+        issues::add_issue_label(
+            f.ctx(),
+            &alice,
+            outside.clone(),
+            issues::LabelRef::Organization {
+                organization_label: org_label.id
+            }
+        )
+        .await
+        .map(|_| ()),
+        Err(crate::error::Error::invalid("label", codes::UNKNOWN))
+    );
+    // The filter by name finds the issues with either kind; the chips show the labels.
+    let page = issues::list_issues_detailed(
+        f.ctx(),
+        &alice,
+        IssueQuery {
+            repo: Some(two.id.into()),
+            labels: vec!["bug".into()],
+            ..Default::default()
+        },
+        PageRequest::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].labels.len(), 1);
+    // Taking off by name removes the repository's label first, then the organization's.
+    issues::remove_issue_label(f.ctx(), &alice, a.clone(), issues::LabelRef::Name("bug".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        names_on(&f, &alice, &a).await,
+        [("Bug".into(), issues::LabelOrigin::Organization)]
+    );
+    // The timeline records both kinds, and deleting the label takes it off the issues.
+    issues::delete_org_label(
+        f.ctx(),
+        &alice,
+        "team".to_owned().into(),
+        issues::LabelRef::Id(org_label.id),
+    )
+    .await
+    .unwrap();
+    assert!(names_on(&f, &alice, &a).await.is_empty());
+    assert!(names_on(&f, &alice, &b).await.is_empty());
+    let kinds: Vec<String> = timeline_kinds(&f, &alice, &a).await;
+    // Two additions on `a` (the repository's and the organization's label), two removals.
+    assert_eq!(kinds.iter().filter(|k| k.starts_with("LabelAdded")).count(), 2);
+    assert!(kinds.iter().any(|k| k.starts_with("LabelRemoved")));
+}
+
+#[tokio::test]
+async fn exclusive_organization_labels_displace_across_origins() {
+    let f = Fixture::new().await;
+    make_org(&f, "team").await;
+    let alice = user(f.alice, false);
+    let repo = org_repo(&f, "team", "one").await;
+    let mut input = new_org_label("team", "prio/high");
+    input.exclusive = true;
+    issues::create_org_label(f.ctx(), &alice, input).await.unwrap();
+    let mut input = new_org_label("team", "prio/low");
+    input.exclusive = true;
+    issues::create_org_label(f.ctx(), &alice, input).await.unwrap();
+    let issue = new_issue(&f, &alice, repo.id, "x").await;
+    issues::add_issue_label(
+        f.ctx(),
+        &alice,
+        issue.clone(),
+        issues::LabelRef::Name("prio/high".into()),
+    )
+    .await
+    .unwrap();
+    issues::add_issue_label(
+        f.ctx(),
+        &alice,
+        issue.clone(),
+        issues::LabelRef::Name("prio/low".into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        names_on(&f, &alice, &issue).await,
+        [("prio/low".into(), issues::LabelOrigin::Organization)]
+    );
+}

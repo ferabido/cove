@@ -36,6 +36,9 @@ pub(crate) fn routes() -> Router<Ctx> {
 }
 
 struct LabelRowView {
+    /// A label of the organization that owns the repository: managed on the organization's page.
+    org: bool,
+    org_url: String,
     name: String,
     class: String,
     description: String,
@@ -93,15 +96,26 @@ impl Fields {
 
 fn row_view(header: &RepoHeader, label: &Label) -> LabelRowView {
     let query = serde_urlencoded::to_string([("label", label.name.as_str())]).unwrap_or_default();
+    let org = label.origin == issues::LabelOrigin::Organization;
     LabelRowView {
+        org,
+        org_url: format!("/org/{}/labels", header.owner),
         name: label.name.clone(),
         class: label_css::class(&label.color),
         description: label.description.clone(),
         open: i64::try_from(label.open_issues).unwrap_or(i64::MAX),
         closed: i64::try_from(label.closed_issues).unwrap_or(i64::MAX),
         issues_url: header.path(&format!("/issues?{query}")),
-        edit_url: header.path(&format!("/labels/{}/edit", label.id.get())),
-        delete_url: header.path(&format!("/labels/{}/delete", label.id.get())),
+        edit_url: if org {
+            String::new()
+        } else {
+            header.path(&format!("/labels/{}/edit", label.id.get()))
+        },
+        delete_url: if org {
+            String::new()
+        } else {
+            header.path(&format!("/labels/{}/delete", label.id.get()))
+        },
     }
 }
 

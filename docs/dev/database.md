@@ -349,6 +349,21 @@ The timeline gets the kinds `pinned`, `unpinned`, `locked` (`new_value`: the rea
 `due_changed` (`old_value`/`new_value`: unix milliseconds). A locked conversation refuses comments and
 reactions from non-collaborators in `policy::take_part` (`conversation_locked`).
 
+### Organization labels (E10.21)
+
+Migration 0041 adds `org_labels` (one row per label of an organization, unique per `(organization_id,
+lower_name)`), `issue_org_labels` (the labels on an issue) and `issue_timeline.org_label_id`. They are
+separate tables because `labels.repository_id` is NOT NULL and SQLite cannot relax that without rebuilding
+the table, which `docs/dev/database.md` (changing columns) keeps for agreement. The two kinds therefore have
+separate id spaces; `LabelOrigin` and `LabelRef::Organization { organization_label }` tell them apart. A
+label counts on an issue only while the issue's repository is owned by the label's organization (every
+read joins `repositories`), so a transferred repository silently stops showing them. Deleting the label
+or the organization cascades; timeline entries keep the name. **Name clashes** (decided as in Gitea): a
+repository may have a label named like one of its organization; a plain name resolves to the repository's
+label first, the organization's label is addressed by id, taking a label off by name takes whichever of the
+two is on the issue, and filters by name match both. Both are listed with their origin. Managing them needs
+an owner of the organization (`orgs::policy::manage`).
+
 ## Known gaps
 
 - **`access_token_repositories.repository_id` has no foreign key** (E04.2, E05.1). The table came in

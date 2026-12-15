@@ -71,16 +71,21 @@
             "type": "string"
           },
           "id": {
-            "description": "The label's id.",
+            "description": "The label's id (in the number space of its origin).",
             "type": "integer"
           },
           "name": {
             "description": "The name.",
             "type": "string"
+          },
+          "origin": {
+            "description": "Where it is defined: `repository` or `organization`.",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "origin",
           "name",
           "color"
         ],

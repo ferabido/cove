@@ -231,12 +231,12 @@ fn event_view(
             view.icon = "pencil";
             view.verb = i18n::tf2("issue.ev_title", "from", from, "to", to);
         }
-        TimelineEvent::LabelAdded { label, label_id } => {
+        TimelineEvent::LabelAdded { label, label_id, .. } => {
             view.icon = "tag";
             view.verb = i18n::t("issue.ev_label_added").into_owned();
             view.chip = Some(chip(label, label_id.map(i64::from)));
         }
-        TimelineEvent::LabelRemoved { label, label_id } => {
+        TimelineEvent::LabelRemoved { label, label_id, .. } => {
             view.icon = "tag";
             view.verb = i18n::t("issue.ev_label_removed").into_owned();
             view.chip = Some(chip(label, label_id.map(i64::from)));
@@ -485,13 +485,16 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         .collect();
 
     // The sidebar's options, for those who may change them.
-    let checked: Vec<&str> = issue_labels.iter().map(|l| l.name.as_str()).collect();
     let label_opts: Vec<LabelOption> = if can_organize {
         all_labels
             .iter()
             .map(|label| LabelOption {
-                checked: checked.iter().any(|c| c.eq_ignore_ascii_case(&label.name)),
+                checked: issue_labels
+                    .iter()
+                    .any(|c| c.origin == label.origin && c.id == label.id),
                 class: label_css::class(&label.color),
+                value: label_value(label),
+                org: label.origin == issues::LabelOrigin::Organization,
                 name: label.name.clone(),
             })
             .collect()
@@ -872,6 +875,32 @@ async fn state(
     .await
 }
 
+/// The form value of a label in the sidebar: `r<id>` for the repository's, `o<id>` for the
+/// organization's (their ids are in different number spaces).
+fn label_value(label: &issues::Label) -> String {
+    let prefix = match label.origin {
+        issues::LabelOrigin::Repository => 'r',
+        issues::LabelOrigin::Organization => 'o',
+    };
+    format!("{prefix}{}", label.id.get())
+}
+
+/// The label a form value of [`label_value`] names; any other text is a label name (a hand-written
+/// form).
+fn label_from_value(value: &str) -> LabelRef {
+    let by_id = value
+        .get(1..)
+        .and_then(|digits| digits.parse::<i64>().ok())
+        .zip(value.as_bytes().first());
+    match by_id {
+        Some((id, b'r')) => LabelRef::Id(cove_core::LabelId::new(id)),
+        Some((id, b'o')) => LabelRef::Organization {
+            organization_label: cove_core::LabelId::new(id),
+        },
+        _ => LabelRef::Name(value.to_owned()),
+    }
+}
+
 async fn labels(
     State(ctx): State<Ctx>,
     user: SignedInUser,
@@ -884,26 +913,35 @@ async fn labels(
         cove_core::repos::RepoRef::name(owner.clone(), name.clone()),
         number,
     );
-    let wanted: Vec<&str> = form.all("label").collect();
+    let wanted: Vec<(String, LabelRef)> = form
+        .all("label")
+        .map(|value| (value.to_owned(), label_from_value(value)))
+        .collect();
     let result = async {
         let current = issues::list_issue_labels(&ctx, user.actor(), reference.clone()).await?;
         // Add first: an exclusive label takes its siblings off by itself.
-        for label in &wanted {
-            if !current.iter().any(|c| c.name.eq_ignore_ascii_case(label)) {
-                issues::add_issue_label(
-                    &ctx,
-                    user.actor(),
-                    reference.clone(),
-                    LabelRef::Name((*label).to_owned()),
-                )
-                .await?;
+        for (value, label) in &wanted {
+            if !current
+                .iter()
+                .any(|c| label_value(c) == *value || c.name.eq_ignore_ascii_case(value))
+            {
+                issues::add_issue_label(&ctx, user.actor(), reference.clone(), label.clone()).await?;
             }
         }
         let now = issues::list_issue_labels(&ctx, user.actor(), reference.clone()).await?;
         for label in now {
-            if !wanted.iter().any(|w| w.eq_ignore_ascii_case(&label.name)) {
-                issues::remove_issue_label(&ctx, user.actor(), reference.clone(), LabelRef::Id(label.id))
-                    .await?;
+            let value = label_value(&label);
+            if !wanted
+                .iter()
+                .any(|(w, _)| *w == value || w.eq_ignore_ascii_case(&label.name))
+            {
+                let by_id = match label.origin {
+                    issues::LabelOrigin::Repository => LabelRef::Id(label.id),
+                    issues::LabelOrigin::Organization => LabelRef::Organization {
+                        organization_label: label.id,
+                    },
+                };
+                issues::remove_issue_label(&ctx, user.actor(), reference.clone(), by_id).await?;
             }
         }
         Ok(Some("sidebar".to_owned()))

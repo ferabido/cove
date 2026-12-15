@@ -1,0 +1,78 @@
+{
+  "input": {
+    "$defs": {
+      "LabelArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id of a repository label.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter): the repository's label, else the organization's.",
+            "type": "string"
+          },
+          {
+            "description": "An organization label by its id, `{\"organization_label\": 3}`.",
+            "properties": {
+              "organization_label": {
+                "description": "The id of the organization label.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "organization_label"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A label by name or id."
+      },
+      "OrgArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter; an old name of a renamed organization leads to it).",
+            "type": "string"
+          }
+        ],
+        "description": "An organization given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The label's name, to confirm which label goes. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "label": {
+        "$ref": "#/$defs/LabelArg",
+        "description": "The label, by name or id."
+      },
+      "organization": {
+        "$ref": "#/$defs/OrgArg",
+        "description": "The organization, by name or id."
+      }
+    },
+    "required": [
+      "organization",
+      "label",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What was deleted.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

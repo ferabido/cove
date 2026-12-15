@@ -12,16 +12,27 @@
 //! issue takes the other exclusive labels of the same scope off, each with its own `label_removed` entry
 //! (Gitea's exclusive labels). Renaming a label keeps it on its issues (they hold its id); the timeline
 //! keeps the names as they were. Deleting a label takes it off every issue; its timeline entries stay and
-//! lose the link. Organization-wide labels are not part of this milestone.
+//! lose the link.
+//!
+//! **Organization labels (E10.21).** The labels of the organization that owns a repository (`org_labels.rs`)
+//! are available in all its repositories: [`list_labels`] lists the repository's own labels and the
+//! organization's, each marked with its [`LabelOrigin`]; they are put on issues like the repository's own
+//! ([`add_issue_label`], [`remove_issue_label`]) and appear in [`list_issue_labels`], the filters and the
+//! chips of the lists. The two kinds have their own ids; a [`LabelRef`] by id means a repository label,
+//! `LabelRef::Organization` an organization label. **Name clashes**: both may exist (Gitea's behaviour,
+//! the repository is free to name a label like the organization's). A name in a [`LabelRef`] finds the
+//! repository's label first and the organization's label only when the repository has none of that name;
+//! taking a label off by name takes whichever of the two is on the issue; filters by name match both.
 //!
 //! Who may do what is decided in `policy.rs`; a scan in `tests/issues_labels.rs` proves that every
 //! public function of this file calls into the access check and the policy.
 
 use cove_store::Timestamp;
-use cove_store::ids::{IssueId, LabelId, RepoId};
+use cove_store::ids::{IssueId, LabelId, RepoId, UserId};
 use cove_store::issue_links::{self as links, NewRefEntry};
 use cove_store::issues as issue_store;
-use cove_store::labels::{self as store, LabelRow, LabelUpdate, ListLabels, NewLabel};
+use cove_store::labels::{self as store, LabelRow, LabelUpdate, NewLabel};
+use cove_store::org_labels::{self as org_store, NewOrgLabelEntry, OrgLabelRow};
 use serde::{Deserialize, Serialize};
 
 use super::{IssueRef, authorize_organize, kinds, load_issue, policy, read_issue};
@@ -36,7 +47,7 @@ use crate::uow::UnitOfWork;
 use cove_store::StoreError;
 
 /// The list name inside the cursors of [`list_labels`].
-const LABELS_LIST: &str = "labels";
+pub(super) const LABELS_LIST: &str = "labels";
 /// The longest name of a label, in characters.
 pub const LABEL_NAME_MAX_LEN: usize = 50;
 /// The longest description of a label, in characters.
@@ -46,10 +57,17 @@ pub const LABEL_DESCRIPTION_MAX_LEN: usize = 200;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct Label {
-    /// The id.
+    /// The id, in the table of its [`origin`](Label::origin): a repository label and an organization label
+    /// can have the same number.
     pub id: LabelId,
-    /// The repository.
-    pub repository: RepoId,
+    /// Where the label is defined.
+    pub origin: LabelOrigin,
+    /// The repository the label belongs to (a repository label) or was listed for (an organization label
+    /// listed or put on an issue of a repository, with the counts of that repository); `None` in the list
+    /// of an organization.
+    pub repository: Option<RepoId>,
+    /// The organization of an organization label.
+    pub organization: Option<UserId>,
     /// The name as given.
     pub name: String,
     /// The scope of the name (`scope` of `scope/item`); `None` for a name without one.
@@ -70,14 +88,30 @@ pub struct Label {
     pub updated_at: Timestamp,
 }
 
-/// A label of a repository named by its id or its name (case-insensitive). In JSON a number or a string.
+/// Where a label is defined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelOrigin {
+    /// In the repository.
+    Repository,
+    /// In the organization that owns the repository (E10.21).
+    Organization,
+}
+
+/// A label named by its id or its name (case-insensitive). In JSON a number (a repository label), a string
+/// or `{"organization_label": 3}`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum LabelRef {
-    /// By id.
+    /// A repository label by id.
     Id(LabelId),
-    /// By name.
+    /// By name: the repository's label, else the organization's.
     Name(String),
+    /// An organization label by id.
+    Organization {
+        /// The id in the table of organization labels.
+        organization_label: LabelId,
+    },
 }
 
 impl From<LabelId> for LabelRef {
@@ -209,13 +243,13 @@ pub fn default_labels() -> &'static [DefaultLabel] {
 // Validation and output
 
 /// The scope of a name: everything before the last `/`, when both sides are not empty.
-fn scope_of(name: &str) -> Option<&str> {
+pub(super) fn scope_of(name: &str) -> Option<&str> {
     name.rsplit_once('/')
         .filter(|(scope, item)| !scope.is_empty() && !item.is_empty())
         .map(|(scope, _)| scope)
 }
 
-fn check_name(name: &str) -> Result<(), &'static str> {
+pub(super) fn check_name(name: &str) -> Result<(), &'static str> {
     if name.is_empty() {
         Err(codes::REQUIRED)
     } else if name.chars().count() > LABEL_NAME_MAX_LEN {
@@ -228,7 +262,7 @@ fn check_name(name: &str) -> Result<(), &'static str> {
 }
 
 /// The colour as `#rrggbb` in lowercase, from `#rrggbb`, `rrggbb`, `#rgb` or `rgb`.
-fn normalize_color(color: &str) -> Result<String, &'static str> {
+pub(super) fn normalize_color(color: &str) -> Result<String, &'static str> {
     let digits = color.trim().trim_start_matches('#');
     if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(codes::INVALID);
@@ -247,7 +281,7 @@ fn normalize_color(color: &str) -> Result<String, &'static str> {
     }
 }
 
-fn check_description(description: &str) -> Result<(), &'static str> {
+pub(super) fn check_description(description: &str) -> Result<(), &'static str> {
     if description.chars().count() > LABEL_DESCRIPTION_MAX_LEN {
         Err(codes::TOO_LONG)
     } else if description.chars().any(char::is_control) {
@@ -260,7 +294,9 @@ fn check_description(description: &str) -> Result<(), &'static str> {
 fn label_from_row(row: LabelRow) -> Label {
     Label {
         id: row.id,
-        repository: row.repository_id,
+        origin: LabelOrigin::Repository,
+        repository: Some(row.repository_id),
+        organization: None,
         scope: scope_of(&row.name).map(str::to_owned),
         name: row.name,
         color: row.color,
@@ -273,21 +309,125 @@ fn label_from_row(row: LabelRow) -> Label {
     }
 }
 
-/// The label `label` names in `repo`, inside a command (`None`: there is none).
+/// An organization label as a [`Label`]; `repository` is the repository it is shown for.
+pub(super) fn org_label_from_row(row: OrgLabelRow, repository: Option<RepoId>) -> Label {
+    Label {
+        id: row.id,
+        origin: LabelOrigin::Organization,
+        repository,
+        organization: Some(row.organization_id),
+        scope: scope_of(&row.name).map(str::to_owned),
+        name: row.name,
+        color: row.color,
+        description: row.description,
+        exclusive: row.is_exclusive,
+        open_issues: u64::try_from(row.open_issues).unwrap_or(0),
+        closed_issues: u64::try_from(row.closed_issues).unwrap_or(0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+    }
+}
+
+/// The label `label` names in `repo`, inside a command (`None`: there is none). Repository labels only:
+/// what the management functions change.
 async fn find_in_tx(uow: &mut UnitOfWork, repo: RepoId, label: &LabelRef) -> Result<Option<LabelRow>, Error> {
     Ok(match label {
         LabelRef::Id(id) => store::get(uow.tx(), repo, *id).await?,
         LabelRef::Name(name) => store::get_by_lower_name(uow.tx(), repo, &name.trim().to_lowercase()).await?,
+        LabelRef::Organization { .. } => None,
     })
 }
 
-/// The labels on an issue, inside a command.
-async fn labels_on(uow: &mut UnitOfWork, issue: IssueId) -> Result<Vec<Label>, Error> {
-    Ok(store::of_issue(uow.tx(), issue)
+/// A label of either origin, as found for putting it on an issue.
+enum Found {
+    Repository(LabelRow),
+    Organization(OrgLabelRow),
+}
+
+impl Found {
+    fn name(&self) -> &str {
+        match self {
+            Self::Repository(label) => &label.name,
+            Self::Organization(label) => &label.name,
+        }
+    }
+
+    fn id(&self) -> LabelId {
+        match self {
+            Self::Repository(label) => label.id,
+            Self::Organization(label) => label.id,
+        }
+    }
+
+    fn is_exclusive(&self) -> bool {
+        match self {
+            Self::Repository(label) => label.is_exclusive,
+            Self::Organization(label) => label.is_exclusive,
+        }
+    }
+
+    fn origin(&self) -> LabelOrigin {
+        match self {
+            Self::Repository(_) => LabelOrigin::Repository,
+            Self::Organization(_) => LabelOrigin::Organization,
+        }
+    }
+}
+
+/// The labels `label` can mean for an issue of `repo` (owned by `owner`), in the order they are tried: a
+/// name finds the repository's label and then the organization's; an id the one of its table.
+async fn candidates(
+    uow: &mut UnitOfWork,
+    repo: RepoId,
+    owner: UserId,
+    label: &LabelRef,
+) -> Result<Vec<Found>, Error> {
+    let mut found = Vec::new();
+    match label {
+        LabelRef::Id(id) => found.extend(store::get(uow.tx(), repo, *id).await?.map(Found::Repository)),
+        LabelRef::Organization { organization_label } => found.extend(
+            org_store::get(uow.tx(), owner, *organization_label)
+                .await?
+                .map(Found::Organization),
+        ),
+        LabelRef::Name(name) => {
+            let lower = name.trim().to_lowercase();
+            found.extend(
+                store::get_by_lower_name(uow.tx(), repo, &lower)
+                    .await?
+                    .map(Found::Repository),
+            );
+            found.extend(
+                org_store::get_by_lower_name(uow.tx(), owner, &lower)
+                    .await?
+                    .map(Found::Organization),
+            );
+        }
+    }
+    Ok(found)
+}
+
+/// The labels on an issue of `repo`, inside a command: the repository's and the organization's, ordered
+/// by name (the repository's first for the same name).
+async fn labels_on(uow: &mut UnitOfWork, issue: IssueId, repo: RepoId) -> Result<Vec<Label>, Error> {
+    let mut labels: Vec<Label> = store::of_issue(uow.tx(), issue)
         .await?
         .into_iter()
         .map(label_from_row)
-        .collect())
+        .collect();
+    labels.extend(
+        org_store::of_issue(uow.tx(), issue)
+            .await?
+            .into_iter()
+            .map(|row| org_label_from_row(row, Some(repo))),
+    );
+    labels.sort_by_key(|label| {
+        (
+            label.name.to_lowercase(),
+            label.origin == LabelOrigin::Organization,
+        )
+    });
+    Ok(labels)
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -458,7 +598,9 @@ pub async fn create_default_labels(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> R
 // ---------------------------------------------------------------------------------------------------
 // Reading
 
-/// The labels of a repository ordered by name, one page at a time. Whoever may read the issues unit.
+/// The labels available in a repository ordered by name: its own and, when an organization owns it, the
+/// organization's (the repository's first for the same name), one page at a time. Whoever may read the
+/// issues unit. The counts of an organization label are those of this repository's issues.
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `cursor`.
 pub async fn list_labels(
@@ -467,7 +609,7 @@ pub async fn list_labels(
     repo: RepoRef,
     page: PageRequest,
 ) -> Result<Page<Label>, Error> {
-    let after: Option<String> = page
+    let after: Option<(String, i64)> = page
         .cursor
         .as_ref()
         .map(|cursor| cursor.decode(LABELS_LIST))
@@ -482,24 +624,49 @@ pub async fn list_labels(
         )
         .await?;
     let limit = page.limit();
-    let rows = store::list(
+    let repo_id = granted.row().id;
+    let rows = org_store::list_combined(
         ctx.store().reader(),
-        &ListLabels {
-            repository_id: granted.row().id,
-            after,
-            limit: limit + 1,
-        },
+        repo_id,
+        Some(granted.row().owner_id),
+        after.as_ref().map(|(name, origin)| (name.as_str(), *origin)),
+        limit + 1,
     )
     .await?;
     Ok(Page::from_probe(
         rows,
         limit,
-        |row| Cursor::encode(LABELS_LIST, &row.name.to_lowercase()),
-        label_from_row,
+        |row| Cursor::encode(LABELS_LIST, &(row.lower_name.clone(), row.origin)),
+        |row| combined_label(row, repo_id, granted.row().owner_id),
     ))
 }
 
-/// A label of a repository. Whoever may read the issues unit.
+/// A row of the combined list as a [`Label`].
+fn combined_label(row: org_store::CombinedRow, repo: RepoId, owner: UserId) -> Label {
+    let organization = row.origin == 1;
+    Label {
+        id: row.id,
+        origin: if organization {
+            LabelOrigin::Organization
+        } else {
+            LabelOrigin::Repository
+        },
+        repository: Some(repo),
+        organization: organization.then_some(owner),
+        scope: scope_of(&row.name).map(str::to_owned),
+        name: row.name,
+        color: row.color,
+        description: row.description,
+        exclusive: row.is_exclusive,
+        open_issues: u64::try_from(row.open_issues).unwrap_or(0),
+        closed_issues: u64::try_from(row.closed_issues).unwrap_or(0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+    }
+}
+
+/// A label available in a repository, repository or organization label (see the module documentation for
+/// how a name is resolved). Whoever may read the issues unit.
 ///
 /// Errors: `NotFound` (also a label that does not exist), `Unauthenticated`, `Forbidden`.
 pub async fn get_label(ctx: &Ctx, actor: &Actor, repo: RepoRef, label: LabelRef) -> Result<Label, Error> {
@@ -513,35 +680,64 @@ pub async fn get_label(ctx: &Ctx, actor: &Actor, repo: RepoRef, label: LabelRef)
         )
         .await?;
     let repo = granted.row().id;
+    let owner = granted.row().owner_id;
+    let reader = ctx.store().reader();
     let found = match &label {
-        LabelRef::Id(id) => store::get(ctx.store().reader(), repo, *id).await?,
+        LabelRef::Id(id) => store::get(reader, repo, *id).await?.map(label_from_row),
+        LabelRef::Organization { organization_label } => org_store::get(reader, owner, *organization_label)
+            .await?
+            .map(|row| org_label_from_row(row, Some(repo))),
         LabelRef::Name(name) => {
-            store::get_by_lower_name(ctx.store().reader(), repo, &name.trim().to_lowercase()).await?
+            let lower = name.trim().to_lowercase();
+            match store::get_by_lower_name(reader, repo, &lower).await? {
+                Some(row) => Some(label_from_row(row)),
+                None => org_store::get_by_lower_name(reader, owner, &lower)
+                    .await?
+                    .map(|row| org_label_from_row(row, Some(repo))),
+            }
         }
     };
-    found.map(label_from_row).ok_or(Error::NotFound)
+    found.ok_or(Error::NotFound)
 }
 
-/// The labels on an issue ordered by name. Whoever may read the issue.
+/// The labels on an issue ordered by name: the repository's and the organization's. Whoever may read the
+/// issue.
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`.
 pub async fn list_issue_labels(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Result<Vec<Label>, Error> {
     let mut resolver = access::Resolver::new(ctx, actor);
     let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
-    let rows = store::of_issue(ctx.store().reader(), row.id).await?;
-    Ok(rows.into_iter().map(label_from_row).collect())
+    let mut labels: Vec<Label> = store::of_issue(ctx.store().reader(), row.id)
+        .await?
+        .into_iter()
+        .map(label_from_row)
+        .collect();
+    labels.extend(
+        org_store::of_issue(ctx.store().reader(), row.id)
+            .await?
+            .into_iter()
+            .map(|label| org_label_from_row(label, Some(row.repository_id))),
+    );
+    labels.sort_by_key(|label| {
+        (
+            label.name.to_lowercase(),
+            label.origin == LabelOrigin::Organization,
+        )
+    });
+    Ok(labels)
 }
 
 // ---------------------------------------------------------------------------------------------------
 // Labels on issues
 
-/// Puts a label on an issue and returns the labels now on it. Writers of the issues unit. An exclusive
-/// label takes the other exclusive labels of its scope off first (each with its own timeline entry); a
-/// label already on the issue changes nothing. Records `label_added` and publishes
-/// [`Event::IssueLabelAdded`] (and [`Event::IssueLabelRemoved`] for each label it displaced).
+/// Puts a label (the repository's or the organization's) on an issue and returns the labels now on it.
+/// Writers of the issues unit. An exclusive label takes the other exclusive labels of its scope off first,
+/// of either origin (each with its own timeline entry); a label already on the issue changes nothing.
+/// Records `label_added` and publishes [`Event::IssueLabelAdded`] (and [`Event::IssueLabelRemoved`] for each
+/// label it displaced).
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`];
-/// `Invalid` on `label` (`unknown`: no such label in the repository).
+/// `Invalid` on `label` (`unknown`: no such label in the repository or its organization).
 pub async fn add_issue_label(
     ctx: &Ctx,
     actor: &Actor,
@@ -552,40 +748,70 @@ pub async fn add_issue_label(
     let mut resolver = access::Resolver::new(ctx, actor);
     let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
     policy::organize(actor, &granted, kind.unit())?;
-    let label = find_in_tx(&mut uow, row.repository_id, &label)
+    let label = candidates(&mut uow, row.repository_id, granted.row().owner_id, &label)
         .await?
+        .into_iter()
+        .next()
         .ok_or_else(|| Error::invalid("label", codes::UNKNOWN))?;
     let now = uow.now();
     let by = actor.user_id();
     let change = IssueChange::new(row.repository_id, row.id, row.number);
-    if store::attach(uow.tx(), row.id, label.id, now).await? {
-        if label.is_exclusive
-            && let Some(scope) = scope_of(&label.name)
+    if attach(&mut uow, row.id, &label, now).await? {
+        if label.is_exclusive()
+            && let Some(scope) = scope_of(label.name())
         {
-            let on_issue = store::of_issue(uow.tx(), row.id).await?;
+            let on_issue = labels_on(&mut uow, row.id, row.repository_id).await?;
             for other in on_issue.iter().filter(|other| {
-                other.id != label.id && other.is_exclusive && scope_of(&other.name) == Some(scope)
+                !(other.origin == label.origin() && other.id == label.id())
+                    && other.exclusive
+                    && other.scope.as_deref() == Some(scope)
             }) {
-                store::detach(uow.tx(), row.id, other.id).await?;
-                record(&mut uow, row.id, kinds::LABEL_REMOVED, by, other, now).await?;
-                uow.publish(Event::IssueLabelRemoved(IssueLabelChange::new(
+                detach_by(&mut uow, row.id, other.origin, other.id).await?;
+                record(
+                    &mut uow,
+                    row.id,
+                    kinds::LABEL_REMOVED,
+                    by,
+                    other.origin,
+                    other.id,
+                    &other.name,
+                    now,
+                )
+                .await?;
+                uow.publish(Event::IssueLabelRemoved(label_event(
                     change.clone(),
+                    other.origin,
                     other.id,
                 )));
             }
         }
-        record(&mut uow, row.id, kinds::LABEL_ADDED, by, &label, now).await?;
+        record(
+            &mut uow,
+            row.id,
+            kinds::LABEL_ADDED,
+            by,
+            label.origin(),
+            label.id(),
+            label.name(),
+            now,
+        )
+        .await?;
         issue_store::touch(uow.tx(), row.id, 0, now).await?;
-        uow.publish(Event::IssueLabelAdded(IssueLabelChange::new(change, label.id)));
+        uow.publish(Event::IssueLabelAdded(label_event(
+            change,
+            label.origin(),
+            label.id(),
+        )));
     }
-    let labels = labels_on(&mut uow, row.id).await?;
+    let labels = labels_on(&mut uow, row.id, row.repository_id).await?;
     uow.commit().await?;
     Ok(labels)
 }
 
-/// Takes a label off an issue and returns the labels now on it. Writers of the issues unit. A label that
-/// is not on the issue changes nothing. Records `label_removed` and publishes
-/// [`Event::IssueLabelRemoved`].
+/// Takes a label off an issue and returns the labels now on it. Writers of the issues unit. A name takes
+/// off whichever of the repository's and the organization's label of that name is on the issue (the
+/// repository's first); a label that is not on the issue changes nothing. Records `label_removed` and
+/// publishes [`Event::IssueLabelRemoved`].
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Conflict` [`codes::REPOSITORY_ARCHIVED`];
 /// `Invalid` on `label` (`unknown`).
@@ -599,51 +825,110 @@ pub async fn remove_issue_label(
     let mut resolver = access::Resolver::new(ctx, actor);
     let (granted, row, kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
     policy::organize(actor, &granted, kind.unit())?;
-    let label = find_in_tx(&mut uow, row.repository_id, &label)
-        .await?
-        .ok_or_else(|| Error::invalid("label", codes::UNKNOWN))?;
-    if store::detach(uow.tx(), row.id, label.id).await? {
-        let now = uow.now();
-        record(
-            &mut uow,
-            row.id,
-            kinds::LABEL_REMOVED,
-            actor.user_id(),
-            &label,
-            now,
-        )
-        .await?;
-        issue_store::touch(uow.tx(), row.id, 0, now).await?;
-        let change = IssueChange::new(row.repository_id, row.id, row.number);
-        uow.publish(Event::IssueLabelRemoved(IssueLabelChange::new(change, label.id)));
+    let candidates = candidates(&mut uow, row.repository_id, granted.row().owner_id, &label).await?;
+    if candidates.is_empty() {
+        return Err(Error::invalid("label", codes::UNKNOWN));
     }
-    let labels = labels_on(&mut uow, row.id).await?;
+    for label in candidates {
+        if detach_by(&mut uow, row.id, label.origin(), label.id()).await? {
+            let now = uow.now();
+            record(
+                &mut uow,
+                row.id,
+                kinds::LABEL_REMOVED,
+                actor.user_id(),
+                label.origin(),
+                label.id(),
+                label.name(),
+                now,
+            )
+            .await?;
+            issue_store::touch(uow.tx(), row.id, 0, now).await?;
+            let change = IssueChange::new(row.repository_id, row.id, row.number);
+            uow.publish(Event::IssueLabelRemoved(label_event(
+                change,
+                label.origin(),
+                label.id(),
+            )));
+            break;
+        }
+    }
+    let labels = labels_on(&mut uow, row.id, row.repository_id).await?;
     uow.commit().await?;
     Ok(labels)
 }
 
-/// Records a timeline entry about `label`.
+fn label_event(change: IssueChange, origin: LabelOrigin, id: LabelId) -> IssueLabelChange {
+    match origin {
+        LabelOrigin::Repository => IssueLabelChange::new(change, id),
+        LabelOrigin::Organization => IssueLabelChange::organization(change, id),
+    }
+}
+
+/// Puts the label on the issue; `false` when it was on it already.
+async fn attach(uow: &mut UnitOfWork, issue: IssueId, label: &Found, now: Timestamp) -> Result<bool, Error> {
+    Ok(match label {
+        Found::Repository(label) => store::attach(uow.tx(), issue, label.id, now).await?,
+        Found::Organization(label) => org_store::attach(uow.tx(), issue, label.id, now).await?,
+    })
+}
+
+/// Takes the label of `origin` off the issue; `false` when it was not on it.
+async fn detach_by(
+    uow: &mut UnitOfWork,
+    issue: IssueId,
+    origin: LabelOrigin,
+    id: LabelId,
+) -> Result<bool, Error> {
+    Ok(match origin {
+        LabelOrigin::Repository => store::detach(uow.tx(), issue, id).await?,
+        LabelOrigin::Organization => org_store::detach(uow.tx(), issue, id).await?,
+    })
+}
+
+/// Records a timeline entry about a label.
+#[allow(clippy::too_many_arguments)]
 async fn record(
     uow: &mut UnitOfWork,
     issue: IssueId,
     kind: &str,
     actor: Option<cove_store::ids::UserId>,
-    label: &LabelRow,
+    origin: LabelOrigin,
+    label: LabelId,
+    name: &str,
     now: Timestamp,
 ) -> Result<(), Error> {
-    links::insert_ref_entry(
-        uow.tx(),
-        &NewRefEntry {
-            issue_id: issue,
-            kind,
-            actor_id: actor,
-            label_id: Some(label.id),
-            milestone_id: None,
-            subject_user_id: None,
-            name: Some(&label.name),
-            now,
-        },
-    )
-    .await?;
+    match origin {
+        LabelOrigin::Repository => {
+            links::insert_ref_entry(
+                uow.tx(),
+                &NewRefEntry {
+                    issue_id: issue,
+                    kind,
+                    actor_id: actor,
+                    label_id: Some(label),
+                    milestone_id: None,
+                    subject_user_id: None,
+                    name: Some(name),
+                    now,
+                },
+            )
+            .await?;
+        }
+        LabelOrigin::Organization => {
+            org_store::insert_entry(
+                uow.tx(),
+                &NewOrgLabelEntry {
+                    issue_id: issue,
+                    kind,
+                    actor_id: actor,
+                    org_label_id: label,
+                    name,
+                    now,
+                },
+            )
+            .await?;
+        }
+    }
     Ok(())
 }

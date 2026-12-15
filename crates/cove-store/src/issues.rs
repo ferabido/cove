@@ -43,7 +43,7 @@ macro_rules! issue_columns {
 macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
-         t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, \
+         t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, t.org_label_id, \
          t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
@@ -302,6 +302,9 @@ pub struct TimelineRow {
     pub edited_at: Option<Timestamp>,
     /// The label of `label_added` and `label_removed` entries (`None` once it is deleted).
     pub label_id: Option<crate::ids::LabelId>,
+    /// The organization label of `label_added` and `label_removed` entries (`None` once it is deleted, or
+    /// when the entry is about a repository label; E10.21).
+    pub org_label_id: Option<crate::ids::LabelId>,
     /// The milestone of `milestoned` and `demilestoned` entries (`None` once it is deleted).
     pub milestone_id: Option<crate::ids::MilestoneId>,
     /// The user of `assigned` and `unassigned` entries (`None` once the account is gone).
@@ -771,13 +774,19 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
         }
     }
     for label in filter.labels {
+        // A label of the repository or of the organization that owns it (E10.21), by name.
         query
             .push(
-                " AND EXISTS (SELECT 1 FROM issue_labels fl JOIN labels fk ON fk.id = fl.label_id \
+                " AND (EXISTS (SELECT 1 FROM issue_labels fl JOIN labels fk ON fk.id = fl.label_id \
                  WHERE fl.issue_id = i.id AND fk.lower_name = ",
             )
             .push_bind(label.clone())
-            .push(")");
+            .push(
+                ") OR EXISTS (SELECT 1 FROM issue_org_labels fo JOIN org_labels fq ON fq.id = fo.org_label_id \
+                 WHERE fo.issue_id = i.id AND fq.organization_id = r.owner_id AND fq.lower_name = ",
+            )
+            .push_bind(label.clone())
+            .push("))");
     }
     if let Some(title) = filter.milestone_lower_title {
         query

@@ -15,11 +15,11 @@
 {%- for label in labels %}
 <li>
 <div class="list-main">
-<a class="label-chip {{ label.class }}" href="{{ label.issues_url }}">{{ label.name }}</a>
+<a class="label-chip {{ label.class }}" href="{{ label.issues_url }}">{{ label.name }}</a>{% if label.org %} <a class="badge" href="{{ label.org_url }}">{{ crate::i18n::t("labels.org_mark") }}</a>{% endif %}
 {%- if !label.description.is_empty() %}<div class="list-meta">{{ label.description }}</div>{%- endif %}
 </div>
 <span class="list-meta">{{ crate::i18n::tn("labels.open_issues", label.open) }}{% if label.closed > 0 %} · {{ crate::i18n::tn("labels.closed_issues", label.closed) }}{% endif %}</span>
-{%- if repo.can_write %}
+{%- if repo.can_write && !label.org %}
 <a class="btn btn-sm" href="{{ label.edit_url }}">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>
 <a class="btn btn-sm btn-danger" href="{{ label.delete_url }}">{{ crate::i18n::t("issues.delete") }}</a>
 {%- endif %}

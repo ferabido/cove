@@ -17,6 +17,7 @@ mod labels;
 mod markup;
 mod milestones;
 mod my_issues;
+mod org_labels;
 mod repo_header;
 mod repo_new;
 mod sample;
@@ -48,6 +49,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(labels::routes())
         .merge(milestones::routes())
         .merge(my_issues::routes())
+        .merge(org_labels::routes())
         .merge(repo_new::routes())
         .merge(sample::routes())
         .merge(sessions::routes())

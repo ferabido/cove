@@ -284,7 +284,8 @@ pub struct ChipRow {
     pub color: String,
 }
 
-/// The labels on each of `issues` (one query), ordered by issue and lowercase name.
+/// The labels on each of `issues` (one query), ordered by issue and lowercase name: the repository's and
+/// the organization's (E10.21; those whose organization still owns the issue's repository).
 pub async fn chips_of_issues<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     issues: &[IssueId],
@@ -293,13 +294,25 @@ pub async fn chips_of_issues<'e>(
         return Ok(Vec::new());
     }
     let mut query = QueryBuilder::<Sqlite>::new(
-        "SELECT il.issue_id, l.name, l.color FROM issue_labels il JOIN labels l ON l.id = il.label_id \
-         WHERE il.issue_id IN (",
+        "SELECT issue_id, name, color FROM ( \
+           SELECT il.issue_id, l.name, l.color, l.lower_name, 0 AS origin FROM issue_labels il \
+             JOIN labels l ON l.id = il.label_id WHERE il.issue_id IN (",
     );
     let mut separated = query.separated(", ");
     for issue in issues {
         separated.push_bind(*issue);
     }
-    query.push(") ORDER BY il.issue_id, l.lower_name");
+    query.push(
+        ") UNION ALL \
+           SELECT il.issue_id, l.name, l.color, l.lower_name, 1 AS origin FROM issue_org_labels il \
+             JOIN org_labels l ON l.id = il.org_label_id JOIN issues i ON i.id = il.issue_id \
+             JOIN repositories r ON r.id = i.repository_id \
+             WHERE r.owner_id = l.organization_id AND il.issue_id IN (",
+    );
+    let mut separated = query.separated(", ");
+    for issue in issues {
+        separated.push_bind(*issue);
+    }
+    query.push(")) ORDER BY issue_id, lower_name, origin");
     Ok(query.build_query_as().fetch_all(executor).await?)
 }

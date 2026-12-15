@@ -419,6 +419,7 @@ pub async fn list_issues_detailed(
     let page = list_issues(ctx, actor, query, page).await?;
     let ids: Vec<IssueId> = page.items.iter().map(|item| item.issue.id).collect();
     let reader = ctx.store().reader();
+    // The repository's labels and the organization's (E10.21) in one query.
     let labels = cove_store::labels::chips_of_issues(reader, &ids).await?;
     let assignees = cove_store::issue_links::assignees_of_issues(reader, &ids).await?;
     let milestones = cove_store::milestones::titles_of_issues(reader, &ids).await?;

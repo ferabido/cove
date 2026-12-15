@@ -52,6 +52,7 @@ mod flags;
 mod labels;
 mod mentions;
 mod milestones;
+mod org_labels;
 mod policy;
 mod query;
 mod reactions;
@@ -79,9 +80,9 @@ pub use flags::{
     LockReason, PINS_MAX, list_pinned_issues, lock_issue, pin_issue, set_due_date, unlock_issue, unpin_issue,
 };
 pub use labels::{
-    CreateLabel, DefaultLabel, Label, LabelRef, UpdateLabel, add_issue_label, create_default_labels,
-    create_label, default_labels, delete_label, get_label, list_issue_labels, list_labels,
-    remove_issue_label, update_label,
+    CreateLabel, DefaultLabel, Label, LabelOrigin, LabelRef, UpdateLabel, add_issue_label,
+    create_default_labels, create_label, default_labels, delete_label, get_label, list_issue_labels,
+    list_labels, remove_issue_label, update_label,
 };
 pub use mentions::{MENTIONS_MAX, extract_mentions, resolve_mentions};
 pub use milestones::{
@@ -102,6 +103,10 @@ pub use time_tracking::{
     AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
     UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
     my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
+};
+pub use org_labels::{
+    CreateOrgLabel, UpdateOrgLabel, create_org_label, delete_org_label, get_org_label, list_org_labels,
+    update_org_label,
 };
 pub use reactions::{
     REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
@@ -383,15 +388,19 @@ pub enum TimelineEvent {
     LabelAdded {
         /// The name of the label when it was put on.
         label: String,
-        /// The label; `None` once it is deleted.
+        /// The repository label; `None` once it is deleted, or for an organization label.
         label_id: Option<LabelId>,
+        /// The organization label (E10.21); `None` once it is deleted, or for a repository label.
+        organization_label: Option<LabelId>,
     },
     /// A label was taken off the issue (E10.4).
     LabelRemoved {
         /// The name of the label when it was taken off.
         label: String,
-        /// The label; `None` once it is deleted.
+        /// The repository label; `None` once it is deleted, or for an organization label.
         label_id: Option<LabelId>,
+        /// The organization label (E10.21); `None` once it is deleted, or for a repository label.
+        organization_label: Option<LabelId>,
     },
     /// The issue was put into a milestone (E10.5).
     Milestoned {
@@ -713,10 +722,12 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         kinds::LABEL_ADDED => TimelineEvent::LabelAdded {
             label: row.new_value.unwrap_or_default(),
             label_id: row.label_id,
+            organization_label: row.org_label_id,
         },
         kinds::LABEL_REMOVED => TimelineEvent::LabelRemoved {
             label: row.new_value.unwrap_or_default(),
             label_id: row.label_id,
+            organization_label: row.org_label_id,
         },
         kinds::MILESTONED => TimelineEvent::Milestoned {
             milestone: row.new_value.unwrap_or_default(),

@@ -268,3 +268,113 @@ async fn pins_locks_and_due_dates() {
         .unwrap_err();
     assert_eq!(bad["fields"][0]["field"], "due_at");
 }
+
+#[tokio::test]
+async fn organization_labels() {
+    let (_server, owner, bob) = start().await;
+    owner
+        .call("create_organization", json!({"name": "team"}))
+        .await
+        .unwrap();
+    let repo = owner
+        .call(
+            "create_repository",
+            json!({"name": "site", "owner": "team", "visibility": "public"}),
+        )
+        .await
+        .unwrap();
+    let id = repo["id"].as_i64().unwrap();
+    owner
+        .call("create_issue", json!({"repository": id, "title": "One"}))
+        .await
+        .unwrap();
+    let label = owner
+        .call(
+            "create_org_label",
+            json!({"organization": "team", "name": "Bug", "color": "#ff0000"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(label["origin"], "organization");
+    let label_id = label["id"].as_i64().unwrap();
+    let taken = owner
+        .call(
+            "create_org_label",
+            json!({"organization": "team", "name": "bug", "color": "#ff0000"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(taken["conflict"], "name_taken");
+    // Only owners change them.
+    let refused = bob
+        .call(
+            "create_org_label",
+            json!({"organization": "team", "name": "x", "color": "#ff0000"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused["code"], "forbidden");
+    let listed = bob
+        .call("list_org_labels", json!({"organization": "team"}))
+        .await
+        .unwrap();
+    assert_eq!(listed["items"][0]["name"], "Bug");
+
+    // A repository of the organization lists, assigns and filters them.
+    let labels = owner
+        .call("list_labels", json!({"repository": id}))
+        .await
+        .unwrap();
+    assert_eq!(labels["items"][0]["origin"], "organization");
+    let issue = owner
+        .call(
+            "update_issue",
+            json!({"repository": id, "number": 1, "add_labels": [{"organization_label": label_id}]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(issue["labels"][0]["origin"], "organization");
+    let found = owner
+        .call("list_issues", json!({"repository": id, "labels": ["bug"]}))
+        .await
+        .unwrap();
+    assert_eq!(found["items"].as_array().unwrap().len(), 1);
+    // list_labels' delete does not reach an organization label.
+    let not_repo = owner
+        .call(
+            "delete_label",
+            json!({"repository": id, "label": "Bug", "confirm": "Bug"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(not_repo["code"], "not_found");
+
+    let updated = owner
+        .call(
+            "update_org_label",
+            json!({"organization": "team", "label": "bug", "description": "broken"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated["description"]["text"], "broken");
+    let wrong = owner
+        .call(
+            "delete_org_label",
+            json!({"organization": "team", "label": "bug", "confirm": "nope"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(wrong.is_object());
+    owner
+        .call(
+            "delete_org_label",
+            json!({"organization": "team", "label": "bug", "confirm": "Bug"}),
+        )
+        .await
+        .unwrap();
+    let after = owner
+        .call("get_issue", json!({"repository": id, "number": 1}))
+        .await
+        .unwrap();
+    assert!(after["labels"].as_array().unwrap().is_empty());
+}

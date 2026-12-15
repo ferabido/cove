@@ -378,6 +378,10 @@ bulk_done = { one = "{n} issue changed.", other = "{n} issues changed." }
 bulk_failed = "Not changed:"
 bulk_none = "Select at least one issue and choose an action."
 [labels]
+org_title = "Labels of {org}"
+org_intro = "Labels the organization defines. Every repository it owns can put them on its issues."
+org_empty = "This organization has no labels yet"
+org_mark = "Organization"
 title = "Labels · {repo}"
 heading = "Labels"
 empty = "This repository has no labels yet"
