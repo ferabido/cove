@@ -39,6 +39,7 @@ mod tokens;
 mod transfers;
 mod twofa;
 mod users;
+mod watching;
 
 use std::sync::Arc;
 
