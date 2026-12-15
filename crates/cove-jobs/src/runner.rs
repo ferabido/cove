@@ -181,13 +181,16 @@ impl<C: Clone + Send + Sync + 'static> Runner<C> {
         let (stop, stopped) = watch::channel(false);
         let mut tasks = Vec::new();
         for _ in 0..workers {
-            tasks.push(tokio::spawn(worker(Arc::clone(&shared), stopped.clone())));
+            tasks.push(tokio::spawn(cove_store::background(worker(
+                Arc::clone(&shared),
+                stopped.clone(),
+            ))));
         }
-        tasks.push(tokio::spawn(schedule_loop(
+        tasks.push(tokio::spawn(cove_store::background(schedule_loop(
             Arc::clone(&shared),
             schedules,
             stopped,
-        )));
+        ))));
         Ok(Runner { shared, stop, tasks })
     }
 
@@ -407,7 +410,7 @@ async fn run_handler<C: Clone + Send + Sync + 'static>(
     job: Job,
 ) -> Result<(), JobError> {
     let id = job.id;
-    let mut task = tokio::spawn(handler(shared.app.clone(), job));
+    let mut task = tokio::spawn(cove_store::background(handler(shared.app.clone(), job)));
     let _guard = AbortOnDrop(task.abort_handle());
     let renew_every = (shared.options.lease / 3).max(Duration::from_millis(10));
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + renew_every, renew_every);

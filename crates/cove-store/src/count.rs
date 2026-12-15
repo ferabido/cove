@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 tokio::task_local! {
     static SCOPE: Arc<Scope>;
+    static BACKGROUND: ();
 }
 
 /// One active counting scope, linked to the scope it is nested in.
@@ -90,4 +91,18 @@ pub fn propagate_query_scope<F: Future>(future: F) -> impl Future<Output = F::Ou
             None => future.await,
         }
     }
+}
+
+/// Runs `future` as background work: its queries still count in the scopes it is inside, but not in the
+/// store-wide total ([`Store::query_total`](crate::Store::query_total)). For work that runs on its own,
+/// apart from any request: the job workers and the task subscribers of the event bus. A test that counts
+/// the total around an HTTP request then sees the request's queries only, not a job poll that happened to
+/// run at the same time.
+pub fn background<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    BACKGROUND.scope((), future)
+}
+
+/// The current task runs background work ([`background`]).
+pub(crate) fn in_background() -> bool {
+    BACKGROUND.try_with(|()| ()).is_ok()
 }

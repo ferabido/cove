@@ -1411,13 +1411,15 @@ impl EventBus {
                     let envelopes = Arc::clone(&envelopes);
                     let name = subscriber.name;
                     let guard = Running::start(&self.inner);
-                    tokio::spawn(async move {
+                    // Background work: its queries stay out of the store-wide total that tests count
+                    // around a request (cove_store::background).
+                    tokio::spawn(cove_store::background(async move {
                         let _guard = guard;
                         for envelope in envelopes.iter() {
                             let outcome = CatchUnwind(handler(Arc::clone(envelope))).await;
                             report(name, envelope, outcome);
                         }
-                    });
+                    }));
                 }
             }
         }

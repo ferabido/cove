@@ -56,7 +56,7 @@ pub mod twofa;
 pub mod users;
 pub mod watching;
 
-pub use count::{QueryCounter, count_queries, propagate_query_scope};
+pub use count::{QueryCounter, background, count_queries, propagate_query_scope};
 pub use error::StoreError;
 pub use id::Id;
 pub use migrate::MigrationReport;
