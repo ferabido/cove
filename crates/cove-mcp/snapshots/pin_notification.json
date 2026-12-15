@@ -1,0 +1,32 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "description": "The entry's id, from list_notifications.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The entry.",
+        "type": "integer"
+      },
+      "pinned": {
+        "description": "Whether it is pinned now.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "pinned"
+    ],
+    "type": "object"
+  }
+}

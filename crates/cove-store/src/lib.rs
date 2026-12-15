@@ -32,6 +32,7 @@ pub mod labels;
 pub mod meta;
 mod migrate;
 pub mod milestones;
+pub mod notifications;
 pub mod oauth;
 pub mod oidc;
 pub mod org_labels;

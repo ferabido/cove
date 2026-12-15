@@ -130,10 +130,11 @@ pub fn decide(cause: Cause, actor: Option<UserId>, interest: &Interest) -> Optio
     match cause {
         Cause::Mentioned { user } | Cause::Assigned { user } => {
             // Only the addressed user hears of it.
-            return (user == interest.user).then(|| match cause {
+            let reason = match cause {
                 Cause::Mentioned { .. } => Reason::Mentioned,
                 _ => Reason::Assigned,
-            });
+            };
+            return (user == interest.user).then_some(reason);
         }
         _ => {}
     }

@@ -182,7 +182,7 @@ pub enum Event {
     /// A user took a reaction back.
     IssueReactionRemoved(IssueReactionChange),
     /// A user was mentioned (`@name`) in an issue or a comment for the first time in that text and may
-    /// read the issue. Notifications (later) listen to this.
+    /// read the issue. The notification fan-out listens to this (`notifications::fanout`).
     UserMentioned(UserMentioned),
     /// A user signed in from a device none of their current sessions has been used from (E04.10). A mail
     /// to the user follows with M26.

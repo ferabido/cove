@@ -86,3 +86,8 @@ pub type ProjectColumnId = Id<ProjectColumnMarker>;
 pub enum ProjectCardMarker {}
 /// The id of a card of a project.
 pub type ProjectCardId = Id<ProjectCardMarker>;
+
+/// Marker of the notification inbox entries (table `notifications`, migration 0050).
+pub enum NotificationMarker {}
+/// The id of an entry of a user's notification inbox.
+pub type NotificationId = Id<NotificationMarker>;

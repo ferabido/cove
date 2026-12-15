@@ -13,6 +13,7 @@ pub mod issue_planning;
 pub mod issue_templates;
 pub mod issues;
 pub mod jobs;
+pub mod notifications;
 pub mod oidc;
 pub mod orgs;
 pub mod projects;
@@ -105,6 +106,14 @@ pub const PROJECTS: Toolset = Toolset {
     default: false,
 };
 
+/// `notifications`: the inbox and the watch and subscription controls (E13.2).
+pub const NOTIFICATIONS: Toolset = Toolset {
+    name: "notifications",
+    title: "Notifications",
+    description: "Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues.",
+    default: false,
+};
+
 /// `applications`: OAuth clients and the grants users gave them (E03.17).
 pub const APPLICATIONS: Toolset = Toolset {
     name: "applications",
@@ -149,6 +158,7 @@ pub fn registry() -> Registry {
         .toolset(ORGANIZATIONS)
         .toolset(ISSUES)
         .toolset(PROJECTS)
+        .toolset(NOTIFICATIONS)
         .toolset(APPLICATIONS)
         .toolset(ADMIN);
     instance::register(&mut registry);
@@ -172,6 +182,7 @@ pub fn registry() -> Registry {
     issue_templates::register(&mut registry);
     issue_extras::register(&mut registry);
     projects::register(&mut registry);
+    notifications::register(&mut registry);
     applications::register(&mut registry);
     admin::register(&mut registry);
     security_log::register(&mut registry);

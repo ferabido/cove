@@ -18,6 +18,7 @@ mod issues_organize;
 mod issues_planning;
 mod jobs;
 mod mcp_oauth;
+mod notifications;
 mod oauth;
 mod oidc;
 mod orgs;
