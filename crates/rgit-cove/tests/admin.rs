@@ -1042,3 +1042,136 @@ async fn admin_auth_works_on_a_stopped_instance() {
     );
     // A test needs no running server either: GitHub is unreachable here, so only the shape is checked.
 }
+
+#[tokio::test]
+async fn admin_auth_adds_ldap_and_smtp_sources_and_synchronises() {
+    use cove_test::ldap_server::{LdapOptions, TestLdapServer};
+    use cove_test::smtp::{SinkOptions, SmtpSink};
+    let server = TestServer::start().await;
+    let ldap = TestLdapServer::start(LdapOptions::default()).await;
+    ldap.add(
+        "cn=svc,dc=example,dc=org",
+        &[("cn", &["svc"])],
+        Some("svc-secret"),
+    );
+    ldap.add(
+        "uid=ann,ou=people,dc=example,dc=org",
+        &[
+            ("objectClass", &["inetOrgPerson"]),
+            ("uid", &["ann"]),
+            ("mail", &["ann@example.org"]),
+        ],
+        Some("ann-secret"),
+    );
+    let sink = SmtpSink::start(SinkOptions::default()).await;
+    let data = server.data_dir().to_owned();
+    let cwd = server.root().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+    let port = ldap.port().to_string();
+
+    let added = admin_async(
+        &cwd,
+        &data,
+        &[
+            "--json",
+            "auth",
+            "add",
+            "ldap",
+            "--name",
+            "Directory",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port,
+            "--security",
+            "none",
+            "--bind-dn",
+            "cn=svc,dc=example,dc=org",
+            "--bind-password-stdin",
+            "--user-base",
+            "ou=people,dc=example,dc=org",
+            "--sync",
+        ],
+        Some("svc-secret\n"),
+    )
+    .await
+    .success();
+    assert!(!added.stdout().contains("svc-secret"), "{}", added.stdout());
+    let json = added.json();
+    assert_eq!(json["source"]["kind"], "ldap");
+    assert_eq!(json["source"]["config"]["bind_password_set"], true);
+    let id = json["source"]["id"].as_i64().unwrap().to_string();
+
+    let tested = admin_async(&cwd, &data, &["auth", "test", &id], None)
+        .await
+        .success();
+    assert!(
+        tested.stdout().contains("the connection works"),
+        "{}",
+        tested.stdout()
+    );
+    let synced = admin_async(&cwd, &data, &["auth", "sync", &id], None)
+        .await
+        .success();
+    assert!(synced.stdout().contains("synchronised"), "{}", synced.stdout());
+    admin_async(
+        &cwd,
+        &data,
+        &["auth", "set-ldap", &id, "--timeout-secs", "7", "--keep-missing"],
+        None,
+    )
+    .await
+    .success();
+    let shown = admin_async(&cwd, &data, &["auth", "show", &id], None)
+        .await
+        .success();
+    assert!(
+        shown.stdout().contains("last synchronisation ok"),
+        "{}",
+        shown.stdout()
+    );
+    assert!(shown.stdout().contains("timeout_secs: 7"), "{}", shown.stdout());
+
+    let sink_port = sink.port().to_string();
+    let smtp = admin_async(
+        &cwd,
+        &data,
+        &[
+            "auth",
+            "add",
+            "smtp",
+            "--name",
+            "Mailbox",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &sink_port,
+            "--security",
+            "none",
+            "--allow-domain",
+            "example.org",
+        ],
+        None,
+    )
+    .await
+    .success();
+    assert!(smtp.stdout().contains("added"), "{}", smtp.stdout());
+    let no_domain = admin_async(
+        &cwd,
+        &data,
+        &["auth", "add", "smtp", "--name", "Empty", "--host", "127.0.0.1"],
+        None,
+    )
+    .await
+    .failure();
+    assert!(
+        no_domain.contains("allowed_domains") || no_domain.contains("invalid"),
+        "{no_domain}"
+    );
+    let list = admin_async(&cwd, &data, &["auth", "list"], None).await.success();
+    assert!(
+        list.stdout().contains("ldap") && list.stdout().contains("smtp"),
+        "{}",
+        list.stdout()
+    );
+}

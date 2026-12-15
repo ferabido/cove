@@ -37,6 +37,7 @@ pub mod csrf;
 pub mod fixtures;
 pub mod html;
 pub mod http;
+pub mod ldap_server;
 pub mod mcp;
 pub mod oidc_provider;
 pub mod processes;

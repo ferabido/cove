@@ -63,14 +63,16 @@ pub struct NewUserKey<'a> {
     pub public_key: &'a str,
     /// Creation time.
     pub now: Timestamp,
+    /// The authentication source the key comes from (migration 0058), `None` for a key a person added.
+    pub auth_source_id: Option<i64>,
 }
 
 /// Inserts a user key and returns its id. A key that exists already (a user key or a deploy key) is
 /// [`StoreError::Conflict`].
 pub async fn insert_user_key(tx: &mut WriteTx, key: &NewUserKey<'_>) -> Result<SshKeyId, StoreError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO ssh_keys (kind, user_id, title, key_type, bits, fingerprint, public_key, created_at) \
-         VALUES ('user', $1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        "INSERT INTO ssh_keys (kind, user_id, title, key_type, bits, fingerprint, public_key, created_at, \
+         auth_source_id) VALUES ('user', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
     )
     .bind(key.user_id)
     .bind(key.title)
@@ -79,9 +81,26 @@ pub async fn insert_user_key(tx: &mut WriteTx, key: &NewUserKey<'_>) -> Result<S
     .bind(key.fingerprint)
     .bind(key.public_key)
     .bind(key.now)
+    .bind(key.auth_source_id)
     .fetch_one(tx)
     .await?;
     Ok(id)
+}
+
+/// The keys of a user that come from an authentication source: id, fingerprint and canonical text.
+pub async fn list_of_user_and_source<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    source: i64,
+) -> Result<Vec<(SshKeyId, String, String)>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT id, fingerprint, public_key FROM ssh_keys \
+         WHERE kind = 'user' AND user_id = $1 AND auth_source_id = $2 ORDER BY id LIMIT 1000",
+    )
+    .bind(user)
+    .bind(source)
+    .fetch_all(executor)
+    .await?)
 }
 
 /// Whether any key (of a user or a repository) has this fingerprint.

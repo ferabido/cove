@@ -15,6 +15,7 @@ fn key<'a>(user: crate::ids::UserId, fingerprint: &'a str) -> NewUserKey<'a> {
         fingerprint,
         public_key: "ssh-ed25519 AAAA",
         now: Timestamp::UNIX_EPOCH,
+        auth_source_id: None,
     }
 }
 

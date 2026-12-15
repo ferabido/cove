@@ -58,6 +58,9 @@ getrandom.workspace = true
 # TLS stack rgit's HTTP transport uses as well.
 reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
 url.workspace = true
+ldap3.workspace = true
+tokio-rustls.workspace = true
+rustls-native-certs = "0.8"
 
 [dev-dependencies]
 tempfile.workspace = true

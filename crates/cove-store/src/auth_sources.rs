@@ -491,3 +491,129 @@ pub async fn delete_expired_states(tx: &mut WriteTx, now: Timestamp) -> Result<u
             .rows_affected(),
     )
 }
+
+// ---- Synchronisation (migration 0057, E04.13) ----------------------------------------------------------
+
+/// The last synchronisation run of a source.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct SyncRow {
+    /// The source.
+    pub source_id: i64,
+    /// When the run ended.
+    pub synced_at: Timestamp,
+    /// Whether it worked.
+    pub ok: bool,
+    /// A short text, never a secret.
+    pub message: String,
+}
+
+/// The last synchronisation run of a source, if there was one.
+pub async fn get_sync<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    source: i64,
+) -> Result<Option<SyncRow>, StoreError> {
+    Ok(
+        sqlx::query_as(
+            "SELECT source_id, synced_at, ok, message FROM auth_source_syncs WHERE source_id = $1",
+        )
+        .bind(source)
+        .fetch_optional(executor)
+        .await?,
+    )
+}
+
+/// Records a synchronisation run.
+pub async fn record_sync(
+    tx: &mut WriteTx,
+    source: i64,
+    ok: bool,
+    message: &str,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO auth_source_syncs (source_id, synced_at, ok, message) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (source_id) DO UPDATE SET synced_at = $2, ok = $3, message = $4",
+    )
+    .bind(source)
+    .bind(now)
+    .bind(ok)
+    .bind(message)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// The identities of a source with an id above `after`, oldest first, at most `limit`.
+pub async fn list_identities_of_source<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    source: i64,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<IdentityRow>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT id, source_id, subject, user_id, login_name, email, created_at, last_sign_in_at \
+         FROM external_identities WHERE source_id = $1 AND id > $2 ORDER BY id LIMIT $3",
+    )
+    .bind(source)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Remembers that the synchronisation of `source` disabled the account.
+pub async fn mark_sync_disabled(
+    tx: &mut WriteTx,
+    user: UserId,
+    source: i64,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    sqlx::query("INSERT OR IGNORE INTO auth_sync_disabled (user_id, source_id, since) VALUES ($1, $2, $3)")
+        .bind(user)
+        .bind(source)
+        .bind(now)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// Forgets the mark; returns whether it was there.
+pub async fn take_sync_disabled(tx: &mut WriteTx, user: UserId, source: i64) -> Result<bool, StoreError> {
+    let done = sqlx::query("DELETE FROM auth_sync_disabled WHERE user_id = $1 AND source_id = $2")
+        .bind(user)
+        .bind(source)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Whether the synchronisation of `source` disabled the account.
+pub async fn is_sync_disabled<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    source: i64,
+) -> Result<bool, StoreError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM auth_sync_disabled WHERE user_id = $1 AND source_id = $2)",
+    )
+    .bind(user)
+    .bind(source)
+    .fetch_one(executor)
+    .await?)
+}
+
+/// Updates what the source reported about an identity (the synchronisation; not a sign-in).
+pub async fn update_identity_attributes(
+    tx: &mut WriteTx,
+    id: i64,
+    login_name: &str,
+    email: &str,
+) -> Result<(), StoreError> {
+    sqlx::query("UPDATE external_identities SET login_name = $2, email = $3 WHERE id = $1")
+        .bind(id)
+        .bind(login_name)
+        .bind(email)
+        .execute(tx)
+        .await?;
+    Ok(())
+}

@@ -188,6 +188,11 @@ pub enum AdminOp {
         /// Its id.
         id: i64,
     },
+    /// Synchronise an LDAP source now.
+    AuthSync {
+        /// Its id.
+        id: i64,
+    },
     /// Put the sources in this order.
     AuthOrder {
         /// The ids, first first.
@@ -220,6 +225,7 @@ impl AdminOp {
             Self::AuthSet { .. } => "auth_set",
             Self::AuthRemove { .. } => "auth_remove",
             Self::AuthTest { .. } => "auth_test",
+            Self::AuthSync { .. } => "auth_sync",
             Self::AuthOrder { .. } => "auth_order",
             Self::AuthLocalPasswords { .. } => "auth_local_passwords",
         }
@@ -275,6 +281,15 @@ pub enum AdminOutput {
         /// What the test found.
         message: String,
     },
+    /// The result of a synchronisation (auth sync).
+    AuthSynced {
+        /// The source.
+        id: i64,
+        /// Whether it worked.
+        ok: bool,
+        /// What it did.
+        message: String,
+    },
     /// A source was deleted (auth remove).
     AuthRemoved {
         /// Its id.
@@ -310,6 +325,9 @@ pub struct AuthSourceInfo {
     /// The last connection test: whether it worked and what it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_test: Option<(bool, String)>,
+    /// The last synchronisation (LDAP): whether it worked and what it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sync: Option<(bool, String)>,
 }
 
 impl From<cove_core::auth_sources::AuthSource> for AuthSourceInfo {
@@ -324,6 +342,7 @@ impl From<cove_core::auth_sources::AuthSource> for AuthSourceInfo {
             callback_url: source.callback_url,
             linked_accounts: source.linked_accounts,
             last_test: source.last_test.map(|t| (t.ok, t.message)),
+            last_sync: source.last_sync.map(|t| (t.ok, t.message)),
         }
     }
 }
@@ -753,6 +772,14 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
         AdminOp::AuthTest { id } => {
             let outcome = auth_sources::test_auth_source(ctx, system, id).await?;
             AdminOutput::AuthTested {
+                id,
+                ok: outcome.ok,
+                message: outcome.message,
+            }
+        }
+        AdminOp::AuthSync { id } => {
+            let outcome = auth_sources::sync_auth_source(ctx, system, id).await?;
+            AdminOutput::AuthSynced {
                 id,
                 ok: outcome.ok,
                 message: outcome.message,

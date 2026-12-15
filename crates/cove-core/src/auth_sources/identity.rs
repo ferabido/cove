@@ -34,6 +34,14 @@ pub struct ExternalProfile {
     pub picture: Option<String>,
     /// The groups the person is in at the source.
     pub groups: Vec<String>,
+    /// Whether the source says the person is a site administrator (LDAP: the admin filter). `None`: it does
+    /// not say, the flag is left alone (the policy's `admin_group` still applies).
+    pub is_admin: Option<bool>,
+    /// The picture itself, when the source delivers the bytes (LDAP `jpegPhoto`); used with `sync_avatar`.
+    pub avatar: Option<Vec<u8>>,
+    /// The person's SSH public keys at the source, one per line. `None`: the source does not manage keys.
+    /// `Some`: the keys that came from the source are made to match (others are never touched).
+    pub ssh_keys: Option<Vec<String>>,
 }
 
 /// How an external sign-in ended for the account.
@@ -149,7 +157,7 @@ pub async fn unlink_identity(ctx: &Ctx, actor: &Actor, identity: i64) -> Result<
 // ---- Account names -------------------------------------------------------------------------------------
 
 /// Candidate account names from what the source reported: the sanitised login name, else the part of the
-/// address before `@`, each followed by `-2`..`-9` variants. Only characters the name rules allow are kept.
+/// address before `@`, each followed by `-2`..`-9` variants (`user` only when nothing else is usable). Only characters the name rules allow are kept.
 pub(crate) fn name_candidates(profile: &ExternalProfile) -> Vec<String> {
     let max = users::NAME_MAX_LEN - 3;
     let sanitize = |text: &str| -> String {
@@ -171,7 +179,6 @@ pub(crate) fn name_candidates(profile: &ExternalProfile) -> Vec<String> {
     for source in [
         profile.username.as_deref(),
         profile.email.as_deref().and_then(|e| e.split('@').next()),
-        Some("user"),
     ]
     .into_iter()
     .flatten()
@@ -180,6 +187,10 @@ pub(crate) fn name_candidates(profile: &ExternalProfile) -> Vec<String> {
         if !base.is_empty() && !bases.contains(&base) {
             bases.push(base);
         }
+    }
+    if bases.is_empty() {
+        // Nothing usable was reported: the numbered variants of a plain word keep the names apart.
+        bases.push("user".to_owned());
     }
     let mut candidates = Vec::new();
     for base in &bases {
@@ -240,7 +251,7 @@ pub(crate) async fn finish_sign_in(
         None => register(ctx, source, policy, &profile).await?,
     };
 
-    sync_account(ctx, resolved.user, policy, &profile).await;
+    sync_account(ctx, resolved.user, source.id, policy, &profile).await;
     Ok(resolved)
 }
 
@@ -360,19 +371,26 @@ pub(crate) async fn link(
 
 /// Groups, the administrator flag and the avatar. Failures are logged and never stop the sign-in: a
 /// team that was deleted or an organization that does not exist must not lock people out.
-async fn sync_account(ctx: &Ctx, user: UserId, policy: &SignInPolicy, profile: &ExternalProfile) {
+pub(crate) async fn sync_account(
+    ctx: &Ctx,
+    user: UserId,
+    source: i64,
+    policy: &SignInPolicy,
+    profile: &ExternalProfile,
+) {
     let system = Actor::System;
-    if let Some(group) = policy.admin_group.as_deref().filter(|g| !g.is_empty()) {
-        let wanted = profile.groups.iter().any(|g| g == group);
-        if let Ok(current) = users_store::get(ctx.store().reader(), user).await
-            && let Some(current) = current
-            && current.is_admin != wanted
-        {
-            let mut change = users::UpdateUser::of(user);
-            change.is_admin = Some(wanted);
-            if let Err(error) = users::update_user(ctx, &system, change).await {
-                tracing::warn!(%error, %user, "the administrator flag could not follow the group");
-            }
+    let admin_wanted = match policy.admin_group.as_deref().filter(|g| !g.is_empty()) {
+        Some(group) => Some(profile.groups.iter().any(|g| g == group)),
+        None => profile.is_admin,
+    };
+    if let Some(wanted) = admin_wanted
+        && let Ok(Some(current)) = users_store::get(ctx.store().reader(), user).await
+        && current.is_admin != wanted
+    {
+        let mut change = users::UpdateUser::of(user);
+        change.is_admin = Some(wanted);
+        if let Err(error) = users::update_user(ctx, &system, change).await {
+            tracing::warn!(%error, %user, "the administrator flag could not follow the source");
         }
     }
     for mapping in &policy.group_mappings {
@@ -398,10 +416,63 @@ async fn sync_account(ctx: &Ctx, user: UserId, policy: &SignInPolicy, profile: &
             }
         }
     }
-    if policy.sync_avatar
-        && let Some(url) = profile.picture.as_deref()
-    {
-        super::oidc::sync_avatar(ctx, user, url).await;
+    if policy.sync_avatar {
+        if let Some(bytes) = profile.avatar.as_ref().filter(|b| !b.is_empty()) {
+            if let Err(error) = users::set_avatar(ctx, &system, UserRef::Id(user), bytes.clone()).await {
+                tracing::info!(%error, "the avatar of the source could not be used");
+            }
+        } else if let Some(url) = profile.picture.as_deref() {
+            super::oidc::sync_avatar(ctx, user, url).await;
+        }
+    }
+    if let Some(keys) = profile.ssh_keys.as_deref() {
+        sync_ssh_keys(ctx, user, source, keys).await;
+    }
+}
+
+/// Makes the keys of `user` that came from `source` match `wanted` (public key lines): missing ones are
+/// added, the ones the source no longer lists are removed. Keys without a source are never touched; a key
+/// somebody else has already (or the person added themselves) is skipped.
+async fn sync_ssh_keys(ctx: &Ctx, user: UserId, source: i64, wanted: &[String]) {
+    use crate::ssh_keys::{self, AddSshKey};
+    let system = Actor::System;
+    let existing =
+        match cove_store::ssh_keys::list_of_user_and_source(ctx.store().reader(), user, source).await {
+            Ok(existing) => existing,
+            Err(error) => {
+                tracing::warn!(%error, %user, "the keys from the source could not be read");
+                return;
+            }
+        };
+    let mut wanted_prints = Vec::new();
+    for line in wanted {
+        if let Some(print) = ssh_keys::fingerprint_of_line(line) {
+            wanted_prints.push((print, line));
+        }
+    }
+    for (id, print, _) in &existing {
+        if !wanted_prints.iter().any(|(p, _)| p == print)
+            && let Err(error) = ssh_keys::delete_key(ctx, &system, *id).await
+        {
+            tracing::warn!(%error, %user, "a key from the source could not be removed");
+        }
+    }
+    for (print, line) in wanted_prints {
+        if existing.iter().any(|(_, p, _)| *p == print) {
+            continue;
+        }
+        let input = AddSshKey {
+            user: Some(UserRef::Id(user)),
+            title: None,
+            key: line.clone(),
+        };
+        match ssh_keys::add_key_from(ctx, &system, input, Some(source)).await {
+            Ok(_) => {}
+            Err(Error::Conflict { .. }) => {
+                tracing::debug!(%user, "a key from the source is on the instance already");
+            }
+            Err(error) => tracing::warn!(%error, %user, "a key from the source could not be added"),
+        }
     }
 }
 

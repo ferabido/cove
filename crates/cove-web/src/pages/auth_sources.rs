@@ -3,9 +3,10 @@
 //! `/user/settings/linked`. The pages call the services of `cove_core::auth_sources` and hold no rules.
 //!
 //! - `GET /-/admin/auth`: the sources in order, the local password switch.
-//! - `GET /-/admin/auth/new`, `POST /-/admin/auth`: add an OpenID Connect or OAuth2 source.
+//! - `GET /-/admin/auth/new[?kind=ldap|smtp]`, `POST /-/admin/auth`: add an OpenID Connect or OAuth2, LDAP or
+//!   SMTP source (the hidden field `kind` of the form says which; absent means OpenID Connect).
 //! - `GET /-/admin/auth/{id}`, `POST /-/admin/auth/{id}`: change one (the client secret stays when left empty).
-//! - `POST /-/admin/auth/{id}/test|enable|disable|up|down|delete`, `POST /-/admin/auth/local-passwords`.
+//! - `POST /-/admin/auth/{id}/test|sync|enable|disable|up|down|delete`, `POST /-/admin/auth/local-passwords`.
 //! - `GET /user/settings/linked`, `POST /user/settings/linked/{id}/unlink` (linking starts at
 //!   `POST /user/oauth2/{id}/link`, see `cove-auth-web`).
 
@@ -29,6 +30,8 @@ use super::shell::Shell;
 use crate::{i18n, render};
 
 const MAX_BODY_BYTES: usize = 32 * 1024;
+const LDAP_SECURITIES: [&str; 3] = ["starttls", "ldaps", "none"];
+const SMTP_SECURITIES: [&str; 3] = ["start_tls", "tls", "none"];
 const PROVIDERS: [&str; 8] = [
     "generic",
     "github",
@@ -47,6 +50,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .route("/-/admin/auth/local-passwords", post(local_passwords))
         .route("/-/admin/auth/{id}", get(edit_page).post(update))
         .route("/-/admin/auth/{id}/test", post(test))
+        .route("/-/admin/auth/{id}/sync", post(sync))
         .route("/-/admin/auth/{id}/enable", post(enable))
         .route("/-/admin/auth/{id}/disable", post(disable))
         .route("/-/admin/auth/{id}/up", post(move_up))
@@ -94,13 +98,13 @@ struct ListPage {
     local_disabled: bool,
 }
 
+/// What the list shows beside the name: the provider of an OpenID source, `ldap host` or `smtp host`.
 fn provider_of(source: &AuthSource) -> String {
-    source
-        .config
-        .get("provider")
-        .and_then(Value::as_str)
-        .unwrap_or("generic")
-        .to_owned()
+    let text = |key: &str| source.config.get(key).and_then(Value::as_str).map(str::to_owned);
+    match source.kind {
+        SourceKind::Oidc => text("provider").unwrap_or_else(|| "generic".to_owned()),
+        other => format!("{} {}", other.as_str(), text("host").unwrap_or_default()),
+    }
 }
 
 async fn list_view(ctx: &Ctx, user: &SignedInUser, saved: bool, error: Option<String>) -> Response {
@@ -180,6 +184,7 @@ async fn simple(ctx: &Ctx, user: &SignedInUser, id: i64, action: &str) -> Respon
     let actor = user.actor();
     let result: Result<(), Error> = match action {
         "test" => auth_sources::test_auth_source(ctx, actor, id).await.map(|_| ()),
+        "sync" => auth_sources::sync_auth_source(ctx, actor, id).await.map(|_| ()),
         "enable" => auth_sources::set_auth_source_enabled(ctx, actor, id, true)
             .await
             .map(|_| ()),
@@ -209,7 +214,9 @@ async fn simple(ctx: &Ctx, user: &SignedInUser, id: i64, action: &str) -> Respon
         _ => Err(Error::NotFound),
     };
     match result {
-        Ok(()) if action == "test" => Redirect::to(&format!("/-/admin/auth/{id}?saved=1")).into_response(),
+        Ok(()) if action == "test" || action == "sync" => {
+            Redirect::to(&format!("/-/admin/auth/{id}?saved=1")).into_response()
+        }
         Ok(()) => Redirect::to("/-/admin/auth?saved=1").into_response(),
         Err(error @ Error::Conflict { .. }) => list_view(ctx, user, false, Some(message(&error))).await,
         Err(error) => failure(&error),
@@ -218,6 +225,9 @@ async fn simple(ctx: &Ctx, user: &SignedInUser, id: i64, action: &str) -> Respon
 
 async fn test(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
     simple(&ctx, &user, id, "test").await
+}
+async fn sync(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    simple(&ctx, &user, id, "sync").await
 }
 async fn enable(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
     simple(&ctx, &user, id, "enable").await
@@ -261,7 +271,69 @@ async fn delete(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>,
 #[derive(Default, Deserialize)]
 struct SourceForm {
     #[serde(default)]
+    kind: String,
+    #[serde(default)]
     name: String,
+    // LDAP and SMTP.
+    #[serde(default)]
+    host: String,
+    #[serde(default)]
+    port: String,
+    #[serde(default)]
+    security: String,
+    #[serde(default)]
+    skip_verify: Option<String>,
+    // LDAP.
+    #[serde(default)]
+    ca_certificate: String,
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    bind_dn: String,
+    #[serde(default)]
+    bind_password: String,
+    #[serde(default)]
+    user_base: String,
+    #[serde(default)]
+    user_filter: String,
+    #[serde(default)]
+    user_dn_template: String,
+    #[serde(default)]
+    admin_filter: String,
+    #[serde(default)]
+    restricted_filter: String,
+    #[serde(default)]
+    attr_username: String,
+    #[serde(default)]
+    attr_full_name: String,
+    #[serde(default)]
+    attr_email: String,
+    #[serde(default)]
+    attr_ssh_keys: String,
+    #[serde(default)]
+    attr_avatar: String,
+    #[serde(default)]
+    attr_unique_id: String,
+    #[serde(default)]
+    group_base: String,
+    #[serde(default)]
+    group_filter: String,
+    #[serde(default)]
+    group_member_attribute: String,
+    #[serde(default)]
+    group_user_attribute: String,
+    #[serde(default)]
+    timeout_secs: String,
+    #[serde(default)]
+    sync_enabled: Option<String>,
+    #[serde(default)]
+    sync_interval_secs: String,
+    #[serde(default)]
+    sync_disable_missing: Option<String>,
+    // SMTP.
+    #[serde(default)]
+    allowed_domains: String,
+    // OpenID Connect and OAuth2.
     #[serde(default)]
     provider: String,
     #[serde(default)]
@@ -308,7 +380,14 @@ fn optional(text: &str) -> Value {
 }
 
 impl SourceForm {
-    fn settings(&self) -> Result<Map<String, Value>, String> {
+    /// The kind the form is for (`oidc` when the field is absent).
+    fn kind(&self) -> SourceKind {
+        SourceKind::parse(self.kind.trim()).unwrap_or(SourceKind::Oidc)
+    }
+
+    /// The group mappings of the textarea, one `group=organization/team` per line; the offending line is
+    /// the error.
+    fn mappings(&self) -> Result<Value, String> {
         let mut mappings = Vec::new();
         for line in self
             .group_mappings
@@ -327,6 +406,101 @@ impl SourceForm {
                 json!({"group": group.trim(), "organization": organization.trim(), "team": team.trim()}),
             );
         }
+        Ok(Value::Array(mappings))
+    }
+
+    fn settings(&self) -> Result<Map<String, Value>, String> {
+        match self.kind() {
+            SourceKind::Oidc => self.oidc_settings(),
+            SourceKind::Ldap => self.ldap_settings(),
+            SourceKind::Smtp => Ok(self.smtp_settings()),
+        }
+    }
+
+    fn smtp_settings(&self) -> Map<String, Value> {
+        let mut map = Map::new();
+        map.insert("host".into(), Value::String(self.host.trim().to_owned()));
+        let port = self.port.trim();
+        map.insert("port".into(), port.parse::<u16>().map_or(json!(0), |p| json!(p)));
+        if !self.security.trim().is_empty() {
+            map.insert("security".into(), Value::String(self.security.trim().to_owned()));
+        }
+        map.insert("skip_verify".into(), Value::Bool(self.skip_verify.is_some()));
+        map.insert(
+            "allowed_domains".into(),
+            Value::Array(
+                self.allowed_domains
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|d| !d.is_empty())
+                    .map(|d| Value::String(d.to_owned()))
+                    .collect(),
+            ),
+        );
+        map.insert("auto_register".into(), Value::Bool(self.auto_register.is_some()));
+        map
+    }
+
+    fn ldap_settings(&self) -> Result<Map<String, Value>, String> {
+        let mut map = Map::new();
+        let mut put = |key: &str, value: &str| {
+            let value = value.trim();
+            if !value.is_empty() {
+                map.insert(key.to_owned(), Value::String(value.to_owned()));
+            }
+        };
+        // Members with a default stay out of the map when empty, so the default (or the stored value) applies.
+        put("host", &self.host);
+        put("security", &self.security);
+        put("mode", &self.mode);
+        put("attr_username", &self.attr_username);
+        put("attr_full_name", &self.attr_full_name);
+        put("attr_email", &self.attr_email);
+        put("attr_unique_id", &self.attr_unique_id);
+        put("group_member_attribute", &self.group_member_attribute);
+        put("group_user_attribute", &self.group_user_attribute);
+        put("bind_password", &self.bind_password);
+        map.insert(
+            "port".into(),
+            self.port.trim().parse::<u16>().map_or(json!(0), |p| json!(p)),
+        );
+        for (key, value) in [
+            ("timeout_secs", &self.timeout_secs),
+            ("sync_interval_secs", &self.sync_interval_secs),
+        ] {
+            if let Ok(number) = value.trim().parse::<u64>() {
+                map.insert(key.to_owned(), json!(number));
+            }
+        }
+        for (key, value) in [
+            ("bind_dn", &self.bind_dn),
+            ("user_base", &self.user_base),
+            ("user_filter", &self.user_filter),
+            ("user_dn_template", &self.user_dn_template),
+            ("admin_filter", &self.admin_filter),
+            ("restricted_filter", &self.restricted_filter),
+            ("attr_ssh_keys", &self.attr_ssh_keys),
+            ("attr_avatar", &self.attr_avatar),
+            ("group_base", &self.group_base),
+            ("group_filter", &self.group_filter),
+            ("admin_group", &self.admin_group),
+            ("required_group", &self.required_group),
+        ] {
+            map.insert(key.to_owned(), optional(value));
+        }
+        map.insert("ca_certificate".into(), optional(&self.ca_certificate));
+        map.insert("skip_verify".into(), Value::Bool(self.skip_verify.is_some()));
+        map.insert("sync_enabled".into(), Value::Bool(self.sync_enabled.is_some()));
+        map.insert(
+            "sync_disable_missing".into(),
+            Value::Bool(self.sync_disable_missing.is_some()),
+        );
+        map.insert("auto_register".into(), Value::Bool(self.auto_register.is_some()));
+        map.insert("group_mappings".into(), self.mappings()?);
+        map.insert("sync_avatar".into(), Value::Bool(self.sync_avatar.is_some()));
+        Ok(map)
+    }
+
+    fn oidc_settings(&self) -> Result<Map<String, Value>, String> {
         let mut map = Map::new();
         map.insert("provider".into(), Value::String(self.provider.trim().to_owned()));
         map.insert("issuer_url".into(), optional(&self.issuer_url));
@@ -359,7 +533,7 @@ impl SourceForm {
         );
         map.insert("admin_group".into(), optional(&self.admin_group));
         map.insert("required_group".into(), optional(&self.required_group));
-        map.insert("group_mappings".into(), Value::Array(mappings));
+        map.insert("group_mappings".into(), self.mappings()?);
         map.insert("sync_avatar".into(), Value::Bool(self.sync_avatar.is_some()));
         Ok(map)
     }
@@ -382,7 +556,51 @@ impl SourceForm {
             })
             .unwrap_or_default();
         let on = |b: bool| b.then(|| "1".to_owned());
+        let number = |key: &str| {
+            c.get(key)
+                .and_then(Value::as_u64)
+                .map(|n| n.to_string())
+                .unwrap_or_default()
+        };
         Self {
+            kind: source.kind.as_str().to_owned(),
+            host: text("host"),
+            port: c
+                .get("port")
+                .and_then(Value::as_u64)
+                .filter(|p| *p != 0)
+                .map(|p| p.to_string())
+                .unwrap_or_default(),
+            security: text("security"),
+            skip_verify: on(flag("skip_verify", false)),
+            ca_certificate: text("ca_certificate"),
+            mode: text("mode"),
+            bind_dn: text("bind_dn"),
+            bind_password: String::new(),
+            user_base: text("user_base"),
+            user_filter: text("user_filter"),
+            user_dn_template: text("user_dn_template"),
+            admin_filter: text("admin_filter"),
+            restricted_filter: text("restricted_filter"),
+            attr_username: text("attr_username"),
+            attr_full_name: text("attr_full_name"),
+            attr_email: text("attr_email"),
+            attr_ssh_keys: text("attr_ssh_keys"),
+            attr_avatar: text("attr_avatar"),
+            attr_unique_id: text("attr_unique_id"),
+            group_base: text("group_base"),
+            group_filter: text("group_filter"),
+            group_member_attribute: text("group_member_attribute"),
+            group_user_attribute: text("group_user_attribute"),
+            timeout_secs: number("timeout_secs"),
+            sync_enabled: on(flag("sync_enabled", false)),
+            sync_interval_secs: number("sync_interval_secs"),
+            sync_disable_missing: on(flag("sync_disable_missing", true)),
+            allowed_domains: c
+                .get("allowed_domains")
+                .and_then(Value::as_array)
+                .map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"))
+                .unwrap_or_default(),
             name: source.name.clone(),
             provider: text("provider"),
             issuer_url: text("issuer_url"),
@@ -418,10 +636,16 @@ struct FormPage {
     id: Option<i64>,
     form: SourceForm,
     providers: &'static [&'static str],
+    securities: &'static [&'static str],
+    kind: &'static str,
     secret_set: bool,
     callback_url: String,
     test: Option<(bool, String)>,
     linked: i64,
+    sync: Option<(bool, String)>,
+    is_ldap: bool,
+    is_smtp: bool,
+    is_oidc: bool,
 }
 
 async fn form_view(
@@ -437,6 +661,7 @@ async fn form_view(
     } else {
         StatusCode::OK
     };
+    let form_kind = source.map_or_else(|| form.kind(), |s| s.kind);
     let path = source.map_or("/-/admin/auth/new".to_owned(), |s| {
         format!("/-/admin/auth/{}", s.id)
     });
@@ -447,13 +672,30 @@ async fn form_view(
         id: source.map(|s| s.id),
         form,
         providers: &PROVIDERS,
+        securities: if form_kind == SourceKind::Smtp {
+            &SMTP_SECURITIES
+        } else {
+            &LDAP_SECURITIES
+        },
+        kind: form_kind.as_str(),
         secret_set: source
-            .and_then(|s| s.config.get("client_secret_set"))
+            .map(|s| {
+                if s.kind == SourceKind::Ldap {
+                    "bind_password_set"
+                } else {
+                    "client_secret_set"
+                }
+            })
+            .and_then(|key| source.and_then(|s| s.config.get(key)))
             .and_then(Value::as_bool)
             .unwrap_or(false),
         callback_url: source.and_then(|s| s.callback_url.clone()).unwrap_or_default(),
         test: source.and_then(|s| s.last_test.as_ref().map(|t| (t.ok, t.message.clone()))),
         linked: source.map_or(0, |s| s.linked_accounts),
+        sync: source.and_then(|s| s.last_sync.as_ref().map(|t| (t.ok, t.message.clone()))),
+        is_ldap: form_kind == SourceKind::Ldap,
+        is_smtp: form_kind == SourceKind::Smtp,
+        is_oidc: form_kind == SourceKind::Oidc,
     });
     if response.status() == StatusCode::OK {
         *response.status_mut() = status;
@@ -461,13 +703,40 @@ async fn form_view(
     response
 }
 
-async fn new_page(State(ctx): State<Ctx>, user: SignedInUser) -> Response {
+#[derive(Deserialize)]
+struct NewQuery {
+    kind: Option<String>,
+}
+
+async fn new_page(State(ctx): State<Ctx>, user: SignedInUser, Query(q): Query<NewQuery>) -> Response {
     // The service decides who may administer: listing is the cheapest way to ask.
     if let Err(error) = auth_sources::list_auth_sources(&ctx, user.actor()).await {
         return failure(&error);
     }
+    let kind = q
+        .kind
+        .as_deref()
+        .and_then(SourceKind::parse)
+        .unwrap_or(SourceKind::Oidc);
     let form = SourceForm {
+        kind: kind.as_str().to_owned(),
         provider: "generic".to_owned(),
+        security: match kind {
+            SourceKind::Ldap => "starttls".to_owned(),
+            SourceKind::Smtp => "start_tls".to_owned(),
+            SourceKind::Oidc => String::new(),
+        },
+        mode: "bind_dn".to_owned(),
+        user_filter: "(&(objectClass=inetOrgPerson)(uid=%s))".to_owned(),
+        attr_username: "uid".to_owned(),
+        attr_full_name: "cn".to_owned(),
+        attr_email: "mail".to_owned(),
+        attr_unique_id: "entryUUID".to_owned(),
+        group_member_attribute: "member".to_owned(),
+        group_user_attribute: "dn".to_owned(),
+        timeout_secs: "10".to_owned(),
+        sync_interval_secs: "3600".to_owned(),
+        sync_disable_missing: Some("1".to_owned()),
         auto_register: Some("1".to_owned()),
         enabled: Some("1".to_owned()),
         ..Default::default()
@@ -516,7 +785,7 @@ async fn create(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Resp
             .await;
         }
     };
-    let created = match SourceConfig::from_settings(SourceKind::Oidc, settings) {
+    let created = match SourceConfig::from_settings(form.kind(), settings) {
         Ok(config) => {
             auth_sources::create_auth_source(
                 &ctx,
@@ -544,13 +813,15 @@ async fn update(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>,
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let Ok(form) = serde_urlencoded::from_bytes::<SourceForm>(&body) else {
+    let Ok(mut form) = serde_urlencoded::from_bytes::<SourceForm>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let source = match auth_sources::get_auth_source(&ctx, user.actor(), id).await {
         Ok(source) => source,
         Err(error) => return failure(&error),
     };
+    // The kind of a source never changes, whatever the form says.
+    form.kind = source.kind.as_str().to_owned();
     let settings = match form.settings() {
         Ok(settings) => settings,
         Err(line) => {

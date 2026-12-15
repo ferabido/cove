@@ -191,3 +191,144 @@ async fn linked_accounts_are_listed_for_their_owner() {
     assert_eq!(missing["code"], "not_found");
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_ldap_source_is_added_tested_and_synchronised_through_the_tools() {
+    use cove_test::ldap_server::{LdapOptions, TestLdapServer};
+    let server = TestServer::start().await;
+    let ldap = TestLdapServer::start(LdapOptions::default()).await;
+    ldap.add(
+        "cn=svc,dc=example,dc=org",
+        &[("cn", &["svc"])],
+        Some("svc-secret"),
+    );
+    ldap.add(
+        "uid=ann,ou=people,dc=example,dc=org",
+        &[
+            ("objectClass", &["inetOrgPerson"]),
+            ("uid", &["ann"]),
+            ("mail", &["ann@example.org"]),
+        ],
+        Some("ann-secret"),
+    );
+    let ctx = server.services();
+    create_user(ctx, "root", None, true).await;
+    let root = connect(
+        &server.url("/mcp?toolsets=admin"),
+        Some(&create_token(ctx, "root", "all").await),
+    )
+    .await;
+
+    let created = root
+        .call(
+            "create_auth_source",
+            json!({"name": "Directory", "ldap": {
+                "host": "127.0.0.1", "port": ldap.port(), "security": "none",
+                "bind_dn": "cn=svc,dc=example,dc=org", "bind_password": "svc-secret",
+                "user_base": "ou=people,dc=example,dc=org", "sync_enabled": true}}),
+        )
+        .await
+        .unwrap();
+    let id = created["id"].as_i64().unwrap();
+    assert_eq!(created["kind"], "ldap");
+    assert_eq!(created["settings"]["bind_password_set"], true);
+    assert!(
+        !created.to_string().contains("svc-secret"),
+        "no secret in the result"
+    );
+    assert!(created.get("callback_url").is_none());
+
+    let tested = root.call("test_auth_source", json!({"id": id})).await.unwrap();
+    assert_eq!(tested["ok"], true, "{tested}");
+    let synced = root.call("sync_auth_source", json!({"id": id})).await.unwrap();
+    assert_eq!(synced["ok"], true, "{synced}");
+    let listed = root.call("list_auth_sources", json!({})).await.unwrap();
+    assert_eq!(listed["sources"][0]["last_sync"]["ok"], true);
+    assert!(!listed.to_string().contains("svc-secret"));
+
+    // A change keeps the sealed password.
+    let changed = root
+        .call(
+            "update_auth_source",
+            json!({"id": id, "ldap": {"timeout_secs": 7}}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed["settings"]["timeout_secs"], 7);
+    assert_eq!(changed["settings"]["bind_password_set"], true);
+    let tested = root.call("test_auth_source", json!({"id": id})).await.unwrap();
+    assert_eq!(tested["ok"], true, "{tested}");
+
+    // Exactly one kind of settings, and the settings must be valid.
+    let both = root
+        .call(
+            "create_auth_source",
+            json!({"name": "Both", "ldap": {"host": "x"}, "smtp": {"host": "y"}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(both["code"], "invalid");
+    let bad = root
+        .call(
+            "create_auth_source",
+            json!({"name": "Bad", "ldap": {"host": "x"}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(bad["code"], "invalid", "{bad}");
+    // Synchronising a source that is no LDAP source is refused.
+    let oidc = TestOidcProvider::start(Algorithm::Es256).await;
+    let other = root
+        .call("create_auth_source", new_source(&oidc, "Company"))
+        .await
+        .unwrap();
+    let refused = root
+        .call("sync_auth_source", json!({"id": other["id"]}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused["code"], "invalid", "{refused}");
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_smtp_source_is_added_and_tested_through_the_tools() {
+    use cove_test::smtp::{SinkOptions, SmtpSink};
+    let server = TestServer::start().await;
+    let sink = SmtpSink::start(SinkOptions::default()).await;
+    let ctx = server.services();
+    create_user(ctx, "root", None, true).await;
+    let root = connect(
+        &server.url("/mcp?toolsets=admin"),
+        Some(&create_token(ctx, "root", "all").await),
+    )
+    .await;
+    let created = root
+        .call(
+            "create_auth_source",
+            json!({"name": "Mailbox", "smtp": {
+                "host": "127.0.0.1", "port": sink.port(), "security": "none",
+                "allowed_domains": ["example.org"]}}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created["kind"], "smtp");
+    let id = created["id"].as_i64().unwrap();
+    let tested = root.call("test_auth_source", json!({"id": id})).await.unwrap();
+    assert_eq!(tested["ok"], true, "{tested}");
+    // No allowed domain: refused.
+    let bad = root
+        .call(
+            "create_auth_source",
+            json!({"name": "None", "smtp": {"host": "127.0.0.1", "allowed_domains": []}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(bad["code"], "invalid", "{bad}");
+    // SMTP sources have nothing to synchronise.
+    let refused = root
+        .call("sync_auth_source", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused["code"], "invalid", "{refused}");
+    server.shutdown().await;
+}
