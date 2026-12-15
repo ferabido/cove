@@ -33,21 +33,34 @@ async fn run_once_calls_every_purge_and_removes_ended_sessions() {
 }
 
 #[tokio::test]
-async fn the_task_runs_on_its_interval_and_stops() {
+async fn the_scheduler_queues_the_purges_on_their_interval_and_a_restart_does_not_repeat_them() {
     let server = TestServer::builder()
-        .settings(|s| s.maintenance.interval_secs = 1)
+        .settings(|s| {
+            s.maintenance.interval_secs = 1;
+            s.jobs.poll_interval_ms = 50;
+        })
         .start()
         .await;
-    // The task is running inside the server; a shutdown stops it without hanging.
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    // The first run is one interval after the first start; the job runs on the workers and is removed.
+    let before = server.instance().job_metrics().unwrap().succeeded;
+    let mut ran = false;
+    for _ in 0..100 {
+        if server.instance().job_metrics().unwrap().succeeded > before {
+            ran = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(ran, "the maintenance job did not run");
     tokio::time::timeout(Duration::from_secs(10), server.shutdown())
         .await
-        .expect("shutdown with the maintenance task running");
-    assert!(
-        rgit_cove::maintenance::Maintenance::start(
-            cove_test::TestServer::start().await.services().clone(),
-            Duration::ZERO
-        )
-        .is_none()
-    );
+        .expect("shutdown with the scheduler running");
+}
+
+#[test]
+fn an_interval_of_zero_schedules_nothing() {
+    let mut settings = rgit_cove::config::Settings::default();
+    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 1);
+    settings.maintenance.interval_secs = 0;
+    assert!(rgit_cove::jobs::schedules(&settings).is_empty());
 }

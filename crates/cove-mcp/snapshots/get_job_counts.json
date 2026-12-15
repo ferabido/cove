@@ -1,0 +1,47 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "JobCountView": {
+        "description": "How many jobs of one name are in one state.",
+        "properties": {
+          "count": {
+            "description": "The number of jobs.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The handler name.",
+            "type": "string"
+          },
+          "state": {
+            "description": "`pending`, `running` or `dead`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "count"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "counts": {
+        "description": "One entry per name and state that has jobs; empty when the queue is empty.",
+        "items": {
+          "$ref": "#/$defs/JobCountView"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "counts"
+    ],
+    "type": "object"
+  }
+}

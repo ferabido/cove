@@ -727,6 +727,16 @@ dependencies = [
 [[package]]
 name = "cove-jobs"
 version = "0.1.0"
+dependencies = [
+ "cove-store",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "cove-markup"

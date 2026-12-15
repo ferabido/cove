@@ -16,6 +16,7 @@ mod issues;
 mod issues_extras;
 mod issues_organize;
 mod issues_planning;
+mod jobs;
 mod mcp_oauth;
 mod oauth;
 mod oidc;

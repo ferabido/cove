@@ -32,7 +32,7 @@
 //! | `user.enabled`, `user.disabled`, `user.approved`, `user.updated` | `users` (administrators) |
 //! | `token.created`, `token.revoked` | [`tokens`](crate::tokens) |
 //! | `oauth.application_created`, `.application_updated`, `.application_secret_rotated`, `.application_deleted`, `.grant_revoked`, `.signing_key_rotated` | `oauth` |
-//! | `instance.settings_updated`, `instance.registration_updated`, `instance.password_params_changed`, `instance.setup_completed` | `instance`, `users`, `setup` |
+//! | `instance.settings_updated`, `instance.registration_updated`, `instance.password_params_changed`, `instance.job_retried`, `instance.job_deleted`, `instance.setup_completed` | `instance`, `users`, `setup` |
 //! | `user.created`, `user.new_device_sign_in`, `user.deletion_requested`, `user.deletion_cancelled`, `user.deleted`, `repository.visibility_changed`, `repository.deleted`, `repository.transfer_*`, `repository.transferred`, `repository.collaborator_*`, `organization.created/updated/deleted/member_removed`, `team.*` | events |
 //!
 //! # Views
@@ -156,6 +156,10 @@ pub mod kinds {
     pub const REGISTRATION_UPDATED: &str = "instance.registration_updated";
     /// The password hashing parameters changed.
     pub const PASSWORD_PARAMS_CHANGED: &str = "instance.password_params_changed";
+    /// An administrator made a dead background job pending again.
+    pub const JOB_RETRIED: &str = "instance.job_retried";
+    /// An administrator deleted a background job.
+    pub const JOB_DELETED: &str = "instance.job_deleted";
     /// The first-run setup finished.
     pub const SETUP_COMPLETED: &str = "instance.setup_completed";
 }

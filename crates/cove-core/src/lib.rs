@@ -35,6 +35,7 @@ pub mod git_ssh;
 pub mod idempotency;
 pub mod instance;
 pub mod issues;
+pub mod jobs;
 pub mod oauth;
 pub mod orgs;
 mod page;

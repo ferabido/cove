@@ -33,6 +33,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Periodic purges.
     pub maintenance: MaintenanceSettings,
+    /// Background jobs (E01.11).
+    pub jobs: JobsSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -55,6 +57,7 @@ impl Default for Settings {
             interfaces: InterfaceSettings::default(),
             mcp: McpSettings::default(),
             maintenance: MaintenanceSettings::default(),
+            jobs: JobsSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -197,6 +200,40 @@ pub struct MaintenanceSettings {
 impl Default for MaintenanceSettings {
     fn default() -> Self {
         Self { interval_secs: 3600 }
+    }
+}
+
+/// Background jobs: the worker pool of the persistent queue (docs/dev/jobs.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct JobsSettings {
+    /// Jobs that run at the same time. 0 starts no workers (jobs queue up and the scheduler runs).
+    pub workers: u32,
+    /// Seconds to wait for running jobs at shutdown before they are interrupted.
+    pub shutdown_grace_secs: u64,
+    /// Milliseconds between two looks of an idle worker (and of the scheduler) for due work.
+    pub poll_interval_ms: u64,
+    /// Seconds a worker holds a job before another may take it; running jobs renew it.
+    pub lease_secs: u64,
+    /// Seconds to wait after the first failed attempt; doubles with every further one.
+    pub backoff_base_secs: u64,
+    /// The longest wait between two attempts, in seconds.
+    pub backoff_max_secs: u64,
+    /// Days dead jobs are kept for inspection; 0 keeps them until deleted.
+    pub dead_retention_days: u32,
+}
+
+impl Default for JobsSettings {
+    fn default() -> Self {
+        Self {
+            workers: 4,
+            shutdown_grace_secs: 30,
+            poll_interval_ms: 1000,
+            lease_secs: 300,
+            backoff_base_secs: 10,
+            backoff_max_secs: 3600,
+            dead_retention_days: 30,
+        }
     }
 }
 
@@ -581,6 +618,48 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "Seconds between runs of the periodic purges: ended sessions, accounts whose deletion grace period is over, tool calls and security log entries past `audit_retention_days`, unused dynamically registered OAuth clients, the repository trash. The first run is one interval after the start. 0 switches the purges off."
+    ),
+    key!(
+        "jobs.workers",
+        None,
+        "integer",
+        "Background jobs (mail, webhooks and other deferred work) that run at the same time. 0 starts no workers: jobs queue up and nothing runs them."
+    ),
+    key!(
+        "jobs.shutdown_grace_secs",
+        None,
+        "integer (seconds)",
+        "At shutdown the workers stop taking jobs and the server waits this long for running jobs. Jobs still running then are interrupted and run again at the next start."
+    ),
+    key!(
+        "jobs.poll_interval_ms",
+        None,
+        "integer (milliseconds)",
+        "How often an idle worker, and the scheduler of periodic tasks, looks for due work. A cheap read; a new job waits this long at most."
+    ),
+    key!(
+        "jobs.lease_secs",
+        None,
+        "integer (seconds)",
+        "How long a worker holds a job before another worker may take it over (a crashed or hung worker). Running jobs renew the lease every third of it."
+    ),
+    key!(
+        "jobs.backoff_base_secs",
+        None,
+        "integer (seconds)",
+        "The wait before the second attempt of a failed job; it doubles with every further failure, with a random spread of 20 percent."
+    ),
+    key!(
+        "jobs.backoff_max_secs",
+        None,
+        "integer (seconds)",
+        "The longest wait between two attempts of a failed job."
+    ),
+    key!(
+        "jobs.dead_retention_days",
+        None,
+        "integer (days)",
+        "Dead jobs (failed for good) are kept this long for inspection with `list_jobs`, then deleted. 0 keeps them until an administrator deletes them."
     ),
     key!(
         "rate_limit.enabled",
