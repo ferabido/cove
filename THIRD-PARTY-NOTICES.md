@@ -297,3 +297,23 @@ SOFTWARE.
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
+
+### Notifications: watching, subscriptions and the inbox (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/activities/notification.go` (one
+  notification per user and issue that later events update, the states unread, read and pinned, the
+  counters), `models/issues/issue_watch.go` (a subscription per user and issue that a user can switch off;
+  automatic subscription of authors, commenters and assignees that does not override an explicit choice),
+  `models/repo/watch.go` (watching a repository, the owner and new collaborators watch automatically) and
+  `services/notify/` (who is notified by which event)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-core/src/notifications/`, `crates/cove-store/src/notifications.rs`, `watching.rs`,
+  migrations `0049_watching.sql` and `0050_notifications.sql`
+- Changes: written in Rust and portable SQL; a third watch level (`ignoring`) and the rule table of
+  `notifications/rules.rs`, the recipients' read access checked at notification time, pinned as a flag that
+  survives reading, subscriptions that can be muted explicitly, and a fan-out driven by committed events
+  instead of calls inside the services.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.

@@ -23,6 +23,7 @@ use axum::Router;
 use cove_auth_web::{AuthWeb, AuthWebConfig, CookieMode};
 use std::sync::Arc;
 
+use cove_core::notifications::Notifier;
 use cove_core::oauth::ClientMetadataFetcher;
 use cove_core::setup::SetupToken;
 use cove_core::{Ctx, CtxError, EventBus};
@@ -448,10 +449,11 @@ pub(crate) async fn build_ctx(
     let git = GitExecutor::new(git_options(settings));
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
     // A configured base URL wins; else the one the web setup stored; else one derived from the address.
+    let notifier = Notifier::new();
     let mut builder = Ctx::builder(store.clone())
         .repositories(repos)
         .fallback_base_url(base_url(settings, addr))
-        .events(event_bus(observer))
+        .events(event_bus(observer, &notifier))
         .sign_in_limits(sign_in_limits(settings));
     if settings
         .base_url
@@ -464,6 +466,7 @@ pub(crate) async fn build_ctx(
         builder = builder.client_metadata_fetcher(fetcher);
     }
     let ctx = builder.build().await?;
+    notifier.bind(&ctx);
     Ok((ctx, git))
 }
 
@@ -584,8 +587,8 @@ fn mcp_config(settings: &Settings, base_url: String) -> McpConfig {
 }
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
-/// Statistics, webhooks, notifications and the agent event feed register here as their milestones arrive.
-fn event_bus(observer: Option<EventObserver>) -> EventBus {
+/// The notification fan-out registers here (E13.2); statistics, webhooks and the agent event feed follow.
+fn event_bus(observer: Option<EventObserver>, notifier: &Notifier) -> EventBus {
     let mut builder = EventBus::builder().inline("log", |envelope| {
         tracing::debug!(
             event = envelope.event.kind(),
@@ -600,7 +603,7 @@ fn event_bus(observer: Option<EventObserver>) -> EventBus {
             Ok(())
         });
     }
-    builder.build()
+    notifier.subscribe(builder).build()
 }
 
 #[cfg(test)]

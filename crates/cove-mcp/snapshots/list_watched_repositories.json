@@ -1,0 +1,115 @@
+{
+  "input": {
+    "$defs": {
+      "LevelArg": {
+        "enum": [
+          "all",
+          "participating",
+          "ignoring"
+        ],
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "description": "The next_cursor of the previous page; omit for the first page.",
+        "type": "string"
+      },
+      "level": {
+        "$ref": "#/$defs/LevelArg",
+        "description": "Only `all` or only `ignoring`; omit for both."
+      },
+      "limit": {
+        "description": "The most repositories on the page, 1 to 100; 50 when omitted.",
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "Truncation": {
+        "description": "The marker of a result that was cut to fit: why, and how to get the rest.",
+        "properties": {
+          "hint": {
+            "description": "How to get the rest, for the model.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/TruncationReason",
+            "description": "Why the result was cut."
+          }
+        },
+        "required": [
+          "reason",
+          "hint"
+        ],
+        "type": "object"
+      },
+      "TruncationReason": {
+        "description": "Why a result is shorter than asked.",
+        "enum": [
+          "output_budget"
+        ],
+        "type": "string"
+      },
+      "WatchedView": {
+        "description": "A repository you chose a level for.",
+        "properties": {
+          "level": {
+            "description": "`all` or `ignoring`.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "repository_id": {
+            "description": "The repository's id.",
+            "type": "integer"
+          },
+          "since": {
+            "description": "When you chose it (RFC 3339, UTC).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository_id",
+          "owner",
+          "repository",
+          "level",
+          "since"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "items": {
+        "description": "The items, in the list's order.",
+        "items": {
+          "$ref": "#/$defs/WatchedView"
+        },
+        "type": "array"
+      },
+      "next_cursor": {
+        "description": "Pass this as `cursor` to get the next page. Absent on the last page.",
+        "type": "string"
+      },
+      "truncated": {
+        "$ref": "#/$defs/Truncation",
+        "description": "Present when the page holds fewer items than asked because of the output budget."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

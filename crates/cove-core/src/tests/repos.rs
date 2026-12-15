@@ -32,23 +32,41 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) async fn new() -> Self {
-        Self::build(None).await
+        Self::build(None, None).await
+    }
+
+    /// With the notification subscriber on the bus (E13.2); wait for it with `settle`.
+    pub(super) async fn with_notifications() -> Self {
+        let notifier = crate::notifications::Notifier::new();
+        let f = Self::build(None, Some(&notifier)).await;
+        notifier.bind(f.ctx());
+        f
+    }
+
+    /// Waits until the task subscribers have handled what was published so far.
+    pub(super) async fn settle(&self) {
+        self.ctx().events().wait_idle().await;
     }
 
     /// With a fetcher of client metadata documents.
     pub(super) async fn with_fetcher(fetcher: Arc<dyn crate::oauth::ClientMetadataFetcher>) -> Self {
-        Self::build(Some(fetcher)).await
+        Self::build(Some(fetcher), None).await
     }
 
-    async fn build(fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
+    async fn build(
+        fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
+        notifier: Option<&crate::notifications::Notifier>,
+    ) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();
-        let bus = EventBus::builder()
-            .inline("collect", move |envelope| {
-                sink.lock().unwrap().push(envelope.clone());
-                Ok(())
-            })
-            .build();
+        let mut builder = EventBus::builder().inline("collect", move |envelope| {
+            sink.lock().unwrap().push(envelope.clone());
+            Ok(())
+        });
+        if let Some(notifier) = notifier {
+            builder = notifier.subscribe(builder);
+        }
+        let bus = builder.build();
         let t = match fetcher {
             None => TestCtx::with_events(bus).await,
             Some(fetcher) => TestCtx::with_fetcher_and_events(fetcher, bus).await,

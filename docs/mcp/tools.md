@@ -20,6 +20,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
+| `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -4035,6 +4036,271 @@ Result:
 | `message` | string | yes | What was deleted. |
 
 Schemas: [`snapshots/remove_project_card.json`](../../crates/cove-mcp/snapshots/remove_project_card.json)
+
+## Toolset `notifications`: Notifications
+
+Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues.
+
+### `list_notifications`: List notifications
+
+List your notification inbox, newest event first, one page at a time. state is unread (default), read, pinned or all; narrow by repository or by kind of the latest event (issue.opened, issue.comment_created, issue.closed, issue.reopened, issue.assigned, user.mentioned). Each entry is one issue: a new event on it updates the entry and makes it unread again.
+
+- Effect: read-only
+- Token scopes: `read:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kind` | string | no | Only entries whose latest event is of this kind, for example `issue.comment_created`. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `repository` | integer or RepositoryName | no | Only this repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `state` | `"unread"`, `"read"`, `"pinned"`, `"all"` | no | `unread` (default), `read`, `pinned` or `all`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of NotificationView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_notifications.json`](../../crates/cove-mcp/snapshots/list_notifications.json)
+
+### `get_notification_counts`: Get notification counts
+
+Count your unread and pinned notifications; with by_repository also the repositories with the most unread ones. Cheap: use it before listing.
+
+- Effect: read-only
+- Token scopes: `read:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `by_repository` | boolean | no | Also list the repositories with the most unread entries. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `pinned` | integer | yes | Pinned entries. |
+| `unread` | integer | yes | Entries not read yet. |
+| `repositories` | array of RepositoryCountView | no | With by_repository: the repositories with the most unread entries. |
+
+Schemas: [`snapshots/get_notification_counts.json`](../../crates/cove-mcp/snapshots/get_notification_counts.json)
+
+### `mark_notifications_read`: Mark notifications as read
+
+Mark notifications as read: give exactly one of ids (entry ids from list_notifications, at most 100), repository, before (an RFC 3339 time: everything whose latest event is at or before it) or all (true: the whole inbox). Returns how many were unread. Marking what is read does nothing.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `all` | boolean | no | `true`: the whole inbox. |
+| `before` | string | no | Every entry whose latest event is at or before this time (RFC 3339). |
+| `ids` | array of integer | no | Exactly one of ids, repository, before and all. Entry ids from list_notifications, at most 100. |
+| `repository` | integer or RepositoryName | no | Every entry of this repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `marked` | integer | yes | How many entries were unread and are read now. |
+
+Schemas: [`snapshots/mark_notifications_read.json`](../../crates/cove-mcp/snapshots/mark_notifications_read.json)
+
+### `pin_notification`: Pin a notification
+
+Pin an entry of your inbox so it stays on the pinned list, read or not.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The entry's id, from list_notifications. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The entry. |
+| `pinned` | boolean | yes | Whether it is pinned now. |
+
+Schemas: [`snapshots/pin_notification.json`](../../crates/cove-mcp/snapshots/pin_notification.json)
+
+### `unpin_notification`: Unpin a notification
+
+Take the pin off an entry of your inbox.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The entry's id, from list_notifications. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The entry. |
+| `pinned` | boolean | yes | Whether it is pinned now. |
+
+Schemas: [`snapshots/unpin_notification.json`](../../crates/cove-mcp/snapshots/unpin_notification.json)
+
+### `watch_repository`: Watch a repository
+
+Set how you follow a repository: all (every new issue, comment, close and reopen), participating (the default: only what you take part in or are addressed by) or ignoring (nothing, not even mentions). Returns your level and how many watch everything.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `level` | `"all"`, `"participating"`, `"ignoring"` | yes | `all`, `participating` (the default level) or `ignoring`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `level` | string | yes | Your level: `all`, `participating` or `ignoring`. |
+| `owner` | string | yes | The owner. |
+| `repository` | string | yes | The repository's name. |
+| `repository_id` | integer | yes | The repository's id. |
+| `watchers` | integer | yes | How many users watch everything of the repository. |
+| `issue` | SubscriptionView | no | With number: how you follow that issue. |
+
+Schemas: [`snapshots/watch_repository.json`](../../crates/cove-mcp/snapshots/watch_repository.json)
+
+### `get_watch_status`: Get the watch status
+
+Show how you follow a repository and, with number, whether you follow that issue (following, muted or not following, why, and whether a comment by someone else would notify you now).
+
+- Effect: read-only
+- Token scopes: `read:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `number` | integer | no | An issue of the repository, to see whether you follow it. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `level` | string | yes | Your level: `all`, `participating` or `ignoring`. |
+| `owner` | string | yes | The owner. |
+| `repository` | string | yes | The repository's name. |
+| `repository_id` | integer | yes | The repository's id. |
+| `watchers` | integer | yes | How many users watch everything of the repository. |
+| `issue` | SubscriptionView | no | With number: how you follow that issue. |
+
+Schemas: [`snapshots/get_watch_status.json`](../../crates/cove-mcp/snapshots/get_watch_status.json)
+
+### `list_watched_repositories`: List watched repositories
+
+List the repositories you chose a level for (all or ignoring; participating is the default and has no list), by repository id, only those you may still read.
+
+- Effect: read-only
+- Token scopes: `read:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `level` | `"all"`, `"participating"`, `"ignoring"` | no | Only `all` or only `ignoring`; omit for both. |
+| `limit` | integer | no | The most repositories on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of WatchedView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_watched_repositories.json`](../../crates/cove-mcp/snapshots/list_watched_repositories.json)
+
+### `subscribe_issue`: Subscribe to an issue
+
+Follow an issue or pull request: comments, closes and reopens notify you from now on. Authors, commenters, mentioned and assigned users follow automatically unless they muted it.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `notified` | boolean | yes | Whether a comment by someone else would notify you now. |
+| `number` | integer | yes | The issue's number. |
+| `state` | string | yes | `following`, `muted` or `not_following`. |
+| `subscribers` | integer | yes | How many users follow the issue. |
+| `watch` | string | yes | Your level on the repository. |
+| `source` | string | no | Why the subscription exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`. |
+
+Schemas: [`snapshots/subscribe_issue.json`](../../crates/cove-mcp/snapshots/subscribe_issue.json)
+
+### `unsubscribe_issue`: Unsubscribe from an issue
+
+Mute an issue or pull request: only a mention or an assignment of you notifies you, even if you watch the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:notification`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `notified` | boolean | yes | Whether a comment by someone else would notify you now. |
+| `number` | integer | yes | The issue's number. |
+| `state` | string | yes | `following`, `muted` or `not_following`. |
+| `subscribers` | integer | yes | How many users follow the issue. |
+| `watch` | string | yes | Your level on the repository. |
+| `source` | string | no | Why the subscription exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`. |
+
+Schemas: [`snapshots/unsubscribe_issue.json`](../../crates/cove-mcp/snapshots/unsubscribe_issue.json)
 
 ## Toolset `applications`: Applications
 

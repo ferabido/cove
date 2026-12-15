@@ -1,7 +1,7 @@
 //! The service context: what every service needs, built once at start.
 
 use std::fmt;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, Weak};
 
 use cove_git::{GitExecutor, RepoStorage};
 use cove_store::{Store, StoreError, Timestamp, meta};
@@ -40,6 +40,26 @@ struct Inner {
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
 }
 
+/// A context that does not keep the instance alive: what the event subscribers hold, because the
+/// context owns the event bus they are registered on ([`Ctx::downgrade`]).
+#[derive(Clone)]
+pub struct WeakCtx {
+    inner: Weak<Inner>,
+}
+
+impl fmt::Debug for WeakCtx {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WeakCtx").finish_non_exhaustive()
+    }
+}
+
+impl WeakCtx {
+    /// The context, unless it has been dropped.
+    pub fn upgrade(&self) -> Option<Ctx> {
+        self.inner.upgrade().map(|inner| Ctx { inner })
+    }
+}
+
 impl fmt::Debug for Ctx {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Ctx")
@@ -71,6 +91,13 @@ impl Ctx {
             initial_password_params: PasswordParams::DEFAULT,
             metadata_fetcher: None,
             sign_in_limits: SignInLimits::default(),
+        }
+    }
+
+    /// A handle that does not keep the context alive.
+    pub fn downgrade(&self) -> WeakCtx {
+        WeakCtx {
+            inner: Arc::downgrade(&self.inner),
         }
     }
 

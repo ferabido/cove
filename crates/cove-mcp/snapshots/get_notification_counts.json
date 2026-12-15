@@ -1,0 +1,66 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "by_repository": {
+        "description": "Also list the repositories with the most unread entries.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "RepositoryCountView": {
+        "description": "The unread entries of one repository.",
+        "properties": {
+          "owner": {
+            "description": "The owner.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "repository_id": {
+            "description": "The repository's id.",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Unread entries.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repository_id",
+          "owner",
+          "repository",
+          "unread"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "pinned": {
+        "description": "Pinned entries.",
+        "type": "integer"
+      },
+      "repositories": {
+        "description": "With by_repository: the repositories with the most unread entries.",
+        "items": {
+          "$ref": "#/$defs/RepositoryCountView"
+        },
+        "type": "array"
+      },
+      "unread": {
+        "description": "Entries not read yet.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "unread",
+      "pinned"
+    ],
+    "type": "object"
+  }
+}

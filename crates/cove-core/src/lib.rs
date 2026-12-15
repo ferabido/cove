@@ -65,11 +65,12 @@ pub use actor::{
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId,
-    ProjectId, RepoId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId,
+    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, NotificationId, ProjectCardId,
+    ProjectColumnId, ProjectId, RepoId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId,
+    UserId,
 };
 pub use cove_store::{Id, Timestamp};
-pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME};
+pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};
 pub use error::{Error, FieldError, codes};
 pub use events::{Event, EventBus, EventBusBuilder};
 pub use page::{Cursor, Page, PageRequest};

@@ -12,6 +12,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [database.md](database.md) | The database: migrations, typed ids, test databases |
 | [services.md](services.md) | The service layer: `Ctx`, `Actor` and scopes, permissions, errors, pagination, events |
 | [projects.md](projects.md) | Projects and boards: the service API for boards, versions, ordering |
+| [notifications.md](notifications.md) | Watching, subscriptions and the inbox: who is notified, the event to entry flow, the hook for e-mail |
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
