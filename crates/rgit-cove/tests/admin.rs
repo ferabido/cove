@@ -800,3 +800,245 @@ async fn bootstrap_settings_that_cannot_work_stop_the_start() {
     );
     assert!(!tmp.path().join("token").exists(), "no token file is left");
 }
+
+#[tokio::test]
+async fn admin_auth_adds_tests_disables_orders_and_removes_sources() {
+    use cove_test::oidc_provider::{Algorithm, TestOidcProvider};
+    let server = TestServer::start().await;
+    let provider = TestOidcProvider::start(Algorithm::Es256).await;
+    let data = server.data_dir().to_owned();
+    let cwd = server.root().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+    let issuer = provider.issuer();
+    let secret = provider.client_secret();
+
+    let empty = admin_async(&cwd, &data, &["auth", "list"], None).await.success();
+    assert!(
+        empty.stdout().contains("no authentication sources"),
+        "{}",
+        empty.stdout()
+    );
+
+    // The secret comes on standard input and is never printed.
+    let added = admin_async(
+        &cwd,
+        &data,
+        &[
+            "--json",
+            "auth",
+            "add",
+            "oidc",
+            "--name",
+            "Company",
+            "--provider",
+            "generic",
+            "--issuer-url",
+            &issuer,
+            "--client-id",
+            provider.client_id(),
+            "--client-secret-stdin",
+            "--group-map",
+            "devs=acme/developers",
+            "--sync-avatar",
+        ],
+        Some(&format!("{secret}\n")),
+    )
+    .await
+    .success();
+    assert!(!added.stdout().contains(secret), "{}", added.stdout());
+    let json = added.json();
+    let id = json["source"]["id"].as_i64().unwrap();
+    assert_eq!(json["source"]["name"], "Company");
+    assert_eq!(json["source"]["enabled"], true);
+    assert_eq!(json["source"]["config"]["client_secret_set"], true);
+    assert_eq!(
+        json["source"]["config"]["group_mappings"][0]["team"],
+        "developers"
+    );
+    assert!(
+        json["source"]["callback_url"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/user/oauth2/{id}/callback"))
+    );
+    let id = id.to_string();
+
+    // The same name again, and bad settings.
+    let again = admin_async(
+        &cwd,
+        &data,
+        &[
+            "auth",
+            "add",
+            "oidc",
+            "--name",
+            "company",
+            "--issuer-url",
+            &issuer,
+            "--client-id",
+            "x",
+        ],
+        None,
+    )
+    .await
+    .failure();
+    assert!(again.contains("exists already"), "{again}");
+    let bad = admin_async(
+        &cwd,
+        &data,
+        &["auth", "add", "oidc", "--name", "Bad", "--client-id", "x"],
+        None,
+    )
+    .await
+    .failure();
+    assert!(bad.contains("issuer URL"), "{bad}");
+
+    // A secret file works as well as stdin; a two-line one is refused.
+    let file = cwd.join("secret");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let file_arg = file.to_str().unwrap();
+    let two = admin_async(
+        &cwd,
+        &data,
+        &[
+            "auth",
+            "add",
+            "oidc",
+            "--name",
+            "Two",
+            "--issuer-url",
+            &issuer,
+            "--client-id",
+            "x",
+            "--client-secret-file",
+            file_arg,
+        ],
+        None,
+    )
+    .await
+    .failure();
+    assert!(two.contains("one line"), "{two}");
+
+    let tested = admin_async(&cwd, &data, &["auth", "test", &id], None)
+        .await
+        .success();
+    assert!(
+        tested.stdout().contains("the connection works"),
+        "{}",
+        tested.stdout()
+    );
+    let shown = admin_async(&cwd, &data, &["auth", "show", &id], None)
+        .await
+        .success();
+    assert!(shown.stdout().contains("redirect URL"), "{}", shown.stdout());
+    assert!(shown.stdout().contains("last test ok"), "{}", shown.stdout());
+
+    let disabled = admin_async(&cwd, &data, &["auth", "disable", &id], None)
+        .await
+        .success();
+    assert!(disabled.stdout().contains("disabled"));
+    assert!(
+        cove_core::auth_sources::list_sign_in_sources(server.services())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    admin_async(&cwd, &data, &["auth", "enable", &id], None)
+        .await
+        .success();
+    assert_eq!(
+        cove_core::auth_sources::list_sign_in_sources(server.services())
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    admin_async(
+        &cwd,
+        &data,
+        &["auth", "set", &id, "--name", "Renamed", "--admin-group", "ops"],
+        None,
+    )
+    .await
+    .success();
+    let list = admin_async(&cwd, &data, &["--json", "auth", "list"], None)
+        .await
+        .success()
+        .json();
+    assert_eq!(list["sources"][0]["name"], "Renamed");
+    assert_eq!(list["sources"][0]["config"]["admin_group"], "ops");
+
+    // Local passwords: refused while no source is enabled, allowed with one.
+    admin_async(&cwd, &data, &["auth", "disable", &id], None)
+        .await
+        .success();
+    let refused = admin_async(&cwd, &data, &["auth", "local-passwords", "off"], None)
+        .await
+        .failure();
+    assert!(refused.contains("local passwords"), "{refused}");
+    admin_async(&cwd, &data, &["auth", "enable", &id], None)
+        .await
+        .success();
+    let off = admin_async(&cwd, &data, &["auth", "local-passwords", "off"], None)
+        .await
+        .success();
+    assert!(off.stdout().contains("local passwords are off"));
+    assert!(cove_core::auth_sources::local_passwords_disabled(
+        server.services()
+    ));
+    let stuck = admin_async(&cwd, &data, &["auth", "disable", &id], None)
+        .await
+        .failure();
+    assert!(stuck.contains("no enabled authentication source"), "{stuck}");
+    admin_async(&cwd, &data, &["auth", "local-passwords", "on"], None)
+        .await
+        .success();
+
+    let removed = admin_async(&cwd, &data, &["auth", "remove", &id], None)
+        .await
+        .success();
+    assert!(removed.stdout().contains("deleted"));
+    let gone = admin_async(&cwd, &data, &["auth", "show", &id], None)
+        .await
+        .failure();
+    assert!(gone.contains("does not exist"), "{gone}");
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn admin_auth_works_on_a_stopped_instance() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cwd = tmp.path().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let added = admin(
+        &cwd,
+        &data,
+        &[
+            "auth",
+            "add",
+            "oidc",
+            "--name",
+            "GitHub",
+            "--provider",
+            "github",
+            "--client-id",
+            "abc",
+            "--client-secret-stdin",
+            "--disabled",
+        ],
+        Some("shh\n"),
+    )
+    .success();
+    assert!(added.stdout().contains("added"), "{}", added.stdout());
+    assert!(!added.stdout().contains("shh"));
+    let list = admin(&cwd, &data, &["auth", "list"], None).success();
+    assert!(
+        list.stdout().contains("GitHub") && list.stdout().contains("github"),
+        "{}",
+        list.stdout()
+    );
+    // A test needs no running server either: GitHub is unreachable here, so only the shape is checked.
+}

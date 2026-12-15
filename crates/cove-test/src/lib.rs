@@ -38,6 +38,7 @@ pub mod fixtures;
 pub mod html;
 pub mod http;
 pub mod mcp;
+pub mod oidc_provider;
 pub mod processes;
 pub mod server;
 pub mod smtp;
