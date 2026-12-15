@@ -37,8 +37,6 @@ pub struct Settings {
     pub jobs: JobsSettings,
     /// Outgoing e-mail (E13.3).
     pub mail: MailSettings,
-    /// Authentication sources (E04.12, E04.15).
-    pub auth: AuthSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -65,7 +63,6 @@ impl Default for Settings {
             maintenance: MaintenanceSettings::default(),
             jobs: JobsSettings::default(),
             mail: MailSettings::default(),
-            auth: AuthSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -246,10 +243,13 @@ impl Default for JobsSettings {
     }
 }
 
-/// Authentication sources (E04.12, E04.15; docs/dev/auth-sources.md).
+/// Sign-in methods beyond the password (M39): authentication sources (E04.12, E04.15;
+/// docs/dev/auth-sources.md) and reverse-proxy authentication (E04.14).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AuthSettings {
+    /// Reverse-proxy authentication (E04.14).
+    pub reverse_proxy: ReverseProxySettings,
     /// Refuse requests of the authentication sources (discovery, token exchange, userinfo, avatars) to
     /// loopback, private, link-local and other non-public addresses. Off by default: identity providers
     /// (Keycloak, Authentik, a company IdP) usually sit inside the network.
@@ -426,14 +426,6 @@ impl Default for RateLimitSettings {
             sign_in_max_delay_secs: 15 * 60,
         }
     }
-}
-
-/// Sign-in methods beyond the password (M39).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AuthSettings {
-    /// Reverse-proxy authentication (E04.14).
-    pub reverse_proxy: ReverseProxySettings,
 }
 
 /// Reverse-proxy authentication (E04.14; docs/dev/reverse-proxy-auth.md): a trusted proxy that has
