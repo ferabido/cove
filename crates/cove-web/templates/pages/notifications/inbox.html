@@ -1,0 +1,79 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("notification.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("notification.heading") }}</h1>
+{%- if tab == "unread" && unread_count > 0 %}
+<form method="post" action="/notifications/read" id="mark-all-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="scope" value="all">
+<button class="btn btn-sm" type="submit" id="mark-all-read">{{ m::icon_sm("check") }}{{ crate::i18n::t("notification.mark_all") }}</button>
+</form>
+{%- endif %}
+</div>
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("notification.tabs") }}" id="notification-tabs">
+<a class="tab" id="tab-unread" href="{{ unread_url }}"{% if tab == "unread" %} aria-current="page"{% endif %}>{{ m::icon("inbox") }}{{ crate::i18n::t("notification.unread") }} <span class="counter">{{ unread_count }}</span></a>
+<a class="tab" id="tab-read" href="{{ read_url }}"{% if tab == "read" %} aria-current="page"{% endif %}>{{ m::icon("check") }}{{ crate::i18n::t("notification.read") }}</a>
+<a class="tab" id="tab-pinned" href="{{ pinned_url }}"{% if tab == "pinned" %} aria-current="page"{% endif %}>{{ m::icon("star") }}{{ crate::i18n::t("notification.pinned") }} <span class="counter">{{ pinned_count }}</span></a>
+</div>
+<div id="notification-list">
+{%- if groups.is_empty() %}
+<div class="empty" id="empty">
+<div class="empty-icon">{{ m::icon("inbox") }}</div>
+<h3>{% if tab == "unread" %}{{ crate::i18n::t("notification.empty_unread") }}{% else if tab == "read" %}{{ crate::i18n::t("notification.empty_read") }}{% else %}{{ crate::i18n::t("notification.empty_pinned") }}{% endif %}</h3>
+</div>
+{%- else %}
+{%- for group in groups %}
+<section class="box notification-group" id="group-{{ group.id }}" aria-label="{{ group.name }}">
+<div class="box-header cluster">
+<a href="{{ group.url }}"><strong>{{ group.name }}</strong></a>
+{%- if group.unread > 0 %}
+<span class="counter">{{ group.unread }}</span>
+<form method="post" action="/notifications/read" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="scope" value="repository">
+<input type="hidden" name="repository" value="{{ group.id }}">
+<input type="hidden" name="state" value="{{ tab }}">
+<button class="btn btn-ghost btn-sm mark-repository-read" type="submit">{{ m::icon_sm("check") }}{{ crate::i18n::t("notification.mark_repository") }}</button>
+</form>
+{%- endif %}
+</div>
+<ul class="list notification-list">
+{%- for row in group.rows %}
+<li class="notification{% if row.unread %} is-unread{% endif %}" id="notification-{{ row.id }}">
+<span class="{% if row.open %}state-open{% else %}state-closed{% endif %}">{% if row.pull_request %}{{ m::icon("git-pull-request") }}{% else if row.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
+<div class="list-main">
+<a class="list-title" href="{{ row.url }}">{{ row.title }}</a>{% if row.unread %} <span class="badge badge-success unread-badge">{{ crate::i18n::t("notification.new") }}</span>{% endif %}{% if row.pinned %} <span class="badge">{{ crate::i18n::t("notification.pinned_badge") }}</span>{% endif %}
+<div class="list-meta">#{{ row.number }} · {{ row.what }} · {{ row.ago }} · {{ row.reason }}</div>
+</div>
+<div class="cluster notification-actions">
+{%- if row.unread %}
+<form method="post" action="/notifications/read" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="scope" value="id">
+<input type="hidden" name="id" value="{{ row.id }}">
+<input type="hidden" name="state" value="{{ tab }}">
+<button class="btn btn-ghost btn-sm mark-read" type="submit" aria-label="{{ crate::i18n::t("notification.mark_read") }}" title="{{ crate::i18n::t("notification.mark_read") }}">{{ m::icon_sm("check") }}</button>
+</form>
+{%- endif %}
+<form method="post" action="/notifications/{{ row.id }}/pin" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="pinned" value="{% if row.pinned %}0{% else %}1{% endif %}">
+<input type="hidden" name="state" value="{{ tab }}">
+<button class="btn btn-ghost btn-sm pin-toggle" type="submit" aria-label="{% if row.pinned %}{{ crate::i18n::t("notification.unpin") }}{% else %}{{ crate::i18n::t("notification.pin") }}{% endif %}" title="{% if row.pinned %}{{ crate::i18n::t("notification.unpin") }}{% else %}{{ crate::i18n::t("notification.pin") }}{% endif %}">{{ m::icon_sm("star") }}</button>
+</form>
+</div>
+</li>
+{%- endfor %}
+</ul>
+</section>
+{%- endfor %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("issues.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

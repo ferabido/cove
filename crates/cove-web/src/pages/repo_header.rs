@@ -5,6 +5,7 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use cove_auth_web::Viewer;
+use cove_core::notifications;
 use cove_core::repos::{self, RepoAccess, RepoRef, Visibility};
 use cove_core::stars;
 use cove_core::{Ctx, Error};
@@ -35,6 +36,19 @@ pub(crate) struct RepoHeader {
     pub(crate) csrf: String,
     /// Where the star form leads back to: the page the header is on.
     pub(crate) return_to: String,
+    /// The watch control (E13.7): `None` for anonymous viewers.
+    pub(crate) watch: Option<WatchControl>,
+}
+
+/// The watch menu of the repository header: the viewer's level and what the forms post.
+#[derive(Clone)]
+pub(crate) struct WatchControl {
+    /// `all`, `participating` or `ignoring`.
+    pub(crate) level: &'static str,
+    /// The CSRF token of the forms.
+    pub(crate) csrf: String,
+    /// The page to return to after a change.
+    pub(crate) back: String,
 }
 
 impl RepoHeader {
@@ -69,6 +83,17 @@ pub(crate) async fn load(
         && stars::is_starred(ctx, viewer.actor(), repo.id)
             .await
             .unwrap_or(false);
+    let watch = match viewer.is_signed_in() {
+        true => notifications::get_watch_level(ctx, viewer.actor(), repo.id)
+            .await
+            .ok()
+            .map(|level| WatchControl {
+                level: level.as_str(),
+                csrf: viewer.csrf().as_str().to_owned(),
+                back: path.to_owned(),
+            }),
+        false => None,
+    };
     Ok(RepoHeader {
         owner: repo.owner.name,
         name: repo.name,
@@ -82,6 +107,7 @@ pub(crate) async fn load(
         signed_in: viewer.is_signed_in(),
         csrf: viewer.csrf().as_str().to_owned(),
         return_to: path.to_owned(),
+        watch,
     })
 }
 

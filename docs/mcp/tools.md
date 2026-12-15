@@ -4268,7 +4268,6 @@ Result:
 | `notified` | boolean | yes | Whether a comment by someone else would notify you now. |
 | `number` | integer | yes | The issue's number. |
 | `state` | string | yes | `following`, `muted` or `not_following`. |
-| `subscribers` | integer | yes | How many users follow the issue. |
 | `watch` | string | yes | Your level on the repository. |
 | `source` | string | no | Why the subscription exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`. |
 
@@ -4296,7 +4295,6 @@ Result:
 | `notified` | boolean | yes | Whether a comment by someone else would notify you now. |
 | `number` | integer | yes | The issue's number. |
 | `state` | string | yes | `following`, `muted` or `not_following`. |
-| `subscribers` | integer | yes | How many users follow the issue. |
 | `watch` | string | yes | Your level on the repository. |
 | `source` | string | no | Why the subscription exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`. |
 

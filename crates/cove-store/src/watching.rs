@@ -209,6 +209,37 @@ pub async fn subscriptions_of<'e>(
     Ok(rows)
 }
 
+/// What one user chose about one thread and its repository, in one query.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct ThreadChoice {
+    /// Following (`Some(true)`), muted (`Some(false)`) or no subscription (`None`).
+    pub subscribed: Option<bool>,
+    /// Why the subscription exists.
+    pub source: Option<String>,
+    /// The stored level on the repository (`all` or `ignoring`); `None`: the default.
+    pub level: Option<String>,
+}
+
+/// The choices of `user` about the thread `issue` of `repo`, in one query.
+pub async fn thread_choice<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+    issue: IssueId,
+    user: UserId,
+) -> Result<ThreadChoice, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT (SELECT subscribed FROM issue_subscriptions WHERE issue_id = $2 AND user_id = $3) AS subscribed, \
+         (SELECT source FROM issue_subscriptions WHERE issue_id = $2 AND user_id = $3) AS source, \
+         (SELECT level FROM repository_watches WHERE repository_id = $1 AND user_id = $3) AS level",
+    )
+    .bind(repo)
+    .bind(issue)
+    .bind(user)
+    .fetch_one(executor)
+    .await?;
+    Ok(row)
+}
+
 /// How many users follow an issue.
 pub async fn count_subscribers<'e>(
     executor: impl Executor<'e, Database = Sqlite>,

@@ -170,6 +170,17 @@
 {%- endif %}
 </section>
 {% include "partials/issue_planning.html" %}
+{%- if let Some(sub) = subscribe %}
+<section class="side-section" id="side-notifications">
+<h3>{{ crate::i18n::t("subscribe.heading") }}</h3>
+<p class="muted" id="subscription-state">{{ sub.text }}</p>
+<form method="post" action="{{ base }}/subscribe" class="stack">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="action" value="{{ sub.action }}">
+<button class="btn btn-sm" type="submit" id="subscribe-button">{{ m::icon_sm("bell") }}{{ sub.button }}</button>
+</form>
+</section>
+{%- endif %}
 <section class="side-section" id="side-participants">
 <h3>{{ crate::i18n::t("issue.participants") }}</h3>
 <ul class="people">

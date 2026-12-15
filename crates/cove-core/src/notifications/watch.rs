@@ -12,7 +12,7 @@
 //! assigned user follow the thread unless they muted it. The owner of a new repository and a new
 //! collaborator start with the level `all`, as in Gitea; that is a stored choice they can change.
 
-use cove_store::ids::{RepoId, UserId};
+use cove_store::ids::{IssueId, RepoId, UserId};
 use cove_store::watching as store;
 use serde::Serialize;
 
@@ -200,8 +200,6 @@ pub struct IssueSubscription {
     pub watch: WatchLevel,
     /// Whether a comment by somebody else would notify the user now.
     pub notified: bool,
-    /// How many users follow the issue.
-    pub subscribers: i64,
 }
 
 /// Follows (`subscribed`) or mutes an issue. A muted issue stays muted when the user comments or is
@@ -220,19 +218,9 @@ pub async fn set_issue_subscription(
     let (_granted, row, _kind) = load_issue(&mut uow, &mut resolver, &issue).await?;
     let now = uow.now();
     store::set_subscription(uow.tx(), row.id, user, subscribed, "manual", now).await?;
-    let subscription = store::subscription(uow.tx(), row.id, user).await?;
-    let watch = store::watch_level(uow.tx(), row.repository_id, user).await?;
-    let subscribers = store::count_subscribers(uow.tx(), row.id).await?;
+    let choice = store::thread_choice(uow.tx(), row.repository_id, row.id, user).await?;
     uow.commit().await?;
-    let result = assemble(
-        user,
-        row.repository_id,
-        row.number,
-        subscription,
-        watch,
-        subscribers,
-    )?;
-    Ok(result)
+    assemble(user, row.repository_id, row.number, choice)
 }
 
 /// The actor's subscription to an issue.
@@ -246,30 +234,47 @@ pub async fn get_issue_subscription(
     let user = member(actor, Access::Read)?;
     let mut resolver = access::Resolver::new(ctx, actor);
     let (_granted, row, _kind) = read_issue(ctx, &mut resolver, &issue).await?;
-    let reader = ctx.store().reader();
-    let subscription = store::subscription(reader, row.id, user).await?;
-    let watch = store::watch_level(ctx.store().reader(), row.repository_id, user).await?;
-    let subscribers = store::count_subscribers(ctx.store().reader(), row.id).await?;
-    assemble(
-        user,
-        row.repository_id,
-        row.number,
-        subscription,
-        watch,
-        subscribers,
+    let choice = store::thread_choice(ctx.store().reader(), row.repository_id, row.id, user).await?;
+    assemble(user, row.repository_id, row.number, choice)
+}
+
+/// The actor's level on a repository, in one query, for a page that has authorized the repository already
+/// (the repository header). It reads only the actor's own stored choice and decides nothing.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn get_watch_level(ctx: &Ctx, actor: &Actor, repo: RepoId) -> Result<WatchLevel, Error> {
+    let user = member(actor, Access::Read)?;
+    WatchLevel::from_stored(
+        store::watch_level(ctx.store().reader(), repo, user)
+            .await?
+            .as_deref(),
     )
+}
+
+/// The actor's subscription to a thread a page has authorized already (the issue page): one query. Like
+/// [`get_watch_level`] it reads only the actor's own choices.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn get_thread_subscription(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoId,
+    issue: IssueId,
+    number: i64,
+) -> Result<IssueSubscription, Error> {
+    let user = member(actor, Access::Read)?;
+    let choice = store::thread_choice(ctx.store().reader(), repo, issue, user).await?;
+    assemble(user, repo, number, choice)
 }
 
 fn assemble(
     user: UserId,
     repo: RepoId,
     number: i64,
-    subscription: Option<store::SubscriptionRow>,
-    watch: Option<String>,
-    subscribers: i64,
+    choice: store::ThreadChoice,
 ) -> Result<IssueSubscription, Error> {
-    let watch = WatchLevel::from_stored(watch.as_deref())?;
-    let following = subscription.as_ref().map(|row| row.subscribed);
+    let watch = WatchLevel::from_stored(choice.level.as_deref())?;
+    let following = choice.subscribed;
     // Would a comment by somebody else notify this user?
     let stranger = UserId::new(0);
     let interest = Interest {
@@ -286,9 +291,8 @@ fn assemble(
             Some(false) => SubscriptionState::Muted,
             None => SubscriptionState::NotFollowing,
         },
-        source: subscription.map(|row| row.source),
+        source: choice.source,
         watch,
         notified,
-        subscribers,
     })
 }

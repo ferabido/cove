@@ -221,19 +221,12 @@ async fn a_subscription_follows_or_mutes_an_issue_and_says_whether_a_comment_wou
         .await
         .unwrap();
     assert_eq!(
-        (
-            none.state,
-            none.source.clone(),
-            none.watch,
-            none.notified,
-            none.subscribers
-        ),
+        (none.state, none.source.clone(), none.watch, none.notified),
         (
             SubscriptionState::NotFollowing,
             None,
             WatchLevel::Participating,
-            false,
-            0
+            false
         )
     );
 
@@ -241,13 +234,8 @@ async fn a_subscription_follows_or_mutes_an_issue_and_says_whether_a_comment_wou
         .await
         .unwrap();
     assert_eq!(
-        (
-            following.state,
-            following.source.as_deref(),
-            following.notified,
-            following.subscribers
-        ),
-        (SubscriptionState::Following, Some("manual"), true, 1)
+        (following.state, following.source.as_deref(), following.notified),
+        (SubscriptionState::Following, Some("manual"), true)
     );
 
     // Muted beats watching everything.
@@ -257,10 +245,7 @@ async fn a_subscription_follows_or_mutes_an_issue_and_says_whether_a_comment_wou
     let muted = notifications::set_issue_subscription(f.ctx(), &bob, at.clone(), false)
         .await
         .unwrap();
-    assert_eq!(
-        (muted.state, muted.notified, muted.subscribers),
-        (SubscriptionState::Muted, false, 0)
-    );
+    assert_eq!((muted.state, muted.notified), (SubscriptionState::Muted, false));
     notifications::set_repository_watch(f.ctx(), &bob, repo.id.into(), WatchLevel::Participating)
         .await
         .unwrap();

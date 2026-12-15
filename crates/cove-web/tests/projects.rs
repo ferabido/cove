@@ -642,9 +642,11 @@ async fn the_board_page_stays_within_the_query_budget() {
         }
     };
     seed(0, 3).await;
+    // The fan-out of the notifications runs in the background: let it finish before counting.
+    w.server.services().events().wait_idle().await;
     let alice = w.server.client();
     sign_in(&alice, "alice").await;
-    let paths = [("/alice/demo/projects", 12), (base.as_str(), 14)];
+    let paths = [("/alice/demo/projects", 14), (base.as_str(), 16)];
     let mut small = Vec::new();
     for (path, budget) in paths {
         alice.get_page(path).await;
@@ -654,6 +656,7 @@ async fn the_board_page_stays_within_the_query_budget() {
         small.push(queries);
     }
     seed(3, 20).await;
+    w.server.services().events().wait_idle().await;
     for ((path, _), before) in paths.iter().zip(small) {
         let (_, queries) = w.server.count_queries(alice.get(path)).await;
         assert_eq!(queries, before, "{path}");

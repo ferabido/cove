@@ -10,6 +10,18 @@
 {%- endif %}
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
 </span></h1>
+{%- if let Some(watch) = repo.watch %}
+<details class="menu watch-menu" id="watch-menu">
+<summary class="btn btn-sm" id="watch-button">{{ m::icon_sm("eye") }}{{ crate::i18n::t("watch.button") }}: <span id="watch-level">{% if watch.level == "all" %}{{ crate::i18n::t("watch.all") }}{% else if watch.level == "ignoring" %}{{ crate::i18n::t("watch.ignoring") }}{% else %}{{ crate::i18n::t("watch.participating") }}{% endif %}</span>{{ m::icon_sm("chevron-down") }}</summary>
+<form class="menu-panel" method="post" action="/{{ repo.owner }}/{{ repo.name }}/watch">
+<input type="hidden" name="_csrf" value="{{ watch.csrf }}">
+<input type="hidden" name="back" value="{{ watch.back }}">
+<button class="menu-item" type="submit" name="level" value="participating" id="watch-participating"{% if watch.level == "participating" %} aria-current="true"{% endif %}>{{ crate::i18n::t("watch.participating") }}<span class="hint">{{ crate::i18n::t("watch.participating_hint") }}</span></button>
+<button class="menu-item" type="submit" name="level" value="all" id="watch-all"{% if watch.level == "all" %} aria-current="true"{% endif %}>{{ crate::i18n::t("watch.all") }}<span class="hint">{{ crate::i18n::t("watch.all_hint") }}</span></button>
+<button class="menu-item" type="submit" name="level" value="ignoring" id="watch-ignoring"{% if watch.level == "ignoring" %} aria-current="true"{% endif %}>{{ crate::i18n::t("watch.ignoring") }}<span class="hint">{{ crate::i18n::t("watch.ignoring_hint") }}</span></button>
+</form>
+</details>
+{%- endif %}
 <nav class="tabs" aria-label="{{ crate::i18n::t("repo.nav") }}">
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/issues"{% if repo.active == "issues" %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("repo.tab_issues") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/labels"{% if repo.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>

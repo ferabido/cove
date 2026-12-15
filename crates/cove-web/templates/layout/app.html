@@ -18,6 +18,7 @@
 {%- endif %}
 <div class="app-header-actions">
 {%- if let Some(user) = shell.user %}
+<a class="btn btn-ghost btn-sm notification-link" id="notifications-link" href="/notifications"{% if shell.active == "notifications" %} aria-current="page"{% endif %} aria-label="{% if shell.unread > 0 %}{{ crate::i18n::tn("app.nav_notifications_unread", shell.unread) }}{% else %}{{ crate::i18n::t("app.nav_notifications") }}{% endif %}">{{ m::icon("bell") }}{% if shell.unread > 0 %}<span class="counter" id="notifications-count">{{ shell.unread }}</span>{% endif %}</a>
 <details class="menu">
 <summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::t("app.nav_create") }}">{{ m::icon("plus") }}{{ m::icon_sm("chevron-down") }}</summary>
 <div class="menu-panel">

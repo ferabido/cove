@@ -3,6 +3,7 @@
 
 use cove_auth_web::{REDIRECT_PARAMETER, SIGN_IN_PATH, Viewer};
 use cove_core::Ctx;
+use cove_core::notifications;
 use cove_core::users::{self, UserRef};
 
 /// The signed-in user as the header shows them.
@@ -24,11 +25,14 @@ pub(crate) struct Shell {
     pub(crate) minimal: bool,
     /// A narrow content column (forms).
     pub(crate) narrow: bool,
+    /// The unread notifications of the signed-in user, for the counter in the header (E13.7): one query
+    /// (`notifications::get_notification_counts`); 0 without a user.
+    pub(crate) unread: i64,
 }
 
 impl Shell {
     /// The header of a page for `viewer` at `path` (path and query, for the way back after signing in).
-    /// Costs one query when somebody is signed in (their name).
+    /// Costs two queries when somebody is signed in: their name and their unread counter.
     pub(crate) async fn new(ctx: &Ctx, viewer: &Viewer, path: &str, active: &'static str) -> Shell {
         let user = match viewer.user_id() {
             Some(id) => users::get_user(ctx, viewer.actor(), UserRef::Id(id))
@@ -45,6 +49,12 @@ impl Shell {
                 }),
             None => None,
         };
+        let unread = match user {
+            Some(_) => notifications::get_notification_counts(ctx, viewer.actor(), false)
+                .await
+                .map_or(0, |counts| counts.unread),
+            None => 0,
+        };
         Shell {
             instance_name: ctx.instance_name(),
             user,
@@ -53,6 +63,7 @@ impl Shell {
             active,
             minimal: false,
             narrow: false,
+            unread,
         }
     }
 
@@ -66,6 +77,7 @@ impl Shell {
             active: "",
             minimal: true,
             narrow: true,
+            unread: 0,
         }
     }
 

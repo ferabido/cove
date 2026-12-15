@@ -317,8 +317,6 @@ pub struct SubscriptionView {
     pub watch: &'static str,
     /// Whether a comment by someone else would notify you now.
     pub notified: bool,
-    /// How many users follow the issue.
-    pub subscribers: i64,
 }
 
 impl ToolOutput for SubscriptionView {}
@@ -335,7 +333,6 @@ impl From<IssueSubscription> for SubscriptionView {
             source: s.source,
             watch: s.watch.as_str(),
             notified: s.notified,
-            subscribers: s.subscribers,
         }
     }
 }
