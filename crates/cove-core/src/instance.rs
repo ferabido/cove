@@ -10,6 +10,7 @@
 //! | `audit_retention_days` | 90 | days the audit trail of tool calls is kept before a job purges it (0: forever) |
 //! | `oauth_dynamic_registration` | on | clients may register themselves (RFC 7591) at the OAuth server, for MCP authorization |
 //! | `require_two_factor` | off | users without a second factor (E04.8) must set one up after signing in |
+//! | `local_passwords_disabled` | off | only site administrators may sign in with a password (E04.15); everybody else uses an authentication source or a passkey |
 //! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
@@ -59,6 +60,10 @@ pub struct InstanceSettings {
     /// Users without a second factor are sent to set one up after signing in, and may do nothing else
     /// on the web interface until they have (E04.8). Access tokens are not affected.
     pub require_two_factor: bool,
+    /// Local passwords are off: people sign in through an authentication source (E04.15) or a passkey.
+    /// Site administrators keep their passwords as a fallback, so a broken provider never locks the
+    /// instance (also for git over HTTP). Needs at least one enabled source when it is switched on.
+    pub local_passwords_disabled: bool,
     /// Who may register (E04.6); changed with
     /// [`update_registration_settings`](crate::users::update_registration_settings).
     pub registration: RegistrationPolicy,
@@ -74,6 +79,7 @@ impl Default for InstanceSettings {
             users_may_create_organizations: true,
             oauth_dynamic_registration: true,
             require_two_factor: false,
+            local_passwords_disabled: false,
             registration: RegistrationPolicy::Closed,
         }
     }
@@ -103,6 +109,10 @@ pub struct UpdateInstanceSettings {
     /// Require every user to have a second factor (users without one enrol after signing in).
     #[serde(default)]
     pub require_two_factor: Option<bool>,
+    /// Switch local passwords off for everybody but site administrators (needs an enabled authentication
+    /// source), or on again.
+    #[serde(default)]
+    pub local_passwords_disabled: Option<bool>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -202,6 +212,9 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             }
         };
     }
+    if let Some(text) = meta::get(store.reader(), crate::auth_sources::LOCAL_PASSWORDS_KEY).await? {
+        settings.local_passwords_disabled = text == "true";
+    }
     if let Some(text) = meta::get(store.reader(), crate::users::REGISTRATION_POLICY_KEY).await? {
         settings.registration =
             RegistrationPolicy::from_stored(&text).map_err(|_| CtxError::InvalidSetting {
@@ -279,6 +292,9 @@ pub async fn update_instance_settings(
         v.check("audit_retention_days", Err(codes::OUT_OF_RANGE));
     }
     v.finish()?;
+    if input.local_passwords_disabled == Some(true) && !crate::auth_sources::any_enabled(ctx).await? {
+        return Err(Error::conflict(codes::LAST_SIGN_IN_METHOD));
+    }
 
     let settings = ctx.settings();
     let _changing = settings.changing.lock().await;
@@ -318,6 +334,11 @@ pub async fn update_instance_settings(
         let text = if require { "true" } else { "false" };
         meta::set(uow.tx(), REQUIRE_TWO_FACTOR_KEY, text, now).await?;
     }
+    if let Some(off) = input.local_passwords_disabled {
+        new.local_passwords_disabled = off;
+        let text = if off { "true" } else { "false" };
+        meta::set(uow.tx(), crate::auth_sources::LOCAL_PASSWORDS_KEY, text, now).await?;
+    }
     let changed: Vec<&str> = [
         ("require_sign_in", input.require_sign_in.is_some()),
         (
@@ -335,6 +356,10 @@ pub async fn update_instance_settings(
             input.oauth_dynamic_registration.is_some(),
         ),
         ("require_two_factor", input.require_two_factor.is_some()),
+        (
+            "local_passwords_disabled",
+            input.local_passwords_disabled.is_some(),
+        ),
     ]
     .into_iter()
     .filter_map(|(name, set)| set.then_some(name))

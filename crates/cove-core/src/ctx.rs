@@ -41,6 +41,8 @@ struct Inner {
     mail_throttle: crate::mail::MailThrottle,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     mail: MailPolicy,
+    external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+    auth_caches: crate::auth_sources::Caches,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -95,6 +97,7 @@ impl Ctx {
             metadata_fetcher: None,
             sign_in_limits: SignInLimits::default(),
             mail: MailPolicy::default(),
+            external_http: None,
         }
     }
 
@@ -200,6 +203,16 @@ impl Ctx {
         &self.inner.registrations
     }
 
+    /// The HTTP client of the authentication sources, when the wiring supplied one.
+    pub(crate) fn external_http(&self) -> Option<&Arc<dyn crate::auth_sources::ExternalHttp>> {
+        self.inner.external_http.as_ref()
+    }
+
+    /// The caches of discovery documents and key sets.
+    pub(crate) fn auth_caches(&self) -> &crate::auth_sources::Caches {
+        &self.inner.auth_caches
+    }
+
     /// The limits of the mail anonymous callers can cause (password reset requests).
     pub(crate) fn mail_throttle(&self) -> &crate::mail::MailThrottle {
         &self.inner.mail_throttle
@@ -247,6 +260,7 @@ pub struct CtxBuilder {
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     sign_in_limits: SignInLimits,
     mail: MailPolicy,
+    external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -324,6 +338,13 @@ impl CtxBuilder {
         self
     }
 
+    /// The HTTP client of the authentication sources (OpenID Connect discovery, token exchange, userinfo).
+    /// Without one, testing a source and signing in through one fail with `no_http_client`.
+    pub fn external_http(mut self, http: Arc<dyn crate::auth_sources::ExternalHttp>) -> Self {
+        self.external_http = Some(http);
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -366,6 +387,8 @@ impl CtxBuilder {
                 mail_throttle: crate::mail::MailThrottle::default(),
                 metadata_fetcher: self.metadata_fetcher,
                 mail: self.mail,
+                external_http: self.external_http,
+                auth_caches: crate::auth_sources::Caches::default(),
             }),
         })
     }

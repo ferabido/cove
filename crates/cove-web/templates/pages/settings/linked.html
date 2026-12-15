@@ -1,0 +1,34 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("linked.title") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="linked">
+<h2>{{ crate::i18n::t("linked.title") }}</h2>
+<p class="muted">{{ crate::i18n::t("linked.text") }}</p>
+{%- if linked.is_empty() %}
+<p class="muted" id="linked-empty">{{ crate::i18n::t("linked.empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("linked.source") }}</th><th>{{ crate::i18n::t("linked.account") }}</th><th>{{ crate::i18n::t("linked.since") }}</th><th>{{ crate::i18n::t("linked.last") }}</th><th></th></tr></thead>
+<tbody>
+{%- for item in linked %}
+<tr class="linked-row" data-identity="{{ item.id }}">
+<td><strong>{{ item.source }}</strong></td>
+<td>{{ item.login }}{% if !item.email.is_empty() %} <span class="muted">{{ item.email }}</span>{% endif %}</td>
+<td>{{ crate::i18n::datetime(item.linked_at) }}</td>
+<td>{% if let Some(at) = item.last %}{{ crate::i18n::ago(*at) }}{% else %}-{% endif %}</td>
+<td><form method="post" action="/user/settings/linked/{{ item.id }}/unlink"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("linked.unlink") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+{%- if !linkable.is_empty() %}
+<section class="box box-body" id="linkable">
+<h2>{{ crate::i18n::t("linked.add") }}</h2>
+{%- for source in linkable %}
+<form method="post" action="/user/oauth2/{{ source.id }}/link" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="redirect_to" value="/user/settings/linked?saved=1"><button class="btn" type="submit" data-source="{{ source.id }}">{{ crate::i18n::tf("linked.link_with", "name", source.name) }}</button></form>
+{%- endfor %}
+</section>
+{%- endif %}
+{% endblock %}

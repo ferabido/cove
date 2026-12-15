@@ -37,6 +37,8 @@ pub struct Settings {
     pub jobs: JobsSettings,
     /// Outgoing e-mail (E13.3).
     pub mail: MailSettings,
+    /// Authentication sources (E04.12, E04.15).
+    pub auth: AuthSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -63,6 +65,7 @@ impl Default for Settings {
             maintenance: MaintenanceSettings::default(),
             jobs: JobsSettings::default(),
             mail: MailSettings::default(),
+            auth: AuthSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -241,6 +244,16 @@ impl Default for JobsSettings {
             dead_retention_days: 30,
         }
     }
+}
+
+/// Authentication sources (E04.12, E04.15; docs/dev/auth-sources.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuthSettings {
+    /// Refuse requests of the authentication sources (discovery, token exchange, userinfo, avatars) to
+    /// loopback, private, link-local and other non-public addresses. Off by default: identity providers
+    /// (Keycloak, Authentik, a company IdP) usually sit inside the network.
+    pub block_internal_addresses: bool,
 }
 
 /// Outgoing e-mail (E13.3; docs/dev/mail.md): notification mails and account mails (address verification,
@@ -692,6 +705,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`."
+    ),
+    key!(
+        "auth.block_internal_addresses",
+        None,
+        "boolean",
+        "Refuse requests of the authentication sources (OpenID Connect discovery, token exchange, userinfo, avatars) to loopback, private, link-local and other non-public addresses. Off by default, because identity providers are often inside the network; switch it on when only public providers are used."
     ),
     key!(
         "mail.enabled",

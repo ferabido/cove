@@ -63,6 +63,14 @@ impl CookieMode {
         }
     }
 
+    /// The name of the cookie that binds an external sign-in (E04.12) to the browser that started it.
+    pub fn external_cookie(self) -> &'static str {
+        match self {
+            Self::Host => "__Host-cove_ext",
+            Self::Insecure => "cove_ext",
+        }
+    }
+
     /// A `Set-Cookie` value. `max_age` `None` makes a cookie that ends with the browser session;
     /// `Some(ZERO)` deletes it.
     pub(crate) fn set_cookie(self, name: &str, value: &str, max_age: Option<Duration>) -> HeaderValue {

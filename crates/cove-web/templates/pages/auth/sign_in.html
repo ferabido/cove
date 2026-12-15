@@ -9,6 +9,7 @@
 <form class="box box-body form" method="post" action="/user/login" id="sign-in">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="redirect_to" value="{{ redirect_to }}">
+{%- if local_form %}
 <div class="field">
 <label class="label" for="login">{{ texts.login_label }}</label>
 <input class="input" type="text" id="login" name="login" value="{{ login }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
@@ -18,7 +19,18 @@
 <input class="input" type="password" id="password" name="password" autocomplete="current-password" required>
 </div>
 <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">{{ texts.sign_in_button }}</button></div>
+{%- endif %}
 </form>
+{%- if !sources.is_empty() %}
+<div class="box box-body" id="sign-in-sources">
+{%- for source in sources %}
+<a class="btn btn-block sign-in-source" data-source="{{ source.id }}" href="/user/oauth2/{{ source.id }}?redirect_to={{ redirect_query }}">{{ texts.sign_in_with }} {{ source.name }}</a>
+{%- endfor %}
+</div>
+{%- if !local_form %}
+<p class="hint" id="local-passwords-off">{{ texts.local_passwords_off }} <a href="/user/login?local=1" id="administrator-sign-in">{{ texts.administrator_sign_in }}</a></p>
+{%- endif %}
+{%- endif %}
 <div class="passkey-login" id="passkey-login">
 <p class="hint">{{ texts.or_text }}</p>
 <button class="btn btn-block" type="button" hidden id="passkey-sign-in" data-webauthn="get" data-options-url="/user/login/passkey/options" data-finish-url="/user/login/passkey" data-form="#sign-in" data-fields="redirect_to" data-status="#passkey-error" data-error-failed="{{ texts.webauthn_failed }}" data-error-refused="{{ texts.webauthn_refused }}" data-error-limited="{{ texts.too_many_attempts }}">{{ m::icon("key-round") }}{{ texts.passkey_button }}</button>

@@ -11,12 +11,14 @@
 
 use std::fmt;
 
+use cove_core::auth_sources::{self, CreateAuthSource, SourceConfig, SourceKind, UpdateAuthSource};
 use cove_core::tokens::{self, CreateToken, CreatedToken, TokenInfo, TokenQuery};
 use cove_core::users::{
     self, CreateUser, Password, SetPassword, UpdateUser, User, UserQuery, UserRef, UserState, UserSummary,
 };
 use cove_core::{Actor, Ctx, Cursor, Error, PageRequest, RepoId, Scopes, Timestamp, TokenId, UserId};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// A secret on the wire (a password): never shown by `Debug`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +141,63 @@ pub enum AdminOp {
         /// The address to send it to.
         to: String,
     },
+    /// List the authentication sources (E04.15).
+    AuthList,
+    /// One authentication source.
+    AuthShow {
+        /// Its id.
+        id: i64,
+    },
+    /// Add an authentication source.
+    AuthAdd {
+        /// The kind (`oidc`).
+        kind: String,
+        /// The name.
+        name: String,
+        /// Enabled at once.
+        enabled: bool,
+        /// The kind's settings (without the secret).
+        settings: Map<String, Value>,
+        /// The secret (client secret), kept out of `settings` so it is never shown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<Secret>,
+    },
+    /// Change an authentication source.
+    AuthSet {
+        /// Its id.
+        id: i64,
+        /// A new name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// Enable or disable.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        enabled: Option<bool>,
+        /// The settings to change.
+        settings: Map<String, Value>,
+        /// A new secret.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<Secret>,
+    },
+    /// Delete an authentication source.
+    AuthRemove {
+        /// Its id.
+        id: i64,
+    },
+    /// Test the connection of an authentication source.
+    AuthTest {
+        /// Its id.
+        id: i64,
+    },
+    /// Put the sources in this order.
+    AuthOrder {
+        /// The ids, first first.
+        ids: Vec<i64>,
+    },
+    /// Switch local passwords off (site administrators keep theirs) or on.
+    AuthLocalPasswords {
+        /// Off when true.
+        disabled: bool,
+    },
 }
 
 impl AdminOp {
@@ -155,6 +214,14 @@ impl AdminOp {
             Self::TokenList { .. } => "token_list",
             Self::TokenRevoke { .. } => "token_revoke",
             Self::MailTest { .. } => "mail_test",
+            Self::AuthList => "auth_list",
+            Self::AuthShow { .. } => "auth_show",
+            Self::AuthAdd { .. } => "auth_add",
+            Self::AuthSet { .. } => "auth_set",
+            Self::AuthRemove { .. } => "auth_remove",
+            Self::AuthTest { .. } => "auth_test",
+            Self::AuthOrder { .. } => "auth_order",
+            Self::AuthLocalPasswords { .. } => "auth_local_passwords",
         }
     }
 }
@@ -189,6 +256,76 @@ pub enum AdminOutput {
         /// The address it goes to.
         to: String,
     },
+    /// Authentication sources (auth list, order).
+    AuthSources {
+        /// The sources, in order.
+        sources: Vec<AuthSourceInfo>,
+    },
+    /// One authentication source (auth show, add, set).
+    AuthSource {
+        /// The source.
+        source: AuthSourceInfo,
+    },
+    /// The result of a connection test (auth test).
+    AuthTested {
+        /// The source.
+        id: i64,
+        /// Whether it works.
+        ok: bool,
+        /// What the test found.
+        message: String,
+    },
+    /// A source was deleted (auth remove).
+    AuthRemoved {
+        /// Its id.
+        id: i64,
+    },
+    /// The local password setting (auth local-passwords).
+    LocalPasswords {
+        /// Whether local passwords are off.
+        disabled: bool,
+    },
+}
+
+/// An authentication source as the admin operations return it (no secrets).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthSourceInfo {
+    /// The id.
+    pub id: i64,
+    /// The kind.
+    pub kind: String,
+    /// The name.
+    pub name: String,
+    /// Whether it is enabled.
+    pub enabled: bool,
+    /// The place in the order.
+    pub position: i64,
+    /// The settings without secrets.
+    pub config: Value,
+    /// The address the provider redirects back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callback_url: Option<String>,
+    /// How many accounts are linked.
+    pub linked_accounts: i64,
+    /// The last connection test: whether it worked and what it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_test: Option<(bool, String)>,
+}
+
+impl From<cove_core::auth_sources::AuthSource> for AuthSourceInfo {
+    fn from(source: cove_core::auth_sources::AuthSource) -> Self {
+        Self {
+            id: source.id,
+            kind: source.kind.as_str().to_owned(),
+            name: source.name,
+            enabled: source.enabled,
+            position: source.position,
+            config: source.config,
+            callback_url: source.callback_url,
+            linked_accounts: source.linked_accounts,
+            last_test: source.last_test.map(|t| (t.ok, t.message)),
+        }
+    }
 }
 
 /// A user account as the admin operations return it. The private fields are always present for local
@@ -541,6 +678,105 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
             cove_core::mail::send_test_mail(ctx, system, &to).await?;
             AdminOutput::MailQueued {
                 to: to.trim().to_owned(),
+            }
+        }
+        AdminOp::AuthList => AdminOutput::AuthSources {
+            sources: auth_sources::list_auth_sources(ctx, system)
+                .await?
+                .into_iter()
+                .map(AuthSourceInfo::from)
+                .collect(),
+        },
+        AdminOp::AuthShow { id } => AdminOutput::AuthSource {
+            source: auth_sources::get_auth_source(ctx, system, id).await?.into(),
+        },
+        AdminOp::AuthAdd {
+            kind,
+            name,
+            enabled,
+            mut settings,
+            secret,
+        } => {
+            let kind =
+                SourceKind::parse(&kind).ok_or_else(|| Error::invalid("kind", cove_core::codes::INVALID))?;
+            if let (Some(secret), Some(field)) = (secret, kind.secret_fields().first()) {
+                settings.insert((*field).to_owned(), Value::String(secret.expose().to_owned()));
+            }
+            let config = SourceConfig::from_settings(kind, settings)?;
+            let created = auth_sources::create_auth_source(
+                ctx,
+                system,
+                CreateAuthSource {
+                    name,
+                    config,
+                    enabled,
+                },
+            )
+            .await?;
+            AdminOutput::AuthSource {
+                source: created.into(),
+            }
+        }
+        AdminOp::AuthSet {
+            id,
+            name,
+            enabled,
+            mut settings,
+            secret,
+        } => {
+            if let Some(secret) = secret {
+                let kind = auth_sources::get_auth_source(ctx, system, id).await?.kind;
+                if let Some(field) = kind.secret_fields().first() {
+                    settings.insert((*field).to_owned(), Value::String(secret.expose().to_owned()));
+                }
+            }
+            let settings = (!settings.is_empty()).then_some(settings);
+            let changed = auth_sources::update_auth_source(
+                ctx,
+                system,
+                UpdateAuthSource {
+                    id,
+                    name,
+                    enabled,
+                    settings,
+                },
+            )
+            .await?;
+            AdminOutput::AuthSource {
+                source: changed.into(),
+            }
+        }
+        AdminOp::AuthRemove { id } => {
+            auth_sources::delete_auth_source(ctx, system, id).await?;
+            AdminOutput::AuthRemoved { id }
+        }
+        AdminOp::AuthTest { id } => {
+            let outcome = auth_sources::test_auth_source(ctx, system, id).await?;
+            AdminOutput::AuthTested {
+                id,
+                ok: outcome.ok,
+                message: outcome.message,
+            }
+        }
+        AdminOp::AuthOrder { ids } => AdminOutput::AuthSources {
+            sources: auth_sources::reorder_auth_sources(ctx, system, ids)
+                .await?
+                .into_iter()
+                .map(AuthSourceInfo::from)
+                .collect(),
+        },
+        AdminOp::AuthLocalPasswords { disabled } => {
+            let settings = cove_core::instance::update_instance_settings(
+                ctx,
+                system,
+                cove_core::instance::UpdateInstanceSettings {
+                    local_passwords_disabled: Some(disabled),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            AdminOutput::LocalPasswords {
+                disabled: settings.local_passwords_disabled,
             }
         }
     };

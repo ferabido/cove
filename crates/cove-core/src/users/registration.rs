@@ -296,6 +296,73 @@ pub async fn register(ctx: &Ctx, actor: &Actor, input: Register) -> Result<Regis
     })
 }
 
+/// What an external sign-in (E04.12) needs to know about registration: the policy and the allow-list.
+pub(crate) async fn external_registration_rules(
+    ctx: &Ctx,
+) -> Result<(RegistrationPolicy, Vec<String>), Error> {
+    let settings = load_settings(ctx).await?;
+    Ok((settings.policy, settings.email_domains))
+}
+
+/// Whether `email` is in the allow-list (an empty list allows everything).
+pub(crate) fn email_domain_allowed(domains: &[String], email: &str) -> bool {
+    domain_allowed(domains, email)
+}
+
+/// Creates the account of a first sign-in through an authentication source, inside the caller's
+/// transaction: no password, never an administrator. The first free name of `candidates` is used.
+/// `pending` makes it a disabled account that waits for approval; `verified` says whether the source
+/// vouched for the address. Errors: `Conflict` [`codes::EMAIL_TAKEN`], [`codes::NAME_TAKEN`] (every
+/// candidate is taken), `Invalid`.
+pub(crate) async fn create_external_account(
+    ctx: &Ctx,
+    uow: &mut crate::uow::UnitOfWork,
+    candidates: &[String],
+    email: &str,
+    display_name: &str,
+    pending: bool,
+    verified: bool,
+) -> Result<users_store::UserRow, Error> {
+    let lower_email = rules::lower_email(email);
+    let mut chosen = None;
+    for candidate in candidates {
+        let taken = users_store::taken(uow.tx(), &rules::lower_name(candidate), &lower_email, None).await?;
+        if taken.email {
+            return Err(Error::conflict(codes::EMAIL_TAKEN));
+        }
+        if !taken.name {
+            chosen = Some(candidate.clone());
+            break;
+        }
+    }
+    let name = chosen.ok_or(Error::conflict(codes::NAME_TAKEN))?;
+    let new = prepare_user(
+        ctx,
+        CreateUser {
+            name,
+            email: email.to_owned(),
+            display_name: Some(display_name.to_owned()),
+            is_admin: false,
+            password: None,
+        },
+    )
+    .await?;
+    let state = if pending {
+        UserState::Disabled
+    } else {
+        UserState::Active
+    };
+    let row = insert_user(uow, new, state).await?;
+    if !verified {
+        cove_store::mail::unverify_primary(uow.tx(), row.id).await?;
+    }
+    if pending {
+        let now = uow.now();
+        store::add_pending(uow.tx(), row.id, now).await?;
+    }
+    Ok(row)
+}
+
 /// Approves a sign-up that waits for it: the account becomes active. Approving an account that does not
 /// wait changes nothing. Administrators and `System` only.
 ///

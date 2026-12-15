@@ -31,7 +31,7 @@ sha2.workspace = true
 subtle.workspace = true
 url.workspace = true
 image.workspace = true
-ring.workspace = true
+ring = { workspace = true, features = ["alloc"] }
 yaml-rust2.workspace = true
 
 [dev-dependencies]

@@ -28,6 +28,13 @@ pub enum AuthPage<'a> {
         redirect_to: &'a str,
         /// Why the last attempt failed.
         error: Option<&'a str>,
+        /// The enabled authentication sources, in order: a link `GET /user/oauth2/{id}?redirect_to=...`
+        /// each (the button "Sign in with" and the name).
+        sources: &'a [cove_core::auth_sources::SignInSource],
+        /// Whether the password fields are shown. `false` while local passwords are switched off: the page
+        /// then offers [`SIGN_IN_PATH`](crate::SIGN_IN_PATH)`?local=1` for administrators, and the form
+        /// stays for passkeys (hidden fields only).
+        local_form: bool,
     },
     /// A signed-in user opened the sign-in page: a sign-out button (`POST` to
     /// [`SIGN_OUT_PATH`](crate::SIGN_OUT_PATH)).

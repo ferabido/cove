@@ -36,11 +36,13 @@ pub use self::profile::{
     UpdatePreferences, UpdateProfile, WEBSITE_MAX_LEN, avatar, get_preferences, get_profile, remove_avatar,
     set_avatar, update_preferences, update_profile,
 };
-pub(crate) use self::registration::REGISTRATION_POLICY_KEY;
 pub use self::registration::{
     EMAIL_DOMAINS_MAX, Register, Registered, RegistrationPolicy, RegistrationSettings,
     UpdateRegistrationSettings, approve_user, get_registration_settings, is_pending_approval,
     list_pending_users, register, registration_policy, update_registration_settings,
+};
+pub(crate) use self::registration::{
+    REGISTRATION_POLICY_KEY, create_external_account, email_domain_allowed, external_registration_rules,
 };
 pub use self::rules::{DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN};
 use crate::actor::{Actor, UserActor};
@@ -609,6 +611,11 @@ pub async fn authenticate(ctx: &Ctx, actor: &Actor, input: Credentials) -> Resul
         return Err(Error::Unauthenticated);
     };
     let mut row = login.user;
+    if ctx.instance().local_passwords_disabled && !row.is_admin {
+        // Local passwords are off (E04.15); only site administrators keep theirs as a fallback. Answered
+        // like a wrong password, so the switch does not tell who has an account.
+        return Err(Error::Unauthenticated);
+    }
     if UserState::from_db(&row.state)? == UserState::Disabled {
         // The right password during the grace period of an account deletion cancels the deletion (E04.11).
         if cove_store::account::deletion_due(ctx.store().reader(), row.id)

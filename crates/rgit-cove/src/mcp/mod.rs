@@ -170,7 +170,17 @@ async fn local_stopped(
         );
     }
     // The git executor lives inside the context's repository storage; the command does not close it.
-    let ctx = match app::build_ctx(settings, &data_dir, &store, settings.http.listen, None, None).await {
+    let ctx = match app::build_ctx(
+        settings,
+        &data_dir,
+        &store,
+        settings.http.listen,
+        None,
+        None,
+        None,
+    )
+    .await
+    {
         Ok((ctx, _git)) => ctx,
         Err(e) => {
             store.close().await;

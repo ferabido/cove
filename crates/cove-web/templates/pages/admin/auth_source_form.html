@@ -1,0 +1,74 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{% if id.is_some() %}{{ crate::i18n::t("admin_auth.edit") }}{% else %}{{ crate::i18n::t("admin_auth.add") }}{% endif %}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{% if id.is_some() %}{{ crate::i18n::t("admin_auth.edit") }}{% else %}{{ crate::i18n::t("admin_auth.add") }}{% endif %}</h1>
+<a href="/-/admin/auth">{{ crate::i18n::t("admin_auth.back") }}</a></div>
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if let Some(source) = id %}
+<section class="box box-body" id="source-info">
+<p>{{ crate::i18n::t("admin_auth.callback") }}: <code id="callback-url">{{ callback_url }}</code></p>
+<p class="muted">{{ crate::i18n::t("admin_auth.callback_hint") }}</p>
+<p>{{ crate::i18n::t("admin_auth.linked") }}: {{ linked }}</p>
+{%- if let Some(test) = test %}
+<p id="last-test">{{ crate::i18n::t("admin_auth.last_test") }}: {% if test.0 %}{{ crate::i18n::t("admin_auth.test_ok") }}{% else %}{{ crate::i18n::t("admin_auth.test_failed") }}{% endif %}: {{ test.1 }}</p>
+{%- endif %}
+<form method="post" action="/-/admin/auth/{{ source }}/test"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="test-source">{{ crate::i18n::t("admin_auth.test") }}</button></form>
+</section>
+{%- endif %}
+<form class="box box-body form" method="post" action="{% if let Some(source) = id %}/-/admin/auth/{{ source }}{% else %}/-/admin/auth{% endif %}" id="source-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="name">{{ crate::i18n::t("admin_auth.name") }}</label>
+<input class="input" id="name" name="name" value="{{ form.name }}" maxlength="64" required></div>
+<div class="field"><label class="label" for="provider">{{ crate::i18n::t("admin_auth.provider") }}</label>
+<select class="select" id="provider" name="provider">
+{%- for p in providers %}<option value="{{ p }}"{% if form.provider == **p %} selected{% endif %}>{{ p }}</option>{%- endfor %}
+</select>
+<p class="muted">{{ crate::i18n::t("admin_auth.provider_hint") }}</p></div>
+<div class="field"><label class="label" for="issuer_url">{{ crate::i18n::t("admin_auth.issuer") }}</label>
+<input class="input" id="issuer_url" name="issuer_url" value="{{ form.issuer_url }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="tenant">{{ crate::i18n::t("admin_auth.tenant") }}</label>
+<input class="input" id="tenant" name="tenant" value="{{ form.tenant }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="client_id">{{ crate::i18n::t("admin_auth.client_id") }}</label>
+<input class="input" id="client_id" name="client_id" value="{{ form.client_id }}" autocomplete="off" spellcheck="false" required></div>
+<div class="field"><label class="label" for="client_secret">{{ crate::i18n::t("admin_auth.client_secret") }}</label>
+<input class="input" type="password" id="client_secret" name="client_secret" value="" autocomplete="new-password">
+<p class="muted">{% if secret_set %}{{ crate::i18n::t("admin_auth.secret_kept") }}{% else %}{{ crate::i18n::t("admin_auth.secret_hint") }}{% endif %}</p></div>
+<div class="field"><label class="label" for="scopes">{{ crate::i18n::t("admin_auth.scopes") }}</label>
+<input class="input" id="scopes" name="scopes" value="{{ form.scopes }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="authorization_endpoint">{{ crate::i18n::t("admin_auth.authorization_endpoint") }}</label>
+<input class="input" id="authorization_endpoint" name="authorization_endpoint" value="{{ form.authorization_endpoint }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="token_endpoint">{{ crate::i18n::t("admin_auth.token_endpoint") }}</label>
+<input class="input" id="token_endpoint" name="token_endpoint" value="{{ form.token_endpoint }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="userinfo_endpoint">{{ crate::i18n::t("admin_auth.userinfo_endpoint") }}</label>
+<input class="input" id="userinfo_endpoint" name="userinfo_endpoint" value="{{ form.userinfo_endpoint }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="claim_groups">{{ crate::i18n::t("admin_auth.claim_groups") }}</label>
+<input class="input" id="claim_groups" name="claim_groups" value="{{ form.claim_groups }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="auto_register" value="1"{% if form.auto_register.is_some() %} checked{% endif %}> {{ crate::i18n::t("admin_auth.auto_register") }}</label></div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="allow_unverified_email" value="1"{% if form.allow_unverified_email.is_some() %} checked{% endif %}> {{ crate::i18n::t("admin_auth.allow_unverified") }}</label></div>
+<div class="field"><label class="label" for="admin_group">{{ crate::i18n::t("admin_auth.admin_group") }}</label>
+<input class="input" id="admin_group" name="admin_group" value="{{ form.admin_group }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="required_group">{{ crate::i18n::t("admin_auth.required_group") }}</label>
+<input class="input" id="required_group" name="required_group" value="{{ form.required_group }}" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label class="label" for="group_mappings">{{ crate::i18n::t("admin_auth.group_mappings") }}</label>
+<textarea class="textarea" id="group_mappings" name="group_mappings" rows="4" spellcheck="false">{{ form.group_mappings }}</textarea>
+<p class="muted">{{ crate::i18n::t("admin_auth.group_mappings_hint") }}</p></div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="sync_avatar" value="1"{% if form.sync_avatar.is_some() %} checked{% endif %}> {{ crate::i18n::t("admin_auth.sync_avatar") }}</label></div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="enabled" value="1"{% if form.enabled.is_some() %} checked{% endif %}> {{ crate::i18n::t("admin_auth.enabled_label") }}</label></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin_auth.save") }}</button></div>
+</form>
+{%- if let Some(source) = id %}
+<form class="box box-body form" method="post" action="/-/admin/auth/{{ source }}/delete" id="delete-form">
+<h2>{{ crate::i18n::t("admin_auth.delete_title") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="confirm">{{ crate::i18n::t("admin_auth.delete_confirm") }}</label>
+<input class="input" id="confirm" name="confirm" autocomplete="off" required></div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("admin_auth.delete") }}</button></div>
+</form>
+{%- endif %}
+{% endblock %}

@@ -286,6 +286,29 @@ pub mod codes {
     pub const PRIMARY_EMAIL: &str = "primary_email";
     /// An e-mail address that was not verified cannot be made the primary one.
     pub const UNVERIFIED_EMAIL: &str = "unverified_email";
+    /// The kind of authentication source is not implemented yet.
+    pub const NOT_IMPLEMENTED: &str = "not_implemented";
+    /// This would leave the user no way to sign in (the last identity of an account without a password
+    /// or passkey), or the instance no enabled source while local passwords are off.
+    pub const LAST_SIGN_IN_METHOD: &str = "last_sign_in_method";
+    /// The source still has users who can sign in only through it.
+    pub const SOURCE_IN_USE: &str = "source_in_use";
+    /// The identity at the source belongs to another account.
+    pub const IDENTITY_TAKEN: &str = "identity_taken";
+    /// The account already has an identity at this source.
+    pub const IDENTITY_EXISTS: &str = "identity_exists";
+    /// Registration through the source is not allowed (policy `closed`, domain, `auto_register` off).
+    pub const REGISTRATION_NOT_ALLOWED: &str = "registration_not_allowed";
+    /// The provider did not give a verified e-mail address, or none.
+    pub const EMAIL_NOT_VERIFIED: &str = "email_not_verified";
+    /// The person is not in the group the source requires.
+    pub const GROUP_REQUIRED: &str = "group_required";
+    /// The account waits for an administrator's approval.
+    pub const AWAITING_APPROVAL: &str = "awaiting_approval";
+    /// The provider could not be reached or answered something unusable.
+    pub const PROVIDER_UNAVAILABLE: &str = "provider_unavailable";
+    /// The instance has no HTTP client for authentication sources.
+    pub const NO_HTTP_CLIENT: &str = "no_http_client";
 }
 
 #[cfg(test)]

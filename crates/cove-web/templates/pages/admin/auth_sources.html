@@ -1,0 +1,52 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin_auth.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin_auth.title") }}</h1>
+<a class="btn btn-primary" href="/-/admin/auth/new" id="new-source">{{ crate::i18n::t("admin_auth.add") }}</a></div>
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<p class="muted">{{ crate::i18n::t("admin_auth.text") }}</p>
+{%- if sources.is_empty() %}
+<p class="muted" id="sources-empty">{{ crate::i18n::t("admin_auth.empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table" id="sources">
+<thead><tr><th>{{ crate::i18n::t("admin_auth.name") }}</th><th>{{ crate::i18n::t("admin_auth.provider") }}</th><th>{{ crate::i18n::t("admin_auth.state") }}</th><th>{{ crate::i18n::t("admin_auth.linked") }}</th><th>{{ crate::i18n::t("admin_auth.last_test") }}</th><th></th></tr></thead>
+<tbody>
+{%- for source in sources %}
+<tr class="source-row" data-source="{{ source.id }}">
+<td><a href="/-/admin/auth/{{ source.id }}"><strong>{{ source.name }}</strong></a></td>
+<td><code>{{ source.provider }}</code></td>
+<td>{% if source.enabled %}<span class="badge">{{ crate::i18n::t("admin_auth.enabled") }}</span>{% else %}<span class="muted">{{ crate::i18n::t("admin_auth.disabled") }}</span>{% endif %}</td>
+<td>{{ source.linked }}</td>
+<td>{% if let Some(test) = source.test %}{% if test.0 %}{{ crate::i18n::t("admin_auth.test_ok") }}{% else %}{{ crate::i18n::t("admin_auth.test_failed") }}{% endif %}: {{ test.1 }}{% else %}-{% endif %}</td>
+<td>
+<form method="post" action="/-/admin/auth/{{ source.id }}/test" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("admin_auth.test") }}</button></form>
+{%- if source.enabled %}
+<form method="post" action="/-/admin/auth/{{ source.id }}/disable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("admin_auth.disable") }}</button></form>
+{%- else %}
+<form method="post" action="/-/admin/auth/{{ source.id }}/enable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("admin_auth.enable") }}</button></form>
+{%- endif %}
+{%- if !source.first %}
+<form method="post" action="/-/admin/auth/{{ source.id }}/up" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit" aria-label="{{ crate::i18n::t("admin_auth.up") }}">&uarr;</button></form>
+{%- endif %}
+{%- if !source.last %}
+<form method="post" action="/-/admin/auth/{{ source.id }}/down" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit" aria-label="{{ crate::i18n::t("admin_auth.down") }}">&darr;</button></form>
+{%- endif %}
+</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/auth/local-passwords" id="local-passwords">
+<h2>{{ crate::i18n::t("admin_auth.local_title") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="checkbox"><input type="checkbox" name="disabled" value="1"{% if local_disabled %} checked{% endif %}> {{ crate::i18n::t("admin_auth.local_disable") }}</label>
+<p class="muted">{{ crate::i18n::t("admin_auth.local_hint") }}</p>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin_auth.save") }}</button></div>
+</form>
+{% endblock %}

@@ -14,6 +14,7 @@
 //! | [`cove_core::oauth::purge_unused_clients`] | dynamically registered clients nobody used |
 //! | [`cove_core::mail::purge_mail_tokens`] | expired and used verification and reset links |
 //! | [`cove_core::twofa::purge_expired`] | expired pending sign-ins and ceremonies |
+//! | [`cove_core::auth_sources::purge_login_states`] | started external sign-ins nobody finished |
 //! | [`cove_core::repos::purge_trash`] | deleted repositories whose trash period is over |
 //!
 //! A failing purge is logged and does not stop the others.
@@ -82,6 +83,11 @@ pub async fn run_once(ctx: &Ctx) -> Report {
     let mail_tokens = counted(
         "mail_tokens",
         cove_core::mail::purge_mail_tokens(ctx, &system).await,
+        f,
+    );
+    counted(
+        "login_states",
+        cove_core::auth_sources::purge_login_states(ctx, &system).await,
         f,
     );
     counted(

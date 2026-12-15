@@ -2,6 +2,7 @@
 
 mod account_deletion;
 mod audit;
+mod auth_sources;
 mod bootstrap;
 mod collaborators;
 mod deploy_keys;
@@ -94,17 +95,29 @@ impl TestCtx {
             enabled: true,
             ..Default::default()
         };
-        Self::build_with(events, None, mail).await
+        Self::build_with(events, None, mail, None).await
+    }
+
+    /// With an HTTP client for authentication sources.
+    pub async fn with_external_http(http: Arc<dyn crate::auth_sources::ExternalHttp>) -> Self {
+        Self::build_with(
+            EventBus::default(),
+            None,
+            crate::mail::MailPolicy::default(),
+            Some(http),
+        )
+        .await
     }
 
     async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
-        Self::build_with(events, fetcher, crate::mail::MailPolicy::default()).await
+        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None).await
     }
 
     async fn build_with(
         events: EventBus,
         fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
         mail: crate::mail::MailPolicy,
+        http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
@@ -116,6 +129,9 @@ impl TestCtx {
             .mail(mail);
         if let Some(fetcher) = fetcher {
             builder = builder.client_metadata_fetcher(fetcher);
+        }
+        if let Some(http) = http {
+            builder = builder.external_http(http);
         }
         let ctx = builder.build().await.unwrap();
         Self {

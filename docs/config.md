@@ -30,6 +30,7 @@ effective value and its source.
 | `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
 | `interfaces.git` | `COVE_INTERFACES_GIT` | - | boolean | `true` | Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`. |
+| `auth.block_internal_addresses` | `COVE_AUTH_BLOCK_INTERNAL_ADDRESSES` | - | boolean | `false` | Refuse requests of the authentication sources (OpenID Connect discovery, token exchange, userinfo, avatars) to loopback, private, link-local and other non-public addresses. Off by default, because identity providers are often inside the network; switch it on when only public providers are used. |
 | `mail.enabled` | `COVE_MAIL_ENABLED` | - | boolean | `false` | Send e-mail: notification mails, address verification and password reset. Off: nothing is queued and the pages for password reset and address verification are not offered. |
 | `mail.transport` | `COVE_MAIL_TRANSPORT` | - | `smtp` or `log` | `"smtp"` | `smtp` delivers to an SMTP server (`mail.host`). `log` writes every message to the log (and to `mail.log_dir`) for development. There is no sendmail transport: the server starts no child process. |
 | `mail.host` | `COVE_MAIL_HOST` | - | string (host name) | `""` | The SMTP server. The certificate of the server must be valid for this name. |
