@@ -30,3 +30,26 @@ async fn git_over_http_follows_the_access_matrix() {
     server.assert_no_child_processes();
     server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn git_over_ssh_follows_the_access_matrix() {
+    let server = TestServer::start().await;
+    let Some(mut transport) = access_matrix::GitSshTransport::new(&server) else {
+        return;
+    };
+    let world = World::build(&server).await;
+    let report = access_matrix::check(&world, &mut transport).await;
+    // Only rows of users with their own key exist over SSH: no anonymous visitors, no tokens. Each is
+    // checked for fetch and push, on three visibilities, without and with "require sign-in".
+    let user_rows = access_matrix::table()
+        .iter()
+        .filter(|row| {
+            row.who.persona != access_matrix::Persona::Anonymous
+                && matches!(row.who.credential, access_matrix::Credential::User)
+        })
+        .count();
+    assert_eq!(report.checked, user_rows * 3 * 2 * 2);
+    assert!(report.skipped > 0);
+    server.assert_no_child_processes();
+    server.shutdown().await;
+}

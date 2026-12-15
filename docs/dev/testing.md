@@ -236,7 +236,11 @@ directly, `crates/cove-test/tests/access_matrix.rs`) is the reference; `McpTrans
 (`crates/cove-mcp/tests/access_matrix.rs`) is the first interface. Git over HTTP is `GitHttpTransport` (real `git` client; fetch is `git ls-remote`, push creates a branch; the
 test needs the multi-threaded runtime) and checks the two actions `Fetch` and `Push`, which the other transports
 skip. Git asks anonymous clients to sign in (401) instead of hiding a repository, so the anonymous cells of
-these two actions are `U` where the other actions say `N`. The credentials go in an `Authorization` header with the first request (`-c http.extraHeader`): from the URL git sends them only after a 401, so a public repository would be read anonymously and the token never checked. A new interface (web UI, REST, SSH) adds its
+these two actions are `U` where the other actions say `N`. The credentials go in an `Authorization` header with the first request (`-c http.extraHeader`): from the URL git sends them only after a 401, so a public repository would be read anonymously and the token never checked. Git over SSH is `GitSshTransport` (real `git` client through an isolated OpenSSH; every user gets an Ed25519 key made
+on first use and added through the key service): SSH knows neither anonymous callers nor tokens, so those rows
+are `None` (skipped) and only the rows of users with their own key are checked; refusals are read from what
+the server prints (`repository not found` `N`, `do not have write access` `F`, a refused key `U`). A new
+interface (web UI, REST) adds its
 transport and a test of three lines; a new repository action adds a column
 and a branch in every transport.
 
@@ -306,3 +310,28 @@ for `rgit` only; every test asserts that the server started no child process.
 The 100 MB pack runs by default; `COVE_TEST_SKIP_LARGE=1` leaves it out on a slow machine. The access matrix over
 HTTP is `git_over_http_follows_the_access_matrix` in `tests/access_matrix.rs`. The MCP scenario of E03.7
 (`crates/cove-mcp/tests/command_tools.rs`) pushes the repository it creates over HTTP and clones it back.
+
+## Client compatibility over SSH (E06.11)
+
+`crates/cove-test/tests/git_ssh_compat.rs` is the matrix of E06.6 over the built-in SSH server: the same cells
+(protocol v0 and v2, shallow and partial, the 100 MB pack with the same `COVE_TEST_SKIP_LARGE=1`, 10,000
+references, force push and deletion, SHA-256, concurrent pushes, rename, default branch, archive) with `git`
+and `rgit`. The clients run through an isolated OpenSSH: the lab sets `GIT_SSH_COMMAND` in the clients' shared
+environment (`ClientEnv::set_var`), a command's own `.env("GIT_SSH_COMMAND", ...)` wins (another key). Nothing of
+`~/.ssh` or an agent is read. `rgit` is `COVE_TEST_RGIT` or on `PATH`, skipped with a notice when missing.
+
+What SSH adds:
+
+| Cell | |
+|---|---|
+| wrong key (nobody's) | refused (`Permission denied`) with both clients |
+| key of another user | private repository and a missing one both "repository not found"; a public one clones but a push says "do not have write access" |
+| deleted key | stops at once |
+| RSA 3072 and ECDSA P-256/384/521 client keys | clone and push with both clients |
+| 32 parallel clones, then 16 parallel pushes | all succeed (the lab raises `ssh.max_connections_per_address` to 64) |
+
+The sign-in throttle counts a failed connection (one that tried a key and never signed in) and allows five per
+address; a test that makes failing connections keeps below that or it blocks its own later logins for a few
+seconds (see "Git over SSH" in `docs/dev/git.md`). The access matrix over SSH is
+`git_over_ssh_follows_the_access_matrix` in `tests/access_matrix.rs`; deploy keys over SSH are
+`tests/git_ssh_deploy.rs`.

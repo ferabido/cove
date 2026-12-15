@@ -67,6 +67,7 @@ pub fn git_date(seconds: i64) -> String {
 #[derive(Debug)]
 pub struct ClientEnv {
     root: TempDir,
+    extra: std::sync::Mutex<Vec<(OsString, OsString)>>,
 }
 
 impl Default for ClientEnv {
@@ -86,7 +87,10 @@ impl ClientEnv {
         for dir in ["home", "config", "cache", "data", "state", "tmp", "work"] {
             std::fs::create_dir(root.path().join(dir)).expect("create a client directory");
         }
-        let env = ClientEnv { root };
+        let env = ClientEnv {
+            root,
+            extra: std::sync::Mutex::default(),
+        };
         std::fs::write(env.global_config(), GLOBAL_CONFIG).expect("write the global git configuration");
         env
     }
@@ -114,6 +118,15 @@ impl ClientEnv {
     /// An empty directory to run commands in and to create repositories below.
     pub fn work_dir(&self) -> PathBuf {
         self.root().join("work")
+    }
+
+    /// Sets a variable for every client process that shares this environment from now on
+    /// (`GIT_SSH_COMMAND` for the clients of an SSH test). A command's own [`ClientCommand::env`] wins.
+    pub fn set_var(&self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) {
+        let mut extra = self.extra.lock().unwrap_or_else(|e| e.into_inner());
+        let key = key.as_ref().to_owned();
+        extra.retain(|(k, _)| *k != key);
+        extra.push((key, value.as_ref().to_owned()));
     }
 
     /// The complete environment of a client process.
@@ -149,6 +162,13 @@ impl ClientEnv {
         set("LANG", "C".as_ref());
         set("LC_ALL", "C".as_ref());
         set("TZ", "UTC".as_ref());
+        vars.extend(
+            self.extra
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .cloned(),
+        );
         vars
     }
 }
