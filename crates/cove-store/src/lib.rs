@@ -52,6 +52,7 @@ pub mod tokens;
 pub mod transfers;
 pub mod twofa;
 pub mod users;
+pub mod watching;
 
 pub use count::{QueryCounter, count_queries, propagate_query_scope};
 pub use error::StoreError;
