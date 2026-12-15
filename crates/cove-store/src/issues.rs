@@ -44,7 +44,7 @@ macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
          t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, t.org_label_id, \
-         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, s.name AS subject_name, s.display_name AS subject_display_name \
+         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.project_id, t.project_title, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
     };
@@ -317,6 +317,11 @@ pub struct TimelineRow {
     pub ref_issue_id: Option<IssueId>,
     /// `referenced`: the comment that mentions this issue (`None`: the body of `ref_issue_id`).
     pub ref_comment_id: Option<TimelineId>,
+    /// The project of `project_added`, `project_moved` and `project_removed` entries (`None` once it is
+    /// deleted; E21.4).
+    pub project_id: Option<crate::ids::ProjectId>,
+    /// The title of that project when the entry was written.
+    pub project_title: Option<String>,
 }
 
 /// A new timeline entry for [`insert_entry`].

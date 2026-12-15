@@ -347,6 +347,12 @@ let granted = resolver.authorize(Db::Reader(ctx.store()), row, Wanted::SETTINGS)
   (a repository without a row has the defaults: closing blocked by open blockers, time tracking on, writers
   only). A bulk change calls the services of the single changes per issue, so each part has its own check; its
   result lists one outcome per issue.
+- Projects (E21.1, `cove_core::projects`, decided in `projects/access.rs`; migrations 0044 to 0046): the
+  owner (repository, organization, user) is checked once per call by `owner_access`/`open`; repository
+  projects reuse `issues::policy::organize`, organization projects ask the owners and the teams with write
+  access to issues, user projects only that user. Cards of organization and user projects are filtered by
+  the visibility of the issue lists. The board API, versions and ordering are described in
+  [projects.md](projects.md).
 - `cove_test::access_matrix` checks one table of personas, credentials and visibilities, for repositories
   of a user, a public and a private organization, over every transport ([testing.md](testing.md)).
 

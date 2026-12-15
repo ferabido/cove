@@ -36,6 +36,7 @@ pub mod oidc;
 pub mod org_labels;
 pub mod orgs;
 pub mod profiles;
+pub mod projects;
 pub mod reactions;
 pub mod registration;
 pub mod repos;

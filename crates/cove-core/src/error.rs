@@ -259,6 +259,13 @@ pub mod codes {
     pub const DEPENDENCY_CYCLE: &str = "dependency_cycle";
     /// An issue blocks at most this many others, and is blocked by at most this many (E10.17).
     pub const TOO_MANY_DEPENDENCIES: &str = "too_many_dependencies";
+    /// A board move named a neighbour that is no longer where the client saw it, or the project changed since
+    /// the version the client sent (E21.1): load the board again.
+    pub const STALE_BOARD: &str = "stale_board";
+    /// The default column of a project cannot be deleted (make another column the default first).
+    pub const DEFAULT_COLUMN: &str = "default_column";
+    /// A closed project takes no new cards.
+    pub const PROJECT_CLOSED: &str = "project_closed";
     /// Time tracking is switched off for the repository (E10.18).
     pub const TIME_TRACKING_DISABLED: &str = "time_tracking_disabled";
     /// The user has a stopwatch running already, on this or another issue (E10.18).

@@ -53,7 +53,7 @@ mod labels;
 mod mentions;
 mod milestones;
 mod org_labels;
-mod policy;
+pub(crate) mod policy;
 mod query;
 mod reactions;
 mod references;
@@ -114,7 +114,7 @@ pub use time_tracking::{
 };
 
 use cove_store::Timestamp;
-use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, RepoId, TimelineId, UserId};
+use cove_store::ids::{CommentId, IssueId, LabelId, MilestoneId, ProjectId, RepoId, TimelineId, UserId};
 use cove_store::issues::{
     self as store, IssueRow, ListTimeline, ListVersions, NewEntry, NewIssue, NewVersion, TimelineRow,
     VersionRow,
@@ -172,14 +172,14 @@ pub enum IssueKind {
 }
 
 impl IssueKind {
-    fn as_db(self) -> &'static str {
+    pub(crate) fn as_db(self) -> &'static str {
         match self {
             Self::Issue => "issue",
             Self::PullRequest => "pull_request",
         }
     }
 
-    fn from_db(text: &str) -> Result<Self, Error> {
+    pub(crate) fn from_db(text: &str) -> Result<Self, Error> {
         match text {
             "issue" => Ok(Self::Issue),
             "pull_request" => Ok(Self::PullRequest),
@@ -444,6 +444,35 @@ pub enum TimelineEvent {
         /// The due date after; `None`: removed.
         to: Option<Timestamp>,
     },
+    /// The issue was put on a project's board (E21.4).
+    ProjectAdded {
+        /// The title of the project when it happened.
+        project: String,
+        /// The project; `None` once it is deleted.
+        project_id: Option<ProjectId>,
+        /// The title of the column it was put in.
+        column: String,
+    },
+    /// The issue moved to another column of a project (E21.4).
+    ProjectMoved {
+        /// The title of the project when it happened.
+        project: String,
+        /// The project; `None` once it is deleted.
+        project_id: Option<ProjectId>,
+        /// The column before.
+        from: String,
+        /// The column after.
+        to: String,
+    },
+    /// The issue was taken off a project's board (E21.4).
+    ProjectRemoved {
+        /// The title of the project when it happened.
+        project: String,
+        /// The project; `None` once it is deleted.
+        project_id: Option<ProjectId>,
+        /// The column it was in.
+        column: String,
+    },
     /// Another issue or pull request mentions this one (`#123`, `owner/repo#123`; see `references.rs`).
     /// Only shown to actors who may read the source.
     Referenced {
@@ -472,7 +501,7 @@ pub struct ReferenceSource {
 }
 
 /// The stored kinds of [`TimelineEvent`].
-mod kinds {
+pub(crate) mod kinds {
     pub(super) const COMMENT: &str = "comment";
     pub(super) const CLOSED: &str = "closed";
     pub(super) const REOPENED: &str = "reopened";
@@ -489,6 +518,9 @@ mod kinds {
     pub(super) const LOCKED: &str = "locked";
     pub(super) const UNLOCKED: &str = "unlocked";
     pub(super) const DUE_CHANGED: &str = "due_changed";
+    pub(crate) const PROJECT_ADDED: &str = "project_added";
+    pub(crate) const PROJECT_MOVED: &str = "project_moved";
+    pub(crate) const PROJECT_REMOVED: &str = "project_removed";
 }
 
 /// A version of an edited body or comment.
@@ -618,7 +650,7 @@ async fn authorize_organize(
 /// The issue `issue` names and its repository checked for reading the unit of the issue's kind, inside a
 /// command. A repository that may not be read, a unit switched off, a number that does not exist: all
 /// `NotFound` (or the refusal of the repository).
-async fn load_issue(
+pub(crate) async fn load_issue(
     uow: &mut UnitOfWork,
     resolver: &mut Resolver<'_>,
     issue: &IssueRef,
@@ -632,7 +664,7 @@ async fn load_issue(
 }
 
 /// [`load_issue`] for queries, on the reader pool.
-async fn read_issue(
+pub(crate) async fn read_issue(
     ctx: &Ctx,
     resolver: &mut Resolver<'_>,
     issue: &IssueRef,
@@ -749,6 +781,22 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
             reason: row.new_value.as_deref().map(LockReason::from_db).transpose()?,
         },
         kinds::UNLOCKED => TimelineEvent::Unlocked,
+        kinds::PROJECT_ADDED => TimelineEvent::ProjectAdded {
+            project: row.project_title.unwrap_or_default(),
+            project_id: row.project_id,
+            column: row.new_value.unwrap_or_default(),
+        },
+        kinds::PROJECT_MOVED => TimelineEvent::ProjectMoved {
+            project: row.project_title.unwrap_or_default(),
+            project_id: row.project_id,
+            from: row.old_value.unwrap_or_default(),
+            to: row.new_value.unwrap_or_default(),
+        },
+        kinds::PROJECT_REMOVED => TimelineEvent::ProjectRemoved {
+            project: row.project_title.unwrap_or_default(),
+            project_id: row.project_id,
+            column: row.old_value.unwrap_or_default(),
+        },
         kinds::DUE_CHANGED => TimelineEvent::DueChanged {
             from: flags::parse_time(row.old_value.as_deref()),
             to: flags::parse_time(row.new_value.as_deref()),

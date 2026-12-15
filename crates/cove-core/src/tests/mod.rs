@@ -22,6 +22,7 @@ mod oidc;
 mod orgs;
 mod passwords;
 mod profile;
+mod projects;
 mod registration;
 mod repos;
 mod repos_access;
