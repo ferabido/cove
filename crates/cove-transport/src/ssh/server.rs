@@ -120,6 +120,19 @@ pub trait SshAuthenticator: Send + Sync + 'static {
     /// The owner of the offered key, or `None` for an unknown key (the client is told only that the key
     /// was refused).
     fn authenticate_key<'a>(&'a self, offer: &'a KeyOffer) -> BoxFuture<'a, Option<SshIdentity>>;
+
+    /// A connection that got past the handshake has ended. `attempted` tells whether the client offered
+    /// or presented any key, `signed_in` whether one was accepted. The sign-in throttle counts a
+    /// connection that tried and never signed in as one failure (a client that offers many keys before
+    /// the right one is not penalised for each offer). The default does nothing.
+    fn connection_ended<'a>(
+        &'a self,
+        _remote: SocketAddr,
+        _attempted: bool,
+        _signed_in: bool,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// A command an authenticated client asked to run (`ssh host <command>`), with what the server knows.
@@ -419,10 +432,12 @@ async fn serve_connection(
     mut stopped: watch::Receiver<bool>,
 ) {
     let authenticated = Arc::new(AtomicBool::new(false));
+    let attempted = Arc::new(AtomicBool::new(false));
     let handler = Connection {
         shared: shared.clone(),
         remote,
         authenticated: authenticated.clone(),
+        attempted: attempted.clone(),
         login: String::new(),
         identity: None,
         channels: HashMap::new(),
@@ -480,6 +495,14 @@ async fn serve_connection(
             let _ = tokio::time::timeout(Duration::from_secs(2), &mut running).await;
         }
     }
+    shared
+        .authenticator
+        .connection_ended(
+            remote,
+            attempted.load(Ordering::Acquire),
+            authenticated.load(Ordering::Acquire),
+        )
+        .await;
 }
 
 /// What a channel needs between its opening and its request.
@@ -522,6 +545,8 @@ struct Connection {
     shared: Arc<Shared>,
     remote: SocketAddr,
     authenticated: Arc<AtomicBool>,
+    /// Set when the client offered or presented a key.
+    attempted: Arc<AtomicBool>,
     login: String,
     identity: Option<(SshIdentity, String)>,
     channels: HashMap<ChannelId, Slot>,
@@ -562,6 +587,7 @@ impl Connection {
         algorithm: &Algorithm,
         verified: bool,
     ) -> Option<(KeyOffer, SshIdentity)> {
+        self.attempted.store(true, Ordering::Release);
         let mut offer = self.offer(user, key, algorithm)?;
         offer.verified = verified;
         let identity = self.shared.authenticator.authenticate_key(&offer).await?;

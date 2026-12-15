@@ -349,26 +349,35 @@ async fn a_failed_login_lands_in_the_security_log() {
         )
         .await;
     assert_ne!(out.status, 0);
-    let page = security_log::list_instance_security_log(
-        l.server.services(),
-        &Actor::System,
-        SecurityLogQuery {
-            kind: Some("auth.sign_in".into()),
-            outcome: Some(Outcome::Failed),
-            ..Default::default()
-        },
-        PageRequest::first(),
-    )
-    .await
-    .unwrap();
-    let entry = page
-        .items
-        .iter()
-        .find(|e| e.details.get("interface").and_then(|v| v.as_str()) == Some("ssh"))
-        .unwrap_or_else(|| panic!("{page:?}"));
+    // The failure is one entry per connection that tried and never signed in, written when the connection
+    // ended, which can be just after the client saw the refusal.
+    let mut entry = None;
+    for _ in 0..100 {
+        let page = security_log::list_instance_security_log(
+            l.server.services(),
+            &Actor::System,
+            SecurityLogQuery {
+                kind: Some("auth.sign_in".into()),
+                outcome: Some(Outcome::Failed),
+                ..Default::default()
+            },
+            PageRequest::first(),
+        )
+        .await
+        .unwrap();
+        entry = page
+            .items
+            .into_iter()
+            .find(|e| e.details.get("interface").and_then(|v| v.as_str()) == Some("ssh"));
+        if entry.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let entry = entry.expect("a failed ssh sign-in entry");
     assert_eq!(
         entry.details.get("reason").and_then(|v| v.as_str()),
-        Some("unknown_key")
+        Some("no_key_accepted")
     );
     assert!(entry.address.is_some());
     assert!(!format!("{entry:?}").contains(&stranger.fingerprint));

@@ -5,10 +5,13 @@
 //!
 //! [`login`] answers the server's two questions about a key: an *offer* (the client says it has the key)
 //! is answered by "is it known" ([`ssh_keys::is_known_fingerprint`]); after the signature was verified the
-//! key is authenticated ([`ssh_keys::authenticate_fingerprint`], which records the use). Deploy keys (E05.7)
-//! are looked up when no user key matches. Failures are
-//! written to the security log as `auth.sign_in` with `interface = ssh` and counted in the sign-in
-//! throttle under the client address; a blocked address is refused without a lookup.
+//! key is authenticated ([`ssh_keys::authenticate_fingerprint`], which records the use). User keys and
+//! deploy keys (E05.7: the actor reads, or also pushes, its one repository) are both found.
+//!
+//! **Throttle:** a refused offer or signature is no failure by itself (agents offer many keys). A
+//! connection that tried a key and never signed in is **one** failure ([`connection_ended`]), written to
+//! the security log as `auth.sign_in` with `interface = ssh` and counted in the sign-in throttle under the
+//! client address (20 free, as for HTTP); a blocked address is refused without a lookup.
 //!
 //! # Commands
 //!
@@ -88,9 +91,14 @@ fn throttle_key(client: Option<IpAddr>) -> String {
     )
 }
 
-/// Resolves a key (`SHA256:...`) to its owner. `verified` is false while the client only offers the key
-/// and true once its signature was checked. `None` refuses the key (unknown, disabled owner, blocked
-/// address, or a failure of the service, which is logged).
+/// Resolves a key (`SHA256:...`) to its owner: a user key to the user, a deploy key (E05.7) to the actor
+/// bound to its repository. `verified` is false while the client only offers the key and true once its
+/// signature was checked. `None` refuses the key (unknown, disabled owner, blocked address, or a failure of
+/// the service, which is logged).
+///
+/// A refused key is **not** a failure for the sign-in throttle: clients that carry many keys (an agent)
+/// offer them one after the other, and an offer proves nothing. The throttle counts a connection that
+/// tried and never signed in, once ([`connection_ended`]). A blocked address is refused without a lookup.
 pub async fn login(ctx: &Ctx, fingerprint: &str, verified: bool, client: Option<IpAddr>) -> Option<KeyLogin> {
     crate::client::with_client_address(client, login_inner(ctx, fingerprint, verified, client)).await
 }
@@ -107,67 +115,67 @@ async fn login_inner(
         git_auth::record_for(ctx, "ssh", Outcome::Blocked, "key", None).await;
         return None;
     }
-    let mut deploy_name = None;
-    let found = if verified {
-        match ssh_keys::authenticate_fingerprint(ctx, fingerprint).await {
-            Ok(actor) => Ok(Some(actor)),
-            Err(Error::Unauthenticated) => {
-                // Not a user key: a deploy key (E05.7) bound to one repository.
-                match ssh_keys::authenticate_deploy_fingerprint(ctx, fingerprint).await {
-                    Ok((actor, title)) => {
-                        deploy_name = Some(format!("deploy key {title}"));
-                        Ok(Some(actor))
-                    }
-                    Err(Error::Unauthenticated) => Ok(None),
-                    Err(other) => Err(other),
-                }
-            }
-            Err(other) => Err(other),
-        }
-    } else {
-        match ssh_keys::is_known_fingerprint(ctx, fingerprint).await {
-            Ok(true) => Ok(Some(Actor::Anonymous)),
-            Ok(false) => match ssh_keys::is_known_deploy_fingerprint(ctx, fingerprint).await {
-                Ok(true) => Ok(Some(Actor::Anonymous)),
-                Ok(false) => Ok(None),
-                Err(other) => Err(other),
-            },
-            Err(other) => Err(other),
-        }
-    };
-    let actor = match found {
-        Ok(Some(actor)) => actor,
-        Ok(None) => {
-            throttle.failed(&key, client, ctx.now());
-            let reason = if verified { "key_gone" } else { "unknown_key" };
-            git_auth::record_for(ctx, "ssh", Outcome::Failed, reason, None).await;
-            return None;
-        }
+    match find_key(ctx, fingerprint, verified).await {
+        Ok(Some(login)) => Some(login),
+        Ok(None) => None,
         Err(error) => {
             tracing::error!(%error, "cannot look up an SSH key");
-            return None;
+            None
         }
-    };
+    }
+}
+
+/// The user key, else the deploy key, with this fingerprint. An offer only asks whether it is known.
+async fn find_key(ctx: &Ctx, fingerprint: &str, verified: bool) -> Result<Option<KeyLogin>, Error> {
     if !verified {
         // Only the offer: the owner is not needed yet.
-        return Some(KeyLogin {
-            actor,
+        let known = ssh_keys::is_known_fingerprint(ctx, fingerprint).await?
+            || ssh_keys::is_known_deploy_fingerprint(ctx, fingerprint).await?;
+        return Ok(known.then(|| KeyLogin {
+            actor: Actor::Anonymous,
             name: String::new(),
-        });
+        }));
     }
-    if let Some(name) = deploy_name {
-        return Some(KeyLogin { actor, name });
+    match ssh_keys::authenticate_fingerprint(ctx, fingerprint).await {
+        Ok(actor) => {
+            let name = match actor.user_id() {
+                Some(id) => cove_store::users::get(ctx.store().reader(), id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|row| row.name)
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
+            return Ok(Some(KeyLogin { actor, name }));
+        }
+        Err(Error::Unauthenticated) => {}
+        Err(other) => return Err(other),
     }
-    let name = match actor.user_id() {
-        Some(id) => cove_store::users::get(ctx.store().reader(), id)
-            .await
-            .ok()
-            .flatten()
-            .map(|row| row.name)
-            .unwrap_or_default(),
-        None => String::new(),
-    };
-    Some(KeyLogin { actor, name })
+    match ssh_keys::authenticate_deploy_fingerprint(ctx, fingerprint).await {
+        Ok((actor, title)) => Ok(Some(KeyLogin {
+            actor,
+            name: format!("deploy key {title}"),
+        })),
+        Err(Error::Unauthenticated) => Ok(None),
+        Err(other) => Err(other),
+    }
+}
+
+/// A connection ended. `attempted`: the client offered or presented a key; `signed_in`: one was accepted.
+/// A connection that tried and never signed in counts as one failure in the sign-in throttle (20 free per
+/// address, as for HTTP) and is written to the security log as `auth.sign_in` (`failed`, `no_key_accepted`);
+/// connections that only connect, and those that sign in, count for nothing.
+pub async fn connection_ended(ctx: &Ctx, client: Option<IpAddr>, attempted: bool, signed_in: bool) {
+    if !attempted || signed_in {
+        return;
+    }
+    crate::client::with_client_address(client, async {
+        let key = throttle_key(client);
+        ctx.sign_ins().failed(&key, client, ctx.now());
+        git_auth::record_for(ctx, "ssh", Outcome::Failed, "no_key_accepted", None).await;
+    })
+    .await;
 }
 
 /// The access decision for a key's actor: [`git_auth::authorize`], so SSH and HTTP never differ. The key
