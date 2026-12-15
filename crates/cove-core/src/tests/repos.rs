@@ -152,6 +152,48 @@ pub(super) fn invalid(fields: &[(&'static str, &'static str)]) -> Error {
 // Create (E05.1, E05.2)
 
 #[tokio::test]
+async fn the_ssh_clone_url_follows_the_advertised_port_and_host() {
+    use crate::ssh_url::SshAdvertisement;
+    let f = Fixture::new().await;
+    let created = repos::create_repository(
+        f.ctx(),
+        &user(f.alice, false),
+        CreateRepository {
+            name: "Demo".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let actor = user(f.alice, false);
+    let get = || repos::get_repository(f.ctx(), &actor, RepoRef::from(created.id));
+    // The host of the instance URL, port 22: the short form.
+    f.ctx()
+        .set_ssh_advertisement(Some(SshAdvertisement::new(None, 22)));
+    assert_eq!(
+        get().await.unwrap().clone_urls.ssh,
+        "git@localhost:alice/Demo.git"
+    );
+    // Another port: the URL form.
+    f.ctx()
+        .set_ssh_advertisement(Some(SshAdvertisement::new(None, 2222)));
+    assert_eq!(
+        get().await.unwrap().clone_urls.ssh,
+        "ssh://git@localhost:2222/alice/Demo.git"
+    );
+    // An advertised host wins over the instance URL.
+    f.ctx()
+        .set_ssh_advertisement(Some(SshAdvertisement::new(Some("git.example.org".into()), 22)));
+    assert_eq!(
+        get().await.unwrap().clone_urls.ssh,
+        "git@git.example.org:alice/Demo.git"
+    );
+    // SSH switched off: empty.
+    f.ctx().set_ssh_advertisement(None);
+    assert_eq!(get().await.unwrap().clone_urls.ssh, "");
+}
+
+#[tokio::test]
 async fn create_repository_writes_the_row_and_the_bare_repository() {
     let f = Fixture::new().await;
     let input = CreateRepository {
@@ -175,6 +217,8 @@ async fn create_repository_writes_the_row_and_the_bare_repository() {
     assert!(repo.empty);
     assert_eq!(repo.git_size, 0);
     assert_eq!(repo.clone_urls.http, "http://localhost:3000/alice/Demo.git");
+    // SSH is not wired in this context: no SSH URL.
+    assert_eq!(repo.clone_urls.ssh, "");
     assert_eq!(repo.permission, RepoAccess::Admin);
     assert_eq!((repo.created_at, repo.updated_at), (T0, T0));
 

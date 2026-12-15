@@ -34,6 +34,8 @@ effective value and its source.
 | `git.max_push_bytes` | `COVE_GIT_MAX_PUSH_BYTES` | - | integer | `2147483648` | The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit. |
 | `ssh.enabled` | `COVE_SSH_ENABLED` | - | boolean | `true` | Serve the built-in SSH server (public key authentication only; git over SSH). Host keys are generated in `<data_dir>/ssh` on the first start. |
 | `ssh.listen` | `COVE_SSH_LISTEN` | - | socket address | `"0.0.0.0:2222"` | Address and port the SSH server listens on. |
+| `ssh.advertised_host` | `COVE_SSH_ADVERTISED_HOST` | - | host name | `""` | The host name shown in SSH clone URLs. Empty (the default): the host of the instance's URL. Only for display; the server listens where `ssh.listen` says. |
+| `ssh.advertised_port` | `COVE_SSH_ADVERTISED_PORT` | - | integer (port) | `0` | The port shown in SSH clone URLs. 0 (the default): the port of `ssh.listen`. On 22 the URLs are the short `git@host:owner/repo.git`; set it when a port forwarding or `CAP_NET_BIND_SERVICE` makes SSH reachable on 22 (see `docs/dev/git.md`). |
 | `ssh.rsa_host_key` | `COVE_SSH_RSA_HOST_KEY` | - | boolean | `false` | Also generate and offer an RSA host key, for old clients without Ed25519. Ed25519 is always offered. |
 | `ssh.max_connections` | `COVE_SSH_MAX_CONNECTIONS` | - | integer | `100` | Most SSH connections open at the same time; further ones are closed at once. |
 | `ssh.max_connections_per_address` | `COVE_SSH_MAX_CONNECTIONS_PER_ADDRESS` | - | integer | `10` | Most SSH connections open at the same time from one client address (IPv6: one /64 network). |

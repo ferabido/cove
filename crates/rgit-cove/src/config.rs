@@ -130,6 +130,11 @@ pub struct SshSettings {
     pub enabled: bool,
     /// Address and port to listen on.
     pub listen: SocketAddr,
+    /// The host name shown in SSH clone URLs. Empty: the host of the instance URL.
+    pub advertised_host: String,
+    /// The port shown in SSH clone URLs. 0: the port of `listen`. Set it when a port forwarding or a
+    /// proxy serves SSH on another port (22).
+    pub advertised_port: u16,
     /// Also generate and offer an RSA host key (for old clients without Ed25519).
     pub rsa_host_key: bool,
     /// Most connections open at once.
@@ -149,6 +154,8 @@ impl Default for SshSettings {
         Self {
             enabled: true,
             listen: SocketAddr::from(([0, 0, 0, 0], 2222)),
+            advertised_host: String::new(),
+            advertised_port: 0,
             rsa_host_key: false,
             max_connections: 100,
             max_connections_per_address: 10,
@@ -490,6 +497,18 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "socket address",
         "Address and port the SSH server listens on."
+    ),
+    key!(
+        "ssh.advertised_host",
+        None,
+        "host name",
+        "The host name shown in SSH clone URLs. Empty (the default): the host of the instance's URL. Only for display; the server listens where `ssh.listen` says."
+    ),
+    key!(
+        "ssh.advertised_port",
+        None,
+        "integer (port)",
+        "The port shown in SSH clone URLs. 0 (the default): the port of `ssh.listen`. On 22 the URLs are the short `git@host:owner/repo.git`; set it when a port forwarding or `CAP_NET_BIND_SERVICE` makes SSH reachable on 22 (see `docs/dev/git.md`)."
     ),
     key!(
         "ssh.rsa_host_key",

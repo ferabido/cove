@@ -293,6 +293,9 @@ pub struct RepositoryView {
     pub size_bytes: u64,
     /// The URL to clone from over HTTP.
     pub clone_url_http: String,
+    /// The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git`
+    /// when the port is not 22); empty when SSH is switched off.
+    pub clone_url_ssh: String,
     /// What you may do with it.
     pub permission: Permission,
     /// When it was created (RFC 3339, UTC).
@@ -321,6 +324,7 @@ impl From<Repository> for RepositoryView {
             empty: repo.empty,
             size_bytes: repo.git_size,
             clone_url_http: repo.clone_urls.http,
+            clone_url_ssh: repo.clone_urls.ssh,
             permission: repo.permission.into(),
             created_at: repo.created_at.to_string(),
             updated_at: repo.updated_at.to_string(),

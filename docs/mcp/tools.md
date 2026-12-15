@@ -662,6 +662,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -729,6 +730,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -772,6 +774,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -1012,6 +1015,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -1051,6 +1055,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -1090,6 +1095,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
@@ -1862,6 +1868,7 @@ Result:
 |---|---|---|---|
 | `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
 | `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
