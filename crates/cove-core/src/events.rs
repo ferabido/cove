@@ -31,7 +31,8 @@ use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
 use cove_store::ids::{
-    CommentId, IssueId, LabelId, MilestoneId, RepoId, SessionId, SshKeyId, TeamId, UserId,
+    CommentId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId, ProjectId, RepoId, SessionId,
+    SshKeyId, TeamId, UserId,
 };
 use serde::Serialize;
 use tokio::sync::Notify;
@@ -130,6 +131,24 @@ pub enum Event {
     IssueLabelRemoved(IssueLabelChange),
     /// An issue got another milestone, or none.
     IssueMilestoneChanged(IssueMilestoneChanged),
+    /// A project was created (E21.1).
+    ProjectCreated(ProjectChange),
+    /// A project's title, description or state changed.
+    ProjectUpdated(ProjectChange),
+    /// A project was deleted with its columns and cards.
+    ProjectDeleted(ProjectChange),
+    /// A column was added to a project.
+    ProjectColumnCreated(ProjectColumnChange),
+    /// A column's title, colour, default flag or place changed.
+    ProjectColumnUpdated(ProjectColumnChange),
+    /// A column was deleted; its cards went to the default column.
+    ProjectColumnDeleted(ProjectColumnChange),
+    /// An issue was put on a project's board.
+    ProjectCardAdded(ProjectCardChange),
+    /// A card moved to another column or place.
+    ProjectCardMoved(ProjectCardChange),
+    /// A card was taken off a board.
+    ProjectCardRemoved(ProjectCardChange),
     /// A user was assigned to an issue.
     IssueAssigned(IssueAssigneeChange),
     /// A user was taken off an issue.
@@ -229,6 +248,15 @@ impl Event {
             Self::IssueLabelAdded(_) => "issue.label_added",
             Self::IssueLabelRemoved(_) => "issue.label_removed",
             Self::IssueMilestoneChanged(_) => "issue.milestone_changed",
+            Self::ProjectCreated(_) => "project.created",
+            Self::ProjectUpdated(_) => "project.updated",
+            Self::ProjectDeleted(_) => "project.deleted",
+            Self::ProjectColumnCreated(_) => "project.column_created",
+            Self::ProjectColumnUpdated(_) => "project.column_updated",
+            Self::ProjectColumnDeleted(_) => "project.column_deleted",
+            Self::ProjectCardAdded(_) => "project.card_added",
+            Self::ProjectCardMoved(_) => "project.card_moved",
+            Self::ProjectCardRemoved(_) => "project.card_removed",
             Self::IssueAssigned(_) => "issue.assigned",
             Self::IssueUnassigned(_) => "issue.unassigned",
             Self::IssueDependencyAdded(_) => "issue.dependency_added",
@@ -974,6 +1002,80 @@ pub struct IssueMilestoneChanged {
 impl IssueMilestoneChanged {
     pub(crate) fn new(issue: IssueChange, from: Option<MilestoneId>, to: Option<MilestoneId>) -> Self {
         Self { issue, from, to }
+    }
+}
+
+/// A project was created, changed or deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ProjectChange {
+    /// The project.
+    pub project: ProjectId,
+    /// Its repository, for a repository project.
+    pub repository: Option<RepoId>,
+    /// The organization or user that owns it (for a repository project: the owner of the repository).
+    pub owner: UserId,
+}
+
+impl ProjectChange {
+    pub(crate) fn new(project: ProjectId, repository: Option<RepoId>, owner: UserId) -> Self {
+        Self {
+            project,
+            repository,
+            owner,
+        }
+    }
+}
+
+/// A column of a project was created, changed or deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ProjectColumnChange {
+    /// The project.
+    #[serde(flatten)]
+    pub project: ProjectChange,
+    /// The column.
+    pub column: ProjectColumnId,
+}
+
+impl ProjectColumnChange {
+    pub(crate) fn new(project: ProjectChange, column: ProjectColumnId) -> Self {
+        Self { project, column }
+    }
+}
+
+/// A card of a project was added, moved or removed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ProjectCardChange {
+    /// The project.
+    #[serde(flatten)]
+    pub project: ProjectChange,
+    /// The card.
+    pub card: ProjectCardId,
+    /// The issue (or pull request) on the card.
+    pub issue: IssueId,
+    /// The column the card is in now (removed: the column it was in).
+    pub column: ProjectColumnId,
+    /// Moved: the column before.
+    pub from_column: Option<ProjectColumnId>,
+}
+
+impl ProjectCardChange {
+    pub(crate) fn new(
+        project: ProjectChange,
+        card: ProjectCardId,
+        issue: IssueId,
+        column: ProjectColumnId,
+        from_column: Option<ProjectColumnId>,
+    ) -> Self {
+        Self {
+            project,
+            card,
+            issue,
+            column,
+            from_column,
+        }
     }
 }
 

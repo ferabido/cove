@@ -38,6 +38,7 @@ pub mod issues;
 pub mod oauth;
 pub mod orgs;
 mod page;
+pub mod projects;
 pub mod ratelimit;
 pub mod repos;
 pub mod security_log;
@@ -61,8 +62,8 @@ pub use actor::{
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, SshKeyId, TeamId,
-    TimeEntryId, TimelineId, TokenId, UserId,
+    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId,
+    ProjectId, RepoId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME};

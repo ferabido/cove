@@ -280,3 +280,20 @@ SOFTWARE.
 - License: MIT
 - Copyright: Copyright (c) 2016 The Gitea Authors
 - Used in: `crates/cove-core/src/issues/templates.rs`, `template_parse.rs`, `template_form.rs`
+
+### Projects: owners, templates, default column (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, tag v1.27.3: `models/project/project.go` (projects of a
+  repository, an organization or a user; the templates `None` and `BasicKanban`), `models/project/column.go`
+  (the default column that takes issues without a column; deleting a column moves its issues to the default
+  column; the title and colour rules) and `routers/web/repo/projects.go` (who may change projects)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-core/src/projects/`, `crates/cove-store/migrations/0044_projects.sql`,
+  `0045_project_cards.sql`, `crates/cove-store/src/projects.rs`
+- Changes: written in Rust and portable SQL; ordering by sortable positions with renumbering instead of
+  Gitea's sorting numbers, a version per board for optimistic updates, an issue may be on several projects,
+  and cards of organization and user projects are filtered by what the viewer may read.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.

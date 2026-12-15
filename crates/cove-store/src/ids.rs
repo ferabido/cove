@@ -71,3 +71,18 @@ pub type GrantId = Id<GrantMarker>;
 pub enum TimeEntryMarker {}
 /// The id of an entry of tracked time.
 pub type TimeEntryId = Id<TimeEntryMarker>;
+
+/// Marker of the projects (table `projects`, migration 0044).
+pub enum ProjectMarker {}
+/// The id of a project.
+pub type ProjectId = Id<ProjectMarker>;
+
+/// Marker of the columns of projects (table `project_columns`, migration 0044).
+pub enum ProjectColumnMarker {}
+/// The id of a column of a project.
+pub type ProjectColumnId = Id<ProjectColumnMarker>;
+
+/// Marker of the cards of projects (table `project_cards`, migration 0045).
+pub enum ProjectCardMarker {}
+/// The id of a card of a project.
+pub type ProjectCardId = Id<ProjectCardMarker>;

@@ -52,7 +52,7 @@
 //!   `CleanupStep` variant and its arm in `run_cleanup`, so it goes in the same transaction;
 //! - anything outside it (mail, caches): subscribe to [`Event::OrganizationMemberRemoved`].
 
-mod policy;
+pub(crate) mod policy;
 pub(crate) mod rules;
 
 use cove_store::ids::{RepoId, TeamId, UserId};
