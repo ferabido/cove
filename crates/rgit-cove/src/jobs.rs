@@ -31,6 +31,17 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
             Ok::<(), JobError>(())
         },
     );
+    registry.register(cove_core::last_commits::JOB, |ctx: Ctx, job: Job| async move {
+        cove_core::last_commits::run_job(&ctx, &job.payload)
+            .await
+            .map_err(|failure| {
+                if failure.retryable {
+                    JobError::retryable(failure.message)
+                } else {
+                    JobError::permanent(failure.message)
+                }
+            })
+    });
     registry
 }
 

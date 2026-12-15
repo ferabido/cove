@@ -37,6 +37,7 @@ pub mod idempotency;
 pub mod instance;
 pub mod issues;
 pub mod jobs;
+pub mod last_commits;
 pub mod mail;
 pub mod notifications;
 pub mod oauth;
