@@ -324,7 +324,7 @@ pub async fn purge_deleted_accounts(ctx: &Ctx, actor: &Actor) -> Result<PurgeRep
     match actor {
         Actor::System => {}
         Actor::Anonymous => return Err(Error::Unauthenticated),
-        Actor::User(_) | Actor::Token(_) => return Err(Error::Forbidden),
+        Actor::User(_) | Actor::Token(_) | Actor::DeployKey(_) => return Err(Error::Forbidden),
     }
     let due = store::due_for_deletion(ctx.store().reader(), ctx.now(), PURGE_BATCH).await?;
     let mut report = PurgeReport::default();

@@ -16,6 +16,7 @@ use crate::error::Error;
 pub(crate) fn signed_in(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) | Actor::System => Ok(()),
     }
 }
@@ -25,6 +26,7 @@ pub(crate) fn access(actor: &Actor, owner: UserId, access: Access) -> Result<(),
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.id() == owner || user.is_admin() => Ok(()),
         Actor::Token(token)
             if (token.user() == owner && token.permits(ScopeCategory::User, access))

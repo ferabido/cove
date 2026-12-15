@@ -258,6 +258,7 @@ fn require_admin(actor: &Actor, access: Access) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.is_admin() => Ok(()),
         Actor::Token(token) if token.is_admin() && token.permits(ScopeCategory::Admin, access) => Ok(()),
         _ => Err(Error::Forbidden),

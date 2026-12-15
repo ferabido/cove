@@ -179,6 +179,10 @@ pub enum Event {
     SshKeyAdded(SshKeyChange),
     /// A user's SSH key was deleted.
     SshKeyDeleted(SshKeyChange),
+    /// A deploy key was added to a repository (E05.7).
+    DeployKeyAdded(DeployKeyChange),
+    /// A deploy key was deleted.
+    DeployKeyDeleted(DeployKeyChange),
 }
 
 impl Event {
@@ -248,6 +252,8 @@ impl Event {
             Self::TwoFactorDisabled(_) => "user.two_factor_disabled",
             Self::SshKeyAdded(_) => "ssh_key.added",
             Self::SshKeyDeleted(_) => "ssh_key.deleted",
+            Self::DeployKeyAdded(_) => "deploy_key.added",
+            Self::DeployKeyDeleted(_) => "deploy_key.deleted",
         }
     }
 }
@@ -1423,6 +1429,41 @@ impl SshKeyChange {
             user,
             key_type: key_type.into(),
             fingerprint: fingerprint.into(),
+        }
+    }
+}
+
+/// A deploy key was added or deleted ([`Event::DeployKeyAdded`], [`Event::DeployKeyDeleted`]). The key
+/// itself is public; its fingerprint identifies it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct DeployKeyChange {
+    /// The key (named `key_id`: a field called `key` would be redacted from the log as a secret).
+    pub key_id: SshKeyId,
+    /// The repository it is bound to.
+    pub repository: RepoId,
+    /// The key type, for example `ssh-ed25519`.
+    pub key_type: String,
+    /// The SHA-256 fingerprint.
+    pub fingerprint: String,
+    /// Whether the key only reads.
+    pub read_only: bool,
+}
+
+impl DeployKeyChange {
+    pub(crate) fn new(
+        key: SshKeyId,
+        repository: RepoId,
+        key_type: impl Into<String>,
+        fingerprint: impl Into<String>,
+        read_only: bool,
+    ) -> Self {
+        Self {
+            key_id: key,
+            repository,
+            key_type: key_type.into(),
+            fingerprint: fingerprint.into(),
+            read_only,
         }
     }
 }

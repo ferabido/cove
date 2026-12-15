@@ -10,7 +10,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::error::Error;
-use cove_store::ids::{RepoId, TokenId, UserId};
+use cove_store::ids::{RepoId, SshKeyId, TokenId, UserId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Who acts in a service call.
@@ -25,6 +25,42 @@ pub enum Actor {
     Token(TokenActor),
     /// The server itself: jobs, hooks and local administration on the machine. Allowed everything.
     System,
+    /// An SSH deploy key (E05.7): reads, or reads and pushes, the code of the one repository it is bound to
+    /// and nothing else. Only the SSH login makes it.
+    DeployKey(DeployKeyActor),
+}
+
+/// An SSH deploy key, as an [`Actor`]: bound to one repository, read-only or read-write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeployKeyActor {
+    key: SshKeyId,
+    repository: RepoId,
+    write: bool,
+}
+
+impl DeployKeyActor {
+    pub(crate) fn new(key: SshKeyId, repository: RepoId, write: bool) -> Self {
+        Self {
+            key,
+            repository,
+            write,
+        }
+    }
+
+    /// The key.
+    pub fn key(&self) -> SshKeyId {
+        self.key
+    }
+
+    /// The one repository the key is bound to.
+    pub fn repository(&self) -> RepoId {
+        self.repository
+    }
+
+    /// Whether the key may push (else it only reads).
+    pub fn can_write(&self) -> bool {
+        self.write
+    }
 }
 
 /// A signed-in user, as an [`Actor`].
@@ -135,6 +171,7 @@ impl Actor {
                 user: token.user,
                 token: token.token,
             },
+            Self::DeployKey(key) => ActorRef::DeployKey { key: key.key },
         }
     }
 
@@ -146,7 +183,11 @@ impl Actor {
     /// Whether the actor may only read: a token with the read-only flag. Users, `System` and anonymous
     /// actors are not limited this way (anonymous actors can only read anyway, by their permissions).
     pub fn is_read_only(&self) -> bool {
-        matches!(self, Self::Token(token) if token.read_only)
+        match self {
+            Self::Token(token) => token.read_only,
+            Self::DeployKey(key) => !key.write,
+            _ => false,
+        }
     }
 
     /// Enforcement helper for services: `Ok` when the actor's token (if it is one) has `scope`.
@@ -161,6 +202,8 @@ impl Actor {
         match self {
             Self::Anonymous => Err(Error::Unauthenticated),
             Self::User(_) | Self::System => Ok(()),
+            // A deploy key has no scopes: it is never admitted where a scope is asked for.
+            Self::DeployKey(_) => Err(Error::Forbidden),
             Self::Token(token) => {
                 let allowed = match scope {
                     Scope::All => !token.read_only && token.scopes == Scopes::ALL,
@@ -177,6 +220,7 @@ impl Actor {
     pub fn may_access_repository(&self, repo: RepoId) -> bool {
         match self {
             Self::Token(token) => token.admits_repository(repo),
+            Self::DeployKey(key) => key.repository == repo,
             Self::Anonymous | Self::User(_) | Self::System => true,
         }
     }
@@ -203,6 +247,11 @@ pub enum ActorRef {
         /// The token.
         token: TokenId,
     },
+    /// An SSH deploy key.
+    DeployKey {
+        /// The key.
+        key: SshKeyId,
+    },
 }
 
 impl ActorRef {
@@ -210,7 +259,7 @@ impl ActorRef {
     pub fn user(&self) -> Option<UserId> {
         match *self {
             Self::User { user } | Self::Token { user, .. } => Some(user),
-            Self::Anonymous | Self::System => None,
+            Self::Anonymous | Self::System | Self::DeployKey { .. } => None,
         }
     }
 }

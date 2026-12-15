@@ -27,8 +27,9 @@ it (`cove_core::ssh_keys::fingerprint`).
 
 `ssh_keys.fingerprint` has a unique index. The table also takes deploy keys (E05.7): `kind` is `user` or
 `deploy`, a user key has `user_id`, a deploy key `repository_id` (a CHECK enforces the shape). So a key can
-be a user key or a deploy key, once, and a second add is `Conflict` with `key_taken` whoever tries. E05.7
-adds its own columns (read-only flag) and functions; `find_user_key` and `authenticate` ignore deploy rows.
+be a user key or a deploy key, once, and a second add is `Conflict` with `key_taken` whoever tries.
+Migration `0036` adds `read_only` and `created_by` for deploy keys; `find_user_key` and `authenticate` ignore
+deploy rows, `find_deploy_key` and `authenticate_deploy_fingerprint` ignore user rows.
 
 ## What the SSH server calls
 
@@ -44,6 +45,26 @@ file). `authenticate_fingerprint(&ctx, "SHA256:...")` does the same for a known 
 and keys of disabled users are both `Unauthenticated`. A success records the use (`last_used_at`) at most
 once a minute per key.
 
+## Deploy keys (E05.7)
+
+A deploy key is an SSH key bound to **one repository**, read-only (the default) or read-write, for a machine
+that needs that repository and no account (`cove_core::ssh_keys::{add,list,get,delete}_deploy_key`, in
+`ssh_keys/deploy.rs`; tools `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key` in the
+`access` toolset, delete asks for the fingerprint as confirmation). Admins of the repository manage them (the
+settings unit of the repository access rules; a token needs `write:repository`, `read:repository` to read), at
+most 50 per repository (`limit_reached`). Deleting the repository deletes its keys (foreign key). Events
+`deploy_key.added` and `deploy_key.deleted` go to the security log with the repository. There is no web page:
+the web UI has no repository settings page yet; the page belongs there when it exists.
+
+Signing in with a deploy key gives `Actor::DeployKey` (`cove_core::DeployKeyActor`: key, repository, write
+flag), made only by `authenticate_deploy_fingerprint`. The decision stays in `repos/access.rs` (`level_of`): the
+actor has **read** (or **write**) on the **code** unit of its own repository and nothing on any other unit or
+repository, public ones included (they are "not found"). It lists nothing, manages nothing, and every other
+service refuses it (`Forbidden`/`Unauthenticated` by the domain's policy); an archived repository is still
+read-only for it. Events of a push carry `ActorRef::DeployKey { key }` (stored as `deploy_key` with the key id
+in the token column of the audit tables). Over SSH a read-only key's push says
+`this deploy key is read-only, you do not have write access to this repository`.
+
 ## Permissions and events
 
 Users add, list and delete their own keys, administrators and `System` anyone's; a token needs `read:user`
@@ -56,4 +77,7 @@ fingerprint, never anything secret (a field called `key` would be redacted by th
 
 Core: `tests/ssh_keys.rs` (fixed keys generated with `ssh-keygen`, wire-format keys for security keys),
 `tests/ssh_keygen.rs` (runs `ssh-keygen` and compares fingerprints); MCP: `tests/ssh_keys_tools.rs`; web:
-`ssh_keys_are_added_listed_and_deleted` in `tests/settings.rs`; store: `tests/ssh_keys.rs`.
+`ssh_keys_are_added_listed_and_deleted` in `tests/settings.rs`; store: `tests/ssh_keys.rs`. Deploy keys: core
+`tests/deploy_keys.rs` (service, permissions, the actor, the SSH login), MCP `tests/deploy_keys_tools.rs`, and over
+real SSH with `git` and `rgit` `crates/cove-test/tests/git_ssh_deploy.rs`. ECDSA client keys and an offered
+security key: `git_ssh.rs`.

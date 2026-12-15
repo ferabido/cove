@@ -25,6 +25,7 @@ pub(crate) fn read(actor: &Actor, require_sign_in: bool) -> Result<(), Error> {
         Actor::Anonymous if require_sign_in => Err(Error::Unauthenticated),
         Actor::Token(_) => actor.require_scope(Scope::Category(Access::Read, ScopeCategory::Organization)),
         Actor::Anonymous | Actor::User(_) | Actor::System => Ok(()),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
     }
 }
 
@@ -33,6 +34,7 @@ pub(crate) fn read(actor: &Actor, require_sign_in: bool) -> Result<(), Error> {
 pub(crate) fn write(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::Token(_) => actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Organization)),
         Actor::User(_) | Actor::System => Ok(()),
     }
@@ -48,6 +50,8 @@ pub(crate) fn sees(actor: &Actor, visibility: OrgVisibility, member: bool) -> bo
         Actor::User(user) if user.is_admin() => true,
         Actor::Token(token) if token.is_admin() => true,
         Actor::User(_) | Actor::Token(_) => visibility != OrgVisibility::Private || member,
+        // A deploy key knows no organization.
+        Actor::DeployKey(_) => false,
     }
 }
 
@@ -55,7 +59,7 @@ pub(crate) fn sees(actor: &Actor, visibility: OrgVisibility, member: bool) -> bo
 pub(crate) fn listing(actor: &Actor) -> OrgsVisible {
     match actor {
         Actor::System => OrgsVisible::All,
-        Actor::Anonymous => OrgsVisible::Public,
+        Actor::Anonymous | Actor::DeployKey(_) => OrgsVisible::Public,
         Actor::User(user) if user.is_admin() => OrgsVisible::All,
         Actor::Token(token) if token.is_admin() => OrgsVisible::All,
         Actor::User(user) => OrgsVisible::SignedIn(user.id()),
@@ -69,6 +73,7 @@ pub(crate) fn create(actor: &Actor, users_may_create: bool) -> Result<(), Error>
     let is_admin = match actor {
         Actor::System => true,
         Actor::Anonymous => return Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => return Err(Error::Forbidden),
         Actor::User(user) => user.is_admin(),
         Actor::Token(token) => token.is_admin(),
     };
@@ -84,6 +89,7 @@ pub(crate) fn create_for(actor: &Actor, owner: UserId) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.is_admin() || user.id() == owner => Ok(()),
         Actor::Token(token) if token.is_admin() || token.user() == owner => Ok(()),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
@@ -96,6 +102,7 @@ pub(crate) fn manage(actor: &Actor, owner: bool) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.is_admin() || owner => Ok(()),
         Actor::Token(token) if token.is_admin() || owner => Ok(()),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),

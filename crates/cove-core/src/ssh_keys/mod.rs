@@ -18,12 +18,20 @@
 //! [`authenticate`] takes the key blob the client offered (the SSH wire format, as in the public key
 //! authentication request) and returns the [`Actor`] of the key's owner; disabled users and unknown keys
 //! are `Unauthenticated`, not told apart. A successful lookup records the use at most once a minute.
-//! Deploy keys are not found by it (E05.7 brings their own lookup).
+//! Deploy keys are not found by it; they have their own lookup in `deploy.rs` (E05.7).
 //!
-//! Who may do what is decided in `policy.rs`.
+//! Who may do what is decided in `policy.rs`. Deploy keys (E05.7, `deploy.rs`) are bound to a repository;
+//! the repository access rules decide who manages them.
 
+mod deploy;
 mod parse;
 mod policy;
+
+pub use deploy::{
+    AddDeployKey, DEPLOY_KEYS_PER_REPOSITORY_MAX, DeployKeyInfo, add_deploy_key,
+    authenticate_deploy_fingerprint, delete_deploy_key, get_deploy_key, is_known_deploy_fingerprint,
+    list_deploy_keys,
+};
 
 pub use parse::{MAX_KEY_LINE_BYTES, MAX_RSA_BITS, MIN_RSA_BITS, fingerprint};
 

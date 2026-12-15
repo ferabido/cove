@@ -29,6 +29,7 @@ pub(crate) fn acting_user(actor: &Actor) -> Result<Option<UserId>, Error> {
     match actor {
         Actor::System => Ok(None),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) => Ok(Some(user.id())),
         Actor::Token(token) => Ok(Some(token.user())),
     }
@@ -91,6 +92,7 @@ pub(crate) fn grant_access(actor: &Actor, owner: UserId, access: Access) -> Resu
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.id() == owner || user.is_admin() => Ok(()),
         Actor::Token(token)
             if (token.user() == owner && token.permits(ScopeCategory::User, access))

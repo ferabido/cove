@@ -5,7 +5,8 @@
 //!
 //! [`login`] answers the server's two questions about a key: an *offer* (the client says it has the key)
 //! is answered by "is it known" ([`ssh_keys::is_known_fingerprint`]); after the signature was verified the
-//! key is authenticated ([`ssh_keys::authenticate_fingerprint`], which records the use). Failures are
+//! key is authenticated ([`ssh_keys::authenticate_fingerprint`], which records the use). Deploy keys (E05.7)
+//! are looked up when no user key matches. Failures are
 //! written to the security log as `auth.sign_in` with `interface = ssh` and counted in the sign-in
 //! throttle under the client address; a blocked address is refused without a lookup.
 //!
@@ -106,16 +107,31 @@ async fn login_inner(
         git_auth::record_for(ctx, "ssh", Outcome::Blocked, "key", None).await;
         return None;
     }
+    let mut deploy_name = None;
     let found = if verified {
         match ssh_keys::authenticate_fingerprint(ctx, fingerprint).await {
             Ok(actor) => Ok(Some(actor)),
-            Err(Error::Unauthenticated) => Ok(None),
+            Err(Error::Unauthenticated) => {
+                // Not a user key: a deploy key (E05.7) bound to one repository.
+                match ssh_keys::authenticate_deploy_fingerprint(ctx, fingerprint).await {
+                    Ok((actor, title)) => {
+                        deploy_name = Some(format!("deploy key {title}"));
+                        Ok(Some(actor))
+                    }
+                    Err(Error::Unauthenticated) => Ok(None),
+                    Err(other) => Err(other),
+                }
+            }
             Err(other) => Err(other),
         }
     } else {
         match ssh_keys::is_known_fingerprint(ctx, fingerprint).await {
             Ok(true) => Ok(Some(Actor::Anonymous)),
-            Ok(false) => Ok(None),
+            Ok(false) => match ssh_keys::is_known_deploy_fingerprint(ctx, fingerprint).await {
+                Ok(true) => Ok(Some(Actor::Anonymous)),
+                Ok(false) => Ok(None),
+                Err(other) => Err(other),
+            },
             Err(other) => Err(other),
         }
     };
@@ -138,6 +154,9 @@ async fn login_inner(
             actor,
             name: String::new(),
         });
+    }
+    if let Some(name) = deploy_name {
+        return Some(KeyLogin { actor, name });
     }
     let name = match actor.user_id() {
         Some(id) => cove_store::users::get(ctx.store().reader(), id)

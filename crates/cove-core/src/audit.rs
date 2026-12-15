@@ -126,6 +126,8 @@ pub async fn record_tool_call(ctx: &Ctx, actor: &Actor, record: ToolCallRecord) 
         ActorRef::System => ("system", None, None),
         ActorRef::User { user } => ("user", Some(user.get()), None),
         ActorRef::Token { user, token } => ("token", Some(user.get()), Some(token.get())),
+        // The key id travels in the token column (no foreign key).
+        ActorRef::DeployKey { key } => ("deploy_key", None, Some(key.get())),
     };
     let mut uow = ctx.write(actor).await?;
     let at = uow.now();
@@ -230,6 +232,9 @@ fn entry(row: ToolCallRow) -> ToolCallEntry {
         ("token", Some(user), Some(token)) => ActorRef::Token {
             user: UserId::new(user),
             token: TokenId::new(token),
+        },
+        ("deploy_key", _, Some(key)) => ActorRef::DeployKey {
+            key: cove_store::ids::SshKeyId::new(key),
         },
         ("system", ..) => ActorRef::System,
         _ => ActorRef::Anonymous,
