@@ -1,0 +1,30 @@
+Subject: [Forge] Ihr Passwort wurde geändert
+
+=== text ===
+Ihr Passwort wurde geändert
+
+Hallo alice, das Passwort Ihres Kontos bei Forge wurde soeben über einen Link zurückgesetzt, und alle Ihre Sitzungen wurden beendet.
+
+Waren Sie das nicht, wenden Sie sich sofort an die Administratoren der Instanz.
+
+Zur Forge:
+https://forge.example.org
+
+-- 
+Sie erhalten diese Nachricht von Forge (https://forge.example.org).
+=== html ===
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Ihr Passwort wurde geändert</title></head>
+<body style="margin:0;padding:16px;background:#f4f4f5;font-family:sans-serif;color:#18181b">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;padding:24px;border-radius:6px">
+<h1 style="font-size:20px;margin:0 0 16px">Ihr Passwort wurde geändert</h1>
+<p style="margin:0 0 16px;line-height:1.5">Hallo alice, das Passwort Ihres Kontos bei Forge wurde soeben über einen Link zurückgesetzt, und alle Ihre Sitzungen wurden beendet.</p>
+<p style="margin:0 0 16px;line-height:1.5">Waren Sie das nicht, wenden Sie sich sofort an die Administratoren der Instanz.</p>
+<p style="margin:0 0 16px"><a href="https://forge.example.org" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:4px">Zur Forge</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:#52525b;word-break:break-all">https://forge.example.org</p>
+<hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 12px">
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">Sie erhalten diese Nachricht von Forge (https://forge.example.org).</p>
+</div>
+</body>
+</html>

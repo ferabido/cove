@@ -166,6 +166,112 @@ pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
             prepared.to = outgoing.to.clone();
             return prepared;
         }
+        Content::VerifyAddress {
+            name,
+            token,
+            valid_hours,
+        } => {
+            let url = format!("{}/verify-email?token={token}", site.base_url);
+            (
+                t(
+                    &format!("[{}] Confirm your e-mail address", site.name),
+                    &format!("[{}] E-Mail-Adresse best\u{e4}tigen", site.name),
+                ),
+                Doc {
+                    heading: t("Confirm your e-mail address", "E-Mail-Adresse best\u{e4}tigen"),
+                    paragraphs: vec![
+                        t(
+                            &format!(
+                                "Hello {name}, please confirm that this address belongs to your account on {}.",
+                                site.name
+                            ),
+                            &format!(
+                                "Hallo {name}, bitte best\u{e4}tigen Sie, dass diese Adresse zu Ihrem Konto bei {} geh\u{f6}rt.",
+                                site.name
+                            ),
+                        ),
+                        t(
+                            &format!(
+                                "The link works once and for {valid_hours} hours. If you did not ask for this, ignore this message."
+                            ),
+                            &format!(
+                                "Der Link funktioniert einmal und {valid_hours} Stunden lang. Wenn Sie das nicht angefordert haben, ignorieren Sie diese Nachricht."
+                            ),
+                        ),
+                    ],
+                    button: Some((t("Confirm address", "Adresse best\u{e4}tigen"), url)),
+                    footer: footer(site, lang),
+                    ..Doc::default()
+                },
+            )
+        }
+        Content::PasswordReset {
+            name,
+            token,
+            valid_minutes,
+        } => {
+            let url = format!("{}/reset-password?token={token}", site.base_url);
+            (
+                t(
+                    &format!("[{}] Reset your password", site.name),
+                    &format!("[{}] Passwort zur\u{fc}cksetzen", site.name),
+                ),
+                Doc {
+                    heading: t("Reset your password", "Passwort zur\u{fc}cksetzen"),
+                    paragraphs: vec![
+                        t(
+                            &format!(
+                                "Hello {name}, someone asked to reset the password of your account on {}.",
+                                site.name
+                            ),
+                            &format!(
+                                "Hallo {name}, jemand hat darum gebeten, das Passwort Ihres Kontos bei {} zur\u{fc}ckzusetzen.",
+                                site.name
+                            ),
+                        ),
+                        t(
+                            &format!(
+                                "The link works once and for {valid_minutes} minutes. If it was not you, ignore this message: your password stays as it is."
+                            ),
+                            &format!(
+                                "Der Link funktioniert einmal und {valid_minutes} Minuten lang. Waren Sie es nicht, ignorieren Sie diese Nachricht: Ihr Passwort bleibt unver\u{e4}ndert."
+                            ),
+                        ),
+                    ],
+                    button: Some((t("Choose a new password", "Neues Passwort w\u{e4}hlen"), url)),
+                    footer: footer(site, lang),
+                    ..Doc::default()
+                },
+            )
+        }
+        Content::PasswordChanged { name } => (
+            t(
+                &format!("[{}] Your password was changed", site.name),
+                &format!("[{}] Ihr Passwort wurde ge\u{e4}ndert", site.name),
+            ),
+            Doc {
+                heading: t("Your password was changed", "Ihr Passwort wurde ge\u{e4}ndert"),
+                paragraphs: vec![
+                    t(
+                        &format!(
+                            "Hello {name}, the password of your account on {} was just changed with a reset link, and all your sessions were ended.",
+                            site.name
+                        ),
+                        &format!(
+                            "Hallo {name}, das Passwort Ihres Kontos bei {} wurde soeben \u{fc}ber einen Link zur\u{fc}ckgesetzt, und alle Ihre Sitzungen wurden beendet.",
+                            site.name
+                        ),
+                    ),
+                    t(
+                        "If this was not you, ask the administrators of the instance for help at once.",
+                        "Waren Sie das nicht, wenden Sie sich sofort an die Administratoren der Instanz.",
+                    ),
+                ],
+                button: Some((t("Open the forge", "Zur Forge"), site.base_url.clone())),
+                footer: footer(site, lang),
+                ..Doc::default()
+            },
+        ),
         Content::Test { requested_by } => (
             t(
                 &format!("[{}] Test message", site.name),

@@ -29,6 +29,8 @@
 //! | `auth.sign_in` (`ok`, `failed`, `blocked`) | [`sessions::sign_in`](crate::sessions::sign_in) |
 //! | `auth.sign_out`, `auth.session_revoked`, `auth.sessions_revoked`, `auth.sessions_rotated` | `sessions` |
 //! | `user.password_changed` | [`users::set_password`](crate::users::set_password) |
+//! | `user.password_reset_requested` (`ok`, `blocked`), `user.password_reset` | [`mail::request_password_reset`](crate::mail::request_password_reset), [`mail::reset_password`](crate::mail::reset_password) |
+//! | `user.email_added`, `user.email_removed`, `user.email_verified`, `user.email_primary_changed` | [`mail`](crate::mail) (addresses) |
 //! | `user.enabled`, `user.disabled`, `user.approved`, `user.updated` | `users` (administrators) |
 //! | `token.created`, `token.revoked` | [`tokens`](crate::tokens) |
 //! | `oauth.application_created`, `.application_updated`, `.application_secret_rotated`, `.application_deleted`, `.grant_revoked`, `.signing_key_rotated` | `oauth` |
@@ -126,6 +128,18 @@ pub mod kinds {
     pub const SESSIONS_ROTATED: &str = "auth.sessions_rotated";
     /// A password was set or changed.
     pub const PASSWORD_CHANGED: &str = "user.password_changed";
+    /// A password reset link was asked for (`ok`; `blocked` when throttled).
+    pub const PASSWORD_RESET_REQUESTED: &str = "user.password_reset_requested";
+    /// A password was set with a reset link.
+    pub const PASSWORD_RESET: &str = "user.password_reset";
+    /// An e-mail address was added to an account.
+    pub const EMAIL_ADDED: &str = "user.email_added";
+    /// An e-mail address was removed from an account.
+    pub const EMAIL_REMOVED: &str = "user.email_removed";
+    /// An e-mail address was verified.
+    pub const EMAIL_VERIFIED: &str = "user.email_verified";
+    /// The primary e-mail address changed.
+    pub const EMAIL_PRIMARY_CHANGED: &str = "user.email_primary_changed";
     /// An account was enabled.
     pub const USER_ENABLED: &str = "user.enabled";
     /// An account was disabled.

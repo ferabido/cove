@@ -85,8 +85,22 @@ pub async fn insert(tx: &mut WriteTx, user: &NewUser<'_>) -> Result<UserId, Stor
     .bind(user.state)
     .bind(user.password_hash)
     .bind(user.now)
-    .fetch_one(tx)
+    .fetch_one(&mut *tx)
     .await?;
+    // The address is the user's primary one; a user is taken as verified (an administrator or the system
+    // made them, or the sign-up unverifies it right after, see `crate::mail::unverify_primary`).
+    if !user.email.is_empty() {
+        sqlx::query(
+            "INSERT INTO user_emails (user_id, email, lower_email, is_primary, verified_at, public, created_at) \
+             VALUES ($1, $2, $3, 1, $4, 0, $4)",
+        )
+        .bind(id)
+        .bind(user.email)
+        .bind(user.lower_email)
+        .bind(user.now)
+        .execute(tx)
+        .await?;
+    }
     Ok(id)
 }
 
@@ -110,12 +124,14 @@ pub async fn taken<'e>(
     lower_email: &str,
     except: Option<UserId>,
 ) -> Result<Taken, StoreError> {
-    // At most three rows: one owner per name, one user per e-mail address, one redirect per name.
+    // At most four rows: one owner per name, one user per e-mail address (twice: the user and the address
+    // table), one redirect per name.
     let rows: Vec<(UserId, String, String, bool)> = sqlx::query_as(
         "SELECT id, lower_name, lower_email, FALSE FROM users \
          WHERE lower_name = $1 OR (lower_email = $2 AND kind = 'user') \
          UNION ALL SELECT owner_id, lower_name, '', TRUE FROM owner_redirects WHERE lower_name = $1 \
-         LIMIT 3",
+         UNION ALL SELECT user_id, '', lower_email, FALSE FROM user_emails WHERE lower_email = $2 \
+         LIMIT 4",
     )
     .bind(lower_name)
     .bind(lower_email)
@@ -314,7 +330,8 @@ pub async fn email_taken<'e>(
     except: UserId,
 ) -> Result<bool, StoreError> {
     let taken = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM users WHERE lower_email = $1 AND kind = 'user' AND id <> $2)",
+        "SELECT EXISTS (SELECT 1 FROM users WHERE lower_email = $1 AND kind = 'user' AND id <> $2) \
+         OR EXISTS (SELECT 1 FROM user_emails WHERE lower_email = $1 AND user_id <> $2)",
     )
     .bind(lower_email)
     .bind(except)

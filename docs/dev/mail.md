@@ -80,6 +80,40 @@ job and does nothing at all while `mail.enabled` is off.
 - **Privacy.** A message holds the recipient's address only in `To`; no other user's address appears in any
   header or body (tested over the SMTP sink). Actors appear by user name, as on the web.
 
+## Account e-mail (E13.5)
+
+`cove_core::mail::accounts` (page and tool names below). Tables: `user_emails` (migration 0053: every address
+of a user, the primary one too, with `verified_at` and `public`; `users.email` stays the primary address and
+is kept in step) and `email_tokens` (0054: purpose `verify` or `reset`, the SHA-256 of the token, expiry, use).
+
+- **Addresses.** At most 10 per account; an address belongs to one account, verified or not (so an
+  unverified address blocks it for others until it is removed or the account is deleted). A user's own new
+  address is unverified and gets a link (`VERIFY_TTL` 3 days); an administrator or `System` adds verified
+  ones. A sign-up is unverified until the link is followed; users made by an administrator or the bootstrap
+  are verified. Changing the primary address in the profile (`update_user`) makes the new one unverified and
+  mails a link, unless an administrator changes it. Only a verified address can become primary; the primary
+  one cannot be removed (`primary_email`). Only a **verified primary** address receives notifications.
+  Visibility (`public`) lets others see a verified address (`list_email_addresses` for another user).
+- **Links.** 32 random bytes, base64url; only the hash is stored. They work **once** and expire; `GET` of
+  the link only shows a page (a scanner changes nothing), the `POST` acts. Unknown, expired and used links
+  are all `NotFound` / HTTP 404. The job payload of the mail holds the token until the mail is sent (dead
+  jobs show it to administrators only); the token rows are purged by the maintenance job a day after expiry
+  or use (`purge_mail_tokens`).
+- **Password reset.** `request_password_reset` answers `Ok` for any address (invalid, unknown, unverified,
+  disabled account) and queues a mail only for a verified address of an active account; limited to 3 mails
+  per address and 10 requests per client address per hour (`MailThrottle`, in memory; the address is counted
+  whether or not it exists, so the limit tells nothing). The link lives one hour (`RESET_TTL`); a new request
+  replaces older links. `reset_password` checks the password policy, sets it, ends **every** session
+  (`sessions::rotate_in`), voids other reset links and mails a notice. Security log: `user.password_reset_requested`
+  (`ok` or `blocked`), `user.password_reset`, `user.email_added/_removed/_verified/_primary_changed`.
+- **Surfaces.** Pages `/forgot-password`, `/reset-password`, `/verify-email` (anonymous, rate class `auth`;
+  the sign-in page links to the first when `mail.enabled`), settings page `/user/settings/emails`; MCP tools
+  `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`,
+  `set_email_address_visibility`, `resend_email_verification` (toolset `users`, scopes `read:`/`write:user`).
+  Without `mail.enabled` the reset pages are 404 and links are not created.
+- **Open.** An unverified address of someone else that was never confirmed cannot be taken over by anyone
+  else (the owner or an administrator removes it); no login by additional address (only the primary one).
+
 ## Tests
 
 `cove_test::smtp::SmtpSink::start(SinkOptions { starttls, implicit_tls, auth, auth_only_over_tls,
@@ -90,7 +124,9 @@ while and recover). `crates/cove-test/tests/mail_smtp.rs` tests the mailer again
 TLS, an untrusted certificate, a server without STARTTLS, a right and a wrong login, 4xx and 5xx answers, an
 unreachable server); `mail_jobs.rs` tests the pipeline of a running server (delivery, retry until the server
 recovers, a dead job after a refused login, the password file, the log directory); `mail_notifications.rs`
-tests threading, languages, the unsubscribe headers and the one-click POST end to end.
+tests threading, languages, the unsubscribe headers and the one-click POST end to end; `mail_accounts.rs`
+tests the verification and reset flows on the web pages (used and damaged links, the limit); expiry and the
+rest are in `cove-core/src/tests/mail_accounts.rs` with the manual clock.
 
 Golden tests of the templates compare `crates/cove-core/src/mail/golden/<name>.<lang>.txt`; update them with
 `COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-core --lib mail::`.

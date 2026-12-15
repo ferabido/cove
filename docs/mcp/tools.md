@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
@@ -634,6 +634,148 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_security_log.json`](../../crates/cove-mcp/snapshots/list_security_log.json)
+
+### `list_email_addresses`: List e-mail addresses
+
+List the e-mail addresses of your account (or of another user: everyone sees the verified addresses that user made public, administrators see all). Each has an id, whether it is the primary one, whether it is verified and whether it is public. Only a verified primary address receives notification mail.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | no | Whose addresses: a user name or id; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `addresses` | array of EmailAddressView | yes | The addresses, the primary one first. |
+
+Schemas: [`snapshots/list_email_addresses.json`](../../crates/cove-mcp/snapshots/list_email_addresses.json)
+
+### `add_email_address`: Add an e-mail address
+
+Add an e-mail address to your account. It stays unverified until you follow the link mailed to it (resend_email_verification sends another); administrators add verified addresses to other users. At most 10 addresses per account; an address belongs to one account only (conflict email_taken).
+
+- Effect: writes
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | string | yes | The address. |
+| `user` | integer or string | no | The account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `email` | string | yes | The address. |
+| `id` | integer | yes | The id, for the other tools. |
+| `primary` | boolean | yes | The primary address: notifications go to it. |
+| `public` | boolean | yes | Whether others see it on the profile. |
+| `verified` | boolean | yes | Whether the owner proved the address. |
+
+Schemas: [`snapshots/add_email_address.json`](../../crates/cove-mcp/snapshots/add_email_address.json)
+
+### `remove_email_address`: Remove an e-mail address
+
+Remove an additional e-mail address by id. The primary address cannot be removed (conflict primary_email): make another one primary first. The address can be added again (and has to be verified again).
+
+- Effect: writes
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | integer | yes | The address id, from list_email_addresses. |
+| `user` | integer or string | no | The account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/remove_email_address.json`](../../crates/cove-mcp/snapshots/remove_email_address.json)
+
+### `set_primary_email_address`: Set the primary e-mail address
+
+Make a verified address the primary one of the account (conflict unverified_email for one that is not verified). Notifications and sign-in by address use it; the old primary address stays as an additional one.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | integer | yes | The address id, from list_email_addresses. |
+| `user` | integer or string | no | The account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/set_primary_email_address.json`](../../crates/cove-mcp/snapshots/set_primary_email_address.json)
+
+### `set_email_address_visibility`: Set the visibility of an e-mail address
+
+Choose whether others see an address of your account on your profile (public true) or only you and administrators do (false, the default). Only verified addresses are ever shown.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | integer | yes | The address id, from list_email_addresses. |
+| `public` | boolean | yes | Whether others see the address on your profile. |
+| `user` | integer or string | no | The account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/set_email_address_visibility.json`](../../crates/cove-mcp/snapshots/set_email_address_visibility.json)
+
+### `resend_email_verification`: Resend the verification mail
+
+Mail a new verification link to an unverified address of your account. Limited to a few per hour per address; conflict mail_disabled when the instance sends no e-mail.
+
+- Effect: writes
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `email` | integer | yes | The address id, from list_email_addresses. |
+| `user` | integer or string | no | The account: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/resend_email_verification.json`](../../crates/cove-mcp/snapshots/resend_email_verification.json)
 
 ## Toolset `repositories`: Repositories
 

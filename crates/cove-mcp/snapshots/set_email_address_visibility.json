@@ -1,0 +1,51 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "email": {
+        "description": "The address id, from list_email_addresses.",
+        "type": "integer"
+      },
+      "public": {
+        "description": "Whether others see the address on your profile.",
+        "type": "boolean"
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The account: a user name or id. Administrators only; default yourself."
+      }
+    },
+    "required": [
+      "email",
+      "public"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

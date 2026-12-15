@@ -24,6 +24,9 @@
 <button class="btn btn-block" type="button" hidden id="passkey-sign-in" data-webauthn="get" data-options-url="/user/login/passkey/options" data-finish-url="/user/login/passkey" data-form="#sign-in" data-fields="redirect_to" data-status="#passkey-error" data-error-failed="{{ texts.webauthn_failed }}" data-error-refused="{{ texts.webauthn_refused }}" data-error-limited="{{ texts.too_many_attempts }}">{{ m::icon("key-round") }}{{ texts.passkey_button }}</button>
 <p class="field-error" id="passkey-error" role="alert" hidden></p>
 </div>
+{%- if forgot %}
+<p class="hint" id="forgot-link"><a href="/forgot-password">{{ crate::i18n::t("account_mail.forgot_link") }}</a></p>
+{%- endif %}
 {%- if signup %}
 <p class="hint" id="sign-up-link">{{ crate::i18n::t("sign_up.no_account") }} <a href="/user/sign_up">{{ crate::i18n::t("sign_up.link") }}</a></p>
 {%- endif %}

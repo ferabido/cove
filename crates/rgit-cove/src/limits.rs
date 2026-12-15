@@ -80,7 +80,15 @@ impl Class {
         } else if path == cove_core::oauth::AUTHORIZE_PATH
             || matches!(
                 path,
-                "/user/login" | "/user/logout" | "/user/consent" | "/user/sign_up" | "/-/setup"
+                "/user/login"
+                    | "/user/logout"
+                    | "/user/consent"
+                    | "/user/sign_up"
+                    | "/-/setup"
+                    | "/forgot-password"
+                    | "/reset-password"
+                    | "/verify-email"
+                    | "/unsubscribe"
             )
         {
             Some(Class::Auth)

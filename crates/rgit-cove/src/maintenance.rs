@@ -12,6 +12,7 @@
 //! | [`cove_core::audit::purge_tool_calls`] | tool calls older than `audit_retention_days` |
 //! | [`cove_core::security_log::purge_security_log`] | security log entries older than `audit_retention_days` |
 //! | [`cove_core::oauth::purge_unused_clients`] | dynamically registered clients nobody used |
+//! | [`cove_core::mail::purge_mail_tokens`] | expired and used verification and reset links |
 //! | [`cove_core::twofa::purge_expired`] | expired pending sign-ins and ceremonies |
 //! | [`cove_core::repos::purge_trash`] | deleted repositories whose trash period is over |
 //!
@@ -35,6 +36,8 @@ pub struct Report {
     pub security_log: u64,
     /// Unused dynamically registered clients.
     pub clients: u64,
+    /// Mail links (verification, password reset) that are over.
+    pub mail_tokens: u64,
     /// Failed purges (logged).
     pub failures: u32,
 }
@@ -76,6 +79,11 @@ pub async fn run_once(ctx: &Ctx) -> Report {
         f,
     );
     let clients = counted("clients", cove_core::oauth::purge_unused_clients(ctx).await, f);
+    let mail_tokens = counted(
+        "mail_tokens",
+        cove_core::mail::purge_mail_tokens(ctx, &system).await,
+        f,
+    );
     counted(
         "trash",
         cove_core::repos::purge_trash(ctx, &system, None).await,
@@ -86,6 +94,7 @@ pub async fn run_once(ctx: &Ctx) -> Report {
     report.tool_calls = tool_calls.unwrap_or(0);
     report.security_log = security.unwrap_or(0);
     report.clients = clients.unwrap_or(0);
+    report.mail_tokens = mail_tokens.unwrap_or(0);
     if report != Report::default() {
         tracing::info!(?report, "maintenance purges ran");
     }

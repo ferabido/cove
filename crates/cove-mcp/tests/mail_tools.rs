@@ -115,3 +115,63 @@ async fn users_read_and_change_their_notification_mail_preferences() {
     assert_eq!(nothing["code"], "invalid");
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn users_manage_their_e_mail_addresses() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    create_user(ctx, "alice", None, false).await;
+    create_user(ctx, "bob", None, false).await;
+    let url = server.url("/mcp?toolsets=users");
+    let alice = connect(&url, Some(&create_token(ctx, "alice", "all").await)).await;
+    let list = alice.call("list_email_addresses", json!({})).await.unwrap();
+    assert_eq!(list["addresses"].as_array().unwrap().len(), 1);
+    assert_eq!(list["addresses"][0]["primary"], true);
+    let primary = list["addresses"][0]["id"].as_i64().unwrap();
+
+    let added = alice
+        .call("add_email_address", json!({"email": "alice@work.example"}))
+        .await
+        .unwrap();
+    assert_eq!(added["verified"], false);
+    assert_eq!(added["primary"], false);
+    let id = added["id"].as_i64().unwrap();
+    // Taken, invalid, not verified, the primary one.
+    let taken = alice
+        .call("add_email_address", json!({"email": "bob@example.org"}))
+        .await
+        .unwrap_err();
+    assert_eq!(taken["conflict"], "email_taken");
+    let unverified = alice
+        .call("set_primary_email_address", json!({"email": id}))
+        .await
+        .unwrap_err();
+    assert_eq!(unverified["conflict"], "unverified_email");
+    let on_primary = alice
+        .call("remove_email_address", json!({"email": primary}))
+        .await
+        .unwrap_err();
+    assert_eq!(on_primary["conflict"], "primary_email");
+    // Mail is off on this instance: no link can be sent.
+    let resend = alice
+        .call("resend_email_verification", json!({"email": id}))
+        .await
+        .unwrap_err();
+    assert_eq!(resend["conflict"], "mail_disabled");
+    alice
+        .call(
+            "set_email_address_visibility",
+            json!({"email": id, "public": true}),
+        )
+        .await
+        .unwrap();
+    let list = alice.call("list_email_addresses", json!({})).await.unwrap();
+    assert_eq!(list["addresses"][1]["public"], true);
+    alice
+        .call("remove_email_address", json!({"email": id}))
+        .await
+        .unwrap();
+    let list = alice.call("list_email_addresses", json!({})).await.unwrap();
+    assert_eq!(list["addresses"].as_array().unwrap().len(), 1);
+    server.shutdown().await;
+}

@@ -1,0 +1,66 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "email": {
+        "description": "The address.",
+        "type": "string"
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The account: a user name or id. Administrators only; default yourself."
+      }
+    },
+    "required": [
+      "email"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "email": {
+        "description": "The address.",
+        "type": "string"
+      },
+      "id": {
+        "description": "The id, for the other tools.",
+        "type": "integer"
+      },
+      "primary": {
+        "description": "The primary address: notifications go to it.",
+        "type": "boolean"
+      },
+      "public": {
+        "description": "Whether others see it on the profile.",
+        "type": "boolean"
+      },
+      "verified": {
+        "description": "Whether the owner proved the address.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "email",
+      "primary",
+      "verified",
+      "public"
+    ],
+    "type": "object"
+  }
+}
