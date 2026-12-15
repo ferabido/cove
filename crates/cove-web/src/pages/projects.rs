@@ -32,7 +32,7 @@ use serde::Deserialize;
 use super::label_css;
 use super::repo_header::{self, FormErrors, RepoHeader, unprocessable};
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 const LIST_PAGE_SIZE: u32 = 25;
@@ -497,13 +497,7 @@ async fn new_page(
     .await
 }
 
-async fn create(
-    State(ctx): State<Ctx>,
-    user: SignedInUser,
-    headers: HeaderMap,
-    req: Req,
-    body: Bytes,
-) -> Response {
+async fn create(State(ctx): State<Ctx>, user: SignedInUser, req: Req, body: Bytes) -> Response {
     let Some(fields) = Fields::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -537,7 +531,7 @@ async fn create(
         Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "title");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "title");
             form_view(&ctx, user.viewer(), scope, &path, None, fields, errors).await
         }
     }
@@ -578,13 +572,7 @@ async fn edit_page(
     .await
 }
 
-async fn edit(
-    State(ctx): State<Ctx>,
-    user: SignedInUser,
-    headers: HeaderMap,
-    req: Req,
-    body: Bytes,
-) -> Response {
+async fn edit(State(ctx): State<Ctx>, user: SignedInUser, req: Req, body: Bytes) -> Response {
     let Some(fields) = Fields::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -612,7 +600,7 @@ async fn edit(
         Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "title");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "title");
             form_view(&ctx, user.viewer(), scope, &path, Some(req.id), fields, errors).await
         }
     }
@@ -845,7 +833,6 @@ fn matches_filter(card: &Card, q: &str, state: &str) -> bool {
 async fn show(
     State(ctx): State<Ctx>,
     viewer: Viewer,
-    headers: HeaderMap,
     req: Req,
     Query(query): Query<BoardQuery>,
     OriginalUri(uri): OriginalUri,
@@ -913,7 +900,7 @@ async fn show(
             delete_url: format!("{base}/{}/columns/{id}/delete", req.id),
         });
     }
-    let locale = Locale::for_request(&headers);
+    let locale = crate::i18n::current();
     let notice = if !query.notice.is_empty() {
         Some(Notice {
             ok: false,

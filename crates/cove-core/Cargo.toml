@@ -33,6 +33,7 @@ url.workspace = true
 image.workspace = true
 ring = { workspace = true, features = ["alloc"] }
 yaml-rust2.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

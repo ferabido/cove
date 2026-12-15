@@ -12,6 +12,16 @@
 {%- endfor %}
 </select>
 </div>
+<div class="field">
+<label class="label" for="address">{{ crate::i18n::t("settings.address") }}</label>
+<select class="select" id="address" name="address" aria-describedby="address-hint">
+<option value=""{% if address == "" %} selected{% endif %}>{{ crate::i18n::tf("settings.address_default", "form", address_default) }}</option>
+{%- for (code, label) in address_forms %}
+<option value="{{ code }}"{% if address == *code %} selected{% endif %}>{{ label }}</option>
+{%- endfor %}
+</select>
+<p class="hint" id="address-hint">{{ crate::i18n::t("settings.address_hint") }}</p>
+</div>
 <fieldset class="fieldset">
 <legend class="label">{{ crate::i18n::t("settings.theme") }}</legend>
 <label class="check"><input type="radio" name="theme" value="system"{% if theme == "system" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.theme_system") }}</span></span></label>

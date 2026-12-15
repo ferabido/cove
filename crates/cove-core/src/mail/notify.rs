@@ -15,16 +15,16 @@
 
 use std::sync::Arc;
 
+use cove_store::Timestamp;
 use cove_store::issues as issue_store;
 use cove_store::notifications as thread_store;
 use cove_store::repos as repo_store;
 use cove_store::users as user_store;
-use cove_store::{Timestamp, profiles};
 use serde::{Deserialize, Serialize};
 
 use super::prefs;
 use super::unsubscribe;
-use super::{Content, Language, Outgoing, addresses, queue};
+use super::{Content, Outgoing, addresses, queue};
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::issues::{IssueKind, extract_mentions};
@@ -220,7 +220,6 @@ pub async fn deliver(ctx: &Ctx, fanout: &Fanout) -> Result<usize, Error> {
         None => format!("{}-{}", event.key(), fanout.at.as_unix_millis()),
     };
     let key = unsubscribe::signing_key(ctx).await?;
-    let default_language = ctx.mail_policy().default_language;
     let mut queued = 0;
     for recipient in &fanout.recipients {
         let prefs = prefs::load(ctx, recipient.user).await?;
@@ -241,10 +240,7 @@ pub async fn deliver(ctx: &Ctx, fanout: &Fanout) -> Result<usize, Error> {
         {
             continue;
         }
-        let language = profiles::get(ctx.store().reader(), recipient.user)
-            .await?
-            .and_then(|profile| Language::parse(&profile.language))
-            .unwrap_or(default_language);
+        let (language, form) = super::style_of(ctx, recipient.user).await;
         let content = NotificationMail {
             event,
             reason: recipient.reason,
@@ -264,7 +260,7 @@ pub async fn deliver(ctx: &Ctx, fanout: &Fanout) -> Result<usize, Error> {
             preferences_url: format!("{base}/user/settings/notifications"),
             at: fanout.at,
         };
-        let message = Outgoing::new(address, language, Content::Notification(content));
+        let message = Outgoing::new(address, language, Content::Notification(content)).with_form(form);
         let unique = format!(
             "notify:{}:{}:{event_key}",
             recipient.user.get(),

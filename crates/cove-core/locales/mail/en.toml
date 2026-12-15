@@ -1,0 +1,61 @@
+# E-mail texts, English. `{name}` placeholders; see crates/cove-core/src/text.rs and docs/dev/mail.md.
+[locale]
+name = "English"
+
+[footer]
+site = "You receive this message from {site} ({url})."
+
+[button]
+open_forge = "Open the forge"
+
+[verify]
+subject = "[{site}] Confirm your e-mail address"
+heading = "Confirm your e-mail address"
+intro = "Hello {name}, please confirm that this address belongs to your account on {site}."
+validity = "The link works once and for {hours} hours. If you did not ask for this, ignore this message."
+button = "Confirm address"
+
+[reset]
+subject = "[{site}] Reset your password"
+heading = "Reset your password"
+intro = "Hello {name}, someone asked to reset the password of your account on {site}."
+validity = "The link works once and for {minutes} minutes. If it was not you, ignore this message: your password stays as it is."
+button = "Choose a new password"
+
+[changed]
+subject = "[{site}] Your password was changed"
+heading = "Your password was changed"
+intro = "Hello {name}, the password of your account on {site} was just changed with a reset link, and all your sessions were ended."
+warning = "If this was not you, ask the administrators of the instance for help at once."
+
+[test]
+subject = "[{site}] Test message"
+heading = "Test message"
+intro = "This is a test message from {site}. If you can read it, sending e-mail works."
+requested = "Requested by {by}."
+
+[notify]
+thing_pull_request = "pull request"
+thing_issue = "issue"
+someone = "Someone"
+view = "View it on the forge"
+unsubscribe = "Unsubscribe from this conversation: {url}"
+preferences = "Choose which notifications are mailed: {url}"
+
+[notify.heading]
+opened = "{who} opened {thing} #{number}"
+commented = "{who} commented on {thing} #{number}"
+mentioned = "{who} mentioned you in {thing} #{number}"
+assigned = "{who} assigned {thing} #{number} to you"
+closed = "{who} closed {thing} #{number}"
+reopened = "{who} reopened {thing} #{number}"
+review_approved = "{who} approved {thing} #{number}"
+review_changes_requested = "{who} requested changes on {thing} #{number}"
+review_commented = "{who} reviewed {thing} #{number}"
+merged = "{who} merged {thing} #{number}"
+
+[notify.reason]
+mentioned = "You receive this because you were mentioned."
+assigned = "You receive this because you were assigned."
+subscribed = "You receive this because you take part in this conversation."
+watching = "You receive this because you watch this repository."

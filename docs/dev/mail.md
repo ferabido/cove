@@ -7,7 +7,7 @@ renders and delivers it, with retries.
 | Where | What |
 |---|---|
 | `cove-mail` | The mailer: `Message`, `Mailer` (SMTP over `lettre`, and the log transport), `SendError` (temporary or permanent). A leaf foundation: depends on no workspace crate. |
-| `cove-core` `mail` | `MailPolicy`, `Language`, `Outgoing` and `Content` (the job payload: structured, no words), `prepare` (the templates, English and German), `send_test_mail`. |
+| `cove-core` `mail` | `MailPolicy`, `Language`, `Outgoing` and `Content` (the job payload: structured, no words), `prepare` (the templates, from the catalogues in `locales/mail/`), `send_test_mail`. |
 | `rgit-cove` `mail.rs` | The wiring: `mail.*` settings to the policy and the mailer, and the handler of `mail.send`. |
 | `cove-test` `smtp.rs` | `SmtpSink`: an in-process SMTP server that records messages (no container). |
 
@@ -63,7 +63,7 @@ job and does nothing at all while `mail.enabled` is off.
   unique key `notify:{user}:{issue}:{event}` makes a retried sink harmless.
 - **Content.** The job payload holds facts (repository, number, title, actor, an excerpt of at most 2000
   characters, URLs, the thread id), not finished text. `prepare` renders text and HTML in the recipient's
-  language (profile, else `mail.default_language`) at send time. Events: opened, commented, mentioned,
+  language and form of address (profile, else `mail.default_language` / `ui.german_address`) at send time. Events: opened, commented, mentioned,
   assigned, closed, reopened and the pull request ones (review approved, changes requested, review comment,
   merged); the pull request triggers come with the pull request milestone, the templates exist and have
   golden tests. User text is escaped in HTML and never reaches a header (subject line breaks are removed).
@@ -128,5 +128,33 @@ tests threading, languages, the unsubscribe headers and the one-click POST end t
 tests the verification and reset flows on the web pages (used and damaged links, the limit); expiry and the
 rest are in `cove-core/src/tests/mail_accounts.rs` with the manual clock.
 
-Golden tests of the templates compare `crates/cove-core/src/mail/golden/<name>.<lang>.txt`; update them with
+Golden tests of the templates compare `crates/cove-core/src/mail/golden/<name>.<lang>.txt` (and
+`<name>.<lang>.<form>.txt` for a language with forms: `de.formal`, `de.informal`); update them with
 `COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-core --lib mail::`.
+
+## Texts, languages and forms of address (E08.11)
+
+The words of a mail are data, not code: `crates/cove-core/locales/mail/` holds `en.toml`, `de.toml` (the texts
+that do not address the reader), `de.formal.toml` (Sie) and `de.informal.toml` (du) with the same keys. The
+templates in `render.rs` and `notify_templates.rs` only pick keys (`verify.intro`, `notify.heading.mentioned`,
+`footer.site`, ...) and fill `{placeholders}`; structure (heading, paragraphs, quote, button, footer) stays in
+code. The files and the rules (a form is a variant of its language; the base file and the forms never share a
+key; every form has the same keys) are described in `docs/dev/web.md`, section "Forms of address in German".
+
+- **Whose form.** `style_of(ctx, user)` reads the recipient's profile when the message is queued: language
+  (`language`, else `mail.default_language`) and form (`german_address`, else the instance's `ui.german_address`).
+  Both go into the job payload (`Outgoing::language`, `Outgoing::form`), so the text does not change when a job
+  is retried after a setting changed. A message without a form (an older job) or with one the language does
+  not have is written in the default form of the language (`locale.default_form` of its base file). English
+  and other languages without forms ignore the form. Messages to an address without an account (the
+  administrators' test mail) use the instance default.
+- **Adding a form or a language** is adding files to `locales/mail/`; `build.rs` finds them. The unit test
+  `the_mail_catalogues_are_complete_and_keep_their_form` fails until every language and form has every key
+  and the informal form has no `Sie`/`Ihr...` and the formal form no `du`/`dein...`; the golden tests cover
+  every language and form that exists, so run them with `COVE_DEV_UPDATE_SNAPSHOTS=1` to create the new files.
+  A third German form must also be added to `locales/` of `cove-web` and `cove-auth-web`, and the preference
+  `german_address` accepts exactly the forms of the mail catalogue.
+- **Tests.** The golden files above, `mail::tests` (the form is chosen by the recipient, then the instance,
+  then the default), `tests/mail_notifications.rs` of `cove-core` (a user's choice reaches the mail) and
+  `crates/cove-test/tests/mail_notifications.rs` (end to end through the SMTP sink: instance default `informal`,
+  a user who chose `formal`, a user reading English).

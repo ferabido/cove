@@ -13,7 +13,7 @@
 //! { "format": "rgit-cove-account-export", "version": 1, "exported_at": ...,
 //!   "account": { id, name, display_name, email, is_admin, created_at },
 //!   "profile": { biography, website, has_avatar },
-//!   "settings": { language, theme },
+//!   "settings": { language, theme, german_address },
 //!   "tokens": [ { name, prefix, scopes, read_only, expires_at, created_at, last_used_at } ],
 //!   "oauth_grants": [ ... ], "oauth_applications": [ ... ],
 //!   "organizations": [ { organization, team, role } ], "collaborations": [ { repository, role } ],
@@ -264,6 +264,7 @@ impl AccountExport {
             "settings": {
                 "language": preferences.language,
                 "theme": preferences.theme.as_str(),
+                "german_address": preferences.german_address,
             },
             "tokens": tokens.items,
             "oauth_grants": grants.items,

@@ -242,6 +242,7 @@ async fn the_language_is_the_users_choice_else_the_instance_default() {
             user: UserRef::Id(f.bob),
             language: Some("de".into()),
             theme: None,
+            german_address: None,
         },
     )
     .await
@@ -249,7 +250,7 @@ async fn the_language_is_the_users_choice_else_the_instance_default() {
     let n = open(&f, f.bob, repo.id, "Titel", "Text.").await;
     comment(&f, f.alice, repo.id, n, "Antwort.").await;
     let mails = queued(&f).await;
-    assert_eq!(mails[0].language, Language::De);
+    assert_eq!(mails[0].language, Language::DE);
     assert!(
         prepare(f.ctx(), &mails[0])
             .text
@@ -263,7 +264,43 @@ async fn the_language_is_the_users_choice_else_the_instance_default() {
         .rev()
         .find(|m| m.to == "alice@example.com")
         .unwrap();
-    assert_eq!(to_alice.language, Language::En);
+    assert_eq!(to_alice.language, Language::EN);
+}
+
+#[tokio::test]
+async fn the_form_of_address_is_the_recipients_choice_in_german_mails() {
+    let (f, repo, _carol) = world().await;
+    let choose = |language: &str, form: &str| UpdatePreferences {
+        user: UserRef::Id(f.bob),
+        language: Some(language.into()),
+        theme: None,
+        german_address: Some(form.into()),
+    };
+    users::update_preferences(f.ctx(), &user(f.bob, false), choose("de", "informal"))
+        .await
+        .unwrap();
+    let n = open(&f, f.bob, repo.id, "Titel", "Text.").await;
+    comment(&f, f.alice, repo.id, n, "Antwort.").await;
+    let mails = queued(&f).await;
+    assert_eq!(mails[0].form.as_deref(), Some("informal"));
+    let text = prepare(f.ctx(), &mails[0]).text;
+    assert!(text.contains("Du erh\u{e4}ltst dies, weil du"), "{text}");
+    assert!(!text.contains("Sie erhalten"), "{text}");
+    // The form of a user who chose the formal one, and of one in English: the text of that form / language.
+    users::update_preferences(f.ctx(), &user(f.bob, false), choose("de", "formal"))
+        .await
+        .unwrap();
+    comment(&f, f.alice, repo.id, n, "Noch eine Antwort.").await;
+    let mails = queued(&f).await;
+    let last = mails.last().unwrap();
+    assert_eq!(last.form.as_deref(), Some("formal"));
+    assert!(prepare(f.ctx(), last).text.contains("Sie erhalten dies"));
+    users::update_preferences(f.ctx(), &user(f.bob, false), choose("en", "informal"))
+        .await
+        .unwrap();
+    comment(&f, f.alice, repo.id, n, "Third.").await;
+    let last = queued(&f).await.pop().unwrap();
+    assert!(prepare(f.ctx(), &last).text.contains("You receive this"));
 }
 
 #[tokio::test]

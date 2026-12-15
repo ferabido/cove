@@ -1,0 +1,30 @@
+# E-Mail-Texte, Deutsch, Anrede "du". Dieselben Schluessel wie de.formal.toml.
+[footer]
+site = "Du erhältst diese Nachricht von {site} ({url})."
+
+[verify]
+intro = "Hallo {name}, bitte bestätige, dass diese Adresse zu deinem Konto bei {site} gehört."
+validity = "Der Link funktioniert einmal und {hours} Stunden lang. Wenn du das nicht angefordert hast, ignoriere diese Nachricht."
+
+[reset]
+intro = "Hallo {name}, jemand hat darum gebeten, das Passwort deines Kontos bei {site} zurückzusetzen."
+validity = "Der Link funktioniert einmal und {minutes} Minuten lang. Warst du es nicht, ignoriere diese Nachricht: Dein Passwort bleibt unverändert."
+
+[changed]
+subject = "[{site}] Dein Passwort wurde geändert"
+heading = "Dein Passwort wurde geändert"
+intro = "Hallo {name}, das Passwort deines Kontos bei {site} wurde soeben über einen Link zurückgesetzt, und alle deine Sitzungen wurden beendet."
+warning = "Warst du das nicht, wende dich sofort an die Administratoren der Instanz."
+
+[test]
+intro = "Dies ist eine Testnachricht von {site}. Wenn du sie lesen kannst, funktioniert der E-Mail-Versand."
+
+[notify.heading]
+mentioned = "{who} hat dich in {thing} #{number} erwähnt"
+assigned = "{who} hat dir {thing} #{number} zugewiesen"
+
+[notify.reason]
+mentioned = "Du erhältst dies, weil du erwähnt wurdest."
+assigned = "Du erhältst dies, weil dir die Aufgabe zugewiesen wurde."
+subscribed = "Du erhältst dies, weil du an dieser Unterhaltung teilnimmst."
+watching = "Du erhältst dies, weil du dieses Repository beobachtest."

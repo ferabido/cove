@@ -86,7 +86,12 @@ fn request_id(headers: &HeaderMap) -> Option<String> {
 /// The page or JSON error for `status`, for a request with `request_headers`. Used by `layer`; public so
 /// that the server can answer with it where the layer does not run (a panic, a timeout).
 pub fn error_response(status: StatusCode, request_headers: &HeaderMap) -> Response {
-    let locale = i18n::Locale::for_request(request_headers);
+    // Inside a request: its locale (the instance's form of address). Outside: the headers' language.
+    let locale = i18n::try_current().unwrap_or_else(|| i18n::Locale::for_request(request_headers));
+    error_page(status, request_headers, locale)
+}
+
+fn error_page(status: StatusCode, request_headers: &HeaderMap, locale: i18n::Locale) -> Response {
     let server_side = status.is_server_error();
     let id = if server_side {
         request_id(request_headers)
@@ -151,7 +156,14 @@ pub(crate) async fn layer(request: Request, next: Next) -> Response {
     let headers = request.headers().clone();
     let response = next.run(request).await;
     if handled(response.status()) && !response.headers().contains_key(header::CONTENT_TYPE) {
-        return error_response(response.status(), &headers);
+        // A signed-in user's own language and form of address, which the preferences layer recorded.
+        let locale = response
+            .extensions()
+            .get::<i18n::Locale>()
+            .copied()
+            .or_else(i18n::try_current)
+            .unwrap_or_else(|| i18n::Locale::for_request(&headers));
+        return error_page(response.status(), &headers, locale);
     }
     response
 }

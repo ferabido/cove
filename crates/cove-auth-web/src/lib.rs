@@ -160,6 +160,34 @@ impl AuthWeb {
         }
     }
 
+    /// The texts of the built-in pages for a request: the language of `Accept-Language`, for German the
+    /// instance's form of address (`ui.german_address`).
+    pub(crate) fn texts(&self, headers: &http::HeaderMap) -> &'static Texts {
+        texts::for_request(
+            headers,
+            None,
+            self.inner.ctx.ui_policy().german_address.as_deref(),
+        )
+    }
+
+    /// The same for a signed-in user: their own form of address comes first.
+    pub(crate) async fn texts_for_user(
+        &self,
+        headers: &http::HeaderMap,
+        user: cove_core::users::UserRef,
+        actor: &cove_core::Actor,
+    ) -> &'static Texts {
+        let chosen = cove_core::users::get_preferences(&self.inner.ctx, actor, user)
+            .await
+            .ok()
+            .and_then(|preferences| preferences.german_address);
+        texts::for_request(
+            headers,
+            chosen.as_deref(),
+            self.inner.ctx.ui_policy().german_address.as_deref(),
+        )
+    }
+
     /// The same, with another handler behind the consent page than the built-in OAuth authorization server
     /// (for tests and other flows).
     pub fn with_consent(self, handler: Arc<dyn ConsentHandler>) -> Self {

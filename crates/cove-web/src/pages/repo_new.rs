@@ -6,7 +6,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::SignedInUser;
@@ -17,7 +17,7 @@ use cove_core::{Ctx, Error, PageRequest, codes};
 use serde::Deserialize;
 
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 /// The most organizations offered as owners.
@@ -125,14 +125,14 @@ async fn page(State(ctx): State<Ctx>, user: SignedInUser, OriginalUri(uri): Orig
     })
 }
 
-async fn submit(State(ctx): State<Ctx>, user: SignedInUser, headers: HeaderMap, body: Bytes) -> Response {
+async fn submit(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     let Ok(form) = serde_urlencoded::from_bytes::<NewRepositoryForm>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let locale = Locale::for_request(&headers);
+    let locale = crate::i18n::current();
     let visibility = match form.visibility.as_str() {
         "public" => Visibility::Public,
         "internal" => Visibility::Internal,

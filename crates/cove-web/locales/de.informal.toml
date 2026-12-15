@@ -1,0 +1,150 @@
+# Deutsch, Anrede "du". Dieselben Schluessel wie de.formal.toml.
+
+[status]
+not_found.text = "Diese Seite gibt es nicht, oder du darfst sie nicht sehen."
+forbidden.text = "Das darfst du nicht."
+
+[error]
+not_found = "Das gibt es nicht, oder du darfst es nicht sehen."
+forbidden = "Das darfst du nicht."
+code.unknown_repository = "Dieses Repository gibt es nicht, oder du darfst es nicht sehen."
+code.primary_email = "Die Hauptadresse lässt sich nicht entfernen; mach zuerst eine andere zur Hauptadresse."
+code.pin_limit = "Es sind schon drei Issues angeheftet; löse zuerst eines."
+code.totp_enabled = "Eine Authenticator-App ist schon eingerichtet; schalte sie zuerst aus."
+code.has_open_blockers = "Dieses Issue hat offene Blocker; schließe sie zuerst oder entferne die Abhängigkeit."
+code.stopwatch_running = "Deine Stoppuhr läuft an einem anderen Issue; halte sie zuerst an."
+code.no_stopwatch = "An diesem Issue läuft keine Stoppuhr von dir."
+code.weak_key = "Dieser Schlüssel ist zu schwach: DSA-Schlüssel und RSA-Schlüssel unter 3072 Bit werden nicht angenommen. Nimm einen Ed25519-Schlüssel."
+code.unsupported_key_type = "Diese Schlüsselart wird nicht unterstützt. Nimm ssh-ed25519, ecdsa-sha2-nistp256/384/521, ssh-rsa (ab 3072 Bit) oder einen Sicherheitsschlüssel."
+code.limit_reached = "Die Grenze ist erreicht; entferne zuerst etwas."
+code.stale_board = "Das Board hat sich inzwischen geändert. Lade es neu und versuche es noch einmal."
+code.default_column = "Die Standardspalte kann nicht gelöscht werden. Mache zuerst eine andere Spalte zur Standardspalte."
+code.last_sign_in_method = "Danach gäbe es keinen Weg zur Anmeldung mehr: Setze zuerst ein Passwort oder einen Passkey, oder lass eine Quelle aktiv."
+code.source_in_use = "Einige Konten können sich nur über diese Quelle anmelden. Gib ihnen zuerst ein Passwort oder einen Passkey."
+code.identity_exists = "Dein Konto ist mit dieser Quelle schon verknüpft."
+
+[setup]
+intro = "Diese Instanz hat noch keinen Administrator. Gib das Setup-Token ein, das beim Start des Servers ausgegeben wurde, und lege dann das erste Administratorkonto an."
+done_text = "Diese Instanz hat bereits einen Administrator, die Setup-Seite gibt es deshalb nicht mehr. Melde dich an, um fortzufahren."
+
+[sign_up]
+approval_note = "Neue Konten muss ein Administrator freigeben. Du kannst dich anmelden, sobald deines freigegeben ist."
+pending_title = "Dein Konto wartet auf Freigabe"
+pending_text = "Das Konto wurde angelegt. Ein Administrator muss es freigeben, bevor du dich anmelden kannst."
+
+[settings]
+export = "Deine Daten"
+export_text = "Lade eine Kopie deiner Daten als JSON-Datei herunter: Profil, Einstellungen, die Namen deiner Token und Anwendungen (nie deren Geheimnisse), Mitgliedschaften sowie die Tickets und Kommentare, die du geschrieben hast."
+delete_text.one = "Beim Löschen wird dein Konto sofort deaktiviert und nach {n} Tag entfernt. Eine erneute Anmeldung in dieser Zeit bricht die Löschung ab. Tickets und Kommentare von dir bleiben erhalten und erscheinen als ghost."
+delete_text.other = "Beim Löschen wird dein Konto sofort deaktiviert und nach {n} Tagen entfernt. Eine erneute Anmeldung in dieser Zeit bricht die Löschung ab. Tickets und Kommentare von dir bleiben erhalten und erscheinen als ghost."
+delete_blocked = "Dein Konto kann noch nicht gelöscht werden. Übertrage oder lösche zuerst diese Repositories und übergib diese Organisationen:"
+delete_only_owner = "Du bist der einzige Eigentümer"
+delete_confirm = "Gib zur Bestätigung deinen Namen ({name}) ein"
+delete_error_confirm = "Der Name stimmt nicht mit deinem Kontonamen überein."
+sessions_text = "Die Browser und Geräte, die an deinem Konto angemeldet sind. Widerrufe die, die du nicht kennst."
+saved = "Deine Änderungen wurden gespeichert."
+avatar_default = "Kein Bild hochgeladen: Es wird dein Identicon angezeigt."
+keys_text = "Mit SSH-Schlüsseln klonst, holst und pushst du über SSH. Trag den öffentlichen Schlüssel ein (die Zeile der .pub-Datei), nie den privaten."
+keys_empty = "Du hast keine SSH-Schlüssel."
+tokens_empty = "Du hast keine Zugriffstoken."
+token_created = "Das Token wurde erstellt. Kopiere es jetzt: Es wird nicht noch einmal angezeigt."
+connected_text = "Anwendungen, denen du erlaubt hast, für dich zu handeln. Ein Widerruf beendet ihren Zugriff sofort."
+connected_empty = "Mit deinem Konto ist keine Anwendung verbunden."
+apps = "Deine OAuth-Anwendungen"
+apps_text = "Registriere ein Programm, das sich mit deinem Konto anmeldet (OAuth), zum Beispiel einen MCP-Client."
+apps_empty = "Du hast keine Anwendung registriert."
+app_redirects_hint = "Eine pro Zeile. Sie werden genau verglichen. https, oder http an 127.0.0.1 (beliebiger Port), oder das eigene Schema einer App."
+app_secret_once = "Client-Geheimnis. Kopiere es jetzt: Es wird nicht noch einmal angezeigt."
+app_rotate_text = "Erzeuge ein neues Geheimnis, wenn es verloren ging oder bekannt wurde. Das alte endet sofort."
+
+[dashboard]
+welcome_text = "Melde dich an, um deine Repositories zu sehen und neue anzulegen."
+no_match_text = "Versuche einen anderen Namen oder entferne den Filter."
+empty = "Du hast noch keine Repositories"
+empty_text = "Lege das erste an oder lade ein vorhandenes Projekt hinein."
+
+[repo_new]
+private_hint = "Nur du, die Personen, die du hinzufügst, und Administratoren."
+
+[issues]
+no_match_text = "Versuche andere Filter oder setze sie zurück."
+empty_text = "Eröffne ein Issue, um ein Problem zu melden oder Arbeit zu planen."
+bulk_none = "Wähle mindestens ein Issue und eine Aktion."
+
+[mine]
+title = "Deine Issues"
+heading = "Deine Issues"
+assigned = "Dir zugewiesen"
+created = "Von dir erstellt"
+mentioned = "Dich erwähnend"
+
+[planning]
+hidden.one = "{n} weiteres Issue, das du nicht sehen darfst"
+hidden.other = "{n} weitere Issues, die du nicht sehen darfst"
+
+[security]
+required = "Diese Instanz verlangt eine Zwei-Faktor-Authentifizierung. Richte eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein, um fortzufahren."
+enabled_note = "Die Zwei-Faktor-Authentifizierung ist an: Die Anmeldung mit dem Passwort braucht einen zweiten Schritt, und das Passwort funktioniert nicht mehr für Git über HTTP (nimm ein Zugriffstoken)."
+disabled_note = "Die Zwei-Faktor-Authentifizierung ist aus. Richte eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein, um dein Konto zu schützen."
+totp_scan = "Scanne den QR-Code mit deiner Authenticator-App (zum Beispiel Aegis, 2FAS, FreeOTP oder einem Passwortmanager) oder tippe den Schlüssel ab."
+totp_disable_text = "Braucht dein Passwort und einen aktuellen Code (oder einen Wiederherstellungscode)."
+recovery_text = "Jeder Code gilt einmal, falls du deine anderen zweiten Faktoren nicht nutzen kannst. Bewahre sie sicher auf."
+recovery_new_text = "Die alten Codes gelten dann nicht mehr. Braucht dein Passwort."
+recovery_title = "Deine Wiederherstellungscodes"
+recovery_shown = "Schreibe diese Codes auf oder lege sie in einem Passwortmanager ab. Sie werden nur jetzt angezeigt."
+credentials_text = "Ein Passkey meldet dich ohne Passwort an. Ein Sicherheitsschlüssel ist ein zweiter Schritt nach dem Passwort."
+credentials_empty = "Du hast keinen Passkey und keinen Sicherheitsschlüssel registriert."
+credential_delete_text = "Das Entfernen braucht dein Passwort."
+credential_name_hint = "Ein Name, der deine Geräte unterscheidet, zum Beispiel Laptop oder Yubikey."
+
+[security_log]
+intro = "Anmeldungen, Änderungen an Passwort und Zugriffstokens und was mit deinem Konto geschah, neueste zuerst."
+
+[issue_templates]
+choose_text = "Wähle die Vorlage, die zu deinem Anliegen passt."
+blank_text = "Nichts Passendes dabei? Beginne von vorn."
+
+[notification]
+kind_mentioned = "{who} hat dich erwähnt"
+reason_mentioned = "du wurdest erwähnt"
+reason_assigned = "dir zugewiesen"
+reason_subscribed = "du folgst diesem Issue"
+reason_watching = "du beobachtest das Repository"
+
+[watch]
+participating_hint = "Nur, woran du beteiligt bist oder wo du erwähnt wirst."
+
+[subscribe]
+following = "Du folgst diesem Issue ({reason})."
+muted = "Du hast dieses Issue stummgeschaltet."
+watching = "Du wirst benachrichtigt, weil du das Repository beobachtest."
+not_following = "Du wirst zu diesem Issue nicht benachrichtigt."
+because_manual = "du hast abonniert"
+because_author = "du hast es eröffnet"
+because_commenter = "du hast kommentiert"
+because_mentioned = "du wurdest erwähnt"
+because_assigned = "es ist dir zugewiesen"
+because_reviewer = "du prüfst es"
+
+[mail_settings]
+intro = "Dein Posteingang zeigt immer alle Benachrichtigungen. Lege fest, welche zusätzlich an deine Hauptadresse gemailt werden."
+mentions_hint = "Jemand erwähnt dich oder weist dir etwas zu."
+participating = "Unterhaltungen, an denen du teilnimmst"
+participating_hint = "Issues und Pull Requests, die du eröffnet, kommentiert oder abonniert hast."
+watching_hint = "Jedes neue Issue und jeder Kommentar in den Repositories, die du beobachtest. Standardmäßig aus."
+
+[unsubscribe]
+done = "Du erhältst keine Benachrichtigungen mehr zu dieser Unterhaltung."
+already = "Du hast diese Unterhaltung bereits abbestellt."
+
+[account_mail]
+forgot_intro = "Gib die bestätigte E-Mail-Adresse deines Kontos ein. Hat ein Konto sie, senden wir einen Link zum Wählen eines neuen Passworts."
+forgot_sent_title = "Prüfe dein Postfach"
+too_many = "Zu viele Anfragen. Versuche es später erneut."
+reset_done = "Dein Passwort wurde geändert und alle deine Sitzungen wurden beendet. Melde dich mit dem neuen Passwort an."
+link_invalid = "Der Link ist ungültig, abgelaufen oder wurde schon benutzt. Fordere einen neuen an."
+verify_question = "Bestätige, dass diese Adresse dir gehört:"
+
+[admin_auth]
+callback_hint = "Trag genau diese Adresse beim Anbieter als Redirect-(Callback-)URL der Anwendung ein."
+secret_kept = "Ein Secret ist gespeichert. Lass das Feld leer, um es zu behalten."

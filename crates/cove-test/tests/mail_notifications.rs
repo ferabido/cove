@@ -87,6 +87,7 @@ async fn a_comment_is_mailed_threaded_in_the_users_language_and_can_be_unsubscri
             user: UserRef::Id(bob_id),
             language: Some("de".into()),
             theme: None,
+            german_address: None,
         },
     )
     .await
@@ -226,6 +227,116 @@ async fn a_comment_is_mailed_threaded_in_the_users_language_and_can_be_unsubscri
     // A damaged link says so and does nothing.
     let bad = client.get(&format!("{}x", path)).await;
     bad.assert_status(404);
+    server.shutdown().await;
+}
+
+/// E08.11: the German mail is written in the recipient's form of address: their own choice, else the
+/// instance's `ui.german_address`; English mail does not care.
+#[tokio::test]
+async fn german_mail_follows_the_recipients_form_of_address_then_the_instances() {
+    let sink = SmtpSink::start(SinkOptions::default()).await;
+    let port = sink.port();
+    let server = TestServer::builder()
+        .settings(move |s| {
+            s.mail.enabled = true;
+            s.mail.host = "localhost".into();
+            s.mail.port = port;
+            s.mail.security = cove_test::MailSecurity::None;
+            s.mail.from = "Forge <noreply@forge.test>".into();
+            s.jobs.poll_interval_ms = 50;
+            s.ui.german_address = "informal".into();
+        })
+        .start()
+        .await;
+    let ctx = server.services();
+    let admin = CreateUser {
+        name: "root".into(),
+        email: "root@example.com".into(),
+        password: Some(Password::new("a long setup passphrase")),
+        ..Default::default()
+    };
+    users::bootstrap_admin(ctx, &Actor::System, admin).await.unwrap();
+    let alice = user(ctx, "alice").await;
+    let bob = user(ctx, "bob").await;
+    let carol = user(ctx, "carol").await;
+    let dave = user(ctx, "dave").await;
+    let prefs = |actor: &Actor, language: &str, form: Option<&str>| {
+        let (ctx, actor) = (ctx.clone(), actor.clone());
+        let (language, form) = (language.to_owned(), form.map(str::to_owned));
+        async move {
+            users::update_preferences(
+                &ctx,
+                &actor,
+                UpdatePreferences {
+                    user: UserRef::Id(actor.user_id().unwrap()),
+                    language: Some(language),
+                    theme: None,
+                    german_address: form,
+                },
+            )
+            .await
+            .unwrap();
+        }
+    };
+    prefs(&bob, "de", None).await;
+    prefs(&carol, "de", Some("formal")).await;
+    prefs(&dave, "en", Some("formal")).await;
+    let repo = repos::create_repository(
+        ctx,
+        &alice,
+        CreateRepository {
+            name: "demo".into(),
+            visibility: Visibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // bob, carol and dave each open an issue; alice comments on all three.
+    let mut numbers = Vec::new();
+    for who in [&bob, &carol, &dave] {
+        let n = issues::create_issue(
+            ctx,
+            who,
+            CreateIssue {
+                repo: repo.id.into(),
+                title: "Question".into(),
+                body: "Text.".into(),
+            },
+        )
+        .await
+        .unwrap()
+        .number;
+        ctx.events().wait_idle().await;
+        numbers.push(n);
+    }
+    for n in numbers {
+        issues::create_comment(
+            ctx,
+            &alice,
+            CreateComment {
+                issue: IssueRef::new(repo.id, n),
+                body: "Answer.".into(),
+            },
+        )
+        .await
+        .unwrap();
+        ctx.events().wait_idle().await;
+    }
+    let mails = sink.wait_for(3).await;
+    // The HTML part has the footer with the reason.
+    let text_to = |address: &str| {
+        mails
+            .iter()
+            .find(|m| m.rcpt_to == [address])
+            .unwrap_or_else(|| panic!("no mail to {address}"))
+            .html()
+            .unwrap()
+    };
+    // bob chose no form: the instance's du. carol chose Sie. dave reads English.
+    assert!(text_to("bob@example.com").contains("erhältst dies, weil du an dieser"));
+    assert!(text_to("carol@example.com").contains("Sie erhalten dies, weil Sie"));
+    assert!(text_to("dave@example.com").contains("You receive this because"));
     server.shutdown().await;
 }
 

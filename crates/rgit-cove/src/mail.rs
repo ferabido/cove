@@ -19,7 +19,7 @@ pub fn policy(settings: &Settings) -> MailPolicy {
             language = %mail.default_language,
             "mail.default_language is neither `en` nor `de`; using `en`"
         );
-        Language::En
+        Language::EN
     });
     MailPolicy {
         enabled: mail.enabled,

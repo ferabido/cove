@@ -12,7 +12,7 @@ build` is the whole build: no Node.js, no bundler.
 | `src/lib.rs` | `router(ctx)`: all routes plus the security headers; `rgit-cove` merges it at `/` |
 | `src/pages/<area>.rs` | Template structs and handlers of one area, and its `routes()` |
 | `src/render.rs` | `render(&template)`: HTML response (`no-cache`), 500 on a template error |
-| `src/i18n.rs`, `locales/*.toml` | Message catalogues (en, de), locale of the request, plurals, dates, error texts |
+| `src/i18n.rs`, `locales/*.toml` | Message catalogues (en, de with the forms formal and informal), locale of the request, plurals, dates, error texts |
 | `src/error_pages.rs` | 403/404/500/503 pages and JSON errors, by `Accept` |
 | `src/assets.rs` | The embedded assets: `url(path)`, the `/assets/` handler |
 | `src/security.rs` | The content security policy and the other security headers |
@@ -135,10 +135,10 @@ hash is known and pages need no per-request value.
 
 ## Texts, languages and error pages
 
-Every visible text lives in `crates/cove-web/locales/en.toml` and `de.toml` (nested tables flatten to dotted
-keys, `{name}` placeholders, plural messages as `one`/`other`). Templates call the helpers by path; the
-locale of the request (cookie `cove_lang`, then `Accept-Language`, else English) is set by the router, so a
-template needs no extra field:
+Every visible text lives in `crates/cove-web/locales/` (nested tables flatten to dotted keys, `{name}`
+placeholders, plural messages as `one`/`other`). Templates call the helpers by path; the locale of the
+request (cookie `cove_lang`, then `Accept-Language`, else English) is set by the router, so a template needs
+no extra field:
 
 ```html
 <html lang="{{ crate::i18n::lang() }}">
@@ -148,11 +148,57 @@ template needs no extra field:
 {{ crate::i18n::date(ts) }} {{ crate::i18n::datetime(ts) }} {{ crate::i18n::ago(ts) }}   {# unix seconds #}
 ```
 
-In Rust: `i18n::Locale::for_request(&headers)`, then `locale.t(key)`, `locale.format(key, &[(name, value)])`,
-`locale.tn(key, n)`, `i18n::error_message(locale, &error)` (service error to text; field and conflict codes
-are `error.code.<code>`, error kinds `error.<kind>`). Unit tests check that both catalogues have the same
-keys and placeholders, that every key used in a template or source exists and that every code of
-`cove_core::codes` has a text: a new code needs a text in both catalogues.
+In Rust: `i18n::current()` (the locale of the request: language **and** form of address; use it instead of
+`Locale::for_request(&headers)`, which knows neither the user's settings nor the form), then `locale.t(key)`,
+`locale.format(key, &[(name, value)])`, `locale.tn(key, n)`, `i18n::error_message(locale, &error)` (service
+error to text; field and conflict codes are `error.code.<code>`, error kinds `error.<kind>`). Unit tests check
+that every language and form has the same keys and placeholders, that every key used in a template or source
+exists and that every code of `cove_core::codes` has a text: a new code needs a text in every language.
+
+### Forms of address in German (E08.11)
+
+German has two complete forms, **formal** (Sie, `Ihr`, `Ihnen`) and **informal** (du, `dein`, `dich`). A form is
+a *variant of a language*, not a language of its own: `de` stays one language (`lang="de"`,
+`Content-Language: de`, one cookie value), and the form decides only which words address the reader.
+
+- **Files.** `locales/de.toml` holds the texts that do not address the reader (shared by both forms, so they are
+  written once). `locales/de.formal.toml` and `locales/de.informal.toml` hold the texts that do, with *the same
+  keys*: a form is complete by itself and nothing is overridden (a key is either shared or in every form, never
+  both). Neutral wording (an infinitive: "Bitte erneut versuchen", a noun: "Anmelden") belongs in the base file;
+  an imperative or a pronoun belongs in the forms. `locale.default_form` in `de.toml` names the form used when
+  nobody chose one (`formal`). The same layout is used by the e-mail templates
+  (`crates/cove-core/locales/mail/`, see `docs/dev/mail.md`) and the texts of the built-in sign-in and consent
+  pages (`crates/cove-auth-web/locales/`).
+- **Which form applies.** The signed-in user's own choice (`german_address` of the preferences, stored in
+  `user_profiles` next to the language and the theme), else the instance default (`ui.german_address`, default
+  `formal`, `docs/config.md`), else `locale.default_form`. `Accept-Language` and the cookie choose the
+  *language* only. English and every other language without form files ignore the form. The router sets the
+  instance default (`i18n::layer`), `prefs::layer` (behind the session layer) puts the user's choice on top and
+  records the locale on the response, so the error page layer renders 403/500 pages in the same form. The one
+  gap: the 404 page of a URL that no route matches is made outside the session layer and uses the instance
+  default.
+- **Choosing.** The appearance settings page (`/user/settings/appearance`) has the select "Form of address in
+  German" next to language and theme. It is always shown, with the label and a hint that only German texts
+  change, because the language may come from the browser and then no field of the form says German. The
+  options come from the files (`Locale::forms()`), their labels from `form.<lang>.<form>`; the empty option
+  means "instance default". Over MCP: `get_preferences` and `update_preferences` (`german_address`).
+- **Adding a third form** (say `de.casual.toml`) or **a language**: add the file(s), nothing else. `build.rs`
+  finds the files (`crates/cove-core/build/locales.rs`), the loader (`cove_core::text::Catalogues`) groups them,
+  the selector, the validation of the preference and of `ui.german_address` read the forms from the catalogue.
+  For a third German form also add `form.de.<form>` (label) to `en.toml` and `de.toml`, and the same form files
+  to `crates/cove-core/locales/mail/` and `crates/cove-auth-web/locales/`; the checks below fail until it
+  is complete everywhere. A new language needs `<lang>.toml` with `locale.name` and the same keys as `en.toml`
+  in each of the three directories.
+- **Checks.** `Catalogues::problems` (run by the catalogue tests of `cove-web`, `cove-auth-web` and the mail
+  module) fails if a key is missing in a language or in a form, if a key is in the base and in a form, if the
+  placeholders differ, if a text is empty. `cove_core::text::german_address_problems` fails if the informal form
+  contains `Sie`, `Ihr`, `Ihre`, `Ihrem`, `Ihren`, `Ihrer`, `Ihres`, `Ihnen`, or the formal form `du`, `dein...`,
+  `dich`, `dir` (whole words; a text may list `(key, word)` pairs that are no address, e.g. "Sie werden
+  angezeigt" for "they are shown"). The check sees pronouns, not imperatives without a pronoun: put such
+  sentences into the forms by hand ("Lade es neu" is du, "Laden Sie es neu" is Sie).
+- **Tests.** `crates/cove-web/tests/german_address.rs` runs both forms against a real server (visitors with the
+  instance default, the user's choice, the settings form, error pages, the sign-in pages, English untouched);
+  `crates/cove-test/tests/mail_notifications.rs` the mails.
 
 A handler answers a bare 403, 404, 500 or 503 (no content type); the router turns it into the error page or,
 when `Accept` prefers JSON, `{"error": {"code", "message", "detail", "request_id"}}` (the request id on 500

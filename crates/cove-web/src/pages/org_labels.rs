@@ -7,7 +7,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::{SignedInUser, Viewer};
@@ -19,7 +19,7 @@ use serde::Deserialize;
 use super::label_css;
 use super::repo_header::FormErrors;
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 const PAGE_SIZE: u32 = 50;
@@ -215,7 +215,6 @@ async fn list(
 async fn create(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path(name): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -247,7 +246,7 @@ async fn create(
         Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "name");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "name");
             let form = new_form(&org, fields, errors);
             index_view(&ctx, user.viewer(), org, &path, "", None, form).await
         }
@@ -351,7 +350,6 @@ async fn edit_page(
 async fn edit(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((name, id)): Path<(String, i64)>,
     body: Bytes,
 ) -> Response {
@@ -386,7 +384,7 @@ async fn edit(
         Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "name");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "name");
             edit_view(&ctx, user.viewer(), org, &path, id, Some(fields), errors).await
         }
     }

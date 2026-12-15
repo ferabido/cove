@@ -6,7 +6,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::{SignedInUser, Viewer};
@@ -18,7 +18,7 @@ use super::issue_list::Chip;
 use super::label_css;
 use super::repo_header::{self, FormErrors, RepoHeader, unprocessable};
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 const PAGE_SIZE: u32 = 50;
@@ -209,7 +209,6 @@ async fn list(
 async fn create(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name)): Path<(String, String)>,
     body: Bytes,
 ) -> Response {
@@ -241,7 +240,7 @@ async fn create(
         Err(cove_core::Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(cove_core::Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "name");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "name");
             let form = new_form(&header, fields, errors);
             index_view(&ctx, user.viewer(), header, &path, "", None, form).await
         }
@@ -337,7 +336,6 @@ async fn edit_page(
 async fn edit(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, id)): Path<(String, String, i64)>,
     body: Bytes,
 ) -> Response {
@@ -370,7 +368,7 @@ async fn edit(
         Err(cove_core::Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(cove_core::Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
-            let errors = FormErrors::from_error(Locale::for_request(&headers), &error, "name");
+            let errors = FormErrors::from_error(crate::i18n::current(), &error, "name");
             edit_view(&ctx, user.viewer(), header, &path, id, Some(fields), errors).await
         }
     }

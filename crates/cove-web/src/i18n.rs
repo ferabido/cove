@@ -1,9 +1,14 @@
-//! Internationalization (E08.3): message catalogues in English and German, compiled into the binary, the
-//! locale of the request, plural rules, date and relative-time formatting and the texts of service errors.
+//! Internationalization (E08.3, E08.11): message catalogues in English and German, compiled into the binary,
+//! the locale of the request, plural rules, date and relative-time formatting and the texts of service errors.
 //!
-//! Catalogues are `locales/<code>.toml`: dotted keys (nested tables flatten), `{name}` placeholders, plural
-//! messages as a table with `one` and `other`. A test checks that both catalogues have the same keys and
-//! that every key a template or source file uses exists.
+//! Catalogues are `locales/<lang>.toml` (the texts of a language) and `locales/<lang>.<form>.toml` (one form of
+//! address of that language: `de.formal.toml` for Sie, `de.informal.toml` for du): dotted keys (nested tables
+//! flatten), `{name}` placeholders, plural messages as a table with `one` and `other`. A form is a variant of
+//! its language: the base file holds the texts that do not address the reader, each form file the texts that do,
+//! with the same keys in every form (see `cove_core::text`). The build script (`build.rs`) finds the files, so a
+//! new language or a new form is a new file. Tests check that every language and form has the same keys, that
+//! every key a template or source file uses exists and that the informal form has no `Sie` and the formal one no
+//! `du`.
 //!
 //! **Templates** call the helpers by path, no field is needed: the locale of the request is task-local,
 //! set by `layer` around the whole request.
@@ -16,32 +21,49 @@
 //! <html lang="{{ crate::i18n::lang() }}">
 //! ```
 //!
-//! The locale comes from the cookie [`LANG_COOKIE`] (`en` or `de`), else `Accept-Language`, else English.
+//! The language comes from the cookie [`LANG_COOKIE`] (`en` or `de`), else `Accept-Language`, else English.
 //! A signed-in user's own language setting (E04.7) comes first: `crate::prefs` runs behind the session
 //! layer and puts it in front (it also sets the cookie when the setting is saved, for the pages outside
-//! the session).
+//! the session). The form of address of a language that has forms is the signed-in user's own choice
+//! (`german_address`), else the instance's (`ui.german_address`), else the default of the catalogue
+//! (`locale.default_form`); `Accept-Language` plays no part in it. Handlers that need the locale in Rust take
+//! it from [`current`], never from the headers, so flash messages and form errors follow the same rules.
 
 use std::borrow::{Borrow, Cow};
-use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware::Next;
 use axum::response::Response;
+use cove_core::Ctx;
+use cove_core::text::Catalogues;
 
 /// Name of the cookie that picks the language (`en` or `de`).
 pub const LANG_COOKIE: &str = "cove_lang";
 
-/// A language of the web UI.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Locale {
-    /// English (the default).
-    #[default]
-    En,
-    /// German.
-    De,
+include!(concat!(env!("OUT_DIR"), "/web_locales.rs"));
+
+/// The catalogues of the pages (`locales/`), parsed once.
+pub fn catalogues() -> &'static Catalogues {
+    static CATALOGUES: OnceLock<Catalogues> = OnceLock::new();
+    CATALOGUES.get_or_init(|| Catalogues::load(SOURCES))
+}
+
+/// A language of the web UI and, for a language that has forms of address, the form: what the texts are
+/// looked up with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Locale {
+    lang: &'static str,
+    /// `None`: the default form of the language (if it has forms).
+    form: Option<&'static str>,
+}
+
+impl Default for Locale {
+    fn default() -> Self {
+        Self::EN
+    }
 }
 
 tokio::task_local! {
@@ -49,34 +71,68 @@ tokio::task_local! {
 }
 
 impl Locale {
-    /// All locales.
-    pub const ALL: [Locale; 2] = [Locale::En, Locale::De];
+    /// English (the default).
+    pub const EN: Locale = Locale {
+        lang: "en",
+        form: None,
+    };
+    /// German, in the default form of address.
+    pub const DE: Locale = Locale {
+        lang: "de",
+        form: None,
+    };
+
+    /// All languages, in the default form of address.
+    pub fn all() -> impl Iterator<Item = Locale> {
+        catalogues().languages().map(|lang| Locale { lang, form: None })
+    }
 
     /// The language code: `en`, `de`.
     pub fn code(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::De => "de",
+        self.lang
+    }
+
+    /// The form of address, `None` for the default form (and for a language without forms).
+    pub fn form(self) -> Option<&'static str> {
+        self.form
+    }
+
+    /// The forms of address this language has (`formal`, `informal`); empty if it has none.
+    pub fn forms(self) -> Vec<&'static str> {
+        catalogues().forms(self.lang)
+    }
+
+    /// The form that applies: `chosen` (a user's choice), else `instance` (the instance's), else the
+    /// language's default. A name the language does not have is skipped.
+    #[must_use]
+    pub fn with_form(self, chosen: Option<&str>, instance: Option<&str>) -> Locale {
+        Locale {
+            lang: self.lang,
+            form: catalogues().form(self.lang, chosen, instance),
         }
+    }
+
+    /// The name of the language in itself (`English`, `Deutsch`), `locale.name` of its catalogue.
+    pub fn name(self) -> &'static str {
+        catalogues()
+            .get(self.lang, None, "locale.name")
+            .unwrap_or(self.lang)
     }
 
     /// The locale of a language tag (`de`, `de-DE`, `EN`), if it is a supported one.
     pub fn from_tag(tag: &str) -> Option<Locale> {
-        match tag.trim().split(['-', '_']).next()?.to_ascii_lowercase().as_str() {
-            "en" => Some(Self::En),
-            "de" => Some(Self::De),
-            _ => None,
-        }
+        catalogues().language(tag).map(|lang| Locale { lang, form: None })
     }
 
     /// The locale of a request: the cookie, then the most preferred supported language of
-    /// `Accept-Language`, then English.
+    /// `Accept-Language`, then English. The form is the default one; `layer` and `crate::prefs` apply the
+    /// choices of the instance and the user.
     pub fn for_request(headers: &HeaderMap) -> Locale {
         if let Some(locale) = cookie(headers, LANG_COOKIE).and_then(Locale::from_tag) {
             return locale;
         }
         let Some(accept) = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()) else {
-            return Locale::En;
+            return Locale::EN;
         };
         let mut best: Option<(f32, Locale)> = None;
         for item in accept.split(',') {
@@ -92,7 +148,7 @@ impl Locale {
                 best = Some((quality, locale));
             }
         }
-        best.map_or(Locale::En, |(_, locale)| locale)
+        best.map_or(Locale::EN, |(_, locale)| locale)
     }
 
     /// The plural category of `n`: `one` or `other` (the rule of English and German).
@@ -102,8 +158,8 @@ impl Locale {
 
     /// The message of `key`, `[key]` when there is none (and a warning in the log).
     pub fn t(self, key: &str) -> Cow<'static, str> {
-        match catalogue(self).get(key) {
-            Some(text) => Cow::Borrowed(text.as_str()),
+        match catalogues().get(self.lang, self.form, key) {
+            Some(text) => Cow::Borrowed(text),
             None => {
                 tracing::warn!(key, locale = self.code(), "missing message");
                 Cow::Owned(format!("[{key}]"))
@@ -212,56 +268,6 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         })
 }
 
-const EN_SOURCE: &str = include_str!("../locales/en.toml");
-const DE_SOURCE: &str = include_str!("../locales/de.toml");
-
-/// The source of the catalogue of `locale`.
-pub fn catalogue_source(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => EN_SOURCE,
-        Locale::De => DE_SOURCE,
-    }
-}
-
-/// The flat catalogue of `locale`: dotted key to text. Panics on a malformed catalogue (a test covers it).
-pub fn catalogue(locale: Locale) -> &'static HashMap<String, String> {
-    static EN: OnceLock<HashMap<String, String>> = OnceLock::new();
-    static DE: OnceLock<HashMap<String, String>> = OnceLock::new();
-    let cell = match locale {
-        Locale::En => &EN,
-        Locale::De => &DE,
-    };
-    cell.get_or_init(|| {
-        parse(catalogue_source(locale))
-            .unwrap_or_else(|e| panic!("the {} catalogue is malformed: {e}", locale.code()))
-    })
-}
-
-/// Parses a catalogue source into dotted keys.
-pub fn parse(source: &str) -> Result<HashMap<String, String>, String> {
-    fn walk(prefix: &str, table: &toml::Table, out: &mut HashMap<String, String>) -> Result<(), String> {
-        for (key, value) in table {
-            let path = if prefix.is_empty() {
-                key.clone()
-            } else {
-                format!("{prefix}.{key}")
-            };
-            match value {
-                toml::Value::String(text) => {
-                    out.insert(path, text.clone());
-                }
-                toml::Value::Table(inner) => walk(&path, inner, out)?,
-                _ => return Err(format!("{path}: only strings and tables")),
-            }
-        }
-        Ok(())
-    }
-    let table: toml::Table = source.parse().map_err(|e: toml::de::Error| e.to_string())?;
-    let mut out = HashMap::new();
-    walk("", &table, &mut out)?;
-    Ok(out)
-}
-
 /// Runs `f` with `locale` as the current locale (for rendering outside a request, and in tests).
 pub fn in_locale<R>(locale: Locale, f: impl FnOnce() -> R) -> R {
     CURRENT.sync_scope(locale, f)
@@ -278,6 +284,11 @@ pub fn current() -> Locale {
     CURRENT.try_with(|l| *l).unwrap_or_default()
 }
 
+/// The locale of the current request, `None` outside a request.
+pub(crate) fn try_current() -> Option<Locale> {
+    CURRENT.try_with(|l| *l).ok()
+}
+
 /// The language code of the current request, for `<html lang>`.
 pub fn lang() -> &'static str {
     current().code()
@@ -290,7 +301,7 @@ pub fn t(key: &str) -> Cow<'static, str> {
 
 /// Whether the catalogue of the current locale has a message for `key`.
 pub fn has(key: &str) -> bool {
-    catalogue(current()).contains_key(key)
+    catalogues().get(current().lang, current().form, key).is_some()
 }
 
 /// The message with one placeholder replaced.
@@ -334,8 +345,8 @@ fn now() -> i64 {
 /// text for anything else.
 pub fn error_text(locale: Locale, code: &str) -> String {
     for key in [format!("error.{code}"), format!("error.code.{code}")] {
-        if let Some(text) = catalogue(locale).get(&key) {
-            return text.clone();
+        if let Some(text) = catalogues().get(locale.lang, locale.form, &key) {
+            return text.to_owned();
         }
     }
     locale.t("error.unknown").into_owned()
@@ -354,8 +365,9 @@ pub fn error_message(locale: Locale, error: &cove_core::Error) -> String {
 
 /// Middleware: sets the locale of the request for the handlers and templates below and marks the response
 /// with `Content-Language` and `Vary`.
-pub(crate) async fn layer(request: Request, next: Next) -> Response {
-    let locale = Locale::for_request(request.headers());
+pub(crate) async fn layer(State(ctx): State<Ctx>, request: Request, next: Next) -> Response {
+    let locale =
+        Locale::for_request(request.headers()).with_form(None, ctx.ui_policy().german_address.as_deref());
     let mut response = CURRENT.scope(locale, next.run(request)).await;
     let h = response.headers_mut();
     h.insert(header::CONTENT_LANGUAGE, HeaderValue::from_static(locale.code()));
@@ -370,33 +382,71 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    fn keys(locale: Locale) -> BTreeSet<String> {
-        catalogue(locale).keys().cloned().collect()
+    #[test]
+    fn every_language_and_form_has_the_same_keys_and_placeholders() {
+        let problems = catalogues().problems("en");
+        assert!(problems.is_empty(), "{problems:#?}");
+        // German has its two forms; a form is complete by itself.
+        assert_eq!(Locale::DE.forms(), ["formal", "informal"]);
+        let (formal, informal) = (
+            catalogues().texts("de", Some("formal")),
+            catalogues().texts("de", Some("informal")),
+        );
+        let keys =
+            |m: &std::collections::BTreeMap<String, String>| m.keys().cloned().collect::<BTreeSet<_>>();
+        assert_eq!(keys(&formal), keys(&informal));
+        assert_eq!(keys(&formal), catalogues().keys("de"));
+        // Plural messages come in pairs.
+        for key in catalogues().keys("en") {
+            if let Some(base) = key.strip_suffix(".one") {
+                assert!(
+                    catalogues().keys("en").contains(&format!("{base}.other")),
+                    "{base}"
+                );
+            }
+        }
+    }
+
+    /// The words of the address check that are no address: the labels of the forms themselves, and a `Sie`
+    /// at a sentence start that means "they" (the codes, the redirect addresses) and stays in the du form.
+    const NOT_ADDRESS: &[(&str, &str)] = &[
+        ("form.de.formal", "Sie"),
+        ("form.de.informal", "du"),
+        ("security.recovery_shown", "Sie"),
+        ("settings.app_redirects_hint", "Sie"),
+    ];
+
+    #[test]
+    fn the_informal_form_has_no_sie_and_the_formal_form_no_du() {
+        for form in Locale::DE.forms() {
+            let texts = catalogues().texts("de", Some(form));
+            let found = cove_core::text::german_address_problems(
+                form,
+                texts.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+                NOT_ADDRESS,
+            );
+            assert!(found.is_empty(), "{form}: {found:#?}");
+        }
     }
 
     #[test]
-    fn both_catalogues_have_the_same_keys_and_placeholders() {
-        let (en, de) = (catalogue(Locale::En), catalogue(Locale::De));
-        assert_eq!(keys(Locale::En), keys(Locale::De));
-        let placeholders = |text: &str| {
-            let mut found: Vec<String> = text
-                .split('{')
-                .skip(1)
-                .filter_map(|rest| rest.split_once('}').map(|(name, _)| name.to_owned()))
-                .collect();
-            found.sort();
-            found
-        };
-        for (key, text) in en {
-            assert_eq!(placeholders(text), placeholders(&de[key]), "{key}");
-            assert!(!text.is_empty() && !de[key].is_empty(), "{key} is empty");
-        }
-        // Plural messages come in pairs.
-        for key in en.keys() {
-            if let Some(base) = key.strip_suffix(".one") {
-                assert!(en.contains_key(&format!("{base}.other")), "{base}");
+    fn every_form_has_a_label_and_the_mail_catalogues_have_the_same_forms() {
+        for locale in Locale::all() {
+            for form in locale.forms() {
+                for ui in Locale::all() {
+                    assert!(
+                        catalogues()
+                            .get(ui.code(), None, &format!("form.{}.{form}", locale.code()))
+                            .is_some(),
+                        "form.{}.{form} in {}",
+                        locale.code(),
+                        ui.code()
+                    );
+                }
             }
+            assert!(!locale.name().is_empty());
         }
+        assert_eq!(Locale::DE.forms(), cove_core::mail::Language::DE.forms());
     }
 
     /// The first string literal after each `marker` in `source`.
@@ -429,7 +479,7 @@ mod tests {
         let mut sources = Vec::new();
         files(&root.join("templates"), "html", &mut sources);
         files(&root.join("src"), "rs", &mut sources);
-        let (en, mut used) = (catalogue(Locale::En), 0);
+        let (en, mut used) = (catalogues().keys("en"), 0);
         for source in &sources {
             for (marker, plural) in [
                 ("i18n::t(", false),
@@ -441,10 +491,10 @@ mod tests {
                 for key in literals(source, marker) {
                     used += 1;
                     if plural {
-                        assert!(en.contains_key(&format!("{key}.one")), "{key}.one");
-                        assert!(en.contains_key(&format!("{key}.other")), "{key}.other");
+                        assert!(en.contains(&format!("{key}.one")), "{key}.one");
+                        assert!(en.contains(&format!("{key}.other")), "{key}.other");
                     } else {
-                        assert!(en.contains_key(&key), "{key}");
+                        assert!(en.contains(&key), "{key}");
                     }
                 }
             }
@@ -463,10 +513,11 @@ mod tests {
             .filter_map(|l| l.split('"').nth(1).map(str::to_owned))
             .collect();
         assert!(codes.len() >= 20, "{codes:?}");
-        for locale in Locale::ALL {
+        for locale in Locale::all() {
+            let has = |key: &str| catalogues().keys(locale.code()).contains(key);
             for code in &codes {
                 assert!(
-                    catalogue(locale).contains_key(&format!("error.code.{code}")),
+                    has(&format!("error.code.{code}")),
                     "error.code.{code} ({})",
                     locale.code()
                 );
@@ -481,7 +532,7 @@ mod tests {
                 "rate_limited",
                 "internal",
             ] {
-                assert!(catalogue(locale).contains_key(&format!("error.{kind}")), "{kind}");
+                assert!(has(&format!("error.{kind}")), "{kind}");
             }
         }
     }
@@ -489,51 +540,51 @@ mod tests {
     #[test]
     fn locale_follows_cookie_then_accept_language() {
         let mut h = HeaderMap::new();
-        assert_eq!(Locale::for_request(&h), Locale::En);
+        assert_eq!(Locale::for_request(&h), Locale::EN);
         h.insert(header::ACCEPT_LANGUAGE, "fr,de;q=0.7,en;q=0.3".parse().unwrap());
-        assert_eq!(Locale::for_request(&h), Locale::De);
+        assert_eq!(Locale::for_request(&h), Locale::DE);
         h.insert(header::ACCEPT_LANGUAGE, "de;q=0,en;q=0.1".parse().unwrap());
-        assert_eq!(Locale::for_request(&h), Locale::En);
+        assert_eq!(Locale::for_request(&h), Locale::EN);
         h.insert(header::COOKIE, "a=b; cove_lang=de".parse().unwrap());
-        assert_eq!(Locale::for_request(&h), Locale::De);
+        assert_eq!(Locale::for_request(&h), Locale::DE);
     }
 
     #[test]
     fn plurals_dates_and_relative_times() {
-        assert_eq!(Locale::En.tn("sample.items", 1), "1 item");
-        assert_eq!(Locale::En.tn("sample.items", 0), "0 items");
-        assert_eq!(Locale::De.tn("sample.items", 1), "1 Eintrag");
-        assert_eq!(Locale::De.tn("sample.items", 5), "5 Einträge");
+        assert_eq!(Locale::EN.tn("sample.items", 1), "1 item");
+        assert_eq!(Locale::EN.tn("sample.items", 0), "0 items");
+        assert_eq!(Locale::DE.tn("sample.items", 1), "1 Eintrag");
+        assert_eq!(Locale::DE.tn("sample.items", 5), "5 Einträge");
         // 2026-12-13 14:05:09 UTC
         let ts = 1_797_170_709;
-        assert_eq!(Locale::En.date(ts), "Dec 13, 2026");
-        assert_eq!(Locale::De.date(ts), "13. Dez. 2026");
-        assert_eq!(Locale::En.datetime(ts), "Dec 13, 2026, 14:05 UTC");
-        assert_eq!(Locale::En.date(0), "Jan 1, 1970");
-        assert_eq!(Locale::En.date(-86_400), "Dec 31, 1969");
-        assert_eq!(Locale::En.date(951_782_400), "Feb 29, 2000");
-        assert_eq!(Locale::En.relative(ts, ts + 3), "just now");
-        assert_eq!(Locale::En.relative(ts, ts + 180), "3 minutes ago");
-        assert_eq!(Locale::En.relative(ts, ts + 3600), "1 hour ago");
-        assert_eq!(Locale::De.relative(ts, ts + 2 * 86_400), "vor 2 Tagen");
-        assert_eq!(Locale::En.relative(ts + 7200, ts), "in 2 hours");
-        assert_eq!(Locale::De.relative(ts, ts + 40), "vor 40 Sekunden");
+        assert_eq!(Locale::EN.date(ts), "Dec 13, 2026");
+        assert_eq!(Locale::DE.date(ts), "13. Dez. 2026");
+        assert_eq!(Locale::EN.datetime(ts), "Dec 13, 2026, 14:05 UTC");
+        assert_eq!(Locale::EN.date(0), "Jan 1, 1970");
+        assert_eq!(Locale::EN.date(-86_400), "Dec 31, 1969");
+        assert_eq!(Locale::EN.date(951_782_400), "Feb 29, 2000");
+        assert_eq!(Locale::EN.relative(ts, ts + 3), "just now");
+        assert_eq!(Locale::EN.relative(ts, ts + 180), "3 minutes ago");
+        assert_eq!(Locale::EN.relative(ts, ts + 3600), "1 hour ago");
+        assert_eq!(Locale::DE.relative(ts, ts + 2 * 86_400), "vor 2 Tagen");
+        assert_eq!(Locale::EN.relative(ts + 7200, ts), "in 2 hours");
+        assert_eq!(Locale::DE.relative(ts, ts + 40), "vor 40 Sekunden");
     }
 
     #[test]
     fn errors_map_to_texts() {
         use cove_core::codes;
         let e = cove_core::Error::conflict(codes::NAME_TAKEN);
-        assert_eq!(error_message(Locale::En, &e), "This name is taken.");
-        assert_eq!(error_message(Locale::De, &e), "Dieser Name ist vergeben.");
+        assert_eq!(error_message(Locale::EN, &e), "This name is taken.");
+        assert_eq!(error_message(Locale::DE, &e), "Dieser Name ist vergeben.");
         let e = cove_core::Error::invalid("name", codes::TOO_LONG);
-        assert_eq!(error_message(Locale::En, &e), "name: The value is too long.");
+        assert_eq!(error_message(Locale::EN, &e), "name: The value is too long.");
         assert_eq!(
-            error_message(Locale::De, &cove_core::Error::Forbidden),
+            error_message(Locale::DE, &cove_core::Error::Forbidden),
             "Das dürfen Sie nicht."
         );
         assert_eq!(
-            error_text(Locale::En, "no_such_code"),
+            error_text(Locale::EN, "no_such_code"),
             "An unknown error occurred."
         );
     }

@@ -22,6 +22,8 @@ pub struct ProfileRow {
     pub language: String,
     /// `system`, `light` or `dark`.
     pub theme: String,
+    /// The form of German (`formal`, `informal`), empty: the instance's default (migration 0059).
+    pub german_address: String,
     /// The time of the last change.
     pub updated_at: Timestamp,
 }
@@ -32,7 +34,7 @@ pub async fn get<'e>(
     user: UserId,
 ) -> Result<Option<ProfileRow>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT biography, website, language, theme, updated_at FROM user_profiles WHERE user_id = $1",
+        "SELECT biography, website, language, theme, german_address, updated_at FROM user_profiles WHERE user_id = $1",
     )
     .bind(user)
     .fetch_optional(executor)
@@ -43,16 +45,18 @@ pub async fn get<'e>(
 /// Writes the profile of a user, replacing an earlier one.
 pub async fn set(tx: &mut WriteTx, user: UserId, profile: &ProfileRow) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO user_profiles (user_id, biography, website, language, theme, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6) \
+        "INSERT INTO user_profiles (user_id, biography, website, language, theme, german_address, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
          ON CONFLICT (user_id) DO UPDATE SET biography = excluded.biography, website = excluded.website, \
-         language = excluded.language, theme = excluded.theme, updated_at = excluded.updated_at",
+         language = excluded.language, theme = excluded.theme, german_address = excluded.german_address, \
+         updated_at = excluded.updated_at",
     )
     .bind(user)
     .bind(&profile.biography)
     .bind(&profile.website)
     .bind(&profile.language)
     .bind(&profile.theme)
+    .bind(&profile.german_address)
     .bind(profile.updated_at)
     .execute(tx)
     .await?;

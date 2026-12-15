@@ -17,7 +17,7 @@ use crate::extract::CsrfToken;
 use crate::layer::{Resolved, append_cookie};
 use crate::pages::{page, query_field, safe_redirect, session_redirect, set_session_cookies};
 use crate::renderer::AuthPage;
-use crate::texts::{self, Texts};
+use crate::texts::Texts;
 use crate::{AuthWeb, REDIRECT_PARAMETER, SIGN_IN_PATH, cookies};
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -89,7 +89,7 @@ async fn start_over(auth: &AuthWeb, t: &'static Texts, csrf: &CsrfToken, redirec
 /// `GET /user/login/second-factor`.
 pub(crate) async fn page_handler(State(auth): State<AuthWeb>, request: Request) -> Response {
     let (parts, _) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
@@ -119,7 +119,7 @@ struct CodeForm {
 /// `POST /user/login/second-factor`.
 pub(crate) async fn answer(State(auth): State<AuthWeb>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };

@@ -13,7 +13,7 @@
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::post;
 use cove_auth_web::{SignedInUser, Viewer};
@@ -336,7 +336,6 @@ fn parse_issue(text: &str, here: &RepoRef) -> Option<IssueRef> {
 async fn dependencies(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -365,22 +364,13 @@ async fn dependencies(
             .map(|_| Some("side-dependencies".to_owned()))
         }
     };
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 /// Put the issue on a project's board, or take it off.
 async fn project(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -413,21 +403,12 @@ async fn project(
         }
     }
     .map(|()| Some("side-projects".to_owned()));
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 async fn time(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -472,15 +453,7 @@ async fn time(
         _ => Err(Error::invalid("action", cove_core::codes::INVALID)),
     }
     .map(|()| Some("side-time".to_owned()));
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 // ---------------------------------------------------------------------------------------------------

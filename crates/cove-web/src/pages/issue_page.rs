@@ -12,7 +12,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::{SignedInUser, Viewer};
@@ -31,7 +31,7 @@ use super::markup::{self, Targets};
 use super::repo_header::{self, RepoHeader};
 use super::shell::Shell;
 use super::{label_css, repo_header::FormErrors};
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 /// Timeline entries per page.
@@ -784,7 +784,6 @@ macro_rules! prepare {
 pub(super) async fn finish(
     ctx: &Ctx,
     user: &SignedInUser,
-    headers: &HeaderMap,
     loc: &Loc<'_>,
     result: Result<Option<String>, Error>,
     draft: Option<String>,
@@ -799,7 +798,7 @@ pub(super) async fn finish(
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(Error::Unauthenticated) => Redirect::to(&super::shell::sign_in_url(path)).into_response(),
         Err(error) => {
-            let locale = Locale::for_request(headers);
+            let locale = crate::i18n::current();
             let errors = FormErrors::from_error(locale, &error, "body");
             let text = errors
                 .get("body")
@@ -826,7 +825,6 @@ pub(super) async fn finish(
 async fn comment(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -869,7 +867,6 @@ async fn comment(
     finish(
         &ctx,
         &user,
-        &headers,
         &Loc::new(&owner, &name, number, &path),
         result.map(|()| anchor),
         Some(text),
@@ -888,7 +885,6 @@ fn reason_of(value: &str) -> StateReason {
 async fn title(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -908,21 +904,12 @@ async fn title(
     )
     .await
     .map(|_| None);
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 async fn state(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -937,15 +924,7 @@ async fn state(
         issues::close_issue(&ctx, user.actor(), reference, reason_of(form.get("reason"))).await
     }
     .map(|_| None);
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 /// The form value of a label in the sidebar: `r<id>` for the repository's, `o<id>` for the
@@ -977,7 +956,6 @@ fn label_from_value(value: &str) -> LabelRef {
 async fn labels(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -1020,21 +998,12 @@ async fn labels(
         Ok(Some("sidebar".to_owned()))
     }
     .await;
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 async fn milestone(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -1048,21 +1017,12 @@ async fn milestone(
     let result = issues::set_issue_milestone(&ctx, user.actor(), reference, target)
         .await
         .map(|_| Some("sidebar".to_owned()));
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 async fn assignees(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -1081,21 +1041,12 @@ async fn assignees(
         issues::add_assignee(&ctx, user.actor(), change).await
     }
     .map(|_| Some("sidebar".to_owned()));
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 async fn edit_comment(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number, id)): Path<(String, String, String, i64)>,
     body: Bytes,
 ) -> Response {
@@ -1115,15 +1066,7 @@ async fn edit_comment(
     )
     .await
     .map(|_| Some(format!("comment-{id}")));
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
 #[derive(Template)]
@@ -1168,7 +1111,6 @@ async fn delete_page(
 async fn delete_comment(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number, id)): Path<(String, String, String, i64)>,
     body: Bytes,
 ) -> Response {
@@ -1180,13 +1122,5 @@ async fn delete_comment(
     let result = issues::delete_comment(&ctx, user.actor(), reference, CommentId::new(id))
         .await
         .map(|()| None);
-    finish(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-        None,
-    )
-    .await
+    finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }

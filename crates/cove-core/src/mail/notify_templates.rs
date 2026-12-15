@@ -1,8 +1,7 @@
-//! The templates of notification mails (E13.4), English and German, text and HTML.
+//! The templates of notification mails (E13.4), in the recipient's language and form of address, text and HTML.
 
-use super::Language;
 use super::notify::{NotificationMail, NotifyEvent};
-use super::render::{Doc, Prepared, Site, footer};
+use super::render::{Doc, Prepared, Site, Texts, footer};
 use crate::notifications::Reason;
 
 /// The host part of the instance URL, for the right-hand side of message ids.
@@ -37,106 +36,51 @@ fn root_id(site: &Site, thread: i64) -> String {
     format!("<cove-t{thread}@{}>", id_host(&site.base_url))
 }
 
-pub(super) fn render(site: &Site, language: Language, n: &NotificationMail) -> Prepared {
-    let de = language == Language::De;
-    let t = |en: String, de_text: String| if de { de_text } else { en };
-    let thing = if n.pull_request {
-        t("pull request".to_owned(), "Pull Request".to_owned())
+pub(super) fn render(site: &Site, texts: &Texts, n: &NotificationMail) -> Prepared {
+    let thing = texts.get(if n.pull_request {
+        "notify.thing_pull_request"
     } else {
-        t("issue".to_owned(), "Issue".to_owned())
-    };
+        "notify.thing_issue"
+    });
     let who = if n.actor.is_empty() {
-        t("Someone".to_owned(), "Jemand".to_owned())
+        texts.get("notify.someone")
     } else {
         n.actor.clone()
     };
-    let number = n.number;
-    let heading = match n.event {
-        NotifyEvent::Opened => t(
-            format!("{who} opened {thing} #{number}"),
-            format!("{who} hat {thing} #{number} er\u{f6}ffnet"),
-        ),
-        NotifyEvent::Commented => t(
-            format!("{who} commented on {thing} #{number}"),
-            format!("{who} hat {thing} #{number} kommentiert"),
-        ),
-        NotifyEvent::Mentioned => t(
-            format!("{who} mentioned you in {thing} #{number}"),
-            format!("{who} hat Sie in {thing} #{number} erw\u{e4}hnt"),
-        ),
-        NotifyEvent::Assigned => t(
-            format!("{who} assigned {thing} #{number} to you"),
-            format!("{who} hat Ihnen {thing} #{number} zugewiesen"),
-        ),
-        NotifyEvent::Closed => t(
-            format!("{who} closed {thing} #{number}"),
-            format!("{who} hat {thing} #{number} geschlossen"),
-        ),
-        NotifyEvent::Reopened => t(
-            format!("{who} reopened {thing} #{number}"),
-            format!("{who} hat {thing} #{number} wieder ge\u{f6}ffnet"),
-        ),
-        NotifyEvent::ReviewApproved => t(
-            format!("{who} approved {thing} #{number}"),
-            format!("{who} hat {thing} #{number} freigegeben"),
-        ),
-        NotifyEvent::ReviewChangesRequested => t(
-            format!("{who} requested changes on {thing} #{number}"),
-            format!("{who} hat \u{c4}nderungen an {thing} #{number} angefordert"),
-        ),
-        NotifyEvent::ReviewCommented => t(
-            format!("{who} reviewed {thing} #{number}"),
-            format!("{who} hat {thing} #{number} begutachtet"),
-        ),
-        NotifyEvent::Merged => t(
-            format!("{who} merged {thing} #{number}"),
-            format!("{who} hat {thing} #{number} zusammengef\u{fc}hrt"),
-        ),
+    let number = n.number.to_string();
+    let event = match n.event {
+        NotifyEvent::Opened => "opened",
+        NotifyEvent::Commented => "commented",
+        NotifyEvent::Mentioned => "mentioned",
+        NotifyEvent::Assigned => "assigned",
+        NotifyEvent::Closed => "closed",
+        NotifyEvent::Reopened => "reopened",
+        NotifyEvent::ReviewApproved => "review_approved",
+        NotifyEvent::ReviewChangesRequested => "review_changes_requested",
+        NotifyEvent::ReviewCommented => "review_commented",
+        NotifyEvent::Merged => "merged",
     };
-    let why = match n.reason {
-        Reason::Mentioned => t(
-            "You receive this because you were mentioned.".to_owned(),
-            "Sie erhalten dies, weil Sie erw\u{e4}hnt wurden.".to_owned(),
-        ),
-        Reason::Assigned => t(
-            "You receive this because you were assigned.".to_owned(),
-            "Sie erhalten dies, weil Ihnen die Aufgabe zugewiesen wurde.".to_owned(),
-        ),
-        Reason::Subscribed => t(
-            "You receive this because you take part in this conversation.".to_owned(),
-            "Sie erhalten dies, weil Sie an dieser Unterhaltung teilnehmen.".to_owned(),
-        ),
-        Reason::Watching => t(
-            "You receive this because you watch this repository.".to_owned(),
-            "Sie erhalten dies, weil Sie dieses Repository beobachten.".to_owned(),
-        ),
-    };
+    let heading = texts.format(
+        &format!("notify.heading.{event}"),
+        &[("who", &who), ("thing", &thing), ("number", &number)],
+    );
+    let why = texts.get(match n.reason {
+        Reason::Mentioned => "notify.reason.mentioned",
+        Reason::Assigned => "notify.reason.assigned",
+        Reason::Subscribed => "notify.reason.subscribed",
+        Reason::Watching => "notify.reason.watching",
+    });
     let mut footer_lines = vec![
         why,
-        t(
-            format!("Unsubscribe from this conversation: {}", n.unsubscribe_url),
-            format!("Diese Unterhaltung abbestellen: {}", n.unsubscribe_url),
-        ),
-        t(
-            format!("Choose which notifications are mailed: {}", n.preferences_url),
-            format!(
-                "Festlegen, welche Benachrichtigungen per E-Mail kommen: {}",
-                n.preferences_url
-            ),
-        ),
+        texts.format("notify.unsubscribe", &[("url", &n.unsubscribe_url)]),
+        texts.format("notify.preferences", &[("url", &n.preferences_url)]),
     ];
-    footer_lines.extend(footer(site, language));
+    footer_lines.extend(footer(site, texts));
     let doc = Doc {
         heading,
         paragraphs: vec![format!("{} \u{b7} {}", n.repository, n.title)],
         quote: n.excerpt.clone(),
-        button: Some((
-            t(
-                "View it on the forge".to_owned(),
-                "In der Forge ansehen".to_owned(),
-            ),
-            n.url.clone(),
-        )),
+        button: Some((texts.get("notify.view"), n.url.clone())),
         footer: footer_lines,
     };
 
@@ -158,7 +102,7 @@ pub(super) fn render(site: &Site, language: Language, n: &NotificationMail) -> P
         to: String::new(),
         subject,
         text: doc.text(),
-        html: doc.html(language),
+        html: doc.html(texts.language()),
         message_id: Some(message_id),
         in_reply_to: (!opened).then(|| root.clone()),
         references: if opened { Vec::new() } else { vec![root] },
