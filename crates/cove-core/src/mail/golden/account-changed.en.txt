@@ -1,0 +1,30 @@
+Subject: [Forge] Your password was changed
+
+=== text ===
+Your password was changed
+
+Hello alice, the password of your account on Forge was just changed with a reset link, and all your sessions were ended.
+
+If this was not you, ask the administrators of the instance for help at once.
+
+Open the forge:
+https://forge.example.org
+
+-- 
+You receive this message from Forge (https://forge.example.org).
+=== html ===
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Your password was changed</title></head>
+<body style="margin:0;padding:16px;background:#f4f4f5;font-family:sans-serif;color:#18181b">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;padding:24px;border-radius:6px">
+<h1 style="font-size:20px;margin:0 0 16px">Your password was changed</h1>
+<p style="margin:0 0 16px;line-height:1.5">Hello alice, the password of your account on Forge was just changed with a reset link, and all your sessions were ended.</p>
+<p style="margin:0 0 16px;line-height:1.5">If this was not you, ask the administrators of the instance for help at once.</p>
+<p style="margin:0 0 16px"><a href="https://forge.example.org" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:4px">Open the forge</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:#52525b;word-break:break-all">https://forge.example.org</p>
+<hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 12px">
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">You receive this message from Forge (https://forge.example.org).</p>
+</div>
+</body>
+</html>

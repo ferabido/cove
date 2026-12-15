@@ -18,7 +18,7 @@ use crate::users::{self, UpdatePreferences, UserRef};
 use crate::{Actor, PageRequest};
 
 /// The queued `mail.send` jobs, oldest first, as messages.
-async fn queued(f: &Fixture) -> Vec<Outgoing> {
+pub(super) async fn queued(f: &Fixture) -> Vec<Outgoing> {
     let page = jobs::list_jobs(
         f.ctx(),
         &Actor::System,

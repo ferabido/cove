@@ -38,6 +38,7 @@ struct Inner {
     settings: Settings,
     sign_ins: SignInThrottle,
     registrations: RegistrationThrottle,
+    mail_throttle: crate::mail::MailThrottle,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     mail: MailPolicy,
 }
@@ -199,6 +200,11 @@ impl Ctx {
         &self.inner.registrations
     }
 
+    /// The limits of the mail anonymous callers can cause (password reset requests).
+    pub(crate) fn mail_throttle(&self) -> &crate::mail::MailThrottle {
+        &self.inner.mail_throttle
+    }
+
     /// Fetches client metadata documents, when the wiring supplied a fetcher.
     pub(crate) fn client_metadata_fetcher(&self) -> Option<&Arc<dyn ClientMetadataFetcher>> {
         self.inner.metadata_fetcher.as_ref()
@@ -357,6 +363,7 @@ impl CtxBuilder {
                 settings: Settings::new(settings),
                 sign_ins: SignInThrottle::new(self.sign_in_limits),
                 registrations: RegistrationThrottle::default(),
+                mail_throttle: crate::mail::MailThrottle::default(),
                 metadata_fetcher: self.metadata_fetcher,
                 mail: self.mail,
             }),

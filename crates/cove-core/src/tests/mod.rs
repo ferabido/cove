@@ -17,6 +17,7 @@ mod issues_extras;
 mod issues_organize;
 mod issues_planning;
 mod jobs;
+mod mail_accounts;
 mod mail_notifications;
 mod mcp_oauth;
 mod notifications;

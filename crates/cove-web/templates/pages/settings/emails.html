@@ -1,0 +1,46 @@
+{% extends "layout/settings.html" %}
+{% block title %}{{ crate::i18n::t("emails.title") }}{% endblock %}
+{% block section %}
+<h2>{{ crate::i18n::t("emails.title") }}</h2>
+<p class="hint">{{ crate::i18n::t("emails.intro") }}</p>
+{%- if !mail_enabled %}
+<div class="alert alert-info" id="mail-disabled">{{ m::icon("info") }}<div>{{ crate::i18n::t("emails.mail_off") }}</div></div>
+{%- endif %}
+{%- if let Some(note) = note %}
+<div class="alert alert-success" role="status" id="emails-note">{{ m::icon("circle-check") }}<div>{{ note }}</div></div>
+{%- endif %}
+<ul class="box list" id="email-list">
+{%- for a in addresses %}
+<li class="list-item" data-email-id="{{ a.id }}">
+<div class="list-main"><strong class="address">{{ a.email }}</strong>
+{%- if a.primary %} <span class="badge badge-primary">{{ crate::i18n::t("emails.primary") }}</span>{%- endif %}
+{%- if a.verified %} <span class="badge badge-success">{{ crate::i18n::t("emails.verified") }}</span>{%- else %} <span class="badge badge-warning">{{ crate::i18n::t("emails.unverified") }}</span>{%- endif %}
+{%- if a.verified %} <span class="hint">{% if a.public %}{{ crate::i18n::t("emails.public") }}{% else %}{{ crate::i18n::t("emails.private") }}{% endif %}</span>{%- endif %}
+</div>
+<div class="list-actions">
+{%- if !a.primary && a.verified %}
+<form method="post" action="/user/settings/emails/{{ a.id }}/primary" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("emails.make_primary") }}</button></form>
+{%- endif %}
+{%- if !a.verified && mail_enabled %}
+<form method="post" action="/user/settings/emails/{{ a.id }}/resend" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("emails.resend") }}</button></form>
+{%- endif %}
+{%- if a.verified %}
+<form method="post" action="/user/settings/emails/{{ a.id }}/visibility" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="public" value="{% if a.public %}0{% else %}1{% endif %}"><button class="btn btn-sm" type="submit">{% if a.public %}{{ crate::i18n::t("emails.hide") }}{% else %}{{ crate::i18n::t("emails.show") }}{% endif %}</button></form>
+{%- endif %}
+{%- if !a.primary %}
+<form method="post" action="/user/settings/emails/{{ a.id }}/delete" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("emails.remove") }}</button></form>
+{%- endif %}
+</div>
+</li>
+{%- endfor %}
+</ul>
+<form class="box box-body form" method="post" action="/user/settings/emails" id="email-add">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="email">{{ crate::i18n::t("emails.add_label") }}</label>
+<input class="input" id="email" name="email" type="email" required autocomplete="email"{% if error.is_some() %} aria-invalid="true"{% endif %}>
+{%- if let Some(error) = error %}<p class="field-error" id="email-error">{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("emails.add_submit") }}</button></div>
+</form>
+{% endblock %}

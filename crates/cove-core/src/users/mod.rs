@@ -431,9 +431,23 @@ pub async fn update_user(ctx: &Ctx, actor: &Actor, input: UpdateUser) -> Result<
         if lower_email != row.lower_email && store::email_taken(uow.tx(), &lower_email, row.id).await? {
             return Err(Error::conflict(codes::EMAIL_TAKEN));
         }
-        row.email = email;
-        row.lower_email = lower_email;
-        email_changed = true;
+        if lower_email != row.lower_email || email != row.email {
+            // The new address is the primary one. One that the user typed themself is unverified until the
+            // link mailed to it is followed (E13.5); an administrator vouches for the address they set.
+            let by_self = actor.user_id() == Some(row.id);
+            let now = uow.now();
+            let verified = (!by_self).then_some(now);
+            let email_id =
+                cove_store::mail::replace_primary(uow.tx(), row.id, &email, &lower_email, verified, now)
+                    .await?;
+            if by_self {
+                crate::mail::accounts::issue_verification(ctx, &mut uow, row.id, &row.name, email_id, &email)
+                    .await?;
+            }
+            row.email = email;
+            row.lower_email = lower_email;
+            email_changed = true;
+        }
     }
     if let Some(display_name) = display_name {
         row.display_name = display_name.to_owned();
@@ -698,7 +712,7 @@ pub async fn set_password_params(ctx: &Ctx, actor: &Actor, params: PasswordParam
 }
 
 /// Loads the user a [`UserRef`] names from the last commit, or `NotFound`.
-async fn load(ctx: &Ctx, user: &UserRef) -> Result<UserRow, Error> {
+pub(crate) async fn load(ctx: &Ctx, user: &UserRef) -> Result<UserRow, Error> {
     let reader = ctx.store().reader();
     let row = match user {
         UserRef::Id(id) => store::get(reader, *id).await?,

@@ -267,6 +267,23 @@ pub async fn register(ctx: &Ctx, actor: &Actor, input: Register) -> Result<Regis
     };
     let mut uow = ctx.write(&Actor::System).await?;
     let row = insert_user(&mut uow, new, state).await?;
+    // A sign-up proves nothing about its address: it is verified when the link mailed to it is followed.
+    cove_store::mail::unverify_primary(uow.tx(), row.id).await?;
+    if let Some(address) = cove_store::mail::emails(uow.tx(), row.id)
+        .await?
+        .into_iter()
+        .find(|a| a.is_primary)
+    {
+        crate::mail::accounts::issue_verification(
+            ctx,
+            &mut uow,
+            row.id,
+            &row.name,
+            address.id,
+            &address.email,
+        )
+        .await?;
+    }
     if pending {
         let now = uow.now();
         store::add_pending(uow.tx(), row.id, now).await?;

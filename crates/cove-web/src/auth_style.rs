@@ -34,6 +34,8 @@ struct SignInPage<'a> {
     error: Option<&'a str>,
     /// The instance lets people register: link to the sign-up page.
     signup: bool,
+    /// The instance sends e-mail: link to the password reset.
+    forgot: bool,
 }
 
 #[derive(Template)]
@@ -92,6 +94,7 @@ impl PageRenderer for Styled {
                 redirect_to,
                 error: *error,
                 signup: users::registration_policy(&self.ctx) != RegistrationPolicy::Closed,
+                forgot: self.ctx.mail_enabled(),
             }
             .render(),
             AuthPage::SignedIn { texts, csrf } => SignedInPage {

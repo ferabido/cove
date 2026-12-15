@@ -11,11 +11,13 @@
 //! - [`send_test_mail`]: the administrators' test message.
 //! - `render.rs`: the templates, English and German, as plain functions (golden tests in `tests/golden`).
 
+pub mod accounts;
 mod addresses;
 pub mod notify;
 mod notify_templates;
 pub mod prefs;
 mod render;
+mod throttle;
 pub mod unsubscribe;
 
 use cove_store::StoreError;
@@ -31,11 +33,18 @@ use crate::instance::administer;
 use crate::uow::UnitOfWork;
 use crate::users::rules::check_email;
 
+pub use accounts::{
+    EmailAddress, LinkInfo, MAX_ADDRESSES, add_email_address, check_password_reset, describe_verification,
+    list_email_addresses, purge_mail_tokens, remove_email_address, request_password_reset,
+    resend_verification, reset_password, set_email_address_visibility, set_primary_email_address,
+    verify_email_address,
+};
 pub use notify::{NotificationMail, NotifyEvent, attach};
 pub use prefs::{
     MailClass, MailPreferences, UpdateMailPreferences, get_mail_preferences, update_mail_preferences,
 };
 pub use render::{Prepared, prepare};
+pub(crate) use throttle::MailThrottle;
 pub use unsubscribe::UnsubscribeTarget;
 
 /// The name of the job that delivers one message.
@@ -125,6 +134,30 @@ pub enum Content {
     },
     /// A notification about an issue or pull request (E13.4).
     Notification(notify::NotificationMail),
+    /// The link that verifies an address (E13.5). The token is the secret; the job holds it until it is
+    /// sent (dead jobs are visible to administrators only).
+    VerifyAddress {
+        /// The user name.
+        name: String,
+        /// The token of the link.
+        token: String,
+        /// How long the link works, for the text.
+        valid_hours: u32,
+    },
+    /// The link that resets a password (E13.5).
+    PasswordReset {
+        /// The user name.
+        name: String,
+        /// The token of the link.
+        token: String,
+        /// How long the link works, for the text.
+        valid_minutes: u32,
+    },
+    /// The notice that a password was changed with a reset link (E13.5).
+    PasswordChanged {
+        /// The user name.
+        name: String,
+    },
 }
 
 impl Outgoing {
@@ -314,6 +347,40 @@ mod tests {
                 );
                 let prepared = render(&golden::site(), &out);
                 assert_eq!(prepared.to, "carol@example.org");
+                golden::check(name, &prepared, lang);
+            }
+        }
+    }
+
+    #[test]
+    fn the_account_templates_in_both_languages() {
+        let cases = [
+            (
+                "account-verify",
+                Content::VerifyAddress {
+                    name: "alice".into(),
+                    token: "TOKEN".into(),
+                    valid_hours: 72,
+                },
+            ),
+            (
+                "account-reset",
+                Content::PasswordReset {
+                    name: "alice".into(),
+                    token: "TOKEN".into(),
+                    valid_minutes: 60,
+                },
+            ),
+            (
+                "account-changed",
+                Content::PasswordChanged { name: "alice".into() },
+            ),
+        ];
+        for lang in [Language::En, Language::De] {
+            for (name, content) in &cases {
+                let out = Outgoing::new("alice@example.org", lang, content.clone());
+                let prepared = render(&golden::site(), &out);
+                assert!(prepared.list_unsubscribe.is_none() && prepared.message_id.is_none());
                 golden::check(name, &prepared, lang);
             }
         }

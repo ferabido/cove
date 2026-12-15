@@ -282,6 +282,10 @@ pub mod codes {
     pub const LIMIT_REACHED: &str = "limit_reached";
     /// The instance sends no e-mail (`mail.enabled` is off).
     pub const MAIL_DISABLED: &str = "mail_disabled";
+    /// The primary e-mail address cannot be removed.
+    pub const PRIMARY_EMAIL: &str = "primary_email";
+    /// An e-mail address that was not verified cannot be made the primary one.
+    pub const UNVERIFIED_EMAIL: &str = "unverified_email";
 }
 
 #[cfg(test)]
