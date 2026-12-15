@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "column": {
+        "description": "The column's id.",
+        "type": "integer"
+      },
+      "confirm": {
+        "description": "The column's title, to confirm which one goes. A wrong title changes nothing.",
+        "type": "string"
+      },
+      "project": {
+        "description": "The project's id.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "project",
+      "column",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What was deleted.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

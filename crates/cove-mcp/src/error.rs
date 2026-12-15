@@ -284,6 +284,15 @@ fn conflict_message(code: &str) -> &'static str {
         codes::HAS_OPEN_BLOCKERS => {
             "The issue has open blockers and this repository does not allow closing it then. Close the blockers (get_issue_dependencies), remove the dependency, or turn block_close_with_open_blockers off with update_issue_settings."
         }
+        codes::STALE_BOARD => {
+            "The board changed since you read it, or a neighbour card or column moved away. Read it again with get_project and decide the move again."
+        }
+        codes::DEFAULT_COLUMN => {
+            "The default column cannot be deleted. Make another column the default with update_project_column (default: true) first."
+        }
+        codes::PROJECT_CLOSED => {
+            "The project is closed and takes no new cards. Reopen it with update_project (state open)."
+        }
         codes::TIME_TRACKING_DISABLED => {
             "Time tracking is switched off for this repository. An administrator turns it on with update_issue_settings."
         }
