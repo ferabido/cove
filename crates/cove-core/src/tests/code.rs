@@ -1009,3 +1009,55 @@ async fn the_accessible_repositories_are_the_roots_of_the_resource_tree() {
         [("cove://alice/alpha/HEAD/".to_owned(), "alice/alpha".to_owned())]
     );
 }
+
+#[tokio::test]
+async fn directory_listings_use_the_last_commit_cache() {
+    let f = Fixture::new().await;
+    let (repo, git) = history(&f, "demo", Visibility::Public).await;
+    let a = alice(&f);
+    let list = ListDirectory {
+        repo: repo.clone(),
+        rev: None,
+        path: String::new(),
+        last_commits: true,
+        page: PageRequest::first(),
+    };
+    let first = code::list_directory(f.ctx(), &a, list.clone()).await.unwrap();
+    assert_eq!(first.last_commits, LastCommitsStatus::Complete);
+    let before = f.ctx().last_commit_stats();
+    assert_eq!((before.computed, before.hits), (1, 0));
+
+    let calls = f.storage().executor().stats().calls;
+    let second = code::list_directory(f.ctx(), &a, list.clone()).await.unwrap();
+    assert_eq!(second.entries, first.entries);
+    let after = f.ctx().last_commit_stats();
+    assert_eq!(after.hits, 1, "the second listing is served from the cache");
+    // The listing itself and the batch read of the summaries; no history walk.
+    assert_eq!(f.storage().executor().stats().calls - calls, 2);
+
+    // A commit that touches one file reuses the map of the unchanged directory `src`.
+    let src = ListDirectory {
+        path: "src".into(),
+        ..list.clone()
+    };
+    code::list_directory(f.ctx(), &a, src.clone()).await.unwrap();
+    git.test_commit(
+        "main",
+        &[TestEdit::file("README.md", "# demo\nagain\n")],
+        "fourth",
+        T + 50,
+    )
+    .unwrap();
+    code::list_directory(f.ctx(), &a, src).await.unwrap();
+    assert_eq!(f.ctx().last_commit_stats().reused, 1);
+    let third = code::list_directory(f.ctx(), &a, list).await.unwrap();
+    let readme = third
+        .entries
+        .items
+        .iter()
+        .find(|e| e.name == "README.md")
+        .unwrap();
+    assert_eq!(readme.last_commit.as_ref().unwrap().summary, "fourth");
+    let src_entry = third.entries.items.iter().find(|e| e.name == "src").unwrap();
+    assert_eq!(src_entry.last_commit.as_ref().unwrap().summary, "second");
+}

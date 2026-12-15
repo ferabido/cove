@@ -1,6 +1,6 @@
 //! Directories and file search (E07.1).
 
-use std::time::Duration;
+use std::collections::HashMap;
 
 use cove_git::code as git;
 use serde::Serialize;
@@ -10,12 +10,10 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::deadline::library_deadline;
 use crate::error::{Error, codes};
+use crate::last_commits::last_commits_for_dir;
 use crate::page::{Page, PageRequest};
 use crate::repos::RepoRef;
 
-/// How long the walk for the last commit per entry may take before the remaining entries are marked
-/// incomplete.
-pub const LAST_COMMIT_BUDGET: Duration = Duration::from_secs(2);
 /// The file search stops after this many tree entries.
 pub const MAX_FIND_VISITED: usize = 200_000;
 /// The longest search query.
@@ -127,45 +125,60 @@ pub(crate) struct LastCommitQuery<'a> {
     pub(crate) commit: &'a str,
     /// The directory, normalised.
     pub(crate) dir: &'a str,
-    /// The tree id of the directory (hex): what the answer depends on besides the commit.
-    pub(crate) tree: &'a str,
     /// The entry names.
     pub(crate) names: &'a [String],
 }
 
-/// THE place that finds the last commit per directory entry. Today it walks (`last_commits` of the
-/// library, within [`LAST_COMMIT_BUDGET`]); the last-commit cache (E07.6) is inserted here, keyed by
-/// repository, commit, directory and name, with `tree` as a cheap freshness check.
+/// THE place that finds the last commit per directory entry (E07.6): the last-commit cache
+/// ([`crate::last_commits::last_commits_for_dir`]: a hit, a copy of the parent's map, or one walk with the
+/// short budget and a job for the rest) answers with commit ids, and one batched read of those commits
+/// gives their summaries. An entry the walk did not reach has no commit and `complete` is `false`.
 pub(crate) async fn lookup_last_commits(ctx: &Ctx, query: LastCommitQuery<'_>) -> Result<LastCommits, Error> {
-    tracing::debug!(repo = %query.repo, tree = query.tree, dir = query.dir, "last commits: no cache yet");
-    let found = ctx
-        .repos()
-        .entry_last_commits(
-            query.repo.get(),
-            git::LastCommitsRequest {
-                commit: query.commit.to_owned(),
-                path: query.dir.to_owned(),
-                names: query.names.to_vec(),
-                budget: LAST_COMMIT_BUDGET,
-            },
-            library_deadline(GIT_TIMEOUT),
-        )
-        .await
-        .map_err(|e| git_error(query.repo, "look up last commits", e))?;
-    Ok(LastCommits {
-        commits: found
-            .entries
-            .into_iter()
-            .map(|(_, c)| c.map(CommitSummary::from))
-            .collect(),
-        complete: found.complete,
-    })
+    let map = last_commits_for_dir(ctx, query.repo, query.commit, query.dir).await?;
+    let by_name: HashMap<&str, &str> = map
+        .entries
+        .iter()
+        .filter_map(|e| Some((e.name.as_str(), e.commit.as_deref()?)))
+        .collect();
+    // The commits of the entries asked for, each once, in the order they are first needed.
+    let mut ids: Vec<String> = Vec::new();
+    for name in query.names {
+        if let Some(id) = by_name.get(name.as_str())
+            && !ids.iter().any(|known| known == id)
+        {
+            ids.push((*id).to_owned());
+        }
+    }
+    let heads = if ids.is_empty() {
+        Vec::new()
+    } else {
+        ctx.repos()
+            .commit_heads(query.repo.get(), ids, library_deadline(GIT_TIMEOUT))
+            .await
+            .map_err(|e| git_error(query.repo, "read the last commits", e))?
+    };
+    let heads: HashMap<String, CommitSummary> = heads
+        .into_iter()
+        .map(|head| (head.id.to_hex(), CommitSummary::from(head)))
+        .collect();
+    let mut complete = map.complete;
+    let commits: Vec<Option<CommitSummary>> = query
+        .names
+        .iter()
+        .map(|name| {
+            let found = by_name.get(name.as_str()).and_then(|id| heads.get(*id)).cloned();
+            complete &= found.is_some();
+            found
+        })
+        .collect();
+    Ok(LastCommits { commits, complete })
 }
 
 /// Lists a directory at a revision a page at a time: directories first, then files, links and
 /// submodules, each group by name. The cursor is the last entry. With `last_commits` the last commit of
-/// every entry of the page is looked up within [`LAST_COMMIT_BUDGET`]; entries it did not reach have none
-/// and the status is [`LastCommitsStatus::Incomplete`].
+/// every entry of the page is looked up through the last-commit cache (`last_commits.quick_budget_ms` for
+/// a walk, a job for the rest); entries it did not reach have none and the status is
+/// [`LastCommitsStatus::Incomplete`].
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `revision` (`unknown`, `ambiguous`),
 /// `path` (`unknown`, `not_a_directory`, `invalid`), `cursor`; `DeadlineExceeded`.
@@ -217,7 +230,6 @@ pub async fn list_directory(ctx: &Ctx, actor: &Actor, input: ListDirectory) -> R
                 repo: id,
                 commit: &listing.revision.commit.to_hex(),
                 dir: &listing.path,
-                tree: &listing.tree.to_hex(),
                 names: &names,
             },
         )
