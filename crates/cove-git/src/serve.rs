@@ -136,6 +136,21 @@ impl UploadRequest {
     }
 }
 
+impl UploadRequest {
+    /// A whole conversation over one connection (git over SSH): `body` is what the client sends, the
+    /// response is what goes back, starting with the advertisement. `git_protocol` is the value of the
+    /// `GIT_PROTOCOL` variable the client sent.
+    #[must_use]
+    pub fn stateful(git_protocol: Option<String>, body: RequestBody) -> UploadRequest {
+        UploadRequest {
+            git_protocol,
+            kind: UploadKind::Stateful,
+            body,
+            gzip: false,
+        }
+    }
+}
+
 impl std::fmt::Debug for UploadRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("UploadRequest")
@@ -154,6 +169,9 @@ pub enum UploadKind {
     Advertise,
     /// One round of the conversation (`POST git-upload-pack`).
     Rpc,
+    /// The whole conversation on one connection (git over SSH): the library's stateful mode, the
+    /// advertisement included, no `# service=` header, the body is the client's standard input.
+    Stateful,
 }
 
 /// The response of a fetch: the body as a stream. Dropping it cancels the work.
@@ -588,7 +606,11 @@ impl Read for ChannelReader {
                 Some(Ok(chunk)) => self.current = chunk,
                 Some(Err(e)) => return Err(e),
                 None if self.cancel.is_cancelled() => {
-                    return Err(io::Error::new(io::ErrorKind::Interrupted, "request cancelled"));
+                    // Not `Interrupted`: standard read loops (`read_exact`) retry that kind forever.
+                    return Err(io::Error::new(
+                        io::ErrorKind::ConnectionAborted,
+                        "request cancelled",
+                    ));
                 }
                 None => return Ok(0),
             }

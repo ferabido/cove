@@ -128,23 +128,18 @@ async fn password_and_keyboard_interactive_logins_are_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_are_refused_with_a_message_by_default() {
+async fn other_commands_are_refused_with_a_message_by_default() {
     let f = fixture(None).await;
     let key = f.client.keygen("alice", "ed25519");
     f.keys.allow_key(&key, "alice");
     let out = f
         .client
-        .run(
-            f.server.ssh_addr(),
-            Some(&key),
-            &[],
-            &["git-upload-pack", "'/alice/repo.git'"],
-        )
+        .run(f.server.ssh_addr(), Some(&key), &[], &["ls", "-l"])
         .await;
     assert_eq!(out.status, 1, "{out:?}");
     assert!(out.stdout.is_empty(), "{out:?}");
     assert!(
-        out.stderr.contains("running commands over SSH is not supported"),
+        out.stderr.contains("only git-upload-pack and git-receive-pack"),
         "{out:?}"
     );
     f.server.shutdown().await;

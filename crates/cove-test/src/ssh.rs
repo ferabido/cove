@@ -150,7 +150,7 @@ impl SshClient {
         let output = Command::new(&self.keygen)
             .args(["-q", "-t", kind, "-N", "", "-C", name, "-f"])
             .arg(&private)
-            .output()
+            .output_registered()
             .expect("run ssh-keygen");
         assert!(
             output.status.success(),
@@ -165,7 +165,7 @@ impl SshClient {
         let listing = Command::new(&self.keygen)
             .args(["-l", "-E", "sha256", "-f"])
             .arg(&private)
-            .output()
+            .output_registered()
             .expect("run ssh-keygen -l");
         let text = String::from_utf8_lossy(&listing.stdout).into_owned();
         let fingerprint = text
@@ -178,6 +178,51 @@ impl SshClient {
             public,
             fingerprint,
         }
+    }
+
+    /// Starts `ssh` with `command` and a standard input that stays open (a client that sends nothing and
+    /// does not close), registered as a harness child. The caller ends it with `kill` and `wait`.
+    pub fn spawn_held(&self, addr: SocketAddr, key: &ClientKey, command: &[&str]) -> std::process::Child {
+        let mut cmd = Command::new(&self.ssh);
+        cmd.env_clear()
+            .env("HOME", self.dir.path())
+            .args(["-F", "/dev/null", "-T"])
+            .arg("-o")
+            .arg(format!("UserKnownHostsFile={}", self.known_hosts().display()))
+            .args([
+                "-o",
+                "GlobalKnownHostsFile=/dev/null",
+                "-o",
+                "StrictHostKeyChecking=accept-new",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "IdentityAgent=none",
+                "-o",
+                "LogLevel=ERROR",
+            ])
+            .arg("-i")
+            .arg(&key.private)
+            .args(["-p", &addr.port().to_string(), "-l", "git"])
+            .arg(addr.ip().to_string())
+            .args(command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        crate::processes::spawn(&mut cmd).expect("run ssh")
+    }
+
+    /// The value of `GIT_SSH_COMMAND` that makes the `git` or `rgit` client use this isolated OpenSSH with
+    /// `key` (the port comes from the `ssh://` URL). Nothing of the machine's `~/.ssh` or agent is read.
+    pub fn git_ssh_command(&self, key: &ClientKey) -> String {
+        format!(
+            "{} -F /dev/null -o UserKnownHostsFile={} -o GlobalKnownHostsFile=/dev/null \
+             -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o IdentityAgent=none \
+             -o BatchMode=yes -o ConnectTimeout=20 -o LogLevel=ERROR -i {}",
+            self.ssh.display(),
+            self.known_hosts().display(),
+            key.private.display()
+        )
     }
 
     /// Runs `ssh` against `addr` as the login `git`, with `key` when given and `options` (each a `-o`
@@ -235,7 +280,7 @@ impl SshClient {
         for (name, value) in env {
             cmd.env(name, value);
         }
-        let output = tokio::task::spawn_blocking(move || cmd.output())
+        let output = tokio::task::spawn_blocking(move || run_registered(&mut cmd))
             .await
             .expect("join")
             .expect("run ssh");
@@ -250,6 +295,27 @@ impl SshClient {
 impl Default for SshClient {
     fn default() -> Self {
         SshClient::new()
+    }
+}
+
+/// Runs a command to its end as a child the harness started (the server must have started none).
+fn run_registered(command: &mut Command) -> std::io::Result<std::process::Output> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = crate::processes::spawn(command)?;
+    let pid = child.id();
+    let output = child.wait_with_output();
+    crate::processes::forget(pid);
+    output
+}
+
+trait OutputRegistered {
+    fn output_registered(&mut self) -> std::io::Result<std::process::Output>;
+}
+
+impl OutputRegistered for Command {
+    fn output_registered(&mut self) -> std::io::Result<std::process::Output> {
+        self.stdin(Stdio::null());
+        run_registered(self)
     }
 }
 

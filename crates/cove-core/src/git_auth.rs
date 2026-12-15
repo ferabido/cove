@@ -236,9 +236,20 @@ async fn fail(ctx: &Ctx, key: &str, client: Option<IpAddr>, reason: &str, subjec
 }
 
 async fn record(ctx: &Ctx, outcome: Outcome, reason: &str, subject: Option<crate::UserId>) {
+    record_for(ctx, "git", outcome, reason, subject).await;
+}
+
+/// Writes an `auth.sign_in` entry for a git transport (`interface` is `git` for HTTP, `ssh` for SSH).
+pub(crate) async fn record_for(
+    ctx: &Ctx,
+    interface: &str,
+    outcome: Outcome,
+    reason: &str,
+    subject: Option<crate::UserId>,
+) {
     let mut entry = NewEntry::new(kinds::SIGN_IN)
         .outcome(outcome)
-        .detail("interface", "git");
+        .detail("interface", interface);
     entry = match outcome {
         Outcome::Blocked => entry.detail("step", reason),
         _ => entry.detail("reason", reason),

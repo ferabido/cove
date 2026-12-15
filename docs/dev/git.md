@@ -278,7 +278,7 @@ Tests: `crates/cove-test/tests/git_http_push.rs` (the harness has `EventLog` to 
 `cove_transport::ssh`: a `russh` 0.66 server inside the process (Apache-2.0; crypto backend `ring`, which
 rustls already brings, no aws-lc-rs and no OpenSSL; features `ring`, `cipher-aes-gcm`, `key-rsa`). Settings
 `ssh.*` (see `docs/config.md`); `ssh.enabled` switches it off, `ssh.listen` is `0.0.0.0:2222` by default.
-Git over SSH is E06.9, the key service E06.8, URLs and the advertised host E06.10.
+Git over SSH is E06.9 (below), the key service E06.8, URLs and the advertised host E06.10.
 
 - **Host keys**: `<data>/ssh/ssh_host_ed25519_key` (always) and `ssh_host_rsa_key` (`ssh.rsa_host_key`),
   OpenSSH format, created on the first start (temporary file, mode 0600, rename), `.pub` next to them. A
@@ -293,7 +293,8 @@ Git over SSH is E06.9, the key service E06.8, URLs and the advertised host E06.1
   login name, algorithm, `SHA256:` fingerprint, the OpenSSH public key line, the client address) when the key is
   offered and again after the signature is verified. `Some(SshIdentity { actor, name })` accepts. Password,
   keyboard-interactive and `none` answer the list `publickey`. The login name (`git@host`) is not an account.
-  Until the key service is wired in, `rgit-cove` uses a lookup that knows no key.
+  `rgit-cove` wires `cove_transport::ssh::KeyService` (see "Git over SSH" below). `KeyOffer::verified` tells the
+  two calls apart.
 - **Sessions**: no shell, no pty allocation. A shell request gets `Hi <name>! You've successfully
   authenticated, but rgit-cove does not provide shell access.` and exit status 0 (a pty request is accepted so
   that `ssh -tt` works; the greeting then ends in `\r\n`). `env` requests: only `GIT_PROTOCOL` (printable ASCII,
@@ -303,17 +304,55 @@ Git over SSH is E06.9, the key service E06.8, URLs and the advertised host E06.1
   `command` (UTF-8, at most 16 KiB; parsing and quoting belong to the handler) and `git_protocol`.
   `ExecChannel` gives `stdin()` (`AsyncRead`), `stdout()` and `stderr()` (`AsyncWrite`); the server sends exit
   status, EOF and close after the return. The default `RefuseExec` writes a message to standard error and exits
-  with 1. A write error means the client is gone: return.
+  with 1. A write error means the client is gone: return. `ExecChannel::closed()` completes when the client closes
+  the channel or the connection, or the server shuts down.
 - **Limits**: `ssh.max_connections`, `ssh.max_connections_per_address` (IPv6 per /64; an excess connection is
   closed before the banner), `ssh.auth_timeout_secs` (from connect, including the version exchange),
   `ssh.idle_timeout_secs`, `ssh.max_auth_attempts` per connection, 10 channels per connection. A refused login
   is answered after at least one second. Unread channel data is drained until a command takes the channel
   over, so a client cannot stall its own connection's loop.
-- **Shutdown**: `SshServer::shutdown` stops accepting, tells open connections to disconnect and cuts what is
-  left after `http.shutdown_grace_secs`. `Instance::shutdown` calls it first.
+- **Shutdown**: `SshServer::shutdown` first cancels every running command (`ExecChannel::closed`), stops accepting,
+  tells open connections to disconnect and cuts what is left after `http.shutdown_grace_secs`. `Instance::shutdown` calls it first.
 
 Tests: `crates/cove-transport/tests/ssh.rs` with the OpenSSH client; the harness has `SshClient` (isolated
 `ssh`/`ssh-keygen`: `-F /dev/null`, known hosts and `HOME` in a temporary directory), `StaticKeys` (the
 key lookup of a test), `EchoExec`, `TestServerBuilder::ssh_authenticator/ssh_exec` and `TestServer::ssh_addr`.
 The harness starts SSH on `127.0.0.1:0`; unit tests of `rgit-cove` that build `Settings` themselves switch it
 off.
+
+## Git over SSH (E06.9)
+
+`cove_transport::ssh::{KeyService, GitOverSsh}` are thin adapters; the decisions are in `cove_core::git_ssh`
+(and `git_auth`, so SSH and HTTP never differ) and the work is done by the serving lane through
+`cove_core::git_http`.
+
+- **Keys.** `git_ssh::login(ctx, fingerprint, verified, client)`: an offer is answered by "known and owner
+  active" (`ssh_keys::is_known_fingerprint`), after the signature `ssh_keys::authenticate_fingerprint` records
+  the use. A refusal is an `auth.sign_in` entry with `interface = ssh` and `reason` `unknown_key` or `key_gone`
+  (the client address is on the entry, the key is not) and counts in the sign-in throttle under the client
+  address (`blocked` entries while blocked). Deploy keys come with E05.7.
+- **Commands.** `git_ssh::parse_command` reads `git-upload-pack '<path>'`, `git-receive-pack '<path>'` and the
+  `git upload-pack` spelling. Quoting is the shell's for what git produces (single quotes, `'\''`, backslash);
+  double quotes, `$`, backticks, `;` `|` `&` and control characters refuse the line. The path is `owner/repo`
+  with an optional leading `/` and trailing `.git`, in the characters of repository names; `..`, `~user`,
+  absolute paths, a third segment, options and extra arguments are refused (`only ... can be run`, `the
+  repository must be given as owner/repository`). `git-upload-archive` answers that it is not supported
+  (E15.3). Every refusal is a message on standard error and exit status 1.
+- **Access.** `git_ssh::authorize` calls `git_auth::authorize` with the key owner as actor (never anonymous):
+  `NotFound` (private or missing: "repository not found"), `Forbidden` ("you do not have write access"),
+  `Conflict` (archived).
+- **Serving.** `UploadRequest::stateful` (`UploadKind::Stateful`) runs the library in its stateful mode
+  (`stateless_rpc = false`, advertisement included, no `# service=` line); protocol v2 comes from the
+  `GIT_PROTOCOL` environment request (`Protocol::from_git_protocol`). Fetch and push use `git_http::upload_pack`
+  and `receive_pack`, so the semaphore, limits (`git.max_push_bytes`), receive hooks (quarantine, `HEAD` on the
+  first push, `repository.pushed`) and the `repository: <url>` line are the same as over HTTP. The client's
+  standard input goes through a bounded queue into the lane's body channel, the output is written to the
+  channel as it is produced (back-pressure both ways).
+- **Cancellation.** The response stream is dropped (this cancels the library) when a write to the channel
+  fails, when `ExecChannel::closed()` fires (channel or connection closed, server shutdown), and when the
+  job ends. The lane's blocking reader reports a cancelled request as `ConnectionAborted`, not `Interrupted`
+  (a standard `read_exact` retries that kind forever, which kept a blocking thread spinning).
+
+Tests: `crates/cove-test/tests/git_ssh.rs` (git and rgit clients through `SshClient::git_ssh_command`, protocol v2,
+first push, collaborator and other-user cases, path tricks, failed login in the security log, shutdown); unit
+tests of the parser in `git_ssh.rs`.

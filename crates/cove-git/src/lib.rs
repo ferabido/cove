@@ -264,7 +264,9 @@ impl GitRepo {
 impl From<std::io::Error> for GitError {
     fn from(e: std::io::Error) -> GitError {
         match e.kind() {
-            std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::Interrupted => GitError::Cancelled,
+            std::io::ErrorKind::BrokenPipe
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::Interrupted => GitError::Cancelled,
             _ => GitError::Library(e.to_string()),
         }
     }

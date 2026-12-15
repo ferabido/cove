@@ -21,6 +21,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 
 use super::hostkeys::{HostKeyError, HostKeys};
 use super::limits::Limiter;
@@ -96,6 +97,9 @@ pub struct KeyOffer {
     pub public_key: String,
     /// The client's address.
     pub remote: SocketAddr,
+    /// `false` while the client only offers the key (the signature is not checked yet), `true` once it
+    /// proved it holds the key. Only a verified key may be recorded as used or count as a sign-in.
+    pub verified: bool,
 }
 
 /// Who a key belongs to, the answer of the [`SshAuthenticator`].
@@ -145,6 +149,7 @@ pub struct ExecRequest {
 pub struct ExecChannel {
     read: ChannelReadHalf,
     write: ChannelWriteHalf<Msg>,
+    closed: CancellationToken,
 }
 
 impl ExecChannel {
@@ -156,6 +161,19 @@ impl ExecChannel {
     /// What goes to the client's standard output.
     pub fn stdout(&self) -> impl AsyncWrite + 'static {
         self.write.make_writer()
+    }
+
+    /// Completes when the channel can no longer be used: the client closed the channel or the connection,
+    /// or the server is shutting down. A handler that waits for something other than the channel (a
+    /// computation) selects on this to stop early.
+    pub async fn closed(&self) {
+        self.closed.cancelled().await;
+    }
+
+    /// The token behind [`closed`](Self::closed), for code that needs it while it borrows the channel
+    /// otherwise (for example while reading [`stdin`](Self::stdin)).
+    pub fn closed_token(&self) -> CancellationToken {
+        self.closed.clone()
     }
 
     /// What goes to the client's standard error (shown by `ssh` and by git as `remote:` text).
@@ -213,6 +231,8 @@ struct Shared {
     limiter: Limiter,
     auth_timeout: Duration,
     shutdown_grace: Duration,
+    /// Cancelled when the server shuts down; the connections' and channels' tokens are its children.
+    shutdown: CancellationToken,
 }
 
 /// A running SSH server. Stop it with [`shutdown`](Self::shutdown); dropping it stops accepting too.
@@ -221,6 +241,7 @@ pub struct SshServer {
     local_addr: SocketAddr,
     fingerprints: Vec<String>,
     stop: watch::Sender<bool>,
+    shutdown: CancellationToken,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -253,6 +274,7 @@ impl SshServer {
             source,
         })?;
         let fingerprints = keys.fingerprints();
+        let shutdown = CancellationToken::new();
         let shared = Arc::new(Shared {
             config: Arc::new(russh_config(&config, keys)),
             authenticator,
@@ -260,6 +282,7 @@ impl SshServer {
             limiter: Limiter::new(config.max_connections, config.max_connections_per_address),
             auth_timeout: config.auth_timeout,
             shutdown_grace: config.shutdown_grace,
+            shutdown: shutdown.clone(),
         });
         let (stop, stopped) = watch::channel(false);
         let task = tokio::spawn(accept_loop(listener, shared, stopped));
@@ -268,6 +291,7 @@ impl SshServer {
             local_addr,
             fingerprints,
             stop,
+            shutdown,
             task,
         })
     }
@@ -284,6 +308,8 @@ impl SshServer {
 
     /// Stops accepting, gives open connections the configured grace to finish, then cuts them.
     pub async fn shutdown(self) {
+        // Running commands are told first, so they stop within the grace period.
+        self.shutdown.cancel();
         let _ = self.stop.send(true);
         let _ = self.task.await;
         tracing::info!("SSH server stopped");
@@ -400,6 +426,7 @@ async fn serve_connection(
         login: String::new(),
         identity: None,
         channels: HashMap::new(),
+        connection_closed: shared.shutdown.child_token(),
     };
     let started = tokio::time::Instant::now();
     // The protocol banner exchange is part of the time to authenticate: a client that connects and says
@@ -467,6 +494,8 @@ struct Slot {
     pty: bool,
     env_requests: usize,
     git_protocol: Option<String>,
+    /// Cancelled when the channel or the connection closes, or the server shuts down.
+    closed: CancellationToken,
 }
 
 /// Reads and drops what the client sends on a channel until a command takes the channel over: an unread
@@ -496,6 +525,14 @@ struct Connection {
     login: String,
     identity: Option<(SshIdentity, String)>,
     channels: HashMap<ChannelId, Slot>,
+    /// Cancelled when the connection ends (this handler is dropped) or the server shuts down.
+    connection_closed: CancellationToken,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.connection_closed.cancel();
+    }
 }
 
 impl Connection {
@@ -514,6 +551,7 @@ impl Connection {
             fingerprint,
             public_key,
             remote: self.remote,
+            verified: false,
         })
     }
 
@@ -522,8 +560,10 @@ impl Connection {
         user: &str,
         key: &PublicKey,
         algorithm: &Algorithm,
+        verified: bool,
     ) -> Option<(KeyOffer, SshIdentity)> {
-        let offer = self.offer(user, key, algorithm)?;
+        let mut offer = self.offer(user, key, algorithm)?;
+        offer.verified = verified;
         let identity = self.shared.authenticator.authenticate_key(&offer).await?;
         Some((offer, identity))
     }
@@ -541,14 +581,16 @@ impl Handler for Connection {
         user: &str,
         offer: PublicKeyOffer<'_>,
     ) -> Result<Auth, Self::Error> {
-        Ok(match self.lookup(user, offer.public_key, offer.algorithm).await {
-            Some(_) => Auth::Accept,
-            None => Auth::reject(),
-        })
+        Ok(
+            match self.lookup(user, offer.public_key, offer.algorithm, false).await {
+                Some(_) => Auth::Accept,
+                None => Auth::reject(),
+            },
+        )
     }
 
     async fn auth_publickey(&mut self, user: &str, key: VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
-        match self.lookup(user, key.public_key, key.algorithm).await {
+        match self.lookup(user, key.public_key, key.algorithm, true).await {
             Some((offer, identity)) => {
                 tracing::debug!(remote = %self.remote, fingerprint = %offer.fingerprint, "SSH key accepted");
                 self.login = user.to_owned();
@@ -590,6 +632,7 @@ impl Handler for Connection {
                 pty: false,
                 env_requests: 0,
                 git_protocol: None,
+                closed: self.connection_closed.child_token(),
             },
         );
         reply.accept().await;
@@ -597,7 +640,9 @@ impl Handler for Connection {
     }
 
     async fn channel_close(&mut self, channel: ChannelId, _session: &mut Session) -> Result<(), Self::Error> {
-        self.channels.remove(&channel);
+        if let Some(slot) = self.channels.remove(&channel) {
+            slot.closed.cancel();
+        }
         Ok(())
     }
 
@@ -726,6 +771,7 @@ impl Handler for Connection {
                 return Ok(());
             }
         };
+        let closed = slot.closed.clone();
         let (Some(takeover), Some(write)) = (slot.takeover.take(), slot.write.take()) else {
             session.channel_failure(channel)?;
             return Ok(());
@@ -747,7 +793,7 @@ impl Handler for Connection {
                 return;
             }
             let Ok(read) = read.await else { return };
-            let mut channel = ExecChannel { read, write };
+            let mut channel = ExecChannel { read, write, closed };
             let status = exec.exec(request, &mut channel).await;
             // Errors here mean the client is gone.
             let _ = channel.write.exit_status(status).await;
