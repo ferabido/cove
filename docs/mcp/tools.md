@@ -20,7 +20,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
 ## Toolset `instance`: Instance
 
@@ -4196,6 +4196,110 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_instance_security_log.json`](../../crates/cove-mcp/snapshots/list_instance_security_log.json)
+
+### `list_jobs`: List background jobs
+
+List the background jobs of the instance (mail, webhooks and other work that runs in the background), newest first, one page at a time. Filter by state (pending, running, dead) and by job name. Dead jobs failed for good (their attempts are used up or the error was permanent) and are kept with their last error so they can be inspected; use retry_job or delete_job on them. Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most jobs on the page, 1 to 100; 50 when omitted. |
+| `name` | string | no | Only jobs with this name, for example `mail.send`. |
+| `state` | `"pending"`, `"running"`, `"dead"` | no | Only jobs in this state. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of JobView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_jobs.json`](../../crates/cove-mcp/snapshots/list_jobs.json)
+
+### `get_job_counts`: Count background jobs
+
+Count the background jobs by name and state (pending, running, dead): the health of the queue at a glance. A growing pending count means the workers do not keep up; dead jobs need a look with list_jobs. Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `counts` | array of JobCountView | yes | One entry per name and state that has jobs; empty when the queue is empty. |
+
+Schemas: [`snapshots/get_job_counts.json`](../../crates/cove-mcp/snapshots/get_job_counts.json)
+
+### `retry_job`: Retry a dead job
+
+Make a dead background job pending again with a fresh set of attempts; it runs as soon as a worker is free. Only dead jobs can be retried. Fails with a conflict when a job with the same unique key is queued already. Administrators only.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `job` | integer | yes | The job's id, from list_jobs. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `attempts` | integer | yes | Attempts started so far. |
+| `created_at` | string | yes | When it was queued (RFC 3339, UTC). |
+| `id` | integer | yes | The id; newer jobs have larger ids. |
+| `max_attempts` | integer | yes | Attempts allowed before the job is parked as dead. |
+| `name` | string | yes | The name of the handler. |
+| `payload` | Untrusted | yes | The payload as JSON text (data: it can hold addresses and names chosen by users). |
+| `priority` | integer | yes | Higher priorities run first. |
+| `run_at` | string | yes | Not run before this time (RFC 3339, UTC). |
+| `state` | string | yes | `pending`, `running` or `dead`. |
+| `updated_at` | string | yes | When it last changed (RFC 3339, UTC). |
+| `last_error` | Untrusted | no | The error of the last failed attempt (data: it can quote remote servers). |
+| `unique_key` | string | no | The unique key, when the job has one. |
+
+Schemas: [`snapshots/retry_job.json`](../../crates/cove-mcp/snapshots/retry_job.json)
+
+### `delete_job`: Delete a background job
+
+Delete a pending or dead background job for good; its work is not done. A running job cannot be deleted (wait or let it fail). Give confirm with the job's name. Administrators only.
+
+- Effect: destructive
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The job's name (for example `mail.send`), to confirm which job is deleted. A wrong name changes nothing. |
+| `job` | integer | yes | The job's id, from list_jobs. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted job. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_job.json`](../../crates/cove-mcp/snapshots/delete_job.json)
 
 ### `list_oidc_signing_keys`: List OpenID Connect signing keys
 

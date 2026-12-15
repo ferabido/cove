@@ -10,4 +10,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# The runtime of the persistent job queue: workers, retries, the scheduler. The queue's SQL is in
+# `cove-store`; the handlers are registered by the wiring and call the services of `cove-core` through
+# the application context they are given.
 [dependencies]
+cove-store.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

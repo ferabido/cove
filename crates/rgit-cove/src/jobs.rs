@@ -1,0 +1,70 @@
+//! The wiring of the background jobs (E01.11): the handlers an instance registers, the periodic tasks it
+//! schedules, and the start of the worker pool. How to write a handler and queue a job: `docs/dev/jobs.md`.
+//!
+//! New handlers go into [`registry`]; new periodic tasks into [`schedules`].
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cove_core::Ctx;
+use cove_jobs::{Job, JobError, NewJob, NowFn, Options, Registry, Runner, Schedule};
+
+use crate::config::Settings;
+use crate::maintenance;
+
+/// The handlers of the server, by job name. Each gets the service context and the job.
+pub fn registry() -> Registry<Ctx> {
+    let mut registry = Registry::new();
+    registry.register(maintenance::JOB_NAME, |ctx: Ctx, _job: Job| async move {
+        let report = maintenance::run_once(&ctx).await;
+        // A failing purge is logged by `run_once`; the next run tries again, so the job itself succeeds.
+        let _ = report;
+        Ok::<(), JobError>(())
+    });
+    registry
+}
+
+/// The periodic tasks: the purges every `maintenance.interval_secs` (0: none).
+pub fn schedules(settings: &Settings) -> Vec<Schedule> {
+    let mut schedules = Vec::new();
+    if settings.maintenance.interval_secs > 0 {
+        schedules.push(Schedule::every(
+            NewJob::new(maintenance::JOB_NAME).max_attempts(1),
+            Duration::from_secs(settings.maintenance.interval_secs),
+        ));
+    }
+    schedules
+}
+
+/// The options of the worker pool from the settings.
+pub fn options(settings: &Settings) -> Options {
+    let jobs = &settings.jobs;
+    let mut options = Options::default();
+    options.workers = jobs.workers as usize;
+    options.shutdown_grace = Duration::from_secs(jobs.shutdown_grace_secs);
+    options.poll_interval = Duration::from_millis(jobs.poll_interval_ms.max(1));
+    options.lease = Duration::from_secs(jobs.lease_secs.max(1));
+    options.backoff_base = Duration::from_secs(jobs.backoff_base_secs);
+    options.backoff_max = Duration::from_secs(jobs.backoff_max_secs);
+    options.dead_retention = Duration::from_secs(u64::from(jobs.dead_retention_days) * 24 * 3600);
+    options
+}
+
+/// Starts the workers and the scheduler on the services' clock.
+pub async fn start(
+    ctx: &Ctx,
+    store: cove_store::Store,
+    settings: &Settings,
+) -> Result<Runner<Ctx>, cove_store::StoreError> {
+    let clock = ctx.clone();
+    let now: NowFn = Arc::new(move || clock.now());
+    Runner::start(
+        store,
+        ctx.clone(),
+        registry(),
+        schedules(settings),
+        now,
+        options(settings),
+    )
+    .await
+}

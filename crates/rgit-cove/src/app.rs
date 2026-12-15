@@ -43,7 +43,6 @@ use crate::datadir::{DataDir, DataDirError};
 use crate::http;
 use crate::limits;
 use crate::logging::LoggingError;
-use crate::maintenance::Maintenance;
 use crate::proxy::TrustedProxies;
 
 /// Why an instance could not start. The messages name the path or address involved; the cause is the
@@ -116,7 +115,8 @@ pub struct Instance {
     // The one-time token of the first-run setup page: in memory only, while the instance has no
     // administrator and serves the web UI.
     setup_token: Option<SetupToken>,
-    maintenance: Option<Maintenance>,
+    // The background job workers and the scheduler (E01.11), stopped at shutdown.
+    jobs: Option<cove_jobs::Runner<Ctx>>,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -308,10 +308,9 @@ impl Instance {
             elapsed_ms = started.elapsed().as_millis() as u64,
             "instance started"
         );
-        let maintenance = Maintenance::start(
-            ctx.clone(),
-            std::time::Duration::from_secs(settings.maintenance.interval_secs),
-        );
+        let jobs = crate::jobs::start(&ctx, store.clone(), settings)
+            .await
+            .map_err(StartError::Store)?;
         Ok(Instance {
             settings: settings.clone(),
             local_addr,
@@ -321,7 +320,7 @@ impl Instance {
             mcp,
             ssh,
             setup_token,
-            maintenance,
+            jobs: Some(jobs),
             stop: Some(stop),
             serve: Some(serve),
             control: Some(control),
@@ -378,6 +377,11 @@ impl Instance {
         &self.mcp
     }
 
+    /// What the job workers did since the start (`None` after shutdown began).
+    pub fn job_metrics(&self) -> Option<cove_jobs::Metrics> {
+        self.jobs.as_ref().map(cove_jobs::Runner::metrics)
+    }
+
     /// The settings the instance was started with.
     pub fn settings(&self) -> &Settings {
         &self.settings
@@ -391,9 +395,6 @@ impl Instance {
         self.mcp.shutdown();
         if let Some(ssh) = self.ssh.take() {
             ssh.shutdown().await;
-        }
-        if let Some(maintenance) = self.maintenance.take() {
-            maintenance.stop().await;
         }
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
@@ -417,6 +418,10 @@ impl Instance {
                 running = self.ctx.events().running_tasks(),
                 "event subscribers still running at shutdown"
             );
+        }
+        // Running jobs finish (for at most the grace period); the rest runs again at the next start.
+        if let Some(jobs) = self.jobs.take() {
+            jobs.stop().await;
         }
         // Running git calls finish; nothing new starts.
         self.git.close();

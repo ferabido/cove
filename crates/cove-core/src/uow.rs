@@ -67,6 +67,15 @@ impl UnitOfWork {
         self.audits.push(entry);
     }
 
+    /// Queues a background job in this transaction (E01.11): it exists exactly when the command commits, and
+    /// a rolled-back command leaves no job. See [`crate::jobs`].
+    pub(crate) async fn enqueue(
+        &mut self,
+        job: &cove_store::jobs::NewJob,
+    ) -> Result<cove_store::jobs::Enqueued, StoreError> {
+        cove_store::jobs::enqueue(&mut self.tx, job, self.now).await
+    }
+
     /// Commits the transaction, then delivers the recorded events. When the commit fails, nothing is
     /// delivered.
     pub(crate) async fn commit(self) -> Result<(), StoreError> {

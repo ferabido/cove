@@ -1,6 +1,7 @@
-//! The periodic maintenance of an instance: the purges the services provide for "a job" until the job
-//! runner of M06 exists. A task of the server runs [`run_once`] every `maintenance.interval_secs` (first
-//! run one interval after the start, so start-up stays fast; 0 switches it off). No child processes.
+//! The periodic maintenance of an instance: the purges the services provide. The scheduler of `cove-jobs`
+//! queues the job [`JOB_NAME`] every `maintenance.interval_secs` (first run one interval after the first
+//! start, so start-up stays fast; 0 switches it off; the last run is persisted, so a restart does not run
+//! it twice) and its handler calls [`run_once`]. See [`crate::jobs`]. No child processes.
 //!
 //! What it calls, with `Actor::System`:
 //!
@@ -16,11 +17,10 @@
 //!
 //! A failing purge is logged and does not stop the others.
 
-use std::time::Duration;
-
 use cove_core::{Actor, Ctx};
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+
+/// The name of the job the scheduler queues for the purges.
+pub const JOB_NAME: &str = "maintenance.purge";
 
 /// What one run removed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -90,53 +90,4 @@ pub async fn run_once(ctx: &Ctx) -> Report {
         tracing::info!(?report, "maintenance purges ran");
     }
     report
-}
-
-/// A running periodic task; stop it with [`Maintenance::stop`] (dropping it stops it too).
-#[derive(Debug)]
-pub struct Maintenance {
-    stop: Option<oneshot::Sender<()>>,
-    task: Option<JoinHandle<()>>,
-}
-
-impl Maintenance {
-    /// Starts the task; `None` for an interval of 0.
-    pub fn start(ctx: Ctx, interval: Duration) -> Option<Maintenance> {
-        if interval.is_zero() {
-            return None;
-        }
-        let (stop, mut stopped) = oneshot::channel::<()>();
-        let task = tokio::spawn(async move {
-            let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    _ = &mut stopped => return,
-                    _ = ticker.tick() => { run_once(&ctx).await; }
-                }
-            }
-        });
-        Some(Maintenance {
-            stop: Some(stop),
-            task: Some(task),
-        })
-    }
-
-    /// Stops the task and waits for a run in progress.
-    pub async fn stop(mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
-        if let Some(task) = self.task.take() {
-            let _ = task.await;
-        }
-    }
-}
-
-impl Drop for Maintenance {
-    fn drop(&mut self) {
-        if let Some(task) = &self.task {
-            task.abort();
-        }
-    }
 }

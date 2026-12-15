@@ -11,6 +11,7 @@ pub mod control;
 pub mod datadir;
 pub mod headers;
 pub mod http;
+pub mod jobs;
 pub mod limits;
 pub mod logging;
 pub mod maintenance;

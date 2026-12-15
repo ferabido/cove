@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The job's name (for example `mail.send`), to confirm which job is deleted. A wrong name changes\nnothing.",
+        "type": "string"
+      },
+      "job": {
+        "description": "The job's id, from list_jobs.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "job",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the deleted job.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}
