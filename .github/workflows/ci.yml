@@ -52,7 +52,17 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    env:
+      # Line tables are enough for test backtraces and keep the target directory small (M33: the runner
+      # ran out of disk space in the 100 MB pack and 10,000 reference tests).
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      # The large-repository cells of the client matrices need a few GB of scratch space; the runner image
+      # brings toolchains the tests never use.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
