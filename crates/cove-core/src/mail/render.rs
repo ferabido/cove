@@ -75,7 +75,7 @@ impl Doc {
         }
         if let Some(quote) = &self.quote {
             for line in quote.lines() {
-                out.push_str("> ");
+                out.push_str(if line.is_empty() { ">" } else { "> " });
                 out.push_str(line);
                 out.push('\n');
             }
@@ -161,6 +161,11 @@ pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
         }
     };
     let (subject, doc) = match &outgoing.content {
+        Content::Notification(notification) => {
+            let mut prepared = super::notify_templates::render(site, lang, notification);
+            prepared.to = outgoing.to.clone();
+            return prepared;
+        }
         Content::Test { requested_by } => (
             t(
                 &format!("[{}] Test message", site.name),

@@ -55,6 +55,12 @@ fn two_factor_exempt(path: &str) -> bool {
         || path.starts_with(&format!("{SIGN_IN_PATH}/"))
 }
 
+/// Paths whose POST carries its own authority and no session: the one-click unsubscribe of notification
+/// mails (RFC 8058) is sent by the mail client with a signed token in the URL, never from a page of ours.
+fn csrf_exempt(path: &str) -> bool {
+    path == "/unsubscribe"
+}
+
 fn safe(method: &Method) -> bool {
     matches!(
         *method,
@@ -107,7 +113,7 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
     };
 
     let mut body = body;
-    if !safe(&parts.method) {
+    if !safe(&parts.method) && !csrf_exempt(parts.uri.path()) {
         let cross_site = parts
             .headers
             .get("sec-fetch-site")

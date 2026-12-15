@@ -468,6 +468,8 @@ pub(crate) async fn build_ctx(
     }
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
+    // Notification e-mails hang on the fan-out (E13.4); the sink does nothing while `mail.enabled` is off.
+    cove_core::mail::attach(&notifier, &ctx);
     Ok((ctx, git))
 }
 

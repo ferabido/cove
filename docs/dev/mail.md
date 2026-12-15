@@ -42,6 +42,44 @@ renders and delivers it, with retries.
 - **Test mail.** `mail::send_test_mail` (administrators): tool `send_test_mail` (toolset `admin`) and
   `rgit-cove admin mail test <address>`. Both queue the job; the result is in `list_jobs`.
 
+## Notification e-mails (E13.4)
+
+`cove_core::mail::attach(&notifier, &ctx)` (called in `build_ctx` after `notifier.bind`) adds a sink to the
+notification fan-out. For each recipient of a fan-out it decides in the service layer, queues one `mail.send`
+job and does nothing at all while `mail.enabled` is off.
+
+- **Who is mailed.** Only the primary address of an active account (`addresses::deliverable_address`; E13.5
+  adds "verified"). Never the actor of the event itself (the fan-out has already left them out).
+- **Preferences and default.** Three classes by the reason of the notification: `mentions` (mentioned or
+  assigned), `participating` (follows the thread: opened, commented, subscribed) and `watching` (the
+  repository is watched). Default: mentions and participating **on**, watching **off**. Reason for the
+  default: owners and collaborators watch with level `all` automatically, so mailing that class would flood
+  the people who did not choose it. The inbox always has every entry. Stored in `mail_preferences`
+  (migration 0051, one row per changed class); tool `get_mail_preferences` / `update_mail_preferences`
+  (toolset `notifications`, scopes `read:` / `write:notification`) and the page
+  `/user/settings/notifications`.
+- **One mail per event.** A comment that mentions a user produces a `Commented` and a `Mentioned` fan-out;
+  a recipient whose text mentions them and who has `mentions` on gets only the mention mail. The job's
+  unique key `notify:{user}:{issue}:{event}` makes a retried sink harmless.
+- **Content.** The job payload holds facts (repository, number, title, actor, an excerpt of at most 2000
+  characters, URLs, the thread id), not finished text. `prepare` renders text and HTML in the recipient's
+  language (profile, else `mail.default_language`) at send time. Events: opened, commented, mentioned,
+  assigned, closed, reopened and the pull request ones (review approved, changes requested, review comment,
+  merged); the pull request triggers come with the pull request milestone, the templates exist and have
+  golden tests. User text is escaped in HTML and never reaches a header (subject line breaks are removed).
+- **Threading.** The mail that opens a thread has `Message-ID: <cove-t{issue id}@{host of base_url}>`; every
+  later mail has its own id (`<cove-t{issue}-{event}@host>`) and `In-Reply-To` / `References` pointing to the
+  root, so clients thread them even if the opening mail was never mailed to that user. The subject is
+  `[owner/repo] Title (#n)`, later mails `Re: ...`.
+- **Unsubscribe.** `List-Unsubscribe: <{base}/unsubscribe?token=...>` and `List-Unsubscribe-Post:
+  List-Unsubscribe=One-Click` (RFC 8058). The token is `{user}.{issue}.{HMAC-SHA256}` with a key kept in
+  `meta` (`mail.signing_key`, created on first use); it does not expire and can only mute that user's own
+  subscription of that thread. `GET /unsubscribe` asks for confirmation (link scanners fetch URLs), `POST`
+  does it; the POST is exempt from the CSRF check (`cove-auth-web`, `csrf_exempt`) because the token is the
+  authority and mail clients send it without a session. A forged token is `NotFound`.
+- **Privacy.** A message holds the recipient's address only in `To`; no other user's address appears in any
+  header or body (tested over the SMTP sink). Actors appear by user name, as on the web.
+
 ## Tests
 
 `cove_test::smtp::SmtpSink::start(SinkOptions { starttls, implicit_tls, auth, auth_only_over_tls,
@@ -51,7 +89,8 @@ data_reply, rcpt_reply })` listens on a random loopback port, speaks TLS with a 
 while and recover). `crates/cove-test/tests/mail_smtp.rs` tests the mailer against it (STARTTLS, implicit
 TLS, an untrusted certificate, a server without STARTTLS, a right and a wrong login, 4xx and 5xx answers, an
 unreachable server); `mail_jobs.rs` tests the pipeline of a running server (delivery, retry until the server
-recovers, a dead job after a refused login, the password file, the log directory).
+recovers, a dead job after a refused login, the password file, the log directory); `mail_notifications.rs`
+tests threading, languages, the unsubscribe headers and the one-click POST end to end.
 
 Golden tests of the templates compare `crates/cove-core/src/mail/golden/<name>.<lang>.txt`; update them with
 `COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-core --lib mail::`.

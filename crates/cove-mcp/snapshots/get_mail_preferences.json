@@ -1,0 +1,28 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "mentions": {
+        "description": "E-mail about mentions and assignments.",
+        "type": "boolean"
+      },
+      "participating": {
+        "description": "E-mail about threads you take part in.",
+        "type": "boolean"
+      },
+      "watching": {
+        "description": "E-mail about everything in the repositories you watch.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "mentions",
+      "participating",
+      "watching"
+    ],
+    "type": "object"
+  }
+}
