@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
@@ -340,6 +340,57 @@ Result:
 | `private` | PrivateFields | no | Present only for yourself and to administrators. |
 
 Schemas: [`snapshots/approve_user.json`](../../crates/cove-mcp/snapshots/approve_user.json)
+
+### `get_preferences`: Get display preferences
+
+Get your display preferences: the language of the web pages and e-mails (empty: follow the browser), the colour theme (system, light, dark) and the form of address in German (formal: Sie, informal: du; empty: the default of the instance). Administrators may name another user.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | no | The user: the name or the numeric id; omit for yourself (others: administrators only). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `german_address` | string | yes | The form of address in German (`formal`, `informal`); empty: the default of the instance. |
+| `language` | string | yes | The language tag; empty: follow the browser. |
+| `theme` | `"system"`, `"light"`, `"dark"` | yes | The colour theme. |
+
+Schemas: [`snapshots/get_preferences.json`](../../crates/cove-mcp/snapshots/get_preferences.json)
+
+### `update_preferences`: Change display preferences
+
+Change your display preferences: language (a tag such as en or de; empty follows the browser), theme (system, light, dark) and german_address (formal for Sie, informal for du; empty uses the default of the instance; only German texts are affected). Fields you omit stay as they are. Administrators may name another user. Returns all preferences.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `german_address` | string | no | The form of address in German: `formal` (Sie) or `informal` (du); an empty string uses the default of the instance. Only German texts change. |
+| `language` | string | no | A language tag in lowercase letters (`en`, `de`); an empty string follows the browser. |
+| `theme` | `"system"`, `"light"`, `"dark"` | no | The colour theme. |
+| `user` | integer or string | no | The user: the name or the numeric id; omit for yourself (others: administrators only). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `german_address` | string | yes | The form of address in German (`formal`, `informal`); empty: the default of the instance. |
+| `language` | string | yes | The language tag; empty: follow the browser. |
+| `theme` | `"system"`, `"light"`, `"dark"` | yes | The colour theme. |
+
+Schemas: [`snapshots/update_preferences.json`](../../crates/cove-mcp/snapshots/update_preferences.json)
 
 ### `create_token`: Create a token
 

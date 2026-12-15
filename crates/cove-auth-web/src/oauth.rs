@@ -31,7 +31,6 @@ use serde_json::json;
 use crate::consent::{BoxFuture, ConsentHandler, ConsentOutcome, ConsentRequest};
 use crate::extract::SignedInUser;
 use crate::renderer::AuthPage;
-use crate::texts;
 use crate::{AuthWeb, CONSENT_PATH, pages};
 
 /// The largest body of the token and revocation endpoints.
@@ -109,7 +108,7 @@ pub(crate) async fn authorize(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let t = texts::for_request(&headers);
+    let t = auth.texts(&headers);
     let invalid_page = || {
         pages::page(
             auth.renderer(),

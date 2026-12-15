@@ -24,12 +24,15 @@ use cove_store::StoreError;
 #[cfg(test)]
 use cove_store::Timestamp;
 use cove_store::jobs::NewJob;
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 
 use crate::actor::{Access, Actor};
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::instance::administer;
+use crate::text::Catalogues;
 use crate::uow::UnitOfWork;
 use crate::users::rules::check_email;
 
@@ -68,46 +71,92 @@ impl Default for MailPolicy {
     fn default() -> Self {
         Self {
             enabled: false,
-            default_language: Language::En,
+            default_language: Language::EN,
             max_attempts: DEFAULT_MAX_ATTEMPTS,
         }
     }
 }
 
-/// A language mails are written in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Language {
-    /// English.
-    #[default]
-    En,
-    /// German.
-    De,
+include!(concat!(env!("OUT_DIR"), "/mail_locales.rs"));
+
+/// The mail catalogues (`locales/mail/`), parsed once.
+pub(crate) fn catalogues() -> &'static Catalogues {
+    static CATALOGUES: OnceLock<Catalogues> = OnceLock::new();
+    CATALOGUES.get_or_init(|| Catalogues::load(SOURCES))
+}
+
+/// A language mails are written in: one that has a catalogue in `locales/mail/`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Language(&'static str);
+
+impl Default for Language {
+    fn default() -> Self {
+        Self::EN
+    }
 }
 
 impl Language {
+    /// English.
+    pub const EN: Language = Language("en");
+    /// German.
+    pub const DE: Language = Language("de");
+
     /// The language of a tag (`de`, `de-AT`, `en_GB`, ...); `None` for one we have no templates for.
     pub fn parse(tag: &str) -> Option<Self> {
-        let primary = tag
-            .trim()
-            .split(['-', '_'])
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        match primary.as_str() {
-            "en" => Some(Self::En),
-            "de" => Some(Self::De),
-            _ => None,
-        }
+        catalogues().language(tag).map(Self)
     }
 
     /// The tag.
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::De => "de",
-        }
+        self.0
     }
+
+    /// Every language mails exist in.
+    pub fn all() -> impl Iterator<Item = Language> {
+        catalogues().languages().map(Self)
+    }
+
+    /// The forms of address of this language (`formal`, `informal` for German); empty for a language without.
+    pub fn forms(self) -> Vec<&'static str> {
+        catalogues().forms(self.0)
+    }
+
+    /// The form that applies when `chosen` (a user's choice) is none or unknown: the language's default.
+    pub(crate) fn resolve_form(self, chosen: Option<&str>) -> Option<&'static str> {
+        catalogues().form(self.0, chosen, None)
+    }
+}
+
+impl Serialize for Language {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tag = String::deserialize(deserializer)?;
+        Language::parse(&tag)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown mail language `{tag}`")))
+    }
+}
+
+/// The language and the form of address of the mails to `user`: their own choices (`language`,
+/// `german_address`), else the instance's (`mail.default_language`, `ui.german_address`).
+pub(crate) async fn style_of(ctx: &Ctx, user: cove_store::ids::UserId) -> (Language, Option<String>) {
+    let profile = cove_store::profiles::get(ctx.store().reader(), user)
+        .await
+        .ok()
+        .flatten();
+    let language = profile
+        .as_ref()
+        .and_then(|profile| Language::parse(&profile.language))
+        .unwrap_or(ctx.mail_policy().default_language);
+    let form = profile
+        .map(|profile| profile.german_address)
+        .filter(|form| !form.is_empty())
+        .or_else(|| ctx.ui_policy().german_address.clone());
+    (language, form)
 }
 
 /// One message to one recipient, as the job queue stores it.
@@ -118,6 +167,10 @@ pub struct Outgoing {
     pub to: String,
     /// The language of the text.
     pub language: Language,
+    /// The recipient's form of address in `language` (`formal`, `informal`): their choice, else the
+    /// instance's. `None`, or a form the language lacks: the language's default form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
     /// What to say.
     pub content: Content,
 }
@@ -166,8 +219,16 @@ impl Outgoing {
         Self {
             to: to.into(),
             language,
+            form: None,
             content,
         }
+    }
+
+    /// The form of address of the text (see [`Outgoing::form`]).
+    #[must_use]
+    pub fn with_form(mut self, form: Option<String>) -> Self {
+        self.form = form;
+        self
     }
 
     /// The job for this message. `unique` makes a second queueing of the same key a no-op while the
@@ -237,7 +298,8 @@ pub async fn send_test_mail(ctx: &Ctx, actor: &Actor, to: &str) -> Result<(), Er
         to,
         ctx.mail_policy().default_language,
         Content::Test { requested_by },
-    );
+    )
+    .with_form(ctx.ui_policy().german_address.clone());
     queue(ctx, &message, None).await?;
     Ok(())
 }
@@ -247,25 +309,100 @@ mod tests {
     use super::render::{self, golden, render};
     use super::*;
 
+    /// Every language, and every form of a language that has some: what the golden files cover.
+    fn variants() -> Vec<(Language, Option<&'static str>)> {
+        Language::all()
+            .flat_map(|lang| match lang.forms().as_slice() {
+                [] => vec![(lang, None)],
+                forms => forms.iter().map(|form| (lang, Some(*form))).collect(),
+            })
+            .collect()
+    }
+
+    /// Every key the templates use exists in every language and form, the forms have the same keys, and the
+    /// informal text has no `Sie`, the formal text no `du` (E08.11).
+    #[test]
+    fn the_mail_catalogues_are_complete_and_keep_their_form() {
+        let catalogues = catalogues();
+        let problems = catalogues.problems("en");
+        assert!(problems.is_empty(), "{problems:#?}");
+        // The keys the templates call, found in the sources.
+        let mut used = std::collections::BTreeSet::new();
+        for source in [include_str!("render.rs"), include_str!("notify_templates.rs")] {
+            for marker in ["get(\"", "format(\"", "name_site(\""] {
+                for (at, _) in source.match_indices(marker) {
+                    let rest = &source[at + marker.len()..];
+                    used.insert(rest[..rest.find('"').unwrap()].to_owned());
+                }
+            }
+        }
+        assert!(used.len() > 20, "{used:?}");
+        for key in used.iter().filter(|k| !k.contains("{")) {
+            for lang in Language::all() {
+                for form in lang.forms().into_iter().map(Some).chain([None]) {
+                    assert!(
+                        catalogues.get(lang.as_str(), form, key).is_some(),
+                        "{key} in {} {form:?}",
+                        lang.as_str()
+                    );
+                }
+            }
+        }
+        for form in Language::DE.forms() {
+            let texts = catalogues.texts("de", Some(form));
+            let found = crate::text::german_address_problems(
+                form,
+                texts.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+                &[],
+            );
+            assert!(found.is_empty(), "{form}: {found:#?}");
+        }
+    }
+
+    #[test]
+    fn a_form_is_chosen_by_the_recipient_then_the_instance_then_the_default() {
+        let de = Language::DE;
+        assert_eq!(de.forms(), ["formal", "informal"]);
+        assert_eq!(de.resolve_form(None), Some("formal"));
+        assert_eq!(de.resolve_form(Some("informal")), Some("informal"));
+        assert_eq!(de.resolve_form(Some("nonsense")), Some("formal"));
+        assert_eq!(Language::EN.resolve_form(Some("informal")), None);
+        // The wording differs and English ignores the form.
+        let mail = |lang, form: Option<&str>| {
+            let out = Outgoing::new(
+                "a@example.org",
+                lang,
+                Content::PasswordChanged { name: "alice".into() },
+            )
+            .with_form(form.map(str::to_owned));
+            render(&golden::site(), &out).text
+        };
+        assert!(mail(de, Some("formal")).contains("Ihr Passwort"));
+        assert!(mail(de, Some("informal")).contains("Dein Passwort"));
+        assert!(mail(de, None).contains("Ihr Passwort"));
+        assert_eq!(mail(Language::EN, Some("informal")), mail(Language::EN, None));
+    }
+
     #[test]
     fn the_test_message_in_both_languages() {
-        for lang in [Language::En, Language::De] {
+        for (lang, form) in variants() {
             let out = Outgoing::new(
                 "root@example.org",
                 lang,
                 Content::Test {
                     requested_by: "user 1".into(),
                 },
-            );
-            golden::check("test", &render(&golden::site(), &out), lang);
+            )
+            .with_form(form.map(str::to_owned));
+            golden::check("test", &render(&golden::site(), &out), lang, form);
         }
     }
 
     #[test]
     fn languages_are_found_by_their_tags() {
-        assert_eq!(Language::parse("de"), Some(Language::De));
-        assert_eq!(Language::parse("de-AT"), Some(Language::De));
-        assert_eq!(Language::parse("EN_gb"), Some(Language::En));
+        assert_eq!(Language::parse("de"), Some(Language::DE));
+        assert_eq!(Language::parse("de-AT"), Some(Language::DE));
+        assert_eq!(Language::parse("EN_gb"), Some(Language::EN));
         assert_eq!(Language::parse("fr"), None);
         assert_eq!(Language::parse(""), None);
     }
@@ -338,16 +475,17 @@ mod tests {
             ("notify-pr-closed", NotifyEvent::Closed, Subscribed, true),
             ("notify-pr-reopened", NotifyEvent::Reopened, Watching, true),
         ];
-        for lang in [Language::En, Language::De] {
+        for (lang, form) in variants() {
             for (name, event, reason, pull_request) in cases {
                 let out = Outgoing::new(
                     "carol@example.org",
                     lang,
                     Content::Notification(sample(event, reason, pull_request)),
-                );
+                )
+                .with_form(form.map(str::to_owned));
                 let prepared = render(&golden::site(), &out);
                 assert_eq!(prepared.to, "carol@example.org");
-                golden::check(name, &prepared, lang);
+                golden::check(name, &prepared, lang, form);
             }
         }
     }
@@ -376,12 +514,13 @@ mod tests {
                 Content::PasswordChanged { name: "alice".into() },
             ),
         ];
-        for lang in [Language::En, Language::De] {
+        for (lang, form) in variants() {
             for (name, content) in &cases {
-                let out = Outgoing::new("alice@example.org", lang, content.clone());
+                let out = Outgoing::new("alice@example.org", lang, content.clone())
+                    .with_form(form.map(str::to_owned));
                 let prepared = render(&golden::site(), &out);
                 assert!(prepared.list_unsubscribe.is_none() && prepared.message_id.is_none());
-                golden::check(name, &prepared, lang);
+                golden::check(name, &prepared, lang, form);
             }
         }
     }
@@ -394,7 +533,7 @@ mod tests {
             false,
         );
         n.title = "Line\r\nBcc: victim@example.org <script>".to_owned();
-        let out = Outgoing::new("carol@example.org", Language::En, Content::Notification(n));
+        let out = Outgoing::new("carol@example.org", Language::EN, Content::Notification(n));
         let p = render(&golden::site(), &out);
         assert!(
             !p.subject.contains('\n') && !p.subject.contains('\r'),
@@ -413,7 +552,7 @@ mod tests {
         };
         let out = Outgoing::new(
             "c@example.org",
-            Language::En,
+            Language::EN,
             Content::Notification(sample(
                 NotifyEvent::Opened,
                 crate::notifications::Reason::Watching,

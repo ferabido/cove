@@ -1,5 +1,5 @@
 //! The templates: a message is a small document (heading, paragraphs, a quote, a button, a footer) rendered
-//! once as text and once as HTML, in English or German. Plain functions, no template engine; user-written
+//! once as text and once as HTML, in the recipient's language and form of address (`locales/mail/`). Plain functions, no template engine; user-written
 //! text is escaped in the HTML and never interpreted.
 
 use super::{Content, Language, Outgoing};
@@ -154,15 +154,11 @@ pub fn prepare(ctx: &Ctx, outgoing: &Outgoing) -> Prepared {
 
 pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
     let lang = outgoing.language;
-    let t = |en: &str, de: &str| -> String {
-        match lang {
-            Language::En => en.to_owned(),
-            Language::De => de.to_owned(),
-        }
-    };
+    let texts = Texts::new(lang, outgoing.form.as_deref());
+    let name_site = |key: &str| texts.format(key, &[("site", &site.name)]);
     let (subject, doc) = match &outgoing.content {
         Content::Notification(notification) => {
-            let mut prepared = super::notify_templates::render(site, lang, notification);
+            let mut prepared = super::notify_templates::render(site, &texts, notification);
             prepared.to = outgoing.to.clone();
             return prepared;
         }
@@ -173,34 +169,15 @@ pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
         } => {
             let url = format!("{}/verify-email?token={token}", site.base_url);
             (
-                t(
-                    &format!("[{}] Confirm your e-mail address", site.name),
-                    &format!("[{}] E-Mail-Adresse best\u{e4}tigen", site.name),
-                ),
+                name_site("verify.subject"),
                 Doc {
-                    heading: t("Confirm your e-mail address", "E-Mail-Adresse best\u{e4}tigen"),
+                    heading: texts.get("verify.heading"),
                     paragraphs: vec![
-                        t(
-                            &format!(
-                                "Hello {name}, please confirm that this address belongs to your account on {}.",
-                                site.name
-                            ),
-                            &format!(
-                                "Hallo {name}, bitte best\u{e4}tigen Sie, dass diese Adresse zu Ihrem Konto bei {} geh\u{f6}rt.",
-                                site.name
-                            ),
-                        ),
-                        t(
-                            &format!(
-                                "The link works once and for {valid_hours} hours. If you did not ask for this, ignore this message."
-                            ),
-                            &format!(
-                                "Der Link funktioniert einmal und {valid_hours} Stunden lang. Wenn Sie das nicht angefordert haben, ignorieren Sie diese Nachricht."
-                            ),
-                        ),
+                        texts.format("verify.intro", &[("name", name), ("site", &site.name)]),
+                        texts.format("verify.validity", &[("hours", &valid_hours.to_string())]),
                     ],
-                    button: Some((t("Confirm address", "Adresse best\u{e4}tigen"), url)),
-                    footer: footer(site, lang),
+                    button: Some((texts.get("verify.button"), url)),
+                    footer: footer(site, &texts),
                     ..Doc::default()
                 },
             )
@@ -212,91 +189,42 @@ pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
         } => {
             let url = format!("{}/reset-password?token={token}", site.base_url);
             (
-                t(
-                    &format!("[{}] Reset your password", site.name),
-                    &format!("[{}] Passwort zur\u{fc}cksetzen", site.name),
-                ),
+                name_site("reset.subject"),
                 Doc {
-                    heading: t("Reset your password", "Passwort zur\u{fc}cksetzen"),
+                    heading: texts.get("reset.heading"),
                     paragraphs: vec![
-                        t(
-                            &format!(
-                                "Hello {name}, someone asked to reset the password of your account on {}.",
-                                site.name
-                            ),
-                            &format!(
-                                "Hallo {name}, jemand hat darum gebeten, das Passwort Ihres Kontos bei {} zur\u{fc}ckzusetzen.",
-                                site.name
-                            ),
-                        ),
-                        t(
-                            &format!(
-                                "The link works once and for {valid_minutes} minutes. If it was not you, ignore this message: your password stays as it is."
-                            ),
-                            &format!(
-                                "Der Link funktioniert einmal und {valid_minutes} Minuten lang. Waren Sie es nicht, ignorieren Sie diese Nachricht: Ihr Passwort bleibt unver\u{e4}ndert."
-                            ),
-                        ),
+                        texts.format("reset.intro", &[("name", name), ("site", &site.name)]),
+                        texts.format("reset.validity", &[("minutes", &valid_minutes.to_string())]),
                     ],
-                    button: Some((t("Choose a new password", "Neues Passwort w\u{e4}hlen"), url)),
-                    footer: footer(site, lang),
+                    button: Some((texts.get("reset.button"), url)),
+                    footer: footer(site, &texts),
                     ..Doc::default()
                 },
             )
         }
         Content::PasswordChanged { name } => (
-            t(
-                &format!("[{}] Your password was changed", site.name),
-                &format!("[{}] Ihr Passwort wurde ge\u{e4}ndert", site.name),
-            ),
+            name_site("changed.subject"),
             Doc {
-                heading: t("Your password was changed", "Ihr Passwort wurde ge\u{e4}ndert"),
+                heading: texts.get("changed.heading"),
                 paragraphs: vec![
-                    t(
-                        &format!(
-                            "Hello {name}, the password of your account on {} was just changed with a reset link, and all your sessions were ended.",
-                            site.name
-                        ),
-                        &format!(
-                            "Hallo {name}, das Passwort Ihres Kontos bei {} wurde soeben \u{fc}ber einen Link zur\u{fc}ckgesetzt, und alle Ihre Sitzungen wurden beendet.",
-                            site.name
-                        ),
-                    ),
-                    t(
-                        "If this was not you, ask the administrators of the instance for help at once.",
-                        "Waren Sie das nicht, wenden Sie sich sofort an die Administratoren der Instanz.",
-                    ),
+                    texts.format("changed.intro", &[("name", name), ("site", &site.name)]),
+                    texts.get("changed.warning"),
                 ],
-                button: Some((t("Open the forge", "Zur Forge"), site.base_url.clone())),
-                footer: footer(site, lang),
+                button: Some((texts.get("button.open_forge"), site.base_url.clone())),
+                footer: footer(site, &texts),
                 ..Doc::default()
             },
         ),
         Content::Test { requested_by } => (
-            t(
-                &format!("[{}] Test message", site.name),
-                &format!("[{}] Testnachricht", site.name),
-            ),
+            name_site("test.subject"),
             Doc {
-                heading: t("Test message", "Testnachricht"),
+                heading: texts.get("test.heading"),
                 paragraphs: vec![
-                    t(
-                        &format!(
-                            "This is a test message from {}. If you can read it, sending e-mail works.",
-                            site.name
-                        ),
-                        &format!(
-                            "Dies ist eine Testnachricht von {}. Wenn Sie sie lesen k\u{f6}nnen, funktioniert der E-Mail-Versand.",
-                            site.name
-                        ),
-                    ),
-                    t(
-                        &format!("Requested by {requested_by}."),
-                        &format!("Angefordert von {requested_by}."),
-                    ),
+                    name_site("test.intro"),
+                    texts.format("test.requested", &[("by", requested_by)]),
                 ],
-                button: Some((t("Open the forge", "Zur Forge"), site.base_url.clone())),
-                footer: footer(site, lang),
+                button: Some((texts.get("button.open_forge"), site.base_url.clone())),
+                footer: footer(site, &texts),
                 ..Doc::default()
             },
         ),
@@ -316,16 +244,48 @@ pub(super) fn render(site: &Site, outgoing: &Outgoing) -> Prepared {
 }
 
 /// The footer of every message.
-pub(super) fn footer(site: &Site, language: Language) -> Vec<String> {
-    match language {
-        Language::En => vec![format!(
-            "You receive this message from {} ({}).",
-            site.name, site.base_url
-        )],
-        Language::De => vec![format!(
-            "Sie erhalten diese Nachricht von {} ({}).",
-            site.name, site.base_url
-        )],
+pub(super) fn footer(site: &Site, texts: &Texts) -> Vec<String> {
+    vec![texts.format("footer.site", &[("site", &site.name), ("url", &site.base_url)])]
+}
+
+/// The texts of one message: the catalogue of its language in the form of address the recipient chose.
+pub(super) struct Texts {
+    language: Language,
+    form: Option<&'static str>,
+}
+
+impl Texts {
+    /// `form` is the recipient's choice; one the language does not have (or none) gives the language's default.
+    pub(super) fn new(language: Language, form: Option<&str>) -> Self {
+        Self {
+            language,
+            form: language.resolve_form(form),
+        }
+    }
+
+    /// The language of the message.
+    pub(super) fn language(&self) -> Language {
+        self.language
+    }
+
+    /// The text of `key`; `[key]` and a warning when there is none (a test covers every key used here).
+    pub(super) fn get(&self, key: &str) -> String {
+        match super::catalogues().get(self.language.as_str(), self.form, key) {
+            Some(text) => text.to_owned(),
+            None => {
+                tracing::warn!(key, language = self.language.as_str(), "missing mail text");
+                format!("[{key}]")
+            }
+        }
+    }
+
+    /// The text of `key` with its `{placeholders}` replaced.
+    pub(super) fn format(&self, key: &str, args: &[(&str, &str)]) -> String {
+        let mut text = self.get(key);
+        for (name, value) in args {
+            text = text.replace(&format!("{{{name}}}"), value);
+        }
+        text
     }
 }
 
@@ -334,7 +294,7 @@ pub(super) mod golden {
     use super::*;
 
     /// Compares `prepared` with `golden/<name>.<lang>.txt`; with `COVE_DEV_UPDATE_SNAPSHOTS=1` writes it.
-    pub(in crate::mail) fn check(name: &str, prepared: &Prepared, lang: Language) {
+    pub(in crate::mail) fn check(name: &str, prepared: &Prepared, lang: Language, form: Option<&str>) {
         let mut text = String::new();
         text.push_str(&format!("Subject: {}\n", prepared.subject));
         if let Some(id) = &prepared.message_id {
@@ -355,7 +315,10 @@ pub(super) mod golden {
         text.push_str(&prepared.html);
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("src/mail/golden")
-            .join(format!("{name}.{}.txt", lang.as_str()));
+            .join(match form {
+                Some(form) => format!("{name}.{}.{form}.txt", lang.as_str()),
+                None => format!("{name}.{}.txt", lang.as_str()),
+            });
         if std::env::var_os("COVE_DEV_UPDATE_SNAPSHOTS").is_some() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, &text).unwrap();

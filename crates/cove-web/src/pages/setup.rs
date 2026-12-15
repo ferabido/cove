@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 use askama::Template;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::{Extension, Router};
@@ -20,7 +20,7 @@ use cove_core::{Ctx, Error, codes};
 use serde::Deserialize;
 
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::{WebState, render};
 
 /// The path of the setup page.
@@ -110,7 +110,6 @@ async fn submit(
     State(ctx): State<Ctx>,
     Extension(state): Extension<WebState>,
     viewer: Viewer,
-    headers: HeaderMap,
     client: Option<Extension<ConnectInfo<SocketAddr>>>,
     body: Bytes,
 ) -> Response {
@@ -120,7 +119,7 @@ async fn submit(
     let Ok(form) = serde_urlencoded::from_bytes::<SetupForm>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let locale = Locale::for_request(&headers);
+    let locale = crate::i18n::current();
     let mut errors = Errors::default();
     let mut general = None;
     if form.password != form.password_confirm {

@@ -6,7 +6,7 @@
 use askama::Template;
 use axum::Router;
 use axum::extract::{OriginalUri, Path, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::{SignedInUser, Viewer};
@@ -15,7 +15,7 @@ use cove_core::{CommentId, Ctx, Error, PageRequest};
 
 use super::repo_header::{self, RepoHeader};
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 /// Versions per page.
@@ -208,7 +208,6 @@ async fn confirm_page(
 async fn delete(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number, version)): Path<(String, String, String, i64)>,
     RawQuery(raw): RawQuery,
 ) -> Response {
@@ -238,7 +237,7 @@ async fn delete(
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(Error::Unauthenticated) => Redirect::to(&super::shell::sign_in_url(&back)).into_response(),
         Err(error) => {
-            let locale = Locale::for_request(&headers);
+            let locale = crate::i18n::current();
             let text = i18n::error_message(locale, &error);
             let mut response = (StatusCode::UNPROCESSABLE_ENTITY, text).into_response();
             response

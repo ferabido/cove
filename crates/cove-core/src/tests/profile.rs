@@ -150,6 +150,7 @@ async fn preferences_are_private_and_validated() {
             user: alice.id.into(),
             language: Some("de".into()),
             theme: Some(Theme::Dark),
+            german_address: None,
         },
     )
     .await
@@ -166,6 +167,7 @@ async fn preferences_are_private_and_validated() {
             user: alice.id.into(),
             language: None,
             theme: Some(Theme::Light),
+            german_address: None,
         },
     )
     .await
@@ -182,6 +184,7 @@ async fn preferences_are_private_and_validated() {
             user: alice.id.into(),
             language: Some(String::new()),
             theme: None,
+            german_address: None,
         },
     )
     .await
@@ -195,11 +198,39 @@ async fn preferences_are_private_and_validated() {
             user: alice.id.into(),
             language: Some("DE_de!".into()),
             theme: None,
+            german_address: None,
         },
     )
     .await
     .unwrap_err();
     assert_eq!(bad, Error::invalid("language", codes::INVALID));
+
+    // The form of German (E08.11): a form the catalogues have, empty for the instance's default; the other
+    // preferences stay.
+    assert_eq!(defaults.german_address, None);
+    let form = |value: &str| UpdatePreferences {
+        user: alice.id.into(),
+        language: None,
+        theme: None,
+        german_address: Some(value.into()),
+    };
+    let informal = users::update_preferences(&t.ctx, &me, form("informal"))
+        .await
+        .unwrap();
+    assert_eq!(informal.german_address.as_deref(), Some("informal"));
+    assert_eq!(informal.theme, Theme::Light);
+    assert_eq!(
+        users::update_preferences(&t.ctx, &me, form("du"))
+            .await
+            .unwrap_err(),
+        Error::invalid("german_address", codes::INVALID)
+    );
+    let kept = users::get_preferences(&t.ctx, &me, alice.id.into())
+        .await
+        .unwrap();
+    assert_eq!(kept.german_address.as_deref(), Some("informal"));
+    let cleared = users::update_preferences(&t.ctx, &me, form("")).await.unwrap();
+    assert_eq!(cleared.german_address, None);
     assert_eq!(
         users::get_preferences(&t.ctx, &other, alice.id.into())
             .await

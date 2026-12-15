@@ -7,6 +7,9 @@
 //! - `IMPORT_MAP` and `IMPORT_MAP_CSP_HASH`: the import map of the ES modules under `js/` (bare specifiers
 //!   `cove/<path>` to hashed URLs) and its `sha256-` source for the content security policy.
 //!
+//! The catalogue table (`$OUT_DIR/web_locales.rs`, from `locales/`) is made by the shared script
+//! `cove-core/build/locales.rs`.
+//!
 //! No child processes, no network: only the files of this crate are read.
 
 use std::fmt::Write as _;
@@ -23,7 +26,15 @@ const HASH_LEN: usize = 10;
 /// URL prefix of the assets (the router serves `/assets/{*path}`).
 const PREFIX: &str = "/assets/";
 
+include!("../cove-core/build/locales.rs");
+
 fn main() {
+    generate_locales(
+        &PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("locales"),
+        "web_locales.rs",
+        "cove_core::text::Source",
+    );
+    println!("cargo::rerun-if-changed=../cove-core/build/locales.rs");
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let root = manifest.join("assets");

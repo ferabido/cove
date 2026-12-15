@@ -54,6 +54,7 @@ pub mod stars;
 pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;
+pub mod text;
 pub mod tokens;
 pub mod twofa;
 mod uow;

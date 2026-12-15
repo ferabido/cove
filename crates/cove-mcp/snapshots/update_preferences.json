@@ -1,0 +1,81 @@
+{
+  "input": {
+    "$defs": {
+      "ThemeArg": {
+        "description": "The colour theme of the web pages.",
+        "enum": [
+          "system",
+          "light",
+          "dark"
+        ],
+        "type": "string"
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "german_address": {
+        "description": "The form of address in German: `formal` (Sie) or `informal` (du); an empty string uses the default of\nthe instance. Only German texts change.",
+        "type": "string"
+      },
+      "language": {
+        "description": "A language tag in lowercase letters (`en`, `de`); an empty string follows the browser.",
+        "type": "string"
+      },
+      "theme": {
+        "$ref": "#/$defs/ThemeArg",
+        "description": "The colour theme."
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name or the numeric id; omit for yourself (others: administrators only)."
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ThemeArg": {
+        "description": "The colour theme of the web pages.",
+        "enum": [
+          "system",
+          "light",
+          "dark"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "german_address": {
+        "description": "The form of address in German (`formal`, `informal`); empty: the default of the instance.",
+        "type": "string"
+      },
+      "language": {
+        "description": "The language tag; empty: follow the browser.",
+        "type": "string"
+      },
+      "theme": {
+        "$ref": "#/$defs/ThemeArg",
+        "description": "The colour theme."
+      }
+    },
+    "required": [
+      "language",
+      "theme",
+      "german_address"
+    ],
+    "type": "object"
+  }
+}

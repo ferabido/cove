@@ -1,5 +1,9 @@
 # English message catalogue of the web UI. Keys are dotted paths (tables flatten into them); every key must
-# exist in de.toml too. Plural messages have the forms `one` and `other`; `{name}` marks a placeholder.
+# exist in de.toml, or in both de.formal.toml and de.informal.toml (docs/dev/web.md, forms of address).
+# Plural messages have the forms `one` and `other`; `{name}` marks a placeholder.
+
+[locale]
+name = "English"
 
 [layout]
 skip = "Skip to content"
@@ -233,6 +237,9 @@ new_password = "New password"
 password_submit = "Change password"
 language = "Language"
 language_auto = "Follow the browser"
+address = "Form of address in German"
+address_hint = "Only German texts change: pages, messages and e-mails to you. Other languages are not affected."
+address_default = "Instance default ({form})"
 theme = "Theme"
 theme_system = "Follow the system"
 theme_light = "Light"
@@ -1054,3 +1061,7 @@ last = "Last sign-in"
 unlink = "Unlink"
 add = "Link another account"
 link_with = "Link with {name}"
+
+[form.de]
+formal = "Formal (Sie)"
+informal = "Informal (du)"

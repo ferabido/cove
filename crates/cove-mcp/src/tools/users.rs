@@ -116,6 +116,33 @@ pub const APPROVE_USER: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `get_preferences`.
+pub const GET_PREFERENCES: ToolSpec = ToolSpec {
+    name: "get_preferences",
+    title: "Get display preferences",
+    description: "Get your display preferences: the language of the web pages and e-mails (empty: follow the browser), the colour theme (system, light, dark) and the form of address in German (formal: Sie, informal: du; empty: the default of the instance). Administrators may name another user.",
+    toolset: "users",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `update_preferences`.
+pub const UPDATE_PREFERENCES: ToolSpec = ToolSpec {
+    name: "update_preferences",
+    title: "Change display preferences",
+    description: "Change your display preferences: language (a tag such as en or de; empty follows the browser), theme (system, light, dark) and german_address (formal for Sie, informal for du; empty uses the default of the instance; only German texts are affected). Fields you omit stay as they are. Administrators may name another user. Returns all preferences.",
+    toolset: "users",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: &[
+        Scope::Category(Access::Write, ScopeCategory::User),
+        Scope::Category(Access::Write, ScopeCategory::Admin),
+    ],
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools of the toolset.
 pub fn register(registry: &mut Registry) {
     registry
@@ -125,7 +152,9 @@ pub fn register(registry: &mut Registry) {
         .add(UPDATE_USER, update_user)
         .add(DISABLE_USER, disable_user)
         .add(ENABLE_USER, enable_user)
-        .add(APPROVE_USER, approve_user);
+        .add(APPROVE_USER, approve_user)
+        .add(GET_PREFERENCES, get_preferences)
+        .add(UPDATE_PREFERENCES, update_preferences);
 }
 
 /// Input of `list_users`.
@@ -401,4 +430,119 @@ async fn enable_user(call: ToolCall, input: EnableUserInput) -> Result<UserProfi
 async fn approve_user(call: ToolCall, input: ApproveUserInput) -> Result<UserProfile, ToolError> {
     let user = users::approve_user(call.ctx(), call.actor(), input.user.into()).await?;
     Ok(UserProfile::from(user))
+}
+
+/// Input of `get_preferences`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GetPreferencesInput {
+    /// The user: the name or the numeric id; omit for yourself (others: administrators only).
+    #[serde(default)]
+    pub user: Option<UserArg>,
+}
+
+/// Input of `update_preferences`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatePreferencesInput {
+    /// The user: the name or the numeric id; omit for yourself (others: administrators only).
+    #[serde(default)]
+    pub user: Option<UserArg>,
+    /// A language tag in lowercase letters (`en`, `de`); an empty string follows the browser.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// The colour theme.
+    #[serde(default)]
+    pub theme: Option<ThemeArg>,
+    /// The form of address in German: `formal` (Sie) or `informal` (du); an empty string uses the default of
+    /// the instance. Only German texts change.
+    #[serde(default)]
+    pub german_address: Option<String>,
+}
+
+/// The colour theme of the web pages.
+// No doc comments on the variants: the schema stays a plain `enum` (see `TruncationReason`).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeArg {
+    System,
+    Light,
+    Dark,
+}
+
+impl From<ThemeArg> for users::Theme {
+    fn from(theme: ThemeArg) -> users::Theme {
+        match theme {
+            ThemeArg::System => users::Theme::System,
+            ThemeArg::Light => users::Theme::Light,
+            ThemeArg::Dark => users::Theme::Dark,
+        }
+    }
+}
+
+impl From<users::Theme> for ThemeArg {
+    fn from(theme: users::Theme) -> ThemeArg {
+        match theme {
+            users::Theme::System => ThemeArg::System,
+            users::Theme::Light => ThemeArg::Light,
+            users::Theme::Dark => ThemeArg::Dark,
+        }
+    }
+}
+
+/// A user's display preferences.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PreferencesView {
+    /// The language tag; empty: follow the browser.
+    pub language: String,
+    /// The colour theme.
+    pub theme: ThemeArg,
+    /// The form of address in German (`formal`, `informal`); empty: the default of the instance.
+    pub german_address: String,
+}
+
+impl ToolOutput for PreferencesView {}
+
+impl From<users::Preferences> for PreferencesView {
+    fn from(preferences: users::Preferences) -> PreferencesView {
+        PreferencesView {
+            language: preferences.language.unwrap_or_default(),
+            theme: preferences.theme.into(),
+            german_address: preferences.german_address.unwrap_or_default(),
+        }
+    }
+}
+
+/// The user of a preferences call: the one named, else the caller.
+fn preferences_user(call: &ToolCall, user: Option<UserArg>) -> Result<UserRef, ToolError> {
+    match (user, call.actor().user_id()) {
+        (Some(user), _) => Ok(user.into()),
+        (None, Some(me)) => Ok(UserRef::Id(me)),
+        (None, None) => Err(cove_core::Error::Unauthenticated.into()),
+    }
+}
+
+async fn get_preferences(call: ToolCall, input: GetPreferencesInput) -> Result<PreferencesView, ToolError> {
+    let user = preferences_user(&call, input.user)?;
+    let preferences = users::get_preferences(call.ctx(), call.actor(), user).await?;
+    Ok(preferences.into())
+}
+
+async fn update_preferences(
+    call: ToolCall,
+    input: UpdatePreferencesInput,
+) -> Result<PreferencesView, ToolError> {
+    let user = preferences_user(&call, input.user)?;
+    let preferences = users::update_preferences(
+        call.ctx(),
+        call.actor(),
+        users::UpdatePreferences {
+            user,
+            language: input.language,
+            theme: input.theme.map(Into::into),
+            german_address: input.german_address,
+        },
+    )
+    .await?;
+    Ok(preferences.into())
 }

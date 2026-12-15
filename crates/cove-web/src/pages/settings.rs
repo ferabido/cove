@@ -453,6 +453,12 @@ struct AppearancePage {
     language: String,
     theme: &'static str,
     languages: Vec<(&'static str, &'static str)>,
+    /// `""` (the instance's default) or a form of German (E08.11).
+    address: String,
+    /// The forms of German: the value and the label.
+    address_forms: Vec<(&'static str, String)>,
+    /// The label of the instance's default form.
+    address_default: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -461,6 +467,8 @@ struct AppearanceForm {
     language: String,
     #[serde(default)]
     theme: String,
+    #[serde(default)]
+    address: String,
 }
 
 async fn appearance_page(
@@ -478,17 +486,29 @@ async fn appearance_page(
         section: "appearance",
         language: preferences.language.unwrap_or_default(),
         theme: preferences.theme.as_str(),
-        languages: Locale::ALL
-            .iter()
-            .map(|l| (l.code(), language_name(*l)))
+        languages: Locale::all().map(|l| (l.code(), l.name())).collect(),
+        address: preferences.german_address.unwrap_or_default(),
+        address_forms: Locale::DE
+            .forms()
+            .into_iter()
+            .map(|form| (form, form_label(form)))
             .collect(),
+        address_default: form_label(
+            Locale::DE
+                .with_form(None, ctx.ui_policy().german_address.as_deref())
+                .form()
+                .unwrap_or_default(),
+        ),
     })
 }
 
-fn language_name(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "English",
-        Locale::De => "Deutsch",
+/// The label of a form of German in the language of the page.
+fn form_label(form: &str) -> String {
+    let key = format!("form.de.{form}");
+    if crate::i18n::has(&key) {
+        crate::i18n::t(&key).into_owned()
+    } else {
+        form.to_owned()
     }
 }
 
@@ -507,10 +527,15 @@ async fn appearance_save(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes
     ) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    // The form of German: one the catalogues have, or empty for the instance's default.
+    if !form.address.is_empty() && !Locale::DE.forms().contains(&form.address.as_str()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let input = UpdatePreferences {
         user: UserRef::Id(user.id()),
         language: Some(language.map(|l| l.code().to_owned()).unwrap_or_default()),
         theme: Some(theme),
+        german_address: Some(form.address.clone()),
     };
     if let Err(error) = users::update_preferences(&ctx, user.actor(), input).await {
         tracing::warn!(%error, "the preferences could not be saved");

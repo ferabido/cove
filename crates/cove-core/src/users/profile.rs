@@ -88,6 +88,9 @@ pub struct Preferences {
     pub language: Option<String>,
     /// The colour theme.
     pub theme: Theme,
+    /// The form of German (`formal`: Sie, `informal`: du); `None`: the instance's default
+    /// (`ui.german_address`). Only German texts are affected.
+    pub german_address: Option<String>,
 }
 
 /// Input of [`update_profile`]: fields left `None` stay as they are.
@@ -114,6 +117,10 @@ pub struct UpdatePreferences {
     /// The theme.
     #[serde(default)]
     pub theme: Option<Theme>,
+    /// The form of German: a form the German catalogues have (`formal`, `informal`); empty follows the
+    /// instance's default.
+    #[serde(default)]
+    pub german_address: Option<String>,
 }
 
 /// An avatar picture.
@@ -128,31 +135,44 @@ pub struct Avatar {
     pub updated_at: Timestamp,
 }
 
-fn profile_from(row: Option<ProfileRow>) -> (String, String, Option<String>, Theme) {
-    match row {
-        Some(row) => (
-            row.biography,
-            row.website,
-            Some(row.language).filter(|l| !l.is_empty()),
-            Theme::parse(&row.theme).unwrap_or_default(),
-        ),
-        None => (String::new(), String::new(), None, Theme::System),
-    }
-}
-
-fn row_of(
+/// A profile row with the defaults of a user who never saved one, and the parsed theme.
+struct Stored {
     biography: String,
     website: String,
     language: Option<String>,
     theme: Theme,
-    now: Timestamp,
-) -> ProfileRow {
-    ProfileRow {
-        biography,
-        website,
-        language: language.unwrap_or_default(),
-        theme: theme.as_str().to_owned(),
-        updated_at: now,
+    german_address: Option<String>,
+}
+
+fn profile_from(row: Option<ProfileRow>) -> Stored {
+    match row {
+        Some(row) => Stored {
+            biography: row.biography,
+            website: row.website,
+            language: Some(row.language).filter(|l| !l.is_empty()),
+            theme: Theme::parse(&row.theme).unwrap_or_default(),
+            german_address: Some(row.german_address).filter(|l| !l.is_empty()),
+        },
+        None => Stored {
+            biography: String::new(),
+            website: String::new(),
+            language: None,
+            theme: Theme::System,
+            german_address: None,
+        },
+    }
+}
+
+impl Stored {
+    fn row(self, now: Timestamp) -> ProfileRow {
+        ProfileRow {
+            biography: self.biography,
+            website: self.website,
+            language: self.language.unwrap_or_default(),
+            theme: self.theme.as_str().to_owned(),
+            german_address: self.german_address.unwrap_or_default(),
+            updated_at: now,
+        }
     }
 }
 
@@ -163,11 +183,11 @@ pub async fn get_profile(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<Prof
     policy::read(actor)?;
     let id = load(ctx, &user).await?.id;
     let reader = ctx.store().reader();
-    let (biography, website, _, _) = profile_from(store::get(reader, id).await?);
+    let stored = profile_from(store::get(reader, id).await?);
     let avatar_version = store::avatar_version(reader, id).await?;
     Ok(Profile {
-        biography,
-        website,
+        biography: stored.biography,
+        website: stored.website,
         avatar_version,
     })
 }
@@ -192,16 +212,12 @@ pub async fn update_profile(ctx: &Ctx, actor: &Actor, input: UpdateProfile) -> R
     v.finish()?;
 
     let mut uow = ctx.write(actor).await?;
-    let (old_bio, old_site, language, theme) = profile_from(store::get(uow.tx(), id).await?);
-    let biography = biography.unwrap_or(old_bio);
-    let website = website.map_or(old_site, str::to_owned);
+    let mut stored = profile_from(store::get(uow.tx(), id).await?);
+    stored.biography = biography.unwrap_or(stored.biography);
+    stored.website = website.map_or(stored.website, str::to_owned);
+    let (biography, website) = (stored.biography.clone(), stored.website.clone());
     let now = uow.now();
-    store::set(
-        uow.tx(),
-        id,
-        &row_of(biography.clone(), website.clone(), language, theme, now),
-    )
-    .await?;
+    store::set(uow.tx(), id, &stored.row(now)).await?;
     let avatar_version = store::avatar_version(uow.tx(), id).await?;
     uow.commit().await?;
     Ok(Profile {
@@ -221,13 +237,18 @@ pub async fn get_preferences(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<
         (UserRef::Name(_), _) => load(ctx, &user).await?.id,
     };
     policy::update(actor, id)?;
-    let (_, _, language, theme) = profile_from(store::get(ctx.store().reader(), id).await?);
-    Ok(Preferences { language, theme })
+    let stored = profile_from(store::get(ctx.store().reader(), id).await?);
+    Ok(Preferences {
+        language: stored.language,
+        theme: stored.theme,
+        german_address: stored.german_address,
+    })
 }
 
 /// Changes a user's preferences. The user themself, administrators and `System`.
 ///
-/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`; `Invalid` on `language` (`invalid`).
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`; `Invalid` on `language` (`invalid`), `german_address`
+/// (`invalid`: not a form of the German catalogues).
 pub async fn update_preferences(
     ctx: &Ctx,
     actor: &Actor,
@@ -241,24 +262,32 @@ pub async fn update_preferences(
     if let Some(language) = language {
         v.check("language", check_language(language));
     }
+    let german_address = input.german_address.as_deref().map(str::trim);
+    if let Some(form) = german_address {
+        v.check("german_address", check_german_address(form));
+    }
     v.finish()?;
 
     let mut uow = ctx.write(actor).await?;
-    let (biography, website, old_language, old_theme) = profile_from(store::get(uow.tx(), id).await?);
-    let language = match language {
-        Some(language) => Some(language.to_owned()).filter(|l| !l.is_empty()),
-        None => old_language,
+    let mut stored = profile_from(store::get(uow.tx(), id).await?);
+    if let Some(language) = language {
+        stored.language = Some(language.to_owned()).filter(|l| !l.is_empty());
+    }
+    if let Some(theme) = input.theme {
+        stored.theme = theme;
+    }
+    if let Some(form) = german_address {
+        stored.german_address = Some(form.to_owned()).filter(|f| !f.is_empty());
+    }
+    let preferences = Preferences {
+        language: stored.language.clone(),
+        theme: stored.theme,
+        german_address: stored.german_address.clone(),
     };
-    let theme = input.theme.unwrap_or(old_theme);
     let now = uow.now();
-    store::set(
-        uow.tx(),
-        id,
-        &row_of(biography, website, language.clone(), theme, now),
-    )
-    .await?;
+    store::set(uow.tx(), id, &stored.row(now)).await?;
     uow.commit().await?;
-    Ok(Preferences { language, theme })
+    Ok(preferences)
 }
 
 /// Replaces a user's avatar by the uploaded picture (see the module documentation). The user themself,
@@ -349,6 +378,15 @@ fn check_website(text: &str) -> Result<(), &'static str> {
     match url::Url::parse(text) {
         Ok(url) if matches!(url.scheme(), "http" | "https") && url.host_str().is_some() => Ok(()),
         _ => Err(codes::INVALID),
+    }
+}
+
+/// Empty (the instance's default) or a form of address German mails and pages exist in.
+fn check_german_address(text: &str) -> Result<(), &'static str> {
+    if text.is_empty() || crate::mail::Language::DE.forms().contains(&text) {
+        Ok(())
+    } else {
+        Err(codes::INVALID)
     }
 }
 

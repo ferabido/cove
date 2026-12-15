@@ -14,6 +14,7 @@ use crate::mail::MailPolicy;
 use crate::oauth::ClientMetadataFetcher;
 use crate::oauth::clients::RegistrationThrottle;
 use crate::sessions::{SignInLimits, SignInThrottle};
+use crate::text::UiPolicy;
 use crate::uow::UnitOfWork;
 use crate::users::PasswordParams;
 use crate::users::password::{self, Passwords};
@@ -41,6 +42,7 @@ struct Inner {
     mail_throttle: crate::mail::MailThrottle,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     mail: MailPolicy,
+    ui: UiPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
@@ -99,6 +101,7 @@ impl Ctx {
             metadata_fetcher: None,
             sign_in_limits: SignInLimits::default(),
             mail: MailPolicy::default(),
+            ui: UiPolicy::default(),
             external_http: None,
             ldap: None,
             smtp_auth: None,
@@ -140,6 +143,11 @@ impl Ctx {
     /// How the instance sends e-mail (E13.3): whether it does at all, and the default language.
     pub fn mail_policy(&self) -> &MailPolicy {
         &self.inner.mail
+    }
+
+    /// The instance-wide defaults of the user interface (`ui.*`): the form of German.
+    pub fn ui_policy(&self) -> &UiPolicy {
+        &self.inner.ui
     }
 
     /// Whether the instance sends e-mail (`mail.enabled`). Without it nothing is queued and the pages for
@@ -274,6 +282,7 @@ pub struct CtxBuilder {
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     sign_in_limits: SignInLimits,
     mail: MailPolicy,
+    ui: UiPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
@@ -354,6 +363,12 @@ impl CtxBuilder {
         self
     }
 
+    /// The instance-wide defaults of the user interface (default: the language's own default form).
+    pub fn ui(mut self, policy: UiPolicy) -> Self {
+        self.ui = policy;
+        self
+    }
+
     /// The HTTP client of the authentication sources (OpenID Connect discovery, token exchange, userinfo).
     /// Without one, testing a source and signing in through one fail with `no_http_client`.
     pub fn external_http(mut self, http: Arc<dyn crate::auth_sources::ExternalHttp>) -> Self {
@@ -416,6 +431,7 @@ impl CtxBuilder {
                 mail_throttle: crate::mail::MailThrottle::default(),
                 metadata_fetcher: self.metadata_fetcher,
                 mail: self.mail,
+                ui: self.ui,
                 external_http: self.external_http,
                 ldap: self.ldap,
                 smtp_auth: self.smtp_auth,

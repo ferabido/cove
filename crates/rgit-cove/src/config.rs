@@ -47,6 +47,8 @@ pub struct Settings {
     pub security: SecuritySettings,
     /// Sign-in methods beyond the password (M39).
     pub auth: AuthSettings,
+    /// Defaults of the user interface (E08.11).
+    pub ui: UiSettings,
     /// The first administrator, created at start (for containers).
     pub bootstrap: BootstrapSettings,
 }
@@ -68,6 +70,7 @@ impl Default for Settings {
             rate_limit: RateLimitSettings::default(),
             security: SecuritySettings::default(),
             auth: AuthSettings::default(),
+            ui: UiSettings::default(),
             bootstrap: BootstrapSettings::default(),
         }
     }
@@ -127,6 +130,44 @@ impl Default for HttpSettings {
             request_timeout_secs: 60,
             shutdown_grace_secs: 30,
             trusted_proxies: Vec::new(),
+        }
+    }
+}
+
+/// Defaults of the user interface (E08.11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UiSettings {
+    /// The form of German for everybody who chose none: `formal` (Sie) or `informal` (du), the name of a
+    /// German catalogue form. Each user can choose their own in the appearance settings.
+    pub german_address: String,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self {
+            german_address: "formal".to_owned(),
+        }
+    }
+}
+
+impl UiSettings {
+    /// The instance default of the form of address, for the services.
+    pub fn policy(&self) -> cove_core::text::UiPolicy {
+        cove_core::text::UiPolicy {
+            german_address: Some(self.german_address.clone()),
+        }
+    }
+
+    fn validate(&self) -> Result<(), (&'static str, String)> {
+        let forms = cove_core::mail::Language::DE.forms();
+        if forms.contains(&self.german_address.as_str()) {
+            Ok(())
+        } else {
+            Err((
+                "ui.german_address",
+                format!("`{}` is not one of: {}", self.german_address, forms.join(", ")),
+            ))
         }
     }
 }
@@ -793,6 +834,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "`en` or `de`",
         "The language of mails to users who have chosen none."
+    ),
+    key!(
+        "ui.german_address",
+        None,
+        "`formal` or `informal`",
+        "The form of address in German texts (pages, messages, e-mails) for everybody who chose none: `formal` (Sie) or `informal` (du). Each user can choose their own in the appearance settings. Other languages are not affected."
     ),
     key!(
         "git.max_concurrent_packs",
@@ -1513,6 +1560,13 @@ impl Settings {
                 message,
             });
         }
+        if let Err((key, message)) = settings.ui.validate() {
+            return Err(ConfigError::InvalidValue {
+                origin: b.sources.get(key).cloned().unwrap_or(Source::Default),
+                key: key.to_owned(),
+                message,
+            });
+        }
         Ok(Loaded {
             settings,
             sources: Sources(b.sources),
@@ -1758,6 +1812,26 @@ mod tests {
             ("COVE_DEV_UPDATE_DOCS", "1"),
         ]);
         assert!(Settings::load(&i).is_ok());
+    }
+
+    #[test]
+    fn the_form_of_german_is_formal_by_default_and_must_be_a_form_of_the_catalogues() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut i = input(&dir);
+        assert_eq!(Settings::load(&i).unwrap().settings.ui.german_address, "formal");
+        i.env = env(&[("COVE_UI_GERMAN_ADDRESS", "informal")]);
+        let loaded = Settings::load(&i).unwrap();
+        assert_eq!(loaded.settings.ui.german_address, "informal");
+        assert_eq!(
+            loaded.settings.ui.policy().german_address.as_deref(),
+            Some("informal")
+        );
+        i.env = env(&[("COVE_UI_GERMAN_ADDRESS", "du")]);
+        let err = Settings::load(&i).unwrap_err().to_string();
+        assert!(
+            err.contains("ui.german_address") && err.contains("formal, informal"),
+            "{err}"
+        );
     }
 
     #[test]

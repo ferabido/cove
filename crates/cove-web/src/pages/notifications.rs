@@ -17,7 +17,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::SignedInUser;
@@ -335,7 +335,6 @@ async fn watch(
 async fn subscribe(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -353,7 +352,6 @@ async fn subscribe(
     finish(
         &ctx,
         &user,
-        &headers,
         &Loc::new(&owner, &name, number, &path),
         result.map(|_| Some("side-notifications".to_owned())),
         None,

@@ -84,7 +84,9 @@ struct ConsentPage<'a> {
 impl PageRenderer for Styled {
     fn render(&self, page: &AuthPage<'_>, form_action_self: bool) -> Option<RenderedPage> {
         // These pages are served outside the web router: set the locale of their language here.
-        let locale = Locale::from_tag(page.texts().lang).unwrap_or_default();
+        let locale = Locale::from_tag(page.texts().lang)
+            .unwrap_or_default()
+            .with_form(None, self.ctx.ui_policy().german_address.as_deref());
         let shell = |csrf: &str| Shell::minimal(&self.ctx, csrf);
         let html = i18n::in_locale(locale, || match page {
             AuthPage::SignIn {

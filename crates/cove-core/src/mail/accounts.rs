@@ -22,12 +22,11 @@ use std::time::Duration;
 use base64ct::{Base64UrlUnpadded, Encoding};
 use cove_store::ids::UserId;
 use cove_store::mail as store;
-use cove_store::profiles;
 use cove_store::{StoreError, Timestamp};
 use ring::digest;
 use serde::Serialize;
 
-use super::{Content, Language, Outgoing, queue_in};
+use super::{Content, Outgoing, queue_in};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
@@ -101,15 +100,6 @@ fn expiry(now: Timestamp, ttl: Duration) -> Timestamp {
     Timestamp::from_unix_millis(now.as_unix_millis() + i64::try_from(ttl.as_millis()).unwrap_or(i64::MAX))
 }
 
-async fn language_of(ctx: &Ctx, user: UserId) -> Language {
-    profiles::get(ctx.store().reader(), user)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|profile| Language::parse(&profile.language))
-        .unwrap_or(ctx.mail_policy().default_language)
-}
-
 /// Mails a verification link for the address `email_id` (inside the caller's change). Without
 /// `mail.enabled` nothing is queued, and the address stays unverified.
 pub(crate) async fn issue_verification(
@@ -135,13 +125,19 @@ pub(crate) async fn issue_verification(
         expiry(now, VERIFY_TTL),
     )
     .await?;
-    let language = language_of(ctx, user).await;
+    let (language, form) = super::style_of(ctx, user).await;
     let content = Content::VerifyAddress {
         name: name.to_owned(),
         token: value,
         valid_hours: u32::try_from(VERIFY_TTL.as_secs() / 3600).unwrap_or(u32::MAX),
     };
-    queue_in(ctx, uow, &Outgoing::new(address, language, content), None).await?;
+    queue_in(
+        ctx,
+        uow,
+        &Outgoing::new(address, language, content).with_form(form),
+        None,
+    )
+    .await?;
     Ok(())
 }
 
@@ -419,13 +415,19 @@ pub async fn request_password_reset(
         expiry(now, RESET_TTL),
     )
     .await?;
-    let language = language_of(ctx, user).await;
+    let (language, form) = super::style_of(ctx, user).await;
     let content = Content::PasswordReset {
         name,
         token: value,
         valid_minutes: u32::try_from(RESET_TTL.as_secs() / 60).unwrap_or(u32::MAX),
     };
-    queue_in(ctx, &mut uow, &Outgoing::new(email, language, content), None).await?;
+    queue_in(
+        ctx,
+        &mut uow,
+        &Outgoing::new(email, language, content).with_form(form),
+        None,
+    )
+    .await?;
     uow.audit(NewEntry::new(kinds::PASSWORD_RESET_REQUESTED).subject(user));
     uow.commit().await?;
     Ok(())
@@ -467,12 +469,12 @@ pub async fn reset_password(ctx: &Ctx, actor: &Actor, token: &str, new: Password
         Some(id) => store::email(uow.tx(), id).await?,
         None => None,
     } {
-        let language = language_of(ctx, row.user_id).await;
+        let (language, form) = super::style_of(ctx, row.user_id).await;
         let content = Content::PasswordChanged { name: account.name };
         queue_in(
             ctx,
             &mut uow,
-            &Outgoing::new(address.email, language, content),
+            &Outgoing::new(address.email, language, content).with_form(form),
             None,
         )
         .await?;

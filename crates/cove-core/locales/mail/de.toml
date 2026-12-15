@@ -1,0 +1,41 @@
+# E-Mail-Texte, Deutsch: nur Texte, die den Leser nicht ansprechen. Die ansprechenden Texte stehen in
+# de.formal.toml (Sie) und de.informal.toml (du), mit denselben Schluesseln.
+[locale]
+name = "Deutsch"
+default_form = "formal"
+
+[button]
+open_forge = "Zur Forge"
+
+[verify]
+subject = "[{site}] E-Mail-Adresse bestätigen"
+heading = "E-Mail-Adresse bestätigen"
+button = "Adresse bestätigen"
+
+[reset]
+subject = "[{site}] Passwort zurücksetzen"
+heading = "Passwort zurücksetzen"
+button = "Neues Passwort wählen"
+
+[test]
+subject = "[{site}] Testnachricht"
+heading = "Testnachricht"
+requested = "Angefordert von {by}."
+
+[notify]
+thing_pull_request = "Pull Request"
+thing_issue = "Issue"
+someone = "Jemand"
+view = "In der Forge ansehen"
+unsubscribe = "Diese Unterhaltung abbestellen: {url}"
+preferences = "Festlegen, welche Benachrichtigungen per E-Mail kommen: {url}"
+
+[notify.heading]
+opened = "{who} hat {thing} #{number} eröffnet"
+commented = "{who} hat {thing} #{number} kommentiert"
+closed = "{who} hat {thing} #{number} geschlossen"
+reopened = "{who} hat {thing} #{number} wieder geöffnet"
+review_approved = "{who} hat {thing} #{number} freigegeben"
+review_changes_requested = "{who} hat Änderungen an {thing} #{number} angefordert"
+review_commented = "{who} hat {thing} #{number} begutachtet"
+merged = "{who} hat {thing} #{number} zusammengeführt"

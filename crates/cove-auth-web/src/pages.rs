@@ -8,7 +8,7 @@ use axum::body::{Bytes, to_bytes};
 use axum::extract::{ConnectInfo, RawQuery, Request, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use cove_core::sessions::{self, SESSION_LIFETIME, SignIn, SignInStep, SignedIn};
-use cove_core::users::{Credentials, Password};
+use cove_core::users::{Credentials, Password, UserRef};
 use cove_core::{Actor, Error};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde::Deserialize;
@@ -17,7 +17,7 @@ use crate::consent::ConsentOutcome;
 use crate::extract::{CsrfToken, SignedInUser};
 use crate::layer::{Resolved, append_cookie};
 use crate::renderer::AuthPage;
-use crate::texts::{self, Texts};
+use crate::texts::Texts;
 use crate::{AuthWeb, CONSENT_PATH, REDIRECT_PARAMETER, SECOND_FACTOR_PATH, SIGN_IN_PATH, SIGN_OUT_PATH};
 
 /// The largest form body of these pages.
@@ -139,7 +139,7 @@ fn builtin_body(view: &AuthPage<'_>) -> String {
 
 /// The answer to a request whose CSRF check failed: `403` with a short page.
 pub(crate) fn csrf_failed(auth: &AuthWeb, headers: &HeaderMap) -> Response {
-    let t = texts::for_request(headers);
+    let t = auth.texts(headers);
     page(
         auth.renderer(),
         StatusCode::FORBIDDEN,
@@ -156,7 +156,7 @@ pub(crate) fn csrf_failed(auth: &AuthWeb, headers: &HeaderMap) -> Response {
 
 /// The answer to a request other than a page view from a user who must set up a second factor first.
 pub(crate) fn two_factor_required(auth: &AuthWeb, headers: &HeaderMap) -> Response {
-    let t = texts::for_request(headers);
+    let t = auth.texts(headers);
     page(
         auth.renderer(),
         StatusCode::FORBIDDEN,
@@ -340,7 +340,7 @@ fn sign_out_form(t: &Texts, csrf: &CsrfToken) -> String {
 /// `GET /user/login`: the form, or for a signed-in user the way back (or a sign-out button).
 pub(crate) async fn sign_in_page(State(auth): State<AuthWeb>, request: Request) -> Response {
     let (parts, _) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
@@ -388,7 +388,7 @@ struct SignInForm {
 /// `POST /user/login`: signs in, sets the new session cookie and returns to where the user came from.
 pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
@@ -592,7 +592,9 @@ pub(crate) async fn consent_page(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let t = texts::for_request(&headers);
+    let t = auth
+        .texts_for_user(&headers, UserRef::Id(user.id()), user.actor())
+        .await;
     let (Some(handler), Some(request_id)) = (&auth.inner.consent, query_field(query.as_deref(), "request"))
     else {
         return not_found(&auth, t);
@@ -626,7 +628,9 @@ pub(crate) async fn consent_decide(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let t = texts::for_request(&headers);
+    let t = auth
+        .texts_for_user(&headers, UserRef::Id(user.id()), user.actor())
+        .await;
     let Some(handler) = &auth.inner.consent else {
         return not_found(&auth, t);
     };

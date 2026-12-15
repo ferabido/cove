@@ -75,7 +75,7 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
         // security headers around everything.
         .layer(axum::middleware::from_fn_with_state(guard, setup_guard))
         .layer(axum::middleware::from_fn(error_pages::layer))
-        .layer(axum::middleware::from_fn(i18n::layer))
+        .layer(axum::middleware::from_fn_with_state(ctx.clone(), i18n::layer))
         .layer(axum::middleware::from_fn(security::headers))
 }
 

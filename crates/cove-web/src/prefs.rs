@@ -1,5 +1,6 @@
-//! The preferences of the signed-in user (E04.7): their language setting comes before the cookie and
-//! `Accept-Language`, and their theme sets `data-theme` on the root element. The layer runs behind the
+//! The preferences of the signed-in user (E04.7, E08.11): their language setting comes before the cookie and
+//! `Accept-Language`, their form of address in German before the instance's, and their theme sets `data-theme`
+//! on the root element. The layer runs behind the
 //! session layer (it needs the viewer) and costs one query for a signed-in user, none for anonymous ones.
 
 use axum::extract::{FromRequestParts, Request, State};
@@ -42,16 +43,25 @@ pub(crate) async fn layer(State(ctx): State<Ctx>, request: Request, next: Next) 
     let Some(preferences) = preferences else {
         return next.run(request).await;
     };
-    let locale = preferences.language.as_deref().and_then(Locale::from_tag);
+    // The language the user chose, else the one of the request (the cookie, `Accept-Language`); the form of
+    // address is the user's choice, else the instance's. Both go to the pages and to the error pages.
+    let language = preferences
+        .language
+        .as_deref()
+        .and_then(Locale::from_tag)
+        .unwrap_or_else(i18n::current);
+    let locale = language.with_form(
+        preferences.german_address.as_deref(),
+        ctx.ui_policy().german_address.as_deref(),
+    );
     let run = THEME.scope(preferences.theme, next.run(request));
-    let mut response = match locale {
-        Some(locale) => i18n::with_locale(locale, run).await,
-        None => run.await,
-    };
-    if let Some(locale) = locale {
+    let mut response = i18n::with_locale(locale, run).await;
+    if preferences.language.is_some() {
         response
             .headers_mut()
             .insert(header::CONTENT_LANGUAGE, HeaderValue::from_static(locale.code()));
     }
+    // The error page layer outside this one renders in the same language and form.
+    response.extensions_mut().insert(locale);
     response
 }

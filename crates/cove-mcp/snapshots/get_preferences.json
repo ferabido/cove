@@ -1,0 +1,60 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name or the numeric id; omit for yourself (others: administrators only)."
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ThemeArg": {
+        "description": "The colour theme of the web pages.",
+        "enum": [
+          "system",
+          "light",
+          "dark"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "german_address": {
+        "description": "The form of address in German (`formal`, `informal`); empty: the default of the instance.",
+        "type": "string"
+      },
+      "language": {
+        "description": "The language tag; empty: follow the browser.",
+        "type": "string"
+      },
+      "theme": {
+        "$ref": "#/$defs/ThemeArg",
+        "description": "The colour theme."
+      }
+    },
+    "required": [
+      "language",
+      "theme",
+      "german_address"
+    ],
+    "type": "object"
+  }
+}

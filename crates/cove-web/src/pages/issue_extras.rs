@@ -6,7 +6,7 @@
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use cove_auth_web::SignedInUser;
@@ -171,7 +171,6 @@ pub(crate) async fn bars(
 async fn react(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -211,7 +210,6 @@ async fn react(
     finish(
         &ctx,
         &user,
-        &headers,
         &Loc::new(&owner, &name, number, &path),
         result.map(|_: Vec<ReactionGroup>| Some(anchor)),
         None,
@@ -296,28 +294,13 @@ fn field<'a>(fields: &'a [(String, String)], key: &str) -> &'a str {
 }
 
 /// Sends the browser back to the sidebar of the page, or shows the refusal.
-async fn back(
-    ctx: &Ctx,
-    user: &SignedInUser,
-    headers: &HeaderMap,
-    loc: &Loc<'_>,
-    result: Result<Issue, Error>,
-) -> Response {
-    finish(
-        ctx,
-        user,
-        headers,
-        loc,
-        result.map(|_| Some("sidebar".to_owned())),
-        None,
-    )
-    .await
+async fn back(ctx: &Ctx, user: &SignedInUser, loc: &Loc<'_>, result: Result<Issue, Error>) -> Response {
+    finish(ctx, user, loc, result.map(|_| Some("sidebar".to_owned())), None).await
 }
 
 async fn pin(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -331,20 +314,12 @@ async fn pin(
     } else {
         issues::pin_issue(&ctx, user.actor(), reference, None).await
     };
-    back(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-    )
-    .await
+    back(&ctx, &user, &Loc::new(&owner, &name, number, &path), result).await
 }
 
 async fn lock(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -365,20 +340,12 @@ async fn lock(
         };
         issues::lock_issue(&ctx, user.actor(), reference, reason).await
     };
-    back(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-    )
-    .await
+    back(&ctx, &user, &Loc::new(&owner, &name, number, &path), result).await
 }
 
 async fn due(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, number)): Path<(String, String, String)>,
     body: Bytes,
 ) -> Response {
@@ -400,12 +367,5 @@ async fn due(
         Ok(wanted) => issues::set_due_date(&ctx, user.actor(), reference, wanted).await,
         Err(error) => Err(error),
     };
-    back(
-        &ctx,
-        &user,
-        &headers,
-        &Loc::new(&owner, &name, number, &path),
-        result,
-    )
-    .await
+    back(&ctx, &user, &Loc::new(&owner, &name, number, &path), result).await
 }

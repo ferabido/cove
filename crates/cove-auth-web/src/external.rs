@@ -15,7 +15,7 @@ use crate::extract::SignedInUser;
 use crate::layer::{Resolved, append_cookie};
 use crate::pages::{page, query_field, safe_redirect, session_redirect};
 use crate::renderer::AuthPage;
-use crate::texts::{self, Texts};
+use crate::texts::Texts;
 use crate::{AuthWeb, REDIRECT_PARAMETER};
 
 /// How long the browser keeps the binding cookie: the lifetime of the state.
@@ -89,7 +89,7 @@ fn failure(auth: &AuthWeb, t: &'static Texts, error: &Error) -> Response {
 /// `GET /user/oauth2/{id}`: sends the browser to the provider.
 pub(crate) async fn start(State(auth): State<AuthWeb>, Path(id): Path<i64>, request: Request) -> Response {
     let (parts, _) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let redirect_to = safe_redirect(query_field(parts.uri.query(), REDIRECT_PARAMETER).as_deref());
     match auth_sources::begin_external_login(auth.ctx(), id, &redirect_to).await {
         Ok(start) => start_response(&auth, start),
@@ -106,7 +106,7 @@ pub(crate) async fn link(
     request: Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let bytes = axum::body::to_bytes(body, 16 * 1024).await.unwrap_or_default();
     let redirect_to = serde_urlencoded::from_bytes::<Vec<(String, String)>>(&bytes)
         .ok()
@@ -130,7 +130,7 @@ pub(crate) async fn callback(
     request: Request,
 ) -> Response {
     let (parts, _) = request.into_parts();
-    let t = texts::for_request(&parts.headers);
+    let t = auth.texts(&parts.headers);
     let Some(resolved) = parts.extensions.get::<Resolved>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };

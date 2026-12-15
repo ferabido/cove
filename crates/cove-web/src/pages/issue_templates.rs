@@ -9,7 +9,7 @@
 use askama::Template;
 use axum::Router;
 use axum::extract::{OriginalUri, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::SignedInUser;
@@ -23,7 +23,7 @@ use cove_core::{Ctx, Error};
 use super::markup;
 use super::repo_header::{self, RepoHeader};
 use super::shell::Shell;
-use crate::i18n::{self, Locale};
+use crate::i18n;
 use crate::render;
 
 pub(crate) fn routes() -> Router<Ctx> {
@@ -351,7 +351,6 @@ pub(crate) async fn open(
 pub(crate) async fn submit(
     ctx: &Ctx,
     user: &SignedInUser,
-    headers: &HeaderMap,
     owner: &str,
     name: &str,
     body: &[u8],
@@ -371,7 +370,7 @@ pub(crate) async fn submit(
         Ok(_) | Err(Error::NotFound) => return None,
         Err(error) => return Some(repo_header::failure(&error, &path)),
     };
-    let locale = Locale::for_request(headers);
+    let locale = crate::i18n::current();
     let title = pairs
         .iter()
         .find(|(k, _)| k == "title")

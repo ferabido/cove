@@ -6,7 +6,7 @@ use askama::Template;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, Query, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::{SignedInUser, Viewer};
@@ -440,7 +440,6 @@ async fn new_page(
 async fn create(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name)): Path<(String, String)>,
     body: Bytes,
 ) -> Response {
@@ -450,7 +449,7 @@ async fn create(
     let Some(fields) = Fields::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let locale = Locale::for_request(&headers);
+    let locale = crate::i18n::current();
     let path = format!("/{owner}/{name}/milestones/new");
     let header = match repo_header::load(&ctx, user.viewer(), &owner, &name, "milestones", &path).await {
         Ok(header) => header,
@@ -530,7 +529,6 @@ async fn edit_page(
 async fn edit(
     State(ctx): State<Ctx>,
     user: SignedInUser,
-    headers: HeaderMap,
     Path((owner, name, id)): Path<(String, String, i64)>,
     body: Bytes,
 ) -> Response {
@@ -540,7 +538,7 @@ async fn edit(
     let Some(fields) = Fields::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let locale = Locale::for_request(&headers);
+    let locale = crate::i18n::current();
     let path = format!("/{owner}/{name}/milestones/{id}/edit");
     let header = match repo_header::load(&ctx, user.viewer(), &owner, &name, "milestones", &path).await {
         Ok(header) => header,
