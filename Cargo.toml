@@ -175,6 +175,28 @@ debug = "line-tables-only"
 
 # Password hashing (Argon2id at the production parameters) is unbearably slow unoptimized; tests and
 # debug builds hash too. (`test` inherits these from `dev`.)
+# Streaming a 1 GiB blob (E07.2 test): compressing and inflating objects is a hot loop.
+[profile.dev.package.zlib-rs]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.crc32fast]
+opt-level = 3
+
+[profile.dev.package.rgit-hash]
+opt-level = 3
+
+[profile.dev.package.rgit-odb]
+opt-level = 3
+
+[profile.dev.package.sha1]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.dev.package.argon2]
 opt-level = 3
 

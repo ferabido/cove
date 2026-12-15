@@ -728,8 +728,10 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "base64ct",
+ "bytes",
  "cove-git",
  "cove-store",
+ "futures-core",
  "getrandom 0.3.4",
  "image",
  "ring",

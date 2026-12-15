@@ -4,6 +4,7 @@ mod account_deletion;
 mod audit;
 mod auth_sources;
 mod bootstrap;
+mod code;
 mod collaborators;
 mod deploy_keys;
 mod discovery;

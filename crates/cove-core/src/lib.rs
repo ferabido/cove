@@ -23,6 +23,7 @@ pub mod audit;
 pub mod auth_sources;
 pub mod client;
 mod clock;
+pub mod code;
 pub mod collaborators;
 mod ctx;
 pub mod deadline;
