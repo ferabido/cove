@@ -14,7 +14,8 @@
         "enum": [
           "name",
           "updated",
-          "created"
+          "created",
+          "stars"
         ],
         "type": "string"
       }

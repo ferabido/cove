@@ -707,6 +707,16 @@ async fn load(ctx: &Ctx, user: &UserRef) -> Result<UserRow, Error> {
     row.ok_or(Error::NotFound)
 }
 
+/// The id of the user a [`UserRef`] names, as the actor may see them: `NotFound` for no such user (organizations are not users here), for an
+/// organization and for a disabled account unless the actor sees every account.
+pub(crate) async fn visible_user_id(ctx: &Ctx, actor: &Actor, user: &UserRef) -> Result<UserId, Error> {
+    let row = load(ctx, user).await?;
+    if row.state != "active" && !policy::sees_all(actor) {
+        return Err(Error::NotFound);
+    }
+    Ok(row.id)
+}
+
 /// Loads the user a [`UserRef`] names inside a command's transaction, or `NotFound`.
 async fn load_in(uow: &mut UnitOfWork, user: &UserRef) -> Result<UserRow, Error> {
     let row = match user {

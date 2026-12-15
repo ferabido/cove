@@ -23,6 +23,7 @@ pub mod sessions;
 pub mod settings;
 mod shared;
 pub mod ssh_keys;
+pub mod stars;
 pub mod teams;
 pub mod tokens;
 pub mod transfers;
@@ -53,6 +54,14 @@ pub const REPOSITORIES: Toolset = Toolset {
     name: "repositories",
     title: "Repositories",
     description: "Repositories: list, look up, create, change and delete them.",
+    default: false,
+};
+
+/// `stars`: starring repositories, stargazers and starred lists (E13.6).
+pub const STARS: Toolset = Toolset {
+    name: "stars",
+    title: "Stars",
+    description: "Star and unstar repositories, list who starred one and which repositories a user starred.",
     default: false,
 };
 
@@ -134,6 +143,7 @@ pub fn registry() -> Registry {
         .toolset(INSTANCE)
         .toolset(USERS)
         .toolset(REPOSITORIES)
+        .toolset(STARS)
         .toolset(ACCESS)
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
@@ -148,6 +158,7 @@ pub fn registry() -> Registry {
     sessions::register(&mut registry);
     ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
+    stars::register(&mut registry);
     collaborators::register(&mut registry);
     deploy_keys::register(&mut registry);
     settings::register(&mut registry);

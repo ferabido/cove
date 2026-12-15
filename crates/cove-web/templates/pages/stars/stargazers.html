@@ -1,0 +1,26 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("stars.stargazers_title", "repo", repo.name) }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box" id="stargazer-list" aria-label="{{ crate::i18n::t("stars.stargazers") }}">
+{%- if people.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("star") }}</div><h3>{{ crate::i18n::t("stars.no_stargazers") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for person in people %}
+<li>
+<div class="list-main">
+<a class="list-title" href="{{ person.stars_url }}">{{ person.name }}</a>
+{%- if !person.display_name.is_empty() %}<div class="list-meta">{{ person.display_name }}</div>{%- endif %}
+</div>
+<span class="muted">{{ crate::i18n::tf("stars.starred_when", "when", person.when.as_str()) }}</span>
+</li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

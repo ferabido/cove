@@ -17,6 +17,7 @@
 //! # Order and cursors
 //!
 //! [`Sort::Name`] (default, ascending), [`Sort::Updated`] and [`Sort::Created`] (default newest first),
+//! [`Sort::Stars`] (repositories only, most starred first),
 //! ascending or descending ([`SortOrder`]). The cursor holds the sort, the order, the key of the last item
 //! and its id; the next page starts after exactly that `(key, id)`, so it is stable while items are added
 //! or changed. A cursor of another sort or order, or of another list, is `Invalid` on `cursor`. The text
@@ -55,6 +56,9 @@ pub enum Sort {
     Updated,
     /// By creation time.
     Created,
+    /// By the number of stars (repositories only; users and organizations refuse it with `Invalid` on
+    /// `sort`).
+    Stars,
 }
 
 /// The direction of a sort.
@@ -72,7 +76,7 @@ impl Sort {
     fn natural_order(self) -> SortOrder {
         match self {
             Sort::Name => SortOrder::Asc,
-            Sort::Updated | Sort::Created => SortOrder::Desc,
+            Sort::Updated | Sort::Created | Sort::Stars => SortOrder::Desc,
         }
     }
 
@@ -81,6 +85,7 @@ impl Sort {
             Sort::Name => store::Sort::Name,
             Sort::Updated => store::Sort::Updated,
             Sort::Created => store::Sort::Created,
+            Sort::Stars => store::Sort::Stars,
         }
     }
 }
@@ -136,6 +141,7 @@ pub struct OrganizationSearch {
 enum CursorKey {
     Name(String),
     Time(i64),
+    Count(i64),
 }
 
 /// What a cursor of a search holds.
@@ -148,10 +154,11 @@ struct Position {
 }
 
 impl Position {
-    fn new(sort: Sort, order: SortOrder, name: &str, time: Timestamp, id: i64) -> Self {
+    fn new(sort: Sort, order: SortOrder, name: &str, time: Timestamp, count: i64, id: i64) -> Self {
         let key = match sort {
             Sort::Name => CursorKey::Name(name.to_owned()),
             Sort::Updated | Sort::Created => CursorKey::Time(time.as_unix_millis()),
+            Sort::Stars => CursorKey::Count(count),
         };
         Self { sort, order, key, id }
     }
@@ -163,6 +170,7 @@ impl Position {
             (CursorKey::Time(millis), Sort::Updated | Sort::Created) => {
                 Key::Time(Timestamp::from_unix_millis(*millis))
             }
+            (CursorKey::Count(count), Sort::Stars) => Key::Count(*count),
             _ => return Err(Error::invalid("cursor", codes::INVALID)),
         };
         if self.sort != sort || self.order != order {
@@ -180,6 +188,14 @@ fn needle(text: Option<&str>) -> Result<Option<String>, Error> {
         return Err(Error::invalid("text", codes::TOO_LONG));
     }
     Ok((!text.is_empty()).then(|| text.to_ascii_lowercase()))
+}
+
+/// Users and organizations have no stars to sort by.
+fn no_stars(sort: Sort) -> Result<(), Error> {
+    if sort == Sort::Stars {
+        return Err(Error::invalid("sort", codes::INVALID));
+    }
+    Ok(())
 }
 
 /// Anonymous actors on an instance that hides discovery from them.
@@ -268,6 +284,7 @@ pub async fn search_organizations(
     page: PageRequest,
 ) -> Result<Page<Organization>, Error> {
     gate(ctx, actor)?;
+    no_stars(query.sort)?;
     org_policy::read(actor, ctx.instance().require_sign_in)?;
     let text = needle(query.text.as_deref())?;
     let order = query.order.unwrap_or_else(|| query.sort.natural_order());
@@ -302,7 +319,7 @@ pub async fn search_organizations(
             } else {
                 row.updated_at
             };
-            let position = Position::new(query.sort, order, &row.lower_name, time, row.id.get());
+            let position = Position::new(query.sort, order, &row.lower_name, time, 0, row.id.get());
             Ok((position, orgs::output(row)?))
         })
         .collect::<Result<Vec<_>, Error>>()?;
@@ -320,7 +337,7 @@ fn repo_position(row: &RepoRow, sort: Sort, order: SortOrder) -> Position {
     } else {
         row.updated_at
     };
-    Position::new(sort, order, &row.lower_name, time, row.id.get())
+    Position::new(sort, order, &row.lower_name, time, row.star_count, row.id.get())
 }
 
 /// Searches users by name and display name (administrators: and e-mail address). Disabled users are
@@ -335,6 +352,7 @@ pub async fn search_users(
     page: PageRequest,
 ) -> Result<Page<UserSummary>, Error> {
     gate(ctx, actor)?;
+    no_stars(query.sort)?;
     policy::read(actor)?;
     let text = needle(query.text.as_deref())?;
     let order = query.order.unwrap_or_else(|| query.sort.natural_order());
@@ -371,7 +389,7 @@ pub async fn search_users(
             } else {
                 row.updated_at
             };
-            let position = Position::new(query.sort, order, &row.lower_name, time, row.id.get());
+            let position = Position::new(query.sort, order, &row.lower_name, time, 0, row.id.get());
             Ok((position, summary_from_row(row, actor)?))
         })
         .collect::<Result<Vec<_>, Error>>()?;

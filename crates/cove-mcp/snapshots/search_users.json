@@ -14,7 +14,8 @@
         "enum": [
           "name",
           "updated",
-          "created"
+          "created",
+          "stars"
         ],
         "type": "string"
       }
@@ -37,7 +38,7 @@
       },
       "sort": {
         "$ref": "#/$defs/SortArg",
-        "description": "`name` (default), `updated` or `created`."
+        "description": "`name` (default), `updated` or `created` (`stars` is for repositories only and refused here)."
       },
       "text": {
         "description": "Text the name or display name contains (case does not matter, at most 100 characters); omit for\nevery user you may see.",

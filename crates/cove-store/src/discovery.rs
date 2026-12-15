@@ -27,6 +27,8 @@ pub enum Sort {
     Updated,
     /// The creation time.
     Created,
+    /// The star count (repositories only; users and organizations have none, `cove-core` refuses it).
+    Stars,
 }
 
 /// The sort key of a row, for the position after which a page starts. Its variant belongs to the sort
@@ -37,6 +39,8 @@ pub enum Key<'a> {
     Text(&'a str),
     /// A time.
     Time(Timestamp),
+    /// A count.
+    Count(i64),
 }
 
 /// The position after which a page starts: the key and id of the last row of the previous page.
@@ -72,6 +76,8 @@ fn column(sort: Sort, name: &'static str, updated: &'static str, created: &'stat
         Sort::Name => name,
         Sort::Updated => updated,
         Sort::Created => created,
+        // Only repositories have stars; the other searches never get here.
+        Sort::Stars => name,
     }
 }
 
@@ -91,6 +97,7 @@ fn push_order_and_position(
         match key {
             Key::Text(text) => query.push_bind(text.to_owned()),
             Key::Time(time) => query.push_bind(time),
+            Key::Count(count) => query.push_bind(count),
         };
         query.push(", ").push_bind(id).push(")");
     }
@@ -125,7 +132,11 @@ pub async fn search_repos<'e>(
             .push_bind(pattern)
             .push(" ESCAPE '\\')");
     }
-    let key = column(filter.sort, "r.lower_name", "r.updated_at", "r.created_at");
+    let key = if filter.sort == Sort::Stars {
+        "r.star_count"
+    } else {
+        column(filter.sort, "r.lower_name", "r.updated_at", "r.created_at")
+    };
     push_order_and_position(
         &mut query,
         key,

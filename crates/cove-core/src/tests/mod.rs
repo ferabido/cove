@@ -33,6 +33,7 @@ mod sessions;
 mod setup;
 mod ssh_keys;
 mod ssh_throttle;
+mod stars;
 mod teams;
 mod tokens;
 mod transfers;

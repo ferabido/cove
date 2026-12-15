@@ -276,3 +276,18 @@ Service: `docs/dev/projects.md`.
   `projects::can_change` for organizations and users); the services decide.
 - Cards show number, title, state, kind and (on organization and user boards) the repository. Labels and
   assignees are not on the service's `Card` yet, so they are not shown.
+
+## Stars (E13.6)
+
+`pages/stars.rs`, templates in `templates/pages/stars/`. Service: `docs/dev/stars.md`.
+
+- **The star button** is part of the repository header (`repo/header.html`): a plain `POST` form to
+  `/{owner}/{repo}/star` or `/unstar` with the CSRF field and a hidden `return_to` (the page the header is on; only
+  paths of this site are followed, anything else leads to the stargazers page), next to the count, which links to
+  `/{owner}/{repo}/stargazers`. Anonymous visitors see the count only. With JavaScript the form swaps `#repo-header`.
+  The header costs one query more for "did the viewer star it" (`stars::is_starred`).
+- **Stargazers** (`/{owner}/{repo}/stargazers`) and the **starred repositories of a user** (`/{user}/-/stars`; there is
+  no profile page yet, so the stars have a page of their own) are cursor pages (`?cursor=`, 30 a page). Both show
+  what the service shows the viewer: a private repository's stargazers are a 404 for outsiders, and the starred list
+  leaves out repositories the viewer may not read.
+- The dashboard links to the own starred list and offers the sort "Most stars" (`sort=stars-desc`).

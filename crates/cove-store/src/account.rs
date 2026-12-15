@@ -111,10 +111,18 @@ pub async fn due_for_deletion<'e>(
 }
 
 /// Deletes a user and everything that hangs on the account: tokens (no cascade in their table), and by
-/// cascade sessions, grants, applications, memberships, collaborations, profile and avatar. Issues,
+/// cascade sessions, grants, applications, memberships, collaborations, stars (with the counters), profile and avatar. Issues,
 /// comments and their versions stay with their author set to NULL (the ghost). Returns whether the user
 /// existed. A user who owns repositories is refused by the database (`ON DELETE RESTRICT`).
 pub async fn delete_user(tx: &mut WriteTx, user: UserId) -> Result<bool, StoreError> {
+    // The stars go by cascade; their counters are kept by hand (0052_stars.sql).
+    sqlx::query(
+        "UPDATE repositories SET star_count = star_count - 1 \
+         WHERE id IN (SELECT repository_id FROM repository_stars WHERE user_id = $1)",
+    )
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM access_tokens WHERE user_id = $1")
         .bind(user)
         .execute(&mut *tx)

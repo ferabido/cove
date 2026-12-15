@@ -8,7 +8,10 @@
 {%- if signed_in %}
 <div class="page-header">
 <h1>{{ crate::i18n::t("dashboard.heading") }}</h1>
+<div class="cluster">
+{%- if let Some(user) = shell.user %}<a class="btn" href="/{{ user.name }}/-/stars" id="starred-link">{{ m::icon("star") }}{{ crate::i18n::t("stars.starred_own") }}</a>{%- endif %}
 <a class="btn btn-primary" href="/repo/new" id="new-repository">{{ m::icon("plus") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
+</div>
 </div>
 {%- else %}
 <div class="box" id="welcome">
@@ -57,7 +60,7 @@
 <div class="list-main">
 <a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.owner }}/{{ repo.name }}</a>
 {%- if !repo.description.is_empty() %}<div class="list-meta">{{ repo.description }}</div>{%- endif %}
-<div class="list-meta">{{ crate::i18n::tf("dashboard.updated", "when", repo.updated.as_str()) }}{% if !repo.empty %} · {{ m::icon_sm("git-branch") }} <span class="mono">{{ repo.default_branch }}</span>{% else %} · {{ crate::i18n::t("dashboard.empty_repo") }}{% endif %}</div>
+<div class="list-meta">{% if repo.stars > 0 %}{{ m::icon_sm("star") }} {{ repo.stars }} · {% endif %}{{ crate::i18n::tf("dashboard.updated", "when", repo.updated.as_str()) }}{% if !repo.empty %} · {{ m::icon_sm("git-branch") }} <span class="mono">{{ repo.default_branch }}</span>{% else %} · {{ crate::i18n::t("dashboard.empty_repo") }}{% endif %}</div>
 </div>
 <span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
 </li>

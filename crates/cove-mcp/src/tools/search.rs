@@ -18,7 +18,7 @@ use crate::tools::users::UserItem;
 pub const SEARCH_REPOSITORIES: ToolSpec = ToolSpec {
     name: "search_repositories",
     title: "Search repositories",
-    description: "Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, one page at a time. Use list_repositories to filter by visibility or name prefix.",
+    description: "Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.",
     toolset: "search",
     effect: Effect::Read,
     open_world: false,
@@ -57,6 +57,7 @@ pub enum SortArg {
     Name,
     Updated,
     Created,
+    Stars,
 }
 
 impl From<SortArg> for Sort {
@@ -65,6 +66,7 @@ impl From<SortArg> for Sort {
             SortArg::Name => Sort::Name,
             SortArg::Updated => Sort::Updated,
             SortArg::Created => Sort::Created,
+            SortArg::Stars => Sort::Stars,
         }
     }
 }
@@ -98,10 +100,10 @@ pub struct SearchRepositoriesInput {
     /// Only repositories of this user (name).
     #[serde(default)]
     pub owner: Option<String>,
-    /// `name` (default), `updated` or `created`.
+    /// `name` (default), `updated`, `created` or `stars`.
     #[serde(default)]
     pub sort: Option<SortArg>,
-    /// `asc` or `desc`; ascending for names, newest first for times when omitted.
+    /// `asc` or `desc`; ascending for names, newest or most starred first otherwise, when omitted.
     #[serde(default)]
     pub order: Option<OrderArg>,
     /// The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same.
@@ -121,7 +123,7 @@ pub struct SearchUsersInput {
     /// every user you may see.
     #[serde(default)]
     pub text: Option<String>,
-    /// `name` (default), `updated` or `created`.
+    /// `name` (default), `updated` or `created` (`stars` is for repositories only and refused here).
     #[serde(default)]
     pub sort: Option<SortArg>,
     /// `asc` or `desc`; ascending for names, newest first for times when omitted.

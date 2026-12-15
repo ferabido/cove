@@ -71,6 +71,10 @@ pub enum Event {
     CollaboratorChanged(CollaboratorChanged),
     /// A collaborator was removed, or left.
     CollaboratorRemoved(CollaboratorRemoved),
+    /// A user starred a repository.
+    RepositoryStarred(RepositoryStarred),
+    /// A user took their star back.
+    RepositoryUnstarred(RepositoryUnstarred),
     /// An organization was created.
     OrganizationCreated(OrganizationCreated),
     /// An organization's name, display name, description, website or visibility changed.
@@ -219,6 +223,8 @@ impl Event {
             Self::CollaboratorAdded(_) => "repository.collaborator_added",
             Self::CollaboratorChanged(_) => "repository.collaborator_changed",
             Self::CollaboratorRemoved(_) => "repository.collaborator_removed",
+            Self::RepositoryStarred(_) => "repository.starred",
+            Self::RepositoryUnstarred(_) => "repository.unstarred",
             Self::OrganizationCreated(_) => "organization.created",
             Self::OrganizationUpdated(_) => "organization.updated",
             Self::OrganizationDeleted(_) => "organization.deleted",
@@ -582,6 +588,38 @@ impl CollaboratorRemoved {
             role,
             left,
         }
+    }
+}
+
+/// A user starred a repository (published when the star is new).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryStarred {
+    /// The repository.
+    pub repository: RepoId,
+    /// Who starred it.
+    pub user: UserId,
+}
+
+impl RepositoryStarred {
+    pub(crate) fn new(repository: RepoId, user: UserId) -> Self {
+        Self { repository, user }
+    }
+}
+
+/// A user took their star back (published when there was one).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryUnstarred {
+    /// The repository.
+    pub repository: RepoId,
+    /// Who took the star back.
+    pub user: UserId,
+}
+
+impl RepositoryUnstarred {
+    pub(crate) fn new(repository: RepoId, user: UserId) -> Self {
+        Self { repository, user }
     }
 }
 
