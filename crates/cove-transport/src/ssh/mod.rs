@@ -21,10 +21,12 @@
 //! The crate holds no rules: whether a key is valid and whom it belongs to is the key service's decision,
 //! reached through [`SshAuthenticator`].
 
+mod git;
 pub mod hostkeys;
 mod limits;
 mod server;
 
+pub use git::{GitOverSsh, KeyService};
 pub use hostkeys::{HostKeyError, HostKeys};
 pub use server::{
     BoxFuture, ExecChannel, ExecRequest, KeyOffer, RefuseExec, SshAuthenticator, SshConfig, SshError,

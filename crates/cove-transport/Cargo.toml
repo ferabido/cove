@@ -21,8 +21,10 @@ bytes.workspace = true
 russh.workspace = true
 rand_core.workspace = true
 getrandom.workspace = true
-tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros"] }
+tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros", "io-util"] }
 thiserror.workspace = true
+tokio-util.workspace = true
+futures-core.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

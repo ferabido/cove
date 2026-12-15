@@ -314,7 +314,12 @@ pub async fn authenticate_fingerprint(ctx: &Ctx, fingerprint: &str) -> Result<Ac
 /// Whether a user key with this blob exists and its owner is active: the answer to a client that only
 /// offers a key before it signs. Records no use.
 pub async fn is_known(ctx: &Ctx, key: &[u8]) -> Result<bool, Error> {
-    let found = store::find_user_key(ctx.store().reader(), &fingerprint(key)).await?;
+    is_known_fingerprint(ctx, &fingerprint(key)).await
+}
+
+/// Like [`is_known`], for a key known by its fingerprint (`SHA256:...`).
+pub async fn is_known_fingerprint(ctx: &Ctx, fingerprint: &str) -> Result<bool, Error> {
+    let found = store::find_user_key(ctx.store().reader(), fingerprint).await?;
     Ok(found.is_some_and(|found| found.owner_state == "active"))
 }
 

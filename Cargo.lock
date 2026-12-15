@@ -818,6 +818,7 @@ dependencies = [
  "bytes",
  "cove-core",
  "cove-test",
+ "futures-core",
  "getrandom 0.3.4",
  "http",
  "rand_core 0.10.1",
@@ -826,6 +827,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-util",
  "tower",
  "tracing",
 ]

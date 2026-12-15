@@ -31,6 +31,7 @@ pub mod events;
 pub mod git_auth;
 pub mod git_http;
 mod git_receive;
+pub mod git_ssh;
 pub mod idempotency;
 pub mod instance;
 pub mod issues;

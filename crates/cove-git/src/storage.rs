@@ -233,7 +233,8 @@ impl RepoStorage {
                     let repo = cache.get(key, &path)?;
                     let mut options = rgit::serve::UploadPackOptions::default();
                     options.protocol = protocol;
-                    options.stateless_rpc = true;
+                    // Over SSH the library's defaults are right: stateful, advertisement included.
+                    options.stateless_rpc = kind != crate::serve::UploadKind::Stateful;
                     if kind == crate::serve::UploadKind::Advertise {
                         options.advertise_refs = true;
                         if protocol != rgit::serve::Protocol::V2 {
@@ -292,7 +293,8 @@ impl RepoStorage {
                     let repo = cache.get(key, &path)?;
                     let mut options = rgit::serve::ReceivePackOptions::default();
                     options.protocol = protocol;
-                    options.stateless_rpc = true;
+                    // Over SSH the library's defaults are right: stateful, advertisement included.
+                    options.stateless_rpc = kind != crate::serve::UploadKind::Stateful;
                     if kind == crate::serve::UploadKind::Advertise {
                         options.advertise_refs = true;
                         output.write_all(crate::serve::RECEIVE_SERVICE_HEADER)?;

@@ -1,0 +1,430 @@
+//! Git over SSH (E06.9): the `git` and the `rgit` client against the built-in SSH server with real keys
+//! registered through the key service. Clone, fetch and push, protocol v2, the first push (default branch
+//! and event), a read-only collaborator, another user's key on a private repository, refused commands and
+//! path tricks, and failed logins in the security log. The clients run through an isolated OpenSSH
+//! (`GIT_SSH_COMMAND`); nothing of `~/.ssh` is read.
+
+use std::path::{Path, PathBuf};
+
+use cove_core::Actor;
+use cove_core::PageRequest;
+use cove_core::collaborators::{AddCollaborator, add_collaborator};
+use cove_core::events::Event;
+use cove_core::repos::{self, CreateRepository, RepoRef, Role, Visibility};
+use cove_core::security_log::{self, Outcome, SecurityLogQuery};
+use cove_core::ssh_keys::{self, AddSshKey};
+use cove_core::users::{self, CreateUser, UserRef};
+use cove_test::{Client, ClientKey, EventLog, GitClient, RgitClient, SshClient, TestServer};
+
+struct Lab {
+    server: TestServer,
+    git: GitClient,
+    rgit: Option<RgitClient>,
+    ssh: SshClient,
+    log: EventLog,
+    alice: ClientKey,
+    bob: ClientKey,
+    carol: ClientKey,
+}
+
+async fn lab() -> Option<Lab> {
+    let git = GitClient::find()?;
+    let ssh = SshClient::find()?;
+    let rgit = RgitClient::find_in(git.env().clone());
+    let log = EventLog::new();
+    let server = TestServer::builder().event_log(&log).start().await;
+    let ctx = server.services();
+    let mut keys = Vec::new();
+    for name in ["alice", "bob", "carol"] {
+        users::create_user(
+            ctx,
+            &Actor::System,
+            CreateUser {
+                name: name.into(),
+                email: format!("{name}@example.org"),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("create a user");
+        let key = ssh.keygen(name, "ed25519");
+        ssh_keys::add_key(
+            ctx,
+            &Actor::System,
+            AddSshKey {
+                user: Some(UserRef::Name(name.into())),
+                title: None,
+                key: key.public.clone(),
+            },
+        )
+        .await
+        .expect("add the key");
+        keys.push(key);
+    }
+    for (name, visibility) in [("pub", Visibility::Public), ("priv", Visibility::Private)] {
+        repos::create_repository(
+            ctx,
+            &Actor::System,
+            CreateRepository {
+                owner: Some(UserRef::Name("alice".into())),
+                name: name.into(),
+                visibility,
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("create the repository");
+    }
+    let carol = keys.pop()?;
+    let bob = keys.pop()?;
+    let alice = keys.pop()?;
+    Some(Lab {
+        server,
+        git,
+        rgit,
+        ssh,
+        log,
+        alice,
+        bob,
+        carol,
+    })
+}
+
+impl Lab {
+    fn url(&self, repo: &str) -> String {
+        format!("ssh://git@{}/alice/{repo}.git", self.server.ssh_addr())
+    }
+
+    fn command<'a>(
+        &'a self,
+        client: &'a Client,
+        dir: &Path,
+        key: &ClientKey,
+    ) -> cove_test::ClientCommand<'a> {
+        client
+            .command(dir)
+            .env("GIT_SSH_COMMAND", self.ssh.git_ssh_command(key))
+    }
+
+    fn local(&self, name: &str, branch: &str) -> PathBuf {
+        let dir = self.git.env().work_dir().join(name);
+        self.git.run(
+            self.git.env().work_dir(),
+            ["init", "-q", "-b", branch, dir.to_str().unwrap()],
+        );
+        self.commit(&dir, "one");
+        dir
+    }
+
+    fn commit(&self, dir: &Path, message: &str) -> String {
+        std::fs::write(dir.join(format!("{message}.txt")), format!("{message}\n")).unwrap();
+        self.git.run(dir, ["add", "-A"]);
+        self.git.run(dir, ["commit", "-q", "-m", message]);
+        self.git.run(dir, ["rev-parse", "HEAD"]).trim().to_owned()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn git_pushes_clones_and_fetches_over_ssh_and_the_first_push_sets_head() {
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "trunk");
+    let head = l.git.run(&work, ["rev-parse", "HEAD"]).trim().to_owned();
+    let pushed = l
+        .command(&l.git, &work, &l.alice)
+        .args(["push", &l.url("pub"), "trunk"])
+        .output();
+    pushed.assert_success();
+    let expected = format!("remote: repository: {}", l.server.url("/alice/pub.git"));
+    assert!(pushed.stderr().contains(&expected), "{}", pushed.stderr());
+
+    let repo = repos::get_repository(l.server.services(), &Actor::System, RepoRef::name("alice", "pub"))
+        .await
+        .unwrap();
+    assert_eq!(repo.default_branch, "trunk");
+    assert!(!repo.empty);
+    let events = l.log.of_kind("repository.pushed");
+    assert_eq!(events.len(), 1);
+    match &events[0].event {
+        Event::RepositoryPushed(p) => {
+            assert_eq!(p.refs[0].name, "refs/heads/trunk");
+            assert_eq!(p.refs[0].new.as_deref(), Some(head.as_str()));
+        }
+        other => panic!("{other:?}"),
+    }
+    // The actor of the event is the key's owner.
+    assert!(matches!(events[0].actor, cove_core::ActorRef::User { .. }));
+
+    let clone = l.git.env().work_dir().join("clone");
+    l.command(&l.git, l.git.env().work_dir().as_path(), &l.alice)
+        .args(["clone", "-q", &l.url("pub"), clone.to_str().unwrap()])
+        .run();
+    assert_eq!(l.git.run(&clone, ["rev-parse", "HEAD"]).trim(), head);
+    assert_eq!(l.git.run(&clone, ["branch", "--show-current"]).trim(), "trunk");
+    l.git.run(&clone, ["fsck", "--strict"]);
+
+    let two = l.commit(&work, "two");
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "trunk"])
+        .run();
+    l.command(&l.git, &clone, &l.alice).args(["pull", "-q"]).run();
+    assert_eq!(l.git.run(&clone, ["rev-parse", "HEAD"]).trim(), two);
+    // Anybody with a key reads a public repository.
+    let other = l.git.env().work_dir().join("carol");
+    l.command(&l.git, l.git.env().work_dir().as_path(), &l.carol)
+        .args(["clone", "-q", &l.url("pub"), other.to_str().unwrap()])
+        .run();
+    // The lock against the private repository is not touched by this: carol may not push.
+    l.server.assert_no_child_processes();
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn protocol_v2_is_negotiated_over_ssh() {
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "main");
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "main"])
+        .run();
+    let clone = l.git.env().work_dir().join("v2");
+    let out = l
+        .command(&l.git, l.git.env().work_dir().as_path(), &l.alice)
+        .env("GIT_TRACE_PACKET", "1")
+        .args([
+            "-c",
+            "protocol.version=2",
+            "clone",
+            "-q",
+            &l.url("pub"),
+            clone.to_str().unwrap(),
+        ])
+        .output();
+    out.assert_success();
+    let trace = out.stderr();
+    assert!(trace.contains("version 2"), "{trace}");
+    assert!(trace.contains("ls-refs"), "{trace}");
+    // And protocol v0 on request.
+    let v0 = l.git.env().work_dir().join("v0");
+    l.command(&l.git, l.git.env().work_dir().as_path(), &l.alice)
+        .args([
+            "-c",
+            "protocol.version=0",
+            "clone",
+            "-q",
+            &l.url("pub"),
+            v0.to_str().unwrap(),
+        ])
+        .run();
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn access_follows_the_key_owner_like_over_http() {
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "main");
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("priv"), "main"])
+        .run();
+    let here = l.git.env().work_dir();
+
+    // Another user's key on a private repository: not found, and it does not say it exists.
+    let denied = l
+        .command(&l.git, &here, &l.carol)
+        .args(["clone", &l.url("priv"), here.join("x").to_str().unwrap()])
+        .output();
+    denied.assert_failure();
+    assert!(
+        denied.stderr().contains("repository not found"),
+        "{}",
+        denied.stderr()
+    );
+    let push = l
+        .command(&l.git, &work, &l.carol)
+        .args(["push", &l.url("priv"), "main"])
+        .output();
+    push.assert_failure();
+    assert!(
+        push.stderr().contains("repository not found"),
+        "{}",
+        push.stderr()
+    );
+    // A repository that does not exist answers the same.
+    let missing = l
+        .command(&l.git, &here, &l.carol)
+        .args(["ls-remote", &l.url("nothing")])
+        .output();
+    missing.assert_failure();
+    assert!(
+        missing.stderr().contains("repository not found"),
+        "{}",
+        missing.stderr()
+    );
+
+    // A read collaborator fetches but cannot push.
+    add_collaborator(
+        l.server.services(),
+        &Actor::System,
+        AddCollaborator {
+            repo: RepoRef::name("alice", "priv"),
+            user: UserRef::Name("bob".into()),
+            role: Role::Read,
+        },
+    )
+    .await
+    .unwrap();
+    l.command(&l.git, &here, &l.bob)
+        .args(["ls-remote", &l.url("priv")])
+        .run();
+    l.commit(&work, "two");
+    let refused = l
+        .command(&l.git, &work, &l.bob)
+        .args(["push", &l.url("priv"), "main"])
+        .output();
+    refused.assert_failure();
+    assert!(
+        refused.stderr().contains("do not have write access"),
+        "{}",
+        refused.stderr()
+    );
+    // A write collaborator can.
+    add_collaborator(
+        l.server.services(),
+        &Actor::System,
+        AddCollaborator {
+            repo: RepoRef::name("alice", "priv"),
+            user: UserRef::Name("carol".into()),
+            role: Role::Write,
+        },
+    )
+    .await
+    .unwrap();
+    l.command(&l.git, &work, &l.carol)
+        .args(["push", "-q", &l.url("priv"), "main"])
+        .run();
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn other_commands_and_path_tricks_are_refused() {
+    let Some(l) = lab().await else { return };
+    let addr = l.server.ssh_addr();
+    for (command, message) in [
+        (
+            "git-upload-archive 'alice/pub.git'",
+            "git-upload-archive is not supported",
+        ),
+        ("ls", "only git-upload-pack and git-receive-pack"),
+        ("sh -c id", "only git-upload-pack and git-receive-pack"),
+        ("git-upload-pack '../alice/pub'", "owner/repository"),
+        ("git-upload-pack '/etc/passwd'", "repository not found"),
+        ("git-upload-pack '~alice/pub'", "owner/repository"),
+        ("git-upload-pack 'alice/pub' --advertise-refs", "owner/repository"),
+        (
+            "git-upload-pack '--upload-pack=touch /tmp/x' 'alice/pub'",
+            "owner/repository",
+        ),
+        ("git-upload-pack 'alice/pub/../priv'", "owner/repository"),
+        ("git-receive-pack 'alice'", "owner/repository"),
+        ("git-upload-pack 'alice/pub; id'", "owner/repository"),
+    ] {
+        let out = l.ssh.run(addr, Some(&l.alice), &[], &[command]).await;
+        assert_ne!(out.status, 0, "{command}");
+        assert!(out.stderr.contains(message), "{command}: {}", out.stderr);
+        assert!(out.stdout.is_empty(), "{command}: {}", out.stdout);
+    }
+    l.server.assert_no_child_processes();
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_login_lands_in_the_security_log() {
+    let Some(l) = lab().await else { return };
+    let stranger = l.ssh.keygen("stranger", "ed25519");
+    let out = l
+        .ssh
+        .run(
+            l.server.ssh_addr(),
+            Some(&stranger),
+            &[],
+            &["git-upload-pack 'alice/pub'"],
+        )
+        .await;
+    assert_ne!(out.status, 0);
+    let page = security_log::list_instance_security_log(
+        l.server.services(),
+        &Actor::System,
+        SecurityLogQuery {
+            kind: Some("auth.sign_in".into()),
+            outcome: Some(Outcome::Failed),
+            ..Default::default()
+        },
+        PageRequest::first(),
+    )
+    .await
+    .unwrap();
+    let entry = page
+        .items
+        .iter()
+        .find(|e| e.details.get("interface").and_then(|v| v.as_str()) == Some("ssh"))
+        .unwrap_or_else(|| panic!("{page:?}"));
+    assert_eq!(
+        entry.details.get("reason").and_then(|v| v.as_str()),
+        Some("unknown_key")
+    );
+    assert!(entry.address.is_some());
+    assert!(!format!("{entry:?}").contains(&stranger.fingerprint));
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_rgit_client_pushes_clones_and_fetches_over_ssh() {
+    let Some(l) = lab().await else { return };
+    let Some(rgit) = l.rgit.clone() else { return };
+    let work = l.local("work", "main");
+    let head = l.git.run(&work, ["rev-parse", "HEAD"]).trim().to_owned();
+    l.command(&rgit, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "main"])
+        .run();
+    let clone = l.git.env().work_dir().join("rclone");
+    l.command(&rgit, l.git.env().work_dir().as_path(), &l.alice)
+        .args(["clone", "-q", &l.url("pub"), clone.to_str().unwrap()])
+        .run();
+    assert_eq!(l.git.run(&clone, ["rev-parse", "HEAD"]).trim(), head);
+    let two = l.commit(&work, "two");
+    l.command(&rgit, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "main"])
+        .run();
+    l.command(&rgit, &clone, &l.alice)
+        .args(["fetch", "-q", "origin"])
+        .run();
+    assert_eq!(l.git.run(&clone, ["rev-parse", "origin/main"]).trim(), two);
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_server_shutdown_ends_a_running_session_and_a_closed_client_frees_it() {
+    let Some(l) = lab().await else { return };
+    let addr = l.server.ssh_addr();
+    // A client that connects, asks for the advertisement and then says nothing.
+    let mut held = l
+        .ssh
+        .spawn_held(addr, &l.alice, &["git-receive-pack 'alice/pub'"]);
+    let mut gone = l.ssh.spawn_held(addr, &l.alice, &["git-upload-pack 'alice/pub'"]);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    // One client leaves: its session ends on the server (the connection count drops), the other stays.
+    gone.kill().unwrap();
+    let _ = gone.wait();
+    let started = std::time::Instant::now();
+    l.server.shutdown().await;
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "the shutdown waited for the session: {:?}",
+        started.elapsed()
+    );
+    // The client sees the end of the connection (it is not left waiting for a server that is gone).
+    let mut waited = 0;
+    while held.try_wait().unwrap().is_none() {
+        assert!(waited < 50, "the client is still connected after the shutdown");
+        waited += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}

@@ -29,7 +29,9 @@ use cove_core::{Ctx, CtxError, EventBus};
 use cove_git::{ExecutorOptions, GitExecutor, RepoStorage};
 use cove_mcp::{Mcp, McpConfig};
 use cove_store::{Store, StoreError, StoreOptions};
-use cove_transport::ssh::{RefuseExec, SshAuthenticator, SshConfig, SshExecHandler, SshServer};
+use cove_transport::ssh::{
+    GitOverSsh, KeyService, RefuseExec, SshAuthenticator, SshConfig, SshExecHandler, SshServer,
+};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -130,9 +132,9 @@ pub struct StartOptions {
     pub client_metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     /// Sees every event after its commit (the harness collects them to assert on). Default: none.
     pub event_observer: Option<EventObserver>,
-    /// Who owns an SSH key. Default: nobody (every key is refused) until the key service is wired in.
+    /// Who owns an SSH key. Default: the key service (`cove_core::ssh_keys`).
     pub ssh_authenticator: Option<Arc<dyn SshAuthenticator>>,
-    /// Runs the commands of SSH clients. Default: [`RefuseExec`] (git over SSH follows in E06.9).
+    /// Runs the commands of SSH clients. Default: git over SSH ([`GitOverSsh`]), or [`RefuseExec`] when `interfaces.git` is off.
     pub ssh_exec: Option<Arc<dyn SshExecHandler>>,
 }
 
@@ -219,8 +221,16 @@ impl Instance {
         };
 
         let ssh = if settings.ssh.enabled {
-            let authenticator = options.ssh_authenticator.unwrap_or_else(|| Arc::new(NoSshKeys));
-            let exec = options.ssh_exec.unwrap_or_else(|| Arc::new(RefuseExec));
+            let authenticator = options
+                .ssh_authenticator
+                .unwrap_or_else(|| Arc::new(KeyService::new(ctx.clone())));
+            let exec = options.ssh_exec.unwrap_or_else(|| {
+                if settings.interfaces.git {
+                    Arc::new(GitOverSsh::new(ctx.clone()))
+                } else {
+                    Arc::new(RefuseExec)
+                }
+            });
             match SshServer::start(ssh_config(settings, &data_dir), authenticator, exec).await {
                 Ok(server) => Some(server),
                 Err(error) => {
@@ -463,18 +473,6 @@ fn ssh_config(settings: &Settings, data_dir: &DataDir) -> SshConfig {
     config.max_auth_attempts = count(ssh.max_auth_attempts);
     config.shutdown_grace = secs(settings.http.shutdown_grace_secs);
     config
-}
-
-/// The SSH key lookup until the key service is wired in: no key is known, so every login is refused.
-struct NoSshKeys;
-
-impl SshAuthenticator for NoSshKeys {
-    fn authenticate_key<'a>(
-        &'a self,
-        _offer: &'a cove_transport::ssh::KeyOffer,
-    ) -> cove_transport::ssh::BoxFuture<'a, Option<cove_transport::ssh::SshIdentity>> {
-        Box::pin(async { None })
-    }
 }
 
 /// The executor's options from `git.*`.
