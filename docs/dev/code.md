@@ -124,3 +124,14 @@ and has no `next_line`), and a range after the last line is `lines/out_of_range`
 divergence, directory kinds and cursors, last commits and an exhausted budget, fuzzy search, every file kind,
 streams, a stalled consumer, a 1 GiB blob), `cargo test -p cove-core --lib tests::code` (permission checks
 of every service, validation, pagination, each content kind).
+
+## Resources (E03.11)
+
+`cove_core::code::resource` owns the `cove://{owner}/{repo}/{ref}/{+path}{?lines,cursor}` URIs
+(`resource_uri`, `parse_resource_uri`) and `read_resource` / `list_repository_resources`. The ref is
+percent-encoded (`feature%2Fx`), the path keeps its slashes. Files read as text (cut at 256 KiB), binary
+files up to 1 MiB as base64 blobs, links/submodules/LFS pointers as a one-line description, directories as a
+page with `next_uri`. `cove-mcp` (`resources.rs`) only maps these to `resources/list`,
+`resources/templates/list` and `resources/read`; unknown things are `-32002`, bad URIs `-32602`.
+Tools add links through `ToolOutput::links` (`get_repository` links the default-branch root).
+`resources/directory/read` belongs to rmcp's skills extension and is not served.

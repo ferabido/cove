@@ -17,6 +17,26 @@ pub trait ToolOutput: Serialize + JsonSchema + Send + 'static {
     fn text(&self, structured: &Value) -> String {
         structured.to_string()
     }
+
+    /// Resource links to send beside the text (`resource_link` content blocks): where a client can read
+    /// the content the result is about (a file, a directory) without another tool call. Build the URIs
+    /// with `cove_core::code::resource_uri`. The default is none.
+    fn links(&self) -> Vec<ResourceLink> {
+        Vec::new()
+    }
+}
+
+/// A link to a resource in a tool result ([`ToolOutput::links`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceLink {
+    /// The resource URI (`cove://owner/repo/ref/path`).
+    pub uri: String,
+    /// The name (`owner/repo`, the file name).
+    pub name: String,
+    /// What it is, in a few words.
+    pub description: Option<String>,
+    /// The MIME type, when known (`inode/directory` for a directory).
+    pub mime_type: Option<String>,
 }
 
 /// One page of a list. `next_cursor` continues it; `truncated` says that the page was cut short to fit
