@@ -265,9 +265,12 @@ impl fmt::Debug for WriteTx {
     }
 }
 
-/// Records one query in the store-wide total and in the counting scopes of the current task.
+/// Records one query in the store-wide total (unless the task runs background work) and in the counting
+/// scopes of the current task.
 fn record(total: &AtomicU64) {
-    total.fetch_add(1, Ordering::Relaxed);
+    if !crate::count::in_background() {
+        total.fetch_add(1, Ordering::Relaxed);
+    }
     crate::count::record();
 }
 
