@@ -1,0 +1,148 @@
+/* The board of a project (E21.3). */
+.board-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-5);
+}
+
+.board-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.board-filter {
+  margin-bottom: var(--space-5);
+}
+
+.board {
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: var(--space-6);
+}
+
+.board-col {
+  flex: 0 0 18rem;
+  background: var(--color-inset);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 6px);
+  padding: var(--space-4);
+}
+
+.board-col-new {
+  background: transparent;
+  border-style: dashed;
+}
+
+.board-col-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.board-col-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.board-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  margin-right: var(--space-3);
+}
+
+.board-col-panel {
+  min-width: 15rem;
+  padding: var(--space-4);
+}
+
+.board-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.board-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 6px);
+  padding: var(--space-4);
+}
+
+[data-write] .board-card {
+  cursor: grab;
+  user-select: none;
+}
+
+.board-card:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.board-card.is-picked {
+  outline: 2px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.board-card.is-placeholder {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.board-card.is-pending {
+  opacity: 0.75;
+}
+
+.board-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  opacity: 0.9;
+}
+
+.board-card-main {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.board-card-title {
+  flex: 1;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.board-card-state.is-open {
+  color: var(--color-success-text);
+}
+
+.board-card-state.is-closed {
+  color: var(--color-done);
+}
+
+.board-card-tools summary {
+  margin-top: var(--space-3);
+}
+
+.board-quick {
+  margin-top: var(--space-4);
+}
+
+.board-quick .input {
+  flex: 1;
+  min-width: 0;
+}

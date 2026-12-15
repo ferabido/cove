@@ -100,7 +100,7 @@
 {%- if planning.projects.is_empty() %}<p class="muted">{{ crate::i18n::t("issue.none") }}</p>{%- endif %}
 <ul class="people project-list" id="issue-projects">
 {%- for project in planning.projects %}
-<li><span>{{ m::icon_sm("folder") }} {{ project.title }}</span> <span class="muted">{{ crate::i18n::tf("planning.project_in_column", "column", project.column) }}</span>
+<li><span>{{ m::icon_sm("kanban") }} <a href="{{ project.url }}">{{ project.title }}</a></span> <span class="muted">{{ crate::i18n::tf("planning.project_in_column", "column", project.column) }}</span>
 {%- if planning.can_link %}
 <form method="post" action="{{ base }}/project" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="project" value="{{ project.id }}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{ crate::i18n::tf("planning.project_remove", "project", project.title) }}">{{ m::icon_sm("x") }}</button></form>
 {%- endif %}
