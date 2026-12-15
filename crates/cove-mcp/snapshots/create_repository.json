@@ -134,6 +134,10 @@
         "description": "The URL to clone from over HTTP.",
         "type": "string"
       },
+      "clone_url_ssh": {
+        "description": "The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git`\nwhen the port is not 22); empty when SSH is switched off.",
+        "type": "string"
+      },
       "created_at": {
         "description": "When it was created (RFC 3339, UTC).",
         "type": "string"
@@ -209,6 +213,7 @@
       "empty",
       "size_bytes",
       "clone_url_http",
+      "clone_url_ssh",
       "permission",
       "created_at",
       "updated_at"

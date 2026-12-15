@@ -29,6 +29,7 @@ struct Inner {
     store: Store,
     repos: RepoStorage,
     base_url: RwLock<String>,
+    ssh: RwLock<Option<crate::ssh_url::SshAdvertisement>>,
     instance_name: RwLock<String>,
     events: EventBus,
     clock: Arc<dyn Clock>,
@@ -64,6 +65,7 @@ impl Ctx {
             repos: None,
             base_url: None,
             fallback_base_url: None,
+            ssh: None,
             events: EventBus::default(),
             clock: Arc::new(SystemClock),
             initial_password_params: PasswordParams::DEFAULT,
@@ -105,6 +107,17 @@ impl Ctx {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Where SSH is reachable (`None`: SSH is off).
+    pub fn ssh_advertisement(&self) -> Option<crate::ssh_url::SshAdvertisement> {
+        self.inner.ssh.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Tells the context where SSH is reachable, once the server is bound (the port may be chosen by the
+    /// system when the configured one is 0). `None` switches the SSH URLs off.
+    pub fn set_ssh_advertisement(&self, ad: Option<crate::ssh_url::SshAdvertisement>) {
+        *self.inner.ssh.write().unwrap_or_else(|e| e.into_inner()) = ad;
     }
 
     /// The name of the instance, as the setup stored it ([`DEFAULT_INSTANCE_NAME`] before).
@@ -180,6 +193,7 @@ pub struct CtxBuilder {
     repos: Option<RepoStorage>,
     base_url: Option<String>,
     fallback_base_url: Option<String>,
+    ssh: Option<crate::ssh_url::SshAdvertisement>,
     events: EventBus,
     clock: Arc<dyn Clock>,
     initial_password_params: PasswordParams,
@@ -213,6 +227,12 @@ impl CtxBuilder {
     /// example one derived from the listen address).
     pub fn fallback_base_url(mut self, url: impl Into<String>) -> Self {
         self.fallback_base_url = Some(url.into());
+        self
+    }
+
+    /// Where SSH is reachable, for the SSH clone URLs (default: nowhere, the URLs are empty).
+    pub fn ssh_advertisement(mut self, ad: crate::ssh_url::SshAdvertisement) -> Self {
+        self.ssh = Some(ad);
         self
     }
 
@@ -281,6 +301,7 @@ impl CtxBuilder {
                 store: self.store,
                 repos,
                 base_url: RwLock::new(base_url),
+                ssh: RwLock::new(self.ssh),
                 instance_name: RwLock::new(instance_name),
                 events: self.events,
                 clock: self.clock,

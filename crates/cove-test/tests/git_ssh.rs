@@ -428,3 +428,102 @@ async fn the_server_shutdown_ends_a_running_session_and_a_closed_client_frees_it
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 }
+
+async fn ssh_url_of(server: &TestServer) -> String {
+    let repo = repos::get_repository(server.services(), &Actor::System, RepoRef::name("alice", "demo"))
+        .await
+        .unwrap();
+    repo.clone_urls.ssh
+}
+
+async fn with_repo(settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> TestServer {
+    let server = TestServer::builder().settings(settings).start().await;
+    users::create_user(
+        server.services(),
+        &Actor::System,
+        CreateUser {
+            name: "alice".into(),
+            email: "alice@example.org".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    repos::create_repository(
+        server.services(),
+        &Actor::System,
+        CreateRepository {
+            owner: Some(UserRef::Name("alice".into())),
+            name: "demo".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    server
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_ssh_clone_url_in_the_summary_follows_the_settings() {
+    // Default: the host of the instance URL and the port the server is bound to.
+    let server = with_repo(|_| {}).await;
+    let port = server.ssh_addr().port();
+    assert_eq!(
+        ssh_url_of(&server).await,
+        format!("ssh://git@127.0.0.1:{port}/alice/demo.git")
+    );
+    // The same URL reaches the clients through the MCP tool.
+    let token = {
+        use cove_core::tokens::{CreateToken, create_token};
+        create_token(
+            server.services(),
+            &Actor::System,
+            CreateToken {
+                user: Some(UserRef::Name("alice".into())),
+                name: "mcp".into(),
+                scopes: cove_core::Scopes::parse("read:repository").unwrap(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .secret
+        .expose()
+        .to_owned()
+    };
+    let mcp = cove_test::McpClient::connect(&server.url("/mcp?toolsets=all"), Some(&token)).await;
+    let got = mcp
+        .call(
+            "get_repository",
+            serde_json::json!({"repository": {"owner": "alice", "name": "demo"}}),
+        )
+        .await;
+    assert!(
+        got.as_ref()
+            .is_ok_and(|v| v["clone_url_ssh"] == format!("ssh://git@127.0.0.1:{port}/alice/demo.git")),
+        "{got:?}"
+    );
+    server.shutdown().await;
+
+    // Port 22 (a forwarding to the server) and a host of its own: the short form.
+    let server = with_repo(|s| {
+        s.ssh.advertised_port = 22;
+        s.ssh.advertised_host = "git.example.org".into();
+    })
+    .await;
+    assert_eq!(ssh_url_of(&server).await, "git@git.example.org:alice/demo.git");
+    server.shutdown().await;
+
+    // Port 2222 with the instance's host.
+    let server = with_repo(|s| s.ssh.advertised_port = 2222).await;
+    assert_eq!(
+        ssh_url_of(&server).await,
+        "ssh://git@127.0.0.1:2222/alice/demo.git"
+    );
+    server.shutdown().await;
+
+    // SSH switched off: no URL.
+    let server = with_repo(|s| s.ssh.enabled = false).await;
+    assert_eq!(ssh_url_of(&server).await, "");
+    server.shutdown().await;
+}

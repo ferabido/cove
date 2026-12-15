@@ -356,3 +356,34 @@ off.
 Tests: `crates/cove-test/tests/git_ssh.rs` (git and rgit clients through `SshClient::git_ssh_command`, protocol v2,
 first push, collaborator and other-user cases, path tricks, failed login in the security log, shutdown); unit
 tests of the parser in `git_ssh.rs`.
+
+## SSH URLs, settings and port 22 (E06.10)
+
+`Repository::clone_urls.ssh` (service, MCP output `clone_url_ssh`) comes from `cove_core::ssh_url`: the
+wiring tells the context where SSH is reachable (`Ctx::set_ssh_advertisement`, done after the server is bound;
+nothing when `ssh.enabled` is off, then the URL is empty). Port 22 gives the scp-like
+`git@host:owner/repo.git`, any other port `ssh://git@host:port/owner/repo.git`; an IPv6 host always uses the
+`ssh://` form. Settings:
+
+- `ssh.advertised_host`: the host shown; empty takes the host of the instance URL (`base_url`, also the one
+  the setup stored).
+- `ssh.advertised_port`: the port shown; 0 takes the port of `ssh.listen` (the bound one).
+
+Both only change what is displayed; the server listens where `ssh.listen` says.
+
+### Serving port 22
+
+The built-in server defaults to port 2222 so it does not meet the host's `sshd`. To offer port 22 to users
+without changing `sshd`, pick one:
+
+1. **A second address.** Give the machine another IP (or use another host name) for git, forward its port 22
+   to the server's port (`iptables`/`nftables` `dnat`, a router or load balancer rule, or a container
+   `-p 22:2222`), and set `ssh.advertised_host` to that name and `ssh.advertised_port = 22`.
+2. **Port forwarding on the same address** when `sshd` listens elsewhere or not at all: forward 22 to 2222 and set
+   `ssh.advertised_port = 22`.
+3. **Bind port 22 directly**: `ssh.listen = "0.0.0.0:22"` (only when `sshd` does not use it). A non-root process
+   may do this with the capability `CAP_NET_BIND_SERVICE`: `setcap cap_net_bind_service=+ep` on the binary, or
+   in a systemd unit `AmbientCapabilities=CAP_NET_BIND_SERVICE`; or with a systemd socket unit (the server then
+   needs socket activation, not built in yet), so prefer the first two on most hosts.
+
+Nothing here changes the system's `sshd`. Serving behind the system's `sshd` (E06.12) is a later milestone.

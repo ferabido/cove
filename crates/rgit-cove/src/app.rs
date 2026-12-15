@@ -232,7 +232,10 @@ impl Instance {
                 }
             });
             match SshServer::start(ssh_config(settings, &data_dir), authenticator, exec).await {
-                Ok(server) => Some(server),
+                Ok(server) => {
+                    ctx.set_ssh_advertisement(Some(ssh_advertisement(settings, server.local_addr())));
+                    Some(server)
+                }
                 Err(error) => {
                     control.shutdown(std::time::Duration::from_secs(1)).await;
                     store.close().await;
@@ -473,6 +476,24 @@ fn ssh_config(settings: &Settings, data_dir: &DataDir) -> SshConfig {
     config.max_auth_attempts = count(ssh.max_auth_attempts);
     config.shutdown_grace = secs(settings.http.shutdown_grace_secs);
     config
+}
+
+/// Where SSH is shown to be reachable: `ssh.advertised_host` (else the host of the instance URL) and
+/// `ssh.advertised_port` (else the port the server is bound to).
+fn ssh_advertisement(settings: &Settings, bound: SocketAddr) -> cove_core::ssh_url::SshAdvertisement {
+    let ssh = &settings.ssh;
+    let host = Some(ssh.advertised_host.trim().to_owned()).filter(|host| {
+        !host.is_empty()
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']'))
+    });
+    let port = if ssh.advertised_port == 0 {
+        bound.port()
+    } else {
+        ssh.advertised_port
+    };
+    cove_core::ssh_url::SshAdvertisement::new(host, port)
 }
 
 /// The executor's options from `git.*`.

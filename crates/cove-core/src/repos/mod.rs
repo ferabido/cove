@@ -214,8 +214,12 @@ impl OwnerKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct CloneUrls {
-    /// `<base_url>/<owner>/<name>.git` (SSH follows in M08).
+    /// `<base_url>/<owner>/<name>.git`.
     pub http: String,
+    /// `git@host:<owner>/<name>.git` when the advertised SSH port is 22, else
+    /// `ssh://git@host:port/<owner>/<name>.git`; empty when SSH is switched off
+    /// ([`crate::ssh_url`]).
+    pub ssh: String,
 }
 
 /// Which repository: by id, or by owner name and repository name (both without regard to case; an old
@@ -851,6 +855,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         archived_at: row.archived_at,
         clone_urls: CloneUrls {
             http: format!("{}/{}/{}.git", ctx.base_url(), row.owner_name, row.name),
+            ssh: ctx.ssh_clone_url(&row.owner_name, &row.name),
         },
         permission: granted.level(),
         created_at: row.created_at,
