@@ -69,6 +69,236 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: MailCommand,
     },
+    /// Authentication sources: OpenID Connect and OAuth2 providers (sign in through other services).
+    Auth {
+        /// What to do.
+        #[command(subcommand)]
+        command: AuthCommand,
+    },
+}
+
+/// `rgit-cove admin auth ...` (E04.15)
+#[derive(Debug, Subcommand)]
+pub enum AuthCommand {
+    /// List the sources in order.
+    List,
+    /// Show one source (its settings, the address the provider redirects back to, the last test).
+    Show {
+        /// The source's id (`auth list` shows it).
+        id: i64,
+    },
+    /// Add a source.
+    Add {
+        /// The kind of source.
+        #[command(subcommand)]
+        kind: AuthAddKind,
+    },
+    /// Change a source: only the options given change.
+    Set {
+        /// The source's id.
+        id: i64,
+        /// A new name.
+        #[arg(long, value_name = "TEXT")]
+        name: Option<String>,
+        /// The options of an OpenID Connect or OAuth2 source.
+        #[command(flatten)]
+        oidc: Box<OidcArgs>,
+    },
+    /// Let people sign in through the source.
+    Enable {
+        /// The source's id.
+        id: i64,
+    },
+    /// Stop people from signing in through the source (linked accounts stay).
+    Disable {
+        /// The source's id.
+        id: i64,
+    },
+    /// Put the sources in this order (the ids, first first; sources not named follow).
+    Order {
+        /// The ids.
+        #[arg(required = true)]
+        ids: Vec<i64>,
+    },
+    /// Test the connection of a source (discovery document and keys, or the endpoints).
+    Test {
+        /// The source's id.
+        id: i64,
+    },
+    /// Delete a source and the links of its accounts.
+    Remove {
+        /// The source's id.
+        id: i64,
+    },
+    /// Switch local passwords off for everybody but site administrators, or on again.
+    LocalPasswords {
+        /// `off` or `on`.
+        #[arg(value_parser = ["off", "on"])]
+        state: String,
+    },
+}
+
+/// `rgit-cove admin auth add ...`
+#[derive(Debug, Subcommand)]
+pub enum AuthAddKind {
+    /// An OpenID Connect or OAuth2 provider.
+    Oidc {
+        /// The name shown on the sign-in button.
+        #[arg(long, value_name = "TEXT")]
+        name: String,
+        /// Add it disabled.
+        #[arg(long)]
+        disabled: bool,
+        /// The options.
+        #[command(flatten)]
+        oidc: Box<OidcArgs>,
+    },
+}
+
+/// The options of an OpenID Connect or OAuth2 source.
+#[derive(Debug, Args, Default)]
+pub struct OidcArgs {
+    /// `generic`, `github`, `gitlab`, `google`, `microsoft`, `keycloak`, `authentik` or `oauth2`.
+    #[arg(long, value_name = "NAME")]
+    pub provider: Option<String>,
+    /// The issuer URL (discovery is fetched from it); required for generic, keycloak and authentik.
+    #[arg(long, value_name = "URL")]
+    pub issuer_url: Option<String>,
+    /// The tenant of the microsoft provider.
+    #[arg(long, value_name = "TEXT")]
+    pub tenant: Option<String>,
+    /// The client id the provider gave this instance.
+    #[arg(long, value_name = "TEXT")]
+    pub client_id: Option<String>,
+    /// Read the client secret from this file (one line).
+    #[arg(long, value_name = "PATH", conflicts_with = "client_secret_stdin")]
+    pub client_secret_file: Option<PathBuf>,
+    /// Read the client secret from standard input (one line).
+    #[arg(long)]
+    pub client_secret_stdin: bool,
+    /// An extra scope (repeat for more).
+    #[arg(long = "scope", value_name = "SCOPE")]
+    pub scopes: Vec<String>,
+    /// The authorization endpoint (oauth2, or an override).
+    #[arg(long, value_name = "URL")]
+    pub authorization_endpoint: Option<String>,
+    /// The token endpoint (oauth2, or an override).
+    #[arg(long, value_name = "URL")]
+    pub token_endpoint: Option<String>,
+    /// The userinfo endpoint (oauth2, or an override).
+    #[arg(long, value_name = "URL")]
+    pub userinfo_endpoint: Option<String>,
+    /// The claim with the group list (default `groups`).
+    #[arg(long, value_name = "NAME")]
+    pub claim_groups: Option<String>,
+    /// Do not create accounts at the first sign-in.
+    #[arg(long)]
+    pub no_auto_register: bool,
+    /// Create accounts at the first sign-in (the default; undoes --no-auto-register on `set`).
+    #[arg(long, conflicts_with = "no_auto_register")]
+    pub auto_register: bool,
+    /// Accept addresses the provider does not call verified.
+    #[arg(long)]
+    pub allow_unverified_email: bool,
+    /// Members of this group at the provider are site administrators.
+    #[arg(long, value_name = "GROUP")]
+    pub admin_group: Option<String>,
+    /// Only members of this group may sign in.
+    #[arg(long, value_name = "GROUP")]
+    pub required_group: Option<String>,
+    /// Put members of a group into a team: `group=organization/team` (repeat; replaces the list).
+    #[arg(long = "group-map", value_name = "GROUP=ORG/TEAM", value_parser = parse_group_map)]
+    pub group_maps: Vec<(String, String, String)>,
+    /// Copy the provider's picture into the avatar at each sign-in.
+    #[arg(long)]
+    pub sync_avatar: bool,
+}
+
+fn parse_group_map(text: &str) -> Result<(String, String, String), String> {
+    let (group, target) = text.split_once('=').ok_or("expected GROUP=ORG/TEAM")?;
+    let (org, team) = target.split_once('/').ok_or("expected GROUP=ORG/TEAM")?;
+    if group.is_empty() || org.is_empty() || team.is_empty() {
+        return Err("expected GROUP=ORG/TEAM".to_owned());
+    }
+    Ok((group.to_owned(), org.to_owned(), team.to_owned()))
+}
+
+impl OidcArgs {
+    /// The settings the options name, and the client secret if one was given.
+    fn settings(
+        &self,
+        stdin: &mut dyn Read,
+    ) -> Result<(serde_json::Map<String, Value>, Option<Secret>), CliError> {
+        let mut map = serde_json::Map::new();
+        let mut put = |key: &str, value: Option<&String>| {
+            if let Some(value) = value {
+                map.insert(key.to_owned(), Value::String(value.clone()));
+            }
+        };
+        put("provider", self.provider.as_ref());
+        put("issuer_url", self.issuer_url.as_ref());
+        put("tenant", self.tenant.as_ref());
+        put("client_id", self.client_id.as_ref());
+        put("authorization_endpoint", self.authorization_endpoint.as_ref());
+        put("token_endpoint", self.token_endpoint.as_ref());
+        put("userinfo_endpoint", self.userinfo_endpoint.as_ref());
+        put("claim_groups", self.claim_groups.as_ref());
+        put("admin_group", self.admin_group.as_ref());
+        put("required_group", self.required_group.as_ref());
+        if !self.scopes.is_empty() {
+            map.insert("scopes".into(), json!(self.scopes));
+        }
+        if self.no_auto_register {
+            map.insert("auto_register".into(), Value::Bool(false));
+        }
+        if self.auto_register {
+            map.insert("auto_register".into(), Value::Bool(true));
+        }
+        if self.allow_unverified_email {
+            map.insert("require_verified_email".into(), Value::Bool(false));
+        }
+        if self.sync_avatar {
+            map.insert("sync_avatar".into(), Value::Bool(true));
+        }
+        if !self.group_maps.is_empty() {
+            let list: Vec<Value> = self
+                .group_maps
+                .iter()
+                .map(|(group, organization, team)| json!({"group": group, "organization": organization, "team": team}))
+                .collect();
+            map.insert("group_mappings".into(), Value::Array(list));
+        }
+        let secret = if let Some(path) = &self.client_secret_file {
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                CliError::other(format!(
+                    "cannot read the client secret file {}: {e}",
+                    path.display()
+                ))
+            })?;
+            Some(one_line(&text, "the client secret file")?)
+        } else if self.client_secret_stdin {
+            let mut text = String::new();
+            stdin.read_to_string(&mut text).map_err(|e| {
+                CliError::other(format!("cannot read the client secret from standard input: {e}"))
+            })?;
+            Some(one_line(&text, "standard input")?)
+        } else {
+            None
+        };
+        Ok((map, secret))
+    }
+}
+
+fn one_line(text: &str, source: &str) -> Result<Secret, CliError> {
+    let one = text
+        .strip_suffix('\n')
+        .map_or(text, |t| t.strip_suffix('\r').unwrap_or(t));
+    if one.is_empty() || one.contains('\n') {
+        return Err(CliError::other(format!(
+            "{source} must hold the client secret on exactly one line"
+        )));
+    }
+    Ok(Secret::new(one))
 }
 
 /// `rgit-cove admin mail ...`
@@ -380,6 +610,52 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
         AdminCommand::Mail { command } => match command {
             MailCommand::Test { to } => single(AdminOp::MailTest { to }),
         },
+        AdminCommand::Auth { command } => match command {
+            AuthCommand::List => single(AdminOp::AuthList),
+            AuthCommand::Show { id } => single(AdminOp::AuthShow { id }),
+            AuthCommand::Add {
+                kind: AuthAddKind::Oidc { name, disabled, oidc },
+            } => {
+                let (settings, secret) = oidc.settings(stdin)?;
+                single(AdminOp::AuthAdd {
+                    kind: "oidc".to_owned(),
+                    name,
+                    enabled: !disabled,
+                    settings,
+                    secret,
+                })
+            }
+            AuthCommand::Set { id, name, oidc } => {
+                let (settings, secret) = oidc.settings(stdin)?;
+                single(AdminOp::AuthSet {
+                    id,
+                    name,
+                    enabled: None,
+                    settings,
+                    secret,
+                })
+            }
+            AuthCommand::Enable { id } => single(AdminOp::AuthSet {
+                id,
+                name: None,
+                enabled: Some(true),
+                settings: serde_json::Map::new(),
+                secret: None,
+            }),
+            AuthCommand::Disable { id } => single(AdminOp::AuthSet {
+                id,
+                name: None,
+                enabled: Some(false),
+                settings: serde_json::Map::new(),
+                secret: None,
+            }),
+            AuthCommand::Order { ids } => single(AdminOp::AuthOrder { ids }),
+            AuthCommand::Test { id } => single(AdminOp::AuthTest { id }),
+            AuthCommand::Remove { id } => single(AdminOp::AuthRemove { id }),
+            AuthCommand::LocalPasswords { state } => single(AdminOp::AuthLocalPasswords {
+                disabled: state == "off",
+            }),
+        },
     }
 }
 
@@ -480,7 +756,17 @@ impl Target {
             );
         }
         // The git executor lives inside the context's repository storage; the CLI does not close it.
-        match app::build_ctx(settings, &data_dir, &store, settings.http.listen, None, None).await {
+        match app::build_ctx(
+            settings,
+            &data_dir,
+            &store,
+            settings.http.listen,
+            None,
+            None,
+            None,
+        )
+        .await
+        {
             Ok((ctx, _git)) => Ok(Target::Local {
                 store,
                 ctx,
@@ -627,6 +913,11 @@ fn json_output(output: AdminOutput) -> Value {
         AdminOutput::Tokens(page) => serde_json::to_value(page).unwrap_or_default(),
         AdminOutput::TokenRevoked { id } => json!({ "revoked": id }),
         AdminOutput::MailQueued { to } => json!({ "queued": to }),
+        AdminOutput::AuthSources { sources } => json!({ "sources": sources }),
+        AdminOutput::AuthSource { source } => json!({ "source": source }),
+        AdminOutput::AuthTested { id, ok, message } => json!({ "id": id, "ok": ok, "message": message }),
+        AdminOutput::AuthRemoved { id } => json!({ "removed": id }),
+        AdminOutput::LocalPasswords { disabled } => json!({ "local_passwords_disabled": disabled }),
     }
 }
 
@@ -678,6 +969,96 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
         (_, AdminOutput::TokenRevoked { id }) => format!("access token {id} revoked\n"),
         (_, AdminOutput::MailQueued { to }) => {
             format!("test message to {to} queued; the server delivers it within seconds\n")
+        }
+        (_, AdminOutput::AuthSources { sources }) => {
+            if sources.is_empty() {
+                return "no authentication sources\n".to_owned();
+            }
+            let rows = sources
+                .iter()
+                .map(|s| {
+                    vec![
+                        s.id.to_string(),
+                        s.name.clone(),
+                        s.kind.clone(),
+                        s.config
+                            .get("provider")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                        yes_no(Some(s.enabled)),
+                        s.linked_accounts.to_string(),
+                        s.last_test.as_ref().map_or("-".to_owned(), |(ok, _)| {
+                            if *ok { "ok" } else { "failed" }.to_owned()
+                        }),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            table(
+                &["ID", "NAME", "KIND", "PROVIDER", "ENABLED", "LINKED", "TEST"],
+                &rows,
+            )
+        }
+        (op, AdminOutput::AuthSource { source }) => {
+            let verb = match op {
+                AdminOp::AuthAdd { .. } => "added",
+                AdminOp::AuthSet {
+                    enabled: Some(true), ..
+                } => "enabled",
+                AdminOp::AuthSet {
+                    enabled: Some(false), ..
+                } => "disabled",
+                AdminOp::AuthSet { .. } => "changed",
+                _ => "",
+            };
+            let mut text = if verb.is_empty() {
+                String::new()
+            } else {
+                format!("authentication source {} ({}) {verb}\n", source.id, source.name)
+            };
+            text.push_str(&format!(
+                "id {}\nname {}\nkind {}\nenabled {}\nlinked accounts {}\n",
+                source.id,
+                source.name,
+                source.kind,
+                yes_no(Some(source.enabled)),
+                source.linked_accounts
+            ));
+            if let Some(url) = &source.callback_url {
+                text.push_str(&format!("redirect URL (register it at the provider) {url}\n"));
+            }
+            if let Some((ok, message)) = &source.last_test {
+                text.push_str(&format!(
+                    "last test {}: {message}\n",
+                    if *ok { "ok" } else { "failed" }
+                ));
+            }
+            if let Value::Object(map) = &source.config {
+                for (key, value) in map {
+                    if key != "kind" && !value.is_null() {
+                        text.push_str(&format!("  {key}: {value}\n"));
+                    }
+                }
+            }
+            text
+        }
+        (_, AdminOutput::AuthTested { id, ok, message }) => {
+            format!(
+                "source {id}: {} - {message}\n",
+                if ok {
+                    "the connection works"
+                } else {
+                    "the connection failed"
+                }
+            )
+        }
+        (_, AdminOutput::AuthRemoved { id }) => format!("authentication source {id} deleted\n"),
+        (_, AdminOutput::LocalPasswords { disabled }) => {
+            if disabled {
+                "local passwords are off (site administrators keep theirs as a fallback)\n".to_owned()
+            } else {
+                "local passwords are on\n".to_owned()
+            }
         }
     }
 }
@@ -787,6 +1168,10 @@ pub fn describe(op: &AdminOp, error: &ErrorBody) -> Vec<String> {
     match error.code.as_str() {
         "not_found" => vec![match op {
             AdminOp::TokenRevoke { id } => format!("access token {id} does not exist"),
+            AdminOp::AuthShow { id }
+            | AdminOp::AuthSet { id, .. }
+            | AdminOp::AuthRemove { id }
+            | AdminOp::AuthTest { id } => format!("authentication source {id} does not exist"),
             _ => format!("user {} does not exist", user.unwrap_or("?")),
         }],
         "conflict" => vec![conflict_message(op, error.conflict.as_deref())],
@@ -850,6 +1235,22 @@ fn conflict_message(op: &AdminOp, code: Option<&str>) -> String {
         }
         (Some("email_taken"), _) => "the e-mail address belongs to another user".to_owned(),
         (Some("mail_disabled"), _) => "the instance sends no e-mail (set mail.enabled)".to_owned(),
+        (Some("name_taken"), AdminOp::AuthAdd { name, .. }) => {
+            format!("an authentication source named {name:?} exists already")
+        }
+        (Some("last_sign_in_method"), _) => {
+            "local passwords are off and this would leave no enabled authentication source; \
+             switch local passwords on first"
+                .to_owned()
+        }
+        (Some("source_in_use"), _) => "accounts without a password or passkey can sign in only through this \
+             source; give them another way first"
+            .to_owned(),
+        (Some("no_http_client"), _) => {
+            "the instance has no HTTP client for authentication sources".to_owned()
+        }
+        (Some("not_implemented"), _) => "this kind of source is not implemented yet".to_owned(),
+        (Some("limit_reached"), _) => "the limit is reached".to_owned(),
         (Some("last_admin"), _) => "this would leave the instance without an active administrator".to_owned(),
         (Some("admin_exists"), _) => "the instance has an administrator already".to_owned(),
         (Some("already_exists"), _) => "it exists already".to_owned(),
@@ -871,6 +1272,15 @@ fn field_message(op: &AdminOp, field: &str, code: &str) -> String {
         "display_name" => ("the display name", Some((DISPLAY_NAME_MAX_LEN, "characters"))),
         "password" | "new" => ("the password", Some((PASSWORD_MAX_LEN, "characters"))),
         "scopes" => ("the scopes", None),
+        "client_id" => ("the client id", None),
+        "issuer_url" => ("the issuer URL", None),
+        "authorization_endpoint" => ("the authorization endpoint", None),
+        "token_endpoint" => ("the token endpoint", None),
+        "userinfo_endpoint" => ("the userinfo endpoint", None),
+        "group_mappings" => ("the group mappings", None),
+        "kind" => ("the kind", None),
+        "order" => ("the order", None),
+        "settings" => ("the settings", None),
         "expires_at" => ("the expiry", None),
         "cursor" => ("the cursor", None),
         "user" => ("the user", None),
@@ -892,6 +1302,8 @@ fn field_message(op: &AdminOp, field: &str, code: &str) -> String {
         "in_the_past" => format!("{what} lies in the past"),
         "incorrect" => format!("{what} is incorrect"),
         "out_of_range" => format!("{what} is out of range"),
+        "not_implemented" => format!("{what} is not implemented yet"),
+        "unknown" => format!("{what} names something that does not exist"),
         "invalid" => match field {
             "name" if !token => "the name may contain only ASCII letters, digits, '-', '_' and '.', and \
                                  must start with a letter or digit"

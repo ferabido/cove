@@ -822,6 +822,7 @@ dependencies = [
  "cove-transport",
  "reqwest 0.12.28",
  "rgit-cove",
+ "ring",
  "rmcp",
  "scraper",
  "serde",

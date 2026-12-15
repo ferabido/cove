@@ -137,6 +137,8 @@ pub struct StartOptions {
     pub ssh_authenticator: Option<Arc<dyn SshAuthenticator>>,
     /// Runs the commands of SSH clients. Default: git over SSH ([`GitOverSsh`]), or [`RefuseExec`] when `interfaces.git` is off.
     pub ssh_exec: Option<Arc<dyn SshExecHandler>>,
+    /// The HTTP client of the authentication sources. Default: [`crate::external_http::ReqwestHttp`].
+    pub external_http: Option<Arc<dyn cove_core::auth_sources::ExternalHttp>>,
 }
 
 /// A function that is called with every event, inline after the commit; it must not block.
@@ -149,6 +151,7 @@ impl std::fmt::Debug for StartOptions {
             .field("event_observer", &self.event_observer.is_some())
             .field("ssh_authenticator", &self.ssh_authenticator.is_some())
             .field("ssh_exec", &self.ssh_exec.is_some())
+            .field("external_http", &self.external_http.is_some())
             .finish()
     }
 }
@@ -196,6 +199,7 @@ impl Instance {
             local_addr,
             Some(fetcher),
             options.event_observer,
+            options.external_http,
         )
         .await
         {
@@ -460,6 +464,7 @@ pub(crate) async fn build_ctx(
     addr: SocketAddr,
     fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     observer: Option<EventObserver>,
+    external_http: Option<Arc<dyn cove_core::auth_sources::ExternalHttp>>,
 ) -> Result<(Ctx, GitExecutor), CtxError> {
     let git = GitExecutor::new(git_options(settings));
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
@@ -481,6 +486,11 @@ pub(crate) async fn build_ctx(
     if let Some(fetcher) = fetcher {
         builder = builder.client_metadata_fetcher(fetcher);
     }
+    builder = builder.external_http(external_http.unwrap_or_else(|| {
+        Arc::new(crate::external_http::ReqwestHttp::new(
+            settings.auth.block_internal_addresses,
+        ))
+    }));
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
     // Notification e-mails hang on the fan-out (E13.4); the sink does nothing while `mail.enabled` is off.

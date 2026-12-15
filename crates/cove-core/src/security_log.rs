@@ -32,6 +32,8 @@
 //! | `user.password_reset_requested` (`ok`, `blocked`), `user.password_reset` | [`mail::request_password_reset`](crate::mail::request_password_reset), [`mail::reset_password`](crate::mail::reset_password) |
 //! | `user.email_added`, `user.email_removed`, `user.email_verified`, `user.email_primary_changed` | [`mail`](crate::mail) (addresses) |
 //! | `user.enabled`, `user.disabled`, `user.approved`, `user.updated` | `users` (administrators) |
+//! | `instance.auth_source_created`, `.auth_source_updated`, `.auth_source_deleted`, `.auth_source_tested` | [`auth_sources`](crate::auth_sources) (administrators) |
+//! | `user.identity_linked`, `user.identity_unlinked`, `user.external_registered` | [`auth_sources`](crate::auth_sources) (external accounts) |
 //! | `token.created`, `token.revoked` | [`tokens`](crate::tokens) |
 //! | `oauth.application_created`, `.application_updated`, `.application_secret_rotated`, `.application_deleted`, `.grant_revoked`, `.signing_key_rotated` | `oauth` |
 //! | `instance.settings_updated`, `instance.registration_updated`, `instance.password_params_changed`, `instance.job_retried`, `instance.job_deleted`, `instance.setup_completed` | `instance`, `users`, `setup` |
@@ -180,6 +182,20 @@ pub mod kinds {
     pub const JOB_DELETED: &str = "instance.job_deleted";
     /// The first-run setup finished.
     pub const SETUP_COMPLETED: &str = "instance.setup_completed";
+    /// An authentication source was added.
+    pub const AUTH_SOURCE_CREATED: &str = "instance.auth_source_created";
+    /// An authentication source was changed, enabled, disabled or moved.
+    pub const AUTH_SOURCE_UPDATED: &str = "instance.auth_source_updated";
+    /// An authentication source was deleted.
+    pub const AUTH_SOURCE_DELETED: &str = "instance.auth_source_deleted";
+    /// The connection of an authentication source was tested.
+    pub const AUTH_SOURCE_TESTED: &str = "instance.auth_source_tested";
+    /// An account was linked to an external identity.
+    pub const IDENTITY_LINKED: &str = "user.identity_linked";
+    /// An account was unlinked from an external identity.
+    pub const IDENTITY_UNLINKED: &str = "user.identity_unlinked";
+    /// An account was created by a sign-in through an authentication source.
+    pub const EXTERNAL_REGISTERED: &str = "user.external_registered";
 }
 
 /// How an action ended.

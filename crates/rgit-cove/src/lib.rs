@@ -9,6 +9,7 @@ pub mod client_metadata;
 pub mod config;
 pub mod control;
 pub mod datadir;
+pub mod external_http;
 pub mod headers;
 pub mod http;
 pub mod jobs;

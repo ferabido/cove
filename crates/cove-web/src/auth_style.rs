@@ -36,6 +36,12 @@ struct SignInPage<'a> {
     signup: bool,
     /// The instance sends e-mail: link to the password reset.
     forgot: bool,
+    /// The enabled authentication sources (buttons).
+    sources: &'a [cove_core::auth_sources::SignInSource],
+    /// The password fields are shown.
+    local_form: bool,
+    /// `redirect_to` as a query value.
+    redirect_query: String,
 }
 
 #[derive(Template)]
@@ -87,6 +93,8 @@ impl PageRenderer for Styled {
                 login,
                 redirect_to,
                 error,
+                sources,
+                local_form,
             } => SignInPage {
                 shell: shell(csrf.as_str()),
                 texts,
@@ -95,6 +103,9 @@ impl PageRenderer for Styled {
                 error: *error,
                 signup: users::registration_policy(&self.ctx) != RegistrationPolicy::Closed,
                 forgot: self.ctx.mail_enabled(),
+                sources,
+                local_form: *local_form,
+                redirect_query: percent_encode(redirect_to),
             }
             .render(),
             AuthPage::SignedIn { texts, csrf } => SignedInPage {
@@ -157,4 +168,17 @@ impl PageRenderer for Styled {
             }
         }
     }
+}
+
+/// `text` as a URL query value.
+fn percent_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }

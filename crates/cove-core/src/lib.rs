@@ -20,6 +20,7 @@
 
 mod actor;
 pub mod audit;
+pub mod auth_sources;
 pub mod client;
 mod clock;
 pub mod collaborators;

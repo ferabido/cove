@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod applications;
+pub mod auth_sources;
 pub mod collaborators;
 pub mod deploy_keys;
 pub mod discovery;
@@ -190,5 +191,6 @@ pub fn registry() -> Registry {
     jobs::register(&mut registry);
     mail::register(&mut registry);
     oidc::register(&mut registry);
+    auth_sources::register(&mut registry);
     registry
 }

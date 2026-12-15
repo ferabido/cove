@@ -1,0 +1,32 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The source's name, to confirm which one is deleted. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "id": {
+        "description": "The source's id.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

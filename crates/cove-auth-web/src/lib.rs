@@ -59,6 +59,7 @@
 
 mod consent;
 mod cookies;
+mod external;
 mod extract;
 mod layer;
 mod oauth;
@@ -251,6 +252,9 @@ impl AuthWeb {
                 axum::routing::post(second_factor::passkey_options),
             )
             .route(PASSKEY_PATH, axum::routing::post(second_factor::passkey_sign_in))
+            .route("/user/oauth2/{id}", get(external::start))
+            .route("/user/oauth2/{id}/callback", get(external::callback))
+            .route("/user/oauth2/{id}/link", axum::routing::post(external::link))
             .route(CONSENT_PATH, get(pages::consent_page).post(pages::consent_decide))
             .route(core_oauth::AUTHORIZE_PATH, get(oauth::authorize))
             .with_state(self.clone());

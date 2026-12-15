@@ -272,9 +272,26 @@ pub async fn begin_sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<Si
         .await;
         return Err(Error::RateLimited { retry_after });
     }
+    let login_text = input.credentials.login.clone();
+    let password_text = input.credentials.password.clone();
     let authenticated = match users::authenticate(ctx, actor, input.credentials).await {
         Ok(authenticated) => authenticated,
         Err(Error::Unauthenticated) => {
+            // Local accounts did not accept the credentials: the password sources (LDAP, SMTP) may.
+            if let Some(authenticated) =
+                crate::auth_sources::password_sign_in(ctx, &login_text, &password_text).await?
+            {
+                throttle.succeeded(&account);
+                return start_session(
+                    ctx,
+                    authenticated,
+                    input.previous.as_deref(),
+                    input.client,
+                    input.user_agent.as_deref(),
+                )
+                .await
+                .map(|signed| SignInStep::Done(Box::new(signed)));
+            }
             throttle.failed(&account, input.client, ctx.now());
             record_failed_sign_in(ctx, &account, "wrong_credentials").await;
             return Err(Error::Unauthenticated);
@@ -415,7 +432,7 @@ pub async fn sign_in_with_passkey(
 }
 
 /// Creates the session of an authenticated user and ends the one the browser presented.
-async fn start_session(
+pub(crate) async fn start_session(
     ctx: &Ctx,
     authenticated: users::Authenticated,
     previous: Option<&str>,

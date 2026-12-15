@@ -65,8 +65,9 @@ fn render(
 }
 
 /// The sign-in page with a message, for a pending sign-in that is gone; removes the cookie.
-fn start_over(auth: &AuthWeb, t: &'static Texts, csrf: &CsrfToken, redirect_to: &str) -> Response {
+async fn start_over(auth: &AuthWeb, t: &'static Texts, csrf: &CsrfToken, redirect_to: &str) -> Response {
     let mode = auth.config().cookies;
+    let (sources, local_form) = crate::pages::sign_in_context(auth, true).await;
     let mut response = page(
         auth.renderer(),
         StatusCode::UNAUTHORIZED,
@@ -76,6 +77,8 @@ fn start_over(auth: &AuthWeb, t: &'static Texts, csrf: &CsrfToken, redirect_to: 
             login: "",
             redirect_to,
             error: Some(t.second_factor_expired),
+            sources: &sources,
+            local_form,
         },
         true,
     );
@@ -97,7 +100,7 @@ pub(crate) async fn page_handler(State(auth): State<AuthWeb>, request: Request) 
     };
     match twofa::pending_sign_in(auth.ctx(), &token).await {
         Ok((_, methods)) => render(&auth, StatusCode::OK, t, &csrf, &redirect_to, methods, None),
-        Err(Error::Unauthenticated) => start_over(&auth, t, &csrf, &redirect_to),
+        Err(Error::Unauthenticated) => start_over(&auth, t, &csrf, &redirect_to).await,
         Err(error) => {
             tracing::error!(%error, "could not look up a pending sign-in");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -129,7 +132,7 @@ pub(crate) async fn answer(State(auth): State<AuthWeb>, request: Request) -> Res
     };
     let redirect_to = safe_redirect(form.redirect_to.as_deref());
     let Some(token) = pending_cookie(&auth, &parts.headers) else {
-        return start_over(&auth, t, &csrf, &redirect_to);
+        return start_over(&auth, t, &csrf, &redirect_to).await;
     };
     let result = sessions::complete_second_factor(
         auth.ctx(),
@@ -152,17 +155,17 @@ pub(crate) async fn answer(State(auth): State<AuthWeb>, request: Request) -> Res
                 methods,
                 Some(t.wrong_code),
             ),
-            Err(_) => start_over(&auth, t, &csrf, &redirect_to),
+            Err(_) => start_over(&auth, t, &csrf, &redirect_to).await,
         },
         Err(Error::RateLimited { retry_after }) => {
-            let mut response = start_over(&auth, t, &csrf, &redirect_to);
+            let mut response = start_over(&auth, t, &csrf, &redirect_to).await;
             *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
             if let Ok(value) = HeaderValue::from_str(&retry_after.as_secs().max(1).to_string()) {
                 response.headers_mut().insert(header::RETRY_AFTER, value);
             }
             response
         }
-        Err(Error::Forbidden) => start_over(&auth, t, &csrf, &redirect_to),
+        Err(Error::Forbidden) => start_over(&auth, t, &csrf, &redirect_to).await,
         Err(error) => {
             tracing::error!(%error, "the second factor could not be checked");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()

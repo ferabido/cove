@@ -109,7 +109,9 @@ fn builtin_body(view: &AuthPage<'_>) -> String {
             login,
             redirect_to,
             error,
-        } => sign_in_form(texts, csrf, login, redirect_to, *error),
+            sources,
+            local_form,
+        } => sign_in_form(texts, csrf, login, redirect_to, *error, sources, *local_form),
         AuthPage::SignedIn { texts, csrf } => sign_out_form(texts, csrf),
         AuthPage::SecondFactor {
             texts,
@@ -209,7 +211,29 @@ pub(crate) fn query_field(query: Option<&str>, name: &str) -> Option<String> {
         .map(|(_, value)| value)
 }
 
-fn sign_in_form(t: &Texts, csrf: &CsrfToken, login: &str, redirect_to: &str, error: Option<&str>) -> String {
+/// The authentication sources of the sign-in page and whether it shows the password fields.
+pub(crate) async fn sign_in_context(
+    auth: &AuthWeb,
+    local_requested: bool,
+) -> (Vec<cove_core::auth_sources::SignInSource>, bool) {
+    let sources = cove_core::auth_sources::list_sign_in_sources(auth.ctx())
+        .await
+        .unwrap_or_default();
+    let local = local_requested
+        || sources.is_empty()
+        || !cove_core::auth_sources::local_passwords_disabled(auth.ctx());
+    (sources, local)
+}
+
+fn sign_in_form(
+    t: &Texts,
+    csrf: &CsrfToken,
+    login: &str,
+    redirect_to: &str,
+    error: Option<&str>,
+    sources: &[cove_core::auth_sources::SignInSource],
+    local_form: bool,
+) -> String {
     let mut body = String::new();
     if let Some(error) = error {
         let _ = writeln!(
@@ -218,23 +242,51 @@ fn sign_in_form(t: &Texts, csrf: &CsrfToken, login: &str, redirect_to: &str, err
             escape(error)
         );
     }
+    let fields = if local_form {
+        format!(
+            "<label for=\"login\">{login_label}</label>\
+             <input type=\"text\" id=\"login\" name=\"login\" value=\"{login}\" autocomplete=\"username\" \
+             autocapitalize=\"none\" spellcheck=\"false\" required autofocus>\n\
+             <label for=\"password\">{password_label}</label>\
+             <input type=\"password\" id=\"password\" name=\"password\" autocomplete=\"current-password\" required>\n\
+             <button type=\"submit\">{button}</button>\n",
+            login_label = escape(t.login_label),
+            login = escape(login),
+            password_label = escape(t.password_label),
+            button = escape(t.sign_in_button),
+        )
+    } else {
+        String::new()
+    };
     let _ = write!(
         body,
         "<form method=\"post\" action=\"{SIGN_IN_PATH}\" id=\"sign-in\">\n{csrf}\n\
-         <input type=\"hidden\" name=\"{REDIRECT_PARAMETER}\" value=\"{redirect}\">\n\
-         <label for=\"login\">{login_label}</label>\
-         <input type=\"text\" id=\"login\" name=\"login\" value=\"{login}\" autocomplete=\"username\" \
-         autocapitalize=\"none\" spellcheck=\"false\" required autofocus>\n\
-         <label for=\"password\">{password_label}</label>\
-         <input type=\"password\" id=\"password\" name=\"password\" autocomplete=\"current-password\" required>\n\
-         <button type=\"submit\">{button}</button>\n</form>\n",
+         <input type=\"hidden\" name=\"{REDIRECT_PARAMETER}\" value=\"{redirect}\">\n{fields}</form>\n",
         csrf = csrf.hidden_input(),
         redirect = escape(redirect_to),
-        login_label = escape(t.login_label),
-        login = escape(login),
-        password_label = escape(t.password_label),
-        button = escape(t.sign_in_button),
     );
+    if !sources.is_empty() {
+        body.push_str("<ul id=\"sign-in-sources\">\n");
+        for source in sources {
+            let query = serde_urlencoded::to_string([(REDIRECT_PARAMETER, redirect_to)]).unwrap_or_default();
+            let _ = writeln!(
+                body,
+                "<li><a href=\"/user/oauth2/{id}?{query}\" class=\"sign-in-source\" data-source=\"{id}\">{with} {name}</a></li>",
+                id = source.id,
+                with = escape(t.sign_in_with),
+                name = escape(&source.name),
+            );
+        }
+        body.push_str("</ul>\n");
+        if !local_form {
+            let _ = writeln!(
+                body,
+                "<p id=\"local-passwords-off\">{} <a href=\"{SIGN_IN_PATH}?local=1\" id=\"administrator-sign-in\">{}</a></p>",
+                escape(t.local_passwords_off),
+                escape(t.administrator_sign_in),
+            );
+        }
+    }
     body
 }
 
@@ -309,12 +361,16 @@ pub(crate) async fn sign_in_page(State(auth): State<AuthWeb>, request: Request) 
         );
     }
     let redirect_to = safe_redirect(back.as_deref());
+    let local_requested = query_field(parts.uri.query(), "local").is_some_and(|v| v == "1");
+    let (sources, local_form) = sign_in_context(&auth, local_requested).await;
     let view = AuthPage::SignIn {
         texts: t,
         csrf: &csrf,
         login: "",
         redirect_to: &redirect_to,
         error: None,
+        sources: &sources,
+        local_form,
     };
     page(auth.renderer(), StatusCode::OK, view, true)
 }
@@ -391,12 +447,15 @@ pub(crate) async fn sign_in(State(auth): State<AuthWeb>, request: Request) -> Re
                 Error::RateLimited { .. } => (StatusCode::TOO_MANY_REQUESTS, t.too_many_attempts),
                 _ => (StatusCode::INTERNAL_SERVER_ERROR, t.failed),
             };
+            let (sources, _) = sign_in_context(&auth, true).await;
             let view = AuthPage::SignIn {
                 texts: t,
                 csrf: &csrf,
                 login: &login,
                 redirect_to: &redirect_to,
                 error: Some(message),
+                sources: &sources,
+                local_form: true,
             };
             let mut response = page(auth.renderer(), status, view, true);
             if let Error::RateLimited { retry_after } = error

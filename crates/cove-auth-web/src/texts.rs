@@ -93,6 +93,32 @@ pub struct Texts {
     pub or_text: &'static str,
     /// Why a page is replaced by the security settings (the instance requires two-factor).
     pub enrolment_required: &'static str,
+    /// Sign-in page: the start of the button text of an authentication source ("Sign in with" + name).
+    pub sign_in_with: &'static str,
+    /// Sign-in page: the link that shows the password form while local passwords are off.
+    pub administrator_sign_in: &'static str,
+    /// Sign-in page: the hint when only other services can sign people in.
+    pub local_passwords_off: &'static str,
+    /// Title of the page that reports a failed sign-in through another service.
+    pub external_title: &'static str,
+    /// A sign-in through another service failed (unknown, expired or used state, refused code, bad token).
+    pub external_failed: &'static str,
+    /// The provider could not be reached.
+    pub external_unavailable: &'static str,
+    /// The instance does not create accounts at the first sign-in through a service.
+    pub external_registration_closed: &'static str,
+    /// The service gave no verified e-mail address.
+    pub external_email_unverified: &'static str,
+    /// The e-mail address belongs to an account that is not linked.
+    pub external_email_taken: &'static str,
+    /// The person is not in the group the source requires.
+    pub external_group_required: &'static str,
+    /// The account waits for an administrator.
+    pub external_awaiting_approval: &'static str,
+    /// The external account is linked to another account.
+    pub external_identity_taken: &'static str,
+    /// This account is linked at that source already.
+    pub external_identity_exists: &'static str,
 }
 
 pub(crate) const EN: Texts = Texts {
@@ -140,6 +166,19 @@ pub(crate) const EN: Texts = Texts {
     webauthn_refused: "The passkey or security key was not accepted.",
     or_text: "or",
     enrolment_required: "This instance requires two-factor authentication. Set it up to continue.",
+    sign_in_with: "Sign in with",
+    administrator_sign_in: "Sign in with a password (administrators)",
+    local_passwords_off: "Passwords are switched off on this instance. Sign in with one of the services above or with a passkey.",
+    external_title: "Sign-in through another service",
+    external_failed: "Signing in through the other service failed. Go back to the sign-in page and try again.",
+    external_unavailable: "The other service could not be reached. Try again later.",
+    external_registration_closed: "This instance does not create accounts for first sign-ins through this service. Ask an administrator.",
+    external_email_unverified: "The other service gave no verified e-mail address, which the account needs.",
+    external_email_taken: "An account with this e-mail address exists but is not linked to the service. Sign in the usual way and link it in your settings.",
+    external_group_required: "Your account at the other service is not in the group that may sign in here.",
+    external_awaiting_approval: "Your account is created. An administrator has to approve it before you can sign in.",
+    external_identity_taken: "This account of the other service is linked to another account here.",
+    external_identity_exists: "Your account is linked to this service already.",
 };
 
 pub(crate) const DE: Texts = Texts {
@@ -187,6 +226,19 @@ pub(crate) const DE: Texts = Texts {
     webauthn_refused: "Der Passkey oder Sicherheitsschlüssel wurde nicht akzeptiert.",
     or_text: "oder",
     enrolment_required: "Diese Instanz verlangt eine Zwei-Faktor-Authentifizierung. Richten Sie sie ein, um fortzufahren.",
+    sign_in_with: "Anmelden mit",
+    administrator_sign_in: "Mit Passwort anmelden (Administratoren)",
+    local_passwords_off: "Passwörter sind auf dieser Instanz abgeschaltet. Melden Sie sich mit einem der Dienste oben oder mit einem Passkey an.",
+    external_title: "Anmeldung über einen anderen Dienst",
+    external_failed: "Die Anmeldung über den anderen Dienst ist fehlgeschlagen. Gehen Sie zurück zur Anmeldeseite und versuchen Sie es erneut.",
+    external_unavailable: "Der andere Dienst ist nicht erreichbar. Versuchen Sie es später erneut.",
+    external_registration_closed: "Diese Instanz legt bei der ersten Anmeldung über diesen Dienst kein Konto an. Fragen Sie einen Administrator.",
+    external_email_unverified: "Der andere Dienst hat keine bestätigte E-Mail-Adresse geliefert, die das Konto braucht.",
+    external_email_taken: "Es gibt ein Konto mit dieser E-Mail-Adresse, das nicht mit dem Dienst verknüpft ist. Melden Sie sich wie gewohnt an und verknüpfen Sie es in Ihren Einstellungen.",
+    external_group_required: "Ihr Konto beim anderen Dienst gehört nicht zur Gruppe, die sich hier anmelden darf.",
+    external_awaiting_approval: "Ihr Konto ist angelegt. Ein Administrator muss es freigeben, bevor Sie sich anmelden können.",
+    external_identity_taken: "Dieses Konto des anderen Dienstes ist hier mit einem anderen Konto verknüpft.",
+    external_identity_exists: "Ihr Konto ist mit diesem Dienst schon verknüpft.",
 };
 
 impl Texts {

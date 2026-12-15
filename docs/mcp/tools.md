@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
@@ -22,7 +22,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
 ## Toolset `instance`: Instance
 
@@ -776,6 +776,50 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/resend_email_verification.json`](../../crates/cove-mcp/snapshots/resend_email_verification.json)
+
+### `list_linked_accounts`: List linked accounts
+
+List the external accounts (GitHub, Google, a company login, ...) linked to your account, or to another user's (administrators). Each has an id for unlink_linked_account, the source's name and what the source reported.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | no | Whose accounts: a user name or id (administrators); default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `accounts` | array of LinkedAccountView | yes | The accounts, oldest first. |
+
+Schemas: [`snapshots/list_linked_accounts.json`](../../crates/cove-mcp/snapshots/list_linked_accounts.json)
+
+### `unlink_linked_account`: Unlink an external account
+
+Remove the link between your account and an external account (id from list_linked_accounts). Refused with conflict last_sign_in_method when it is your last way to sign in: set a password or add a passkey first. Linking is done on the web interface.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id from list_linked_accounts. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/unlink_linked_account.json`](../../crates/cove-mcp/snapshots/unlink_linked_account.json)
 
 ## Toolset `repositories`: Repositories
 
@@ -4934,3 +4978,179 @@ Result:
 | `retired_at` | string | no | When it was replaced (RFC 3339, UTC); absent for the active key. |
 
 Schemas: [`snapshots/rotate_oidc_signing_key.json`](../../crates/cove-mcp/snapshots/rotate_oidc_signing_key.json)
+
+### `list_auth_sources`: List authentication sources
+
+List the ways people can sign in through other services (OpenID Connect and OAuth2 providers such as GitHub, GitLab, Google, Microsoft, Keycloak, Authentik), in the order of the sign-in page. Shows each source's settings without secrets (client_secret_set tells whether one is stored), the redirect URL to register at the provider, how many accounts are linked and the last connection test. Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sources` | array of AuthSourceView | yes | The sources in the order of the sign-in page. |
+
+Schemas: [`snapshots/list_auth_sources.json`](../../crates/cove-mcp/snapshots/list_auth_sources.json)
+
+### `create_auth_source`: Add an authentication source
+
+Add an OpenID Connect or OAuth2 provider (give the oidc object: provider, client_id, client_secret and, for generic, keycloak and authentik, issuer_url). It appears as a button on the sign-in page when enabled. Register the returned callback_url at the provider, then run test_auth_source. First sign-ins create accounts only as far as the registration policy allows (closed forbids it). Administrators only.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The name on the sign-in button, unique without regard to case. |
+| `oidc` | OidcSettings | yes | The settings of an OpenID Connect or OAuth2 provider. |
+| `enabled` | boolean | no | Enabled at once (default true). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Whether people can sign in with it. |
+| `id` | integer | yes | The id. |
+| `kind` | string | yes | The kind: oidc. |
+| `linked_accounts` | integer | yes | How many accounts are linked to it. |
+| `name` | Untrusted | yes | The name. |
+| `position` | integer | yes | The place in the order, 1 first. |
+| `settings` | any | yes | The settings without secrets; `<secret>_set` says whether a secret is stored. |
+| `callback_url` | string | no | The redirect URL to register at the provider. |
+| `last_test` | TestView | no | The last connection test. |
+
+Schemas: [`snapshots/create_auth_source.json`](../../crates/cove-mcp/snapshots/create_auth_source.json)
+
+### `update_auth_source`: Change an authentication source
+
+Change an authentication source: its name, enabled flag (disabling hides the button and stops sign-ins; linked accounts stay) and any of the oidc settings. Only what you give changes; a client_secret you leave out stays. Administrators only.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The source's id, from list_auth_sources. |
+| `enabled` | boolean | no | Enable or disable. |
+| `name` | string | no | A new name. |
+| `oidc` | OidcSettings | no | The oidc settings to change. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Whether people can sign in with it. |
+| `id` | integer | yes | The id. |
+| `kind` | string | yes | The kind: oidc. |
+| `linked_accounts` | integer | yes | How many accounts are linked to it. |
+| `name` | Untrusted | yes | The name. |
+| `position` | integer | yes | The place in the order, 1 first. |
+| `settings` | any | yes | The settings without secrets; `<secret>_set` says whether a secret is stored. |
+| `callback_url` | string | no | The redirect URL to register at the provider. |
+| `last_test` | TestView | no | The last connection test. |
+
+Schemas: [`snapshots/update_auth_source.json`](../../crates/cove-mcp/snapshots/update_auth_source.json)
+
+### `delete_auth_source`: Delete an authentication source
+
+Delete an authentication source and the links of its accounts (the accounts stay). Refused while accounts without a password or passkey could sign in only through it. Cannot be undone. Give confirm with the source's name. Administrators only.
+
+- Effect: destructive
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The source's name, to confirm which one is deleted. A wrong name changes nothing. |
+| `id` | integer | yes | The source's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_auth_source.json`](../../crates/cove-mcp/snapshots/delete_auth_source.json)
+
+### `reorder_auth_sources`: Order the authentication sources
+
+Put the authentication sources in the given order (their ids, first first); sources not named follow in their old order. The order is that of the buttons on the sign-in page. Returns the sources. Administrators only.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `ids` | array of integer | yes | The source ids in the wanted order. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sources` | array of AuthSourceView | yes | The sources in the order of the sign-in page. |
+
+Schemas: [`snapshots/reorder_auth_sources.json`](../../crates/cove-mcp/snapshots/reorder_auth_sources.json)
+
+### `test_auth_source`: Test an authentication source
+
+Test the connection of an authentication source: for OpenID Connect the discovery document, its issuer and the signing keys; for plain OAuth2 that the endpoints answer. The outcome is stored with the source. A source that does not work is a result with ok false, not an error. Administrators only.
+
+- Effect: writes, idempotent, open world
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The source's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What the test found. |
+| `ok` | boolean | yes | Whether the source works. |
+| `at` | string | no | When it ran (RFC 3339, UTC); absent for a result just returned. |
+
+Schemas: [`snapshots/test_auth_source.json`](../../crates/cove-mcp/snapshots/test_auth_source.json)
+
+### `set_local_password_policy`: Switch local passwords off or on
+
+With disabled true only site administrators may sign in with a password (also for git over HTTP); everybody else uses an authentication source or a passkey. Needs at least one enabled source (conflict last_sign_in_method). Administrators keep their passwords as a fallback. Returns the policy now in force.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `disabled` | boolean | yes | `true`: only site administrators may use passwords; `false`: everybody may. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `disabled` | boolean | yes | Whether local passwords are off (site administrators keep theirs). |
+
+Schemas: [`snapshots/set_local_password_policy.json`](../../crates/cove-mcp/snapshots/set_local_password_policy.json)
