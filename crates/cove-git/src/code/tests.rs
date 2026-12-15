@@ -201,7 +201,7 @@ async fn directories_list_kinds_sizes_and_last_commits() {
     // The last commit per entry, in one walk.
     let names: Vec<String> = listing.entries.iter().map(|e| e.name.clone()).collect();
     let last = s
-        .last_commits(
+        .entry_last_commits(
             1,
             LastCommitsRequest {
                 commit: "main".into(),
@@ -284,7 +284,7 @@ async fn an_exhausted_budget_leaves_entries_without_a_commit() {
     history(&f);
     let last = f
         .storage
-        .last_commits(
+        .entry_last_commits(
             1,
             LastCommitsRequest {
                 commit: "main".into(),
@@ -301,7 +301,7 @@ async fn an_exhausted_budget_leaves_entries_without_a_commit() {
     assert!(last.entries[2].1.is_none(), "not an entry");
     let err = f
         .storage
-        .last_commits(
+        .entry_last_commits(
             1,
             LastCommitsRequest {
                 commit: "main".into(),
