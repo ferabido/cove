@@ -47,8 +47,8 @@
 mod assignees;
 mod bulk;
 mod dependencies;
-mod history;
 mod flags;
+mod history;
 mod labels;
 mod mentions;
 mod milestones;
@@ -75,10 +75,10 @@ pub use dependencies::{
     Dependencies, DependencyChange, DependencyIssue, MAX_DEPENDENCIES, Relation, add_dependency,
     list_dependencies, remove_dependency,
 };
-pub use history::delete_content_version;
 pub use flags::{
     LockReason, PINS_MAX, list_pinned_issues, lock_issue, pin_issue, set_due_date, unlock_issue, unpin_issue,
 };
+pub use history::delete_content_version;
 pub use labels::{
     CreateLabel, DefaultLabel, Label, LabelOrigin, LabelRef, UpdateLabel, add_issue_label,
     create_default_labels, create_label, default_labels, delete_label, get_label, list_issue_labels,
@@ -89,6 +89,14 @@ pub use milestones::{
     CreateMilestone, Milestone, MilestoneRef, UpdateMilestone, close_milestone, create_milestone,
     delete_milestone, get_milestone, issue_milestone, list_milestones, reopen_milestone, set_issue_milestone,
     update_milestone,
+};
+pub use org_labels::{
+    CreateOrgLabel, UpdateOrgLabel, create_org_label, delete_org_label, get_org_label, list_org_labels,
+    update_org_label,
+};
+pub use reactions::{
+    REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
+    TargetReactions, add_reaction, list_conversation_reactions, list_reactions, remove_reaction,
 };
 pub use settings::{
     IssueSettings, TimeTrackers, UpdateIssueSettings, get_issue_settings, update_issue_settings,
@@ -103,14 +111,6 @@ pub use time_tracking::{
     AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
     UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
     my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
-};
-pub use org_labels::{
-    CreateOrgLabel, UpdateOrgLabel, create_org_label, delete_org_label, get_org_label, list_org_labels,
-    update_org_label,
-};
-pub use reactions::{
-    REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
-    TargetReactions, add_reaction, list_conversation_reactions, list_reactions, remove_reaction,
 };
 
 use cove_store::Timestamp;
