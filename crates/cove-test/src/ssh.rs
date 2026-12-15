@@ -146,9 +146,20 @@ impl SshClient {
     /// Makes a key pair (`kind` is an `ssh-keygen -t` type: `ed25519`, `rsa`, `ecdsa`).
     #[track_caller]
     pub fn keygen(&self, name: &str, kind: &str) -> ClientKey {
+        self.keygen_bits(name, kind, None)
+    }
+
+    /// Like [`keygen`](Self::keygen) with a key size (`-b`): 256, 384 or 521 for `ecdsa`, 3072 for `rsa`.
+    #[track_caller]
+    pub fn keygen_bits(&self, name: &str, kind: &str, bits: Option<u32>) -> ClientKey {
         let private = self.dir.path().join(format!("id_{name}"));
-        let output = Command::new(&self.keygen)
-            .args(["-q", "-t", kind, "-N", "", "-C", name, "-f"])
+        let mut generate = Command::new(&self.keygen);
+        generate.args(["-q", "-t", kind, "-N", "", "-C", name]);
+        if let Some(bits) = bits {
+            generate.arg("-b").arg(bits.to_string());
+        }
+        let output = generate
+            .arg("-f")
             .arg(&private)
             .output_registered()
             .expect("run ssh-keygen");

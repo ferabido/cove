@@ -56,7 +56,8 @@ futures-core = "0.3"
 bytes = "1"
 
 # Built-in SSH server (E06.7): russh (Apache-2.0) with the ring backend (already in the tree through rustls; no aws-lc-rs, no OpenSSL).
-russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-gcm", "key-rsa"] }
+# `key-ecdsa` (client keys nistp256/384/521) pulls ecdsa 0.17 / p256-p521 0.14 on crypto-bigint 0.7 only (never the 0.5 of RUSTSEC-2026-0387).
+russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-gcm", "key-rsa", "key-ecdsa"] }
 
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }

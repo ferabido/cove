@@ -527,3 +527,109 @@ async fn the_ssh_clone_url_in_the_summary_follows_the_settings() {
     assert_eq!(ssh_url_of(&server).await, "");
     server.shutdown().await;
 }
+
+/// Every ECDSA curve works as a client key: a key made by `ssh-keygen -t ecdsa -b <bits>`, registered
+/// through the key service, pushes, clones and fetches (E06.7: russh is built with `key-ecdsa`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ecdsa_client_keys_work_over_ssh() {
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "main");
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("priv"), "main"])
+        .run();
+    for bits in [256, 384, 521] {
+        let name = format!("ecdsa{bits}");
+        let key = l.ssh.keygen_bits(&name, "ecdsa", Some(bits));
+        assert!(
+            key.public.starts_with(&format!("ecdsa-sha2-nistp{bits} ")),
+            "{}",
+            key.public
+        );
+        ssh_keys::add_key(
+            l.server.services(),
+            &Actor::System,
+            AddSshKey {
+                user: Some(UserRef::Name("alice".into())),
+                title: None,
+                key: key.public.clone(),
+            },
+        )
+        .await
+        .expect("add the ECDSA key");
+        // Fetch of a private repository proves the key resolved to alice; the push proves the signature.
+        let clone = l.git.env().work_dir().join(&name);
+        l.command(&l.git, l.git.env().work_dir().as_path(), &key)
+            .args(["clone", "-q", &l.url("priv"), clone.to_str().unwrap()])
+            .run();
+        let id = l.commit(&clone, &format!("from-{name}"));
+        l.command(&l.git, &clone, &key)
+            .args(["push", "-q", "origin", &format!("HEAD:refs/heads/{name}")])
+            .run();
+        let remote = l
+            .command(&l.git, &clone, &key)
+            .args(["ls-remote", &l.url("priv"), &format!("refs/heads/{name}")])
+            .run();
+        assert!(remote.starts_with(&id), "{remote}");
+        if let Some(rgit) = &l.rgit {
+            let again = l.git.env().work_dir().join(format!("{name}-rgit"));
+            l.command(rgit, l.git.env().work_dir().as_path(), &key)
+                .args(["clone", "-q", &l.url("priv"), again.to_str().unwrap()])
+                .run();
+        }
+    }
+    l.server.assert_no_child_processes();
+    l.server.shutdown().await;
+}
+
+/// A security key (`sk-`) cannot be made without the hardware, so the line is built by hand: the key
+/// service accepts it, the server answers an offer of it with a plain refusal (russh has no `sk-`
+/// algorithms), does not fail, and an ordinary key signs in on the next connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offered_security_key_is_refused_and_the_server_stays_up() {
+    use base64ct::{Base64, Encoding};
+    let Some(l) = lab().await else { return };
+    let mut blob = Vec::new();
+    for part in [&b"sk-ssh-ed25519@openssh.com"[..], &[7u8; 32], b"ssh:"] {
+        blob.extend_from_slice(&u32::try_from(part.len()).unwrap().to_be_bytes());
+        blob.extend_from_slice(part);
+    }
+    let line = format!(
+        "sk-ssh-ed25519@openssh.com {} yubikey",
+        Base64::encode_string(&blob)
+    );
+    let added = ssh_keys::add_key(
+        l.server.services(),
+        &Actor::System,
+        AddSshKey {
+            user: Some(UserRef::Name("alice".into())),
+            title: None,
+            key: line.clone(),
+        },
+    )
+    .await
+    .expect("the key service accepts a security key");
+    // The client has only the public half: it offers the key (a probe without signature) and cannot sign.
+    let private = l.ssh.dir().join("id_sk");
+    std::fs::write(l.ssh.dir().join("id_sk.pub"), format!("{line}\n")).unwrap();
+    let sk = ClientKey {
+        private,
+        public: line,
+        fingerprint: added.fingerprint,
+    };
+    let out = l
+        .ssh
+        .run(
+            l.server.ssh_addr(),
+            Some(&sk),
+            &["PreferredAuthentications=publickey"],
+            &["git-upload-pack 'alice/pub'"],
+        )
+        .await;
+    assert_ne!(out.status, 0, "{out:?}");
+    // Still serving: an ordinary key signs in on the next connection.
+    let out = l.ssh.run(l.server.ssh_addr(), Some(&l.alice), &[], &[]).await;
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(out.stdout.contains("Hi alice!"), "{out:?}");
+    l.server.assert_no_child_processes();
+    l.server.shutdown().await;
+}
