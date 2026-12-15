@@ -34,6 +34,11 @@ pub(crate) fn routes() -> Router<Ctx> {
 
 pub(crate) struct LabelOption {
     pub(crate) name: String,
+    /// The form value: the name in the filter and the new-issue form, `r<id>` or `o<id>` (repository or
+    /// organization label) in the sidebar of an issue.
+    pub(crate) value: String,
+    /// A label of the organization that owns the repository (E10.21).
+    pub(crate) org: bool,
     pub(crate) class: String,
     pub(crate) checked: bool,
 }
@@ -60,11 +65,16 @@ pub(crate) async fn label_options(
     .map(|page| page.items)
     .unwrap_or_default();
     let css = label_css::stylesheet(page.iter().map(|label| label.color.as_str()));
+    // By name: a repository label and an organization label of the same name stand once.
+    let mut seen = std::collections::BTreeSet::new();
     let options = page
         .into_iter()
+        .filter(|label| seen.insert(label.name.to_lowercase()))
         .map(|label| LabelOption {
             checked: checked.iter().any(|name| name.eq_ignore_ascii_case(&label.name)),
             class: label_css::class(&label.color),
+            value: label.name.clone(),
+            org: label.origin == issues::LabelOrigin::Organization,
             name: label.name,
         })
         .collect();

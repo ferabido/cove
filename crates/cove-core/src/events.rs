@@ -116,6 +116,12 @@ pub enum Event {
     IssueCommentEdited(IssueCommentChange),
     /// A comment of an issue was deleted.
     IssueCommentDeleted(IssueCommentChange),
+    /// An organization label was created (E10.21).
+    OrganizationLabelCreated(OrganizationLabelChange),
+    /// An organization label was changed.
+    OrganizationLabelUpdated(OrganizationLabelChange),
+    /// An organization label was deleted.
+    OrganizationLabelDeleted(OrganizationLabelChange),
     /// A label was put on an issue.
     IssueLabelAdded(IssueLabelChange),
     /// A label was taken off an issue.
@@ -207,6 +213,9 @@ impl Event {
             Self::IssueCommentCreated(_) => "issue.comment_created",
             Self::IssueCommentEdited(_) => "issue.comment_edited",
             Self::IssueCommentDeleted(_) => "issue.comment_deleted",
+            Self::OrganizationLabelCreated(_) => "organization.label_created",
+            Self::OrganizationLabelUpdated(_) => "organization.label_updated",
+            Self::OrganizationLabelDeleted(_) => "organization.label_deleted",
             Self::IssueLabelAdded(_) => "issue.label_added",
             Self::IssueLabelRemoved(_) => "issue.label_removed",
             Self::IssueMilestoneChanged(_) => "issue.milestone_changed",
@@ -888,6 +897,22 @@ impl IssueCommentChange {
     }
 }
 
+/// An organization label was created, changed or deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OrganizationLabelChange {
+    /// The organization.
+    pub organization: UserId,
+    /// The label (in the table of organization labels).
+    pub label: LabelId,
+}
+
+impl OrganizationLabelChange {
+    pub(crate) fn new(organization: UserId, label: LabelId) -> Self {
+        Self { organization, label }
+    }
+}
+
 /// A label was put on or taken off an issue.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
@@ -895,13 +920,27 @@ pub struct IssueLabelChange {
     /// The issue.
     #[serde(flatten)]
     pub issue: IssueChange,
-    /// The label.
+    /// The label: its id in the table of repository labels, or (`organization` set) of organization labels.
     pub label: LabelId,
+    /// An organization label (E10.21).
+    pub organization: bool,
 }
 
 impl IssueLabelChange {
     pub(crate) fn new(issue: IssueChange, label: LabelId) -> Self {
-        Self { issue, label }
+        Self {
+            issue,
+            label,
+            organization: false,
+        }
+    }
+
+    pub(crate) fn organization(issue: IssueChange, label: LabelId) -> Self {
+        Self {
+            issue,
+            label,
+            organization: true,
+        }
     }
 }
 

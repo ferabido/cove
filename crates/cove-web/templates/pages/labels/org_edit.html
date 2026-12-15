@@ -1,0 +1,10 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("labels.edit") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::tf("labels.org_title", "org", org_name) }}</h1></div>
+<section class="box box-body" id="edit-label">
+<h2>{{ crate::i18n::t("labels.edit") }}</h2>
+{% include "partials/label_form.html" %}
+</section>
+{% endblock %}

@@ -33,6 +33,7 @@ mod migrate;
 pub mod milestones;
 pub mod oauth;
 pub mod oidc;
+pub mod org_labels;
 pub mod orgs;
 pub mod profiles;
 pub mod reactions;

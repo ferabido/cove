@@ -4,12 +4,25 @@
       "LabelArg": {
         "anyOf": [
           {
-            "description": "The numeric id.",
+            "description": "The numeric id of a repository label.",
             "type": "integer"
           },
           {
-            "description": "The name (case does not matter).",
+            "description": "The name (case does not matter): the repository's label, else the organization's.",
             "type": "string"
+          },
+          {
+            "description": "An organization label by its id, `{\"organization_label\": 3}`.",
+            "properties": {
+              "organization_label": {
+                "description": "The id of the organization label.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "organization_label"
+            ],
+            "type": "object"
           }
         ],
         "description": "A label by name or id."

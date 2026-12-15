@@ -1,0 +1,41 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("labels.org_title", "org", org_name) }}{% endblock %}
+{% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::tf("labels.org_title", "org", org_name) }}</h1></div>
+<p class="muted">{{ crate::i18n::t("labels.org_intro") }}</p>
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+<section class="box" id="label-list" aria-label="{{ crate::i18n::t("labels.heading") }}">
+{%- if labels.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("tag") }}</div><h3>{{ crate::i18n::t("labels.org_empty") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for label in labels %}
+<li>
+<div class="list-main">
+<span class="label-chip {{ label.class }}">{{ label.name }}</span>
+{%- if !label.description.is_empty() %}<div class="list-meta">{{ label.description }}</div>{%- endif %}
+</div>
+<span class="list-meta">{{ crate::i18n::tn("labels.open_issues", label.open) }}{% if label.closed > 0 %} · {{ crate::i18n::tn("labels.closed_issues", label.closed) }}{% endif %}</span>
+{%- if can_manage %}
+<a class="btn btn-sm" href="{{ label.edit_url }}">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>
+<a class="btn btn-sm btn-danger" href="{{ label.delete_url }}">{{ crate::i18n::t("issues.delete") }}</a>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</section>
+{%- if can_manage %}
+<section class="box box-body" id="new-label">
+<h2>{{ crate::i18n::t("labels.new") }}</h2>
+{% include "partials/label_form.html" %}
+</section>
+{%- endif %}
+{% endblock %}

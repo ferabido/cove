@@ -4,7 +4,9 @@
 //! User-written texts are `Untrusted`; user names and label names are plain strings, as in
 //! [`super::issues`].
 
-use cove_core::issues::{self, Issue, LockReason, Reaction, ReactionGroup, ReactionTarget};
+use cove_core::issues::{
+    self, CreateOrgLabel, Issue, LockReason, Reaction, ReactionGroup, ReactionTarget, UpdateOrgLabel,
+};
 use cove_core::repos::RepoRef;
 use cove_core::{Access, CommentId, Scope, ScopeCategory, Timestamp, codes};
 use schemars::JsonSchema;
@@ -14,7 +16,9 @@ use crate::call::ToolCall;
 use crate::error::ToolError;
 use crate::output::{Listing, ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
-use crate::tools::shared::RepositoryArg;
+use crate::tools::issues::{IssueDeleted, LabelArg, LabelView};
+use crate::tools::orgs::OrgArg;
+use crate::tools::shared::{RepositoryArg, check_confirm};
 
 const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Issue)];
 const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Issue)];
@@ -110,8 +114,48 @@ spec!(
 );
 
 /// Adds the tools.
+const ORG_READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Organization)];
+const ORG_WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Organization)];
+
+spec!(
+    LIST_ORG_LABELS,
+    "list_org_labels",
+    "List organization labels",
+    "List the labels an organization defines for all its repositories, ordered by name, one page at a time. The open and closed counts cover all its repositories. A repository's list_labels shows them too.",
+    Effect::Read,
+    ORG_READ_SCOPES
+);
+spec!(
+    CREATE_ORG_LABEL,
+    "create_org_label",
+    "Create an organization label",
+    "Create a label for an organization (owners only): a name of at most 50 characters, a colour as #rrggbb, an optional description. Every repository of the organization can put it on issues (add_labels with its name, or {\"organization_label\": id}). A repository may have a label of the same name; a plain name then finds the repository's. Fails when the organization has a label of that name.",
+    Effect::Write { idempotent: false },
+    ORG_WRITE_SCOPES
+);
+spec!(
+    UPDATE_ORG_LABEL,
+    "update_org_label",
+    "Update an organization label",
+    "Change the name, colour, description or exclusivity of an organization label (owners only), given by name or id. Only the given fields change. Issues keep the label. Returns the label.",
+    Effect::Write { idempotent: true },
+    ORG_WRITE_SCOPES
+);
+spec!(
+    DELETE_ORG_LABEL,
+    "delete_org_label",
+    "Delete an organization label",
+    "Delete an organization label and take it off every issue in all its repositories (owners only). Give confirm with the label's name. Nothing restores it; create_org_label makes a new one.",
+    Effect::Destructive { idempotent: false },
+    ORG_WRITE_SCOPES
+);
+
 pub fn register(registry: &mut Registry) {
     registry
+        .add(LIST_ORG_LABELS, list_org_labels)
+        .add(CREATE_ORG_LABEL, create_org_label)
+        .add(UPDATE_ORG_LABEL, update_org_label)
+        .add(DELETE_ORG_LABEL, delete_org_label)
         .add(LIST_REACTIONS, list_reactions)
         .add(ADD_REACTION, add_reaction)
         .add(REMOVE_REACTION, remove_reaction)
@@ -500,4 +544,139 @@ async fn set_due_date(call: ToolCall, input: SetDueDateInput) -> Result<IssueFla
     )
     .await?;
     Ok(flags(&call, issue))
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Organization labels
+
+/// Input of `list_org_labels`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListOrgLabelsInput {
+    /// The organization, by name or id.
+    pub organization: OrgArg,
+    /// The next_cursor of the previous page; omit for the first page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// The most labels on the page, 1 to 100; 50 when omitted.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+/// Input of `create_org_label`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateOrgLabelInput {
+    /// The organization, by name or id.
+    pub organization: OrgArg,
+    /// The name: 1 to 50 characters. `scope/item` gives it a scope.
+    pub name: String,
+    /// The colour as `#rrggbb` or `#rgb`.
+    pub color: String,
+    /// A description of at most 200 characters.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Exclusive within its scope (the name needs a scope).
+    #[serde(default)]
+    pub exclusive: Option<bool>,
+}
+
+/// Input of `update_org_label`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateOrgLabelInput {
+    /// The organization, by name or id.
+    pub organization: OrgArg,
+    /// The label, by name or id.
+    pub label: LabelArg,
+    /// A new name.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A new colour as `#rrggbb` or `#rgb`.
+    #[serde(default)]
+    pub color: Option<String>,
+    /// A new description; an empty string removes it.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Exclusive within its scope or not.
+    #[serde(default)]
+    pub exclusive: Option<bool>,
+}
+
+/// Input of `delete_org_label`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteOrgLabelInput {
+    /// The organization, by name or id.
+    pub organization: OrgArg,
+    /// The label, by name or id.
+    pub label: LabelArg,
+    /// The label's name, to confirm which label goes. A wrong name changes nothing.
+    pub confirm: String,
+}
+
+async fn list_org_labels(call: ToolCall, input: ListOrgLabelsInput) -> Result<Listing<LabelView>, ToolError> {
+    let org = cove_core::orgs::OrgRef::from(input.organization);
+    call.page(
+        input.cursor,
+        input.limit,
+        |page| issues::list_org_labels(call.ctx(), call.actor(), org.clone(), page),
+        LabelView::from,
+    )
+    .await
+}
+
+async fn create_org_label(call: ToolCall, input: CreateOrgLabelInput) -> Result<LabelView, ToolError> {
+    let label = issues::create_org_label(
+        call.ctx(),
+        call.actor(),
+        CreateOrgLabel {
+            org: input.organization.into(),
+            name: input.name,
+            color: input.color,
+            description: input.description.unwrap_or_default(),
+            exclusive: input.exclusive.unwrap_or(false),
+        },
+    )
+    .await?;
+    Ok(label.into())
+}
+
+async fn update_org_label(call: ToolCall, input: UpdateOrgLabelInput) -> Result<LabelView, ToolError> {
+    let label = issues::update_org_label(
+        call.ctx(),
+        call.actor(),
+        UpdateOrgLabel {
+            org: input.organization.into(),
+            label: input.label.into(),
+            name: input.name,
+            color: input.color,
+            description: input.description,
+            exclusive: input.exclusive,
+        },
+    )
+    .await?;
+    Ok(label.into())
+}
+
+async fn delete_org_label(call: ToolCall, input: DeleteOrgLabelInput) -> Result<IssueDeleted, ToolError> {
+    let org = cove_core::orgs::OrgRef::from(input.organization);
+    let label = issues::get_org_label(call.ctx(), call.actor(), org.clone(), input.label.into()).await?;
+    check_confirm(&input.confirm, &label.name)?;
+    issues::delete_org_label(
+        call.ctx(),
+        call.actor(),
+        org,
+        cove_core::issues::LabelRef::Organization {
+            organization_label: label.id,
+        },
+    )
+    .await?;
+    Ok(IssueDeleted {
+        message: format!(
+            "Organization label {} is deleted and taken off its issues. create_org_label makes a new one.",
+            label.name
+        ),
+    })
 }

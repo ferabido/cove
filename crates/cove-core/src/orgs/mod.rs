@@ -485,7 +485,7 @@ pub async fn delete_organization(ctx: &Ctx, actor: &Actor, org: OrgRef) -> Resul
 /// The organization `org` names, inside a command's transaction, if the actor sees it and may change it.
 ///
 /// Errors: `NotFound` (none, or not seen), `Forbidden` (seen, not an owner).
-async fn load_managed(uow: &mut UnitOfWork, actor: &Actor, org: &OrgRef) -> Result<OrgRow, Error> {
+pub(crate) async fn load_managed(uow: &mut UnitOfWork, actor: &Actor, org: &OrgRef) -> Result<OrgRow, Error> {
     let viewer = policy::viewer(actor);
     let row = match org {
         OrgRef::Id(id) => store::get(uow.tx(), *id, viewer).await?,

@@ -338,3 +338,118 @@ async fn pin_lock_and_due_date_controls() {
         .assert_status(303);
     alice.get_page(&page_path(two)).await.assert_missing("#due-badge");
 }
+
+#[tokio::test]
+async fn organization_labels_page_repository_listing_and_sidebar() {
+    let w = world().await;
+    let ctx = w.server.services();
+    cove_core::orgs::create_organization(
+        ctx,
+        &w.alice,
+        cove_core::orgs::CreateOrganization {
+            name: "team".into(),
+            visibility: cove_core::orgs::OrgVisibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    repos::create_repository(
+        ctx,
+        &w.alice,
+        CreateRepository {
+            owner: Some(UserRef::Name("team".into())),
+            name: "site".into(),
+            visibility: Visibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let number = open(ctx, &w.alice, "team", "site", "One", "body").await;
+    let alice = w.server.client();
+    sign_in(&alice, "alice").await;
+    let carol = w.server.client();
+    sign_in(&carol, "carol").await;
+
+    // Owners create; readers read and see no controls.
+    let page = alice.get_page("/org/team/labels").await;
+    page.assert_exists("#new-label-form");
+    alice
+        .submit_form(
+            "/org/team/labels",
+            "/org/team/labels",
+            &[("name", "Bug"), ("color", "#ff0000"), ("description", "broken")],
+        )
+        .await
+        .assert_status(303);
+    let page = alice.get_page("/org/team/labels?done=created").await;
+    page.assert_exists("#done");
+    page.assert_count("#label-list li", 1);
+    let clash = alice
+        .submit_form(
+            "/org/team/labels",
+            "/org/team/labels",
+            &[("name", "bug"), ("color", "#ff0000")],
+        )
+        .await;
+    clash.assert_status(422);
+    let page = carol.get_page("/org/team/labels").await;
+    page.assert_count("#label-list li", 1);
+    page.assert_missing("#new-label-form");
+    carol
+        .submit_form(
+            "/org/team/labels",
+            "/org/team/labels",
+            &[("name", "x"), ("color", "#ff0000")],
+        )
+        .await
+        .assert_status(403);
+
+    // The repository's page lists it, marked, without edit buttons.
+    let page = alice.get_page("/team/site/labels").await;
+    page.assert_count("#label-list li", 1);
+    assert!(page.text("#label-list").contains("Organization"));
+    page.assert_missing("#label-list .btn-danger");
+
+    // The sidebar puts it on the issue; the list shows and filters it.
+    let issue_path = format!("/team/site/issues/{number}");
+    let page = alice.get_page(&issue_path).await;
+    page.assert_exists("#save-labels");
+    let value = page.attr("#sidebar input[name=label]", "value").unwrap();
+    assert!(value.starts_with('o'), "{value}");
+    alice
+        .submit_form(&issue_path, &format!("{issue_path}/labels"), &[("label", &value)])
+        .await
+        .assert_status(303);
+    let page = alice.get_page(&issue_path).await;
+    assert!(page.text("#side-labels").contains("Bug"));
+    let list = alice.get_page("/team/site/issues?label=Bug").await;
+    list.assert_count("#issue-list li", 1);
+    alice
+        .submit_form(&issue_path, &format!("{issue_path}/labels"), &[])
+        .await
+        .assert_status(303);
+    alice
+        .get_page("/team/site/issues?label=Bug")
+        .await
+        .assert_missing("#issue-list li");
+
+    // Edit and delete.
+    let edit = alice.get_page("/org/team/labels").await;
+    let href = edit.attr("#label-list li .btn:not(.btn-danger)", "href").unwrap();
+    let page = alice.get_page(&href).await;
+    page.assert_exists("#edit-label-form");
+    alice
+        .submit_form(&href, &href, &[("name", "Defect"), ("color", "#00ff00")])
+        .await
+        .assert_status(303);
+    let del = alice
+        .get_page("/org/team/labels")
+        .await
+        .attr("#label-list li .btn-danger", "href")
+        .unwrap();
+    alice.get_page(&del).await.assert_exists("#confirm");
+    alice.submit_form(&del, &del, &[]).await.assert_status(303);
+    alice.get_page("/org/team/labels").await.assert_exists("#empty");
+}

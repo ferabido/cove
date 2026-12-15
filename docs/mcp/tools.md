@@ -20,6 +20,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_reactions`, `add_reaction`, `remove_reaction` | Issues: list, read, open and change them with labels, assignees, milestones and comments; manage labels and milestones. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -2010,7 +2011,7 @@ Arguments:
 | `assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the repository. |
 | `body` | string | no | The body, at most 65,536 characters; may be left out. |
 | `idempotency_key` | string | no | A string you choose (at most 64 characters). A repeat of this call with the same key within 24 hours returns the first issue instead of opening another. |
-| `labels` | array of integer or string | no | Labels to put on the issue, by name or id; they must exist (list_labels). |
+| `labels` | array of integer or string or object | no | Labels to put on the issue, by name or id; they must exist (list_labels). |
 | `milestone` | integer or string | no | A milestone, by title or id; it must exist (list_milestones). |
 
 Result:
@@ -2056,12 +2057,12 @@ Arguments:
 | `number` | integer | yes | The issue's number in the repository. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `add_assignees` | array of integer or string | no | Users to assign, by name or id; each needs write access to the repository. |
-| `add_labels` | array of integer or string | no | Labels to put on the issue, by name or id. |
+| `add_labels` | array of integer or string or object | no | Labels to put on the issue, by name or id. |
 | `body` | string | no | A new body. |
 | `clear_milestone` | boolean | no | Take the issue out of its milestone (ignored when milestone is given). |
 | `milestone` | integer or string | no | Put the issue into this milestone, by title or id. |
 | `remove_assignees` | array of integer or string | no | Users to take off, by name or id. |
-| `remove_labels` | array of integer or string | no | Labels to take off the issue, by name or id. |
+| `remove_labels` | array of integer or string or object | no | Labels to take off the issue, by name or id. |
 | `state` | `"open"`, `"closed"` | no | `closed` closes the issue, `open` reopens it. |
 | `state_reason` | `"completed"`, `"not_planned"`, `"duplicate"` | no | Why it is closed: `completed` (default), `not_planned` or `duplicate`. Only with state `closed`. |
 | `title` | string | no | A new title. |
@@ -2180,7 +2181,7 @@ Schemas: [`snapshots/delete_comment.json`](../../crates/cove-mcp/snapshots/delet
 
 ### `list_labels`: List labels
 
-List the labels of a repository, ordered by name, with the number of open and closed issues that carry each, one page at a time.
+List the labels available in a repository, ordered by name: its own and those of the organization that owns it (origin tells which; a name can exist in both), with the number of open and closed issues of this repository that carry each, one page at a time.
 
 - Effect: read-only
 - Token scopes: `read:issue`
@@ -2232,6 +2233,7 @@ Result:
 | `id` | integer | yes | The id. |
 | `name` | string | yes | The name. |
 | `open_issues` | integer | yes | Open issues with the label. |
+| `origin` | string | yes | Where it is defined: `repository`, or `organization` (the organization that owns the repository; its id is in another number space than the repository labels'). |
 | `description` | Untrusted | no | The description (user content); absent when none. |
 | `scope` | string | no | The scope of a `scope/item` name; absent without one. |
 
@@ -2249,7 +2251,7 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `label` | integer or string | yes | The label, by name or id. |
+| `label` | integer or string or object | yes | The label, by name or id. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `color` | string | no | A new colour as `#rrggbb` or `#rgb`. |
 | `description` | string | no | A new description; an empty string removes it. |
@@ -2266,6 +2268,7 @@ Result:
 | `id` | integer | yes | The id. |
 | `name` | string | yes | The name. |
 | `open_issues` | integer | yes | Open issues with the label. |
+| `origin` | string | yes | Where it is defined: `repository`, or `organization` (the organization that owns the repository; its id is in another number space than the repository labels'). |
 | `description` | Untrusted | no | The description (user content); absent when none. |
 | `scope` | string | no | The scope of a `scope/item` name; absent without one. |
 
@@ -2284,7 +2287,7 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirm` | string | yes | The label's name, to confirm which label goes. A wrong name changes nothing. |
-| `label` | integer or string | yes | The label, by name or id. |
+| `label` | integer or string or object | yes | The label, by name or id. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 
 Result:
@@ -2418,6 +2421,125 @@ Schemas: [`snapshots/delete_milestone.json`](../../crates/cove-mcp/snapshots/del
 ### `get_issue_dependencies`: Get issue dependencies
 
 Show which issues block an issue (blocked_by) and which it blocks (blocks), also across repositories. Issues you may not read are only counted (hidden_*), they still keep the issue from closing.
+### `list_org_labels`: List organization labels
+
+List the labels an organization defines for all its repositories, ordered by name, one page at a time. The open and closed counts cover all its repositories. A repository's list_labels shows them too.
+
+- Effect: read-only
+- Token scopes: `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `organization` | integer or string | yes | The organization, by name or id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most labels on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of LabelView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_org_labels.json`](../../crates/cove-mcp/snapshots/list_org_labels.json)
+
+### `create_org_label`: Create an organization label
+
+Create a label for an organization (owners only): a name of at most 50 characters, a colour as #rrggbb, an optional description. Every repository of the organization can put it on issues (add_labels with its name, or {"organization_label": id}). A repository may have a label of the same name; a plain name then finds the repository's. Fails when the organization has a label of that name.
+
+- Effect: writes
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | string | yes | The colour as `#rrggbb` or `#rgb`. |
+| `name` | string | yes | The name: 1 to 50 characters. `scope/item` gives it a scope. |
+| `organization` | integer or string | yes | The organization, by name or id. |
+| `description` | string | no | A description of at most 200 characters. |
+| `exclusive` | boolean | no | Exclusive within its scope (the name needs a scope). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues with the label. |
+| `color` | string | yes | The colour, `#rrggbb`. |
+| `exclusive` | boolean | yes | Exclusive within its scope. |
+| `id` | integer | yes | The id. |
+| `name` | string | yes | The name. |
+| `open_issues` | integer | yes | Open issues with the label. |
+| `origin` | string | yes | Where it is defined: `repository`, or `organization` (the organization that owns the repository; its id is in another number space than the repository labels'). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `scope` | string | no | The scope of a `scope/item` name; absent without one. |
+
+Schemas: [`snapshots/create_org_label.json`](../../crates/cove-mcp/snapshots/create_org_label.json)
+
+### `update_org_label`: Update an organization label
+
+Change the name, colour, description or exclusivity of an organization label (owners only), given by name or id. Only the given fields change. Issues keep the label. Returns the label.
+
+- Effect: writes, idempotent
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `label` | integer or string or object | yes | The label, by name or id. |
+| `organization` | integer or string | yes | The organization, by name or id. |
+| `color` | string | no | A new colour as `#rrggbb` or `#rgb`. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `exclusive` | boolean | no | Exclusive within its scope or not. |
+| `name` | string | no | A new name. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues with the label. |
+| `color` | string | yes | The colour, `#rrggbb`. |
+| `exclusive` | boolean | yes | Exclusive within its scope. |
+| `id` | integer | yes | The id. |
+| `name` | string | yes | The name. |
+| `open_issues` | integer | yes | Open issues with the label. |
+| `origin` | string | yes | Where it is defined: `repository`, or `organization` (the organization that owns the repository; its id is in another number space than the repository labels'). |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `scope` | string | no | The scope of a `scope/item` name; absent without one. |
+
+Schemas: [`snapshots/update_org_label.json`](../../crates/cove-mcp/snapshots/update_org_label.json)
+
+### `delete_org_label`: Delete an organization label
+
+Delete an organization label and take it off every issue in all its repositories (owners only). Give confirm with the label's name. Nothing restores it; create_org_label makes a new one.
+
+- Effect: destructive
+- Token scopes: `write:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The label's name, to confirm which label goes. A wrong name changes nothing. |
+| `label` | integer or string or object | yes | The label, by name or id. |
+| `organization` | integer or string | yes | The organization, by name or id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_org_label.json`](../../crates/cove-mcp/snapshots/delete_org_label.json)
+
 ### `list_reactions`: List reactions
 
 List the reactions on an issue (or on one of its comments, with comment): for each reaction how many users chose it, whether you did, and the first users.

@@ -109,7 +109,7 @@ spec!(
     LIST_LABELS,
     "list_labels",
     "List labels",
-    "List the labels of a repository, ordered by name, with the number of open and closed issues that carry each, one page at a time.",
+    "List the labels available in a repository, ordered by name: its own and those of the organization that owns it (origin tells which; a name can exist in both), with the number of open and closed issues of this repository that carry each, one page at a time.",
     Effect::Read,
     READ_SCOPES
 );
@@ -279,10 +279,15 @@ pub enum OrderArg {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum LabelArg {
-    /// The numeric id.
+    /// The numeric id of a repository label.
     Id(i64),
-    /// The name (case does not matter).
+    /// The name (case does not matter): the repository's label, else the organization's.
     Name(String),
+    /// An organization label by its id, `{"organization_label": 3}`.
+    Organization {
+        /// The id of the organization label.
+        organization_label: i64,
+    },
 }
 
 impl From<LabelArg> for LabelRef {
@@ -290,6 +295,9 @@ impl From<LabelArg> for LabelRef {
         match label {
             LabelArg::Id(id) => LabelRef::Id(cove_core::Id::new(id)),
             LabelArg::Name(name) => LabelRef::Name(name),
+            LabelArg::Organization { organization_label } => LabelRef::Organization {
+                organization_label: cove_core::Id::new(organization_label),
+            },
         }
     }
 }
@@ -331,8 +339,10 @@ fn issue_ref(repository: RepositoryArg, number: i64) -> IssueRef {
 /// A label on an issue.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct LabelBrief {
-    /// The label's id.
+    /// The label's id (in the number space of its origin).
     pub id: i64,
+    /// Where it is defined: `repository` or `organization`.
+    pub origin: &'static str,
     /// The name.
     pub name: String,
     /// The colour, `#rrggbb`.
@@ -648,6 +658,9 @@ pub struct LabelView {
     pub id: i64,
     /// The name.
     pub name: String,
+    /// Where it is defined: `repository`, or `organization` (the organization that owns the repository;
+    /// its id is in another number space than the repository labels').
+    pub origin: &'static str,
     /// The scope of a `scope/item` name; absent without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
@@ -670,6 +683,10 @@ impl From<Label> for LabelView {
     fn from(label: Label) -> LabelView {
         LabelView {
             id: label.id.get(),
+            origin: match label.origin {
+                cove_core::issues::LabelOrigin::Repository => "repository",
+                cove_core::issues::LabelOrigin::Organization => "organization",
+            },
             scope: label.scope,
             color: label.color,
             description: Untrusted::non_empty(&label.description),
@@ -916,6 +933,10 @@ async fn detail(call: &ToolCall, issue: Issue) -> Result<IssueDetail, ToolError>
             .take(BRIEF_MAX)
             .map(|label| LabelBrief {
                 id: label.id.get(),
+                origin: match label.origin {
+                    cove_core::issues::LabelOrigin::Repository => "repository",
+                    cove_core::issues::LabelOrigin::Organization => "organization",
+                },
                 name: label.name,
                 color: label.color,
             })
@@ -1434,6 +1455,10 @@ async fn update_label(call: ToolCall, input: UpdateLabelInput) -> Result<LabelVi
 async fn delete_label(call: ToolCall, input: DeleteLabelInput) -> Result<IssueDeleted, ToolError> {
     let repo = RepoRef::from(input.repository);
     let label = issues::get_label(call.ctx(), call.actor(), repo.clone(), input.label.into()).await?;
+    // A label of the organization is deleted with delete_org_label.
+    if label.origin != cove_core::issues::LabelOrigin::Repository {
+        return Err(cove_core::Error::NotFound.into());
+    }
     check_confirm(&input.confirm, &label.name)?;
     issues::delete_label(call.ctx(), call.actor(), repo, LabelRef::Id(label.id)).await?;
     Ok(IssueDeleted {
