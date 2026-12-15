@@ -71,10 +71,6 @@
             "description": "`following`, `muted` or `not_following`.",
             "type": "string"
           },
-          "subscribers": {
-            "description": "How many users follow the issue.",
-            "type": "integer"
-          },
           "watch": {
             "description": "Your level on the repository.",
             "type": "string"
@@ -84,8 +80,7 @@
           "number",
           "state",
           "watch",
-          "notified",
-          "subscribers"
+          "notified"
         ],
         "type": "object"
       }

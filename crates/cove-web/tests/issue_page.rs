@@ -592,13 +592,16 @@ async fn the_issue_page_stays_within_the_query_budget_and_pages_a_long_timeline(
     let alice = w.server.client();
     sign_in(&alice, "alice").await;
     let path = page_path(number);
+    // The fan-out of the comments' notifications runs in the background: let it finish before counting.
+    w.server.services().events().wait_idle().await;
     alice.get(&path).await.assert_status(200);
     let (response, small) = w.server.count_queries(alice.get(&path)).await;
     response.assert_status(200);
     // 40 before M33; the reactions of the issue and of its comments (E10.15, one read each, each with
     // its own access check) and the sidebars of planning and dependencies add the rest; the projects
     // section (E21.4) adds one read of the issue's cards and one of the candidate projects.
-    assert!(small <= 52, "{small} queries");
+    // E13.7 adds the unread counter, the watch level, the subscription and the read check of a visit.
+    assert!(small <= 56, "{small} queries");
     for i in 2..14 {
         comment(format!("again @alice #{number} {i}")).await;
     }
@@ -610,8 +613,13 @@ async fn the_issue_page_stays_within_the_query_budget_and_pages_a_long_timeline(
     )
     .await
     .unwrap();
+    w.server.services().events().wait_idle().await;
     let (_, large) = w.server.count_queries(alice.get(&path)).await;
-    assert_eq!(large, small, "more comments must not cost more queries");
+    // One more at most: the new comments made an unread entry, and the visit reads it (E13.7).
+    assert!(
+        large <= small + 1,
+        "more comments must not cost more queries: {small} -> {large}"
+    );
     // Beyond one page of the timeline: a link to the next one, and the page after it.
     for i in 14..40 {
         comment(format!("filler {i}")).await;

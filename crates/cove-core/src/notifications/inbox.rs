@@ -374,6 +374,22 @@ pub async fn mark_issue_read(ctx: &Ctx, actor: &Actor, issue: IssueRef) -> Resul
     Ok(marked > 0)
 }
 
+/// Marks the actor's entry of a thread as read, for a page that has authorized the issue already (the issue
+/// page: a visit reads the entry). One read query when nothing is unread, which is the usual case; it
+/// touches only the actor's own entry and reveals nothing about the issue.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn mark_thread_read(ctx: &Ctx, actor: &Actor, issue: IssueId) -> Result<bool, Error> {
+    let user = member(actor, Access::Write)?;
+    if !store::has_unread_for_issue(ctx.store().reader(), user, issue).await? {
+        return Ok(false);
+    }
+    let mut uow = ctx.write(actor).await?;
+    let marked = store::mark_read(uow.tx(), user, &ReadSelection::Issue(issue)).await?;
+    uow.commit().await?;
+    Ok(marked > 0)
+}
+
 /// Pins or unpins an entry of the actor's inbox.
 ///
 /// Errors: `Unauthenticated`, `Forbidden`, `NotFound` (no such entry of the actor's).

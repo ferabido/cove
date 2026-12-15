@@ -104,3 +104,10 @@ resolve a repository filter), counters one or two, a mark one, independent of th
 - E-mail (E13.3, E13.4): preferences per event class and the sink above.
 - No cleanup of old read entries yet (a purge job later; pinned entries are kept).
 - A notification of a thread that was deleted goes with it (`ON DELETE CASCADE`).
+
+## Web (E13.7)
+
+The pages call the services above and decide nothing; see "Inbox, watch and subscribe controls" in
+`docs/dev/web.md`. Three services exist for pages that have authorized the issue or repository already and
+only need the user's own state in one query: `get_watch_level`, `get_thread_subscription` and
+`mark_thread_read`.

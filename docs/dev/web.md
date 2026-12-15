@@ -291,3 +291,24 @@ Service: `docs/dev/projects.md`.
   what the service shows the viewer: a private repository's stargazers are a 404 for outsiders, and the starred list
   leaves out repositories the viewer may not read.
 - The dashboard links to the own starred list and offers the sort "Most stars" (`sort=stars-desc`).
+## Inbox, watch and subscribe controls (E13.7)
+
+- **`/notifications`** (`pages/notifications.rs`, `templates/pages/notifications/inbox.html`): the inbox of the
+  signed-in user (anonymous visitors are sent to sign in). Tabs `?state=unread` (default), `read`, `pinned`;
+  entries grouped by repository in the order of the newest event; cursor pages (`?cursor=`). One list query
+  and one counter query.
+- **Forms** (plain `POST`, `_csrf`, answered with `303` back to the tab): `POST /notifications/read`
+  (`scope` = `all` | `repository` + `repository` | `id` + `id`) and `POST /notifications/{id}/pin`
+  (`pinned` = `1` | `0`). The page holds no rule: the services check the owner of an entry.
+- **A visit reads the entry:** the issue page calls `notifications::mark_thread_read` for a signed-in viewer
+  before it builds the header, so the counter already shows the new value. It costs one read query when nothing
+  is unread.
+- **Header counter:** `Shell::unread` (`get_notification_counts`, one query, signed-in only), shown as a bell
+  with a badge in `layout/app.html` (`#notifications-link`, `#notifications-count`).
+- **Watch menu** in the repository header (`#watch-menu`, signed-in only; `get_watch_level`, one query): three
+  buttons post `level` and a `back` path to `POST /{owner}/{repo}/watch`. A `back` that is not a single-slash
+  path falls back to the issue list.
+- **Subscribe control** in the issue sidebar (`#side-notifications`; `get_thread_subscription`, one query):
+  `POST /{owner}/{repo}/issues/{number}/subscribe` with `action` = `subscribe` | `unsubscribe`.
+- **Query budgets** of the page tests grew by these queries; tests that count queries wait for the event bus
+  (`events().wait_idle()`) first, because the fan-out of earlier events runs in the background.

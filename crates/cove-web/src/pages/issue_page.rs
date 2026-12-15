@@ -20,6 +20,7 @@ use cove_core::issues::{
     self, AssigneeChange, CreateComment, EditComment, IssueRef, IssueState, IssueUser, LabelRef,
     MilestoneRef, StateReason, TimelineEntry, TimelineEvent, UpdateIssue,
 };
+use cove_core::notifications::{self, IssueSubscription, SubscriptionState};
 use cove_core::users::UserRef;
 use cove_core::{CommentId, Ctx, Error, PageRequest, Timestamp};
 
@@ -127,11 +128,56 @@ impl Extra {
     }
 }
 
+/// The subscribe control of the sidebar (E13.7).
+struct SubscribeView {
+    text: String,
+    /// `subscribe` or `unsubscribe`: what the button posts.
+    action: &'static str,
+    button: String,
+}
+
+fn subscribe_view(subscription: &IssueSubscription) -> SubscribeView {
+    let reason = |source: Option<&str>| match source {
+        Some("author") => i18n::t("subscribe.because_author"),
+        Some("commenter") => i18n::t("subscribe.because_commenter"),
+        Some("mentioned") => i18n::t("subscribe.because_mentioned"),
+        Some("assigned") => i18n::t("subscribe.because_assigned"),
+        Some("reviewer") => i18n::t("subscribe.because_reviewer"),
+        _ => i18n::t("subscribe.because_manual"),
+    };
+    let (text, action) = match subscription.state {
+        SubscriptionState::Following => (
+            i18n::tf(
+                "subscribe.following",
+                "reason",
+                &reason(subscription.source.as_deref()),
+            ),
+            "unsubscribe",
+        ),
+        SubscriptionState::Muted => (i18n::t("subscribe.muted").into_owned(), "subscribe"),
+        SubscriptionState::NotFollowing if subscription.notified => {
+            (i18n::t("subscribe.watching").into_owned(), "unsubscribe")
+        }
+        SubscriptionState::NotFollowing => (i18n::t("subscribe.not_following").into_owned(), "subscribe"),
+    };
+    SubscribeView {
+        text,
+        action,
+        button: i18n::t(if action == "subscribe" {
+            "subscribe.subscribe"
+        } else {
+            "subscribe.unsubscribe"
+        })
+        .into_owned(),
+    }
+}
+
 #[derive(Template)]
 #[template(path = "pages/issues/show.html")]
 struct ShowPage {
     shell: Shell,
     repo: RepoHeader,
+    subscribe: Option<SubscribeView>,
     css: Option<String>,
     number: i64,
     title: String,
@@ -379,6 +425,15 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         Ok(_) => return StatusCode::NOT_FOUND.into_response(),
         Err(error) => return repo_header::failure(&error, path),
     };
+    // A visit reads the notification of the issue (E13.7); the counter in the header below follows.
+    let subscription = if viewer.is_signed_in() {
+        let _ = notifications::mark_thread_read(ctx, actor, issue.id).await;
+        notifications::get_thread_subscription(ctx, actor, issue.repository, issue.id, number)
+            .await
+            .ok()
+    } else {
+        None
+    };
     let request = |cursor: Option<&str>| match cursor.and_then(|c| c.parse::<cove_core::Cursor>().ok()) {
         Some(cursor) if !cursor.as_str().is_empty() => PageRequest::after(cursor).with_limit(TIMELINE_PAGE),
         _ => PageRequest::first().with_limit(TIMELINE_PAGE),
@@ -578,6 +633,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
     let refused = extra.refused();
     let shell = Shell::new(ctx, viewer, path, "").await;
     let page = ShowPage {
+        subscribe: subscription.as_ref().map(subscribe_view),
         sign_in_url: shell.sign_in_url.clone(),
         shell,
         css,

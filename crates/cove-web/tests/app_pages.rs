@@ -132,16 +132,18 @@ async fn pages_stay_within_the_query_budget() {
     for name in ["a1", "a2", "a3"] {
         repo(server.services(), "alice", name, Visibility::Public).await;
     }
+    // The notification fan-out of the new repositories runs in the background: let it finish first.
+    server.services().events().wait_idle().await;
     let client = server.client();
     let (_, anonymous) = server.count_queries(client.get("/")).await;
     assert!(anonymous <= 3, "anonymous dashboard: {anonymous} queries");
     sign_in(&client, "alice").await;
-    for (path, budget) in [("/", 5), ("/?q=a&sort=updated-desc", 5), ("/repo/new", 6)] {
+    for (path, budget) in [("/", 6), ("/?q=a&sort=updated-desc", 6), ("/repo/new", 7)] {
         let (response, queries) = server.count_queries(client.get(path)).await;
         response.assert_status(200);
         assert!(queries <= budget, "{path}: {queries} queries, budget {budget}");
     }
-    // More repositories do not mean more queries.
+    // More repositories do not mean more queries. (+1 since E13.7: the unread counter in the header.)
     for i in 0..10 {
         repo(
             server.services(),
@@ -151,8 +153,9 @@ async fn pages_stay_within_the_query_budget() {
         )
         .await;
     }
+    server.services().events().wait_idle().await;
     let (_, queries) = server.count_queries(client.get("/")).await;
-    assert!(queries <= 5, "{queries}");
+    assert!(queries <= 6, "{queries}");
 }
 
 #[tokio::test]

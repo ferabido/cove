@@ -22,12 +22,13 @@ pub use fanout::{Fanout, NotifiedUser, Notifier, Sink, process};
 pub use inbox::{
     CountsByRepository, KINDS, MARK_IDS_MAX, MarkRead, Notification, NotificationCounts, NotificationFilter,
     NotificationState, REPOSITORIES_MAX, get_notification_counts, list_notifications, mark_issue_read,
-    mark_notifications_read, set_notification_pinned,
+    mark_notifications_read, mark_thread_read, set_notification_pinned,
 };
 pub use rules::{Cause, Interest, Reason, Recipient};
 pub use watch::{
     IssueSubscription, SubscriptionState, WatchStatus, WatchedRepository, get_issue_subscription,
-    get_repository_watch, list_watched_repositories, set_issue_subscription, set_repository_watch,
+    get_repository_watch, get_thread_subscription, get_watch_level, list_watched_repositories,
+    set_issue_subscription, set_repository_watch,
 };
 
 use cove_store::ids::UserId;

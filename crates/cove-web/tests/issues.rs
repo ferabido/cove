@@ -811,17 +811,21 @@ async fn issue_pages_stay_within_the_query_budget() {
     seed(3, 0).await;
     let alice_client = w.server.client();
     sign_in(&alice_client, "alice").await;
+    // E13.7: the unread counter and the watch level of the header add a query each (the counter on every
+    // page, the level on repository pages). The fan-out of the notifications runs in the background.
+    ctx.events().wait_idle().await;
     let paths = [
         // One more than before for the pinned issues above the unfiltered first page (E10.16).
         // Two more for the project filter and the bulk bar's project choices (E21.4).
-        // One more for "did the viewer star it" of the repository header (E13.6).
-        ("/alice/demo/issues", 20),
-        ("/alice/demo/issues?label=bug&q=issue&sort=comments-desc", 18),
-        ("/alice/demo/issues/new", 15),
-        ("/alice/demo/labels", 13),
-        ("/alice/demo/milestones", 11),
-        ("/issues", 8),
-        ("/issues?tab=mentioned&state=closed", 8),
+        // One more for "did the viewer star it" of the repository header (E13.6), one for the unread counter
+        // and one for the watch level (E13.7).
+        ("/alice/demo/issues", 22),
+        ("/alice/demo/issues?label=bug&q=issue&sort=comments-desc", 20),
+        ("/alice/demo/issues/new", 17),
+        ("/alice/demo/labels", 15),
+        ("/alice/demo/milestones", 13),
+        ("/issues", 9),
+        ("/issues?tab=mentioned&state=closed", 9),
     ];
     let mut small = Vec::new();
     for (path, budget) in paths {
@@ -834,6 +838,7 @@ async fn issue_pages_stay_within_the_query_budget() {
     }
     // More issues do not mean more queries.
     seed(20, 3).await;
+    ctx.events().wait_idle().await;
     for ((path, _), before) in paths.iter().zip(small) {
         let (_, queries) = w.server.count_queries(alice_client.get(path)).await;
         assert_eq!(queries, before, "{path}");
