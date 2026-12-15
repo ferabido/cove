@@ -18,7 +18,7 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M03 Git over HTTP](#m03) | A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process. | 5 |  | 3 | 2 |  |
 | [M04 MCP server foundation](#m04) | An MCP client (Claude Code, the MCP inspector) connects over streamable HTTP or stdio with a token, chooses toolsets and manages users and repositories; every tool has a schema, a test and a generated reference entry. | 9 | 2 | 5 | 2 |  |
 | [M05 rgit library II: forge primitives](#m05) | In the rgit repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls. | 7 | 1 | 4 | 2 |  |
-| [M06 MCP: reading code](#m06) | An agent explores a large repository through MCP alone (directories, files, history, diffs, blame, comparison, search) within the service budgets and with results sized for a model's context. | 10 | 1 | 4 | 5 |  |
+| [M06 MCP: reading code](#m06) | An agent explores a large repository through MCP alone (directories, files, history, diffs, blame, comparison, search) within the service budgets and with results sized for a model's context. | 9 | 1 | 4 | 4 |  |
 | [M07 MCP: writing code](#m07) | An agent creates branches and tags and commits multi-file changes or patches through MCP without cloning; the resulting objects equal what git produces. | 5 |  | 4 | 1 |  |
 | [M08 SSH](#m08) | Users register SSH keys and clone, fetch and push through the built-in SSH server with OpenSSH clients. | 6 | 2 | 3 | 1 |  |
 | [M09 First release: packaging and operations](#m09) | Version 0.1, a headless git server with MCP: static binaries and a container image, built-in HTTPS, backup and restore, maintenance, doctor, metrics, administration through MCP, documentation with a quick start for MCP clients and a first benchmark against Gitea. | 11 | 1 | 10 |  |  |
@@ -40,7 +40,7 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 | [M24 Web: profiles, organizations, settings](#m24) | Profile and explore pages, organization and team pages, repository settings including protection and webhooks. | 4 | 1 | 2 | 1 |  |
 | [M25 Web: administration](#m25) | Version 0.3, the forge with its web UI: the admin panel completes the browser coverage of versions 0.1 and 0.2. | 5 | 1 | 3 | 1 |  |
 | **Phase 3: further features** | Everything else of a Gitea-class forge, by falling importance. Inside a milestone the order stays: service, MCP tools, web page, REST endpoint. | | | | | |
-| [M26 Notifications and mail](#m26) | Watching, a notification inbox (MCP and web), notification e-mails and account e-mails (verification, password reset). | 7 | 1 | 4 | 2 |  |
+| [M26 Notifications and mail](#m26) | Watching, a notification inbox (MCP and web), notification e-mails and account e-mails (verification, password reset). | 8 | 1 | 4 | 3 |  |
 | [M27 REST API foundation](#m27) | The Gitea-compatible REST API exists as the third interface: tea lists and creates repositories; the contract check against Gitea's API description passes for every implemented operation. | 5 | 1 | 2 | 2 |  |
 | [M28 REST API II and CI integration](#m28) | Issues, pull requests, organizations, hooks and statuses over REST; an unmodified Woodpecker CI server builds a repository end to end. | 7 | 2 | 3 | 2 |  |
 | [M29 Releases, attachments and archives](#m29) | Releases with assets, attachments in issues and comments, archive downloads. | 8 | 2 | 5 | 1 |  |
@@ -181,16 +181,15 @@ An agent explores a large repository through MCP alone (directories, files, hist
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #73 | E01.11 | Background jobs and scheduler | L | E01 | #32, #42 |
-| #74 | E03.11 | Resources for repository content | M | E03 | #76 |
-| #75 | E07.1 | Code queries: references and trees | L | E07 | #50, #49, #67, #69 |
-| #76 | E07.2 | Code queries: file content | M | E07 | #75 |
-| #77 | E07.3 | Code queries: history and blame | L | E07 | #75 |
-| #78 | E07.4 | Code queries: diffs and compare | L | E07 | #77 |
-| #79 | E07.5 | Code search in a repository | M | E07 | #75 |
-| #80 | E07.6 | Last-commit cache | M | E07 | #67, #73 |
-| #81 | E07.7 | MCP toolset: code (read) | L | E07 | #76, #77, #78, #79, #60 |
-| #82 | E24.3 | Service budgets and reference repositories | S | E24 | #75 |
+| #73 | E03.11 | Resources for repository content | M | E03 | #75 |
+| #74 | E07.1 | Code queries: references and trees | L | E07 | #50, #49, #67, #69 |
+| #75 | E07.2 | Code queries: file content | M | E07 | #74 |
+| #76 | E07.3 | Code queries: history and blame | L | E07 | #74 |
+| #77 | E07.4 | Code queries: diffs and compare | L | E07 | #76 |
+| #78 | E07.5 | Code search in a repository | M | E07 | #74 |
+| #79 | E07.6 | Last-commit cache | M | E07 | #67, #204 |
+| #80 | E07.7 | MCP toolset: code (read) | L | E07 | #75, #76, #77, #78, #60 |
+| #81 | E24.3 | Service budgets and reference repositories | S | E24 | #74 |
 
 <a id="m07"></a>
 ### M07 MCP: writing code
@@ -199,11 +198,11 @@ An agent creates branches and tags and commits multi-file changes or patches thr
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #83 | E07.8 | Commit service | L | E07 | #66, #49 |
-| #84 | E07.9 | Branch and tag service | M | E07 | #75 |
-| #85 | E07.10 | Repository initialization | M | E07 | #83, #48 |
-| #86 | E07.11 | Patch application service | M | E07 | #72, #83 |
-| #87 | E07.12 | MCP toolset: code (write) | M | E07 | #83, #84, #86, #65 |
+| #82 | E07.8 | Commit service | L | E07 | #66, #49 |
+| #83 | E07.9 | Branch and tag service | M | E07 | #74 |
+| #84 | E07.10 | Repository initialization | M | E07 | #82, #48 |
+| #85 | E07.11 | Patch application service | M | E07 | #72, #82 |
+| #86 | E07.12 | MCP toolset: code (write) | M | E07 | #82, #83, #85, #65 |
 
 <a id="m08"></a>
 ### M08 SSH
@@ -212,12 +211,12 @@ Users register SSH keys and clone, fetch and push through the built-in SSH serve
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #88 | E05.7 | Deploy keys | S | E05 | #91, #49 |
-| #89 | E06.7 | Built-in SSH server | L | E06 | #31 |
-| #90 | E06.8 | SSH keys: service and MCP tools | M | E06 | #44, #62 |
-| #91 | E06.9 | git over SSH | M | E06 | #89, #90, #55 |
-| #92 | E06.10 | SSH URLs and settings | S | E06 | #91 |
-| #93 | E06.11 | Client compatibility tests over SSH | M | E06 | #91 |
+| #87 | E05.7 | Deploy keys | S | E05 | #90, #49 |
+| #88 | E06.7 | Built-in SSH server | L | E06 | #31 |
+| #89 | E06.8 | SSH keys: service and MCP tools | M | E06 | #44, #62 |
+| #90 | E06.9 | git over SSH | M | E06 | #88, #89, #55 |
+| #91 | E06.10 | SSH URLs and settings | S | E06 | #90 |
+| #92 | E06.11 | Client compatibility tests over SSH | M | E06 | #90 |
 
 <a id="m09"></a>
 ### M09 First release: packaging and operations
@@ -226,17 +225,17 @@ Version 0.1, a headless git server with MCP: static binaries and a container ima
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #94 | E14.2 | Release builds | M | E14 | #26 |
-| #95 | E14.3 | Container image | M | E14 | #94 |
-| #96 | E14.4 | Backup and restore | M | E14 | #100 |
-| #97 | E14.5 | Service installation and reverse proxies | M | E14 | #30 |
-| #98 | E14.6 | Built-in HTTPS | M | E14 | #33, #73 |
-| #99 | E14.7 | Health and metrics | S | E14 | #33 |
-| #100 | E14.8 | Upgrade safety and doctor | M | E14 | #32 |
-| #101 | E14.9 | Repository maintenance | M | E14 | #73, #50 |
-| #102 | E14.10 | Instance settings and MCP toolset: administration | M | E14 | #62, #96, #101 |
-| #103 | E24.4 | Benchmark against Gitea | M | E24 | #82 |
-| #104 | E24.5 | Documentation v0.1 | M | E24 | #95, #63 |
+| #93 | E14.2 | Release builds | M | E14 | #26 |
+| #94 | E14.3 | Container image | M | E14 | #93 |
+| #95 | E14.4 | Backup and restore | M | E14 | #99 |
+| #96 | E14.5 | Service installation and reverse proxies | M | E14 | #30 |
+| #97 | E14.6 | Built-in HTTPS | M | E14 | #33, #204 |
+| #98 | E14.7 | Health and metrics | S | E14 | #33 |
+| #99 | E14.8 | Upgrade safety and doctor | M | E14 | #32 |
+| #100 | E14.9 | Repository maintenance | M | E14 | #204, #50 |
+| #101 | E14.10 | Instance settings and MCP toolset: administration | M | E14 | #62, #95, #100 |
+| #102 | E24.4 | Benchmark against Gitea | M | E24 | #81 |
+| #103 | E24.5 | Documentation v0.1 | M | E24 | #94, #63 |
 
 <a id="m10"></a>
 ### M10 Permissions and collaborators
@@ -245,11 +244,11 @@ Public, internal and private repositories with collaborators and roles are decid
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #105 | E05.4 | Permission model | L | E05 | #49 |
-| #106 | E05.5 | Collaborators | M | E05 | #105 |
-| #107 | E05.6 | Repository settings service | M | E05 | #105 |
-| #108 | E05.8 | Discovery queries | M | E05 | #105 |
-| #109 | E05.9 | MCP toolset: access and settings | M | E05 | #106, #107, #108, #62 |
+| #104 | E05.4 | Permission model | L | E05 | #49 |
+| #105 | E05.5 | Collaborators | M | E05 | #104 |
+| #106 | E05.6 | Repository settings service | M | E05 | #104 |
+| #107 | E05.8 | Discovery queries | M | E05 | #104 |
+| #108 | E05.9 | MCP toolset: access and settings | M | E05 | #105, #106, #107, #62 |
 
 <a id="m11"></a>
 ### M11 Organizations and teams
@@ -258,11 +257,11 @@ Organizations own repositories, teams grant access, repositories can be transfer
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #110 | E05.10 | Organization model and service | M | E05 | #105 |
-| #111 | E05.11 | Teams | L | E05 | #110 |
-| #112 | E05.12 | Membership | M | E05 | #111 |
-| #113 | E05.13 | Repository transfer | M | E05 | #110, #107 |
-| #114 | E05.14 | MCP toolset: organizations and teams | M | E05 | #111, #112, #113 |
+| #109 | E05.10 | Organization model and service | M | E05 | #104 |
+| #110 | E05.11 | Teams | L | E05 | #109 |
+| #111 | E05.12 | Membership | M | E05 | #110 |
+| #112 | E05.13 | Repository transfer | M | E05 | #109, #106 |
+| #113 | E05.14 | MCP toolset: organizations and teams | M | E05 | #110, #111, #112 |
 
 <a id="m12"></a>
 ### M12 Issues
@@ -271,14 +270,14 @@ Issues with comments, labels, milestones, assignees, mentions, references and cl
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #115 | E10.1 | Issue model and numbering | L | E10 | #105 |
-| #116 | E10.2 | Issue queries: list, filter, search | L | E10 | #115 |
-| #117 | E10.3 | Comments and timeline | L | E10 | #115 |
-| #118 | E10.4 | Labels | M | E10 | #115 |
-| #119 | E10.5 | Milestones | M | E10 | #115 |
-| #120 | E10.6 | Assignees and mentions | M | E10 | #117 |
-| #121 | E10.7 | References and cross-links | M | E10 | #117 |
-| #122 | E10.9 | MCP toolset: issues | L | E10 | #116, #117, #118, #119, #120, #65 |
+| #114 | E10.1 | Issue model and numbering | L | E10 | #104 |
+| #115 | E10.2 | Issue queries: list, filter, search | L | E10 | #114 |
+| #116 | E10.3 | Comments and timeline | L | E10 | #114 |
+| #117 | E10.4 | Labels | M | E10 | #114 |
+| #118 | E10.5 | Milestones | M | E10 | #114 |
+| #119 | E10.6 | Assignees and mentions | M | E10 | #116 |
+| #120 | E10.7 | References and cross-links | M | E10 | #116 |
+| #121 | E10.9 | MCP toolset: issues | L | E10 | #115, #116, #117, #118, #119, #65 |
 
 <a id="m13"></a>
 ### M13 Pull requests I
@@ -287,14 +286,14 @@ A pull request between two branches is opened, read as a diff, checked for confl
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #123 | E10.8 | Closing keywords from commits | M | E10 | #121, #55 |
-| #124 | E11.1 | Pull request model | L | E11 | #115, #55 |
-| #125 | E11.2 | Create and update pull requests | M | E11 | #124, #78 |
-| #126 | E11.3 | Mergeability check | L | E11 | #124, #73 |
-| #127 | E11.4 | Merge styles | L | E11 | #126, #66, #71 |
-| #128 | E11.5 | Close, reopen, retarget, auto-close | M | E11 | #127, #123 |
-| #129 | E11.6 | Pull request queries | M | E11 | #124, #78, #116 |
-| #130 | E11.7 | MCP toolset: pull requests | L | E11 | #127, #128, #129, #65 |
+| #122 | E10.8 | Closing keywords from commits | M | E10 | #120, #55 |
+| #123 | E11.1 | Pull request model | L | E11 | #114, #55 |
+| #124 | E11.2 | Create and update pull requests | M | E11 | #123, #77 |
+| #125 | E11.3 | Mergeability check | L | E11 | #123, #204 |
+| #126 | E11.4 | Merge styles | L | E11 | #125, #66, #71 |
+| #127 | E11.5 | Close, reopen, retarget, auto-close | M | E11 | #126, #122 |
+| #128 | E11.6 | Pull request queries | M | E11 | #123, #77, #115 |
+| #129 | E11.7 | MCP toolset: pull requests | L | E11 | #126, #127, #128, #65 |
 
 <a id="m14"></a>
 ### M14 Pull requests II: reviews
@@ -303,13 +302,13 @@ Inline comments, reviews with approval or change requests, review requests, draf
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #131 | E03.12 | Prompts for common workflows | M | E03 | #137 |
-| #132 | E11.8 | Inline diff comments | L | E11 | #129 |
-| #133 | E11.9 | Reviews | L | E11 | #132 |
-| #134 | E11.10 | Review requests | M | E11 | #133 |
-| #135 | E11.11 | Draft pull requests | S | E11 | #127 |
-| #136 | E11.12 | Update branch | M | E11 | #127 |
-| #137 | E11.13 | MCP toolset: reviews | M | E11 | #133, #134, #136 |
+| #130 | E03.12 | Prompts for common workflows | M | E03 | #136 |
+| #131 | E11.8 | Inline diff comments | L | E11 | #128 |
+| #132 | E11.9 | Reviews | L | E11 | #131 |
+| #133 | E11.10 | Review requests | M | E11 | #132 |
+| #134 | E11.11 | Draft pull requests | S | E11 | #126 |
+| #135 | E11.12 | Update branch | M | E11 | #126 |
+| #136 | E11.13 | MCP toolset: reviews | M | E11 | #132, #133, #135 |
 
 <a id="m15"></a>
 ### M15 Forks
@@ -318,11 +317,11 @@ Forks share objects with their network; pull requests across forks work.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #138 | E05.15 | Fork model and shared object storage | L | E05 | #105, #101 |
-| #139 | E05.16 | Fork maintenance | M | E05 | #138 |
-| #140 | E05.17 | MCP tools: forks | S | E05 | #138 |
-| #141 | E11.14 | Cross-repository pull requests | L | E11 | #138, #127 |
-| #142 | E11.15 | Pull request refs and checkout hints | S | E11 | #141 |
+| #137 | E05.15 | Fork model and shared object storage | L | E05 | #104, #100 |
+| #138 | E05.16 | Fork maintenance | M | E05 | #137 |
+| #139 | E05.17 | MCP tools: forks | S | E05 | #137 |
+| #140 | E11.14 | Cross-repository pull requests | L | E11 | #137, #126 |
+| #141 | E11.15 | Pull request refs and checkout hints | S | E11 | #140 |
 
 <a id="m16"></a>
 ### M16 Webhooks and commit statuses
@@ -331,11 +330,11 @@ Gitea-compatible webhooks are delivered reliably; commit statuses are stored and
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #143 | E03.13 | Event feed for agents | M | E03 | #42, #74 |
-| #144 | E12.1 | Webhook delivery | L | E12 | #73, #42 |
-| #145 | E12.2 | Gitea-compatible payloads | L | E12 | #144, #133 |
-| #146 | E12.3 | Commit statuses | M | E12 | #77 |
-| #147 | E12.4 | MCP toolset: webhooks and statuses | M | E12 | #144, #146 |
+| #142 | E03.13 | Event feed for agents | M | E03 | #42, #73 |
+| #143 | E12.1 | Webhook delivery | L | E12 | #204, #42 |
+| #144 | E12.2 | Gitea-compatible payloads | L | E12 | #143, #132 |
+| #145 | E12.3 | Commit statuses | M | E12 | #76 |
+| #146 | E12.4 | MCP toolset: webhooks and statuses | M | E12 | #143, #145 |
 
 <a id="m17"></a>
 ### M17 Branch protection
@@ -344,13 +343,13 @@ Version 0.2, a headless team forge: protected branches and tags are enforced for
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #148 | E11.16 | Protected branch rules | L | E11 | #127, #111, #83 |
-| #149 | E11.17 | Required approvals | M | E11 | #148, #133 |
-| #150 | E11.18 | Required status checks | M | E11 | #148, #146 |
-| #151 | E11.19 | Protected tags | S | E11 | #148 |
-| #152 | E11.20 | MCP toolset: branch protection | M | E11 | #148, #151 |
-| #153 | E11.21 | Push policy test matrix | M | E11 | #152 |
-| #154 | E24.6 | Agent workflow scenario tests | M | E24 | #153, #137 |
+| #147 | E11.16 | Protected branch rules | L | E11 | #126, #110, #82 |
+| #148 | E11.17 | Required approvals | M | E11 | #147, #132 |
+| #149 | E11.18 | Required status checks | M | E11 | #147, #145 |
+| #150 | E11.19 | Protected tags | S | E11 | #147 |
+| #151 | E11.20 | MCP toolset: branch protection | M | E11 | #147, #150 |
+| #152 | E11.21 | Push policy test matrix | M | E11 | #151 |
+| #153 | E24.6 | Agent workflow scenario tests | M | E24 | #152, #136 |
 
 <a id="m18"></a>
 ### M18 MCP authorization with OAuth 2.1
@@ -359,11 +358,11 @@ Remote MCP clients connect without a pasted token: they discover the authorizati
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #155 | E03.14 | OAuth 2.1 authorization server | L | E03 | #45, #160 |
-| #156 | E03.15 | MCP authorization | M | E03 | #155, #59 |
-| #157 | E03.17 | Grants and connected applications | M | E03 | #155 |
-| #158 | E03.18 | Remote client verification | M | E03 | #156 |
-| #159 | E04.4 | OpenID Connect discovery and userinfo | M | E04 | #155 |
+| #154 | E03.14 | OAuth 2.1 authorization server | L | E03 | #45, #159 |
+| #155 | E03.15 | MCP authorization | M | E03 | #154, #59 |
+| #156 | E03.17 | Grants and connected applications | M | E03 | #154 |
+| #157 | E03.18 | Remote client verification | M | E03 | #155 |
+| #158 | E04.4 | OpenID Connect discovery and userinfo | M | E04 | #154 |
 
 <a id="m19"></a>
 ### M19 Web shell and sign-in
@@ -372,16 +371,16 @@ The web UI exists as a thin adapter over the services: design system, sign-in, f
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #160 | E03.16 | Sessions and minimal sign-in and consent pages | M | E03 | #44 |
-| #161 | E04.5 | Web: sign-in, sign-out and first-run setup | M | E04 | #160, #165 |
-| #162 | E04.6 | Registration and sign-up policy | M | E04 | #161 |
-| #163 | E04.7 | Web: user settings | M | E04 | #161, #164 |
-| #164 | E08.1 | Design system and base layout | L | E08 | #33 |
-| #165 | E08.2 | Templates and asset pipeline | M | E08 | #33, #43 |
-| #166 | E08.3 | Internationalization | M | E08 | #165 |
-| #167 | E08.4 | Error and status pages | S | E08 | #164 |
-| #168 | E08.5 | Web: dashboard and new repository form | M | E08 | #48, #164 |
-| #169 | E24.7 | End-to-end smoke suite | M | E24 | #161 |
+| #159 | E03.16 | Sessions and minimal sign-in and consent pages | M | E03 | #44 |
+| #160 | E04.5 | Web: sign-in, sign-out and first-run setup | M | E04 | #159, #164 |
+| #161 | E04.6 | Registration and sign-up policy | M | E04 | #160 |
+| #162 | E04.7 | Web: user settings | M | E04 | #160, #163 |
+| #163 | E08.1 | Design system and base layout | L | E08 | #33 |
+| #164 | E08.2 | Templates and asset pipeline | M | E08 | #33, #43 |
+| #165 | E08.3 | Internationalization | M | E08 | #164 |
+| #166 | E08.4 | Error and status pages | S | E08 | #163 |
+| #167 | E08.5 | Web: dashboard and new repository form | M | E08 | #48, #163 |
+| #168 | E24.7 | End-to-end smoke suite | M | E24 | #160 |
 
 <a id="m20"></a>
 ### M20 Web: code browsing
@@ -390,12 +389,12 @@ Repository home, directory and file pages with highlighting, README rendering an
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #170 | E07.15 | Web: repository home and tree view | L | E07 | #75, #80, #184 |
-| #171 | E07.16 | Web: ref switcher, clone widget, empty repository page | M | E07 | #170 |
-| #172 | E07.17 | Web: file view | L | E07 | #76, #185 |
-| #173 | E07.18 | Raw and media endpoints | M | E07 | #76 |
-| #174 | E07.19 | Language statistics | M | E07 | #73, #170 |
-| #175 | E24.8 | Page budgets | S | E24 | #170, #82 |
+| #169 | E07.15 | Web: repository home and tree view | L | E07 | #74, #79, #183 |
+| #170 | E07.16 | Web: ref switcher, clone widget, empty repository page | M | E07 | #169 |
+| #171 | E07.17 | Web: file view | L | E07 | #75, #184 |
+| #172 | E07.18 | Raw and media endpoints | M | E07 | #75 |
+| #173 | E07.19 | Language statistics | M | E07 | #204, #169 |
+| #174 | E24.8 | Page budgets | S | E24 | #169, #81 |
 
 <a id="m21"></a>
 ### M21 Web: history, diffs, blame, compare
@@ -404,14 +403,14 @@ Commit lists, commit pages with unified and split diffs, branches, tags, blame a
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #176 | E07.20 | Web: commit list | M | E07 | #77, #170 |
-| #177 | E07.21 | Web: diff rendering | L | E07 | #78, #185 |
-| #178 | E07.22 | Web: commit page | M | E07 | #177 |
-| #179 | E07.23 | Web: changed-files tree and diff navigation | M | E07 | #177 |
-| #180 | E07.24 | Commit references in text | S | E07 | #184 |
-| #181 | E07.25 | Web: branches and tags pages | M | E07 | #75, #84 |
-| #182 | E07.26 | Web: blame view | M | E07 | #77, #172 |
-| #183 | E07.27 | Web: compare view | M | E07 | #177, #176 |
+| #175 | E07.20 | Web: commit list | M | E07 | #76, #169 |
+| #176 | E07.21 | Web: diff rendering | L | E07 | #77, #184 |
+| #177 | E07.22 | Web: commit page | M | E07 | #176 |
+| #178 | E07.23 | Web: changed-files tree and diff navigation | M | E07 | #176 |
+| #179 | E07.24 | Commit references in text | S | E07 | #183 |
+| #180 | E07.25 | Web: branches and tags pages | M | E07 | #74, #83 |
+| #181 | E07.26 | Web: blame view | M | E07 | #76, #171 |
+| #182 | E07.27 | Web: compare view | M | E07 | #176, #175 |
 
 <a id="m22"></a>
 ### M22 Web: issues
@@ -420,12 +419,12 @@ Issue lists, issue pages with a Markdown editor, labels and milestones in the br
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #184 | E07.13 | Markdown rendering | L | E07 | #185 |
-| #185 | E07.14 | Syntax highlighting engine | M | E07 | #164 |
-| #186 | E10.10 | Web: issue list | L | E10 | #116, #164 |
-| #187 | E10.11 | Web: issue page and Markdown editor | L | E10 | #117, #184 |
-| #188 | E10.12 | Web: labels and milestones pages | M | E10 | #118, #119 |
-| #189 | E10.13 | Web: your issues | S | E10 | #186 |
+| #183 | E07.13 | Markdown rendering | L | E07 | #184 |
+| #184 | E07.14 | Syntax highlighting engine | M | E07 | #163 |
+| #185 | E10.10 | Web: issue list | L | E10 | #115, #163 |
+| #186 | E10.11 | Web: issue page and Markdown editor | L | E10 | #116, #183 |
+| #187 | E10.12 | Web: labels and milestones pages | M | E10 | #117, #118 |
+| #188 | E10.13 | Web: your issues | S | E10 | #185 |
 
 <a id="m23"></a>
 ### M23 Web: pull requests and reviews
@@ -434,12 +433,12 @@ Creating, reading, reviewing and merging pull requests in the browser.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #190 | E11.22 | Web: create pull request | M | E11 | #125, #183 |
-| #191 | E11.23 | Web: pull request page | L | E11 | #129, #177, #187 |
-| #192 | E11.24 | Web: merge box | M | E11 | #127, #150 |
-| #193 | E11.25 | Web: inline comments and reviews | L | E11 | #133, #191 |
-| #194 | E11.26 | Web: review experience | M | E11 | #193 |
-| #195 | E11.27 | Web: pull request lists | M | E11 | #129, #186 |
+| #189 | E11.22 | Web: create pull request | M | E11 | #124, #182 |
+| #190 | E11.23 | Web: pull request page | L | E11 | #128, #176, #186 |
+| #191 | E11.24 | Web: merge box | M | E11 | #126, #149 |
+| #192 | E11.25 | Web: inline comments and reviews | L | E11 | #132, #190 |
+| #193 | E11.26 | Web: review experience | M | E11 | #192 |
+| #194 | E11.27 | Web: pull request lists | M | E11 | #128, #185 |
 
 <a id="m24"></a>
 ### M24 Web: profiles, organizations, settings
@@ -448,10 +447,10 @@ Profile and explore pages, organization and team pages, repository settings incl
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #196 | E05.18 | Web: user profile and explore pages | M | E05 | #108, #164 |
-| #197 | E05.19 | Web: organization and team pages | M | E05 | #111, #164 |
-| #198 | E05.20 | Web: repository settings pages | L | E05 | #107, #148, #144 |
-| #199 | E05.21 | Web: dashboard context switcher and transfer flow | S | E05 | #113, #168 |
+| #195 | E05.18 | Web: user profile and explore pages | M | E05 | #107, #163 |
+| #196 | E05.19 | Web: organization and team pages | M | E05 | #110, #163 |
+| #197 | E05.20 | Web: repository settings pages | L | E05 | #106, #147, #143 |
+| #198 | E05.21 | Web: dashboard context switcher and transfer flow | S | E05 | #112, #167 |
 
 <a id="m25"></a>
 ### M25 Web: administration
@@ -460,11 +459,11 @@ Version 0.3, the forge with its web UI: the admin panel completes the browser co
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #200 | E05.22 | Repository features and limits | M | E05 | #107 |
-| #201 | E14.11 | Web: admin panel for users, organizations, repositories | L | E14 | #111, #164 |
-| #202 | E14.12 | Web: instance settings | M | E14 | #102 |
-| #203 | E14.13 | Web: system and jobs | M | E14 | #102 |
-| #204 | E14.14 | Instance limits | S | E14 | #55 |
+| #199 | E05.22 | Repository features and limits | M | E05 | #106 |
+| #200 | E14.11 | Web: admin panel for users, organizations, repositories | L | E14 | #110, #163 |
+| #201 | E14.12 | Web: instance settings | M | E14 | #101 |
+| #202 | E14.13 | Web: system and jobs | M | E14 | #101 |
+| #203 | E14.14 | Instance limits | S | E14 | #55 |
 
 <a id="m26"></a>
 ### M26 Notifications and mail
@@ -473,13 +472,14 @@ Watching, a notification inbox (MCP and web), notification e-mails and account e
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #205 | E13.1 | Watching and subscriptions | M | E13 | #120 |
+| #204 | E01.11 | Background jobs and scheduler | L | E01 | #32, #42 |
+| #205 | E13.1 | Watching and subscriptions | M | E13 | #119 |
 | #206 | E13.2 | Notification inbox: service and MCP tools | L | E13 | #205 |
-| #207 | E13.3 | Mailer | M | E13 | #73 |
+| #207 | E13.3 | Mailer | M | E13 | #204 |
 | #208 | E13.4 | Notification e-mails | L | E13 | #207, #205 |
-| #209 | E13.5 | Account e-mails | M | E13 | #207, #161 |
-| #210 | E13.6 | Stars | S | E13 | #108 |
-| #211 | E13.7 | Web: inbox and watch controls | M | E13 | #206, #164 |
+| #209 | E13.5 | Account e-mails | M | E13 | #207, #160 |
+| #210 | E13.6 | Stars | S | E13 | #107 |
+| #211 | E13.7 | Web: inbox and watch controls | M | E13 | #206, #163 |
 
 <a id="m27"></a>
 ### M27 REST API foundation
@@ -491,7 +491,7 @@ The Gitea-compatible REST API exists as the third interface: tea lists and creat
 | #212 | E09.1 | API framework | L | E09 | #45, #43 |
 | #213 | E09.2 | Contract check against Gitea's API description | M | E09 | #212 |
 | #214 | E09.3 | API: miscellaneous, user, keys | M | E09 | #212 |
-| #215 | E09.4 | API: repositories core | L | E09 | #212, #83 |
+| #215 | E09.4 | API: repositories core | L | E09 | #212, #82 |
 | #216 | E09.5 | API client smoke tests | S | E09 | #215 |
 
 <a id="m28"></a>
@@ -501,12 +501,12 @@ Issues, pull requests, organizations, hooks and statuses over REST; an unmodifie
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #217 | E09.6 | API: collaborators, organizations, teams | M | E09 | #212, #111 |
-| #218 | E09.7 | API: issues, comments, labels, milestones | L | E09 | #212, #117 |
-| #219 | E09.8 | API: pull requests and reviews | L | E09 | #212, #133 |
-| #220 | E09.9 | API: hooks, statuses, branch protection, forks | M | E09 | #212, #146, #148 |
+| #217 | E09.6 | API: collaborators, organizations, teams | M | E09 | #212, #110 |
+| #218 | E09.7 | API: issues, comments, labels, milestones | L | E09 | #212, #116 |
+| #219 | E09.8 | API: pull requests and reviews | L | E09 | #212, #132 |
+| #220 | E09.9 | API: hooks, statuses, branch protection, forks | M | E09 | #212, #145, #147 |
 | #221 | E09.10 | API: notifications, stars, watch | S | E09 | #212, #206 |
-| #222 | E12.5 | Woodpecker end-to-end test | M | E12 | #159, #145, #220 |
+| #222 | E12.5 | Woodpecker end-to-end test | M | E12 | #158, #144, #220 |
 | #223 | E12.6 | Integration notes for Jenkins, Drone and Renovate | S | E12 | #222 |
 
 <a id="m29"></a>
@@ -517,13 +517,13 @@ Releases with assets, attachments in issues and comments, archive downloads.
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #224 | E09.11 | API: releases, tags, attachments, archives | M | E09 | #227 |
-| #225 | E12.7 | Release events | S | E12 | #227, #145 |
-| #226 | E15.1 | Attachment storage | M | E15 | #73 |
-| #227 | E15.2 | Releases: service and MCP tools | L | E15 | #226, #84 |
-| #228 | E15.3 | Archive downloads | M | E15 | #68, #91 |
-| #229 | E15.4 | Release notes generation | S | E15 | #227, #127 |
-| #230 | E15.5 | Attachments in issues and comments | M | E15 | #226, #117 |
-| #231 | E15.6 | Web: releases pages | M | E15 | #227, #164 |
+| #225 | E12.7 | Release events | S | E12 | #227, #144 |
+| #226 | E15.1 | Attachment storage | M | E15 | #204 |
+| #227 | E15.2 | Releases: service and MCP tools | L | E15 | #226, #83 |
+| #228 | E15.3 | Archive downloads | M | E15 | #68, #90 |
+| #229 | E15.4 | Release notes generation | S | E15 | #227, #126 |
+| #230 | E15.5 | Attachments in issues and comments | M | E15 | #226, #116 |
+| #231 | E15.6 | Web: releases pages | M | E15 | #227, #163 |
 
 <a id="m30"></a>
 ### M30 Web editor and uploads
@@ -532,9 +532,9 @@ Files are created, edited, uploaded, renamed and deleted in the browser on top o
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #232 | E07.28 | Web: file editor | L | E07 | #83, #172 |
+| #232 | E07.28 | Web: file editor | L | E07 | #82, #171 |
 | #233 | E07.29 | Web: new file, upload, delete, rename | M | E07 | #232 |
-| #234 | E07.30 | Web: initialization options | S | E07 | #85, #168 |
+| #234 | E07.30 | Web: initialization options | S | E07 | #84, #167 |
 
 <a id="m31"></a>
 ### M31 Account security
@@ -543,13 +543,13 @@ TOTP, passkeys, session management, rate limiting, audit log, hardened headers.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #235 | E04.8 | Two-factor authentication with TOTP | M | E04 | #160 |
+| #235 | E04.8 | Two-factor authentication with TOTP | M | E04 | #159 |
 | #236 | E04.9 | Passkeys and security keys | L | E04 | #235 |
-| #237 | E04.10 | Sessions and devices | M | E04 | #160 |
-| #238 | E04.11 | Account deletion and data export | S | E04 | #163 |
+| #237 | E04.10 | Sessions and devices | M | E04 | #159 |
+| #238 | E04.11 | Account deletion and data export | S | E04 | #162 |
 | #239 | E20.1 | Rate limiting | M | E20 | #33 |
 | #240 | E20.2 | Audit log | M | E20 | #64 |
-| #241 | E20.3 | Security headers and user-content sandboxing | M | E20 | #165 |
+| #241 | E20.3 | Security headers and user-content sandboxing | M | E20 | #164 |
 
 <a id="m32"></a>
 ### M32 Search and command palette
@@ -559,11 +559,11 @@ Global search, indexed code search, command palette, keyboard shortcuts and inst
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #242 | E08.6 | Command palette and keyboard shortcuts | M | E08 | #245 |
-| #243 | E08.7 | Instant navigation | M | E08 | #165 |
+| #243 | E08.7 | Instant navigation | M | E08 | #164 |
 | #244 | E09.12 | API: search | S | E09 | #245 |
-| #245 | E16.1 | Global search | M | E16 | #116, #108 |
-| #246 | E16.2 | Indexed code search across repositories | L | E16 | #79, #73 |
-| #247 | E16.3 | Web: code search page | M | E16 | #246, #185 |
+| #245 | E16.1 | Global search | M | E16 | #115, #107 |
+| #246 | E16.2 | Indexed code search across repositories | L | E16 | #78, #204 |
+| #247 | E16.3 | Web: code search page | M | E16 | #246, #184 |
 
 <a id="m33"></a>
 ### M33 Issues II
@@ -572,14 +572,14 @@ Templates and forms, reactions, pins, locks, due dates, dependencies, time track
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #248 | E10.14 | Issue and pull request templates | M | E10 | #117 |
-| #249 | E10.15 | Reactions | M | E10 | #117 |
-| #250 | E10.16 | Pin, lock, due dates | M | E10 | #117 |
-| #251 | E10.17 | Dependencies | M | E10 | #117 |
-| #252 | E10.18 | Time tracking | M | E10 | #119 |
-| #253 | E10.19 | Bulk actions | M | E10 | #116 |
-| #254 | E10.20 | Content history | S | E10 | #117 |
-| #255 | E10.21 | Organization-level labels | M | E10 | #118, #110 |
+| #248 | E10.14 | Issue and pull request templates | M | E10 | #116 |
+| #249 | E10.15 | Reactions | M | E10 | #116 |
+| #250 | E10.16 | Pin, lock, due dates | M | E10 | #116 |
+| #251 | E10.17 | Dependencies | M | E10 | #116 |
+| #252 | E10.18 | Time tracking | M | E10 | #118 |
+| #253 | E10.19 | Bulk actions | M | E10 | #115 |
+| #254 | E10.20 | Content history | S | E10 | #116 |
+| #255 | E10.21 | Organization-level labels | M | E10 | #117, #109 |
 
 <a id="m34"></a>
 ### M34 Wiki
@@ -588,9 +588,9 @@ Git-backed wiki with editing, history and search.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #256 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #83, #105 |
-| #257 | E17.2 | Web: wiki pages and editing | M | E17 | #256, #184, #232 |
-| #258 | E17.3 | Wiki history | M | E17 | #256, #177 |
+| #256 | E17.1 | Wiki: storage, service and MCP tools | L | E17 | #82, #104 |
+| #257 | E17.2 | Web: wiki pages and editing | M | E17 | #256, #183, #232 |
+| #258 | E17.3 | Wiki history | M | E17 | #256, #176 |
 | #259 | E17.4 | Wiki search and API | S | E17 | #256 |
 
 <a id="m35"></a>
@@ -603,11 +603,11 @@ Activity feeds, heatmap, insights, following, topics, feeds, template repositori
 | #260 | E09.13 | API: issue extras | M | E09 | #218, #252 |
 | #261 | E09.14 | API: activity, follow, topics | S | E09 | #262 |
 | #262 | E17.5 | Activity stream | L | E17 | #42 |
-| #263 | E17.6 | Heatmap and profile tabs | M | E17 | #262, #196 |
-| #264 | E17.7 | Following and topics | M | E17 | #108 |
-| #265 | E17.8 | Repository insights | M | E17 | #73, #77 |
+| #263 | E17.6 | Heatmap and profile tabs | M | E17 | #262, #195 |
+| #264 | E17.7 | Following and topics | M | E17 | #107 |
+| #265 | E17.8 | Repository insights | M | E17 | #204, #76 |
 | #266 | E17.9 | Feeds | S | E17 | #262 |
-| #267 | E17.10 | Template repositories | S | E17 | #200, #83 |
+| #267 | E17.10 | Template repositories | S | E17 | #199, #82 |
 
 <a id="m36"></a>
 ### M36 Mirrors and repository import
@@ -618,7 +618,7 @@ Import by URL, pull and push mirrors, adoption of existing bare repositories.
 |---:|---|---|---|---|---|
 | #268 | E02.14 | Pluggable transport connector | M | E02 |  |
 | #269 | E09.15 | API: migrate and mirrors | S | E09 | #271 |
-| #270 | E18.1 | Import by URL | L | E18 | #73, #48 |
+| #270 | E18.1 | Import by URL | L | E18 | #204, #48 |
 | #271 | E18.2 | Pull mirrors | L | E18 | #270 |
 | #272 | E18.3 | Push mirrors | M | E18 | #271, #268 |
 | #273 | E18.4 | Adopt existing repositories | M | E18 | #47 |
@@ -630,11 +630,11 @@ Repositories with issues, pull requests and releases migrate from Gitea, GitHub 
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #274 | E18.5 | Migration framework | L | E18 | #270, #133, #227 |
+| #274 | E18.5 | Migration framework | L | E18 | #270, #132, #227 |
 | #275 | E18.6 | Source: Gitea, Forgejo, Gogs | L | E18 | #274 |
 | #276 | E18.7 | Source: GitHub | L | E18 | #274 |
 | #277 | E18.8 | Source: GitLab | M | E18 | #274 |
-| #278 | E18.9 | Gitea instance import | XL | E18 | #274, #111 |
+| #278 | E18.9 | Gitea instance import | XL | E18 | #274, #110 |
 | #279 | E18.10 | URL compatibility for migrated instances | M | E18 | #278 |
 
 <a id="m38"></a>
@@ -645,9 +645,9 @@ Git LFS batch API, locks, UI and mirror support pass the git-lfs client tests.
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #280 | E19.1 | Batch API and transfers | L | E19 | #226, #54 |
-| #281 | E19.2 | LFS over SSH | M | E19 | #280, #91 |
+| #281 | E19.2 | LFS over SSH | M | E19 | #280, #90 |
 | #282 | E19.3 | Locks | M | E19 | #280 |
-| #283 | E19.4 | LFS in the code services and the UI | M | E19 | #280, #172 |
+| #283 | E19.4 | LFS in the code services and the UI | M | E19 | #280, #171 |
 | #284 | E19.5 | LFS in mirrors, migration and archives | M | E19 | #280, #271 |
 | #285 | E19.6 | Client test matrix | S | E19 | #281 |
 
@@ -658,9 +658,9 @@ Sign-in through OpenID Connect and OAuth2 providers, LDAP and reverse-proxy head
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #286 | E04.12 | Sign-in with OpenID Connect and OAuth2 providers | L | E04 | #162 |
-| #287 | E04.13 | LDAP and Active Directory | L | E04 | #162, #73 |
-| #288 | E04.14 | Reverse-proxy authentication | M | E04 | #162 |
+| #286 | E04.12 | Sign-in with OpenID Connect and OAuth2 providers | L | E04 | #161 |
+| #287 | E04.13 | LDAP and Active Directory | L | E04 | #161, #204 |
+| #288 | E04.14 | Reverse-proxy authentication | M | E04 | #161 |
 | #289 | E04.15 | Authentication sources administration | M | E04 | #286 |
 | #290 | E04.16 | SMTP authentication source | S | E04 | #289 |
 
@@ -671,10 +671,10 @@ Signatures on commits and tags are verified against user keys; the instance can 
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #291 | E20.4 | Signing keys | M | E20 | #90 |
+| #291 | E20.4 | Signing keys | M | E20 | #89 |
 | #292 | E20.5 | Signature verification | L | E20 | #291, #70 |
-| #293 | E20.6 | Instance signing | M | E20 | #292, #83 |
-| #294 | E20.7 | Require signed commits | S | E20 | #292, #148 |
+| #293 | E20.6 | Instance signing | M | E20 | #292, #82 |
+| #294 | E20.7 | Require signed commits | S | E20 | #292, #147 |
 
 <a id="m41"></a>
 ### M41 Projects
@@ -683,9 +683,9 @@ Kanban boards for repositories, organizations and users.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #295 | E21.1 | Project model and service | L | E21 | #115 |
+| #295 | E21.1 | Project model and service | L | E21 | #114 |
 | #296 | E21.2 | MCP toolset: projects | M | E21 | #295 |
-| #297 | E21.3 | Web: boards | L | E21 | #295, #164 |
+| #297 | E21.3 | Web: boards | L | E21 | #295, #163 |
 | #298 | E21.4 | Issue integration | M | E21 | #295, #253 |
 
 <a id="m42"></a>
@@ -696,14 +696,14 @@ Auto-merge, CODEOWNERS, suggested changes, revert and cherry-pick, maintainer ed
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #299 | E02.15 | proc-receive in the library serving path | M | E02 | #39 |
-| #300 | E11.28 | Auto-merge | M | E11 | #150 |
-| #301 | E11.29 | CODEOWNERS | M | E11 | #149 |
-| #302 | E11.30 | Suggested changes | M | E11 | #132, #83 |
-| #303 | E11.31 | Revert and cherry-pick | M | E11 | #83, #71 |
-| #304 | E11.32 | Maintainer edits and edit-by-fork | M | E11 | #141, #232 |
-| #305 | E11.33 | AGit flow | M | E11 | #141, #299 |
-| #306 | E11.34 | Merge message templates | S | E11 | #127 |
-| #307 | E11.35 | Conflict resolution | M | E11 | #126, #232 |
+| #300 | E11.28 | Auto-merge | M | E11 | #149 |
+| #301 | E11.29 | CODEOWNERS | M | E11 | #148 |
+| #302 | E11.30 | Suggested changes | M | E11 | #131, #82 |
+| #303 | E11.31 | Revert and cherry-pick | M | E11 | #82, #71 |
+| #304 | E11.32 | Maintainer edits and edit-by-fork | M | E11 | #140, #232 |
+| #305 | E11.33 | AGit flow | M | E11 | #140, #299 |
+| #306 | E11.34 | Merge message templates | S | E11 | #126 |
+| #307 | E11.35 | Conflict resolution | M | E11 | #125, #232 |
 
 <a id="m43"></a>
 ### M43 Actions I
@@ -712,11 +712,11 @@ An unmodified act_runner registers, receives jobs planned from workflow files an
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #308 | E22.1 | Runner registration and protocol | L | E22 | #73 |
+| #308 | E22.1 | Runner registration and protocol | L | E22 | #204 |
 | #309 | E22.2 | Workflow parsing and planning | XL | E22 | #308 |
 | #310 | E22.3 | Runs and scheduling | L | E22 | #309 |
 | #311 | E22.4 | Logs and run views | L | E22 | #310 |
-| #312 | E22.5 | Checks integration | M | E22 | #310, #150 |
+| #312 | E22.5 | Checks integration | M | E22 | #310, #149 |
 | #313 | E22.6 | Job tokens and contexts | M | E22 | #310 |
 
 <a id="m44"></a>
@@ -745,7 +745,7 @@ Registry framework, container registry (OCI) and generic packages.
 | #322 | E23.1 | Registry framework | L | E23 | #226, #45 |
 | #323 | E23.2 | Container registry | L | E23 | #322 |
 | #324 | E23.3 | Generic packages | M | E23 | #322 |
-| #325 | E23.4 | Packages API and events | M | E23 | #322, #145 |
+| #325 | E23.4 | Packages API and events | M | E23 | #322, #144 |
 
 <a id="m46"></a>
 ### M46 Packages II
@@ -773,7 +773,7 @@ PostgreSQL and S3-compatible object storage as options; behaviour verified on a 
 | #334 | E14.15 | PostgreSQL | XL | E14 | #32 |
 | #335 | E14.16 | S3-compatible object storage | L | E14 | #226 |
 | #336 | E14.17 | Multi-process readiness | M | E14 | #334 |
-| #337 | E14.18 | Large instance tuning | M | E14 | #103 |
+| #337 | E14.18 | Large instance tuning | M | E14 | #102 |
 
 <a id="m48"></a>
 ### M48 API completeness and integrations
@@ -782,12 +782,12 @@ The remaining Gitea API surface, chat webhook formats, custom hooks, external Op
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #338 | E03.19 | Interactive views in MCP clients | M | E03 | #137 |
-| #339 | E06.12 | External OpenSSH mode | M | E06 | #91 |
+| #338 | E03.19 | Interactive views in MCP clients | M | E03 | #136 |
+| #339 | E06.12 | External OpenSSH mode | M | E06 | #90 |
 | #340 | E06.13 | Custom server-side hooks | M | E06 | #55 |
 | #341 | E09.16 | Remaining Gitea API surface | XL | E09 | #213 |
 | #342 | E09.17 | Tool integrations check | M | E09 | #341 |
-| #343 | E12.8 | Chat and service webhook formats | M | E12 | #145 |
+| #343 | E12.8 | Chat and service webhook formats | M | E12 | #144 |
 | #344 | E13.8 | Incoming mail | M | E13 | #208 |
 | #345 | E17.11 | Federation: decision record | S | E17 |  |
 
@@ -799,20 +799,20 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
 | #346 | E03.20 | MCP surface review for 1.0 | M | E03 | #63 |
-| #347 | E08.8 | Accessibility audit | M | E08 | #164 |
-| #348 | E08.9 | Responsive and mobile polish | M | E08 | #164 |
-| #349 | E08.10 | Translations | M | E08 | #166 |
+| #347 | E08.8 | Accessibility audit | M | E08 | #163 |
+| #348 | E08.9 | Responsive and mobile polish | M | E08 | #163 |
+| #349 | E08.10 | Translations | M | E08 | #165 |
 | #350 | E20.8 | Security review | L | E20 | #241 |
-| #351 | E20.9 | Fuzzing | M | E20 | #184 |
-| #352 | E24.9 | Performance gate | L | E24 | #103 |
-| #353 | E24.10 | Documentation complete | M | E24 | #104 |
+| #351 | E20.9 | Fuzzing | M | E20 | #183 |
+| #352 | E24.9 | Performance gate | L | E24 | #102 |
+| #353 | E24.10 | Documentation complete | M | E24 | #103 |
 | #354 | E24.11 | 1.0 release checklist | S | E24 | #350, #352, #346 |
 
 ## Epics
 
 | # | Epic | Area | Issues | Milestones | Goal |
 |---:|---|---|---:|---|---|
-| #1 | E01: Project foundation | infra | 11 | M00–M06 | A workspace, a delivery pipeline and the runtime core (configuration, data directory, database, HTTP server, events, jobs) that every later issue builds on. |
+| #1 | E01: Project foundation | infra | 11 | M00–M26 | A workspace, a delivery pipeline and the runtime core (configuration, data directory, database, HTTP server, events, jobs) that every later issue builds on. |
 | #2 | E02: rgit library prerequisites | rgit-lib | 15 | M01–M42 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
 | #3 | E03: Service layer and MCP server | mcp | 20 | M02–M49 | Functions and interfaces are decoupled. Every capability of the forge is a service function with permission checks and tests, and the Model Context Protocol server is the first and most complete interface to those functions: an extensive, well-designed tool set that lets an agent operate the whole forge. |
 | #4 | E04: Accounts and authentication | auth | 16 | M02–M39 | People and agents identify themselves to MCP, to git, to the web UI and to the API in every way a self-hosted forge needs, with safe defaults. |
