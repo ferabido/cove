@@ -17,6 +17,7 @@ pub mod account;
 pub mod audit;
 pub mod auth_sources;
 pub mod collaborators;
+pub mod commit_counts;
 mod count;
 pub mod discovery;
 mod error;

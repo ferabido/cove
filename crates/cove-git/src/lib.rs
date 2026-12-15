@@ -99,6 +99,18 @@ pub enum GitError {
     /// A glob of a path filter does not compile.
     #[error("invalid path filter")]
     InvalidPathFilter,
+    /// A log cursor does not name commits of this repository (it is damaged or from another repository).
+    #[error("invalid cursor")]
+    InvalidCursor,
+    /// A file is too large for the operation.
+    #[error("too large")]
+    TooLarge,
+    /// An ignore-revisions list or file is unreadable or holds something that is not a commit.
+    #[error("invalid ignore revisions")]
+    InvalidIgnoreRevs,
+    /// A line range lies outside the file.
+    #[error("line range out of range")]
+    LineRange,
     /// Any other failure of a library call, as text.
     #[error("git operation failed: {0}")]
     Library(String),

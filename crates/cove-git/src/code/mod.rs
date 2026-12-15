@@ -19,20 +19,29 @@
 //! Paths are `/`-separated, relative to the root of the repository; leading and trailing `/` are ignored,
 //! the empty path is the root. Names that are not UTF-8 are shown with replacement characters.
 
+mod blame;
 mod blob;
 mod grep;
+mod history;
 mod refs;
 mod rev;
 #[cfg(any(test, feature = "test-support"))]
 mod testing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_history;
 mod tree;
 
+pub use blame::{Blame, BlameHunk, BlameResult};
 pub use blob::{
     FileBytes, FileStream, LfsPointer, MAX_READ_BYTES, PathInfo, ReadFile, StreamFile, parse_lfs_pointer,
 };
 pub use grep::{SearchCode, SearchFile, SearchLine, SearchMode, SearchPosition, SearchResult, SearchStop};
+pub use history::{
+    CommitCount, CommitDetails, CommitHead, CommitInfo, CommitLog, ContainingRef, CountCommits, GetCommit,
+    LogQuery, LogResume, Person,
+};
 pub use refs::{Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList};
 pub use rev::{Revision, RevisionKind};
 #[cfg(any(test, feature = "test-support"))]
