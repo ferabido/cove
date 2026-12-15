@@ -26,6 +26,9 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio-rustls.workspace = true
+ldap3_proto.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 
 [dev-dependencies]

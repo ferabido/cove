@@ -872,6 +872,7 @@ async fn fetch_profile(
         display_name: claim_text(&claims, &endpoints.claim_name),
         picture: claim_text(&claims, &endpoints.claim_picture),
         groups: claim_groups(&claims, &endpoints.claim_groups).unwrap_or_default(),
+        ..Default::default()
     })
 }
 
@@ -934,6 +935,7 @@ async fn oauth2_profile(
         display_name: claim_text(&info, &endpoints.claim_name),
         picture: claim_text(&info, &endpoints.claim_picture),
         groups: claim_groups(&info, &endpoints.claim_groups).unwrap_or_default(),
+        ..Default::default()
     })
 }
 

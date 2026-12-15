@@ -25,6 +25,148 @@
         ],
         "type": "object"
       },
+      "LdapSettings": {
+        "additionalProperties": false,
+        "description": "The settings of an LDAP or Active Directory source.",
+        "properties": {
+          "admin_filter": {
+            "description": "People matching it are site administrators.",
+            "type": "string"
+          },
+          "admin_group": {
+            "description": "Members of this group (cn or DN) are site administrators.",
+            "type": "string"
+          },
+          "attr_avatar": {
+            "description": "The attribute with the picture (jpegPhoto); used with sync_avatar.",
+            "type": "string"
+          },
+          "attr_email": {
+            "description": "The e-mail attribute (default mail).",
+            "type": "string"
+          },
+          "attr_full_name": {
+            "description": "The full name attribute (default cn).",
+            "type": "string"
+          },
+          "attr_ssh_keys": {
+            "description": "The attribute with SSH public keys, one per value.",
+            "type": "string"
+          },
+          "attr_unique_id": {
+            "description": "The attribute that identifies an entry for good (default entryUUID; objectGUID on Active Directory).",
+            "type": "string"
+          },
+          "attr_username": {
+            "description": "The user name attribute (default uid).",
+            "type": "string"
+          },
+          "auto_register": {
+            "description": "Create an account at a first sign-in (default true), as far as the registration policy allows.",
+            "type": "boolean"
+          },
+          "bind_dn": {
+            "description": "The service account's DN; empty: anonymous searches.",
+            "type": "string"
+          },
+          "bind_password": {
+            "description": "The service account's password. Stored sealed, never shown again.",
+            "type": "string"
+          },
+          "ca_certificate": {
+            "description": "A certificate authority (PEM) to trust besides the system's.",
+            "type": "string"
+          },
+          "group_base": {
+            "description": "Where groups are searched; empty: no group synchronisation.",
+            "type": "string"
+          },
+          "group_filter": {
+            "description": "Selects the groups (default (objectClass=*)).",
+            "type": "string"
+          },
+          "group_mappings": {
+            "description": "Group to team mappings (group = the group's cn or DN); the list replaces the stored one.",
+            "items": {
+              "$ref": "#/$defs/GroupMappingInput"
+            },
+            "type": "array"
+          },
+          "group_member_attribute": {
+            "description": "The group attribute listing members (default member).",
+            "type": "string"
+          },
+          "group_user_attribute": {
+            "description": "The person's attribute that members are listed by (default dn; uid for memberUid).",
+            "type": "string"
+          },
+          "host": {
+            "description": "Host name of the directory (the name its certificate has).",
+            "type": "string"
+          },
+          "mode": {
+            "description": "`bind_dn` (default: search with the service account, then bind as the person) or `simple` (bind with user_dn_template).",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port; 0 or absent takes 389 (636 for ldaps).",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "required_group": {
+            "description": "Only members of this group may sign in.",
+            "type": "string"
+          },
+          "restricted_filter": {
+            "description": "People matching it are refused.",
+            "type": "string"
+          },
+          "security": {
+            "description": "`starttls` (default), `ldaps` or `none` (clear text: only on a trusted link).",
+            "type": "string"
+          },
+          "skip_verify": {
+            "description": "Accept a certificate that does not verify. Discouraged: prefer ca_certificate.",
+            "type": "boolean"
+          },
+          "sync_avatar": {
+            "description": "Copy the directory's picture into the avatar.",
+            "type": "boolean"
+          },
+          "sync_disable_missing": {
+            "description": "Disable accounts the directory no longer has (default true).",
+            "type": "boolean"
+          },
+          "sync_enabled": {
+            "description": "Synchronise the accounts periodically.",
+            "type": "boolean"
+          },
+          "sync_interval_secs": {
+            "description": "Seconds between synchronisations (default 3600, at least 60).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timeout_secs": {
+            "description": "Seconds for connecting and each operation (default 10).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "user_base": {
+            "description": "Where people are searched.",
+            "type": "string"
+          },
+          "user_dn_template": {
+            "description": "simple mode: the DN to bind with, %s is the login, for example uid=%s,ou=people,dc=example,dc=org.",
+            "type": "string"
+          },
+          "user_filter": {
+            "description": "Finds one person; %s is the login (escaped). Default (&(objectClass=inetOrgPerson)(uid=%s)).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "OidcSettings": {
         "additionalProperties": false,
         "description": "The settings of an OpenID Connect or OAuth2 provider.",
@@ -121,6 +263,42 @@
           }
         },
         "type": "object"
+      },
+      "SmtpSettings": {
+        "additionalProperties": false,
+        "description": "The settings of an SMTP source: the server's `AUTH` checks the password of a login that is an e-mail address.",
+        "properties": {
+          "allowed_domains": {
+            "description": "The login must be an address in one of these domains; the list replaces the stored one.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "auto_register": {
+            "description": "Create an account at a first sign-in (default true), as far as the registration policy allows.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Host name of the SMTP server.",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port; 0 or absent takes 587 (465 for tls, 25 for none).",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "security": {
+            "description": "`start_tls` (default), `tls` or `none` (clear text: only on a trusted link).",
+            "type": "string"
+          },
+          "skip_verify": {
+            "description": "Accept a certificate that does not verify. Discouraged.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       }
     },
     "additionalProperties": false,
@@ -133,6 +311,10 @@
         "description": "The source's id, from list_auth_sources.",
         "type": "integer"
       },
+      "ldap": {
+        "$ref": "#/$defs/LdapSettings",
+        "description": "The ldap settings to change."
+      },
       "name": {
         "description": "A new name.",
         "type": "string"
@@ -140,6 +322,10 @@
       "oidc": {
         "$ref": "#/$defs/OidcSettings",
         "description": "The oidc settings to change."
+      },
+      "smtp": {
+        "$ref": "#/$defs/SmtpSettings",
+        "description": "The smtp settings to change."
       }
     },
     "required": [
@@ -210,8 +396,12 @@
         "type": "integer"
       },
       "kind": {
-        "description": "The kind: oidc.",
+        "description": "The kind: oidc, ldap or smtp.",
         "type": "string"
+      },
+      "last_sync": {
+        "$ref": "#/$defs/TestView",
+        "description": "The last synchronisation (LDAP sources with sync_enabled)."
       },
       "last_test": {
         "$ref": "#/$defs/TestView",

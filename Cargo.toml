@@ -45,6 +45,7 @@ http = "1"
 rmcp = { version = "3.13", default-features = false }
 schemars = "1"
 tokio-util = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 # Avatar uploads (E04.7): pure-Rust decoding and PNG re-encoding; no native libraries, no metadata kept.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
@@ -74,6 +75,11 @@ serde_urlencoded = "0.7"
 # Outgoing e-mail (E13.3): lettre (MIT) with rustls (ring) and the system trust store; no native-tls, no
 # sendmail transport (the server starts no child process), no connection pool.
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
+
+# LDAP client for the LDAP authentication source (E04.13): ldap3 (MIT/Apache-2.0) with rustls and ring;
+# no native-tls, no OpenSSL, no GSSAPI/NTLM. The in-process directory of the tests uses ldap3_proto (MPL-2.0).
+ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
+ldap3_proto = "0.9"
 
 # Logging and errors
 tracing = "0.1"

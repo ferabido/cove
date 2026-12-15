@@ -22,6 +22,15 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         let _ = report;
         Ok::<(), JobError>(())
     });
+    registry.register(
+        cove_core::auth_sources::SYNC_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Each source has its own interval; the job only looks which ones are due. Failures are recorded
+            // with the source and logged, so the job itself succeeds.
+            let _ = cove_core::auth_sources::run_due_syncs(&ctx).await;
+            Ok::<(), JobError>(())
+        },
+    );
     registry
 }
 
@@ -34,8 +43,16 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
             Duration::from_secs(settings.maintenance.interval_secs),
         ));
     }
+    // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::auth_sources::SYNC_JOB).max_attempts(1),
+        LDAP_SYNC_TICK,
+    ));
     schedules
 }
+
+/// How often the job `ldap.sync` looks for LDAP sources that are due (their intervals are at least 60 s).
+const LDAP_SYNC_TICK: Duration = Duration::from_secs(60);
 
 /// The options of the worker pool from the settings.
 pub fn options(settings: &Settings) -> Options {

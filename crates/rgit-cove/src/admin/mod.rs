@@ -69,7 +69,7 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: MailCommand,
     },
-    /// Authentication sources: OpenID Connect and OAuth2 providers (sign in through other services).
+    /// Authentication sources: OpenID Connect and OAuth2 providers, LDAP directories, SMTP servers.
     Auth {
         /// What to do.
         #[command(subcommand)]
@@ -104,6 +104,33 @@ pub enum AuthCommand {
         #[command(flatten)]
         oidc: Box<OidcArgs>,
     },
+    /// Change an LDAP source: only the options given change.
+    SetLdap {
+        /// The source's id.
+        id: i64,
+        /// A new name.
+        #[arg(long, value_name = "TEXT")]
+        name: Option<String>,
+        /// The options.
+        #[command(flatten)]
+        ldap: Box<LdapArgs>,
+    },
+    /// Change an SMTP source: only the options given change.
+    SetSmtp {
+        /// The source's id.
+        id: i64,
+        /// A new name.
+        #[arg(long, value_name = "TEXT")]
+        name: Option<String>,
+        /// The options.
+        #[command(flatten)]
+        smtp: Box<SmtpArgs>,
+    },
+    /// Synchronise an LDAP source now (accounts, groups, SSH keys, disabling the people the directory lost).
+    Sync {
+        /// The source's id.
+        id: i64,
+    },
     /// Let people sign in through the source.
     Enable {
         /// The source's id.
@@ -120,7 +147,7 @@ pub enum AuthCommand {
         #[arg(required = true)]
         ids: Vec<i64>,
     },
-    /// Test the connection of a source (discovery document and keys, or the endpoints).
+    /// Test the connection of a source (OpenID: discovery document and keys; LDAP: bind and user search; SMTP: connect).
     Test {
         /// The source's id.
         id: i64,
@@ -153,6 +180,313 @@ pub enum AuthAddKind {
         #[command(flatten)]
         oidc: Box<OidcArgs>,
     },
+    /// An LDAP or Active Directory directory (people sign in with the password form).
+    Ldap {
+        /// The name of the source.
+        #[arg(long, value_name = "TEXT")]
+        name: String,
+        /// Add it disabled.
+        #[arg(long)]
+        disabled: bool,
+        /// The options.
+        #[command(flatten)]
+        ldap: Box<LdapArgs>,
+    },
+    /// An SMTP server whose AUTH checks the password of a login that is an e-mail address.
+    Smtp {
+        /// The name of the source.
+        #[arg(long, value_name = "TEXT")]
+        name: String,
+        /// Add it disabled.
+        #[arg(long)]
+        disabled: bool,
+        /// The options.
+        #[command(flatten)]
+        smtp: Box<SmtpArgs>,
+    },
+}
+
+/// The options of an LDAP source (`%s` in filters and the DN template is the login name).
+#[derive(Debug, Args, Default)]
+pub struct LdapArgs {
+    /// Host name of the directory.
+    #[arg(long, value_name = "HOST")]
+    pub host: Option<String>,
+    /// Port (default 389, 636 for ldaps).
+    #[arg(long, value_name = "PORT")]
+    pub port: Option<u16>,
+    /// `starttls` (default), `ldaps` or `none` (clear text: only on a trusted link).
+    #[arg(long, value_name = "MODE", value_parser = ["none", "starttls", "ldaps"])]
+    pub security: Option<String>,
+    /// Accept a certificate that does not verify (discouraged: use --ca-certificate-file).
+    #[arg(long)]
+    pub skip_verify: bool,
+    /// Verify certificates again (undoes --skip-verify on `set-ldap`).
+    #[arg(long, conflicts_with = "skip_verify")]
+    pub verify: bool,
+    /// Trust this certificate authority (a PEM file) besides the system's.
+    #[arg(long, value_name = "PATH")]
+    pub ca_certificate_file: Option<PathBuf>,
+    /// `bind_dn` (default: search with the service account, bind as the person) or `simple` (bind with the DN template).
+    #[arg(long, value_name = "MODE", value_parser = ["bind_dn", "simple"])]
+    pub mode: Option<String>,
+    /// The DN of the service account.
+    #[arg(long, value_name = "DN")]
+    pub bind_dn: Option<String>,
+    /// Read the service account's password from this file (one line).
+    #[arg(long, value_name = "PATH", conflicts_with = "bind_password_stdin")]
+    pub bind_password_file: Option<PathBuf>,
+    /// Read the service account's password from standard input (one line).
+    #[arg(long)]
+    pub bind_password_stdin: bool,
+    /// Where people are searched.
+    #[arg(long, value_name = "DN")]
+    pub user_base: Option<String>,
+    /// The filter that finds one person; %s is the login (default `(&(objectClass=inetOrgPerson)(uid=%s))`).
+    #[arg(long, value_name = "FILTER")]
+    pub user_filter: Option<String>,
+    /// simple mode: the DN to bind with, for example `uid=%s,ou=people,dc=example,dc=org`.
+    #[arg(long, value_name = "TEMPLATE")]
+    pub user_dn_template: Option<String>,
+    /// People matching this filter are site administrators.
+    #[arg(long, value_name = "FILTER")]
+    pub admin_filter: Option<String>,
+    /// People matching this filter are refused.
+    #[arg(long, value_name = "FILTER")]
+    pub restricted_filter: Option<String>,
+    /// The user name attribute (default uid).
+    #[arg(long, value_name = "NAME")]
+    pub attr_username: Option<String>,
+    /// The full name attribute (default cn).
+    #[arg(long, value_name = "NAME")]
+    pub attr_full_name: Option<String>,
+    /// The e-mail attribute (default mail).
+    #[arg(long, value_name = "NAME")]
+    pub attr_email: Option<String>,
+    /// The attribute with SSH public keys.
+    #[arg(long, value_name = "NAME")]
+    pub attr_ssh_keys: Option<String>,
+    /// The attribute with the picture (jpegPhoto); used with --sync-avatar.
+    #[arg(long, value_name = "NAME")]
+    pub attr_avatar: Option<String>,
+    /// The attribute that identifies an entry for good (default entryUUID; objectGUID on Active Directory).
+    #[arg(long, value_name = "NAME")]
+    pub attr_unique_id: Option<String>,
+    /// Where groups are searched (empty: no group synchronisation).
+    #[arg(long, value_name = "DN")]
+    pub group_base: Option<String>,
+    /// Selects the groups (default `(objectClass=*)`).
+    #[arg(long, value_name = "FILTER")]
+    pub group_filter: Option<String>,
+    /// The group attribute that lists members (default member).
+    #[arg(long, value_name = "NAME")]
+    pub group_member_attribute: Option<String>,
+    /// The person's attribute that members are listed by (default dn).
+    #[arg(long, value_name = "NAME")]
+    pub group_user_attribute: Option<String>,
+    /// Seconds for connecting and each operation (default 10).
+    #[arg(long, value_name = "SECONDS")]
+    pub timeout_secs: Option<u64>,
+    /// Synchronise the accounts periodically.
+    #[arg(long)]
+    pub sync: bool,
+    /// Do not synchronise periodically (on `set-ldap`).
+    #[arg(long, conflicts_with = "sync")]
+    pub no_sync: bool,
+    /// Seconds between synchronisations (default 3600, at least 60).
+    #[arg(long, value_name = "SECONDS")]
+    pub sync_interval_secs: Option<u64>,
+    /// The synchronisation keeps accounts the directory no longer has (default: it disables them).
+    #[arg(long)]
+    pub keep_missing: bool,
+    /// The synchronisation disables accounts the directory no longer has (undoes --keep-missing).
+    #[arg(long, conflicts_with = "keep_missing")]
+    pub disable_missing: bool,
+    /// Do not create accounts at the first sign-in.
+    #[arg(long)]
+    pub no_auto_register: bool,
+    /// Create accounts at the first sign-in (the default).
+    #[arg(long, conflicts_with = "no_auto_register")]
+    pub auto_register: bool,
+    /// Members of this group (cn or DN) are site administrators.
+    #[arg(long, value_name = "GROUP")]
+    pub admin_group: Option<String>,
+    /// Only members of this group (cn or DN) may sign in.
+    #[arg(long, value_name = "GROUP")]
+    pub required_group: Option<String>,
+    /// Put members of a group into a team: `group=organization/team` (repeat; replaces the list).
+    #[arg(long = "group-map", value_name = "GROUP=ORG/TEAM", value_parser = parse_group_map)]
+    pub group_maps: Vec<(String, String, String)>,
+    /// Copy the directory's picture into the avatar at each sign-in.
+    #[arg(long)]
+    pub sync_avatar: bool,
+}
+
+impl LdapArgs {
+    /// The settings the options name, and the service account's password if one was given.
+    fn settings(
+        &self,
+        stdin: &mut dyn Read,
+    ) -> Result<(serde_json::Map<String, Value>, Option<Secret>), CliError> {
+        let mut map = serde_json::Map::new();
+        let mut put = |key: &str, value: Option<&String>| {
+            if let Some(value) = value {
+                map.insert(key.to_owned(), Value::String(value.clone()));
+            }
+        };
+        put("host", self.host.as_ref());
+        put("security", self.security.as_ref());
+        put("mode", self.mode.as_ref());
+        put("bind_dn", self.bind_dn.as_ref());
+        put("user_base", self.user_base.as_ref());
+        put("user_filter", self.user_filter.as_ref());
+        put("user_dn_template", self.user_dn_template.as_ref());
+        put("admin_filter", self.admin_filter.as_ref());
+        put("restricted_filter", self.restricted_filter.as_ref());
+        put("attr_username", self.attr_username.as_ref());
+        put("attr_full_name", self.attr_full_name.as_ref());
+        put("attr_email", self.attr_email.as_ref());
+        put("attr_ssh_keys", self.attr_ssh_keys.as_ref());
+        put("attr_avatar", self.attr_avatar.as_ref());
+        put("attr_unique_id", self.attr_unique_id.as_ref());
+        put("group_base", self.group_base.as_ref());
+        put("group_filter", self.group_filter.as_ref());
+        put("group_member_attribute", self.group_member_attribute.as_ref());
+        put("group_user_attribute", self.group_user_attribute.as_ref());
+        put("admin_group", self.admin_group.as_ref());
+        put("required_group", self.required_group.as_ref());
+        if let Some(port) = self.port {
+            map.insert("port".into(), json!(port));
+        }
+        if let Some(seconds) = self.timeout_secs {
+            map.insert("timeout_secs".into(), json!(seconds));
+        }
+        if let Some(seconds) = self.sync_interval_secs {
+            map.insert("sync_interval_secs".into(), json!(seconds));
+        }
+        if self.skip_verify {
+            map.insert("skip_verify".into(), Value::Bool(true));
+        }
+        if self.verify {
+            map.insert("skip_verify".into(), Value::Bool(false));
+        }
+        if self.sync {
+            map.insert("sync_enabled".into(), Value::Bool(true));
+        }
+        if self.no_sync {
+            map.insert("sync_enabled".into(), Value::Bool(false));
+        }
+        if self.keep_missing {
+            map.insert("sync_disable_missing".into(), Value::Bool(false));
+        }
+        if self.disable_missing {
+            map.insert("sync_disable_missing".into(), Value::Bool(true));
+        }
+        if self.no_auto_register {
+            map.insert("auto_register".into(), Value::Bool(false));
+        }
+        if self.auto_register {
+            map.insert("auto_register".into(), Value::Bool(true));
+        }
+        if self.sync_avatar {
+            map.insert("sync_avatar".into(), Value::Bool(true));
+        }
+        if !self.group_maps.is_empty() {
+            map.insert("group_mappings".into(), group_mappings_json(&self.group_maps));
+        }
+        if let Some(path) = &self.ca_certificate_file {
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                CliError::other(format!(
+                    "cannot read the certificate file {}: {e}",
+                    path.display()
+                ))
+            })?;
+            map.insert("ca_certificate".into(), Value::String(text));
+        }
+        let secret = if let Some(path) = &self.bind_password_file {
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                CliError::other(format!("cannot read the password file {}: {e}", path.display()))
+            })?;
+            Some(one_line(&text, "the password file")?)
+        } else if self.bind_password_stdin {
+            let mut text = String::new();
+            stdin
+                .read_to_string(&mut text)
+                .map_err(|e| CliError::other(format!("cannot read the password from standard input: {e}")))?;
+            Some(one_line(&text, "standard input")?)
+        } else {
+            None
+        };
+        Ok((map, secret))
+    }
+}
+
+/// The options of an SMTP source.
+#[derive(Debug, Args, Default)]
+pub struct SmtpArgs {
+    /// Host name of the SMTP server.
+    #[arg(long, value_name = "HOST")]
+    pub host: Option<String>,
+    /// Port (default 587; 465 for tls, 25 for none).
+    #[arg(long, value_name = "PORT")]
+    pub port: Option<u16>,
+    /// `start_tls` (default), `tls` or `none` (clear text: only on a trusted link).
+    #[arg(long, value_name = "MODE", value_parser = ["start_tls", "tls", "none"])]
+    pub security: Option<String>,
+    /// Accept a certificate that does not verify (discouraged).
+    #[arg(long)]
+    pub skip_verify: bool,
+    /// Verify certificates again (undoes --skip-verify on `set-smtp`).
+    #[arg(long, conflicts_with = "skip_verify")]
+    pub verify: bool,
+    /// A domain whose addresses may sign in (repeat; replaces the list).
+    #[arg(long = "allow-domain", value_name = "DOMAIN")]
+    pub allowed_domains: Vec<String>,
+    /// Do not create accounts at the first sign-in.
+    #[arg(long)]
+    pub no_auto_register: bool,
+    /// Create accounts at the first sign-in (the default).
+    #[arg(long, conflicts_with = "no_auto_register")]
+    pub auto_register: bool,
+}
+
+impl SmtpArgs {
+    fn settings(&self) -> serde_json::Map<String, Value> {
+        let mut map = serde_json::Map::new();
+        if let Some(host) = &self.host {
+            map.insert("host".into(), Value::String(host.clone()));
+        }
+        if let Some(security) = &self.security {
+            map.insert("security".into(), Value::String(security.clone()));
+        }
+        if let Some(port) = self.port {
+            map.insert("port".into(), json!(port));
+        }
+        if self.skip_verify {
+            map.insert("skip_verify".into(), Value::Bool(true));
+        }
+        if self.verify {
+            map.insert("skip_verify".into(), Value::Bool(false));
+        }
+        if !self.allowed_domains.is_empty() {
+            map.insert("allowed_domains".into(), json!(self.allowed_domains));
+        }
+        if self.no_auto_register {
+            map.insert("auto_register".into(), Value::Bool(false));
+        }
+        if self.auto_register {
+            map.insert("auto_register".into(), Value::Bool(true));
+        }
+        map
+    }
+}
+
+fn group_mappings_json(maps: &[(String, String, String)]) -> Value {
+    Value::Array(
+        maps.iter()
+            .map(|(group, organization, team)| json!({"group": group, "organization": organization, "team": team}))
+            .collect(),
+    )
 }
 
 /// The options of an OpenID Connect or OAuth2 source.
@@ -625,6 +959,45 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
                     secret,
                 })
             }
+            AuthCommand::Add {
+                kind: AuthAddKind::Ldap { name, disabled, ldap },
+            } => {
+                let (settings, secret) = ldap.settings(stdin)?;
+                single(AdminOp::AuthAdd {
+                    kind: "ldap".to_owned(),
+                    name,
+                    enabled: !disabled,
+                    settings,
+                    secret,
+                })
+            }
+            AuthCommand::Add {
+                kind: AuthAddKind::Smtp { name, disabled, smtp },
+            } => single(AdminOp::AuthAdd {
+                kind: "smtp".to_owned(),
+                name,
+                enabled: !disabled,
+                settings: smtp.settings(),
+                secret: None,
+            }),
+            AuthCommand::SetLdap { id, name, ldap } => {
+                let (settings, secret) = ldap.settings(stdin)?;
+                single(AdminOp::AuthSet {
+                    id,
+                    name,
+                    enabled: None,
+                    settings,
+                    secret,
+                })
+            }
+            AuthCommand::SetSmtp { id, name, smtp } => single(AdminOp::AuthSet {
+                id,
+                name,
+                enabled: None,
+                settings: smtp.settings(),
+                secret: None,
+            }),
+            AuthCommand::Sync { id } => single(AdminOp::AuthSync { id }),
             AuthCommand::Set { id, name, oidc } => {
                 let (settings, secret) = oidc.settings(stdin)?;
                 single(AdminOp::AuthSet {
@@ -763,7 +1136,7 @@ impl Target {
             settings.http.listen,
             None,
             None,
-            None,
+            crate::app::Connectors::default(),
         )
         .await
         {
@@ -916,6 +1289,7 @@ fn json_output(output: AdminOutput) -> Value {
         AdminOutput::AuthSources { sources } => json!({ "sources": sources }),
         AdminOutput::AuthSource { source } => json!({ "source": source }),
         AdminOutput::AuthTested { id, ok, message } => json!({ "id": id, "ok": ok, "message": message }),
+        AdminOutput::AuthSynced { id, ok, message } => json!({ "id": id, "ok": ok, "message": message }),
         AdminOutput::AuthRemoved { id } => json!({ "removed": id }),
         AdminOutput::LocalPasswords { disabled } => json!({ "local_passwords_disabled": disabled }),
     }
@@ -983,6 +1357,7 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
                         s.kind.clone(),
                         s.config
                             .get("provider")
+                            .or_else(|| s.config.get("host"))
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_owned(),
@@ -995,7 +1370,15 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
                 })
                 .collect::<Vec<_>>();
             table(
-                &["ID", "NAME", "KIND", "PROVIDER", "ENABLED", "LINKED", "TEST"],
+                &[
+                    "ID",
+                    "NAME",
+                    "KIND",
+                    "PROVIDER OR HOST",
+                    "ENABLED",
+                    "LINKED",
+                    "TEST",
+                ],
                 &rows,
             )
         }
@@ -1027,6 +1410,12 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
             if let Some(url) = &source.callback_url {
                 text.push_str(&format!("redirect URL (register it at the provider) {url}\n"));
             }
+            if let Some((ok, message)) = &source.last_sync {
+                text.push_str(&format!(
+                    "last synchronisation {}: {message}\n",
+                    if *ok { "ok" } else { "failed" }
+                ));
+            }
             if let Some((ok, message)) = &source.last_test {
                 text.push_str(&format!(
                     "last test {}: {message}\n",
@@ -1049,6 +1438,16 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
                     "the connection works"
                 } else {
                     "the connection failed"
+                }
+            )
+        }
+        (_, AdminOutput::AuthSynced { id, ok, message }) => {
+            format!(
+                "source {id}: {} - {message}\n",
+                if ok {
+                    "synchronised"
+                } else {
+                    "the synchronisation failed"
                 }
             )
         }
@@ -1171,7 +1570,8 @@ pub fn describe(op: &AdminOp, error: &ErrorBody) -> Vec<String> {
             AdminOp::AuthShow { id }
             | AdminOp::AuthSet { id, .. }
             | AdminOp::AuthRemove { id }
-            | AdminOp::AuthTest { id } => format!("authentication source {id} does not exist"),
+            | AdminOp::AuthTest { id }
+            | AdminOp::AuthSync { id } => format!("authentication source {id} does not exist"),
             _ => format!("user {} does not exist", user.unwrap_or("?")),
         }],
         "conflict" => vec![conflict_message(op, error.conflict.as_deref())],
@@ -1249,7 +1649,9 @@ fn conflict_message(op: &AdminOp, code: Option<&str>) -> String {
         (Some("no_http_client"), _) => {
             "the instance has no HTTP client for authentication sources".to_owned()
         }
-        (Some("not_implemented"), _) => "this kind of source is not implemented yet".to_owned(),
+        (Some("no_directory_client"), _) => {
+            "the instance has no LDAP or SMTP client for authentication sources".to_owned()
+        }
         (Some("limit_reached"), _) => "the limit is reached".to_owned(),
         (Some("last_admin"), _) => "this would leave the instance without an active administrator".to_owned(),
         (Some("admin_exists"), _) => "the instance has an administrator already".to_owned(),

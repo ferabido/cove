@@ -114,6 +114,17 @@ pub struct SshKeyQuery {
 /// `unsupported_key_type`); `Conflict` with [`codes::KEY_TAKEN`] (the key is on the instance already) or
 /// [`codes::LIMIT_REACHED`] (the user has [`KEYS_PER_USER_MAX`] keys).
 pub async fn add_key(ctx: &Ctx, actor: &Actor, input: AddSshKey) -> Result<SshKeyInfo, Error> {
+    add_key_from(ctx, actor, input, None).await
+}
+
+/// [`add_key`] for a key that an authentication source delivered (`auth_source`: the source's id): the
+/// synchronisation of the source may remove it again; keys people add themselves are never touched by it.
+pub(crate) async fn add_key_from(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: AddSshKey,
+    auth_source: Option<i64>,
+) -> Result<SshKeyInfo, Error> {
     policy::signed_in(actor)?;
     let owner = match (&input.user, actor.user_id()) {
         (Some(user), _) => load_user(ctx, user).await?,
@@ -172,6 +183,7 @@ pub async fn add_key(ctx: &Ctx, actor: &Actor, input: AddSshKey) -> Result<SshKe
             fingerprint: &fingerprint,
             public_key: &public_key,
             now,
+            auth_source_id: auth_source,
         },
     )
     .await
@@ -202,6 +214,11 @@ pub async fn add_key(ctx: &Ctx, actor: &Actor, input: AddSshKey) -> Result<SshKe
         created_at: now,
         last_used_at: None,
     })
+}
+
+/// The fingerprint of a public key line, `None` when it is no acceptable key.
+pub(crate) fn fingerprint_of_line(line: &str) -> Option<String> {
+    parse::parse_line(line).ok().map(|parsed| parsed.fingerprint())
 }
 
 /// Lists a user's keys, oldest first, one page at a time. Users list their own keys; administrators and

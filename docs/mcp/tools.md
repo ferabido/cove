@@ -22,7 +22,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
 ## Toolset `instance`: Instance
 
@@ -4981,7 +4981,7 @@ Schemas: [`snapshots/rotate_oidc_signing_key.json`](../../crates/cove-mcp/snapsh
 
 ### `list_auth_sources`: List authentication sources
 
-List the ways people can sign in through other services (OpenID Connect and OAuth2 providers such as GitHub, GitLab, Google, Microsoft, Keycloak, Authentik), in the order of the sign-in page. Shows each source's settings without secrets (client_secret_set tells whether one is stored), the redirect URL to register at the provider, how many accounts are linked and the last connection test. Administrators only.
+List the ways people sign in through other services: OpenID Connect and OAuth2 providers, LDAP and Active Directory directories, SMTP servers, in the order of the sign-in page and of the password tries. Shows settings without secrets (client_secret_set, bind_password_set), the redirect URL of an OpenID source, linked accounts, the last connection test and the last LDAP synchronisation. Administrators only.
 
 - Effect: read-only
 - Token scopes: `read:admin`
@@ -5001,7 +5001,7 @@ Schemas: [`snapshots/list_auth_sources.json`](../../crates/cove-mcp/snapshots/li
 
 ### `create_auth_source`: Add an authentication source
 
-Add an OpenID Connect or OAuth2 provider (give the oidc object: provider, client_id, client_secret and, for generic, keycloak and authentik, issuer_url). It appears as a button on the sign-in page when enabled. Register the returned callback_url at the provider, then run test_auth_source. First sign-ins create accounts only as far as the registration policy allows (closed forbids it). Administrators only.
+Add an authentication source; give exactly one of oidc (a provider with a button on the sign-in page), ldap (a directory checked with the password form: host, security, bind_dn and bind_password, user_base, user_filter with %s for the login, or mode simple with user_dn_template) or smtp (a mail server whose AUTH checks the password; host, allowed_domains). Then run test_auth_source. First sign-ins create accounts only as far as the registration policy allows. Administrators only.
 
 - Effect: writes
 - Token scopes: `write:admin`
@@ -5012,8 +5012,10 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | yes | The name on the sign-in button, unique without regard to case. |
-| `oidc` | OidcSettings | yes | The settings of an OpenID Connect or OAuth2 provider. |
 | `enabled` | boolean | no | Enabled at once (default true). |
+| `ldap` | LdapSettings | no | The settings of an LDAP or Active Directory source. |
+| `oidc` | OidcSettings | no | The settings of an OpenID Connect or OAuth2 provider. |
+| `smtp` | SmtpSettings | no | The settings of an SMTP source. |
 
 Result:
 
@@ -5021,19 +5023,20 @@ Result:
 |---|---|---|---|
 | `enabled` | boolean | yes | Whether people can sign in with it. |
 | `id` | integer | yes | The id. |
-| `kind` | string | yes | The kind: oidc. |
+| `kind` | string | yes | The kind: oidc, ldap or smtp. |
 | `linked_accounts` | integer | yes | How many accounts are linked to it. |
 | `name` | Untrusted | yes | The name. |
 | `position` | integer | yes | The place in the order, 1 first. |
 | `settings` | any | yes | The settings without secrets; `<secret>_set` says whether a secret is stored. |
 | `callback_url` | string | no | The redirect URL to register at the provider. |
+| `last_sync` | TestView | no | The last synchronisation (LDAP sources with sync_enabled). |
 | `last_test` | TestView | no | The last connection test. |
 
 Schemas: [`snapshots/create_auth_source.json`](../../crates/cove-mcp/snapshots/create_auth_source.json)
 
 ### `update_auth_source`: Change an authentication source
 
-Change an authentication source: its name, enabled flag (disabling hides the button and stops sign-ins; linked accounts stay) and any of the oidc settings. Only what you give changes; a client_secret you leave out stays. Administrators only.
+Change an authentication source: its name, enabled flag (disabling hides the button and stops sign-ins; linked accounts stay) and any of the settings of its kind (give the oidc, ldap or smtp object that matches the source). Only what you give changes; a client_secret or bind_password you leave out stays. Administrators only.
 
 - Effect: writes, idempotent
 - Token scopes: `write:admin`
@@ -5045,8 +5048,10 @@ Arguments:
 |---|---|---|---|
 | `id` | integer | yes | The source's id, from list_auth_sources. |
 | `enabled` | boolean | no | Enable or disable. |
+| `ldap` | LdapSettings | no | The ldap settings to change. |
 | `name` | string | no | A new name. |
 | `oidc` | OidcSettings | no | The oidc settings to change. |
+| `smtp` | SmtpSettings | no | The smtp settings to change. |
 
 Result:
 
@@ -5054,12 +5059,13 @@ Result:
 |---|---|---|---|
 | `enabled` | boolean | yes | Whether people can sign in with it. |
 | `id` | integer | yes | The id. |
-| `kind` | string | yes | The kind: oidc. |
+| `kind` | string | yes | The kind: oidc, ldap or smtp. |
 | `linked_accounts` | integer | yes | How many accounts are linked to it. |
 | `name` | Untrusted | yes | The name. |
 | `position` | integer | yes | The place in the order, 1 first. |
 | `settings` | any | yes | The settings without secrets; `<secret>_set` says whether a secret is stored. |
 | `callback_url` | string | no | The redirect URL to register at the provider. |
+| `last_sync` | TestView | no | The last synchronisation (LDAP sources with sync_enabled). |
 | `last_test` | TestView | no | The last connection test. |
 
 Schemas: [`snapshots/update_auth_source.json`](../../crates/cove-mcp/snapshots/update_auth_source.json)
@@ -5111,7 +5117,7 @@ Schemas: [`snapshots/reorder_auth_sources.json`](../../crates/cove-mcp/snapshots
 
 ### `test_auth_source`: Test an authentication source
 
-Test the connection of an authentication source: for OpenID Connect the discovery document, its issuer and the signing keys; for plain OAuth2 that the endpoints answer. The outcome is stored with the source. A source that does not work is a result with ok false, not an error. Administrators only.
+Test the connection of an authentication source: OpenID Connect discovery and signing keys, plain OAuth2 endpoints, for LDAP the connection, the service account bind and the user search, for SMTP the connection and its security (no login is tried). The outcome is stored with the source. A source that does not work is a result with ok false, not an error. Administrators only.
 
 - Effect: writes, idempotent, open world
 - Token scopes: `write:admin`
@@ -5132,6 +5138,30 @@ Result:
 | `at` | string | no | When it ran (RFC 3339, UTC); absent for a result just returned. |
 
 Schemas: [`snapshots/test_auth_source.json`](../../crates/cove-mcp/snapshots/test_auth_source.json)
+
+### `sync_auth_source`: Synchronise an LDAP source now
+
+Run the synchronisation of an LDAP source now (it also runs by itself at the source's interval when sync_enabled): linked accounts take over name, address, mapped groups, the administrator flag and the SSH keys that came from the directory; accounts the directory no longer has are disabled when sync_disable_missing is on, and enabled again when the person returns. Nothing is disabled when the directory returns nobody. Administrators only.
+
+- Effect: writes, idempotent, open world
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The LDAP source's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What the test found. |
+| `ok` | boolean | yes | Whether the source works. |
+| `at` | string | no | When it ran (RFC 3339, UTC); absent for a result just returned. |
+
+Schemas: [`snapshots/sync_auth_source.json`](../../crates/cove-mcp/snapshots/sync_auth_source.json)
 
 ### `set_local_password_policy`: Switch local passwords off or on
 

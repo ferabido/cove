@@ -1,12 +1,14 @@
 # Authentication sources
 
-E04.15 (the framework and its administration) and E04.12 (OpenID Connect and OAuth2 sign-in). LDAP (E04.13) and
-SMTP (E04.16) plug into the same framework; section "Extension points" lists exactly what they implement.
+E04.15 (the framework and its administration), E04.12 (OpenID Connect and OAuth2 sign-in), E04.13 (LDAP and Active
+Directory) and E04.16 (an SMTP server as authentication source). LDAP and SMTP are *password sources* that plug into
+the framework; the sections "LDAP" and "SMTP" describe them.
 
 Code: `crates/cove-core/src/auth_sources/` (service), `crates/cove-store/src/auth_sources.rs` (SQL),
 `cove-auth-web/src/external.rs` (the sign-in routes), `cove-web/src/pages/auth_sources.rs` (admin and settings
 pages), `cove-mcp/src/tools/auth_sources.rs`, `rgit-cove/src/admin/` (`admin auth ...`), `rgit-cove/src/external_http.rs`
-(the HTTP client), `cove-test/src/oidc_provider.rs` (the in-process provider of the tests).
+(the HTTP client), `rgit-cove/src/directory_client.rs` (the LDAP and SMTP clients), `cove-test/src/oidc_provider.rs`
+and `cove-test/src/ldap_server.rs` (the in-process provider and directory of the tests).
 
 ## Model
 
@@ -16,7 +18,9 @@ pages), `cove-mcp/src/tools/auth_sources.rs`, `rgit-cove/src/admin/` (`admin aut
 | `external_identities` (0055) | one external account: `(source_id, subject)` unique, the `user_id` it is linked to, the login name and e-mail the source reported last, `last_sign_in_at`. Deleted with the source or the user |
 | `external_login_states` (0056) | one started OpenID Connect flow: SHA-256 of the `state` and of the browser binding, `nonce`, PKCE `code_verifier`, purpose (`sign_in`/`link`), the linking user, the local `redirect_to`, expiry (10 minutes). A callback takes the row with `DELETE ... RETURNING`: it works once |
 
-Migrations 0057 and 0058 are unused.
+| `auth_source_syncs` (0057) | per source the last synchronisation: `synced_at`, `ok`, `message` |
+| `auth_sync_disabled` (0057) | `(user_id, source_id)`: accounts the synchronisation disabled, so only those are enabled again when the directory has the person back |
+| `ssh_keys.auth_source_id` (0058) | the source a key was imported from (NULL: added by the person); `ON DELETE SET NULL`. Key synchronisation touches only keys with this mark |
 
 The settings of a source are a tagged enum (`SourceConfig`, tag `kind`), serialised as JSON. Secrets are the members
 named by `SourceKind::secret_fields()` (`client_secret`, `bind_password`, `password`); the service views
@@ -102,37 +106,110 @@ passwords are off (`conflict last_sign_in_method`). Passkeys are not affected.
 | Interface | What |
 |---|---|
 | Service | `list/get/create/update/set_enabled/reorder/delete/test_auth_source`, `list_sign_in_sources`, `list_my_identities`, `list_identities`, `unlink_identity`, `begin_external_login/link`, `complete_external_login`; administrators (and `System`) only, except the sign-in list and a user's own identities |
-| MCP (`admin` toolset) | `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source` (`confirm` = name), `reorder_auth_sources`, `test_auth_source`, `set_local_password_policy`; (`users`) `list_linked_accounts`, `unlink_linked_account` |
-| CLI | `rgit-cove admin auth list|show|add oidc|set|enable|disable|order|test|remove|local-passwords`; the client secret only through `--client-secret-file` or `--client-secret-stdin` |
-| Web | `/-/admin/auth` (there was no administration area, so the pages start one), `/user/settings/linked`, buttons on `/user/login`, `/user/oauth2/{id}[/callback|/link]` |
+| MCP (`admin` toolset) | `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source` (`confirm` = name), `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` (create/update take exactly one of the objects `oidc`, `ldap`, `smtp`); (`users`) `list_linked_accounts`, `unlink_linked_account` |
+| CLI | `rgit-cove admin auth list|show|add oidc|ldap|smtp|set|set-ldap|set-smtp|enable|disable|order|test|sync|remove|local-passwords`; the client secret and the service account password only through `--client-secret-file`/`--client-secret-stdin` and `--bind-password-file`/`--bind-password-stdin` |
+| Web | `/-/admin/auth` (there was no administration area, so the pages start one; `new?kind=ldap|smtp` and the "Synchronise now" button `POST /-/admin/auth/{id}/sync`), `/user/settings/linked`, buttons on `/user/login`, `/user/oauth2/{id}[/callback|/link]` |
 
 A test connection never raises for a source that does not work: the result (`ok`, `message`) is stored with the
 source and returned.
 
-## Extension points for LDAP (E04.13) and SMTP (E04.16)
+## LDAP and Active Directory (E04.13)
 
-Both are *password sources*: `SourceKind::is_password_based()` is true. `sessions::begin_sign_in` asks the local
-accounts first; when that ends in `Unauthenticated` it calls `auth_sources::password_sign_in`, which tries the
-enabled password sources in order. To add a kind:
+Code: `auth_sources/ldap.rs` (sign-in, test, synchronisation), `auth_sources/directory.rs` (the connector traits),
+`rgit-cove/src/directory_client.rs` (the `ldap3` implementation).
 
-1. `config.rs`: replace the placeholder `LdapConfig {}` / `SmtpConfig {}` by the real settings struct. Secret
-   members must be listed in `SourceKind::secret_fields()` (already `bind_password` for LDAP, `password` for SMTP;
-   adjust the names when needed). Embed `SignInPolicy` with `#[serde(flatten)] pub policy: SignInPolicy` to get
-   automatic registration, group mappings, the admin group and the required group for free, and return it from
-   `SourceConfig::sign_in_policy`.
-2. `SourceConfig::validate`: the arm of the kind now validates (today it returns `kind: not_implemented`, which is
-   why such sources cannot be created yet). `from_settings`/`create_auth_source`/`update_auth_source` need no change:
-   the patch semantics, sealing of secret members and the views work for any kind.
-3. `password.rs`, `verify_password_source`: add the match arm. It receives the decrypted config (`load_config`)
-   and returns `Ok(Some(ExternalProfile))` when the directory/server accepts the credentials, `Ok(None)` when not
-   (also when unreachable: log the cause, never the password). `ExternalProfile::subject` must be stable (LDAP:
-   the unique id attribute; SMTP: the lowercase address). `username`, `email`, `email_verified` (a directory entry
-   or a working mailbox may count as verified), `display_name`, `groups` feed the shared pipeline.
-4. `test.rs`, `test_connection`: replace the "not implemented" arm by the real check (LDAP: connect and bind with
-   the service account; SMTP: connect, `EHLO`, `STARTTLS` as configured).
-5. Network access: LDAP and SMTP are not HTTP. They bring their own connector trait next to `ExternalHttp`
-   (`CtxBuilder`, `StartOptions`, a field in `Ctx::Inner`) and honour `auth.block_internal_addresses` the same way.
-6. Everything else is shared: `finish_sign_in` finds or creates the account, links the identity (the `kind` of the
-   source shows in the linked accounts list), applies the policy, groups and admin flag; the admin interfaces list
-   the source with its `kind` (add the kind to the CLI `auth add` subcommands, the MCP create/update input and the
-   admin form).
+**Client.** `ldap3` with `tls-rustls-ring` (no native-tls, no OpenSSL; the system roots come from
+`rustls-native-certs`). `cove-core` only knows the traits `LdapConnector`/`LdapSession`; tests and embedders
+replace them through `StartOptions`/`CtxBuilder::ldap_connector`. Without a connector a source cannot be used
+(`no_directory_client`). `auth.block_internal_addresses` is honoured: the host is resolved first and the checked
+address is the one connected to.
+
+**Settings** (`LdapConfig`): `host`, `port` (0: 389, 636 for LDAPS), `security` (`none`, `starttls` (default),
+`ldaps`), `skip_verify` and `ca_certificate` (PEM, trusted besides the system roots), `mode`, `bind_dn` and
+`bind_password` (sealed with the instance key, never shown), `user_base`, `user_filter`, `user_dn_template`,
+`admin_filter`, `restricted_filter`, the attributes `attr_username` (uid), `attr_full_name` (cn), `attr_email`
+(mail), `attr_ssh_keys`, `attr_avatar`, `attr_unique_id` (entryUUID; use objectGUID on Active Directory), the group
+settings `group_base`, `group_filter`, `group_member_attribute` (member), `group_user_attribute` (dn),
+`timeout_secs` (10), `sync_enabled`, `sync_interval_secs` (3600, at least 60), `sync_disable_missing` (true), and
+the shared `SignInPolicy` (auto registration, `admin_group`, `required_group`, group mappings to teams,
+`sync_avatar`). `%s` is the login placeholder in the three filters and the DN template.
+
+`skip_verify` is discouraged: it removes the protection TLS gives against a man in the middle. Prefer
+`ca_certificate`. `security = none` sends passwords in clear text and belongs on a trusted link only.
+
+**Modes.**
+
+- `bind_dn`: bind with the service account, search `user_base` with `user_filter` (the login escaped), require
+  exactly one entry, bind as that entry's DN with the typed password, then bind as the service account again
+  before the admin, restricted and group lookups (the person may not be allowed to read them).
+- `simple`: build the DN from `user_dn_template` (the login escaped as a DN value) and bind with it; the entry is
+  then read with a base search on that DN, and the user filter (if set) still has to match it. A service account
+  is optional; when set it is used again for the admin, restricted and group lookups. Synchronisation needs it.
+
+**Rules that keep it safe.**
+
+- An empty password is refused before any network traffic (an LDAP bind with an empty password is an anonymous
+  bind and succeeds).
+- The login is escaped (RFC 4515 in filters, RFC 4514 in DNs); more than one hit is a refusal, never "the first".
+- Only enabled sources are asked, in order; a refusal at one source goes on to the next, a directory that cannot
+  be reached is logged (never with the password) and counts as a refusal.
+- Linked people are found by the unique id attribute (fallback: the lowercase DN), so a renamed entry keeps its
+  account. A new person is registered according to the source's policy exactly as at an OpenID provider (the
+  same e-mail address as an existing account is `email_taken`, never linked automatically).
+- `admin_filter`: people matching it are site administrators (the flag follows the directory at every sign-in
+  and synchronisation). `restricted_filter`: people matching it are refused; Cove has no restricted accounts, so
+  "restricted" means "may not sign in".
+- Groups: the group entries under `group_base` that list the person (by `group_member_attribute` against
+  `group_user_attribute`) give group names (the DN and the `cn`) for the shared pipeline: `required_group`,
+  `admin_group` and the mappings to teams. Only teams named in a mapping are touched.
+- The avatar comes from `attr_avatar` with `sync_avatar`; SSH keys from `attr_ssh_keys` (one key per value).
+  Keys are marked with the source (`ssh_keys.auth_source_id`): the synchronisation adds missing ones and removes
+  only marked ones the directory no longer has; keys the person added are never touched.
+- 2FA of an external person is not waived: what the account has enabled still applies.
+
+**Git over HTTP.** The directory password is accepted for Git over HTTP basic authentication (as Gitea does):
+`git_auth::by_password` falls back to `auth_sources::password_sign_in` after the local check, and the 2FA rule
+`password_allowed_for_git` still applies. Access tokens are the alternative for people who want a separate secret.
+
+**Synchronisation.** The scheduled task `ldap.sync` ticks every 60 seconds (`LDAP_SYNC_TICK`); its handler calls
+`auth_sources::run_due_syncs`, which runs every enabled source with `sync_enabled` whose interval has passed
+(`auth_source_syncs`). `sync_auth_source` runs one source now (MCP `sync_auth_source`, CLI `auth sync`, the button
+of the admin page). It reads all linked people with one service-account session and updates the attributes (name,
+e-mail where free, admin flag), SSH keys, avatars and team memberships. It never creates accounts. A linked person
+the directory no longer has is disabled when `sync_disable_missing` is on (recorded in `auth_sync_disabled`, so a
+person who returns is enabled again, but an account an administrator disabled stays disabled). **Safety:** when
+the directory returns no people at all, nobody is disabled (a wrong base or a broken filter must not lock everyone
+out), and the run is reported as failed.
+
+**Test connection** connects, binds with the service account (anonymously without one) and runs the user search
+with the login replaced by `*`; it fails when the search finds no entry, and checks the group search when a group
+base is set. Simple mode without a service account only connects. The result is stored with the source.
+
+## SMTP authentication source (E04.16)
+
+Code: `auth_sources/smtp.rs`, `cove-mail::check_login` (lettre), `rgit-cove/src/directory_client.rs`
+(`LettreSmtpAuth`). The trait is `SmtpAuthenticator`.
+
+The login of the password form must be an e-mail address in one of `allowed_domains` (compared without regard to
+case; an empty list refuses everyone, so a source names the domains it answers for). That is checked before any
+network traffic: a login outside the list never reaches the server. Then Cove connects (`security`: `start_tls`
+(default, refused when not offered), `tls`, `none`), authenticates with `AUTH` (PLAIN or LOGIN, whatever the server
+offers) and sends nothing: a `535`/`534`/`538` answer is a refusal, anything else is an error (logged, counts as a
+refusal). `skip_verify` is discouraged as for LDAP.
+
+The account: the subject is the lowercase address; the user name is the part before `@`; when it is taken the
+framework tries `name-2` to `name-9`. The address counts as verified (a working mailbox). An existing account with
+the same address is not linked automatically (`email_taken`); the person links the source from the settings page
+once signed in. Auto registration follows the source's switch and the instance's registration policy. Git over
+HTTP works with the mailbox password as for LDAP. PAM is a non-goal.
+
+## What the framework gives a new password kind
+
+Both kinds are `SourceKind::is_password_based()`. `sessions::begin_sign_in` asks the local accounts first; when
+that ends in `Unauthenticated` it calls `auth_sources::password_sign_in`, which tries the enabled password sources
+in order. The shared pieces are `ExternalProfile` (subject, username, e-mail, verified flag, display name, groups,
+admin flag, avatar, SSH keys), `identity::finish_sign_in` (find or create the account, link the identity, apply
+the policy, groups and admin flag), `identity::sync_account`, the sealing of secret members, the views and the
+admin interfaces. A further kind adds its settings struct (with `#[serde(flatten)] SignInPolicy`), the validation
+arm, the arms in `password.rs` and `test.rs`, a connector trait in `Ctx` when it is not HTTP, and the CLI, MCP and
+form fields.

@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use super::config::SourceConfig;
 use super::http::HttpRequest;
-use super::load_config;
 use super::oidc;
+use super::{ldap, load_config, smtp};
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 
@@ -90,9 +90,7 @@ pub(super) async fn test_connection(ctx: &Ctx, row: &SourceRow) -> Result<TestOu
                 "{seen} endpoint(s) of the provider answer."
             )))
         }
-        // E04.13 and E04.16: connect, bind or log in with the configured test account, and say what failed.
-        SourceConfig::Ldap(_) | SourceConfig::Smtp(_) => {
-            Ok(TestOutcome::failed("This kind of source is not implemented yet."))
-        }
+        SourceConfig::Ldap(config) => ldap::test(ctx, &config).await,
+        SourceConfig::Smtp(config) => smtp::test(ctx, &config).await,
     }
 }

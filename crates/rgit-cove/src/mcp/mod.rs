@@ -177,7 +177,7 @@ async fn local_stopped(
         settings.http.listen,
         None,
         None,
-        None,
+        crate::app::Connectors::default(),
     )
     .await
     {

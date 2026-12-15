@@ -411,6 +411,66 @@ impl Mailer {
     }
 }
 
+/// What an SMTP server said to a login attempt ([`check_login`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginAnswer {
+    /// The connection works and, with credentials, the server accepted them.
+    Accepted,
+    /// The server refused the credentials (`535`, `534`, `538`).
+    Refused,
+}
+
+/// Connects to the server of `smtp`, secures the connection as it asks, says `EHLO` and, when `smtp` has
+/// credentials, logs in with `AUTH PLAIN` or `AUTH LOGIN`. No message is sent. Used to let an SMTP server
+/// decide whether a login and password are right (the SMTP authentication source).
+///
+/// # Errors
+/// [`SendError`] for everything but a refused login: an unreachable server, a failed TLS handshake, a server
+/// without `STARTTLS` where it is required, a timeout.
+pub async fn check_login(smtp: &SmtpSettings) -> Result<LoginAnswer, SendError> {
+    if smtp.host.trim().is_empty() {
+        return Err(SendError::Permanent("no SMTP host is configured".into()));
+    }
+    let tls_error = |e: lettre::transport::smtp::Error| SendError::Temporary(redact(&e.to_string()));
+    let params = || {
+        TlsParameters::builder(smtp.host.clone())
+            .dangerous_accept_invalid_certs(smtp.accept_invalid_certs)
+            .build_rustls()
+    };
+    let tls = match smtp.security {
+        Security::StartTls => Tls::Required(params().map_err(tls_error)?),
+        Security::Tls => Tls::Wrapper(params().map_err(tls_error)?),
+        Security::None => Tls::None,
+    };
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(smtp.host.clone())
+        .port(smtp.effective_port())
+        .tls(tls)
+        .timeout(Some(smtp.timeout));
+    if let Some((user, password)) = &smtp.credentials {
+        builder = builder
+            .credentials(Credentials::new(user.clone(), password.expose().to_owned()))
+            .authentication(vec![Mechanism::Plain, Mechanism::Login]);
+    }
+    if let Some(name) = &smtp.helo_name {
+        builder = builder.hello_name(ClientId::Domain(name.clone()));
+    }
+    let transport: AsyncSmtpTransport<Tokio1Executor> = builder.build();
+    match transport.test_connection().await {
+        Ok(_) => Ok(LoginAnswer::Accepted),
+        Err(error) => {
+            let refused = error.is_permanent()
+                && error
+                    .status()
+                    .is_some_and(|code| matches!(code.to_string().as_str(), "535" | "534" | "538"));
+            if refused {
+                Ok(LoginAnswer::Refused)
+            } else {
+                Err(classify(&error))
+            }
+        }
+    }
+}
+
 /// Retryable or not, from the error lettre reports.
 fn classify(error: &lettre::transport::smtp::Error) -> SendError {
     let text = redact(&error.to_string());

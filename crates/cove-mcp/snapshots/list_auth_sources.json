@@ -21,8 +21,12 @@
             "type": "integer"
           },
           "kind": {
-            "description": "The kind: oidc.",
+            "description": "The kind: oidc, ldap or smtp.",
             "type": "string"
+          },
+          "last_sync": {
+            "$ref": "#/$defs/TestView",
+            "description": "The last synchronisation (LDAP sources with sync_enabled)."
           },
           "last_test": {
             "$ref": "#/$defs/TestView",

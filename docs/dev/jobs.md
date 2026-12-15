@@ -102,7 +102,8 @@ in `job_schedules`, so:
 
 The periodic maintenance (`maintenance.interval_secs`: session, account, audit, security log, OAuth client
 and repository trash purges) is the task `maintenance.purge`; its handler calls `maintenance::run_once`.
-The same mechanism will carry certificate renewal, mirror syncs and LDAP synchronisation.
+LDAP synchronisation is the task `ldap.sync` (every 60 seconds; the handler runs the sources that are due, see
+`docs/dev/auth-sources.md`). The same mechanism will carry certificate renewal and mirror syncs.
 
 ## Metrics
 

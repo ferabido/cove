@@ -42,6 +42,8 @@ struct Inner {
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     mail: MailPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+    ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
+    smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
 }
 
@@ -98,6 +100,8 @@ impl Ctx {
             sign_in_limits: SignInLimits::default(),
             mail: MailPolicy::default(),
             external_http: None,
+            ldap: None,
+            smtp_auth: None,
         }
     }
 
@@ -208,6 +212,16 @@ impl Ctx {
         self.inner.external_http.as_ref()
     }
 
+    /// The LDAP connector of the authentication sources, when the wiring supplied one.
+    pub(crate) fn ldap(&self) -> Option<&Arc<dyn crate::auth_sources::LdapConnector>> {
+        self.inner.ldap.as_ref()
+    }
+
+    /// The SMTP authenticator of the authentication sources, when the wiring supplied one.
+    pub(crate) fn smtp_auth(&self) -> Option<&Arc<dyn crate::auth_sources::SmtpAuthenticator>> {
+        self.inner.smtp_auth.as_ref()
+    }
+
     /// The caches of discovery documents and key sets.
     pub(crate) fn auth_caches(&self) -> &crate::auth_sources::Caches {
         &self.inner.auth_caches
@@ -261,6 +275,8 @@ pub struct CtxBuilder {
     sign_in_limits: SignInLimits,
     mail: MailPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+    ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
+    smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -345,6 +361,19 @@ impl CtxBuilder {
         self
     }
 
+    /// The connector of LDAP sources. Without one, testing an LDAP source fails with `no_directory_client` and
+    /// signing in through one does not work.
+    pub fn ldap_connector(mut self, connector: Arc<dyn crate::auth_sources::LdapConnector>) -> Self {
+        self.ldap = Some(connector);
+        self
+    }
+
+    /// The SMTP authenticator of SMTP sources (see [`ldap_connector`](Self::ldap_connector)).
+    pub fn smtp_authenticator(mut self, auth: Arc<dyn crate::auth_sources::SmtpAuthenticator>) -> Self {
+        self.smtp_auth = Some(auth);
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -388,6 +417,8 @@ impl CtxBuilder {
                 metadata_fetcher: self.metadata_fetcher,
                 mail: self.mail,
                 external_http: self.external_http,
+                ldap: self.ldap,
+                smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),
             }),
         })

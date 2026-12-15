@@ -3,7 +3,9 @@
 {% block title %}{{ crate::i18n::t("admin_auth.title") }}{% endblock %}
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin_auth.title") }}</h1>
-<a class="btn btn-primary" href="/-/admin/auth/new" id="new-source">{{ crate::i18n::t("admin_auth.add") }}</a></div>
+<span><a class="btn btn-primary" href="/-/admin/auth/new" id="new-source">{{ crate::i18n::t("admin_auth.add_oidc") }}</a>
+<a class="btn" href="/-/admin/auth/new?kind=ldap" id="new-ldap">{{ crate::i18n::t("admin_auth.add_ldap") }}</a>
+<a class="btn" href="/-/admin/auth/new?kind=smtp" id="new-smtp">{{ crate::i18n::t("admin_auth.add_smtp") }}</a></span></div>
 {%- if saved %}
 <div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
 {%- endif %}
@@ -15,7 +17,7 @@
 <p class="muted" id="sources-empty">{{ crate::i18n::t("admin_auth.empty") }}</p>
 {%- else %}
 <div class="table-wrap"><table class="table" id="sources">
-<thead><tr><th>{{ crate::i18n::t("admin_auth.name") }}</th><th>{{ crate::i18n::t("admin_auth.provider") }}</th><th>{{ crate::i18n::t("admin_auth.state") }}</th><th>{{ crate::i18n::t("admin_auth.linked") }}</th><th>{{ crate::i18n::t("admin_auth.last_test") }}</th><th></th></tr></thead>
+<thead><tr><th>{{ crate::i18n::t("admin_auth.name") }}</th><th>{{ crate::i18n::t("admin_auth.kind") }}</th><th>{{ crate::i18n::t("admin_auth.state") }}</th><th>{{ crate::i18n::t("admin_auth.linked") }}</th><th>{{ crate::i18n::t("admin_auth.last_test") }}</th><th></th></tr></thead>
 <tbody>
 {%- for source in sources %}
 <tr class="source-row" data-source="{{ source.id }}">

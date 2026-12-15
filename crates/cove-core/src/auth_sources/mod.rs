@@ -22,11 +22,14 @@
 //! groups, the administrator flag, the session) is shared: `identity::finish_sign_in`.
 
 mod config;
+mod directory;
 mod http;
 mod identity;
+mod ldap;
 mod oidc;
 mod password;
 mod secrets;
+mod smtp;
 mod test;
 
 use std::collections::HashMap;
@@ -44,8 +47,13 @@ use crate::instance::administer;
 use crate::security_log::{NewEntry, kinds};
 
 pub use config::{
-    GROUP_MAPPINGS_MAX, GroupMapping, LdapConfig, NAME_MAX_LEN, OidcConfig, Provider, SignInPolicy,
-    SmtpConfig, SourceConfig, SourceKind,
+    GROUP_MAPPINGS_MAX, GroupMapping, LDAP_SYNC_INTERVAL_MIN_SECS, LDAP_TIMEOUT_MAX_SECS, LdapConfig,
+    LdapMode, LdapSecurity, NAME_MAX_LEN, OidcConfig, Provider, SignInPolicy, SmtpConfig, SmtpSecurity,
+    SourceConfig, SourceKind,
+};
+pub use directory::{
+    DirectoryError, LdapConnector, LdapEndpoint, LdapEntry, LdapScope, LdapSearch, LdapSession, SmtpAnswer,
+    SmtpAuthenticator, SmtpLogin,
 };
 pub use http::{BoxFuture, ExternalHttp, HttpError, HttpRequest, HttpResponse, Method, RESPONSE_MAX_BYTES};
 pub use identity::{ExternalProfile, Identity, list_identities, list_my_identities, unlink_identity};
@@ -124,6 +132,8 @@ pub struct AuthSource {
     pub linked_accounts: i64,
     /// The last connection test, if any.
     pub last_test: Option<LastTest>,
+    /// The last periodic synchronisation (LDAP sources with synchronisation on), if any.
+    pub last_sync: Option<LastTest>,
     /// Creation time.
     pub created_at: Timestamp,
     /// Time of the last change.
@@ -269,7 +279,15 @@ fn public_config(row: &SourceRow) -> Value {
 async fn view(ctx: &Ctx, row: SourceRow) -> Result<AuthSource, Error> {
     let kind = kind_of(&row)?;
     let linked = store::count_identities(ctx.store().reader(), row.id).await?;
+    let last_sync = store::get_sync(ctx.store().reader(), row.id)
+        .await?
+        .map(|sync| LastTest {
+            at: sync.synced_at,
+            ok: sync.ok,
+            message: sync.message,
+        });
     Ok(AuthSource {
+        last_sync,
         callback_url: (kind == SourceKind::Oidc)
             .then(|| format!("{}{}", ctx.base_url(), callback_path(row.id))),
         id: row.id,
@@ -321,7 +339,7 @@ pub async fn get_auth_source(ctx: &Ctx, actor: &Actor, id: i64) -> Result<AuthSo
 /// Adds a source at the end of the order. Administrators and `System` only.
 ///
 /// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `name` and on the settings' fields (`kind` with
-/// `not_implemented` for kinds that do not exist yet); `Conflict` with [`codes::NAME_TAKEN`] or
+/// the settings' fields); `Conflict` with [`codes::NAME_TAKEN`] or
 /// [`codes::LIMIT_REACHED`] (more than [`SOURCES_MAX`]).
 pub async fn create_auth_source(
     ctx: &Ctx,
@@ -551,6 +569,66 @@ pub async fn test_auth_source(ctx: &Ctx, actor: &Actor, id: i64) -> Result<TestO
     );
     uow.commit().await?;
     Ok(outcome)
+}
+
+/// Runs the synchronisation of an LDAP source now: updates the linked accounts from the directory (name,
+/// address, groups, administrator flag, SSH keys) and disables those the directory no longer has (when
+/// the source is set to). The result is stored with the source. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`; `Invalid` on `id` (`invalid`: not an LDAP source);
+/// `Conflict` with [`codes::NO_DIRECTORY_CLIENT`].
+pub async fn sync_auth_source(ctx: &Ctx, actor: &Actor, id: i64) -> Result<TestOutcome, Error> {
+    administer(actor, Access::Write)?;
+    let row = store::get_source(ctx.store().reader(), id)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let SourceConfig::Ldap(config) = load_config(ctx, &row).await? else {
+        return Err(Error::invalid("id", codes::INVALID));
+    };
+    ldap::run_sync(ctx, &row, &config).await
+}
+
+/// The name of the periodic job that calls [`run_due_syncs`] (E04.13).
+pub const SYNC_JOB: &str = "ldap.sync";
+
+/// Synchronises every enabled LDAP source whose synchronisation is on and due (its interval has passed
+/// since the last run, or it never ran). Returns how many sources ran. The job `ldap.sync` calls it on a
+/// short tick; the interval is a setting of each source.
+pub async fn run_due_syncs(ctx: &Ctx) -> usize {
+    let rows = match store::list_enabled(ctx.store().reader(), Some("ldap")).await {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(%error, "the LDAP sources could not be listed");
+            return 0;
+        }
+    };
+    let mut ran = 0;
+    for row in rows {
+        let Ok(SourceConfig::Ldap(config)) = load_config(ctx, &row).await else {
+            continue;
+        };
+        if !config.sync_enabled {
+            continue;
+        }
+        let due = match store::get_sync(ctx.store().reader(), row.id).await {
+            Ok(Some(last)) => {
+                ctx.now().saturating_duration_since(last.synced_at)
+                    >= std::time::Duration::from_secs(config.sync_interval_secs)
+            }
+            Ok(None) => true,
+            Err(error) => {
+                tracing::warn!(%error, source = row.id, "the last synchronisation could not be read");
+                false
+            }
+        };
+        if due {
+            ran += 1;
+            if let Err(error) = ldap::run_sync(ctx, &row, &config).await {
+                tracing::warn!(%error, source = row.id, "the LDAP synchronisation could not run");
+            }
+        }
+    }
+    ran
 }
 
 // ---- The sign-in page ----------------------------------------------------------------------------------

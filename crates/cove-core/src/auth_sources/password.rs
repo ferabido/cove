@@ -9,7 +9,7 @@ use cove_store::auth_sources::{self as store, SourceRow};
 
 use super::config::SourceConfig;
 use super::identity::{self, ExternalProfile};
-use super::{kind_of, load_config};
+use super::{kind_of, ldap, load_config, smtp};
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::users::{self, Authenticated, Password};
@@ -42,16 +42,18 @@ pub async fn password_sign_in(
 /// Checks the credentials at one source. `Ok(None)`: the source does not accept them (wrong password,
 /// unknown person, the source is unreachable: log the cause, never the password).
 ///
-/// E04.13 (LDAP) and E04.16 (SMTP) implement their arms here; `ExternalProfile::subject` must be stable
-/// (LDAP: the entry's unique id attribute, SMTP: the lowercase address).
+/// LDAP (E04.13) and SMTP (E04.16) have their arms here; `ExternalProfile::subject` is stable (LDAP: the
+/// entry's unique id attribute, SMTP: the lowercase address).
 async fn verify_password_source(
     ctx: &Ctx,
     row: &SourceRow,
     login: &str,
     password: &Password,
 ) -> Result<Option<ExternalProfile>, Error> {
-    let _ = (login, password);
-    match load_config(ctx, row).await? {
-        SourceConfig::Ldap(_) | SourceConfig::Smtp(_) | SourceConfig::Oidc(_) => Ok(None),
-    }
+    let found = match load_config(ctx, row).await? {
+        SourceConfig::Ldap(config) => ldap::authenticate(ctx, row, &config, login, password.expose()).await,
+        SourceConfig::Smtp(config) => smtp::authenticate(ctx, row, &config, login, password.expose()).await,
+        SourceConfig::Oidc(_) => None,
+    };
+    Ok(found)
 }

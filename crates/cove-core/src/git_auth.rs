@@ -211,8 +211,18 @@ async fn by_password(ctx: &Ctx, login: &str, password: &str, client: Option<IpAd
     let authenticated = match users::authenticate(ctx, &Actor::Anonymous, credentials).await {
         Ok(authenticated) => authenticated,
         Err(Error::Unauthenticated) => {
-            fail(ctx, &account, client, "wrong_credentials", None).await;
-            return Err(Error::Unauthenticated);
+            // The local accounts did not accept the password: the password sources (LDAP, SMTP) may. Git
+            // over HTTP accepts the directory password like the sign-in form does (as Gitea does); the
+            // second-factor rule below applies to such accounts as well.
+            let external = crate::auth_sources::password_sign_in(ctx, login, &Password::new(password)).await;
+            match external {
+                Ok(Some(authenticated)) => authenticated,
+                Ok(None) | Err(Error::Conflict { .. } | Error::Forbidden | Error::Unauthenticated) => {
+                    fail(ctx, &account, client, "wrong_credentials", None).await;
+                    return Err(Error::Unauthenticated);
+                }
+                Err(other) => return Err(other),
+            }
         }
         Err(Error::Forbidden) => {
             fail(ctx, &account, client, "disabled", None).await;

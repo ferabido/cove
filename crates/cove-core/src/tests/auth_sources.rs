@@ -197,21 +197,39 @@ async fn names_are_unique_and_input_is_checked() {
         .await,
         Err(Error::Invalid { .. })
     ));
-    // LDAP and SMTP are not implemented yet: the framework refuses them.
-    let ldap = SourceConfig::from_settings(SourceKind::Ldap, Map::new()).unwrap();
+    // The settings of the other kinds are checked as well: an LDAP source needs a host, a user base and a
+    // filter with the login placeholder; an SMTP source needs a host and allowed domains.
+    let ldap = SourceConfig::Ldap(cove_core_ldap("", ""));
+    let error = auth_sources::create_auth_source(
+        &t.ctx,
+        &a,
+        CreateAuthSource {
+            name: "Dir".into(),
+            config: ldap,
+            enabled: true,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, Error::Invalid { ref fields } if fields.iter().any(|f| f.field == "host")));
+    let smtp = SourceConfig::Smtp(auth_sources::SmtpConfig::new("mail.example.org", Vec::new()));
     assert!(matches!(
         auth_sources::create_auth_source(
             &t.ctx,
             &a,
             CreateAuthSource {
-                name: "Dir".into(),
-                config: ldap,
+                name: "Mail".into(),
+                config: smtp,
                 enabled: true
             }
         )
         .await,
         Err(Error::Invalid { .. })
     ));
+}
+
+fn cove_core_ldap(host: &str, base: &str) -> auth_sources::LdapConfig {
+    auth_sources::LdapConfig::new(host, base)
 }
 
 #[tokio::test]
