@@ -191,6 +191,8 @@ fn kinds() -> Vec<(String, String)> {
     kinds.extend([
         "auth.sign_in",
         "auth.sign_out",
+        "auth.reverse_proxy_account_created",
+        "auth.reverse_proxy_refused",
         "user.password_changed",
         "token.created",
         "token.revoked",

@@ -19,6 +19,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [ssh-keys.md](ssh-keys.md) | SSH public keys: accepted types, fingerprints, one key per instance, the lookup for the SSH server |
+| [reverse-proxy-auth.md](reverse-proxy-auth.md) | Reverse-proxy authentication: the trusted header, who is believed, sessions, account creation, where it does not apply |
 | [../config.md](../config.md) | The configuration reference (generated) |
 | [../../PROVENANCE.md](../../PROVENANCE.md) | What may be read and ported |
 | [../../THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) | Ported code and its licenses |

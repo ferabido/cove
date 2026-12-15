@@ -317,3 +317,19 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
+
+## Reverse-proxy authentication (Gitea)
+
+- Source: Gitea, `services/auth/reverseproxy.go` (the user is named by a header of a reverse proxy, looked
+  up by name, created on demand with the e-mail address and full name of further headers, with an address
+  made up when none is sent)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-core/src/users/reverse_proxy.rs`
+- Changes: written in Rust; the header is believed only from the configured proxy addresses of the socket
+  (Gitea trusts whoever reaches it), account creation is governed by the registration policy and the e-mail
+  domain allow-list, the result is a real session instead of a per-request user, and every sign-in, creation
+  and refusal goes to the security log.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.

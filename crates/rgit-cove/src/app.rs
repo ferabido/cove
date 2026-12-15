@@ -257,6 +257,21 @@ impl Instance {
         }
         #[cfg_attr(not(feature = "web"), allow(unused_mut))]
         let mut auth = build_auth_web(&ctx);
+        match crate::reverse_proxy::HeaderAuth::from_settings(&settings.auth.reverse_proxy) {
+            Ok(Some(proxy_auth)) => {
+                tracing::info!("reverse-proxy authentication is on for the web interface");
+                auth = auth.with_reverse_proxy(Arc::new(proxy_auth));
+            }
+            Ok(None) => {}
+            Err((key, message)) => {
+                store.close().await;
+                return Err(StartError::Config(ConfigError::InvalidValue {
+                    key: key.to_owned(),
+                    origin: crate::config::Source::Default,
+                    message,
+                }));
+            }
+        }
         #[cfg_attr(not(feature = "web"), allow(unused_mut))]
         let mut setup_token = None;
         #[cfg(feature = "web")]

@@ -422,6 +422,18 @@ async fn start_session(
     client: Option<IpAddr>,
     user_agent: Option<&str>,
 ) -> Result<SignedIn, Error> {
+    start_session_by(ctx, authenticated, previous, client, user_agent, None).await
+}
+
+/// [`start_session`] for a sign-in that is not a password sign-in; `method` goes into the security log.
+pub(crate) async fn start_session_by(
+    ctx: &Ctx,
+    authenticated: users::Authenticated,
+    previous: Option<&str>,
+    client: Option<IpAddr>,
+    user_agent: Option<&str>,
+    method: Option<&str>,
+) -> Result<SignedIn, Error> {
     let secret = SessionSecret(random_value()?);
     let hash = hash_value(secret.expose());
     let user_id = authenticated.user.id;
@@ -437,7 +449,11 @@ async fn start_session(
     let device = user_agent.map(summarize_user_agent).unwrap_or_default();
     let address = client.map(|ip| ip.to_string()).unwrap_or_default();
     let new_device = !store::has_device(uow.tx(), user_id, &device).await?;
-    uow.audit(NewEntry::new(kinds::SIGN_IN).subject(user_id));
+    let mut entry = NewEntry::new(kinds::SIGN_IN).subject(user_id);
+    if let Some(method) = method {
+        entry = entry.detail("method", method);
+    }
+    uow.audit(entry);
     let expires_at = now.checked_add(SESSION_LIFETIME).ok_or(Error::Internal)?;
     let id = store::insert(
         uow.tx(),
