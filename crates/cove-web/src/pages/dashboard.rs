@@ -24,7 +24,7 @@ pub(crate) fn routes() -> Router<Ctx> {
 }
 
 /// The sort choices: the value in the URL and the catalogue key of its label.
-const SORTS: [(&str, &str, Sort, SortOrder); 6] = [
+const SORTS: [(&str, &str, Sort, SortOrder); 7] = [
     ("name-asc", "dashboard.sort_name_asc", Sort::Name, SortOrder::Asc),
     (
         "name-desc",
@@ -55,6 +55,12 @@ const SORTS: [(&str, &str, Sort, SortOrder); 6] = [
         "dashboard.sort_created_asc",
         Sort::Created,
         SortOrder::Asc,
+    ),
+    (
+        "stars-desc",
+        "dashboard.sort_stars_desc",
+        Sort::Stars,
+        SortOrder::Desc,
     ),
 ];
 
@@ -87,6 +93,7 @@ struct RepoRow {
     default_branch: String,
     empty: bool,
     updated: String,
+    stars: i64,
 }
 
 #[derive(Template)]
@@ -120,6 +127,7 @@ fn row(repo: &Repository) -> RepoRow {
         default_branch: repo.default_branch.clone(),
         empty: repo.empty,
         updated: i18n::ago(repo.updated_at.as_unix_millis() / 1000),
+        stars: i64::try_from(repo.star_count).unwrap_or(i64::MAX),
     }
 }
 

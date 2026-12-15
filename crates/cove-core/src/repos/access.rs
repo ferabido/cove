@@ -809,6 +809,32 @@ pub(crate) fn leave(actor: &Actor) -> Result<UserId, Error> {
     }
 }
 
+/// Star or unstar a repository: the signed-in user the actor acts for. The repository itself must be
+/// readable (checked with [`Wanted::REPOSITORY`] afterwards).
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden` (`System`, a deploy key, a token without
+/// `write:user` or read-only).
+pub(crate) fn star(actor: &Actor) -> Result<UserId, Error> {
+    match actor {
+        Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) | Actor::System => Err(Error::Forbidden),
+        Actor::User(user) => Ok(user.id()),
+        Actor::Token(token) => {
+            actor.require_scope(Scope::Category(Access::Write, ScopeCategory::User))?;
+            Ok(token.user())
+        }
+    }
+}
+
+/// The user the actor acts for, if it is one (`None` for `System`, anonymous actors and deploy keys).
+pub(crate) fn acting_user(actor: &Actor) -> Option<UserId> {
+    match actor {
+        Actor::User(user) => Some(user.id()),
+        Actor::Token(token) => Some(token.user()),
+        Actor::System | Actor::Anonymous | Actor::DeployKey(_) => None,
+    }
+}
+
 /// List the pending transfers one may accept: the user the actor acts for (`None` for `System`, who
 /// accepts none of its own).
 ///

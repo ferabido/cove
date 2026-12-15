@@ -30,7 +30,7 @@ macro_rules! repo_columns {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
          r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.created_at, r.updated_at, \
-         r.pushed_at"
+         r.pushed_at, r.star_count"
     };
 }
 
@@ -106,6 +106,8 @@ pub struct RepoRow {
     pub updated_at: Timestamp,
     /// Time of the last push; `None` until the first one (`0034_repository_pushed_at.sql`).
     pub pushed_at: Option<Timestamp>,
+    /// How many users starred it (`0052_stars.sql`).
+    pub star_count: i64,
 }
 
 /// What one user (the viewer of a query) holds on a repository besides owning it.
@@ -602,6 +604,22 @@ pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite>
     let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT {REPO_COLUMNS}, "));
     push_grant_columns(&mut query, viewer);
     query.push(" FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1");
+    query
+}
+
+/// [`select_with_grants`] over the repositories `starred_by` starred, with the time of the star as
+/// `starred_at` (`FROM repository_stars s JOIN repositories r JOIN users u`); conditions and the order
+/// follow.
+pub(crate) fn select_starred(viewer: Option<UserId>, starred_by: UserId) -> QueryBuilder<Sqlite> {
+    let mut query =
+        QueryBuilder::<Sqlite>::new(format!("SELECT {REPO_COLUMNS}, s.created_at AS starred_at, "));
+    push_grant_columns(&mut query, viewer);
+    query
+        .push(
+            " FROM repository_stars s JOIN repositories r ON r.id = s.repository_id \
+             JOIN users u ON u.id = r.owner_id WHERE s.user_id = ",
+        )
+        .push_bind(starred_by);
     query
 }
 

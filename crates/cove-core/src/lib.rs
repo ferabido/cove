@@ -47,6 +47,7 @@ pub mod sessions;
 pub mod setup;
 pub mod ssh_keys;
 pub mod ssh_url;
+pub mod stars;
 pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;

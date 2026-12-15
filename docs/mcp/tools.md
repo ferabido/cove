@@ -14,6 +14,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
@@ -675,6 +676,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -743,6 +745,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -787,6 +790,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -819,6 +823,110 @@ Result:
 | `message` | string | yes | What happened and how to undo it. |
 
 Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)
+
+## Toolset `stars`: Stars
+
+Star and unstar repositories, list who starred one and which repositories a user starred.
+
+### `star_repository`: Star a repository
+
+Star a repository you may read, as the signed-in user. Starring twice changes nothing. Returns the new star count. A token needs write:user and read:repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `repository_id` | integer | yes | The repository's id. |
+| `starred` | boolean | yes | You starred it now. |
+| `stars` | integer | yes | How many users starred it now. |
+
+Schemas: [`snapshots/star_repository.json`](../../crates/cove-mcp/snapshots/star_repository.json)
+
+### `unstar_repository`: Unstar a repository
+
+Take your star back from a repository. Unstarring a repository you did not star changes nothing. Returns the new star count.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `repository_id` | integer | yes | The repository's id. |
+| `starred` | boolean | yes | You starred it now. |
+| `stars` | integer | yes | How many users starred it now. |
+
+Schemas: [`snapshots/unstar_repository.json`](../../crates/cove-mcp/snapshots/unstar_repository.json)
+
+### `list_stargazers`: List stargazers
+
+List the users who starred a repository you may read, newest star first, one page at a time. The repository's stars field is the total.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most users on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of StargazerView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_stargazers.json`](../../crates/cove-mcp/snapshots/list_stargazers.json)
+
+### `list_starred_repositories`: List starred repositories
+
+List the repositories a user starred, newest star first, one page at a time. Shows only repositories you may read, so stars on private repositories stay private.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most repositories on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of StarredRepositoryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_starred_repositories.json`](../../crates/cove-mcp/snapshots/list_starred_repositories.json)
 
 ## Toolset `access`: Access
 
@@ -1147,6 +1255,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -1187,6 +1296,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -1227,6 +1337,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
@@ -1241,7 +1352,7 @@ Search repositories and users by text, sorted and paged; shows only what you may
 
 ### `search_repositories`: Search repositories
 
-Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, one page at a time. Use list_repositories to filter by visibility or name prefix.
+Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.
 
 - Effect: read-only
 - Token scopes: `read:repository`
@@ -1253,9 +1364,9 @@ Arguments:
 |---|---|---|---|
 | `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
 | `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
-| `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
+| `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest or most starred first otherwise, when omitted. |
 | `owner` | string | no | Only repositories of this user (name). |
-| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `sort` | `"name"`, `"updated"`, `"created"`, `"stars"` | no | `name` (default), `updated`, `created` or `stars`. |
 | `text` | string | no | Text the name or description contains (case does not matter, at most 100 characters); omit for every repository you may see. |
 
 Result:
@@ -1283,7 +1394,7 @@ Arguments:
 | `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
 | `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
 | `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
-| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `sort` | `"name"`, `"updated"`, `"created"`, `"stars"` | no | `name` (default), `updated` or `created` (`stars` is for repositories only and refused here). |
 | `text` | string | no | Text the name or display name contains (case does not matter, at most 100 characters); omit for every user you may see. |
 
 Result:
@@ -1311,7 +1422,7 @@ Arguments:
 | `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep text, sort and order the same. |
 | `limit` | integer | no | The most results on the page, 1 to 100; 50 when omitted. |
 | `order` | `"asc"`, `"desc"` | no | `asc` or `desc`; ascending for names, newest first for times when omitted. |
-| `sort` | `"name"`, `"updated"`, `"created"` | no | `name` (default), `updated` or `created`. |
+| `sort` | `"name"`, `"updated"`, `"created"`, `"stars"` | no | `name` (default), `updated` or `created`. |
 | `text` | string | no | Text the name or display name contains (case does not matter, at most 100 characters); omit for every organization you may see. |
 
 Result:
@@ -2000,6 +2111,7 @@ Result:
 | `owner_id` | integer | yes | The owner's user id. |
 | `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
 | `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
 | `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |

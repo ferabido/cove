@@ -591,3 +591,16 @@ span.reaction {
   color: var(--color-danger-text);
   font-weight: 600;
 }
+
+/* Stars (E13.6): the star button and count in the repository header ------------------------------- */
+
+.repo-stars {
+  margin-left: auto;
+  font-size: var(--text-md);
+  font-weight: normal;
+  gap: var(--space-2);
+}
+
+.repo-stars form {
+  display: inline;
+}

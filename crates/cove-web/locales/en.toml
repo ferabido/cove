@@ -298,6 +298,7 @@ sort_updated_desc = "Recently updated"
 sort_updated_asc = "Least recently updated"
 sort_created_desc = "Newest"
 sort_created_asc = "Oldest"
+sort_stars_desc = "Most stars"
 no_match = "No repository matches"
 no_match_text = "Try another name or clear the filter."
 clear = "Clear the filter"
@@ -319,6 +320,19 @@ tab_issues = "Issues"
 tab_labels = "Labels"
 tab_milestones = "Milestones"
 tab_projects = "Projects"
+
+[stars]
+star = "Star"
+unstar = "Unstar"
+count_label = { one = "{n} star, show who starred", other = "{n} stars, show who starred" }
+stargazers = "Stargazers"
+stargazers_title = "Stargazers of {repo}"
+no_stargazers = "Nobody has starred this repository yet"
+starred_when = "starred {when}"
+starred_own = "Starred repositories"
+starred_title = "Repositories starred by {user}"
+starred_heading = "Starred repositories"
+no_starred = "No starred repositories to show"
 
 [repo_new]
 title = "New repository"

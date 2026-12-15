@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use cove_auth_web::Viewer;
 use cove_core::repos::{self, RepoAccess, RepoRef, Visibility};
+use cove_core::stars;
 use cove_core::{Ctx, Error};
 
 use super::shell::sign_in_url;
@@ -24,6 +25,16 @@ pub(crate) struct RepoHeader {
     pub(crate) can_write: bool,
     /// The tab to mark: `issues`, `labels` or `milestones`.
     pub(crate) active: &'static str,
+    /// How many users starred the repository.
+    pub(crate) star_count: i64,
+    /// The viewer starred it.
+    pub(crate) starred: bool,
+    /// Somebody is signed in (the star button is a form; else only the count is shown).
+    pub(crate) signed_in: bool,
+    /// The CSRF token of the star form.
+    pub(crate) csrf: String,
+    /// Where the star form leads back to: the page the header is on.
+    pub(crate) return_to: String,
 }
 
 impl RepoHeader {
@@ -54,6 +65,10 @@ pub(crate) async fn load(
         Visibility::Internal => ("repo.visibility_internal", "internal"),
         Visibility::Private => ("repo.visibility_private", "private"),
     };
+    let starred = viewer.is_signed_in()
+        && stars::is_starred(ctx, viewer.actor(), repo.id)
+            .await
+            .unwrap_or(false);
     Ok(RepoHeader {
         owner: repo.owner.name,
         name: repo.name,
@@ -62,6 +77,11 @@ pub(crate) async fn load(
         archived: repo.archived,
         can_write: repo.permission >= RepoAccess::Write && viewer.is_signed_in(),
         active,
+        star_count: i64::try_from(repo.star_count).unwrap_or(i64::MAX),
+        starred,
+        signed_in: viewer.is_signed_in(),
+        csrf: viewer.csrf().as_str().to_owned(),
+        return_to: path.to_owned(),
     })
 }
 

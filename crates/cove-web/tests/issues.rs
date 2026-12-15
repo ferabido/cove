@@ -814,11 +814,12 @@ async fn issue_pages_stay_within_the_query_budget() {
     let paths = [
         // One more than before for the pinned issues above the unfiltered first page (E10.16).
         // Two more for the project filter and the bulk bar's project choices (E21.4).
-        ("/alice/demo/issues", 19),
-        ("/alice/demo/issues?label=bug&q=issue&sort=comments-desc", 17),
-        ("/alice/demo/issues/new", 14),
-        ("/alice/demo/labels", 12),
-        ("/alice/demo/milestones", 10),
+        // One more for "did the viewer star it" of the repository header (E13.6).
+        ("/alice/demo/issues", 20),
+        ("/alice/demo/issues?label=bug&q=issue&sort=comments-desc", 18),
+        ("/alice/demo/issues/new", 15),
+        ("/alice/demo/labels", 13),
+        ("/alice/demo/milestones", 11),
         ("/issues", 8),
         ("/issues?tab=mentioned&state=closed", 8),
     ];

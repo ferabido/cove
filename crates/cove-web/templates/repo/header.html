@@ -3,7 +3,13 @@
 <div class="repo-header" id="repo-header">
 <h1 class="repo-title">{{ m::icon("book-marked") }}<a href="/{{ repo.owner }}">{{ repo.owner }}</a><span class="muted">/</span><a href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.name }}</a>
 <span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
-{%- if repo.archived %}<span class="badge">{{ crate::i18n::t("repo.archived") }}</span>{%- endif %}</h1>
+{%- if repo.archived %}<span class="badge">{{ crate::i18n::t("repo.archived") }}</span>{%- endif %}
+<span class="repo-stars cluster" id="repo-stars">
+{%- if repo.signed_in %}
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/{% if repo.starred %}unstar{% else %}star{% endif %}" data-swap="repo-header"><input type="hidden" name="_csrf" value="{{ repo.csrf }}"><input type="hidden" name="return_to" value="{{ repo.return_to }}"><button class="btn btn-sm" type="submit" id="star-button"{% if repo.starred %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m::icon_sm("star") }}{% if repo.starred %}{{ crate::i18n::t("stars.unstar") }}{% else %}{{ crate::i18n::t("stars.star") }}{% endif %}</button></form>
+{%- endif %}
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
+</span></h1>
 <nav class="tabs" aria-label="{{ crate::i18n::t("repo.nav") }}">
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/issues"{% if repo.active == "issues" %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("repo.tab_issues") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/labels"{% if repo.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>

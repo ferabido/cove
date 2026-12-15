@@ -29,6 +29,7 @@ mod settings;
 mod setup;
 pub(crate) mod shell;
 mod sign_up;
+mod stars;
 
 pub(crate) use setup::SETUP_PATH;
 
@@ -59,5 +60,6 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(security_log::routes())
         .merge(settings::routes())
         .merge(setup::routes())
+        .merge(stars::routes())
         .merge(sign_up::routes())
 }

@@ -184,6 +184,11 @@
         "minimum": 0,
         "type": "integer"
       },
+      "stars": {
+        "description": "How many users starred it.",
+        "minimum": 0,
+        "type": "integer"
+      },
       "updated_at": {
         "description": "When its settings last changed (RFC 3339, UTC).",
         "type": "string"
@@ -209,6 +214,7 @@
       "object_format",
       "empty",
       "size_bytes",
+      "stars",
       "clone_url_http",
       "clone_url_ssh",
       "permission",

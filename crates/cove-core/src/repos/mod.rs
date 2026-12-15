@@ -165,6 +165,8 @@ pub struct Repository {
     pub archived: bool,
     /// When it was archived; `None` while it is not.
     pub archived_at: Option<Timestamp>,
+    /// How many users starred it ([`crate::stars`]).
+    pub star_count: u64,
     /// Where to clone it from.
     pub clone_urls: CloneUrls,
     /// What the actor may do with it.
@@ -853,6 +855,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         git_size: u64::try_from(row.git_size).unwrap_or(0),
         archived: row.archived,
         archived_at: row.archived_at,
+        star_count: u64::try_from(row.star_count).unwrap_or(0),
         clone_urls: CloneUrls {
             http: format!("{}/{}/{}.git", ctx.base_url(), row.owner_name, row.name),
             ssh: ctx.ssh_clone_url(&row.owner_name, &row.name),

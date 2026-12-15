@@ -296,6 +296,7 @@ sort_updated_desc = "Zuletzt geändert"
 sort_updated_asc = "Am längsten unverändert"
 sort_created_desc = "Neueste"
 sort_created_asc = "Älteste"
+sort_stars_desc = "Meiste Sterne"
 no_match = "Kein Repository passt"
 no_match_text = "Versuche einen anderen Namen oder entferne den Filter."
 clear = "Filter entfernen"
@@ -317,6 +318,19 @@ tab_issues = "Issues"
 tab_labels = "Labels"
 tab_milestones = "Meilensteine"
 tab_projects = "Projekte"
+
+[stars]
+star = "Markieren"
+unstar = "Markierung entfernen"
+count_label = { one = "{n} Stern, anzeigen wer markiert hat", other = "{n} Sterne, anzeigen wer markiert hat" }
+stargazers = "Sternmarkierungen"
+stargazers_title = "Sternmarkierungen von {repo}"
+no_stargazers = "Noch niemand hat dieses Repository mit einem Stern markiert"
+starred_when = "markiert {when}"
+starred_own = "Markierte Repositories"
+starred_title = "Von {user} markierte Repositories"
+starred_heading = "Markierte Repositories"
+no_starred = "Keine markierten Repositories zu zeigen"
 
 [repo_new]
 title = "Neues Repository"

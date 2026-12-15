@@ -14,7 +14,8 @@
         "enum": [
           "name",
           "updated",
-          "created"
+          "created",
+          "stars"
         ],
         "type": "string"
       }
@@ -33,7 +34,7 @@
       },
       "order": {
         "$ref": "#/$defs/OrderArg",
-        "description": "`asc` or `desc`; ascending for names, newest first for times when omitted."
+        "description": "`asc` or `desc`; ascending for names, newest or most starred first otherwise, when omitted."
       },
       "owner": {
         "description": "Only repositories of this user (name).",
@@ -41,7 +42,7 @@
       },
       "sort": {
         "$ref": "#/$defs/SortArg",
-        "description": "`name` (default), `updated` or `created`."
+        "description": "`name` (default), `updated`, `created` or `stars`."
       },
       "text": {
         "description": "Text the name or description contains (case does not matter, at most 100 characters); omit for\nevery repository you may see.",
@@ -137,6 +138,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "stars": {
+            "description": "How many users starred it.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "updated_at": {
             "description": "When its settings last changed (RFC 3339, UTC).",
             "type": "string"
@@ -162,6 +168,7 @@
           "object_format",
           "empty",
           "size_bytes",
+          "stars",
           "clone_url_http",
           "clone_url_ssh",
           "permission",
