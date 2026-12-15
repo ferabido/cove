@@ -22,7 +22,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
 ## Toolset `instance`: Instance
 
@@ -4676,6 +4676,29 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/delete_job.json`](../../crates/cove-mcp/snapshots/delete_job.json)
+
+### `send_test_mail`: Send a test e-mail
+
+Queue a test e-mail to an address, to check that the instance's mail settings work. The message is delivered by a background job with retries: use list_jobs (name mail.send) to see whether it was delivered (the job disappears) or failed (a dead job with the error). Fails with a conflict when the instance sends no e-mail (mail.enabled is off). Administrators only.
+
+- Effect: writes, open world
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `to` | string | yes | The address to send the test message to. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happens next. |
+| `to` | string | yes | The address the message goes to. |
+
+Schemas: [`snapshots/send_test_mail.json`](../../crates/cove-mcp/snapshots/send_test_mail.json)
 
 ### `list_oidc_signing_keys`: List OpenID Connect signing keys
 

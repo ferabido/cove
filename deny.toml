@@ -18,6 +18,8 @@ allow = [
     # Unicode data tables of finl_unicode (comrak): permissive, OSI approved.
     "Unicode-DFS-2016",
     "MPL-2.0",
+    # quoted_printable (lettre, E13.3): the BSD Zero Clause License is permissive (public-domain-like).
+    "0BSD",
 ]
 confidence-threshold = 0.9
 

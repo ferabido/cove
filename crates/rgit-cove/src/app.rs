@@ -454,7 +454,8 @@ pub(crate) async fn build_ctx(
         .repositories(repos)
         .fallback_base_url(base_url(settings, addr))
         .events(event_bus(observer, &notifier))
-        .sign_in_limits(sign_in_limits(settings));
+        .sign_in_limits(sign_in_limits(settings))
+        .mail(crate::mail::policy(settings));
     if settings
         .base_url
         .as_deref()

@@ -35,6 +35,8 @@ pub struct Settings {
     pub maintenance: MaintenanceSettings,
     /// Background jobs (E01.11).
     pub jobs: JobsSettings,
+    /// Outgoing e-mail (E13.3).
+    pub mail: MailSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -58,6 +60,7 @@ impl Default for Settings {
             mcp: McpSettings::default(),
             maintenance: MaintenanceSettings::default(),
             jobs: JobsSettings::default(),
+            mail: MailSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -235,6 +238,109 @@ impl Default for JobsSettings {
             dead_retention_days: 30,
         }
     }
+}
+
+/// Outgoing e-mail (E13.3; docs/dev/mail.md): notification mails and account mails (address verification,
+/// password reset). Mail is sent only by background jobs, with retries. There is no sendmail transport: the
+/// server starts no child process.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MailSettings {
+    /// Send e-mail. Off: nothing is queued, the pages for password reset and address verification are
+    /// not offered.
+    pub enabled: bool,
+    /// Where messages go.
+    pub transport: MailTransport,
+    /// The SMTP server's host name.
+    pub host: String,
+    /// The SMTP port. 0: 587 for `starttls`, 465 for `tls`, 25 for `none`.
+    pub port: u16,
+    /// How the connection is secured.
+    pub security: MailSecurity,
+    /// The user name for `AUTH PLAIN` / `AUTH LOGIN`; unset: no login.
+    pub user: Option<String>,
+    /// The password. Better set through the environment (`COVE_MAIL_PASSWORD`) or `password_file`; it is
+    /// never logged or shown.
+    pub password: Option<String>,
+    /// A file holding the password (one line); wins over `password`.
+    pub password_file: Option<PathBuf>,
+    /// The sender: `noreply@example.org` or `Forge <noreply@example.org>`.
+    pub from: String,
+    /// The name sent in `EHLO`; empty: this machine's host name.
+    pub helo_name: String,
+    /// Seconds to wait for connecting and for each answer of the server.
+    pub timeout_secs: u64,
+    /// Accept a server certificate that does not verify. Dangerous: removes the protection against
+    /// a man in the middle.
+    pub accept_invalid_certs: bool,
+    /// The directory the `log` transport writes `.eml` files into; unset: the log only.
+    pub log_dir: Option<PathBuf>,
+    /// Delivery attempts of one message before the job is dead.
+    pub max_attempts: u32,
+    /// The language of mails to users who chose none: `en` or `de`.
+    pub default_language: String,
+}
+
+impl std::fmt::Debug for MailSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MailSettings")
+            .field("enabled", &self.enabled)
+            .field("transport", &self.transport)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("security", &self.security)
+            .field("user", &self.user)
+            .field("password", &self.password.as_ref().map(|_| "***"))
+            .field("password_file", &self.password_file)
+            .field("from", &self.from)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for MailSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            transport: MailTransport::Smtp,
+            host: String::new(),
+            port: 0,
+            security: MailSecurity::StartTls,
+            user: None,
+            password: None,
+            password_file: None,
+            from: "rgit-cove <noreply@localhost>".to_owned(),
+            helo_name: String::new(),
+            timeout_secs: 30,
+            accept_invalid_certs: false,
+            log_dir: None,
+            max_attempts: 8,
+            default_language: "en".to_owned(),
+        }
+    }
+}
+
+/// Where mail goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MailTransport {
+    /// An SMTP server.
+    #[default]
+    Smtp,
+    /// The log (and files), for development.
+    Log,
+}
+
+/// How the SMTP connection is secured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MailSecurity {
+    /// `STARTTLS`, required (port 587).
+    #[default]
+    StartTls,
+    /// TLS from the first byte (port 465).
+    Tls,
+    /// No encryption (a trusted local relay).
+    None,
 }
 
 /// Rate limiting (E20.1; docs/concept/08-security.md). Limits are per client address (IPv6 by its /64),
@@ -510,6 +616,96 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`."
+    ),
+    key!(
+        "mail.enabled",
+        None,
+        "boolean",
+        "Send e-mail: notification mails, address verification and password reset. Off: nothing is queued and the pages for password reset and address verification are not offered."
+    ),
+    key!(
+        "mail.transport",
+        None,
+        "`smtp` or `log`",
+        "`smtp` delivers to an SMTP server (`mail.host`). `log` writes every message to the log (and to `mail.log_dir`) for development. There is no sendmail transport: the server starts no child process."
+    ),
+    key!(
+        "mail.host",
+        None,
+        "string (host name)",
+        "The SMTP server. The certificate of the server must be valid for this name."
+    ),
+    key!(
+        "mail.port",
+        None,
+        "integer",
+        "The SMTP port. 0: 587 for `starttls`, 465 for `tls`, 25 for `none`."
+    ),
+    key!(
+        "mail.security",
+        None,
+        "`starttls`, `tls` or `none`",
+        "`starttls` upgrades the connection and refuses a server that does not offer it; `tls` encrypts from the first byte; `none` sends in clear (a trusted local relay only)."
+    ),
+    key!(
+        "mail.user",
+        None,
+        "string",
+        "The user name for `AUTH PLAIN` / `AUTH LOGIN`. Unset: no login."
+    ),
+    key!(
+        "mail.password",
+        None,
+        "string (secret)",
+        "The password of `mail.user`. Prefer the environment variable or `mail.password_file` over the config file. It is never logged, and `config show` prints `***`."
+    ),
+    key!(
+        "mail.password_file",
+        None,
+        "path",
+        "A file holding the password of `mail.user` (one line); wins over `mail.password`."
+    ),
+    key!(
+        "mail.from",
+        None,
+        "string (address)",
+        "The sender of every message: `noreply@example.org` or `Forge <noreply@example.org>`."
+    ),
+    key!(
+        "mail.helo_name",
+        None,
+        "string (host name)",
+        "The name sent in `EHLO`. Empty: this machine's host name."
+    ),
+    key!(
+        "mail.timeout_secs",
+        None,
+        "integer (seconds)",
+        "How long to wait for connecting and for each answer of the SMTP server before the attempt fails (and is retried later)."
+    ),
+    key!(
+        "mail.accept_invalid_certs",
+        None,
+        "boolean",
+        "Accept a server certificate that does not verify (self-signed, wrong name). Dangerous: it removes the protection TLS gives against a man in the middle."
+    ),
+    key!(
+        "mail.log_dir",
+        None,
+        "path",
+        "With `mail.transport = log`: also write every message as an `.eml` file into this directory."
+    ),
+    key!(
+        "mail.max_attempts",
+        None,
+        "integer",
+        "How often delivery of one message is tried (with `jobs.backoff_*` between the attempts) before the job is dead; administrators see dead jobs with `list_jobs`."
+    ),
+    key!(
+        "mail.default_language",
+        None,
+        "`en` or `de`",
+        "The language of mails to users who have chosen none."
     ),
     key!(
         "git.max_concurrent_packs",
@@ -986,6 +1182,13 @@ fn sample_table() -> Table {
             user_content_host: Some(String::new()),
             ..SecuritySettings::default()
         },
+        mail: MailSettings {
+            user: Some(String::new()),
+            password: Some(String::new()),
+            password_file: Some(PathBuf::new()),
+            log_dir: Some(PathBuf::new()),
+            ..MailSettings::default()
+        },
         bootstrap: BootstrapSettings {
             admin_name: Some(String::new()),
             admin_email: Some(String::new()),
@@ -1226,6 +1429,12 @@ impl Loaded {
                 .iter()
                 .find(|(k, _)| k == info.key)
                 .map_or_else(|| "(unset)".to_owned(), |(_, v)| v.to_string());
+            // A secret is never printed.
+            let value = if info.key == "mail.password" && value != "(unset)" {
+                "\"***\"".to_owned()
+            } else {
+                value
+            };
             let source = self.sources.get(info.key).cloned().unwrap_or(Source::Default);
             out.push_str(&format!("{:<width$} = {value}  ({source})\n", info.key));
         }
@@ -1474,6 +1683,34 @@ mod tests {
             }
         );
         assert!(l.show().contains("(env COVE_BOOTSTRAP_TOKEN_FILE)"));
+    }
+
+    #[test]
+    fn the_mail_password_comes_from_the_environment_and_is_never_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut i = input(&dir);
+        i.env = env(&[
+            ("COVE_MAIL_ENABLED", "true"),
+            ("COVE_MAIL_HOST", "smtp.example.org"),
+            ("COVE_MAIL_SECURITY", "tls"),
+            ("COVE_MAIL_USER", "mailer"),
+            ("COVE_MAIL_PASSWORD", "hunter2-secret"),
+        ]);
+        let l = Settings::load(&i).unwrap();
+        let mail = &l.settings.mail;
+        assert!(mail.enabled);
+        assert_eq!(mail.security, MailSecurity::Tls);
+        assert_eq!(mail.password.as_deref(), Some("hunter2-secret"));
+        let shown = l.show();
+        assert!(!shown.contains("hunter2-secret"), "{shown}");
+        assert!(
+            shown.contains("mail.password") && shown.contains("\"***\""),
+            "{shown}"
+        );
+        assert!(!format!("{mail:?}").contains("hunter2-secret"));
+        // Unset it stays unset.
+        let shown = Settings::load(&input(&dir)).unwrap().show();
+        assert!(shown.contains("mail.password") && shown.contains("(unset)"));
     }
 
     #[test]

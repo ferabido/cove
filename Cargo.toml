@@ -17,6 +17,7 @@ cove-core = { path = "crates/cove-core" }
 cove-store = { path = "crates/cove-store" }
 cove-git = { path = "crates/cove-git" }
 cove-jobs = { path = "crates/cove-jobs" }
+cove-mail = { path = "crates/cove-mail" }
 cove-transport = { path = "crates/cove-transport" }
 cove-mcp = { path = "crates/cove-mcp" }
 cove-web = { path = "crates/cove-web" }
@@ -69,6 +70,10 @@ yaml-rust2 = "0.13"
 strsim = "0.11"
 # Form bodies of the sign-in pages and the CSRF check (already in the tree through axum and reqwest).
 serde_urlencoded = "0.7"
+
+# Outgoing e-mail (E13.3): lettre (MIT) with rustls (ring) and the system trust store; no native-tls, no
+# sendmail transport (the server starts no child process), no connection pool.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
 
 # Logging and errors
 tracing = "0.1"
@@ -135,6 +140,8 @@ ammonia = "4"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 # Tests
+# The in-process SMTP sink of `cove-test` speaks TLS (STARTTLS and implicit TLS); ring only, like the rest of the tree.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "http2"] }
 scraper = "0.24"

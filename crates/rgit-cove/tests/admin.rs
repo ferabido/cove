@@ -453,6 +453,67 @@ async fn exchange(socket: &Path, lines: &[&str]) -> Vec<Value> {
 }
 
 #[tokio::test]
+async fn admin_mail_test_queues_a_message_the_running_server_delivers() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("mails");
+    let server = TestServer::builder()
+        .settings({
+            let out = out.clone();
+            move |s| {
+                s.mail.enabled = true;
+                s.mail.transport = cove_test::MailTransport::Log;
+                s.mail.log_dir = Some(out);
+                s.jobs.poll_interval_ms = 50;
+            }
+        })
+        .start()
+        .await;
+    let data = server.data_dir().to_owned();
+    let cwd = server.root().join("cwd");
+    std::fs::create_dir(&cwd).unwrap();
+
+    let bad = admin_async(&cwd, &data, &["mail", "test", "nobody"], None)
+        .await
+        .failure();
+    assert!(bad.contains("e-mail address"), "{bad}");
+    let done = admin_async(&cwd, &data, &["mail", "test", "root@example.org"], None)
+        .await
+        .success();
+    assert!(
+        done.stdout()
+            .starts_with("test message to root@example.org queued")
+    );
+    for _ in 0..100 {
+        if std::fs::read_dir(&out).is_ok_and(|mut d| d.next().is_some()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(std::fs::read_dir(&out).unwrap().next().is_some());
+    let json = admin_async(&cwd, &data, &["--json", "mail", "test", "root@example.org"], None)
+        .await
+        .success()
+        .json();
+    assert_eq!(json["queued"], "root@example.org");
+    server.shutdown().await;
+
+    // Without mail.enabled the command says why.
+    let tmp = tempfile::tempdir().unwrap();
+    let server = TestServer::start().await;
+    let cwd = tmp.path();
+    let off = admin_async(
+        cwd,
+        server.data_dir(),
+        &["mail", "test", "root@example.org"],
+        None,
+    )
+    .await
+    .failure();
+    assert!(off.contains("mail.enabled"), "{off}");
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn control_protocol_is_versioned_and_refuses_what_it_does_not_know() {
     let server = TestServer::start().await;
     let socket = control::socket_path(server.data_dir());

@@ -13,6 +13,7 @@ pub mod issue_planning;
 pub mod issue_templates;
 pub mod issues;
 pub mod jobs;
+pub mod mail;
 pub mod notifications;
 pub mod oidc;
 pub mod orgs;
@@ -187,6 +188,7 @@ pub fn registry() -> Registry {
     admin::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
+    mail::register(&mut registry);
     oidc::register(&mut registry);
     registry
 }

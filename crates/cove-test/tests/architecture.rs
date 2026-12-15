@@ -61,8 +61,9 @@ const INTERFACES: &[&str] = &[
     "cove-api",
 ];
 
-/// Foundation crates that depend on no other workspace crate: they take text and ids and return HTML.
-const LEAF_FOUNDATIONS: &[&str] = &["cove-markup"];
+/// Foundation crates that depend on no other workspace crate: they take text and ids and return HTML
+/// (`cove-markup`), or deliver finished messages (`cove-mail`).
+const LEAF_FOUNDATIONS: &[&str] = &["cove-markup", "cove-mail"];
 
 /// The workspace crates an interface may depend on (normal and build dependencies): the services, and the
 /// browser sessions over HTTP (an interface itself, which holds no rules either).

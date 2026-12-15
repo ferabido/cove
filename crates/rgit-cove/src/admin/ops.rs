@@ -134,6 +134,11 @@ pub enum AdminOp {
         /// The token's id.
         id: TokenId,
     },
+    /// Queue a test e-mail (E13.3).
+    MailTest {
+        /// The address to send it to.
+        to: String,
+    },
 }
 
 impl AdminOp {
@@ -149,6 +154,7 @@ impl AdminOp {
             Self::TokenCreate { .. } => "token_create",
             Self::TokenList { .. } => "token_list",
             Self::TokenRevoke { .. } => "token_revoke",
+            Self::MailTest { .. } => "mail_test",
         }
     }
 }
@@ -177,6 +183,11 @@ pub enum AdminOutput {
     TokenRevoked {
         /// Its id.
         id: TokenId,
+    },
+    /// The test e-mail is queued (mail test).
+    MailQueued {
+        /// The address it goes to.
+        to: String,
     },
 }
 
@@ -525,6 +536,12 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
         AdminOp::TokenRevoke { id } => {
             tokens::revoke_token(ctx, system, id).await?;
             AdminOutput::TokenRevoked { id }
+        }
+        AdminOp::MailTest { to } => {
+            cove_core::mail::send_test_mail(ctx, system, &to).await?;
+            AdminOutput::MailQueued {
+                to: to.trim().to_owned(),
+            }
         }
     };
     Ok(output)

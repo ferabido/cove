@@ -1,0 +1,30 @@
+Subject: [Forge] Test message
+
+=== text ===
+Test message
+
+This is a test message from Forge. If you can read it, sending e-mail works.
+
+Requested by user 1.
+
+Open the forge:
+https://forge.example.org
+
+-- 
+You receive this message from Forge (https://forge.example.org).
+=== html ===
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Test message</title></head>
+<body style="margin:0;padding:16px;background:#f4f4f5;font-family:sans-serif;color:#18181b">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;padding:24px;border-radius:6px">
+<h1 style="font-size:20px;margin:0 0 16px">Test message</h1>
+<p style="margin:0 0 16px;line-height:1.5">This is a test message from Forge. If you can read it, sending e-mail works.</p>
+<p style="margin:0 0 16px;line-height:1.5">Requested by user 1.</p>
+<p style="margin:0 0 16px"><a href="https://forge.example.org" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:4px">Open the forge</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:#52525b;word-break:break-all">https://forge.example.org</p>
+<hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 12px">
+<p style="margin:0 0 4px;font-size:12px;color:#71717a">You receive this message from Forge (https://forge.example.org).</p>
+</div>
+</body>
+</html>

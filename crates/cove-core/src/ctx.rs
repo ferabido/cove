@@ -10,6 +10,7 @@ use crate::actor::Actor;
 use crate::clock::{Clock, SystemClock};
 use crate::events::EventBus;
 use crate::instance::{self, InstanceSettings, Settings};
+use crate::mail::MailPolicy;
 use crate::oauth::ClientMetadataFetcher;
 use crate::oauth::clients::RegistrationThrottle;
 use crate::sessions::{SignInLimits, SignInThrottle};
@@ -38,6 +39,7 @@ struct Inner {
     sign_ins: SignInThrottle,
     registrations: RegistrationThrottle,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
+    mail: MailPolicy,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -91,6 +93,7 @@ impl Ctx {
             initial_password_params: PasswordParams::DEFAULT,
             metadata_fetcher: None,
             sign_in_limits: SignInLimits::default(),
+            mail: MailPolicy::default(),
         }
     }
 
@@ -124,6 +127,17 @@ impl Ctx {
     /// Where the repositories live and the typed git operations on them.
     pub(crate) fn repos(&self) -> &RepoStorage {
         &self.inner.repos
+    }
+
+    /// How the instance sends e-mail (E13.3): whether it does at all, and the default language.
+    pub fn mail_policy(&self) -> &MailPolicy {
+        &self.inner.mail
+    }
+
+    /// Whether the instance sends e-mail (`mail.enabled`). Without it nothing is queued and the pages for
+    /// password reset and address verification are not offered.
+    pub fn mail_enabled(&self) -> bool {
+        self.inner.mail.enabled
     }
 
     /// The public URL of the instance, without a trailing `/` (clone URLs, links): the one the wiring
@@ -226,6 +240,7 @@ pub struct CtxBuilder {
     initial_password_params: PasswordParams,
     metadata_fetcher: Option<Arc<dyn ClientMetadataFetcher>>,
     sign_in_limits: SignInLimits,
+    mail: MailPolicy,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -297,6 +312,12 @@ impl CtxBuilder {
         self
     }
 
+    /// How the instance sends e-mail (default: it does not).
+    pub fn mail(mut self, policy: MailPolicy) -> Self {
+        self.mail = policy;
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -337,6 +358,7 @@ impl CtxBuilder {
                 sign_ins: SignInThrottle::new(self.sign_in_limits),
                 registrations: RegistrationThrottle::default(),
                 metadata_fetcher: self.metadata_fetcher,
+                mail: self.mail,
             }),
         })
     }

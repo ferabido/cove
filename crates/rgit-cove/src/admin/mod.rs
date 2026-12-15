@@ -63,6 +63,23 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: TokenCommand,
     },
+    /// Outgoing e-mail.
+    Mail {
+        /// What to do.
+        #[command(subcommand)]
+        command: MailCommand,
+    },
+}
+
+/// `rgit-cove admin mail ...`
+#[derive(Debug, Subcommand)]
+pub enum MailCommand {
+    /// Queue a test e-mail, to check the `mail.*` settings. The running server delivers it (a stopped
+    /// instance at the next start); a failure shows as a dead job (the MCP tool `list_jobs`).
+    Test {
+        /// The address to send the test message to.
+        to: String,
+    },
 }
 
 /// `rgit-cove admin user ...`
@@ -360,6 +377,9 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
             )),
             TokenCommand::Revoke { id } => single(AdminOp::TokenRevoke { id }),
         },
+        AdminCommand::Mail { command } => match command {
+            MailCommand::Test { to } => single(AdminOp::MailTest { to }),
+        },
     }
 }
 
@@ -606,6 +626,7 @@ fn json_output(output: AdminOutput) -> Value {
         AdminOutput::TokenCreated(created) => serde_json::to_value(created).unwrap_or_default(),
         AdminOutput::Tokens(page) => serde_json::to_value(page).unwrap_or_default(),
         AdminOutput::TokenRevoked { id } => json!({ "revoked": id }),
+        AdminOutput::MailQueued { to } => json!({ "queued": to }),
     }
 }
 
@@ -655,6 +676,9 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
             text
         }
         (_, AdminOutput::TokenRevoked { id }) => format!("access token {id} revoked\n"),
+        (_, AdminOutput::MailQueued { to }) => {
+            format!("test message to {to} queued; the server delivers it within seconds\n")
+        }
     }
 }
 
@@ -825,6 +849,7 @@ fn conflict_message(op: &AdminOp, code: Option<&str>) -> String {
             format!("the e-mail address {email} belongs to another user")
         }
         (Some("email_taken"), _) => "the e-mail address belongs to another user".to_owned(),
+        (Some("mail_disabled"), _) => "the instance sends no e-mail (set mail.enabled)".to_owned(),
         (Some("last_admin"), _) => "this would leave the instance without an active administrator".to_owned(),
         (Some("admin_exists"), _) => "the instance has an administrator already".to_owned(),
         (Some("already_exists"), _) => "it exists already".to_owned(),
@@ -842,7 +867,7 @@ fn field_message(op: &AdminOp, field: &str, code: &str) -> String {
             Some((cove_core::tokens::TOKEN_NAME_MAX_LEN, "characters")),
         ),
         "name" => ("the name", Some((NAME_MAX_LEN, "characters"))),
-        "email" => ("the e-mail address", Some((EMAIL_MAX_LEN, "bytes"))),
+        "email" | "to" => ("the e-mail address", Some((EMAIL_MAX_LEN, "bytes"))),
         "display_name" => ("the display name", Some((DISPLAY_NAME_MAX_LEN, "characters"))),
         "password" | "new" => ("the password", Some((PASSWORD_MAX_LEN, "characters"))),
         "scopes" => ("the scopes", None),
