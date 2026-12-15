@@ -90,9 +90,22 @@ jobs:
         run: >
           cargo install --git https://github.com/BaamStudios/rgit
           --rev ${{ steps.rgit.outputs.rev }} --locked --root ~/rgit-client rgit-cli
+      # Reference repositories of the budget tests (E24.3, docs/dev/budgets.md): the medium one is built by
+      # scripts/reference-repos.sh and cached by the hash of its generator, so a change of the generator
+      # builds it again. The budget tests (crates/cove-test/tests/budgets.rs) then run with the `ci` profile
+      # as part of the test step below.
+      - name: Cache the reference repositories
+        uses: actions/cache@v4
+        with:
+          path: ~/reference-repos
+          key: reference-repos-${{ hashFiles('crates/cove-test/src/reference.rs') }}
+      - name: Prepare the reference repositories
+        run: scripts/reference-repos.sh medium --dir ~/reference-repos
       - name: Tests (unit, integration, benches as tests)
         run: cargo test --workspace --all-targets --no-fail-fast
         env:
+          COVE_REFERENCE_DIR: /home/runner/reference-repos
+          COVE_BUDGET_PROFILE: ci
           COVE_TEST_RGIT: /home/runner/rgit-client/bin/rgit
           # A missing client must fail the run, never skip a cell.
           COVE_TEST_REQUIRE_CLIENTS: "1"

@@ -873,6 +873,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "toml",
 ]
 
 [[package]]

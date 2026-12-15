@@ -18,6 +18,8 @@ ring = { workspace = true, features = ["alloc"] }
 rgit-cove.workspace = true
 cove-core.workspace = true
 cove-store.workspace = true
+cove-git.workspace = true
+toml.workspace = true
 cove-transport.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
@@ -32,5 +34,4 @@ futures-util.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 
 [dev-dependencies]
-cove-git.workspace = true
 cove-mail.workspace = true

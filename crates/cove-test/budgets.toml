@@ -1,0 +1,72 @@
+# Service budgets (E24.3, docs/dev/budgets.md): the one place where the limits live.
+#
+# Two profiles with the same names:
+#   ci    the medium reference repository (3,000 commits), generous limits, runs in CI
+#   local the large reference repository (100,000 commits, 50,000 files), the real limits
+# `ms` is wall-clock time, `queries` the queries the store ran, `bytes` the size of the result as the
+# test reports it. A limit that is absent is not checked. Add a budget with the same name to BOTH profiles
+# (a unit test in budget.rs enforces it); calibrate with COVE_BUDGET_REPORT=<file>.
+
+[ci]
+repository = "medium"
+
+[ci.limits."repos.get"]
+ms = 2000
+queries = 4
+bytes = 4000
+
+[ci.limits."repos.list"]
+ms = 2000
+queries = 4
+bytes = 8000
+
+[ci.limits."git.ls_remote"]
+ms = 10000
+queries = 10
+bytes = 4000
+
+[ci.limits."git.clone"]
+ms = 240000
+queries = 30
+bytes = 100000000
+
+[ci.limits."git.fetch_noop"]
+ms = 10000
+queries = 10
+
+[ci.limits."git.clone_shallow"]
+ms = 60000
+queries = 30
+bytes = 20000000
+
+[local]
+repository = "large"
+
+[local.limits."repos.get"]
+ms = 50
+queries = 3
+bytes = 2000
+
+[local.limits."repos.list"]
+ms = 50
+queries = 3
+bytes = 4000
+
+[local.limits."git.ls_remote"]
+ms = 500
+queries = 8
+bytes = 2000
+
+[local.limits."git.clone"]
+ms = 120000
+queries = 20
+bytes = 2000000000
+
+[local.limits."git.fetch_noop"]
+ms = 500
+queries = 8
+
+[local.limits."git.clone_shallow"]
+ms = 20000
+queries = 20
+bytes = 400000000
