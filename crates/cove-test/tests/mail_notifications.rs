@@ -126,7 +126,7 @@ async fn a_comment_is_mailed_threaded_in_the_users_language_and_can_be_unsubscri
         .await
         .unwrap();
         // The follow-up of one event (who follows now) is settled before the next one comes.
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        ctx.events().wait_idle().await;
     }
     // bob (author): two comments by others; alice (author of the first comment): carol's. Nothing for the
     // actors themselves. The opening mail goes to nobody (watching is off by default).
