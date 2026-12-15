@@ -11,6 +11,7 @@
 //! | [`list_branches`], [`list_tags`] | `refs` | `Page<Branch>`, `Page<Tag>` |
 //! | [`list_directory`] | `tree` | a [`Directory`] with a `Page<DirectoryEntry>` |
 //! | [`find_files`] | `tree` | [`FoundFiles`] |
+//! | [`search_code`] | `search` | [`SearchResults`] |
 //! | [`stat_path`], [`read_file`], [`read_raw`] | `content` | [`PathStat`], [`FileContent`], [`RawFile`] |
 //! | [`read_resource`], [`list_repository_resources`] | `resource` | `cove://` resources (E03.11) |
 //!
@@ -37,6 +38,7 @@
 mod content;
 mod refs;
 mod resource;
+mod search;
 mod tree;
 
 use std::time::Duration;
@@ -54,6 +56,11 @@ pub use resource::{
     RESOURCE_BLOB_BYTES, RESOURCE_TEMPLATE, RESOURCE_TEXT_BYTES, RepositoryResource, ResourceBody,
     ResourceEntry, ResourceRead, ResourceUri, SCHEME, list_repository_resources, parse_resource_uri,
     read_resource, resource_uri,
+};
+pub use search::{
+    DEFAULT_BYTES, DEFAULT_MATCHES, MAX_BYTES, MAX_CONTEXT, MAX_FILES, MAX_GLOB, MAX_GLOBS, MAX_LINE_BYTES,
+    MAX_MATCHES, MAX_PATTERN, SEARCH_BUDGET, SearchCode, SearchFile, SearchLine, SearchMode, SearchResults,
+    SearchStatus, search_code,
 };
 pub use tree::{
     CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LAST_COMMIT_BUDGET,

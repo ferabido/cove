@@ -93,6 +93,12 @@ pub enum GitError {
     /// The path is not a file (an operation on file content).
     #[error("not a file")]
     NotAFile,
+    /// A search pattern or glob does not compile; the text says why.
+    #[error("invalid search pattern: {0}")]
+    InvalidPattern(String),
+    /// A glob of a path filter does not compile.
+    #[error("invalid path filter")]
+    InvalidPathFilter,
     /// Any other failure of a library call, as text.
     #[error("git operation failed: {0}")]
     Library(String),
