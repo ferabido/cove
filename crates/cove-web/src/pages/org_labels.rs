@@ -323,6 +323,15 @@ async fn edit_view(
     }
 }
 
+/// The edit and delete pages are for owners: `403` for everybody else, also on `GET`.
+fn owners_only(org: &Organization) -> Result<(), Response> {
+    if org.is_owner {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN.into_response())
+    }
+}
+
 async fn edit_page(
     State(ctx): State<Ctx>,
     user: SignedInUser,
@@ -333,6 +342,9 @@ async fn edit_page(
         Ok(org) => org,
         Err(response) => return response,
     };
+    if let Err(response) = owners_only(&org) {
+        return response;
+    }
     edit_view(&ctx, user.viewer(), org, &path, id, None, FormErrors::default()).await
 }
 
@@ -407,6 +419,9 @@ async fn delete_page(
         Ok(org) => org,
         Err(response) => return response,
     };
+    if let Err(response) = owners_only(&org) {
+        return response;
+    }
     let label = match get_label(&ctx, user.viewer(), &org, id).await {
         Ok(label) => label,
         Err(response) => return response,

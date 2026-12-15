@@ -406,6 +406,18 @@ async fn organization_labels_page_repository_listing_and_sidebar() {
         .await
         .assert_status(403);
 
+    let edit_path = carol
+        .get_page("/org/team/labels")
+        .await
+        .text("#label-list li .list-main");
+    assert!(edit_path.contains("Bug"));
+    // The edit and delete pages are 403 for readers, also on GET.
+    let mine = alice.get_page("/org/team/labels").await;
+    let edit_href = mine.attr("#label-list li .btn:not(.btn-danger)", "href").unwrap();
+    let delete_href = mine.attr("#label-list li .btn-danger", "href").unwrap();
+    carol.get(&edit_href).await.assert_status(403);
+    carol.get(&delete_href).await.assert_status(403);
+
     // The repository's page lists it, marked, without edit buttons.
     let page = alice.get_page("/team/site/labels").await;
     page.assert_count("#label-list li", 1);
