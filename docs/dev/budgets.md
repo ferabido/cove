@@ -1,0 +1,112 @@
+# Service budgets and reference repositories (E24.3)
+
+Budget tests assert **time**, **query count** and **result size** of a service or tool on a realistic
+repository. They are the guard against a code service that quietly becomes quadratic. Everything lives in
+`cove-test`: the generator (`reference.rs`), the harness (`budget.rs`), the limits (`budgets.toml`) and the
+tests (`tests/budgets.rs`).
+
+## Reference repositories
+
+`scripts/reference-repos.sh [small|medium|large|all]... [--dir <dir>]` (default: small and medium) prepares
+bare repositories in `$COVE_REFERENCE_DIR`, else `target/reference-repos`. It runs the Rust binary
+`cargo run -p cove-test --bin reference-repos`, which writes a `git fast-import` stream through the isolated
+`GitClient` (the git CLI is a client here; the server never starts it).
+
+| Size | Commits | Files (tip of `main`) | Pack | Build |
+|---|---|---|---|---|
+| small | 30 | 61 | 0.2 MB | < 1 s |
+| medium | 3,000 | 1,501 | 8 MB | < 1 s |
+| large | 100,000 | 50,001 | 195 MB | ~ 20 s |
+
+All of them contain renames (every 8th `main` commit after the files exist), binary files (NUL bytes), big
+files (64 KiB / 2 MiB / 8 MiB, not changed after creation), a file in a directory 40 levels deep, names with
+spaces and non-ASCII characters, branches `feature/alpha/one`, `feature/beta`, `release/1.0`, `main`, tags
+(lightweight, with slashes, annotated) and one merge. `README.md` changes in about a quarter of the commits
+(a long history of one file).
+
+Deterministic: fixed authors, dates (`FIXED_TIME` + 10 minutes per commit) and contents, so object ids are
+stable. **Caching**: every repository carries `cove-reference.json` (a `Manifest`) with a version stamp
+(`GENERATOR_VERSION` plus the parameters). `reference::ensure` returns the cached repository when the stamp
+matches and rebuilds otherwise; a repeated run does nothing. Change `GENERATOR_VERSION` whenever generated
+history changes. Parallel test processes build into a private directory and rename it into place.
+
+The manifest names what tests look for: `tip`, `root`, `middle`, `branches`, `tags`, `hot_file` (with the
+number of commits that changed it), `deep_file`, `unicode_file`, `binary_file`, `big_files`, `rename`
+(old path, new path, `main` commit index). Use it instead of hard-coding paths. `files` counts the tip tree
+of `main`; the alpha branch's files are not merged into it (the merge commit keeps the tree of `main`).
+
+## Profiles and limits
+
+`COVE_BUDGET_PROFILE` selects the profile: `ci` (default; medium repository, generous limits, runs in CI) or
+`local` (large repository, the real limits). `crates/cove-test/budgets.toml` is the only place for limits:
+
+```toml
+[ci.limits."code.tree"]
+ms = 2000        # wall-clock
+queries = 12     # store queries of all server tasks meanwhile
+bytes = 200000   # result size, as the test reports it
+```
+
+Every name must exist in both profiles (a unit test checks it); a limit left out is not checked. The `local`
+limits of the existing budgets are first estimates; calibrate them on the workstation with a release build
+(`cargo test --release -p cove-test --test budgets` with `COVE_BUDGET_PROFILE=local`) and tighten them.
+`COVE_BUDGET_REPORT=<file>` appends every measurement as a JSON line (name, ms, queries, bytes and the
+limits) for that purpose; every check also prints the line.
+
+## Writing a budget test
+
+```rust
+use cove_test::budget::{BudgetHarness, json_size};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn code_tree() {
+    let Some(h) = BudgetHarness::start().await else { return }; // None: no git client (CI requires one)
+    let manifest = &h.reference.manifest;          // paths, ids, counts of the reference repository
+    let ctx = h.server.services();                 // &cove_core::Ctx
+    let listing = h
+        .check("code.tree", async {                // name from budgets.toml, both profiles
+            let page = cove_core::code::list_tree(ctx, &h.actor(), /* repo ref: h.repo.id, "alice/reference" */).await.unwrap();
+            let bytes = json_size(&page);          // size of the result: json_size, a length, or 0
+            (page, bytes)
+        })
+        .await;                                    // asserts time, queries, bytes; returns the value
+    assert!(!listing.items.is_empty());            // correctness assertions stay in the test as usual
+    h.server.shutdown().await;
+}
+```
+
+`BudgetHarness` holds `server`, `git`, `budgets`, `reference`, `repo` (imported as the public repository
+`alice/reference`), `owner`, plus `repo_dir()`, `clone_url()` and `actor()`. `start_with(Profile::Local)`
+forces a profile. For an MCP tool use `h.server.mcp(None).await` and measure the call (the size is the
+length of the result text). For HTTP use the same pattern around `h.server.client().get(...)`; the
+query count is taken from the store, so work on the server's own tasks is counted too.
+
+Steps to add a budget: (1) add `"<name>"` with limits to **both** profiles in `budgets.toml`; (2) add a
+test to `tests/budgets.rs` (one per service or tool, named like the budget); (3) run it with
+`cargo test -p cove-test --test budgets <name>`.
+
+## Placeholders for the code services
+
+One budget test each, added by the issue that builds the service (the tests must call the real service, so no
+ignored stubs exist):
+
+| Budget name | Service / tool | Issue |
+|---|---|---|
+| `code.tree` | directory listing | E07 (code services) |
+| `code.file` | file reading (text, binary, big file) | E07 |
+| `code.history` | history of a branch and of a path (follows renames) | E07 |
+| `code.diff` | diff of a commit and between refs | E07 |
+| `code.search` | code search | E07 |
+| `mcp.*` | the MCP tools on top of them | E24.x per tool |
+| `pages.*` | code pages, 304 on unchanged tip | E24.8 |
+
+## What is budgeted today
+
+`repos.get`, `repos.list` (repository services); `git.ls_remote`, `git.clone`, `git.fetch_noop`,
+`git.clone_shallow` (smart HTTP of the imported reference repository).
+
+## CI
+
+The `test` job caches `~/reference-repos` (key: hash of `reference.rs`), runs `scripts/reference-repos.sh
+medium`, and the ordinary test step then runs `tests/budgets.rs` with `COVE_BUDGET_PROFILE=ci`. The large
+repository is never built in CI. Benchmarks against Gitea (E24.4) reuse the same repositories.

@@ -27,11 +27,13 @@
 //! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |
 //! | Repositories with history | [`RepoFixture`] |
 //! | Query budgets | [`count_queries`], [`assert_query_budget`], [`TestServer::count_queries`] |
+//! | Time, query and size budgets on reference repositories | [`budget::BudgetHarness`], [`mod@reference`] |
 //! | Who may do what with a repository, over a transport | [`access_matrix`] |
 //! | SSH: the OpenSSH client, a key lookup, an echoing command handler | [`SshClient`], [`StaticKeys`], [`EchoExec`] |
 //! | Processes of the server | [`TestServer::assert_no_child_processes`], [`processes`] |
 
 pub mod access_matrix;
+pub mod budget;
 pub mod clients;
 pub mod csrf;
 pub mod fixtures;
@@ -41,6 +43,7 @@ pub mod ldap_server;
 pub mod mcp;
 pub mod oidc_provider;
 pub mod processes;
+pub mod reference;
 pub mod server;
 pub mod smtp;
 pub mod ssh;
