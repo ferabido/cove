@@ -727,7 +727,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(drain(response.into_stream()).await.unwrap(), b"hello world");
-        assert_eq!(lane.stats().in_flight, 0);
+        // The job's guard is dropped on its blocking thread, possibly after the caller got the answer.
+        eventually("the lane is idle", || lane.stats().in_flight == 0).await;
     }
 
     #[tokio::test]
@@ -770,7 +771,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, GitError::NotFound), "{err}");
-        assert_eq!(lane.stats().in_flight, 0);
+        eventually("the lane is idle", || lane.stats().in_flight == 0).await;
     }
 
     #[tokio::test]
@@ -805,9 +806,10 @@ mod tests {
             matches!(err, GitError::Library(ref m) if m == "internal error"),
             "{err}"
         );
-        let stats = lane.stats();
-        assert_eq!(stats.panics, 1);
-        assert_eq!(stats.in_flight, 0);
+        assert_eq!(lane.stats().panics, 1);
+        // The guard of the panicked job is dropped while its thread unwinds, possibly after the caller
+        // got the error (CI, M33).
+        eventually("the lane is idle", || lane.stats().in_flight == 0).await;
         // The single permit is free again and the lane serves on.
         let response = lane
             .serve("test", None, far(), empty_body(), false, |_, out, _| {
