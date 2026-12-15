@@ -114,10 +114,12 @@ impl Notifier {
         Self::default()
     }
 
-    /// Registers the task subscriber `notifications` on `builder`.
+    /// Registers the task subscriber `notifications` on `builder`. It is ordered: the fan-out of an event
+    /// sees the subscriptions that earlier events made (the author of a new issue follows it before the
+    /// first comment is fanned out).
     pub fn subscribe(&self, builder: EventBusBuilder) -> EventBusBuilder {
         let notifier = self.clone();
-        builder.task("notifications", move |envelope| {
+        builder.ordered_task("notifications", move |envelope| {
             let notifier = notifier.clone();
             async move { notifier.handle(&envelope).await }
         })

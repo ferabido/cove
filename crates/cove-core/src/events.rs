@@ -1279,6 +1279,17 @@ type TaskHandler = Arc<dyn Fn(Arc<Envelope>) -> BoxFuture<SubscriberResult> + Se
 enum Handler {
     Inline(InlineHandler),
     Task(TaskHandler),
+    Ordered(OrderedHandler),
+}
+
+/// The events of one commit, with the guard that keeps the bus busy until they are handled.
+type Batch = (Running, Arc<[Arc<Envelope>]>);
+
+/// A task subscriber that sees every event in delivery order: one worker task per bus, fed by a queue
+/// (made on the first delivery, inside the runtime).
+struct OrderedHandler {
+    handler: TaskHandler,
+    queue: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<Batch>>,
 }
 
 struct Subscriber {
@@ -1318,6 +1329,26 @@ impl EventBusBuilder {
         self.subscribers.push(Subscriber {
             name,
             handler: Handler::Task(handler),
+        });
+        self
+    }
+
+    /// Like [`task`](Self::task), but the events of all commits reach the subscriber one after the other,
+    /// in the order they were delivered: the handling of one event is finished before the next one starts.
+    /// For subscribers whose work builds on that of earlier events (the notification fan-out: who follows
+    /// an issue after it was opened decides who hears of the first comment).
+    pub fn ordered_task<F, Fut>(mut self, name: &'static str, handler: F) -> Self
+    where
+        F: Fn(Arc<Envelope>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = SubscriberResult> + Send + 'static,
+    {
+        let handler: TaskHandler = Arc::new(move |envelope| Box::pin(handler(envelope)));
+        self.subscribers.push(Subscriber {
+            name,
+            handler: Handler::Ordered(OrderedHandler {
+                handler,
+                queue: std::sync::OnceLock::new(),
+            }),
         });
         self
     }
@@ -1420,6 +1451,28 @@ impl EventBus {
                             report(name, envelope, outcome);
                         }
                     }));
+                }
+                Handler::Ordered(ordered) => {
+                    let name = subscriber.name;
+                    let queue = ordered.queue.get_or_init(|| {
+                        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Batch>();
+                        let handler = Arc::clone(&ordered.handler);
+                        // The worker ends when the bus (and with it the sender) is dropped.
+                        tokio::spawn(cove_store::background(async move {
+                            while let Some((guard, envelopes)) = receiver.recv().await {
+                                for envelope in envelopes.iter() {
+                                    let outcome = CatchUnwind(handler(Arc::clone(envelope))).await;
+                                    report(name, envelope, outcome);
+                                }
+                                drop(guard);
+                            }
+                        }));
+                        sender
+                    });
+                    let batch = (Running::start(&self.inner), Arc::clone(&envelopes));
+                    if queue.send(batch).is_err() {
+                        tracing::error!(subscriber = name, "the ordered subscriber's worker has stopped");
+                    }
                 }
             }
         }
