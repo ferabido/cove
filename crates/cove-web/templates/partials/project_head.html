@@ -1,0 +1,6 @@
+{#- The top of a project page: the repository header, or the owner's heading. The page has `repo: Option<RepoHeader>` and `label`. -#}
+{%- if let Some(repo) = repo %}
+{% include "repo/header.html" %}
+{%- else %}
+<div class="page-header"><h1>{{ crate::i18n::tf("projects.owner_title", "owner", label) }}</h1></div>
+{%- endif %}

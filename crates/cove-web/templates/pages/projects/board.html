@@ -1,0 +1,131 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ project.title }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/projects/board.css") }}">
+{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}
+<script type="module" src="{{ crate::assets::url("js/board.js") }}"></script>{% endblock %}
+{% block page %}
+{% include "partials/project_head.html" %}
+<div class="board-head" id="board-head">
+<div>
+<h2 class="board-title">{{ m::icon("kanban") }} {{ project.title }} {% if !project.is_open %}<span class="badge">{{ crate::i18n::t("projects.state_closed") }}</span>{% endif %}</h2>
+{%- if !description_html.is_empty() %}<div class="markdown board-description">{{ description_html|safe }}</div>{%- endif %}
+<p class="list-meta">{{ crate::i18n::tn("labels.open_issues", project.open) }} · {{ crate::i18n::tn("labels.closed_issues", project.closed) }}</p>
+</div>
+<div class="cluster">
+<a class="btn btn-sm" href="{{ list_url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("projects.all") }}</a>
+{%- if can_write %}
+<a class="btn btn-sm" id="edit-project" href="{{ project.edit_url }}">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>
+<form method="post" action="{{ project.toggle_url }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="back" value="board"><button class="btn btn-sm" id="toggle-project" type="submit">{% if project.is_open %}{{ crate::i18n::t("projects.close") }}{% else %}{{ crate::i18n::t("projects.reopen") }}{% endif %}</button></form>
+<a class="btn btn-sm btn-danger" id="delete-project" href="{{ project.delete_url }}">{{ crate::i18n::t("issues.delete") }}</a>
+{%- endif %}
+</div>
+</div>
+<form class="board-filter cluster" id="board-filter" method="get" action="{{ project.url }}" role="search">
+<input class="input" type="search" name="q" value="{{ q }}" aria-label="{{ crate::i18n::t("projects.filter_text") }}" placeholder="{{ crate::i18n::t("projects.filter_text") }}">
+<select class="select" name="state" aria-label="{{ crate::i18n::t("issues.state") }}">
+<option value=""{% if state.is_empty() %} selected{% endif %}>{{ crate::i18n::t("projects.filter_all") }}</option>
+<option value="open"{% if state == "open" %} selected{% endif %}>{{ crate::i18n::t("issues.open") }}</option>
+<option value="closed"{% if state == "closed" %} selected{% endif %}>{{ crate::i18n::t("issues.closed") }}</option>
+</select>
+<button class="btn" type="submit">{{ m::icon_sm("list-filter") }}{{ crate::i18n::t("projects.filter") }}</button>
+</form>
+<div id="board" class="board-wrap" data-version="{{ version }}" data-csrf="{{ shell.csrf }}" data-cards-url="{{ cards_url }}"{% if can_write %} data-write="1"{% endif %}
+ data-msg-pickup="{{ crate::i18n::t("projects.say_pickup") }}" data-msg-move="{{ crate::i18n::t("projects.say_move") }}" data-msg-drop="{{ crate::i18n::t("projects.say_drop") }}" data-msg-cancel="{{ crate::i18n::t("projects.say_cancel") }}"
+ data-msg-stale="{{ crate::i18n::t("projects.notice_stale") }}" data-msg-failed="{{ crate::i18n::t("projects.notice_failed") }}">
+{%- if let Some(notice) = notice %}
+<div class="alert {% if notice.ok %}alert-success{% else %}alert-danger{% endif %}" role="status" id="board-notice">{% if notice.ok %}{{ m::icon("circle-check") }}{% else %}{{ m::icon("circle-x") }}{% endif %}<div>{{ notice.text }}</div></div>
+{%- else %}
+<div class="alert alert-danger" role="status" id="board-notice" hidden>{{ m::icon("circle-x") }}<div></div></div>
+{%- endif %}
+<div id="board-live" class="visually-hidden" role="status" aria-live="polite"></div>
+{%- if can_write %}<p id="board-help" class="visually-hidden">{{ crate::i18n::t("projects.help") }}</p>{%- endif %}
+<div class="board" id="board-columns">
+{%- for column in columns %}
+<section class="board-col" data-column="{{ column.id }}" data-title="{{ column.title }}" aria-labelledby="col-title-{{ column.id }}">
+<header class="board-col-head">
+<h3 id="col-title-{{ column.id }}">{% if let Some(class) = column.class %}<span class="board-dot {{ class }}"></span>{% endif %}{{ column.title }}</h3>
+<span class="badge" aria-label="{{ crate::i18n::tn("projects.cards", column.count) }}">{{ column.count }}</span>
+{%- if column.is_default %}<span class="badge" title="{{ crate::i18n::t("projects.default_hint") }}">{{ crate::i18n::t("projects.default") }}</span>{%- endif %}
+{%- if can_write %}
+<details class="menu board-col-menu">
+<summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::tf("projects.column_menu", "title", column.title) }}">{{ m::icon_sm("ellipsis") }}</summary>
+<div class="menu-panel board-col-panel">
+<form method="post" action="{{ column.edit_url }}" class="stack" data-swap="board">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="label" for="ct-{{ column.id }}">{{ crate::i18n::t("milestones.field_title") }}</label>
+<input class="input" id="ct-{{ column.id }}" name="title" value="{{ column.title }}" required maxlength="100">
+<label class="label" for="cc-{{ column.id }}">{{ crate::i18n::t("projects.color") }}</label>
+<input class="input" id="cc-{{ column.id }}" name="color" value="{{ column.color }}" maxlength="7" placeholder="#4f8cff">
+{%- if !column.is_default %}<label class="check"><input type="checkbox" name="default" value="1"> {{ crate::i18n::t("projects.make_default") }}</label>{%- endif %}
+<button class="btn btn-sm btn-primary" type="submit">{{ crate::i18n::t("labels.save") }}</button>
+</form>
+<form method="post" action="{{ column.move_url }}" class="cluster" data-swap="board">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="prev" value="{{ column.prev }}"><input type="hidden" name="next" value="{{ column.next }}">
+{%- if column.prev > 0 %}<button class="btn btn-sm" name="place" value="left" type="submit">{{ m::icon_sm("chevron-left") }}{{ crate::i18n::t("projects.move_left") }}</button>{%- endif %}
+{%- if column.next > 0 %}<button class="btn btn-sm" name="place" value="right" type="submit">{{ crate::i18n::t("projects.move_right") }}{{ m::icon_sm("chevron-right") }}</button>{%- endif %}
+</form>
+{%- if !column.is_default %}<a class="btn btn-sm btn-danger" href="{{ column.delete_url }}">{{ crate::i18n::t("issues.delete") }}</a>{%- endif %}
+</div>
+</details>
+{%- endif %}
+</header>
+<ol class="board-cards" data-column="{{ column.id }}" aria-labelledby="col-title-{{ column.id }}">
+{%- for card in column.cards %}
+<li class="board-card" data-card="{{ card.id }}" data-title="#{{ card.number }} {{ card.title }}" data-text="{{ card.text }}" data-state="{% if card.closed %}closed{% else %}open{% endif %}"{% if can_write %} aria-describedby="board-help"{% endif %}>
+<div class="board-card-main">
+<span class="board-card-state {% if card.closed %}is-closed{% else %}is-open{% endif %}">{% if card.closed %}{{ m::icon_sm("circle-check") }}<span class="visually-hidden">{{ crate::i18n::t("issues.closed") }}</span>{% else %}{{ m::icon_sm("circle-dot") }}<span class="visually-hidden">{{ crate::i18n::t("issues.open") }}</span>{% endif %}</span>
+<a class="board-card-title" href="{{ card.url }}"><span class="muted">{% if let Some(repo) = card.repo %}{{ repo }}{% endif %}#{{ card.number }}</span> {{ card.title }}</a>
+{%- if card.is_pr %}<span class="badge">{{ crate::i18n::t("projects.pull_request") }}</span>{%- endif %}
+</div>
+{%- if can_write %}
+<details class="board-card-tools">
+<summary class="btn btn-ghost btn-sm">{{ crate::i18n::t("projects.move") }}<span class="visually-hidden"> {{ card.title }}</span></summary>
+<form method="post" action="{{ card.move_url }}" class="stack" data-swap="board">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="current" value="{{ column.id }}"><input type="hidden" name="prev" value="{{ card.prev }}"><input type="hidden" name="next" value="{{ card.next }}"><input type="hidden" name="if_version" value="{{ version }}">
+<select class="select" name="column" aria-label="{{ crate::i18n::t("projects.move_to") }}">
+{%- for option in options %}<option value="{{ option.id }}"{% if option.id == column.id %} selected{% endif %}>{{ option.title }}</option>{%- endfor %}
+</select>
+<div class="cluster">
+<button class="btn btn-sm" name="place" value="top" type="submit">{{ crate::i18n::t("projects.place_top") }}</button>
+<button class="btn btn-sm" name="place" value="bottom" type="submit">{{ crate::i18n::t("projects.place_bottom") }}</button>
+{%- if card.prev > 0 %}<button class="btn btn-sm" name="place" value="up" type="submit">{{ crate::i18n::t("projects.place_up") }}</button>{%- endif %}
+{%- if card.next > 0 %}<button class="btn btn-sm" name="place" value="down" type="submit">{{ crate::i18n::t("projects.place_down") }}</button>{%- endif %}
+<button class="btn btn-sm btn-danger" type="submit" formaction="{{ card.remove_url }}">{{ crate::i18n::t("projects.remove_card") }}</button>
+</div>
+</form>
+</details>
+{%- endif %}
+</li>
+{%- endfor %}
+</ol>
+{%- if column.more %}<p class="list-meta board-more">{{ crate::i18n::t("projects.more_cards") }}</p>{%- endif %}
+{%- if can_write %}
+<form method="post" action="{{ cards_url }}" class="board-quick cluster" data-swap="board">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="column" value="{{ column.id }}">
+<label class="visually-hidden" for="qa-{{ column.id }}">{{ crate::i18n::tf("projects.quick_add_to", "title", column.title) }}</label>
+<input class="input" id="qa-{{ column.id }}" name="issue" placeholder="{{ quick_hint }}" required autocomplete="off">
+<button class="btn btn-sm" type="submit">{{ m::icon_sm("plus") }}{{ crate::i18n::t("projects.add_card") }}</button>
+</form>
+{%- endif %}
+</section>
+{%- endfor %}
+{%- if can_write %}
+<section class="board-col board-col-new" aria-label="{{ crate::i18n::t("projects.add_column") }}">
+<form method="post" action="{{ columns_url }}" class="stack" id="add-column" data-swap="board">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<h3>{{ crate::i18n::t("projects.add_column") }}</h3>
+<label class="label" for="nc-title">{{ crate::i18n::t("milestones.field_title") }}</label>
+<input class="input" id="nc-title" name="title" required maxlength="100" autocomplete="off">
+<label class="label" for="nc-color">{{ crate::i18n::t("projects.color") }}</label>
+<input class="input" id="nc-color" name="color" maxlength="7" placeholder="#4f8cff">
+<button class="btn btn-sm btn-primary" type="submit">{{ m::icon_sm("plus") }}{{ crate::i18n::t("projects.add_column") }}</button>
+</form>
+</section>
+{%- endif %}
+</div>
+</div>
+{% endblock %}

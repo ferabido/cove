@@ -245,3 +245,34 @@ paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses fo
   (CSRF header from the page's `<meta name="csrf-token">`), `GET /-/complete/mentions` (participants, then
   user search) and `GET /-/complete/issues` (number prefix or title words). Pages that use the editor add
   the meta tag and the module script in their `head` block.
+
+## Projects and boards (E21.3)
+
+`pages/projects.rs`, templates in `templates/pages/projects/`, script `js/board.js`, styles `css/projects/board.css`.
+Service: `docs/dev/projects.md`.
+
+- **Routes**, one handler set for three owners: `/{owner}/{repo}/projects`, `/org/{name}/projects` and
+  `/{owner}/-/projects` (a user's projects; `-` is not a repository name, so it never collides), each with `/new`,
+  `/{id}` (the board), `/{id}/edit`, `/toggle`, `/delete` (confirmation page), `/columns` (add),
+  `/columns/{column}/{edit,move,delete}` and `/cards` (quick add), `/cards/{card}/{move,remove}`. The `Req`
+  extractor reads the owner and numbers from the path; a project whose owner is not the one in the URL is a 404.
+  The repository header has a Projects tab; the issue page's sidebar section links the board.
+- **No JavaScript needed.** Every change is a plain `POST` that redirects back to the board; a refused change
+  redirects with `?notice=<code>` (the text of `error.code.<code>`). The card forms (in a `<details>` per card) move
+  to a column at the top or bottom or one place up or down, the column menu edits, reorders and deletes; quick add
+  takes `12`, `#12`, `repo#12` or `owner/repo#12`. The filter (`q`, `state`) is a `GET` form the server applies too.
+  The cards of a column are cut at 100 (`get_board`), with a note.
+- **`board.js`** (loaded on the board page only; forms with `data-swap="board"` swap the `#board` element):
+  - pointer: `pointerdown` on a card (not on its links and buttons), after 5 px a ghost follows the pointer and the
+    card is placed live between the cards under it; Escape cancels;
+  - keyboard: focus a card (roving tabindex, arrows move the focus), Space or Enter picks it up, arrows move it
+    (up and down within, left and right between columns), Space or Enter drops, Escape cancels; every step is
+    announced in `#board-live` (texts in `data-msg-*` attributes of `#board`, localized);
+  - a drop `POST`s `column`, the neighbours `above` and `below` and `if_version` (the `data-version` of the board) to
+    `{cards}/{card}/move` with `Accept: application/json`; the answer carries the new version. Moves are sent one
+    after the other. `409 stale_board` or any error loads the page again, swaps `#board` and shows a notice;
+  - the text and state filter also applies live on the loaded cards.
+- **Controls are only hidden** for readers (`can_write`: the repository permission, or
+  `projects::can_change` for organizations and users); the services decide.
+- Cards show number, title, state, kind and (on organization and user boards) the repository. Labels and
+  assignees are not on the service's `Card` yet, so they are not shown.

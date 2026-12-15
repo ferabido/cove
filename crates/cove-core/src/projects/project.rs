@@ -305,6 +305,16 @@ pub async fn create_project(ctx: &Ctx, actor: &Actor, input: CreateProject) -> R
     Ok(project)
 }
 
+/// Whether the actor may change the projects of `owner` (create, edit, move cards): what the pages of a
+/// board use to show or hide their controls. The services of the changes decide again.
+///
+/// Errors: `NotFound` (also an owner the actor may not see), `Unauthenticated`, `Forbidden` (a token
+/// without the scope to read).
+pub async fn can_change(ctx: &Ctx, actor: &Actor, owner: &ProjectOwner) -> Result<bool, Error> {
+    let access = access::owner_access(ctx, actor, Db::Reader(ctx.store()), owner).await?;
+    Ok(access.may_write().is_ok())
+}
+
 /// A project. Whoever may read its owner's projects.
 ///
 /// Errors: `NotFound` (also a project the actor may not see), `Unauthenticated`, `Forbidden`.

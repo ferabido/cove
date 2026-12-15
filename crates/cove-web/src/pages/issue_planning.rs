@@ -21,7 +21,7 @@ use cove_core::issues::{
     self, AddTime, BulkChange, DependencyChange, DependencyIssue, IssueRef, IssueState, LabelRef,
     MilestoneRef, Relation, StateReason,
 };
-use cove_core::projects::{self, AddCard, CardRef, Slot};
+use cove_core::projects::{self, AddCard, CardRef, ProjectScope, Slot};
 use cove_core::repos::RepoRef;
 use cove_core::users::UserRef;
 use cove_core::{Ctx, Error, PageRequest, TimeEntryId};
@@ -140,6 +140,8 @@ pub(crate) struct ProjectLine {
     pub(crate) id: i64,
     pub(crate) title: String,
     pub(crate) column: String,
+    /// The board page.
+    pub(crate) url: String,
 }
 
 /// A project the issue could be put on.
@@ -254,6 +256,20 @@ pub(crate) async fn sidebar(
         .unwrap_or_default()
         .into_iter()
         .map(|project| ProjectLine {
+            url: match (&project.scope, &project.repository) {
+                (ProjectScope::Repository, Some(repo)) => {
+                    format!(
+                        "/{}/{}/projects/{}",
+                        project.owner_name,
+                        repo.name,
+                        project.project.get()
+                    )
+                }
+                (ProjectScope::Organization, _) => {
+                    format!("/org/{}/projects/{}", project.owner_name, project.project.get())
+                }
+                _ => format!("/{}/-/projects/{}", project.owner_name, project.project.get()),
+            },
             id: project.project.get(),
             title: project.title,
             column: project.column_title,

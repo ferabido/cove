@@ -59,8 +59,8 @@ pub use columns::{
 };
 pub use order::Slot;
 pub use project::{
-    CreateProject, Project, ProjectRepository, Template, UpdateProject, close_project, create_project,
-    delete_project, get_project, list_projects, reopen_project, update_project,
+    CreateProject, Project, ProjectRepository, Template, UpdateProject, can_change, close_project,
+    create_project, delete_project, get_project, list_projects, reopen_project, update_project,
 };
 
 /// The most columns a project has.
