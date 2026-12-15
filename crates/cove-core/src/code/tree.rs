@@ -140,7 +140,7 @@ pub(crate) async fn lookup_last_commits(ctx: &Ctx, query: LastCommitQuery<'_>) -
     tracing::debug!(repo = %query.repo, tree = query.tree, dir = query.dir, "last commits: no cache yet");
     let found = ctx
         .repos()
-        .last_commits(
+        .entry_last_commits(
             query.repo.get(),
             git::LastCommitsRequest {
                 commit: query.commit.to_owned(),

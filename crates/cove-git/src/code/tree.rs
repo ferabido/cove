@@ -116,7 +116,7 @@ impl RepoStorage {
     /// [`GitError::RevisionNotFound`], [`GitError::InvalidPath`], [`GitError::PathNotFound`] (not a
     /// directory of the commit), [`GitError::NotFound`], [`GitError::DeadlineExceeded`],
     /// [`GitError::Closed`].
-    pub async fn last_commits(
+    pub async fn entry_last_commits(
         &self,
         id: impl Into<RepoKey>,
         request: LastCommitsRequest,
@@ -138,7 +138,7 @@ impl RepoStorage {
 impl RepoStorage {
     /// Lists a directory of repository `id` at a revision, a page at a time: directories first, then the
     /// other entries, each group by name. Sizes are read for the entries of the page only. The last commit
-    /// per entry is a separate call ([`last_commits`](Self::last_commits)).
+    /// per entry is a separate call ([`entry_last_commits`](Self::entry_last_commits)).
     ///
     /// # Errors
     /// [`GitError::RevisionNotFound`], [`GitError::AmbiguousRevision`], [`GitError::InvalidPath`],

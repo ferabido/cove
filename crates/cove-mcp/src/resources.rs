@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use cove_core::code::{
-    RESOURCE_TEMPLATE, ResourceBody, ResourceEntry, ResourceRead, list_repository_resources, read_resource,
+    RESOURCE_TEMPLATE, ResourceBody, ResourceRead, list_repository_resources, read_resource,
 };
 use cove_core::{Actor, Ctx, Cursor, Error, PageRequest, deadline::with_deadline};
 use rmcp::ErrorData;
@@ -72,15 +72,6 @@ pub(crate) fn error(error: &Error) -> ErrorData {
         Error::RateLimited { .. } => ErrorData::internal_error("The server is busy; try again later.", None),
         _ => ErrorData::internal_error("The server failed to read the resource.", None),
     }
-}
-
-fn entry_resource(entry: &ResourceEntry) -> Resource {
-    let mut resource =
-        Resource::new(entry.uri.clone(), entry.name.clone()).with_mime_type(entry.mime_type.clone());
-    if let Some(size) = entry.size {
-        resource = resource.with_size(size);
-    }
-    resource
 }
 
 /// The repositories as roots, a page at a time.
