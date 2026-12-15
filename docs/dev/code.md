@@ -85,15 +85,20 @@ read_raw(ctx, actor, ReadRaw { repo, rev, path, offset, length }) -> RawFile { s
 
 Budgets (constants in the module): git timeout 10 s per query (the deadline of the call wins when
 earlier), raw transfers up to 1 h; search walk `MAX_FIND_VISITED` = 200,000 entries, 20 results by default,
-100 at most; last commits `LAST_COMMIT_BUDGET` = 2 s (entries not reached have no `last_commit` and the
-status is `incomplete`); text `DEFAULT_TEXT_BYTES` = 64 KiB, `MAX_TEXT_BYTES` = 1 MiB; line ranges need
+100 at most; last commits through the cache (`last_commits.quick_budget_ms`, entries not reached have no `last_commit`
+and the status is `incomplete`); text `DEFAULT_TEXT_BYTES` = 64 KiB, `MAX_TEXT_BYTES` = 1 MiB; line ranges need
 the file scanned from its start, so they are refused (`lines/too_large`) over `MAX_LINE_SCAN_BYTES` = 16 MiB.
 
 ### Last commits and the cache
 
-`code/tree.rs` has one function, `lookup_last_commits(ctx, LastCommitQuery { repo, commit, dir, tree,
-names })`, through which every last-commit lookup goes. The cache of E07.6 is inserted there (key: repository,
-directory tree id or commit, directory path, name).
+`code/tree.rs` has one function, `lookup_last_commits(ctx, LastCommitQuery { repo, commit, dir, names })`,
+through which every last-commit lookup goes. It asks the last-commit cache
+(`cove_core::last_commits::last_commits_for_dir`, docs/dev/code-cache.md: a hit, a copy of the parent's
+map, or one walk with `last_commits.quick_budget_ms` and a job for the rest) for commit ids, then reads
+the summaries of the commits it found in one batch (`RepoStorage::commit_heads`, no walk). Entries the walk
+did not reach have no `last_commit` and the status is `incomplete`; a later listing is served from the
+cache when the job has finished. The budget of a listing is therefore the cache policy's, no longer a
+constant of this module.
 
 ### File content
 

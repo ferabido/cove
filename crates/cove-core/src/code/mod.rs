@@ -33,7 +33,7 @@
 //!
 //! Lists are cursor-paginated ([`PageRequest`](crate::PageRequest)). File content is capped (`DEFAULT_TEXT_BYTES`, `MAX_TEXT_BYTES`, `MAX_LINE_SCAN_BYTES`), the file
 //! search walks at most [`MAX_FIND_VISITED`] tree entries, the last commit per directory entry is looked up
-//! within [`LAST_COMMIT_BUDGET`] and entries it did not reach are marked.
+//! through the last-commit cache (`last_commits.quick_budget_ms`) and entries it did not reach are marked.
 
 mod blame;
 mod content;
@@ -79,7 +79,7 @@ pub use search::{
     SearchStatus, search_code,
 };
 pub use tree::{
-    CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LAST_COMMIT_BUDGET, LastCommitsStatus,
+    CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LastCommitsStatus,
     ListDirectory, MAX_FIND_VISITED, find_files, list_directory,
 };
 
