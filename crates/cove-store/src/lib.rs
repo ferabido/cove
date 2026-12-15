@@ -30,6 +30,7 @@ pub mod issue_time;
 pub mod issues;
 pub mod jobs;
 pub mod labels;
+pub mod last_commits;
 pub mod mail;
 pub mod meta;
 mod migrate;

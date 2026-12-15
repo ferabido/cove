@@ -194,7 +194,7 @@ impl RepoStorage {
         self.path(id.into()).symlink_metadata().is_ok()
     }
 
-    fn path(&self, key: RepoKey) -> PathBuf {
+    pub(crate) fn path(&self, key: RepoKey) -> PathBuf {
         repo_path(&self.repos_dir, key)
     }
 

@@ -33,6 +33,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Periodic purges.
     pub maintenance: MaintenanceSettings,
+    /// The cache of last commits per directory entry (E07.6).
+    pub last_commits: LastCommitSettings,
     /// Background jobs (E01.11).
     pub jobs: JobsSettings,
     /// Outgoing e-mail (E13.3).
@@ -63,6 +65,7 @@ impl Default for Settings {
             interfaces: InterfaceSettings::default(),
             mcp: McpSettings::default(),
             maintenance: MaintenanceSettings::default(),
+            last_commits: LastCommitSettings::default(),
             jobs: JobsSettings::default(),
             mail: MailSettings::default(),
             git: GitSettings::default(),
@@ -247,6 +250,40 @@ pub struct MaintenanceSettings {
 impl Default for MaintenanceSettings {
     fn default() -> Self {
         Self { interval_secs: 3600 }
+    }
+}
+
+/// The cache of last commits per directory entry (E07.6, docs/dev/code-cache.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LastCommitSettings {
+    /// The most the cache may hold, in bytes (an estimate of the rows' size). 0 switches the cache off.
+    pub cache_bytes: u64,
+    /// Milliseconds a request may walk the history for the last commits of a directory before it answers
+    /// with what it has and leaves the rest to a job.
+    pub quick_budget_ms: u64,
+    /// Seconds the job that completes a partial answer may walk.
+    pub job_budget_secs: u64,
+}
+
+impl Default for LastCommitSettings {
+    fn default() -> Self {
+        Self {
+            cache_bytes: 256 * 1024 * 1024,
+            quick_budget_ms: 150,
+            job_budget_secs: 120,
+        }
+    }
+}
+
+impl LastCommitSettings {
+    /// The settings as the services take them.
+    pub fn policy(&self) -> cove_core::last_commits::LastCommitPolicy {
+        cove_core::last_commits::LastCommitPolicy {
+            cache_bytes: self.cache_bytes,
+            quick_budget: std::time::Duration::from_millis(self.quick_budget_ms),
+            job_budget: std::time::Duration::from_secs(self.job_budget_secs.max(1)),
+        }
     }
 }
 
@@ -948,6 +985,24 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "Seconds between runs of the periodic purges: ended sessions, accounts whose deletion grace period is over, tool calls and security log entries past `audit_retention_days`, unused dynamically registered OAuth clients, the repository trash. The first run is one interval after the start. 0 switches the purges off."
+    ),
+    key!(
+        "last_commits.cache_bytes",
+        None,
+        "integer (bytes)",
+        "The most the cache of last commits per directory entry may hold (an estimate of the stored rows' size). Above it the least recently used maps are deleted. 0 switches the cache and its jobs off: every directory listing then walks the history within `last_commits.quick_budget_ms`."
+    ),
+    key!(
+        "last_commits.quick_budget_ms",
+        None,
+        "integer (milliseconds)",
+        "How long a request may walk the history to find the last commit of every entry of a directory. When that is not enough the request answers with the entries found so far and a job finishes the rest."
+    ),
+    key!(
+        "last_commits.job_budget_secs",
+        None,
+        "integer (seconds)",
+        "How long the job that completes a partial directory answer may walk the history. A walk that is not finished by then fails the job (visible to administrators with `list_jobs`)."
     ),
     key!(
         "jobs.workers",

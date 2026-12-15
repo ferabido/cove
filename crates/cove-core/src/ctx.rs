@@ -47,6 +47,7 @@ struct Inner {
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
+    last_commits: crate::last_commits::State,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -102,6 +103,7 @@ impl Ctx {
             sign_in_limits: SignInLimits::default(),
             mail: MailPolicy::default(),
             ui: UiPolicy::default(),
+            last_commits: crate::last_commits::LastCommitPolicy::default(),
             external_http: None,
             ldap: None,
             smtp_auth: None,
@@ -231,6 +233,10 @@ impl Ctx {
     }
 
     /// The caches of discovery documents and key sets.
+    pub(crate) fn last_commits_state(&self) -> &crate::last_commits::State {
+        &self.inner.last_commits
+    }
+
     pub(crate) fn auth_caches(&self) -> &crate::auth_sources::Caches {
         &self.inner.auth_caches
     }
@@ -283,6 +289,7 @@ pub struct CtxBuilder {
     sign_in_limits: SignInLimits,
     mail: MailPolicy,
     ui: UiPolicy,
+    last_commits: crate::last_commits::LastCommitPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
@@ -369,6 +376,12 @@ impl CtxBuilder {
         self
     }
 
+    /// The last-commit cache: its size cap and time budgets (default: 256 MiB, 150 ms, 120 s).
+    pub fn last_commits(mut self, policy: crate::last_commits::LastCommitPolicy) -> Self {
+        self.last_commits = policy;
+        self
+    }
+
     /// The HTTP client of the authentication sources (OpenID Connect discovery, token exchange, userinfo).
     /// Without one, testing a source and signing in through one fail with `no_http_client`.
     pub fn external_http(mut self, http: Arc<dyn crate::auth_sources::ExternalHttp>) -> Self {
@@ -436,6 +449,7 @@ impl CtxBuilder {
                 ldap: self.ldap,
                 smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),
+                last_commits: crate::last_commits::State::new(self.last_commits),
             }),
         })
     }

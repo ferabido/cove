@@ -66,3 +66,72 @@ impl RepoStorage {
             .await
     }
 }
+
+impl RepoStorage {
+    /// Writes a commit into repository `id` without a work tree: `changes` are applied to the tree of
+    /// `parent` (`None`: the empty tree) as `(path, Some(content))` for a file written and
+    /// `(path, None)` for one removed; the commit has the author time `seconds`. No reference moves.
+    /// Returns the commit id (hex).
+    ///
+    /// # Errors
+    /// [`GitError::NotFound`], [`GitError::DeadlineExceeded`], [`GitError::Closed`], [`GitError::Library`].
+    pub async fn test_commit(
+        &self,
+        id: impl Into<crate::RepoKey>,
+        parent: Option<&str>,
+        changes: &[(&str, Option<&str>)],
+        seconds: i64,
+        message: &str,
+    ) -> Result<String, GitError> {
+        let key = id.into();
+        let parent = parent.map(str::to_owned);
+        let changes: Vec<(String, Option<String>)> = changes
+            .iter()
+            .map(|(path, content)| ((*path).to_owned(), content.map(str::to_owned)))
+            .collect();
+        let message = message.to_owned();
+        self.executor()
+            .with_repo(
+                key,
+                self.path(key),
+                "test_commit",
+                Duration::from_secs(60),
+                move |repo, _cancel| {
+                    let parent = match &parent {
+                        Some(hex) => Some(
+                            rgit::ObjectId::from_hex_any(hex.as_bytes())
+                                .map_err(|e| GitError::Library(e.to_string()))?,
+                        ),
+                        None => None,
+                    };
+                    let base = match &parent {
+                        Some(p) => Some(repo.find_commit(p)?.tree),
+                        None => None,
+                    };
+                    let mut editor = repo.tree_editor(base.as_ref())?;
+                    for (path, content) in &changes {
+                        match content {
+                            Some(content) => {
+                                let blob = repo.write_blob(content.as_bytes())?;
+                                editor.set(path, rgit::EntryMode::BLOB, blob)?;
+                            }
+                            None => {
+                                editor.remove(path)?;
+                            }
+                        }
+                    }
+                    let tree = editor.write()?;
+                    let who = rgit::Signature::new("Test", "test@example.com").with_time(rgit::Time {
+                        seconds,
+                        offset_minutes: 0,
+                    });
+                    let mut commit = rgit::NewCommit::new(tree, who.clone(), who, message);
+                    if let Some(parent) = parent {
+                        commit = commit.parent(parent);
+                    }
+                    Ok(repo.commit_tree(commit)?.to_hex())
+                },
+            )
+            .await
+    }
+}
