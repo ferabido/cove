@@ -1194,3 +1194,120 @@ impl Transport for GitHttpTransport {
         })
     }
 }
+
+/// Git over SSH, with the real `git` client and OpenSSH: [`Action::Fetch`] is `git ls-remote`,
+/// [`Action::Push`] creates a new branch with `git push`, like [`GitHttpTransport`]. The caller is a user
+/// with an Ed25519 key that the transport makes and adds to the account the first time it is needed (through
+/// the key service). SSH knows no anonymous caller and no tokens: those rows are `None` (skipped). The outcome
+/// comes from the refusal the server prints: `repository not found` is `N`, `do not have write access` `F`,
+/// a refused key `U`.
+///
+/// It runs the client blocking inside the test's runtime, so the test must use the multi-threaded one.
+pub struct GitSshTransport {
+    git: crate::GitClient,
+    ssh: crate::SshClient,
+    addr: std::net::SocketAddr,
+    local: std::path::PathBuf,
+    pushes: usize,
+    keys: HashMap<UserId, crate::ClientKey>,
+}
+
+impl GitSshTransport {
+    /// The transport of `server`'s SSH endpoint; `None` (after a notice) when `git` or OpenSSH is not
+    /// installed.
+    pub fn new(server: &TestServer) -> Option<GitSshTransport> {
+        let git = crate::GitClient::find()?;
+        let ssh = crate::SshClient::find()?;
+        let work = git.env().work_dir();
+        git.run(&work, ["init", "-q", "-b", "main", "matrix"]);
+        let local = work.join("matrix");
+        std::fs::write(local.join("matrix.txt"), "matrix\n").expect("write a file");
+        git.run(&local, ["add", "-A"]);
+        git.run(&local, ["commit", "-q", "-m", "matrix"]);
+        Some(GitSshTransport {
+            git,
+            ssh,
+            addr: server.ssh_addr(),
+            local,
+            pushes: 0,
+            keys: HashMap::new(),
+        })
+    }
+
+    /// The key of `user`, made and registered on first use.
+    async fn key_of(&mut self, world: &World, user: UserId) -> crate::ClientKey {
+        if let Some(key) = self.keys.get(&user) {
+            return key.clone();
+        }
+        let key = self.ssh.keygen(&format!("user{}", user.get()), "ed25519");
+        cove_core::ssh_keys::add_key(
+            world.ctx(),
+            &Actor::System,
+            cove_core::ssh_keys::AddSshKey {
+                user: Some(user.into()),
+                title: None,
+                key: key.public.clone(),
+            },
+        )
+        .await
+        .expect("add the key of a matrix user");
+        self.keys.insert(user, key.clone());
+        key
+    }
+
+    /// The outcome of a failed client, from the message the server (or the SSH client) printed.
+    fn refused(output: &crate::ClientOutput) -> Outcome {
+        let text = output.stderr();
+        if text.contains("repository not found") {
+            Outcome::Refused(Refusal::NotFound)
+        } else if text.contains("do not have write access") || text.contains("access denied") {
+            Outcome::Refused(Refusal::Forbidden)
+        } else if text.contains("Permission denied") {
+            Outcome::Refused(Refusal::Unauthenticated)
+        } else {
+            Outcome::Failed(text)
+        }
+    }
+}
+
+impl Transport for GitSshTransport {
+    fn name(&self) -> &'static str {
+        "git over SSH"
+    }
+
+    async fn reset(&mut self) {}
+
+    async fn perform(
+        &mut self,
+        world: &World,
+        who: &Who,
+        action: Action,
+        target: &Target,
+    ) -> Option<Outcome> {
+        if !matches!(action, Action::Fetch | Action::Push) {
+            return None;
+        }
+        // Only users with their own key: no anonymous callers and no tokens over SSH.
+        let Credentials::User { id, .. } = world.credentials(who) else {
+            return None;
+        };
+        let key = self.key_of(world, id).await;
+        let url = format!("ssh://git@{}/{}/{}.git", self.addr, target.owner, target.name);
+        self.pushes += 1;
+        let branch = format!("HEAD:refs/heads/matrix-{}", self.pushes);
+        let mut command = self
+            .git
+            .command(&self.local)
+            .env("GIT_SSH_COMMAND", self.ssh.git_ssh_command(&key));
+        command = match action {
+            Action::Fetch => command.args(["ls-remote", url.as_str()]),
+            _ => command.args(["push", "-q", url.as_str(), branch.as_str()]),
+        };
+        let output = tokio::task::block_in_place(|| command.output());
+        Some(if output.success() {
+            Outcome::Done
+        } else {
+            Self::refused(&output)
+        })
+    }
+}
