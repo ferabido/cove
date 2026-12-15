@@ -1,0 +1,32 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "to": {
+        "description": "The address to send the test message to.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "to"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happens next.",
+        "type": "string"
+      },
+      "to": {
+        "description": "The address the message goes to.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "to",
+      "message"
+    ],
+    "type": "object"
+  }
+}

@@ -30,6 +30,7 @@ cove-core.workspace = true
 cove-store.workspace = true
 cove-git.workspace = true
 cove-jobs.workspace = true
+cove-mail.workspace = true
 cove-transport.workspace = true
 cove-mcp.workspace = true
 # The web UI; the server builds without it (`--no-default-features`) and runs without it (`interfaces.web`).

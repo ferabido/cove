@@ -24,7 +24,9 @@ scraper.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+tokio-rustls.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 
 [dev-dependencies]
 cove-git.workspace = true
+cove-mail.workspace = true

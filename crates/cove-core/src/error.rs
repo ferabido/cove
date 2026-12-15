@@ -280,6 +280,8 @@ pub mod codes {
     pub const KEY_TAKEN: &str = "key_taken";
     /// The limit of what one account may have is reached (SSH keys).
     pub const LIMIT_REACHED: &str = "limit_reached";
+    /// The instance sends no e-mail (`mail.enabled` is off).
+    pub const MAIL_DISABLED: &str = "mail_disabled";
 }
 
 #[cfg(test)]

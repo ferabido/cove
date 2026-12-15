@@ -40,6 +40,7 @@ pub mod http;
 pub mod mcp;
 pub mod processes;
 pub mod server;
+pub mod smtp;
 pub mod ssh;
 
 use std::future::Future;
@@ -51,6 +52,7 @@ pub use html::Page;
 pub use http::{TestClient, TestResponse};
 pub use mcp::McpClient;
 pub use processes::ChildProcess;
+pub use rgit_cove::config::{MailSecurity, MailTransport};
 pub use server::{EventLog, TestServer, TestServerBuilder};
 pub use ssh::{ClientKey, EchoExec, SshClient, SshOutput, StaticKeys};
 

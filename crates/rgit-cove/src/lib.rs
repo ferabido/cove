@@ -14,6 +14,7 @@ pub mod http;
 pub mod jobs;
 pub mod limits;
 pub mod logging;
+pub mod mail;
 pub mod maintenance;
 pub mod mcp;
 pub mod proxy;

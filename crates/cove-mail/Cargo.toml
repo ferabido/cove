@@ -1,0 +1,20 @@
+[package]
+name = "cove-mail"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Outgoing e-mail (E13.3): the message, the SMTP transport (STARTTLS or TLS, PLAIN/LOGIN) and the log
+# transport for development. A leaf foundation: it depends on no workspace crate and knows nothing of
+# users or notifications. There is no sendmail transport: the server never starts a child process.
+[dependencies]
+lettre = { workspace = true }
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

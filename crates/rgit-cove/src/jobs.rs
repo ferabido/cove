@@ -13,8 +13,9 @@ use crate::config::Settings;
 use crate::maintenance;
 
 /// The handlers of the server, by job name. Each gets the service context and the job.
-pub fn registry() -> Registry<Ctx> {
+pub fn registry(settings: &Settings) -> Registry<Ctx> {
     let mut registry = Registry::new();
+    registry.register(cove_core::mail::JOB, crate::mail::handler(settings));
     registry.register(maintenance::JOB_NAME, |ctx: Ctx, _job: Job| async move {
         let report = maintenance::run_once(&ctx).await;
         // A failing purge is logged by `run_once`; the next run tries again, so the job itself succeeds.
@@ -61,7 +62,7 @@ pub async fn start(
     Runner::start(
         store,
         ctx.clone(),
-        registry(),
+        registry(settings),
         schedules(settings),
         now,
         options(settings),

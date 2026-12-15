@@ -30,6 +30,21 @@ effective value and its source.
 | `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
 | `interfaces.git` | `COVE_INTERFACES_GIT` | - | boolean | `true` | Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`. |
+| `mail.enabled` | `COVE_MAIL_ENABLED` | - | boolean | `false` | Send e-mail: notification mails, address verification and password reset. Off: nothing is queued and the pages for password reset and address verification are not offered. |
+| `mail.transport` | `COVE_MAIL_TRANSPORT` | - | `smtp` or `log` | `"smtp"` | `smtp` delivers to an SMTP server (`mail.host`). `log` writes every message to the log (and to `mail.log_dir`) for development. There is no sendmail transport: the server starts no child process. |
+| `mail.host` | `COVE_MAIL_HOST` | - | string (host name) | `""` | The SMTP server. The certificate of the server must be valid for this name. |
+| `mail.port` | `COVE_MAIL_PORT` | - | integer | `0` | The SMTP port. 0: 587 for `starttls`, 465 for `tls`, 25 for `none`. |
+| `mail.security` | `COVE_MAIL_SECURITY` | - | `starttls`, `tls` or `none` | `"starttls"` | `starttls` upgrades the connection and refuses a server that does not offer it; `tls` encrypts from the first byte; `none` sends in clear (a trusted local relay only). |
+| `mail.user` | `COVE_MAIL_USER` | - | string | unset | The user name for `AUTH PLAIN` / `AUTH LOGIN`. Unset: no login. |
+| `mail.password` | `COVE_MAIL_PASSWORD` | - | string (secret) | unset | The password of `mail.user`. Prefer the environment variable or `mail.password_file` over the config file. It is never logged, and `config show` prints `***`. |
+| `mail.password_file` | `COVE_MAIL_PASSWORD_FILE` | - | path | unset | A file holding the password of `mail.user` (one line); wins over `mail.password`. |
+| `mail.from` | `COVE_MAIL_FROM` | - | string (address) | `"rgit-cove <noreply@localhost>"` | The sender of every message: `noreply@example.org` or `Forge <noreply@example.org>`. |
+| `mail.helo_name` | `COVE_MAIL_HELO_NAME` | - | string (host name) | `""` | The name sent in `EHLO`. Empty: this machine's host name. |
+| `mail.timeout_secs` | `COVE_MAIL_TIMEOUT_SECS` | - | integer (seconds) | `30` | How long to wait for connecting and for each answer of the SMTP server before the attempt fails (and is retried later). |
+| `mail.accept_invalid_certs` | `COVE_MAIL_ACCEPT_INVALID_CERTS` | - | boolean | `false` | Accept a server certificate that does not verify (self-signed, wrong name). Dangerous: it removes the protection TLS gives against a man in the middle. |
+| `mail.log_dir` | `COVE_MAIL_LOG_DIR` | - | path | unset | With `mail.transport = log`: also write every message as an `.eml` file into this directory. |
+| `mail.max_attempts` | `COVE_MAIL_MAX_ATTEMPTS` | - | integer | `8` | How often delivery of one message is tried (with `jobs.backoff_*` between the attempts) before the job is dead; administrators see dead jobs with `list_jobs`. |
+| `mail.default_language` | `COVE_MAIL_DEFAULT_LANGUAGE` | - | `en` or `de` | `"en"` | The language of mails to users who have chosen none. |
 | `git.max_concurrent_packs` | `COVE_GIT_MAX_CONCURRENT_PACKS` | - | integer | `0` | Most fetches that generate a pack at the same time. Further fetches wait up to a minute for a free slot, then get 503 with `Retry-After`. 0: the number of processors. |
 | `git.max_push_bytes` | `COVE_GIT_MAX_PUSH_BYTES` | - | integer | `2147483648` | The most one push may send, in bytes. A larger push is refused with a message to the client (`receive.maxInputSize`); read when a repository is opened, so a change applies after a restart. 0: no limit. |
 | `ssh.enabled` | `COVE_SSH_ENABLED` | - | boolean | `true` | Serve the built-in SSH server (public key authentication only; git over SSH). Host keys are generated in `<data_dir>/ssh` on the first start. |
