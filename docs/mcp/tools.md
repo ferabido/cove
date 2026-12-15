@@ -14,7 +14,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
-| `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving. |
+| `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
@@ -821,7 +821,7 @@ Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/de
 
 ## Toolset `access`: Access
 
-Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving.
+Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving.
 
 ### `list_collaborators`: List collaborators
 
@@ -961,6 +961,125 @@ Result:
 | `user` | string | no | The user who lost the role; absent for `leave_repository` (yourself). |
 
 Schemas: [`snapshots/leave_repository.json`](../../crates/cove-mcp/snapshots/leave_repository.json)
+
+### `add_deploy_key`: Add a deploy key
+
+Add an SSH public key to one repository, for a machine (a build server, a mirror) that needs that repository over SSH and no account. The key can clone and fetch that repository and nothing else; with write=true it can also push to it. Give the one line of the .pub file (`ssh-ed25519 AAAA... comment`); never a private key. Key types as for add_ssh_key. A key can exist only once on the instance, as a user key or as a deploy key (conflict key_taken). Needs admin access to the repository. Read-only unless write is true.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `key` | string | yes | The public key: one line of an OpenSSH .pub file, `<type> <base64> [comment]`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `title` | string | no | The title, at most 100 characters; default the key's comment, or its type when it has none. |
+| `write` | boolean | no | Whether the key may also push. Default false: it only reads. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `bits` | integer | yes | The size in bits (256 for Ed25519). |
+| `created_at` | string | yes | When it was added (RFC 3339, UTC). |
+| `fingerprint` | string | yes | The SHA-256 fingerprint as `ssh-keygen -l` prints it. |
+| `id` | integer | yes | The stable id. |
+| `key_type` | string | yes | The key type as OpenSSH names it, for example `ssh-ed25519`. |
+| `public_key` | string | yes | The public key as `<type> <base64>`. |
+| `read_only` | boolean | yes | Whether the key only reads; otherwise it may push too. |
+| `repository_id` | integer | yes | The repository's id. |
+| `title` | Untrusted | yes | The title (user content). |
+| `created_by` | integer | no | The user who added it; absent after that account was deleted. |
+| `last_used_at` | string | no | When it was last used to sign in, to the minute (RFC 3339, UTC); absent when never. |
+
+Schemas: [`snapshots/add_deploy_key.json`](../../crates/cove-mcp/snapshots/add_deploy_key.json)
+
+### `list_deploy_keys`: List deploy keys
+
+List the deploy keys of a repository, oldest first, one page at a time: title, type, fingerprint, whether the key only reads, and last use. Needs admin access to the repository.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most keys on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of DeployKeyView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_deploy_keys.json`](../../crates/cove-mcp/snapshots/list_deploy_keys.json)
+
+### `get_deploy_key`: Get a deploy key
+
+Get one deploy key of a repository by id: title, type, size, fingerprint, the public key line, whether it only reads, and last use. Needs admin access to the repository.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `key` | integer | yes | The key's id, from add_deploy_key or list_deploy_keys. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `bits` | integer | yes | The size in bits (256 for Ed25519). |
+| `created_at` | string | yes | When it was added (RFC 3339, UTC). |
+| `fingerprint` | string | yes | The SHA-256 fingerprint as `ssh-keygen -l` prints it. |
+| `id` | integer | yes | The stable id. |
+| `key_type` | string | yes | The key type as OpenSSH names it, for example `ssh-ed25519`. |
+| `public_key` | string | yes | The public key as `<type> <base64>`. |
+| `read_only` | boolean | yes | Whether the key only reads; otherwise it may push too. |
+| `repository_id` | integer | yes | The repository's id. |
+| `title` | Untrusted | yes | The title (user content). |
+| `created_by` | integer | no | The user who added it; absent after that account was deleted. |
+| `last_used_at` | string | no | When it was last used to sign in, to the minute (RFC 3339, UTC); absent when never. |
+
+Schemas: [`snapshots/get_deploy_key.json`](../../crates/cove-mcp/snapshots/get_deploy_key.json)
+
+### `delete_deploy_key`: Delete a deploy key
+
+Delete a deploy key by id: the machine using it can no longer fetch or push over SSH, at once. Give confirm with the key's fingerprint (`SHA256:...`). Needs admin access to the repository; add_deploy_key can add it again.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The key's fingerprint (`SHA256:...`), to confirm which key is deleted. A wrong value changes nothing. |
+| `key` | integer | yes | The key's id, from list_deploy_keys. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted key. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_deploy_key.json`](../../crates/cove-mcp/snapshots/delete_deploy_key.json)
 
 ### `preview_visibility_change`: Preview a visibility change
 

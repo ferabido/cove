@@ -4,6 +4,7 @@
 pub mod admin;
 pub mod applications;
 pub mod collaborators;
+pub mod deploy_keys;
 pub mod discovery;
 pub mod instance;
 pub mod issue_extras;
@@ -57,7 +58,7 @@ pub const REPOSITORIES: Toolset = Toolset {
 pub const ACCESS: Toolset = Toolset {
     name: "access",
     title: "Access",
-    description: "Access to repositories: collaborators and their roles, leaving a repository, changing visibility with a preview of the consequences, archiving.",
+    description: "Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving.",
     default: false,
 };
 
@@ -137,6 +138,7 @@ pub fn registry() -> Registry {
     ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
     collaborators::register(&mut registry);
+    deploy_keys::register(&mut registry);
     settings::register(&mut registry);
     search::register(&mut registry);
     orgs::register(&mut registry);

@@ -28,6 +28,7 @@ pub(crate) fn manage(actor: &Actor) -> Result<(), Error> {
             Ok(())
         }
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }
@@ -43,7 +44,7 @@ pub(crate) fn read(actor: &Actor) -> Result<(), Error> {
         {
             Ok(())
         }
-        Actor::Token(_) => Err(Error::Forbidden),
+        Actor::Token(_) | Actor::DeployKey(_) => Err(Error::Forbidden),
     }
 }
 
@@ -51,7 +52,7 @@ pub(crate) fn read(actor: &Actor) -> Result<(), Error> {
 pub(crate) fn sees_private(actor: &Actor, user: UserId) -> bool {
     match actor {
         Actor::System => true,
-        Actor::Anonymous => false,
+        Actor::Anonymous | Actor::DeployKey(_) => false,
         Actor::User(own) => own.is_admin() || own.id() == user,
         Actor::Token(token) => {
             (token.user() == user && token.permits(ScopeCategory::User, Access::Read))
@@ -67,7 +68,7 @@ pub(crate) fn sees_all(actor: &Actor) -> bool {
         Actor::System => true,
         Actor::User(user) => user.is_admin(),
         Actor::Token(token) => token.is_admin() && token.permits(ScopeCategory::Admin, Access::Read),
-        Actor::Anonymous => false,
+        Actor::Anonymous | Actor::DeployKey(_) => false,
     }
 }
 
@@ -76,6 +77,7 @@ pub(crate) fn sees_all(actor: &Actor) -> bool {
 pub(crate) fn signed_in(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) | Actor::System => Ok(()),
     }
 }
@@ -96,6 +98,7 @@ pub(crate) fn act_for_others(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }

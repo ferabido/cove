@@ -12,18 +12,18 @@ use crate::ssh_keys::{self, AddSshKey, SshKeyInfo, SshKeyQuery};
 use crate::users::{self, CreateUser};
 use crate::{Access, Actor, Error, PageRequest, Scope, ScopeCategory, Scopes, SshKeyId, UserId, codes};
 
-const ED25519: &str =
+pub(super) const ED25519: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKu1k9GrmGOYxe1+IrSbhxxdx29GjOQ9Z9Ep5VxXEUBW k_ed25519_256@test";
-const ED25519_FP: &str = "SHA256:Wln6WrajiGElUI/jtyNqEeGEMbne0h9+rcfPsc+nXes";
-const P256: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMCkGOixubZSFJiTPkOwE/O4Ls7v9FJU/OjgjNLWgz7Nm7nSffRKTubO254mJvqlROzH3BsJwS1ecZpwexHQU94= k_ecdsa_256@test";
-const P256_FP: &str = "SHA256:SsStlTLpzAdWGAb7yYOIUZIB7UT4SJXWM6Ab7JbWLv0";
-const P384: &str = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDdWzl0P0Qnxu1/p6BbkMYlCq0DewyQnIZLxoWuSG0RNWPj51xhMLSvaMwcAiR1Ne/rnw28SY4U5f7FhgHfqcEdHokHrTJUko49vR35oidG+d4S+wK+QyMi9nI2pavxYrA== k_ecdsa_384@test";
-const P384_FP: &str = "SHA256:Mfhs1Hi76tpenuqv1eo/JhCv0AZixBY2QLp/LN3+l2I";
-const P521: &str = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAGR9Ks/fV/vhNAIpGaiz6SqE8+4mt62zrFxgfFqZEMxU0FkveeqNGqcxbZmnUY3wPr1291JAt8/OhBcnT2FClQvPAGuXnJtq58zpxvNoExmHIMt5XDDku1cKEI2RKnXgOo6eYQierGJtXw5SeENiWkurnvo17E4LNtmwukt1l8SbPE8OA== k_ecdsa_521@test";
+pub(super) const ED25519_FP: &str = "SHA256:Wln6WrajiGElUI/jtyNqEeGEMbne0h9+rcfPsc+nXes";
+pub(super) const P256: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMCkGOixubZSFJiTPkOwE/O4Ls7v9FJU/OjgjNLWgz7Nm7nSffRKTubO254mJvqlROzH3BsJwS1ecZpwexHQU94= k_ecdsa_256@test";
+pub(super) const P256_FP: &str = "SHA256:SsStlTLpzAdWGAb7yYOIUZIB7UT4SJXWM6Ab7JbWLv0";
+pub(super) const P384: &str = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDdWzl0P0Qnxu1/p6BbkMYlCq0DewyQnIZLxoWuSG0RNWPj51xhMLSvaMwcAiR1Ne/rnw28SY4U5f7FhgHfqcEdHokHrTJUko49vR35oidG+d4S+wK+QyMi9nI2pavxYrA== k_ecdsa_384@test";
+pub(super) const P384_FP: &str = "SHA256:Mfhs1Hi76tpenuqv1eo/JhCv0AZixBY2QLp/LN3+l2I";
+pub(super) const P521: &str = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAGR9Ks/fV/vhNAIpGaiz6SqE8+4mt62zrFxgfFqZEMxU0FkveeqNGqcxbZmnUY3wPr1291JAt8/OhBcnT2FClQvPAGuXnJtq58zpxvNoExmHIMt5XDDku1cKEI2RKnXgOo6eYQierGJtXw5SeENiWkurnvo17E4LNtmwukt1l8SbPE8OA== k_ecdsa_521@test";
 const P521_FP: &str = "SHA256:92UFx3i+X3rcvgEoK8ynZDMZjH2VM7YTK/YsAjI5XpU";
-const RSA2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCzm6725bZ9EnqfpGSBTEXpzE73/LJ9euHIKb0YOh0dagQrIALU7i2CnppAWkbMAC+BDEEqITlZjNloKGEqmpwu8qOXuzIZBY25zBmWyHnHaB18w/pVBT3vlksMZpuy1FAVKDnUz1HwCiJTuU+GQD7gdHAZ42F4leDqwSNJBiq3imasXLuRqvCjhidl+CweQC1LarDZZk0J+mOD1Q3o0J31UcmCFtzDGlJNRBUMHwy/FZbyxEElB1l3ZAQrsOVAXtIBzr80XCZQH6D2NBlbi7XlIeEPVOmtTTAjxtpCntUzH68+E6Yl2rz5MRzi2TijOTf0lm89xokZ43ouStjjT4rj k_rsa_2048@test";
-const RSA3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC47MtIm7TJKR7DF1MPQpUuME5RIE8umkciFNhu2BXKjoBFfZ8/qetsxcnWsn+/rTnUYY/T10GHjPqAnQQveCC3IZXwRKVXH+KWRII0xIVRY4Mah8QoDk8Z1QwTj9/OQwqZqXNAI8aMTQ9Jb6gcGfXYo7gSpEK8pBR8kOlCv45znnYqZ7A3z5/g+sztROadssikVR2ezKuiPg3rbV06lI2majkc1zwCXFmcblYorGKOcQmuvsEvTquGOhtVygIJgrSyIca6MNb+yxT/bqJy4qewp4WhE9Qwmu2PUATpSVIXjUssW3vPy3pLoaU5TzlhWD8b2jYqtTvzHBEoEJQP3tk15Jv9sqA+QBoAM9no4sqG//Jp+oOVCWg7sfB0RVSon1YXFCYvnfPfjWVRPVxqbWtmbW0XX6rwImiFMTG96C5rMlspLP8eh84jScsn+jbpSMKV8KOkIxs4/6jYK5mFteC59jFTwnhWXZLGQo9EAGgwjTT4QiXNh+VkZNVNmUPOkcM= k_rsa_3072@test";
-const RSA3072_FP: &str = "SHA256:p4sgCBB4g50Gr74Mza1FrpB+wkfzNhOjzOi32GNtKHA";
+pub(super) const RSA2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCzm6725bZ9EnqfpGSBTEXpzE73/LJ9euHIKb0YOh0dagQrIALU7i2CnppAWkbMAC+BDEEqITlZjNloKGEqmpwu8qOXuzIZBY25zBmWyHnHaB18w/pVBT3vlksMZpuy1FAVKDnUz1HwCiJTuU+GQD7gdHAZ42F4leDqwSNJBiq3imasXLuRqvCjhidl+CweQC1LarDZZk0J+mOD1Q3o0J31UcmCFtzDGlJNRBUMHwy/FZbyxEElB1l3ZAQrsOVAXtIBzr80XCZQH6D2NBlbi7XlIeEPVOmtTTAjxtpCntUzH68+E6Yl2rz5MRzi2TijOTf0lm89xokZ43ouStjjT4rj k_rsa_2048@test";
+pub(super) const RSA3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC47MtIm7TJKR7DF1MPQpUuME5RIE8umkciFNhu2BXKjoBFfZ8/qetsxcnWsn+/rTnUYY/T10GHjPqAnQQveCC3IZXwRKVXH+KWRII0xIVRY4Mah8QoDk8Z1QwTj9/OQwqZqXNAI8aMTQ9Jb6gcGfXYo7gSpEK8pBR8kOlCv45znnYqZ7A3z5/g+sztROadssikVR2ezKuiPg3rbV06lI2majkc1zwCXFmcblYorGKOcQmuvsEvTquGOhtVygIJgrSyIca6MNb+yxT/bqJy4qewp4WhE9Qwmu2PUATpSVIXjUssW3vPy3pLoaU5TzlhWD8b2jYqtTvzHBEoEJQP3tk15Jv9sqA+QBoAM9no4sqG//Jp+oOVCWg7sfB0RVSon1YXFCYvnfPfjWVRPVxqbWtmbW0XX6rwImiFMTG96C5rMlspLP8eh84jScsn+jbpSMKV8KOkIxs4/6jYK5mFteC59jFTwnhWXZLGQo9EAGgwjTT4QiXNh+VkZNVNmUPOkcM= k_rsa_3072@test";
+pub(super) const RSA3072_FP: &str = "SHA256:p4sgCBB4g50Gr74Mza1FrpB+wkfzNhOjzOi32GNtKHA";
 
 fn wire(type_name: &str, parts: &[&[u8]]) -> String {
     let mut blob = Vec::new();

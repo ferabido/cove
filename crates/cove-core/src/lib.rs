@@ -56,7 +56,9 @@ pub mod users;
 #[cfg(test)]
 mod tests;
 
-pub use actor::{Access, Actor, ActorRef, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor};
+pub use actor::{
+    Access, Actor, ActorRef, DeployKeyActor, Scope, ScopeCategory, ScopeError, Scopes, TokenActor, UserActor,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
     ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, RepoId, SessionId, SshKeyId, TeamId, TimeEntryId,

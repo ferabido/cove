@@ -24,7 +24,7 @@ use crate::error::Error;
 pub(crate) fn is_admin(actor: &Actor) -> bool {
     match actor {
         Actor::System => true,
-        Actor::Anonymous => false,
+        Actor::Anonymous | Actor::DeployKey(_) => false,
         Actor::User(user) => user.is_admin(),
         Actor::Token(token) => token.is_admin(),
     }
@@ -46,6 +46,7 @@ pub(crate) fn sees_all_members(actor: &Actor, member: bool) -> bool {
 pub(crate) fn leaver(actor: &Actor) -> Result<UserId, Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::System => Err(Error::Forbidden),
         Actor::User(user) => Ok(user.id()),
         Actor::Token(token) => Ok(token.user()),

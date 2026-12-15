@@ -234,6 +234,8 @@ pub(crate) fn admits(actor: &Actor, tool: &ToolSpec) -> bool {
                         matches!(scope, Scope::Category(_, category) if *category != ScopeCategory::Admin)
                     }))
         }
+        // A deploy key reaches no tool.
+        Actor::DeployKey(_) => false,
         Actor::Token(token) => {
             if tool.effect.mutates() && token.read_only() {
                 return false;

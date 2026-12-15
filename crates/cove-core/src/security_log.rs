@@ -262,6 +262,8 @@ fn actor_columns(actor: ActorRef) -> (&'static str, Option<i64>, Option<i64>) {
         ActorRef::System => ("system", None, None),
         ActorRef::User { user } => ("user", Some(user.get()), None),
         ActorRef::Token { user, token } => ("token", Some(user.get()), Some(token.get())),
+        // The key id travels in the token column (no foreign key).
+        ActorRef::DeployKey { key } => ("deploy_key", None, Some(key.get())),
     }
 }
 
@@ -344,6 +346,9 @@ fn entry(row: SecurityEventRow) -> SecurityEntry {
         ("token", Some(user), Some(token)) => ActorRef::Token {
             user: UserId::new(user),
             token: TokenId::new(token),
+        },
+        ("deploy_key", _, Some(key)) => ActorRef::DeployKey {
+            key: cove_store::ids::SshKeyId::new(key),
         },
         ("system", ..) => ActorRef::System,
         _ => ActorRef::Anonymous,

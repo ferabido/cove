@@ -232,6 +232,7 @@ pub(crate) fn administer(actor: &Actor, access: Access) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.is_admin() => Ok(()),
         Actor::Token(token) if token.is_admin() => {
             actor.require_scope(Scope::Category(access, ScopeCategory::Admin))

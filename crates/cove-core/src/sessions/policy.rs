@@ -17,6 +17,7 @@ use crate::error::Error;
 pub(crate) fn signed_in(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) | Actor::System => Ok(()),
     }
 }
@@ -26,6 +27,7 @@ pub(crate) fn access(actor: &Actor, owner: UserId) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.id() == owner || user.is_admin() => Ok(()),
         Actor::Token(token)
             if (token.user() == owner && token.permits(ScopeCategory::User, Access::Write))
@@ -42,6 +44,7 @@ pub(crate) fn access_read(actor: &Actor, owner: UserId) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.id() == owner || user.is_admin() => Ok(()),
         Actor::Token(token)
             if (token.user() == owner && token.permits(ScopeCategory::User, Access::Read))
@@ -67,6 +70,7 @@ pub(crate) fn system(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }

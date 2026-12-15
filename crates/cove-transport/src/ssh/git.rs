@@ -17,7 +17,7 @@ use std::task::{Context, Poll};
 use bytes::Bytes;
 use cove_core::git_http::{self, UploadRequest, body_from_stream};
 use cove_core::git_ssh::{self, CommandError, GitCommand, GitService};
-use cove_core::{Ctx, Error};
+use cove_core::{Actor, Ctx, Error};
 use futures_core::Stream;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -95,10 +95,13 @@ fn command_message(error: CommandError) -> &'static str {
     }
 }
 
-fn access_message(error: &Error, service: GitService) -> &'static str {
+fn access_message(error: &Error, service: GitService, actor: &Actor) -> &'static str {
     match error {
         Error::NotFound => "rgit-cove: repository not found",
         Error::Forbidden => match service {
+            GitService::ReceivePack if matches!(actor, Actor::DeployKey(_)) => {
+                "rgit-cove: this deploy key is read-only, you do not have write access to this repository"
+            }
             GitService::ReceivePack => "rgit-cove: you do not have write access to this repository",
             GitService::UploadPack => "rgit-cove: access denied",
         },
@@ -124,7 +127,11 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
             if matches!(error, Error::Internal) {
                 tracing::error!(remote = %request.remote, "SSH access decision failed");
             }
-            say(channel, access_message(&error, command.service)).await;
+            say(
+                channel,
+                access_message(&error, command.service, &request.identity.actor),
+            )
+            .await;
             return 1;
         }
     };
@@ -143,7 +150,11 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
         result = start => match result {
             Ok(response) => response.into_stream(),
             Err(error) => {
-                say(channel, access_message(&error, command.service)).await;
+                say(
+                    channel,
+                    access_message(&error, command.service, &request.identity.actor),
+                )
+                .await;
                 return 1;
             }
         },

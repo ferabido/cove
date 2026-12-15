@@ -176,6 +176,7 @@ impl From<SecurityEntry> for SecurityLogItem {
             ActorRef::System => ("system", None, None),
             ActorRef::User { user } => ("user", Some(user.get()), None),
             ActorRef::Token { user, token } => ("token", Some(user.get()), Some(token.get())),
+            ActorRef::DeployKey { key } => ("deploy_key", None, Some(key.get())),
         };
         let details =
             serde_json::to_string(&Value::Object(entry.details)).unwrap_or_else(|_| "{}".to_owned());

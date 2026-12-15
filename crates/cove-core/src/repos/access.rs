@@ -497,6 +497,17 @@ fn level_of(
         Actor::Anonymous => {
             return (visibility == Visibility::Public).then_some((RepoAccess::Read, Access::Read));
         }
+        // A deploy key reads (or also writes) the code of its one repository and nothing else.
+        Actor::DeployKey(key) => {
+            return (key.repository() == repo.id && unit == Unit::Code).then_some((
+                if key.can_write() {
+                    RepoAccess::Write
+                } else {
+                    RepoAccess::Read
+                },
+                Access::Write,
+            ));
+        }
         Actor::User(user) => (user.id(), user.is_admin()),
         Actor::Token(token) => (token.user(), token.is_admin()),
     };
@@ -697,6 +708,8 @@ impl<'a> Resolver<'a> {
             Actor::Anonymous => Ok(everything(Visible::Public)),
             Actor::User(user) if user.is_admin() => Ok(everything(Visible::All)),
             Actor::User(user) => Ok(everything(Visible::SignedIn(user.id()))),
+            // A deploy key lists nothing: it only fetches and pushes its own repository.
+            Actor::DeployKey(_) => Err(Error::Forbidden),
             Actor::Token(token) => {
                 self.actor
                     .require_scope(Scope::Category(Access::Read, ScopeCategory::Repository))?;
@@ -745,6 +758,7 @@ pub(crate) fn create(actor: &Actor, owner: Option<NewOwner>) -> Result<(), Error
     let (user, is_admin) = match actor {
         Actor::System => return Ok(()),
         Actor::Anonymous => return Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => return Err(Error::Forbidden),
         Actor::User(user) => (user.id(), user.is_admin()),
         Actor::Token(token) => {
             actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Repository))?;
@@ -771,7 +785,7 @@ pub(crate) fn create(actor: &Actor, owner: Option<NewOwner>) -> Result<(), Error
 fn owns(actor: &Actor, repo: Subject, grants: &Grants) -> bool {
     match actor {
         Actor::System => true,
-        Actor::Anonymous => false,
+        Actor::Anonymous | Actor::DeployKey(_) => false,
         Actor::User(user) => user.is_admin() || user.id() == repo.owner || grants.org_owner,
         Actor::Token(token) => token.is_admin() || token.user() == repo.owner || grants.org_owner,
     }
@@ -785,6 +799,7 @@ fn owns(actor: &Actor, repo: Subject, grants: &Grants) -> bool {
 pub(crate) fn leave(actor: &Actor) -> Result<UserId, Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::System => Err(Error::Forbidden),
         Actor::User(user) => Ok(user.id()),
         Actor::Token(token) => {
@@ -801,6 +816,7 @@ pub(crate) fn leave(actor: &Actor) -> Result<UserId, Error> {
 pub(crate) fn incoming_transfers(actor: &Actor) -> Result<Option<UserId>, Error> {
     match actor {
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::System => Ok(None),
         Actor::User(user) => Ok(Some(user.id())),
         Actor::Token(token) => {
@@ -817,6 +833,7 @@ pub(crate) fn purge_trash(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(user) if user.is_admin() => Ok(()),
         Actor::Token(token) if token.is_admin() => {
             actor.require_scope(Scope::Category(Access::Write, ScopeCategory::Admin))

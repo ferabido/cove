@@ -130,7 +130,8 @@ pub struct TokenSummary {
 async fn whoami(call: ToolCall, _input: NoInput) -> Result<Whoami, ToolError> {
     let actor = call.actor();
     let kind = match actor {
-        Actor::Anonymous => ActorKind::Anonymous,
+        // A deploy key only signs in over SSH; it never reaches MCP and would be told as anonymous.
+        Actor::Anonymous | Actor::DeployKey(_) => ActorKind::Anonymous,
         Actor::User(_) => ActorKind::User,
         Actor::Token(_) => ActorKind::Token,
         Actor::System => ActorKind::System,
@@ -148,7 +149,7 @@ async fn whoami(call: ToolCall, _input: NoInput) -> Result<Whoami, ToolError> {
         Actor::System => true,
         Actor::User(user) => user.is_admin(),
         Actor::Token(token) => token.is_admin(),
-        Actor::Anonymous => false,
+        Actor::Anonymous | Actor::DeployKey(_) => false,
     };
     let token = match actor {
         Actor::Token(token) => {

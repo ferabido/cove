@@ -17,6 +17,7 @@ pub(crate) fn own(actor: &Actor) -> Result<UserId, Error> {
     match actor {
         Actor::User(user) => Ok(user.id()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::Token(_) | Actor::System => Err(Error::Forbidden),
     }
 }
@@ -27,6 +28,7 @@ pub(crate) fn about(actor: &Actor, user: UserId) -> Result<(), Error> {
         Actor::System => Ok(()),
         Actor::User(own) if own.id() == user || own.is_admin() => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }
@@ -37,6 +39,7 @@ pub(crate) fn administer(actor: &Actor) -> Result<(), Error> {
         Actor::System => Ok(()),
         Actor::User(user) if user.is_admin() => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }
@@ -46,6 +49,7 @@ pub(crate) fn system(actor: &Actor) -> Result<(), Error> {
     match actor {
         Actor::System => Ok(()),
         Actor::Anonymous => Err(Error::Unauthenticated),
+        Actor::DeployKey(_) => Err(Error::Forbidden),
         Actor::User(_) | Actor::Token(_) => Err(Error::Forbidden),
     }
 }
