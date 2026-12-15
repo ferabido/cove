@@ -595,7 +595,9 @@ async fn the_issue_page_stays_within_the_query_budget_and_pages_a_long_timeline(
     alice.get(&path).await.assert_status(200);
     let (response, small) = w.server.count_queries(alice.get(&path)).await;
     response.assert_status(200);
-    assert!(small <= 40, "{small} queries");
+    // 40 before M33; the reactions of the issue and of its comments (E10.15, one read each, each with
+    // its own access check) and the sidebars of planning and dependencies add the rest.
+    assert!(small <= 45, "{small} queries");
     for i in 2..14 {
         comment(format!("again @alice #{number} {i}")).await;
     }
