@@ -262,7 +262,11 @@ fn filters_of(input: &ListCommits) -> Result<Filters, Error> {
 /// `exclude`, `path`, `author`, `message`, `cursor`; `DeadlineExceeded`.
 pub async fn list_commits(ctx: &Ctx, actor: &Actor, input: ListCommits) -> Result<CommitList, Error> {
     let granted = authorize(ctx, actor, &input.repo).await?;
-    let id = granted.row().id;
+    list_commits_for(ctx, granted.row().id, input).await
+}
+
+/// [`list_commits`] after the caller checked that the actor may read the repository.
+pub(crate) async fn list_commits_for(ctx: &Ctx, id: RepoId, input: ListCommits) -> Result<CommitList, Error> {
     let rev = revision_of(input.rev.as_deref())?;
     let filters = filters_of(&input)?;
     let limit = input
@@ -533,7 +537,7 @@ pub async fn count_commits(ctx: &Ctx, actor: &Actor, input: CountCommits) -> Res
 
 /// The number of commits of `commit` (hex) with the exclusions and the path; from the cache when there are
 /// no exclusions. `None` when the walk takes longer than [`COUNT_TIMEOUT`].
-async fn count_for(
+pub(super) async fn count_for(
     ctx: &Ctx,
     id: RepoId,
     commit: &str,

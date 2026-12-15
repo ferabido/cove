@@ -108,6 +108,9 @@ pub enum GitError {
     /// An ignore-revisions list or file is unreadable or holds something that is not a commit.
     #[error("invalid ignore revisions")]
     InvalidIgnoreRevs,
+    /// The two sides of a three-dot comparison have no common ancestor.
+    #[error("no merge base")]
+    NoMergeBase,
     /// A line range lies outside the file.
     #[error("line range out of range")]
     LineRange,
