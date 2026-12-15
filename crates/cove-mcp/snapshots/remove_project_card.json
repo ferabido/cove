@@ -1,0 +1,73 @@
+{
+  "input": {
+    "$defs": {
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "card": {
+        "description": "The card's id (from an earlier result); or instead give repository and number.",
+        "type": "integer"
+      },
+      "number": {
+        "description": "Instead of card: the issue's number in the repository.",
+        "type": "integer"
+      },
+      "project": {
+        "description": "The project's id.",
+        "type": "integer"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "Instead of card: the repository of the issue, its numeric id or `{\"owner\": ..., \"name\": ...}`."
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What was deleted.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

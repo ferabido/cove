@@ -18,6 +18,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
+| `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_oidc_signing_keys`, `rotate_oidc_signing_key` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 
@@ -3505,6 +3506,416 @@ Result:
 | `pin_position` | integer | no | The position among the pinned issues (1 to 3); absent when not pinned. |
 
 Schemas: [`snapshots/set_due_date.json`](../../crates/cove-mcp/snapshots/set_due_date.json)
+
+## Toolset `projects`: Projects
+
+Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards.
+
+### `list_projects`: List projects
+
+List the projects of one owner, newest first, one page at a time: give exactly one of repository, organization or user. Optionally only open or closed ones, or whose title contains text. Use get_project for the columns and cards.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most projects on the page, 1 to 100; 50 when omitted. |
+| `organization` | integer or string | no | The owner, one of three: an organization, by name or id. |
+| `repository` | integer or RepositoryName | no | The owner, one of three: a repository (its numeric id, or `{"owner": ..., "name": ...}`). |
+| `state` | `"open"`, `"closed"` | no | `open` or `closed`; omit for both. |
+| `text` | string | no | Only projects whose title contains this text (case does not matter). |
+| `user` | integer or string | no | The owner, one of three: a user, by name or id (only you may see your own projects). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ProjectView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_projects.json`](../../crates/cove-mcp/snapshots/list_projects.json)
+
+### `get_project`: Get a project
+
+Show a project with its version and its columns in order, each with its first cards (cards_per_column, 5 by default; at most 60 cards in all). Use list_project_cards to page through the cards of one column. The version is what if_version of the move tools takes.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project` | integer | yes | The project's id. |
+| `cards_per_column` | integer | no | The most cards per column, 0 to 20; 5 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues on the board that you may read. |
+| `columns` | array of BoardColumnView | yes | The columns in order. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The project's id. |
+| `open_issues` | integer | yes | Open issues on the board that you may read. |
+| `owner` | string | yes | The name of the owner: of the organization or user, or of the repository's owner. |
+| `scope` | string | yes | `repository`, `organization` or `user`. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `template` | string | yes | The template it was created with: `none` or `basic_kanban`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `version` | integer | yes | The version of the board: it counts up with every change of the project, its columns and cards. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `note` | string | no | Present when fewer cards are shown than there are, to fit the result. |
+| `repository` | string | no | `owner/name` of the repository of a repository project. |
+
+Schemas: [`snapshots/get_project.json`](../../crates/cove-mcp/snapshots/get_project.json)
+
+### `list_project_cards`: List the cards of a column
+
+List the cards of one column of a project in order, one page at a time. Cards of organization and user projects show only issues you may read.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The column's id. |
+| `project` | integer | yes | The project's id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most cards on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of CardView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_project_cards.json`](../../crates/cove-mcp/snapshots/list_project_cards.json)
+
+### `create_project`: Create a project
+
+Create a kanban project for exactly one owner (repository, organization or user) with a title, an optional description and a template: none (one column, Uncategorized) or basic_kanban (To Do, In Progress, Done). Needs write access to the owner's projects.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `title` | string | yes | The title: 1 to 255 characters on one line. |
+| `description` | string | no | A description, at most 65,536 characters. |
+| `organization` | integer or string | no | The owner, one of three: an organization, by name or id. |
+| `repository` | integer or RepositoryName | no | The owner, one of three: a repository (its numeric id, or `{"owner": ..., "name": ...}`). |
+| `template` | `"none"`, `"basic_kanban"` | no | `none` (one column, Uncategorized; the default) or `basic_kanban` (To Do, In Progress, Done). |
+| `user` | integer or string | no | The owner, one of three: a user, by name or id (only you may see your own projects). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues on the board that you may read. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The project's id. |
+| `open_issues` | integer | yes | Open issues on the board that you may read. |
+| `owner` | string | yes | The name of the owner: of the organization or user, or of the repository's owner. |
+| `scope` | string | yes | `repository`, `organization` or `user`. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `template` | string | yes | The template it was created with: `none` or `basic_kanban`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `version` | integer | yes | The version of the board: it counts up with every change of the project, its columns and cards. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `repository` | string | no | `owner/name` of the repository of a repository project. |
+
+Schemas: [`snapshots/create_project.json`](../../crates/cove-mcp/snapshots/create_project.json)
+
+### `update_project`: Update a project
+
+Change the title or description of a project, and close it or reopen it with state. Its columns and cards stay; a closed project takes no new cards.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project` | integer | yes | The project's id. |
+| `description` | string | no | A new description; an empty string removes it. |
+| `state` | `"open"`, `"closed"` | no | `closed` closes the project, `open` reopens it. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `closed_issues` | integer | yes | Closed issues on the board that you may read. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `id` | integer | yes | The project's id. |
+| `open_issues` | integer | yes | Open issues on the board that you may read. |
+| `owner` | string | yes | The name of the owner: of the organization or user, or of the repository's owner. |
+| `scope` | string | yes | `repository`, `organization` or `user`. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `template` | string | yes | The template it was created with: `none` or `basic_kanban`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `version` | integer | yes | The version of the board: it counts up with every change of the project, its columns and cards. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `repository` | string | no | `owner/name` of the repository of a repository project. |
+
+Schemas: [`snapshots/update_project.json`](../../crates/cove-mcp/snapshots/update_project.json)
+
+### `delete_project`: Delete a project
+
+Delete a project with its columns and cards; the issues stay. Give confirm with the project's title. Nothing restores it.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The project's title, to confirm which one goes. A wrong title changes nothing. |
+| `project` | integer | yes | The project's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_project.json`](../../crates/cove-mcp/snapshots/delete_project.json)
+
+### `add_project_column`: Add a column
+
+Add a column to a project with a title and an optional colour (#rrggbb). It goes to the end unless position top, after_column or before_column says where. Returns the column.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project` | integer | yes | The project's id. |
+| `title` | string | yes | The title: 1 to 100 characters on one line. |
+| `after_column` | integer | no | Put the column directly after this column (its id). |
+| `before_column` | integer | no | Put the column directly before this column (its id). |
+| `color` | string | no | The colour, `#rrggbb` or `#rgb`. |
+| `position` | `"top"`, `"bottom"` | no | `top` or `bottom` (default). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The column's id. |
+| `is_default` | boolean | yes | The default column takes cards added without a column. |
+| `project` | integer | yes | The project's id. |
+| `title` | Untrusted | yes | The title (user content). |
+| `color` | string | no | The colour, `#rrggbb`; absent when none. |
+
+Schemas: [`snapshots/add_project_column.json`](../../crates/cove-mcp/snapshots/add_project_column.json)
+
+### `update_project_column`: Update a column
+
+Change the title or colour of a column, or make it the default column (default: true), which takes cards added without a column. Returns the column.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The column's id. |
+| `project` | integer | yes | The project's id. |
+| `color` | string | no | A new colour (`#rrggbb`); an empty string removes it. |
+| `default` | boolean | no | `true` makes it the default column. To change the default, set it on another column. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The column's id. |
+| `is_default` | boolean | yes | The default column takes cards added without a column. |
+| `project` | integer | yes | The project's id. |
+| `title` | Untrusted | yes | The title (user content). |
+| `color` | string | no | The colour, `#rrggbb`; absent when none. |
+
+Schemas: [`snapshots/update_project_column.json`](../../crates/cove-mcp/snapshots/update_project_column.json)
+
+### `move_project_column`: Move a column
+
+Move a column: to the top or bottom, or directly after or before another column. Pass if_version (from get_project) to refuse the move when the board changed since you read it.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The column's id. |
+| `project` | integer | yes | The project's id. |
+| `after_column` | integer | no | Put the column directly after this column (its id). |
+| `before_column` | integer | no | Put the column directly before this column (its id). |
+| `if_version` | integer | no | The version of the board you read (get_project); a newer board refuses the move. |
+| `position` | `"top"`, `"bottom"` | no | `top` or `bottom`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The column's id. |
+| `is_default` | boolean | yes | The default column takes cards added without a column. |
+| `project` | integer | yes | The project's id. |
+| `title` | Untrusted | yes | The title (user content). |
+| `color` | string | no | The colour, `#rrggbb`; absent when none. |
+
+Schemas: [`snapshots/move_project_column.json`](../../crates/cove-mcp/snapshots/move_project_column.json)
+
+### `delete_project_column`: Delete a column
+
+Delete a column; its cards go to the default column. The default column cannot be deleted. Give confirm with the column's title.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The column's id. |
+| `confirm` | string | yes | The column's title, to confirm which one goes. A wrong title changes nothing. |
+| `project` | integer | yes | The project's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_project_column.json`](../../crates/cove-mcp/snapshots/delete_project_column.json)
+
+### `add_project_card`: Put an issue on a project
+
+Put an issue or pull request on a project's board, in column (the default column when omitted), at the bottom unless position, after_card or before_card says where. The project must be able to hold it: a repository project takes issues of its repository, an organization or user project those of repositories that owner has. An issue already on the board stays unless column is given. Returns the card.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's (or pull request's) number in the repository. |
+| `project` | integer | yes | The project's id. |
+| `repository` | integer or RepositoryName | yes | The repository of the issue: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `after_card` | integer | no | Put the card directly after this card (its id). |
+| `before_card` | integer | no | Put the card directly before this card (its id). |
+| `column` | integer | no | The column's id; the default column when omitted. |
+| `position` | `"top"`, `"bottom"` | no | `top` or `bottom` (default). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The id of the column it is in. |
+| `id` | integer | yes | The card's id. |
+| `item` | string | yes | `issue` or `pull_request`. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `project` | integer | yes | The project's id. |
+| `repository` | string | yes | `owner/name` of the issue's repository. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The issue's title (user content). |
+
+Schemas: [`snapshots/add_project_card.json`](../../crates/cove-mcp/snapshots/add_project_card.json)
+
+### `move_project_card`: Move a card
+
+Move a card, given by card id or by repository and number, to a column and a place in it: top or bottom, or directly after_card or before_card. Pass if_version (from get_project) to refuse the move when the board changed since you read it. Returns the card.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The id of the column it goes to (the same column to reorder). |
+| `project` | integer | yes | The project's id. |
+| `after_card` | integer | no | Put the card directly after this card (its id). |
+| `before_card` | integer | no | Put the card directly before this card (its id). |
+| `card` | integer | no | The card's id (from an earlier result); or instead give repository and number. |
+| `if_version` | integer | no | The version of the board you read (get_project); a newer board refuses the move. |
+| `number` | integer | no | Instead of card: the issue's number in the repository. |
+| `position` | `"top"`, `"bottom"` | no | `top` or `bottom` (default). |
+| `repository` | integer or RepositoryName | no | Instead of card: the repository of the issue, its numeric id or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `column` | integer | yes | The id of the column it is in. |
+| `id` | integer | yes | The card's id. |
+| `item` | string | yes | `issue` or `pull_request`. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `project` | integer | yes | The project's id. |
+| `repository` | string | yes | `owner/name` of the issue's repository. |
+| `state` | `"open"`, `"closed"` | yes | `open` or `closed`. |
+| `title` | Untrusted | yes | The issue's title (user content). |
+
+Schemas: [`snapshots/move_project_card.json`](../../crates/cove-mcp/snapshots/move_project_card.json)
+
+### `remove_project_card`: Take an issue off a project
+
+Take a card off a project's board, given by card id or by repository and number. The issue stays. Returns a message.
+
+- Effect: writes, idempotent
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project` | integer | yes | The project's id. |
+| `card` | integer | no | The card's id (from an earlier result); or instead give repository and number. |
+| `number` | integer | no | Instead of card: the issue's number in the repository. |
+| `repository` | integer or RepositoryName | no | Instead of card: the repository of the issue, its numeric id or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/remove_project_card.json`](../../crates/cove-mcp/snapshots/remove_project_card.json)
 
 ## Toolset `applications`: Applications
 

@@ -14,6 +14,7 @@ pub mod issue_templates;
 pub mod issues;
 pub mod oidc;
 pub mod orgs;
+pub mod projects;
 pub mod repositories;
 pub mod search;
 pub mod security_log;
@@ -86,6 +87,14 @@ pub const ISSUES: Toolset = Toolset {
     default: false,
 };
 
+/// `projects`: kanban projects of repositories, organizations and users (E21.2).
+pub const PROJECTS: Toolset = Toolset {
+    name: "projects",
+    title: "Projects",
+    description: "Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards.",
+    default: false,
+};
+
 /// `applications`: OAuth clients and the grants users gave them (E03.17).
 pub const APPLICATIONS: Toolset = Toolset {
     name: "applications",
@@ -128,6 +137,7 @@ pub fn registry() -> Registry {
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
         .toolset(ISSUES)
+        .toolset(PROJECTS)
         .toolset(APPLICATIONS)
         .toolset(ADMIN);
     instance::register(&mut registry);
@@ -149,6 +159,7 @@ pub fn registry() -> Registry {
     issue_history::register(&mut registry);
     issue_templates::register(&mut registry);
     issue_extras::register(&mut registry);
+    projects::register(&mut registry);
     applications::register(&mut registry);
     admin::register(&mut registry);
     security_log::register(&mut registry);
