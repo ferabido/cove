@@ -119,7 +119,7 @@ pub struct Registered {
     pub pending_approval: bool,
 }
 
-async fn load_settings(ctx: &Ctx) -> Result<RegistrationSettings, Error> {
+pub(super) async fn load_settings(ctx: &Ctx) -> Result<RegistrationSettings, Error> {
     let reader = ctx.store().reader();
     let policy = registration_policy(ctx);
     let email_domains = meta::get(reader, DOMAINS_KEY)
@@ -215,7 +215,7 @@ fn normalize_domains(list: &[String]) -> Result<Vec<String>, Error> {
 }
 
 /// Whether the address belongs to a domain of the allow-list (an empty list allows every domain).
-fn domain_allowed(domains: &[String], email: &str) -> bool {
+pub(super) fn domain_allowed(domains: &[String], email: &str) -> bool {
     if domains.is_empty() {
         return true;
     }

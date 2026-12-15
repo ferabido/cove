@@ -45,6 +45,8 @@ pub struct Settings {
     pub rate_limit: RateLimitSettings,
     /// Security headers and user content (E20.3).
     pub security: SecuritySettings,
+    /// Sign-in methods beyond the password (M39).
+    pub auth: AuthSettings,
     /// The first administrator, created at start (for containers).
     pub bootstrap: BootstrapSettings,
 }
@@ -65,6 +67,7 @@ impl Default for Settings {
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
             security: SecuritySettings::default(),
+            auth: AuthSettings::default(),
             bootstrap: BootstrapSettings::default(),
         }
     }
@@ -409,6 +412,79 @@ impl Default for RateLimitSettings {
             sign_in_base_delay_secs: 2,
             sign_in_max_delay_secs: 15 * 60,
         }
+    }
+}
+
+/// Sign-in methods beyond the password (M39).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuthSettings {
+    /// Reverse-proxy authentication (E04.14).
+    pub reverse_proxy: ReverseProxySettings,
+}
+
+/// Reverse-proxy authentication (E04.14; docs/dev/reverse-proxy-auth.md): a trusted proxy that has
+/// authenticated the person names them in a header. Web interface only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReverseProxySettings {
+    /// Believe the user header of requests from the trusted proxies.
+    pub enabled: bool,
+    /// The header with the user name.
+    pub user_header: String,
+    /// The header with the e-mail address; empty: none is read.
+    pub email_header: String,
+    /// The header with the full name; empty: none is read.
+    pub full_name_header: String,
+    /// The proxies whose headers are believed, as addresses or CIDR ranges.
+    pub trusted_proxies: Vec<String>,
+    /// Create an account for an unknown user, under the registration policy.
+    pub auto_create: bool,
+}
+
+impl Default for ReverseProxySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            user_header: "X-Forwarded-User".to_owned(),
+            email_header: String::new(),
+            full_name_header: String::new(),
+            trusted_proxies: Vec::new(),
+            auto_create: false,
+        }
+    }
+}
+
+impl ReverseProxySettings {
+    /// Checks the settings; the error names the key and the problem. Nothing is checked while switched off.
+    pub(crate) fn validate(&self) -> Result<(), (&'static str, String)> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let header = |key: &'static str, value: &str, required: bool| {
+            if value.is_empty() && !required {
+                return Ok(());
+            }
+            http::HeaderName::from_bytes(value.as_bytes())
+                .map(|_| ())
+                .map_err(|_| (key, format!("`{value}` is not a header name")))
+        };
+        header("auth.reverse_proxy.user_header", &self.user_header, true)?;
+        header("auth.reverse_proxy.email_header", &self.email_header, false)?;
+        header(
+            "auth.reverse_proxy.full_name_header",
+            &self.full_name_header,
+            false,
+        )?;
+        let key = "auth.reverse_proxy.trusted_proxies";
+        if self.trusted_proxies.is_empty() {
+            return Err((
+                key,
+                "is required while reverse-proxy authentication is enabled".to_owned(),
+            ));
+        }
+        crate::proxy::TrustedProxies::parse(&self.trusted_proxies).map_err(|message| (key, message))?;
+        Ok(())
     }
 }
 
@@ -990,6 +1066,42 @@ pub const KEYS: &[KeyInfo] = &[
         "A separate host name for user content (raw files, attachments), like `usercontent.example.org`; point it at the same server. Requests with this `Host` reach only the user content routes and carry no session cookie. Unset: user content is served from the main host with `Content-Security-Policy: sandbox`."
     ),
     key!(
+        "auth.reverse_proxy.enabled",
+        None,
+        "boolean",
+        "Sign in the web interface the user a trusted reverse proxy names in a header (needs `auth.reverse_proxy.trusted_proxies`). The proxy must remove that header from client requests. Git over HTTP, SSH and MCP are not affected."
+    ),
+    key!(
+        "auth.reverse_proxy.user_header",
+        None,
+        "string (header name)",
+        "The header with the user name of a request from a trusted proxy."
+    ),
+    key!(
+        "auth.reverse_proxy.email_header",
+        None,
+        "string (header name)",
+        "The header with the e-mail address, used when an account is created. Empty: none is read; a made-up address on `reverse-proxy.invalid` is used."
+    ),
+    key!(
+        "auth.reverse_proxy.full_name_header",
+        None,
+        "string (header name)",
+        "The header with the full name, used when an account is created. Empty: none is read."
+    ),
+    key!(
+        "auth.reverse_proxy.trusted_proxies",
+        None,
+        "list of addresses or CIDR ranges (comma-separated in the environment)",
+        "The proxies whose user header is believed, like `127.0.0.1`, `10.0.0.0/8` or `fd00::/8`; compared with the socket address of the connection, never with a forwarded one. Required when the method is enabled."
+    ),
+    key!(
+        "auth.reverse_proxy.auto_create",
+        None,
+        "boolean",
+        "Create an account for a user the proxy names who has none. The registration policy and the e-mail domain allow-list apply: `closed` creates nothing, `open` an active account, `approval` a disabled one that waits for an administrator."
+    ),
+    key!(
         "bootstrap.admin_name",
         None,
         "string",
@@ -1380,6 +1492,13 @@ impl Settings {
                     .get("http.trusted_proxies")
                     .cloned()
                     .unwrap_or(Source::Default),
+                message,
+            });
+        }
+        if let Err((key, message)) = settings.auth.reverse_proxy.validate() {
+            return Err(ConfigError::InvalidValue {
+                origin: b.sources.get(key).cloned().unwrap_or(Source::Default),
+                key: key.to_owned(),
                 message,
             });
         }

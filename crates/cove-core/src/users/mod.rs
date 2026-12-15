@@ -12,6 +12,7 @@ pub(crate) mod password;
 pub(crate) mod policy;
 mod profile;
 mod registration;
+pub mod reverse_proxy;
 pub(crate) mod rules;
 
 use crate::security_log::{NewEntry, kinds};

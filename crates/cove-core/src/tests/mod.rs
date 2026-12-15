@@ -31,6 +31,7 @@ mod registration;
 mod repos;
 mod repos_access;
 mod repos_settings;
+mod reverse_proxy;
 mod security_log;
 mod sessions;
 mod setup;

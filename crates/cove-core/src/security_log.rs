@@ -118,6 +118,10 @@ pub const EVENT_PREFIXES: &[&str] = &[
 pub mod kinds {
     /// A sign-in with a password.
     pub const SIGN_IN: &str = "auth.sign_in";
+    /// An account was created on the first request of a user the reverse proxy vouched for.
+    pub const PROXY_ACCOUNT_CREATED: &str = "auth.reverse_proxy_account_created";
+    /// A sign-in through the reverse proxy was refused (`failed`, with a `reason`).
+    pub const PROXY_REFUSED: &str = "auth.reverse_proxy_refused";
     /// A sign-out.
     pub const SIGN_OUT: &str = "auth.sign_out";
     /// One session was ended by someone.

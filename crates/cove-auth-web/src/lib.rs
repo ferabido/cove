@@ -63,6 +63,7 @@ mod extract;
 mod layer;
 mod oauth;
 mod pages;
+mod proxy;
 mod renderer;
 mod second_factor;
 mod texts;
@@ -78,6 +79,7 @@ pub use consent::{BoxFuture, ConsentHandler, ConsentOutcome, ConsentRequest};
 pub use cookies::CookieMode;
 pub use extract::{CsrfToken, SignedInUser, Viewer};
 pub use layer::{CSRF_FIELD, CSRF_HEADER, CSRF_META, SessionCookieUpdate};
+pub use proxy::ReverseProxyAuth;
 pub use renderer::{AuthPage, PageRenderer, RenderedPage};
 pub use texts::Texts;
 
@@ -131,6 +133,7 @@ struct Inner {
     config: AuthWebConfig,
     consent: Option<Arc<dyn ConsentHandler>>,
     renderer: Option<Arc<dyn PageRenderer>>,
+    reverse_proxy: Option<Arc<dyn ReverseProxyAuth>>,
 }
 
 impl std::fmt::Debug for AuthWeb {
@@ -151,6 +154,7 @@ impl AuthWeb {
                 config,
                 consent: Some(Arc::new(oauth::OAuthConsent)),
                 renderer: None,
+                reverse_proxy: None,
             }),
         }
     }
@@ -164,6 +168,7 @@ impl AuthWeb {
                 config: self.inner.config.clone(),
                 consent: Some(handler),
                 renderer: self.inner.renderer.clone(),
+                reverse_proxy: self.inner.reverse_proxy.clone(),
             }),
         }
     }
@@ -177,8 +182,27 @@ impl AuthWeb {
                 config: self.inner.config.clone(),
                 consent: self.inner.consent.clone(),
                 renderer: Some(renderer),
+                reverse_proxy: self.inner.reverse_proxy.clone(),
             }),
         }
+    }
+
+    /// The same, signing in the users a trusted reverse proxy vouches for (E04.14, see [`ReverseProxyAuth`]).
+    /// Only the pages behind the session layer are affected.
+    pub fn with_reverse_proxy(self, auth: Arc<dyn ReverseProxyAuth>) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                ctx: self.inner.ctx.clone(),
+                config: self.inner.config.clone(),
+                consent: self.inner.consent.clone(),
+                renderer: self.inner.renderer.clone(),
+                reverse_proxy: Some(auth),
+            }),
+        }
+    }
+
+    pub(crate) fn reverse_proxy(&self) -> Option<&dyn ReverseProxyAuth> {
+        self.inner.reverse_proxy.as_deref()
     }
 
     pub(crate) fn renderer(&self) -> Option<&dyn PageRenderer> {

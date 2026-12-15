@@ -5,8 +5,10 @@ use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
+use cove_core::client::client_address;
 use cove_core::sessions::{self, Session};
 use cove_core::twofa;
+use cove_core::users::reverse_proxy::{self, ProxyRequest};
 use cove_core::{Actor, Error};
 use http::{HeaderValue, Method, StatusCode, header};
 
@@ -75,7 +77,7 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
     let presented = cookies::get(&parts.headers, mode.session_cookie()).map(str::to_owned);
 
     let mut clear_session = false;
-    let (actor, session, session_value) = match presented {
+    let (mut actor, mut session, mut session_value) = match presented {
         Some(value) => match sessions::authenticate_session(auth.ctx(), &value).await {
             Ok(active) => (active.actor, Some(active.session), Some(value)),
             Err(Error::Unauthenticated) => {
@@ -89,6 +91,41 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
         },
         None => (Actor::Anonymous, None, None),
     };
+
+    // A user the trusted reverse proxy vouches for is signed in (a session is started), unless the browser's
+    // session is already that user's.
+    let mut proxy_cookie = None;
+    if let Some(proxy) = auth.reverse_proxy()
+        && let Some(identity) = proxy.identify(&parts)
+    {
+        let mut request = ProxyRequest::new(client_address()).user_agent(
+            parts
+                .headers
+                .get(header::USER_AGENT)
+                .and_then(|value| value.to_str().ok()),
+        );
+        if let (Some(session), Some(value)) = (&session, &session_value) {
+            request = request.session(session.user, value.clone());
+        }
+        match reverse_proxy::sign_in(auth.ctx(), &identity, proxy.options(), &request).await {
+            Ok(None) => {}
+            Ok(Some(signed)) => {
+                proxy_cookie = Some(signed.secret.expose().to_owned());
+                session_value = Some(signed.secret.expose().to_owned());
+                session = Some(signed.session);
+                actor = signed.actor;
+                clear_session = false;
+            }
+            Err(Error::Forbidden) => {
+                return (StatusCode::FORBIDDEN, "this account may not sign in\n").into_response();
+            }
+            Err(Error::Unauthenticated) => {}
+            Err(error) => {
+                tracing::error!(%error, "reverse-proxy sign-in failed");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    }
 
     // The value the CSRF token is bound to: the session, else the seed cookie, else a new seed.
     let mut new_seed = None;
@@ -161,6 +198,14 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
         csrf,
     });
     let mut response = next.run(Request::from_parts(parts, body)).await;
+    if let Some(value) = proxy_cookie
+        && response.extensions().get::<SessionCookieUpdate>().is_none()
+    {
+        append_cookie(
+            &mut response,
+            mode.set_cookie(mode.session_cookie(), &value, Some(sessions::SESSION_LIFETIME)),
+        );
+    }
     let sets = |response: &Response, name: &str| {
         response
             .headers()

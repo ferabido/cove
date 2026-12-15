@@ -224,6 +224,13 @@ fn bearer(request: &Request) -> Option<&str> {
 pub async fn layer(State(guard): State<Arc<Guard>>, mut request: Request, next: Next) -> Response {
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
     let client = peer.map(|peer| guard.proxies.client(peer.ip(), request.headers()));
+    if let Some(peer) = peer {
+        // The address the connection came from, for what must not trust forwarded addresses
+        // (reverse-proxy authentication).
+        request
+            .extensions_mut()
+            .insert(crate::reverse_proxy::SocketPeer(peer.ip()));
+    }
     if let (Some(peer), Some(client)) = (peer, client) {
         request
             .extensions_mut()

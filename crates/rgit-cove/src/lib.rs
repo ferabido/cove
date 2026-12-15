@@ -18,6 +18,7 @@ pub mod mail;
 pub mod maintenance;
 pub mod mcp;
 pub mod proxy;
+pub mod reverse_proxy;
 
 pub use app::{EventObserver, Instance, StartError, StartOptions};
 
