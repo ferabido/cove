@@ -771,3 +771,241 @@ async fn raw_reads_stream_ranges_and_refuse_what_is_not_a_file() {
         );
     }
 }
+
+#[test]
+fn resource_uris_round_trip_with_slashes_in_revisions_and_paths() {
+    let uri = code::resource_uri("alice", "demo", Some("feature/x"), "src/a b/ü.rs");
+    assert_eq!(uri, "cove://alice/demo/feature%2Fx/src/a%20b/%C3%BC.rs");
+    let parsed = code::parse_resource_uri(&uri).unwrap();
+    assert_eq!(
+        (
+            parsed.owner.as_str(),
+            parsed.repo.as_str(),
+            parsed.rev.as_str(),
+            parsed.path.as_str()
+        ),
+        ("alice", "demo", "feature/x", "src/a b/ü.rs")
+    );
+    let root = code::parse_resource_uri("cove://alice/demo").unwrap();
+    assert_eq!((root.rev.as_str(), root.path.as_str()), ("HEAD", ""));
+    let lines = code::parse_resource_uri("cove://alice/demo/HEAD/a.txt?lines=3-9#frag").unwrap();
+    assert_eq!(
+        lines.lines,
+        Some(LineRange {
+            start: 3,
+            end: Some(9)
+        })
+    );
+    let open = code::parse_resource_uri("cove://alice/demo/HEAD/a.txt?lines=3-").unwrap();
+    assert_eq!(open.lines, Some(LineRange { start: 3, end: None }));
+    let one = code::parse_resource_uri("cove://alice/demo/HEAD/a.txt?lines=4").unwrap();
+    assert_eq!(
+        one.lines,
+        Some(LineRange {
+            start: 4,
+            end: Some(4)
+        })
+    );
+    for bad in [
+        "http://alice/demo",
+        "cove://",
+        "cove://alice",
+        "cove://alice/demo/HEAD/%zz",
+        "cove://alice/demo/HEAD/a/../b",
+        "cove://alice/demo/HEAD/a?lines=x",
+        "cove://alice/demo/HEAD/a?other=1",
+    ] {
+        assert_eq!(
+            code::parse_resource_uri(bad).unwrap_err(),
+            invalid("uri", "invalid"),
+            "{bad}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn files_and_directories_are_read_as_resources_with_permission_checks() {
+    use code::ResourceBody;
+    let f = Fixture::new().await;
+    let (repo, git) = history(&f, "demo", Visibility::Private).await;
+    let numbered: String = (1..=10).map(|n| format!("line {n}\n")).collect();
+    commit_file(&git, "doc/notes.md", numbered.as_bytes(), T + 50).await;
+    git.test_commit(
+        "main",
+        &[
+            TestEdit::File("logo.png".into(), vec![0x89, b'P', b'N', b'G', 0, 1, 2, 3]),
+            TestEdit::Symlink("current".into(), "README.md".into()),
+        ],
+        "assets",
+        T + 60,
+    )
+    .unwrap();
+    let a = alice(&f);
+    let ctx = f.ctx();
+
+    let file = code::read_resource(ctx, &a, "cove://alice/demo/HEAD/doc/notes.md?lines=2-3")
+        .await
+        .unwrap();
+    assert_eq!(file.uri, "cove://alice/demo/HEAD/doc/notes.md");
+    assert_eq!(
+        file.body,
+        ResourceBody::Text {
+            text: "line 2\nline 3\n".into(),
+            mime_type: "text/markdown".into()
+        }
+    );
+    assert_eq!(file.size, Some(numbered.len() as u64));
+    assert!(!file.truncated, "a range that was served whole is not a cut");
+    assert_eq!(file.next_line, None);
+    assert_eq!(file.commit.len(), 40);
+
+    // A revision with a slash, from the URI.
+    let on_branch = code::read_resource(ctx, &a, "cove://alice/demo/feature%2Fx/x.txt")
+        .await
+        .unwrap();
+    assert!(matches!(on_branch.body, ResourceBody::Text { ref text, .. } if text == "x\n"));
+
+    // The root and a subdirectory, paged.
+    let root = code::read_resource(ctx, &a, "cove://alice/demo").await.unwrap();
+    let ResourceBody::Directory {
+        entries, next_cursor, ..
+    } = root.body
+    else {
+        panic!("{root:?}")
+    };
+    assert!(next_cursor.is_none());
+    let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["doc", "src", "README.md", "current", "logo.png"]);
+    assert_eq!(entries[0].uri, "cove://alice/demo/HEAD/doc");
+    assert_eq!(entries[0].mime_type, "inode/directory");
+    assert_eq!(entries[2].mime_type, "text/markdown");
+    let inner = code::read_resource(ctx, &a, &entries[1].uri).await.unwrap();
+    let ResourceBody::Directory { entries: inner, .. } = inner.body else {
+        panic!()
+    };
+    assert_eq!(inner[0].uri, "cove://alice/demo/HEAD/src/lib.rs");
+    let read_back = code::read_resource(ctx, &a, &inner[0].uri).await.unwrap();
+    assert!(matches!(read_back.body, ResourceBody::Text { ref mime_type, .. } if mime_type == "text/x-rust"));
+
+    // A large directory continues through the URI the listing hands out.
+    let many: Vec<TestEdit> = (0..120)
+        .map(|n| TestEdit::file(&format!("many/f{n:03}.txt"), "x"))
+        .collect();
+    git.test_commit("main", &many, "many files", T + 70).unwrap();
+    let first = code::read_resource(ctx, &a, "cove://alice/demo/HEAD/many")
+        .await
+        .unwrap();
+    let ResourceBody::Directory {
+        entries: first_page,
+        next_uri,
+        ..
+    } = first.body
+    else {
+        panic!()
+    };
+    assert_eq!(first_page.len(), 50);
+    let next_uri = next_uri.expect("more entries follow");
+    assert!(
+        next_uri.starts_with("cove://alice/demo/HEAD/many?cursor="),
+        "{next_uri}"
+    );
+    let second = code::read_resource(ctx, &a, &next_uri).await.unwrap();
+    let ResourceBody::Directory {
+        entries: second_page,
+        next_uri: third,
+        ..
+    } = second.body
+    else {
+        panic!()
+    };
+    assert_eq!(
+        (second_page[0].name.as_str(), second_page.len()),
+        ("f050.txt", 50)
+    );
+    let third = code::read_resource(ctx, &a, &third.unwrap()).await.unwrap();
+    let ResourceBody::Directory {
+        entries: last_page,
+        next_uri: end,
+        ..
+    } = third.body
+    else {
+        panic!()
+    };
+    assert_eq!((last_page.len(), end), (20, None));
+
+    // Binary as a blob, a link as a description.
+    let blob = code::read_resource(ctx, &a, "cove://alice/demo/HEAD/logo.png")
+        .await
+        .unwrap();
+    assert_eq!(
+        blob.body,
+        ResourceBody::Blob {
+            base64: "iVBORwABAgM=".into(),
+            mime_type: "image/png".into()
+        }
+    );
+    let link = code::read_resource(ctx, &a, "cove://alice/demo/HEAD/current")
+        .await
+        .unwrap();
+    assert!(matches!(link.body, ResourceBody::Text { ref text, .. } if text == "symbolic link to README.md"));
+
+    // Errors keep the fields of the services.
+    assert_eq!(
+        code::read_resource(ctx, &a, "cove://alice/demo/nope/README.md")
+            .await
+            .unwrap_err(),
+        invalid("revision", "unknown")
+    );
+    assert_eq!(
+        code::read_resource(ctx, &a, "cove://alice/demo/HEAD/missing")
+            .await
+            .unwrap_err(),
+        invalid("path", "unknown")
+    );
+    // Private: not found without access; the same for a repository that does not exist.
+    for actor in [Actor::Anonymous, user(f.bob, false)] {
+        assert_eq!(
+            code::read_resource(ctx, &actor, "cove://alice/demo/HEAD/README.md")
+                .await
+                .unwrap_err(),
+            Error::NotFound
+        );
+    }
+    assert_eq!(
+        code::read_resource(ctx, &a, "cove://alice/none/HEAD/README.md")
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+    let _ = repo;
+}
+
+#[tokio::test]
+async fn the_accessible_repositories_are_the_roots_of_the_resource_tree() {
+    let f = Fixture::new().await;
+    history(&f, "alpha", Visibility::Public).await;
+    history(&f, "hidden", Visibility::Private).await;
+    let roots = |actor: Actor| {
+        let ctx = f.ctx().clone();
+        async move {
+            code::list_repository_resources(&ctx, &actor, PageRequest::first())
+                .await
+                .unwrap()
+                .items
+                .into_iter()
+                .map(|r| (r.uri, r.name))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(
+        roots(alice(&f)).await,
+        [
+            ("cove://alice/alpha/HEAD/".to_owned(), "alice/alpha".to_owned()),
+            ("cove://alice/hidden/HEAD/".to_owned(), "alice/hidden".to_owned()),
+        ]
+    );
+    assert_eq!(
+        roots(user(f.bob, false)).await,
+        [("cove://alice/alpha/HEAD/".to_owned(), "alice/alpha".to_owned())]
+    );
+}

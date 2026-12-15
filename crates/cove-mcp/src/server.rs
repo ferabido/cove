@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use cove_core::{Actor, Ctx};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
-    ServerCapabilities, ServerConfig, Tool,
+    InitializeRequestParams, InitializeResult, ListResourceTemplatesResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
+    ReadResourceResponse, Resource, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, Peer, RoleServer, ServerHandler};
@@ -23,6 +24,7 @@ use crate::config::McpConfig;
 use crate::error::ToolError;
 use crate::http::ToolsetChoice;
 use crate::registry::{RegisteredTool, Registry};
+use crate::resources;
 use crate::session::{ClientIdent, LogLevel, RequestScope, Session, ToolFilter, ToolsetFilter};
 
 /// The MCP protocol revision the server implements (ADR 0008). It answers every `initialize` with it.
@@ -361,6 +363,12 @@ impl McpSession {
                 tracing::debug!(tool = spec.name, elapsed_ms, "tool call");
                 let mut result = CallToolResult::structured(rendered.structured);
                 result.content = vec![ContentBlock::text(rendered.text)];
+                result.content.extend(rendered.links.into_iter().map(|link| {
+                    let mut resource = Resource::new(link.uri, link.name);
+                    resource.description = link.description;
+                    resource.mime_type = link.mime_type;
+                    ContentBlock::resource_link(resource)
+                }));
                 result
             }
             Err(error) => {
@@ -383,6 +391,7 @@ impl ServerHandler for McpSession {
             .enable_logging()
             .enable_tools()
             .enable_tool_list_changed()
+            .enable_resources()
             .build();
         let mut info = InitializeResult::new(capabilities).with_instructions(self.mcp.instructions());
         info.protocol_version = PROTOCOL_VERSION;
@@ -465,6 +474,35 @@ impl ServerHandler for McpSession {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         self.call(request, context).await.map(CallToolResponse::from)
+    }
+
+    async fn list_resources(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        let actor = self.actor(&context);
+        let cursor = request.and_then(|r| r.cursor);
+        resources::list(self.mcp.ctx(), &actor, self.mcp.config(), cursor).await
+    }
+
+    async fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, ErrorData> {
+        Ok(resources::templates())
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let actor = self.actor(&context);
+        resources::read_contents(self.mcp.ctx(), &actor, self.mcp.config(), &request.uri)
+            .await
+            .map(ReadResourceResponse::from)
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {

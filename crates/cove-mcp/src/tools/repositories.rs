@@ -306,7 +306,20 @@ pub struct RepositoryView {
     pub updated_at: String,
 }
 
-impl ToolOutput for RepositoryView {}
+impl ToolOutput for RepositoryView {
+    /// The root of the repository's files at its default branch.
+    fn links(&self) -> Vec<crate::ResourceLink> {
+        if self.empty {
+            return Vec::new();
+        }
+        vec![crate::ResourceLink {
+            uri: cove_core::code::resource_uri(&self.owner, &self.name, Some(&self.default_branch), ""),
+            name: self.full_name.clone(),
+            description: Some("The files of the repository at its default branch.".to_owned()),
+            mime_type: Some("inode/directory".to_owned()),
+        }]
+    }
+}
 
 impl From<Repository> for RepositoryView {
     fn from(repo: Repository) -> RepositoryView {

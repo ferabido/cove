@@ -12,6 +12,7 @@
 //! | [`list_directory`] | `tree` | a [`Directory`] with a `Page<DirectoryEntry>` |
 //! | [`find_files`] | `tree` | [`FoundFiles`] |
 //! | [`stat_path`], [`read_file`], [`read_raw`] | `content` | [`PathStat`], [`FileContent`], [`RawFile`] |
+//! | [`read_resource`], [`list_repository_resources`] | `resource` | `cove://` resources (E03.11) |
 //!
 //! # Revisions
 //!
@@ -35,6 +36,7 @@
 
 mod content;
 mod refs;
+mod resource;
 mod tree;
 
 use std::time::Duration;
@@ -47,6 +49,11 @@ pub use cove_git::code::FileStream;
 pub use refs::{
     Branch, Divergence, ListBranches, ListTags, ResolvedRevision, RevisionKind, Tag, list_branches,
     list_tags, resolve_revision,
+};
+pub use resource::{
+    RESOURCE_BLOB_BYTES, RESOURCE_TEMPLATE, RESOURCE_TEXT_BYTES, RepositoryResource, ResourceBody,
+    ResourceEntry, ResourceRead, ResourceUri, SCHEME, list_repository_resources, parse_resource_uri,
+    read_resource, resource_uri,
 };
 pub use tree::{
     CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LAST_COMMIT_BUDGET,

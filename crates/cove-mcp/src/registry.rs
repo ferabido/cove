@@ -144,6 +144,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub(crate) struct Rendered {
     pub(crate) structured: Value,
     pub(crate) text: String,
+    pub(crate) links: Vec<crate::output::ResourceLink>,
 }
 
 /// A type-erased handler: arguments as JSON in, rendered output out.
@@ -179,6 +180,7 @@ where
             strip_nulls(&mut structured);
             Ok(Rendered {
                 text: output.text(&structured),
+                links: output.links(),
                 structured,
             })
         })
