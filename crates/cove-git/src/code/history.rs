@@ -551,6 +551,28 @@ impl RepoStorage {
             .await
     }
 
+    /// The best common ancestor of two commits (`git merge-base`), `None` for unrelated histories.
+    ///
+    /// # Errors
+    /// [`GitError::RevisionNotFound`], [`GitError::NotFound`], [`GitError::DeadlineExceeded`].
+    pub async fn merge_base_of(
+        &self,
+        id: impl Into<RepoKey>,
+        a: &str,
+        b: &str,
+        deadline: impl Into<Deadline>,
+    ) -> Result<Option<ObjectId>, GitError> {
+        let key = id.into();
+        let (a, b) = (a.to_owned(), b.to_owned());
+        self.executor()
+            .with_repo(key, self.path(key), "merge_base", deadline, move |repo, _| {
+                let a = rev::resolve(repo, &a)?.commit.0;
+                let b = rev::resolve(repo, &b)?.commit.0;
+                Ok(repo.merge_base(&a, &b)?.map(ObjectId::from_rgit))
+            })
+            .await
+    }
+
     /// A commit with its parents in short form and the branches and tags that contain it (bounded).
     ///
     /// # Errors

@@ -37,6 +37,7 @@
 
 mod blame;
 mod content;
+mod diff;
 mod history;
 mod refs;
 mod resource;
@@ -51,6 +52,13 @@ pub use content::{
     PathStat, RawFile, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,
 };
 pub use cove_git::code::FileStream;
+pub use diff::{
+    Compare, CompareMode, Comparison, DEFAULT_COMPARE_COMMITS, DEFAULT_DIFF_FILES, DEFAULT_DIFF_LINES, Diff,
+    DiffDetail, DiffFile, DiffHunk, DiffLine, DiffTotals, DiffView, FileStatus, GetDiff, LineKind,
+    MAX_COMPARE_COMMITS, MAX_CONTEXT, MAX_DIFF_FILES, MAX_DIFF_LINES, MAX_HUNK_LINES, Whitespace, compare,
+    get_diff,
+};
+pub(crate) use history::list_commits_for;
 pub use history::{
     CONTAINING_LIMIT, CONTAINING_SCAN, Commit, CommitCount, CommitDetails, CommitList, ContainingKind,
     ContainingRef, CountCommits, DEFAULT_LOG_PAGE, GetCommit, ListCommits, MAX_LOG_PAGE, MAX_MESSAGE_BYTES,
@@ -71,8 +79,8 @@ pub use search::{
     SearchStatus, search_code,
 };
 pub use tree::{
-    CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LAST_COMMIT_BUDGET,
-    LastCommitsStatus, ListDirectory, MAX_FIND_VISITED, find_files, list_directory,
+    CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LAST_COMMIT_BUDGET, LastCommitsStatus,
+    ListDirectory, MAX_FIND_VISITED, find_files, list_directory,
 };
 
 use cove_git::GitError;
@@ -94,6 +102,8 @@ pub mod codes {
     pub const NOT_A_FILE: &str = "not_a_file";
     /// The content is too large for this kind of read; read a range or the raw bytes.
     pub const TOO_LARGE: &str = "too_large";
+    /// The two sides of a three-dot comparison have no common ancestor.
+    pub const NO_MERGE_BASE: &str = "no_merge_base";
 }
 
 /// The longest time a code query may take (the call's own deadline applies when it comes first).

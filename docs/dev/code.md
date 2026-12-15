@@ -239,6 +239,57 @@ most 2,000 lines (default window 200); `next_line` continues. Ignored revisions 
 `Invalid ignore_revs`. Renames are followed (the library's blame), `detect_moves` and `ignore_whitespace`
 map to its `-M` and `-w`.
 
+## Diffs and comparisons (E07.4)
+
+One structured diff model for every interface: `cove_core::code::{get_diff, compare}` return a `Diff` (and
+`compare` a `Comparison` around it); the typed operation underneath is `cove_git::code::RepoStorage::diff`
+with `DiffRequest`/`DiffResult`.
+
+```rust
+// cove_core::code
+get_diff(ctx, actor, GetDiff { repo, rev, parent, view: DiffView }) -> Diff
+compare(ctx, actor, Compare { repo, base, head, mode: TwoDot | ThreeDot, view: DiffView, commits, with_counts })
+    -> Comparison { base, head, mode, merge_base, ahead, behind, commits: Page<Commit>, diff: Diff }
+// Diff { old, new, merge_base, totals: Option<DiffTotals>, files: Page<DiffFile>, rename_limit_needed }
+// DiffView { paths, renames, copies, whitespace, ignore_blank_lines, context, detail, files, max_lines, totals, cursor }
+```
+
+- **Sides.** `get_diff` compares a commit with its first parent (`parent` picks another; a root commit
+  compares with the empty tree; merge commits are shown against one parent, not as a combined diff).
+  `compare` with `TwoDot` is the diff of the two trees (`git diff base head`); with `ThreeDot` it is what
+  `head` did since the merge base (`git diff base...head`; unrelated histories are
+  `Invalid base/no_merge_base`). `Comparison::commits` is `head` minus `base` (newest first, 20 by default,
+  at most 100; `list_commits` with `rev: head, exclude: [base]` pages on), `ahead`/`behind` count both
+  ways when asked, `merge_base` is given in both forms.
+- **Files first, content for the page only.** The library compares the two trees (renames and copies
+  detected, inexact detection is skipped above the library's rename limit: `rename_limit_needed`) without
+  reading file content. Content is read for the files of the returned page only, so a diff of 5,000 files
+  is 5,000 small entries in memory and one page of patches. `DiffTotals` (files per status, lines added and
+  removed, binary files) is counted file by file within 3 s; `counted_files < files` (`complete: false`)
+  says it ran out.
+- **Detail.** `DiffDetail::Stats` (the default: "statistics before patches": status, modes, ids, line
+  counts, rename source and similarity, binary flag), `Hunks` (and the hunks with their lines),
+  `IntraLine` (and, for a deleted line that pairs with an added one inside a block, the changed part as
+  `(start, end)` in characters; pairs that share less than a quarter of the shorter line are rewrites and
+  are not marked). Binary files have no hunks. Modes are strings (`100644`, `100755`, `120000`,
+  `160000`).
+- **Limits and cursors.** A page has at most `files` files (50, max 300) and `max_lines` diff lines (2,000,
+  max 20,000; every page has at least one file and one hunk). The cursor is the new path of the first file
+  not returned and the index of the first hunk of it not returned, so a file with hundreds of hunks is
+  paged by hunk (`first_hunk`, `hunks_truncated`). A hunk over 1,000 lines is cut (`truncated`). The
+  cursor holds the two commits (a branch that moves meanwhile does not change the diff being read) and a
+  fingerprint of the options of the first request; another option makes it `Invalid cursor`.
+- **Options.** `paths` (at most 20, literal, files or directories), `renames` (default on), `copies`,
+  `whitespace` (`Exact`, `IgnoreAll`, `IgnoreChange`, `IgnoreAtEol`), `ignore_blank_lines`, `context`
+  (3, max 25). A file whose differences are all ignored by the white space options is left out of the
+  list and the totals.
+
+Tests: `cargo test -p cove-git --lib tests_diff` (every kind of change, parents, root commit, stats only,
+paths, intra-line marks, white space, two-/three-dot, paging by files and by hunks, hunk cut, 5,000 files
+page by page, totals budget) and `cargo test -p cove-core --lib tests::code_diff` (permissions, cursors
+tied to commits and options, validation, comparisons with commits and counts). The budget `code.diff`
+compares the model with `git diff` on the reference repository (see `docs/dev/budgets.md`).
+
 ## Tests
 
 `cargo test -p cove-git --lib code` (`tests_history`: paging equals the unpaged log for linear, merged, equal-date and filtered histories, renames, counts, details, blame) (revisions with slashes, short ids, annotated tags, pages with
