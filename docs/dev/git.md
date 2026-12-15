@@ -286,9 +286,12 @@ Git over SSH is E06.9 (below), the key service E06.8, URLs and the advertised ho
   logged at start (`Instance::ssh_host_key_fingerprints`).
 - **Algorithms**: kex `curve25519-sha256` (and the `@libssh.org` alias); ciphers `chacha20-poly1305`,
   `aes256-gcm`, `aes128-gcm`; host keys `ssh-ed25519`, `rsa-sha2-512/256`; MAC `hmac-sha2-*-etm` only (no AEAD
-  cipher needs one); no compression; no SHA-1 (an `ssh-rsa` signature is refused), no DH groups, no CBC/CTR, no
-  ECDSA. Client keys: Ed25519 and RSA (`rsa-sha2-*`); ECDSA client keys are not supported (`key-ecdsa` of russh is
-  off).
+  cipher needs one); no compression; no SHA-1 (an `ssh-rsa` signature is refused), no DH groups, no CBC/CTR.
+  Client keys: Ed25519, RSA (`rsa-sha2-*`) and ECDSA (nistp256/384/521; russh is built with `key-ecdsa`, which
+  brings `crypto-bigint` 0.7 only, so `cargo deny` stays clean and the MSRV is unchanged). Security keys
+  (`sk-...@openssh.com`) are accepted by the key service but russh has no such algorithm: an offer of one is
+  refused like an unknown key and the server is unaffected (tested with a hand-built key line, the real thing
+  needs hardware; a client with such a key falls back to its other keys).
 - **Authentication**: public key only; the server asks `SshAuthenticator::authenticate_key(&KeyOffer)` (the
   login name, algorithm, `SHA256:` fingerprint, the OpenSSH public key line, the client address) when the key is
   offered and again after the signature is verified. `Some(SshIdentity { actor, name })` accepts. Password,
@@ -326,11 +329,20 @@ off.
 (and `git_auth`, so SSH and HTTP never differ) and the work is done by the serving lane through
 `cove_core::git_http`.
 
-- **Keys.** `git_ssh::login(ctx, fingerprint, verified, client)`: an offer is answered by "known and owner
-  active" (`ssh_keys::is_known_fingerprint`), after the signature `ssh_keys::authenticate_fingerprint` records
-  the use. A refusal is an `auth.sign_in` entry with `interface = ssh` and `reason` `unknown_key` or `key_gone`
-  (the client address is on the entry, the key is not) and counts in the sign-in throttle under the client
-  address (`blocked` entries while blocked). Deploy keys come with E05.7.
+- **Keys.** `git_ssh::login(ctx, fingerprint, verified, client)`: an offer is answered by "known" (a user key
+  of an active owner, `ssh_keys::is_known_fingerprint`, or a deploy key), after the signature
+  `ssh_keys::authenticate_fingerprint` (user key, the actor of its owner) or
+  `ssh_keys::authenticate_deploy_fingerprint` (deploy key, E05.7: `Actor::DeployKey`, bound to one repository)
+  records the use. The greeting of a deploy key is `Hi deploy key <title>!`.
+- **Sign-in throttle.** A refused offer or signature is **not** a failure: agents offer many keys one after the
+  other, and an offer proves nothing (before E06.11 each refused offer counted, so a client with many keys used
+  up the allowance). The SSH server tells the key service when a connection ended
+  (`SshAuthenticator::connection_ended`, then `git_ssh::connection_ended`): a connection that offered or
+  presented a key and never signed in is **one** failure for the client address (`auth.sign_in`, `failed`,
+  `reason = no_key_accepted`, the client address on the entry, the key not), counted in the same throttle as
+  git tokens over HTTP (the first 5 failures of an address are free, then 2 s, 4 s, ... up to 15 min). While an
+  address is blocked its offers are refused without a lookup (`blocked` entries). Connections that only
+  connect, and those that sign in, count for nothing.
 - **Commands.** `git_ssh::parse_command` reads `git-upload-pack '<path>'`, `git-receive-pack '<path>'` and the
   `git upload-pack` spelling. Quoting is the shell's for what git produces (single quotes, `'\''`, backslash);
   double quotes, `$`, backticks, `;` `|` `&` and control characters refuse the line. The path is `owner/repo`
@@ -338,9 +350,10 @@ off.
   absolute paths, a third segment, options and extra arguments are refused (`only ... can be run`, `the
   repository must be given as owner/repository`). `git-upload-archive` answers that it is not supported
   (E15.3). Every refusal is a message on standard error and exit status 1.
-- **Access.** `git_ssh::authorize` calls `git_auth::authorize` with the key owner as actor (never anonymous):
-  `NotFound` (private or missing: "repository not found"), `Forbidden` ("you do not have write access"),
-  `Conflict` (archived).
+- **Access.** `git_ssh::authorize` calls `git_auth::authorize` with the key's actor (the owner of a user key, the
+  deploy key actor; never anonymous): `NotFound` (private or missing: "repository not found"), `Forbidden` ("you
+  do not have write access"; a read-only deploy key: "this deploy key is read-only, you do not have write
+  access"), `Conflict` (archived).
 - **Serving.** `UploadRequest::stateful` (`UploadKind::Stateful`) runs the library in its stateful mode
   (`stateless_rpc = false`, advertisement included, no `# service=` line); protocol v2 comes from the
   `GIT_PROTOCOL` environment request (`Protocol::from_git_protocol`). Fetch and push use `git_http::upload_pack`
@@ -354,8 +367,9 @@ off.
   (a standard `read_exact` retries that kind forever, which kept a blocking thread spinning).
 
 Tests: `crates/cove-test/tests/git_ssh.rs` (git and rgit clients through `SshClient::git_ssh_command`, protocol v2,
-first push, collaborator and other-user cases, path tricks, failed login in the security log, shutdown); unit
-tests of the parser in `git_ssh.rs`.
+first push, collaborator and other-user cases, path tricks, failed login in the security log, shutdown, ECDSA keys,
+an offered security key); unit tests of the parser in `git_ssh.rs`; the compatibility matrix over SSH is
+`git_ssh_compat.rs` (see `docs/dev/testing.md`), deploy keys `git_ssh_deploy.rs` (`docs/dev/ssh-keys.md`).
 
 ## SSH URLs, settings and port 22 (E06.10)
 

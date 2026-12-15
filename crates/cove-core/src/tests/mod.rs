@@ -30,6 +30,7 @@ mod security_log;
 mod sessions;
 mod setup;
 mod ssh_keys;
+mod ssh_throttle;
 mod teams;
 mod tokens;
 mod transfers;

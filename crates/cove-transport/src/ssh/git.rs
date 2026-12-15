@@ -11,6 +11,7 @@
 //! shuts down.
 
 use std::io;
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -54,6 +55,20 @@ impl SshAuthenticator for KeyService {
                 name: login.name,
             })
         })
+    }
+
+    fn connection_ended<'a>(
+        &'a self,
+        remote: SocketAddr,
+        attempted: bool,
+        signed_in: bool,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(git_ssh::connection_ended(
+            &self.ctx,
+            Some(remote.ip()),
+            attempted,
+            signed_in,
+        ))
     }
 }
 
