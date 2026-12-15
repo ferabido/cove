@@ -14,8 +14,8 @@ use cove_core::Actor;
 use russh::keys::ssh_key::{Algorithm, HashAlg, PublicKey};
 use russh::server::{Auth, Config, Handler, Msg, PublicKeyOffer, Session, VerifiedPublicKey};
 use russh::{
-    Channel, ChannelId, ChannelReadHalf, ChannelWriteHalf, Disconnect, MethodKind, MethodSet, Preferred,
-    cipher, kex, mac,
+    Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Disconnect, MethodKind, MethodSet,
+    Preferred, cipher, kex, mac,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -161,6 +161,8 @@ pub struct ExecRequest {
 #[derive(Debug)]
 pub struct ExecChannel {
     read: ChannelReadHalf,
+    /// What the pump consumed before the command took the channel over.
+    early: Early,
     write: ChannelWriteHalf<Msg>,
     closed: CancellationToken,
 }
@@ -168,7 +170,12 @@ pub struct ExecChannel {
 impl ExecChannel {
     /// What the client sends (the command's standard input).
     pub fn stdin(&mut self) -> impl AsyncRead + '_ {
-        self.read.make_reader()
+        let early = std::io::Cursor::new(std::mem::take(&mut self.early.data));
+        // `ssh host cmd </dev/null` sends end of file right behind the command; the pump may have consumed
+        // it already, and then nothing more is to be read.
+        let limit = if self.early.eof { 0 } else { u64::MAX };
+        let rest = tokio::io::AsyncReadExt::take(self.read.make_reader(), limit);
+        tokio::io::AsyncReadExt::chain(early, rest)
     }
 
     /// What goes to the client's standard output.
@@ -509,7 +516,7 @@ async fn serve_connection(
 struct Slot {
     write: Option<ChannelWriteHalf<Msg>>,
     /// Asks the pump task for the read half (the answer comes through the inner sender).
-    takeover: Option<oneshot::Sender<oneshot::Sender<ChannelReadHalf>>>,
+    takeover: Option<oneshot::Sender<oneshot::Sender<(ChannelReadHalf, Early)>>>,
     /// Whether a shell or command was requested already.
     started: bool,
     /// Whether the client asked for a pty. None is allocated; the request is accepted so that clients
@@ -521,20 +528,41 @@ struct Slot {
     closed: CancellationToken,
 }
 
+/// The most input kept for a command that is still starting.
+const MAX_EARLY_BYTES: usize = 1024 * 1024;
+
+/// Input and end of file the pump consumed before the command took the channel over.
+#[derive(Debug, Default)]
+struct Early {
+    data: Vec<u8>,
+    eof: bool,
+}
+
 /// Reads and drops what the client sends on a channel until a command takes the channel over: an unread
 /// channel would fill its buffer and stall the whole connection.
-async fn pump(mut read: ChannelReadHalf, mut takeover: oneshot::Receiver<oneshot::Sender<ChannelReadHalf>>) {
+async fn pump(
+    mut read: ChannelReadHalf,
+    mut takeover: oneshot::Receiver<oneshot::Sender<(ChannelReadHalf, Early)>>,
+) {
+    let mut eof = false;
+    let mut data = Vec::new();
     loop {
         tokio::select! {
             reply = &mut takeover => {
                 if let Ok(reply) = reply {
-                    let _ = reply.send(read);
+                    let _ = reply.send((read, Early { data, eof }));
                 }
                 return;
             }
             message = read.wait() => {
-                if message.is_none() {
-                    return;
+                match message {
+                    None => return,
+                    Some(ChannelMsg::Eof) => eof = true,
+                    // Input that arrives while the command is being started is kept, up to a limit.
+                    Some(ChannelMsg::Data { data: chunk }) if data.len() + chunk.len() <= MAX_EARLY_BYTES => {
+                        data.extend_from_slice(&chunk);
+                    }
+                    Some(_) => {}
                 }
             }
         }
@@ -818,8 +846,13 @@ impl Handler for Connection {
             if takeover.send(reply).is_err() {
                 return;
             }
-            let Ok(read) = read.await else { return };
-            let mut channel = ExecChannel { read, write, closed };
+            let Ok((read, early)) = read.await else { return };
+            let mut channel = ExecChannel {
+                read,
+                early,
+                write,
+                closed,
+            };
             let status = exec.exec(request, &mut channel).await;
             // Errors here mean the client is gone.
             let _ = channel.write.exit_status(status).await;

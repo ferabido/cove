@@ -642,3 +642,79 @@ async fn an_offered_security_key_is_refused_and_the_server_stays_up() {
     l.server.assert_no_child_processes();
     l.server.shutdown().await;
 }
+
+/// Waits for `child` for at most `seconds`; kills it and fails when it does not end.
+fn finish_within(mut child: std::process::Child, seconds: u64) -> std::process::Output {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    loop {
+        if child.try_wait().expect("wait").is_some() {
+            return child.wait_with_output().expect("output");
+        }
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the command did not end within {seconds} seconds");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// `ssh host git-upload-pack repo </dev/null` sends end of file right behind the command: the session
+/// ends at once instead of waiting for the idle timeout (real git sends a flush packet first).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn end_of_input_ends_a_session_that_sent_no_request() {
+    let Some(l) = lab().await else { return };
+    for _ in 0..5 {
+        let started = std::time::Instant::now();
+        let out = l
+            .ssh
+            .run(
+                l.server.ssh_addr(),
+                Some(&l.alice),
+                &[],
+                &["git-upload-pack 'alice/pub'"],
+            )
+            .await;
+        assert!(started.elapsed().as_secs() < 10, "{out:?}");
+    }
+    // Input that is closed later behaves the same.
+    let mut child = l
+        .ssh
+        .spawn_held(l.server.ssh_addr(), &l.alice, &["git-upload-pack 'alice/pub'"]);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    drop(child.stdin.take());
+    finish_within(child, 10);
+    l.server.shutdown().await;
+}
+
+/// A client that sends its whole request and then closes its input (half-close) still gets the full
+/// response.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_that_half_closes_after_its_request_gets_the_full_response() {
+    use std::io::Write;
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "main");
+    let head = l.git.run(&work, ["rev-parse", "HEAD"]).trim().to_owned();
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "main"])
+        .run();
+    let mut request = Vec::new();
+    let want = format!("want {head}\n");
+    request.extend_from_slice(format!("{:04x}{want}", want.len() + 4).as_bytes());
+    request.extend_from_slice(b"00000009done\n");
+    for _ in 0..3 {
+        let mut child = l
+            .ssh
+            .spawn_held(l.server.ssh_addr(), &l.alice, &["git-upload-pack 'alice/pub'"]);
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin.write_all(&request).expect("send the request");
+        drop(stdin);
+        let out = finish_within(child, 20);
+        assert!(
+            out.stdout.windows(4).any(|w| w == b"PACK"),
+            "no pack: {:?}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    l.server.shutdown().await;
+}
