@@ -610,3 +610,111 @@ async fn the_test_payload_has_gitea_push_fields() {
         assert!(body["sender"].get(key).is_some(), "user lacks {key}");
     }
 }
+
+/// The keys of Gitea's `ReleasePayload` and `api.Release` (modules/structs/hook.go, release.go): the shape
+/// a receiver written for Gitea expects.
+#[tokio::test]
+async fn a_release_event_has_giteas_release_payload_shape() {
+    let (f, fake, repo) = setup().await;
+    let alice = user(f.alice, false);
+    let made = hooks::create_hook(f.ctx(), &alice, hook(repo, &["release"]))
+        .await
+        .unwrap();
+    commit(&f, repo, "main", true, "first commit").await;
+    let release = crate::releases::create_release(
+        f.ctx(),
+        &alice,
+        crate::releases::CreateRelease {
+            repo: RepoRef::Id(repo),
+            tag_name: "v1.0".into(),
+            target: None,
+            title: Some("One".into()),
+            body: Some("Notes".into()),
+            draft: false,
+            prerelease: false,
+        },
+    )
+    .await
+    .unwrap();
+    crate::releases::upload_release_asset(
+        f.ctx(),
+        &alice,
+        RepoRef::Id(repo),
+        release.id,
+        "a.txt",
+        None,
+        b"x",
+    )
+    .await
+    .unwrap();
+    // Payloads show the state when they are cut: dispatch before the release goes away.
+    dispatch_all(&f).await;
+    crate::releases::delete_release(
+        f.ctx(),
+        &alice,
+        crate::releases::DeleteRelease {
+            repo: RepoRef::Id(repo),
+            release: release.id,
+            delete_tag: false,
+        },
+    )
+    .await
+    .unwrap();
+    dispatch_all(&f).await;
+    let list = deliveries(&f, repo, made.id).await;
+    assert_eq!(list.len(), 3, "published, updated (file), deleted: {list:?}");
+    for delivery in &list {
+        assert_eq!(delivery.event, "release");
+        deliver(&f, delivery.id, false).await.unwrap();
+    }
+    let bodies: Vec<serde_json::Value> = fake
+        .sent()
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    let mut actions: Vec<&str> = bodies.iter().map(|b| b["action"].as_str().unwrap()).collect();
+    actions.sort_unstable();
+    assert_eq!(actions, ["deleted", "published", "updated"]);
+    let updated = bodies.iter().find(|b| b["action"] == "updated").unwrap();
+    let mut keys: Vec<&str> = updated["release"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "assets",
+            "author",
+            "body",
+            "created_at",
+            "draft",
+            "html_url",
+            "id",
+            "name",
+            "prerelease",
+            "published_at",
+            "tag_name",
+            "tarball_url",
+            "target_commitish",
+            "upload_url",
+            "url",
+            "zipball_url"
+        ]
+    );
+    assert_eq!(updated["release"]["tag_name"], "v1.0");
+    assert_eq!(updated["release"]["assets"][0]["name"], "a.txt");
+    assert!(
+        updated["release"]["assets"][0]["browser_download_url"]
+            .as_str()
+            .unwrap()
+            .ends_with("/alice/app/releases/download/v1.0/a.txt")
+    );
+    assert_eq!(updated["repository"]["full_name"], "alice/app");
+    assert_eq!(updated["sender"]["login"], "alice");
+    let mut top: Vec<&str> = updated.as_object().unwrap().keys().map(String::as_str).collect();
+    top.sort_unstable();
+    assert_eq!(top, ["action", "release", "repository", "sender"]);
+}
