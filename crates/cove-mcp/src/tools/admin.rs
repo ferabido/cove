@@ -46,11 +46,211 @@ pub const SET_TWO_FACTOR_POLICY: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `get_instance_settings`.
+pub const GET_INSTANCE_SETTINGS: ToolSpec = ToolSpec {
+    name: "get_instance_settings",
+    title: "Get the instance settings",
+    description: "Show the settings administrators change at run time: whether signing in is required, discovery, how long deleted repositories and the audit trail are kept, who may create organizations, OAuth registration, the second-factor policy (require_two_factor, two_factor_external), local passwords, the toolsets new MCP sessions start with (mcp_default_toolsets) and the instance limits (0 means no limit). Administrators only.",
+    toolset: "admin",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `update_instance_settings`.
+pub const UPDATE_INSTANCE_SETTINGS: ToolSpec = ToolSpec {
+    name: "update_instance_settings",
+    title: "Change the instance settings",
+    description: "Change instance settings; arguments left out stay as they are, and a change applies to the next call (MCP sessions already open keep their toolsets). mcp_default_toolsets sets the toolsets new MCP sessions start with (a list of toolset names; the discovery toolset instance is always on). two_factor_external says whether sign-ins through authentication sources ask for the second factor: password (sources that check a password, LDAP and SMTP; the default), all or none. The max_* limits are 0 for no limit (sizes in megabytes). Administrators only. Returns the settings now in force.",
+    toolset: "admin",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools of the toolset.
 pub fn register(registry: &mut Registry) {
     registry
         .add(LIST_TOOL_CALLS, list_tool_calls)
-        .add(SET_TWO_FACTOR_POLICY, set_two_factor_policy);
+        .add(SET_TWO_FACTOR_POLICY, set_two_factor_policy)
+        .add(GET_INSTANCE_SETTINGS, get_instance_settings)
+        .add(UPDATE_INSTANCE_SETTINGS, update_instance_settings);
+}
+
+/// Input of `get_instance_settings`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GetInstanceSettingsInput {}
+
+/// How sign-ins through authentication sources treat the second factor.
+// No doc comments on the variants: the schema stays a plain `enum`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TwoFactorExternalArg {
+    Password,
+    All,
+    None,
+}
+
+impl From<instance::TwoFactorExternal> for TwoFactorExternalArg {
+    fn from(mode: instance::TwoFactorExternal) -> Self {
+        match mode {
+            instance::TwoFactorExternal::Password => Self::Password,
+            instance::TwoFactorExternal::All => Self::All,
+            instance::TwoFactorExternal::None => Self::None,
+        }
+    }
+}
+
+impl From<TwoFactorExternalArg> for instance::TwoFactorExternal {
+    fn from(mode: TwoFactorExternalArg) -> Self {
+        match mode {
+            TwoFactorExternalArg::Password => Self::Password,
+            TwoFactorExternalArg::All => Self::All,
+            TwoFactorExternalArg::None => Self::None,
+        }
+    }
+}
+
+/// The instance settings.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct InstanceSettingsView {
+    /// Anonymous visitors see nothing.
+    pub require_sign_in: bool,
+    /// Anonymous visitors may not search repositories and users.
+    pub discovery_requires_sign_in: bool,
+    /// Days a deleted repository stays in the trash.
+    pub repository_trash_days: u32,
+    /// Days the audit trail of tool calls is kept; 0 keeps it forever.
+    pub audit_retention_days: u32,
+    /// Users who are not administrators may create organizations.
+    pub users_may_create_organizations: bool,
+    /// Clients may register themselves at the OAuth server.
+    pub oauth_dynamic_registration: bool,
+    /// Every user must have a second factor.
+    pub require_two_factor: bool,
+    /// Whether sign-ins through authentication sources ask for the second factor.
+    pub two_factor_external: TwoFactorExternalArg,
+    /// Only administrators sign in with a local password.
+    pub local_passwords_disabled: bool,
+    /// The toolsets a new MCP session starts with.
+    pub mcp_default_toolsets: Vec<String>,
+    /// Repositories one user may own; 0: no limit.
+    pub max_repositories_per_user: u32,
+    /// Megabytes a repository may grow to; 0: no limit.
+    pub max_repository_size_mb: u64,
+    /// Megabytes of the largest file a push may add; 0: no limit.
+    pub max_push_file_size_mb: u64,
+    /// Megabytes of the largest upload; 0: no limit.
+    pub max_upload_size_mb: u64,
+}
+
+impl crate::output::ToolOutput for InstanceSettingsView {}
+
+impl From<instance::InstanceSettings> for InstanceSettingsView {
+    fn from(settings: instance::InstanceSettings) -> Self {
+        Self {
+            require_sign_in: settings.require_sign_in,
+            discovery_requires_sign_in: settings.discovery_requires_sign_in,
+            repository_trash_days: settings.repository_trash_days,
+            audit_retention_days: settings.audit_retention_days,
+            users_may_create_organizations: settings.users_may_create_organizations,
+            oauth_dynamic_registration: settings.oauth_dynamic_registration,
+            require_two_factor: settings.require_two_factor,
+            two_factor_external: settings.two_factor_external.into(),
+            local_passwords_disabled: settings.local_passwords_disabled,
+            mcp_default_toolsets: settings.mcp_default_toolsets,
+            max_repositories_per_user: settings.max_repositories_per_user,
+            max_repository_size_mb: settings.max_repository_size_mb,
+            max_push_file_size_mb: settings.max_push_file_size_mb,
+            max_upload_size_mb: settings.max_upload_size_mb,
+        }
+    }
+}
+
+async fn get_instance_settings(
+    call: ToolCall,
+    _input: GetInstanceSettingsInput,
+) -> Result<InstanceSettingsView, ToolError> {
+    Ok(instance::get_instance_settings(call.ctx(), call.actor())
+        .await?
+        .into())
+}
+
+/// Input of `update_instance_settings`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateInstanceSettingsInput {
+    /// Anonymous visitors see nothing.
+    #[serde(default)]
+    pub require_sign_in: Option<bool>,
+    /// Anonymous visitors may not search.
+    #[serde(default)]
+    pub discovery_requires_sign_in: Option<bool>,
+    /// Days a deleted repository stays in the trash, 0 to 3650.
+    #[serde(default)]
+    pub repository_trash_days: Option<u32>,
+    /// Days the audit trail is kept, 0 (forever) to 3650.
+    #[serde(default)]
+    pub audit_retention_days: Option<u32>,
+    /// Users who are not administrators may create organizations.
+    #[serde(default)]
+    pub users_may_create_organizations: Option<bool>,
+    /// Clients may register themselves at the OAuth server.
+    #[serde(default)]
+    pub oauth_dynamic_registration: Option<bool>,
+    /// Every user must have a second factor.
+    #[serde(default)]
+    pub require_two_factor: Option<bool>,
+    /// `password`, `all` or `none`: which sign-ins through authentication sources ask for the second factor.
+    #[serde(default)]
+    pub two_factor_external: Option<TwoFactorExternalArg>,
+    /// The toolsets new MCP sessions start with, by name (see list_toolsets); an empty list leaves only
+    /// the always-on `instance` toolset.
+    #[serde(default)]
+    pub mcp_default_toolsets: Option<Vec<String>>,
+    /// Repositories one user may own; 0 removes the limit.
+    #[serde(default)]
+    pub max_repositories_per_user: Option<u32>,
+    /// Megabytes a repository may grow to; 0 removes the limit.
+    #[serde(default)]
+    pub max_repository_size_mb: Option<u64>,
+    /// Megabytes of the largest file a push may add; 0 removes the limit.
+    #[serde(default)]
+    pub max_push_file_size_mb: Option<u64>,
+    /// Megabytes of the largest upload; 0 removes the limit.
+    #[serde(default)]
+    pub max_upload_size_mb: Option<u64>,
+}
+
+async fn update_instance_settings(
+    call: ToolCall,
+    input: UpdateInstanceSettingsInput,
+) -> Result<InstanceSettingsView, ToolError> {
+    let settings = instance::update_instance_settings(
+        call.ctx(),
+        call.actor(),
+        UpdateInstanceSettings {
+            require_sign_in: input.require_sign_in,
+            discovery_requires_sign_in: input.discovery_requires_sign_in,
+            repository_trash_days: input.repository_trash_days,
+            audit_retention_days: input.audit_retention_days,
+            users_may_create_organizations: input.users_may_create_organizations,
+            oauth_dynamic_registration: input.oauth_dynamic_registration,
+            require_two_factor: input.require_two_factor,
+            two_factor_external: input.two_factor_external.map(Into::into),
+            mcp_default_toolsets: input.mcp_default_toolsets,
+            max_repositories_per_user: input.max_repositories_per_user,
+            max_repository_size_mb: input.max_repository_size_mb,
+            max_push_file_size_mb: input.max_push_file_size_mb,
+            max_upload_size_mb: input.max_upload_size_mb,
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok(settings.into())
 }
 
 /// Input of `set_two_factor_policy`.

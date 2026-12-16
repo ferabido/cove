@@ -13,8 +13,8 @@ the same JSON as text); errors are results with `isError: true` and the text
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
-| `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
-| `code` | no | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
+| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -23,9 +23,9 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `get_instance_settings`, `update_instance_settings`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
-| `pulls` | no | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
+| `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 
 ## Toolset `instance`: Instance
@@ -5242,6 +5242,86 @@ Result:
 | `require_two_factor` | boolean | yes | Whether every user must have a second factor. |
 
 Schemas: [`snapshots/set_two_factor_policy.json`](../../crates/cove-mcp/snapshots/set_two_factor_policy.json)
+
+### `get_instance_settings`: Get the instance settings
+
+Show the settings administrators change at run time: whether signing in is required, discovery, how long deleted repositories and the audit trail are kept, who may create organizations, OAuth registration, the second-factor policy (require_two_factor, two_factor_external), local passwords, the toolsets new MCP sessions start with (mcp_default_toolsets) and the instance limits (0 means no limit). Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `audit_retention_days` | integer | yes | Days the audit trail of tool calls is kept; 0 keeps it forever. |
+| `discovery_requires_sign_in` | boolean | yes | Anonymous visitors may not search repositories and users. |
+| `local_passwords_disabled` | boolean | yes | Only administrators sign in with a local password. |
+| `max_push_file_size_mb` | integer | yes | Megabytes of the largest file a push may add; 0: no limit. |
+| `max_repositories_per_user` | integer | yes | Repositories one user may own; 0: no limit. |
+| `max_repository_size_mb` | integer | yes | Megabytes a repository may grow to; 0: no limit. |
+| `max_upload_size_mb` | integer | yes | Megabytes of the largest upload; 0: no limit. |
+| `mcp_default_toolsets` | array of string | yes | The toolsets a new MCP session starts with. |
+| `oauth_dynamic_registration` | boolean | yes | Clients may register themselves at the OAuth server. |
+| `repository_trash_days` | integer | yes | Days a deleted repository stays in the trash. |
+| `require_sign_in` | boolean | yes | Anonymous visitors see nothing. |
+| `require_two_factor` | boolean | yes | Every user must have a second factor. |
+| `two_factor_external` | `"password"`, `"all"`, `"none"` | yes | Whether sign-ins through authentication sources ask for the second factor. |
+| `users_may_create_organizations` | boolean | yes | Users who are not administrators may create organizations. |
+
+Schemas: [`snapshots/get_instance_settings.json`](../../crates/cove-mcp/snapshots/get_instance_settings.json)
+
+### `update_instance_settings`: Change the instance settings
+
+Change instance settings; arguments left out stay as they are, and a change applies to the next call (MCP sessions already open keep their toolsets). mcp_default_toolsets sets the toolsets new MCP sessions start with (a list of toolset names; the discovery toolset instance is always on). two_factor_external says whether sign-ins through authentication sources ask for the second factor: password (sources that check a password, LDAP and SMTP; the default), all or none. The max_* limits are 0 for no limit (sizes in megabytes). Administrators only. Returns the settings now in force.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `audit_retention_days` | integer | no | Days the audit trail is kept, 0 (forever) to 3650. |
+| `discovery_requires_sign_in` | boolean | no | Anonymous visitors may not search. |
+| `max_push_file_size_mb` | integer | no | Megabytes of the largest file a push may add; 0 removes the limit. |
+| `max_repositories_per_user` | integer | no | Repositories one user may own; 0 removes the limit. |
+| `max_repository_size_mb` | integer | no | Megabytes a repository may grow to; 0 removes the limit. |
+| `max_upload_size_mb` | integer | no | Megabytes of the largest upload; 0 removes the limit. |
+| `mcp_default_toolsets` | array of string | no | The toolsets new MCP sessions start with, by name (see list_toolsets); an empty list leaves only the always-on `instance` toolset. |
+| `oauth_dynamic_registration` | boolean | no | Clients may register themselves at the OAuth server. |
+| `repository_trash_days` | integer | no | Days a deleted repository stays in the trash, 0 to 3650. |
+| `require_sign_in` | boolean | no | Anonymous visitors see nothing. |
+| `require_two_factor` | boolean | no | Every user must have a second factor. |
+| `two_factor_external` | `"password"`, `"all"`, `"none"` | no | `password`, `all` or `none`: which sign-ins through authentication sources ask for the second factor. |
+| `users_may_create_organizations` | boolean | no | Users who are not administrators may create organizations. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `audit_retention_days` | integer | yes | Days the audit trail of tool calls is kept; 0 keeps it forever. |
+| `discovery_requires_sign_in` | boolean | yes | Anonymous visitors may not search repositories and users. |
+| `local_passwords_disabled` | boolean | yes | Only administrators sign in with a local password. |
+| `max_push_file_size_mb` | integer | yes | Megabytes of the largest file a push may add; 0: no limit. |
+| `max_repositories_per_user` | integer | yes | Repositories one user may own; 0: no limit. |
+| `max_repository_size_mb` | integer | yes | Megabytes a repository may grow to; 0: no limit. |
+| `max_upload_size_mb` | integer | yes | Megabytes of the largest upload; 0: no limit. |
+| `mcp_default_toolsets` | array of string | yes | The toolsets a new MCP session starts with. |
+| `oauth_dynamic_registration` | boolean | yes | Clients may register themselves at the OAuth server. |
+| `repository_trash_days` | integer | yes | Days a deleted repository stays in the trash. |
+| `require_sign_in` | boolean | yes | Anonymous visitors see nothing. |
+| `require_two_factor` | boolean | yes | Every user must have a second factor. |
+| `two_factor_external` | `"password"`, `"all"`, `"none"` | yes | Whether sign-ins through authentication sources ask for the second factor. |
+| `users_may_create_organizations` | boolean | yes | Users who are not administrators may create organizations. |
+
+Schemas: [`snapshots/update_instance_settings.json`](../../crates/cove-mcp/snapshots/update_instance_settings.json)
 
 ### `list_instance_security_log`: List the security log of the instance
 

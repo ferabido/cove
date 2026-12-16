@@ -19,7 +19,6 @@ const TEST: Toolset = Toolset {
     name: "test",
     title: "Test",
     description: "Tools of the tests.",
-    default: true,
 };
 
 fn wait_spec(name: &'static str, effect: Effect) -> ToolSpec {
@@ -82,7 +81,7 @@ async fn cancelling_a_call_stops_the_library_call() {
     let probe = CancelProbe::new();
     let mcp = mcp_with(server.services(), registry(&probe), Duration::from_secs(60));
     let (url, _task) = serve(&mcp).await;
-    let client = connect(&url, None).await;
+    let client = connect(&format!("{url}?toolsets=test"), None).await;
 
     let request =
         ClientRequest::CallToolRequest(CallToolRequest::new(CallToolRequestParams::new("wait_read")));
@@ -115,7 +114,7 @@ async fn the_call_timeout_becomes_the_deadline_of_the_library_call() {
     let probe = CancelProbe::new();
     let mcp = mcp_with(server.services(), registry(&probe), Duration::from_secs(1));
     let (url, _task) = serve(&mcp).await;
-    let client = connect(&url, None).await;
+    let client = connect(&format!("{url}?toolsets=test"), None).await;
 
     // A query is stopped at its deadline.
     let started = Instant::now();
@@ -132,7 +131,7 @@ async fn the_call_timeout_becomes_the_deadline_of_the_library_call() {
     // Anonymous connections see read tools only (E03.4): the command needs a token.
     create_user(server.services(), "writer", None, false).await;
     let token = create_token(server.services(), "writer", "write:repository").await;
-    let writer = connect(&url, Some(&token)).await;
+    let writer = connect(&format!("{url}?toolsets=test"), Some(&token)).await;
     let started = Instant::now();
     let error = support::error(&writer.call_raw("wait_write", json!({})).await);
     assert_eq!(error["code"], "deadline_exceeded", "{error}");

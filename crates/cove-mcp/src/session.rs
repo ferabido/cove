@@ -48,10 +48,10 @@ pub struct Session {
 }
 
 impl Session {
-    /// A new session with the default toolsets of `registry` enabled.
-    pub(crate) fn new(registry: &Registry) -> Session {
+    /// A new session with the toolsets the instance setting names (`configured`) enabled.
+    pub(crate) fn new(registry: &Registry, configured: &[String]) -> Session {
         Session {
-            toolsets: RwLock::new(registry.default_toolsets()),
+            toolsets: RwLock::new(registry.default_toolsets(configured)),
             log_level: Mutex::new(LogLevel::Warning),
             client: OnceLock::new(),
         }

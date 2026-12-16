@@ -38,14 +38,12 @@ pub mod users;
 
 use crate::registry::{Registry, Toolset};
 
-/// `instance`: who am I, what is this server, which toolsets exist (E03.5, E03.7). The only toolset a
-/// new session starts with: it holds the discovery tools, and the default tool list must stay within
-/// [`DEFAULT_TOOL_LIST_TOKENS`] (the next smallest, `repositories`, would double it).
+/// `instance`: who am I, what is this server, which toolsets exist (E03.5, E03.7). It holds the discovery
+/// tools and is always enabled.
 pub const INSTANCE: Toolset = Toolset {
     name: "instance",
     title: "Instance",
     description: "The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them.",
-    default: true,
 };
 
 /// `users`: user accounts and access tokens (later SSH keys).
@@ -53,7 +51,6 @@ pub const USERS: Toolset = Toolset {
     name: "users",
     title: "Users",
     description: "User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users.",
-    default: false,
 };
 
 /// `repositories`: repositories as a whole (E03.7).
@@ -61,16 +58,13 @@ pub const REPOSITORIES: Toolset = Toolset {
     name: "repositories",
     title: "Repositories",
     description: "Repositories: list, look up, create, change and delete them.",
-    default: false,
 };
 
-/// `code`: reading the code of repositories (E07.7). Not on by default: its eleven tools alone would
-/// use most of [`DEFAULT_TOOL_LIST_TOKENS`]; clients that read code ask for it (`?toolsets=code`).
+/// `code`: reading the code of repositories (E07.7).
 pub const CODE: Toolset = Toolset {
     name: "code",
     title: "Code",
     description: "Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context.",
-    default: false,
 };
 
 /// `stars`: starring repositories, stargazers and starred lists (E13.6).
@@ -78,7 +72,6 @@ pub const STARS: Toolset = Toolset {
     name: "stars",
     title: "Stars",
     description: "Star and unstar repositories, list who starred one and which repositories a user starred.",
-    default: false,
 };
 
 /// `access`: who may do what with a repository, and its settings that change that (E05.9).
@@ -86,7 +79,6 @@ pub const ACCESS: Toolset = Toolset {
     name: "access",
     title: "Access",
     description: "Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving.",
-    default: false,
 };
 
 /// `search`: ranked free-text discovery of repositories and users (E05.9).
@@ -94,7 +86,6 @@ pub const SEARCH: Toolset = Toolset {
     name: "search",
     title: "Search",
     description: "Search repositories and users by text, sorted and paged; shows only what you may see.",
-    default: false,
 };
 
 /// `organizations`: organizations, teams, membership and transfers of repositories (E05.14).
@@ -102,7 +93,6 @@ pub const ORGANIZATIONS: Toolset = Toolset {
     name: "organizations",
     title: "Organizations",
     description: "Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners.",
-    default: false,
 };
 
 /// `issues`: issues, comments, labels and milestones (E10.9).
@@ -110,7 +100,6 @@ pub const ISSUES: Toolset = Toolset {
     name: "issues",
     title: "Issues",
     description: "Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones.",
-    default: false,
 };
 
 /// `projects`: kanban projects of repositories, organizations and users (E21.2).
@@ -118,7 +107,6 @@ pub const PROJECTS: Toolset = Toolset {
     name: "projects",
     title: "Projects",
     description: "Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards.",
-    default: false,
 };
 
 /// `notifications`: the inbox and the watch and subscription controls (E13.2).
@@ -126,7 +114,6 @@ pub const NOTIFICATIONS: Toolset = Toolset {
     name: "notifications",
     title: "Notifications",
     description: "Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues.",
-    default: false,
 };
 
 /// `applications`: OAuth clients and the grants users gave them (E03.17).
@@ -134,7 +121,6 @@ pub const APPLICATIONS: Toolset = Toolset {
     name: "applications",
     title: "Applications",
     description: "OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them.",
-    default: false,
 };
 
 /// `admin`: tools for administrators of the instance; not enabled by default (E03.9).
@@ -142,7 +128,6 @@ pub const ADMIN: Toolset = Toolset {
     name: "admin",
     title: "Administration",
     description: "Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance.",
-    default: false,
 };
 
 /// `code_write`: committing files, applying patches, branches and tags (E07.12).
@@ -150,7 +135,6 @@ pub const CODE_WRITE: Toolset = Toolset {
     name: "code_write",
     title: "Code (write)",
     description: "Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you.",
-    default: false,
 };
 
 /// `pulls`: pull requests (E11.7).
@@ -158,7 +142,6 @@ pub const PULLS: Toolset = Toolset {
     name: "pulls",
     title: "Pull requests",
     description: "Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward.",
-    default: false,
 };
 
 /// `reviews`: inline comments, reviews and review requests of pull requests (E11.13).
@@ -166,14 +149,15 @@ pub const REVIEWS: Toolset = Toolset {
     name: "reviews",
     title: "Pull request reviews",
     description: "Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch.",
-    default: false,
 };
 
-/// The budget of the default tool list, in estimated tokens (docs/concept/02-architecture.md): what
-/// `tools/list` of a new session without a toolset choice costs a client with every scope. A test
-/// measures it ([`estimated_tokens`]); a new tool in a default toolset that breaks it belongs in another
-/// toolset.
-pub const DEFAULT_TOOL_LIST_TOKENS: usize = 3_000;
+/// The budget of the default tool list, in estimated tokens (docs/concept/03-mcp.md): what `tools/list`
+/// of a new session without a toolset choice costs a client with every scope, with the built-in default
+/// toolsets (`instance`, `repositories`, `code`, `pulls`, [`cove_core::instance::MCP_DEFAULT_TOOLSETS`];
+/// the owner chose them over a small list, E03.21). A test measures it ([`estimated_tokens`]); a new tool
+/// in one of them that breaks it belongs in another toolset. Administrators may choose other defaults
+/// (the instance setting `mcp_default_toolsets`), and then the size is theirs to watch.
+pub const DEFAULT_TOOL_LIST_TOKENS: usize = 40_000;
 
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
 /// (`Budget::DEFAULT`: 24 KiB, about 6,000 tokens).

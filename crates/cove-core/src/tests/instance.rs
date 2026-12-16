@@ -125,3 +125,55 @@ async fn settings_are_stored_in_the_database() {
     assert!(settings.require_sign_in);
     assert_eq!(settings.repository_trash_days, 0);
 }
+
+#[tokio::test]
+async fn the_default_toolsets_are_a_setting_with_checked_names() {
+    let t = TestCtx::new().await;
+    let settings = instance::get_instance_settings(&t.ctx, &Actor::System)
+        .await
+        .unwrap();
+    assert_eq!(
+        settings.mcp_default_toolsets,
+        ["instance", "repositories", "code", "pulls"]
+    );
+    assert_eq!(instance::mcp_default_toolsets(&t.ctx), settings.mcp_default_toolsets);
+
+    // Names are checked, ordered like the toolsets and kept once; nothing changes on an error.
+    let bad = UpdateInstanceSettings {
+        mcp_default_toolsets: Some(vec!["issues".into(), "nope".into()]),
+        ..Default::default()
+    };
+    assert_eq!(
+        instance::update_instance_settings(&t.ctx, &Actor::System, bad).await,
+        Err(Error::Invalid {
+            fields: vec![FieldError::new("mcp_default_toolsets", codes::INVALID)]
+        })
+    );
+    assert_eq!(
+        instance::mcp_default_toolsets(&t.ctx),
+        ["instance", "repositories", "code", "pulls"]
+    );
+    let good = UpdateInstanceSettings {
+        mcp_default_toolsets: Some(vec!["pulls".into(), "issues".into(), "pulls".into()]),
+        ..Default::default()
+    };
+    let changed = instance::update_instance_settings(&t.ctx, &Actor::System, good)
+        .await
+        .unwrap();
+    assert_eq!(changed.mcp_default_toolsets, ["issues", "pulls"]);
+    assert_eq!(instance::mcp_default_toolsets(&t.ctx), ["issues", "pulls"]);
+
+    // Only administrators change it, and an empty list is allowed.
+    let empty = UpdateInstanceSettings {
+        mcp_default_toolsets: Some(Vec::new()),
+        ..Default::default()
+    };
+    assert_eq!(
+        instance::update_instance_settings(&t.ctx, &token(false, "all"), empty.clone()).await,
+        Err(Error::Forbidden)
+    );
+    instance::update_instance_settings(&t.ctx, &admin(), empty)
+        .await
+        .unwrap();
+    assert!(instance::mcp_default_toolsets(&t.ctx).is_empty());
+}

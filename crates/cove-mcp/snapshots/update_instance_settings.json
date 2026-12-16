@@ -1,0 +1,177 @@
+{
+  "input": {
+    "$defs": {
+      "TwoFactorExternalArg": {
+        "description": "How sign-ins through authentication sources treat the second factor.",
+        "enum": [
+          "password",
+          "all",
+          "none"
+        ],
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "audit_retention_days": {
+        "description": "Days the audit trail is kept, 0 (forever) to 3650.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "discovery_requires_sign_in": {
+        "description": "Anonymous visitors may not search.",
+        "type": "boolean"
+      },
+      "max_push_file_size_mb": {
+        "description": "Megabytes of the largest file a push may add; 0 removes the limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_repositories_per_user": {
+        "description": "Repositories one user may own; 0 removes the limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_repository_size_mb": {
+        "description": "Megabytes a repository may grow to; 0 removes the limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_upload_size_mb": {
+        "description": "Megabytes of the largest upload; 0 removes the limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mcp_default_toolsets": {
+        "description": "The toolsets new MCP sessions start with, by name (see list_toolsets); an empty list leaves only\nthe always-on `instance` toolset.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "oauth_dynamic_registration": {
+        "description": "Clients may register themselves at the OAuth server.",
+        "type": "boolean"
+      },
+      "repository_trash_days": {
+        "description": "Days a deleted repository stays in the trash, 0 to 3650.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "require_sign_in": {
+        "description": "Anonymous visitors see nothing.",
+        "type": "boolean"
+      },
+      "require_two_factor": {
+        "description": "Every user must have a second factor.",
+        "type": "boolean"
+      },
+      "two_factor_external": {
+        "$ref": "#/$defs/TwoFactorExternalArg",
+        "description": "`password`, `all` or `none`: which sign-ins through authentication sources ask for the second factor."
+      },
+      "users_may_create_organizations": {
+        "description": "Users who are not administrators may create organizations.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "TwoFactorExternalArg": {
+        "description": "How sign-ins through authentication sources treat the second factor.",
+        "enum": [
+          "password",
+          "all",
+          "none"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "audit_retention_days": {
+        "description": "Days the audit trail of tool calls is kept; 0 keeps it forever.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "discovery_requires_sign_in": {
+        "description": "Anonymous visitors may not search repositories and users.",
+        "type": "boolean"
+      },
+      "local_passwords_disabled": {
+        "description": "Only administrators sign in with a local password.",
+        "type": "boolean"
+      },
+      "max_push_file_size_mb": {
+        "description": "Megabytes of the largest file a push may add; 0: no limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_repositories_per_user": {
+        "description": "Repositories one user may own; 0: no limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_repository_size_mb": {
+        "description": "Megabytes a repository may grow to; 0: no limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "max_upload_size_mb": {
+        "description": "Megabytes of the largest upload; 0: no limit.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "mcp_default_toolsets": {
+        "description": "The toolsets a new MCP session starts with.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "oauth_dynamic_registration": {
+        "description": "Clients may register themselves at the OAuth server.",
+        "type": "boolean"
+      },
+      "repository_trash_days": {
+        "description": "Days a deleted repository stays in the trash.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "require_sign_in": {
+        "description": "Anonymous visitors see nothing.",
+        "type": "boolean"
+      },
+      "require_two_factor": {
+        "description": "Every user must have a second factor.",
+        "type": "boolean"
+      },
+      "two_factor_external": {
+        "$ref": "#/$defs/TwoFactorExternalArg",
+        "description": "Whether sign-ins through authentication sources ask for the second factor."
+      },
+      "users_may_create_organizations": {
+        "description": "Users who are not administrators may create organizations.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "require_sign_in",
+      "discovery_requires_sign_in",
+      "repository_trash_days",
+      "audit_retention_days",
+      "users_may_create_organizations",
+      "oauth_dynamic_registration",
+      "require_two_factor",
+      "two_factor_external",
+      "local_passwords_disabled",
+      "mcp_default_toolsets",
+      "max_repositories_per_user",
+      "max_repository_size_mb",
+      "max_push_file_size_mb",
+      "max_upload_size_mb"
+    ],
+    "type": "object"
+  }
+}

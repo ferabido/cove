@@ -122,5 +122,5 @@ M49.
 | Clone and fetch throughput | not slower than rgit's command line |
 | Start to ready | under 100 ms |
 | Idle memory | under 50 MB |
-| Default MCP tool list | under 3,000 tokens |
+| Default MCP tool list | under 40,000 tokens (instance, repositories, code, pulls; E03.21) |
 | Script and style on a code page | under 20 KB and 30 KB compressed |

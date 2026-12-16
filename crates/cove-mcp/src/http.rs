@@ -169,7 +169,10 @@ async fn guard_request(State(guard): State<Guard>, request: Request, next: Next)
     };
     let opens_session = parts.method == Method::POST && session.is_none();
     if opens_session {
-        match requested_toolsets(mcp.registry(), &parts) {
+        let defaults = mcp
+            .registry()
+            .default_toolsets(&cove_core::instance::mcp_default_toolsets(mcp.ctx()));
+        match requested_toolsets(mcp.registry(), &defaults, &parts) {
             Ok(Some(toolsets)) => {
                 parts.extensions.insert(ToolsetChoice(toolsets));
             }
@@ -248,6 +251,7 @@ async fn refuse_missing_scope(
 /// it names none: the session starts with the default toolsets.
 fn requested_toolsets(
     registry: &Registry,
+    defaults: &BTreeSet<&'static str>,
     parts: &http::request::Parts,
 ) -> Result<Option<BTreeSet<&'static str>>, String> {
     let mut names = Vec::new();
@@ -272,7 +276,7 @@ fn requested_toolsets(
         return Ok(None);
     }
     registry
-        .select_toolsets(&text)
+        .select_toolsets(&text, defaults)
         .map(Some)
         .map_err(|error: UnknownToolset| format!("MCP toolsets: {error}"))
 }
@@ -284,12 +288,11 @@ mod tests {
 
     fn registry() -> Registry {
         let mut registry = Registry::new();
-        for (name, default) in [("instance", true), ("users", false), ("repositories", false)] {
+        for name in ["instance", "users", "repositories"] {
             registry.toolset(Toolset {
                 name,
                 title: "T",
                 description: "D.",
-                default,
             });
         }
         registry
@@ -310,7 +313,13 @@ mod tests {
     #[test]
     fn toolsets_come_from_the_query_and_the_header() {
         let registry = registry();
-        let choice = |uri: &str, headers: &[&str]| names(requested_toolsets(&registry, &parts(uri, headers)));
+        let choice = |uri: &str, headers: &[&str]| {
+            names(requested_toolsets(
+                &registry,
+                &BTreeSet::new(),
+                &parts(uri, headers),
+            ))
+        };
         assert_eq!(choice("/mcp", &[]), None);
         assert_eq!(choice("/mcp?other=1", &[]), None);
         assert_eq!(choice("/mcp?toolsets=", &[" , "]), None, "no names: the defaults");
@@ -324,7 +333,8 @@ mod tests {
             choice("/mcp?toolsets=users&toolsets=instance", &["repositories"]),
             Some(vec!["instance", "repositories", "users"])
         );
-        let error = requested_toolsets(&registry, &parts("/mcp?toolsets=nope", &[])).unwrap_err();
+        let error =
+            requested_toolsets(&registry, &BTreeSet::new(), &parts("/mcp?toolsets=nope", &[])).unwrap_err();
         assert!(
             error.starts_with("MCP toolsets: unknown toolset `nope`"),
             "{error}"

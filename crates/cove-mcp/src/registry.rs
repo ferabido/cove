@@ -48,8 +48,6 @@ pub struct Toolset {
     pub title: &'static str,
     /// What the tools of the set are for, one or two sentences for a model choosing toolsets.
     pub description: &'static str,
-    /// Whether a new session starts with the toolset enabled.
-    pub default: bool,
 }
 
 /// What calling a tool does to the forge. It decides the annotations a client sees and which tokens may
@@ -373,11 +371,12 @@ impl Registry {
         self.get(DISCOVERY_TOOL).map(|tool| tool.spec().toolset)
     }
 
-    /// The toolsets a new session starts with: the default ones and the discovery toolset.
-    pub fn default_toolsets(&self) -> BTreeSet<&'static str> {
+    /// The toolsets a new session starts with: the ones the instance setting `mcp_default_toolsets` names
+    /// (`configured`; names this registry does not know are left out) and the discovery toolset.
+    pub fn default_toolsets<S: AsRef<str>>(&self, configured: &[S]) -> BTreeSet<&'static str> {
         self.toolsets
             .iter()
-            .filter(|toolset| toolset.default)
+            .filter(|toolset| configured.iter().any(|name| name.as_ref() == toolset.name))
             .map(|toolset| toolset.name)
             .chain(self.discovery_toolset())
             .collect()
@@ -385,16 +384,21 @@ impl Registry {
 
     /// The toolsets a connection asks for, as text (`users,repositories`): names separated by commas,
     /// spaces and empty items ignored; `all` stands for every toolset and `default` for the default
-    /// ones. The discovery toolset is always added.
+    /// ones, `defaults` (the instance setting, see [`default_toolsets`](Self::default_toolsets)). The
+    /// discovery toolset is always added.
     ///
     /// # Errors
     /// [`UnknownToolset`] for a name that is none of these.
-    pub fn select_toolsets(&self, text: &str) -> Result<BTreeSet<&'static str>, UnknownToolset> {
+    pub fn select_toolsets(
+        &self,
+        text: &str,
+        defaults: &BTreeSet<&'static str>,
+    ) -> Result<BTreeSet<&'static str>, UnknownToolset> {
         let mut selected: BTreeSet<&'static str> = self.discovery_toolset().into_iter().collect();
         for name in text.split(',').map(str::trim).filter(|name| !name.is_empty()) {
             match name {
                 "all" => selected.extend(self.toolsets.iter().map(|toolset| toolset.name)),
-                "default" => selected.extend(self.default_toolsets()),
+                "default" => selected.extend(defaults.iter().copied()),
                 _ => match self.find_toolset(name) {
                     Some(toolset) => {
                         selected.insert(toolset.name);
@@ -608,17 +612,11 @@ mod tests {
 
     fn toolsets() -> Registry {
         let mut registry = Registry::new();
-        for (name, default) in [
-            ("instance", true),
-            ("users", false),
-            ("repositories", true),
-            ("admin", false),
-        ] {
+        for name in ["instance", "users", "repositories", "admin"] {
             registry.toolset(Toolset {
                 name,
                 title: "T",
                 description: "D.",
-                default,
             });
         }
         registry
@@ -628,21 +626,29 @@ mod tests {
     fn selections_name_toolsets_all_or_default() {
         let registry = toolsets();
         let set = |names: &[&'static str]| names.iter().copied().collect::<BTreeSet<_>>();
-        assert_eq!(registry.default_toolsets(), set(&["instance", "repositories"]));
-        assert_eq!(registry.select_toolsets("users").unwrap(), set(&["users"]));
+        let defaults = registry.default_toolsets(&["instance", "repositories", "gone"]);
         assert_eq!(
-            registry.select_toolsets(" users ,, default").unwrap(),
+            defaults,
+            set(&["instance", "repositories"]),
+            "unknown names are left out"
+        );
+        assert_eq!(
+            registry.select_toolsets("users", &defaults).unwrap(),
+            set(&["users"])
+        );
+        assert_eq!(
+            registry.select_toolsets(" users ,, default", &defaults).unwrap(),
             set(&["instance", "repositories", "users"])
         );
-        assert_eq!(registry.select_toolsets("all").unwrap().len(), 4);
-        assert_eq!(registry.select_toolsets("").unwrap(), set(&[]));
-        let unknown = registry.select_toolsets("users,nope").unwrap_err();
+        assert_eq!(registry.select_toolsets("all", &defaults).unwrap().len(), 4);
+        assert_eq!(registry.select_toolsets("", &defaults).unwrap(), set(&[]));
+        let unknown = registry.select_toolsets("users,nope", &defaults).unwrap_err();
         assert_eq!(unknown.name.as_deref(), Some("nope"));
         assert_eq!(
             unknown.to_string(),
             "unknown toolset `nope`; the toolsets are: instance, users, repositories, admin (or `all`, `default`)"
         );
-        let malformed = registry.select_toolsets("Users<script>").unwrap_err();
+        let malformed = registry.select_toolsets("Users<script>", &defaults).unwrap_err();
         assert_eq!(malformed.name, None);
         assert!(malformed.to_string().starts_with("a malformed toolset name"));
     }
@@ -654,7 +660,6 @@ mod tests {
             name: "all",
             title: "All",
             description: "All.",
-            default: false,
         });
     }
 

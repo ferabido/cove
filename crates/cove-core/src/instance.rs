@@ -11,6 +11,12 @@
 //! | `oauth_dynamic_registration` | on | clients may register themselves (RFC 7591) at the OAuth server, for MCP authorization |
 //! | `require_two_factor` | off | users without a second factor (E04.8) must set one up after signing in |
 //! | `local_passwords_disabled` | off | only site administrators may sign in with a password (E04.15); everybody else uses an authentication source or a passkey |
+//! | `mcp_default_toolsets` | instance, repositories, code, pulls | the toolsets a new MCP session starts with (E03.21); a connection still chooses its own |
+//! | `two_factor_external` | `password` | whether sign-ins through authentication sources ask for the second factor (E04.17): `password` (sources that check a password), `all` or `none` |
+//! | `max_repositories_per_user` | 0 (no limit) | repositories a user may own (E14.14); administrators and organizations are not limited |
+//! | `max_repository_size_mb` | 0 (no limit) | size a repository may grow to; a push over it is refused (E14.14) |
+//! | `max_push_file_size_mb` | 0 (no limit) | the largest file a push may add (E14.14), checked in pre-receive |
+//! | `max_upload_size_mb` | 0 (no limit) | the largest upload (attachments, avatars, release assets) (E14.14) |
 //! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
@@ -36,12 +42,83 @@ const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
 const USERS_CREATE_ORGS_KEY: &str = "organization.users_may_create";
 const OAUTH_REGISTRATION_KEY: &str = "oauth.dynamic_registration";
 const REQUIRE_TWO_FACTOR_KEY: &str = "auth.require_two_factor";
+const MCP_TOOLSETS_KEY: &str = "mcp.default_toolsets";
+const TWO_FACTOR_EXTERNAL_KEY: &str = "auth.two_factor_external";
+const MAX_REPOSITORIES_KEY: &str = "limits.max_repositories_per_user";
+const MAX_REPOSITORY_SIZE_KEY: &str = "limits.max_repository_size_mb";
+const MAX_PUSH_FILE_KEY: &str = "limits.max_push_file_size_mb";
+const MAX_UPLOAD_KEY: &str = "limits.max_upload_size_mb";
+
+/// The toolsets of the MCP server, by name (kept equal to the registry of `cove-mcp` by a test there): the
+/// names `mcp_default_toolsets` may hold.
+pub const MCP_TOOLSETS: &[&str] = &[
+    "instance",
+    "users",
+    "repositories",
+    "code",
+    "stars",
+    "access",
+    "search",
+    "organizations",
+    "issues",
+    "projects",
+    "notifications",
+    "applications",
+    "admin",
+    "code_write",
+    "pulls",
+    "reviews",
+];
+
+/// The toolsets a new MCP session starts with until an administrator changes the setting.
+pub const MCP_DEFAULT_TOOLSETS: &[&str] = &["instance", "repositories", "code", "pulls"];
+
+/// The largest limit in megabytes (about one petabyte): limits above are refused as out of range.
+pub const LIMIT_MB_MAX: u64 = 1 << 30;
+
+/// The largest number of repositories one user may be limited to.
+pub const MAX_REPOSITORIES_MAX: u32 = 1_000_000;
+
+/// Whether sign-ins through authentication sources ask for the second factor (E04.17).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TwoFactorExternal {
+    /// Sources that check a password (LDAP, SMTP) ask for it; OpenID Connect, OAuth2 and reverse-proxy
+    /// sign-ins leave it to the provider.
+    #[default]
+    Password,
+    /// Every sign-in through a source asks for it.
+    All,
+    /// No sign-in through a source asks for it.
+    None,
+}
+
+impl TwoFactorExternal {
+    /// The stored and displayed name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::All => "all",
+            Self::None => "none",
+        }
+    }
+
+    /// Parses the name.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "password" => Some(Self::Password),
+            "all" => Some(Self::All),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
 
 /// The longest audit retention, in days (about ten years).
 pub const AUDIT_RETENTION_DAYS_MAX: u32 = 3650;
 
 /// The instance settings that change at run time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct InstanceSettings {
     /// Anonymous actors see nothing: every service answers them `Unauthenticated`.
@@ -60,6 +137,18 @@ pub struct InstanceSettings {
     /// Users without a second factor are sent to set one up after signing in, and may do nothing else
     /// on the web interface until they have (E04.8). Access tokens are not affected.
     pub require_two_factor: bool,
+    /// The toolsets a new MCP session starts with (E03.21), by name, in the order of [`MCP_TOOLSETS`].
+    pub mcp_default_toolsets: Vec<String>,
+    /// Whether sign-ins through authentication sources ask for the second factor (E04.17).
+    pub two_factor_external: TwoFactorExternal,
+    /// Repositories one user may own; 0: no limit (E14.14).
+    pub max_repositories_per_user: u32,
+    /// The size a repository may grow to, in megabytes; 0: no limit.
+    pub max_repository_size_mb: u64,
+    /// The largest file a push may add, in megabytes; 0: no limit.
+    pub max_push_file_size_mb: u64,
+    /// The largest upload, in megabytes; 0: no limit.
+    pub max_upload_size_mb: u64,
     /// Local passwords are off: people sign in through an authentication source (E04.15) or a passkey.
     /// Site administrators keep their passwords as a fallback, so a broken provider never locks the
     /// instance (also for git over HTTP). Needs at least one enabled source when it is switched on.
@@ -79,6 +168,15 @@ impl Default for InstanceSettings {
             users_may_create_organizations: true,
             oauth_dynamic_registration: true,
             require_two_factor: false,
+            mcp_default_toolsets: MCP_DEFAULT_TOOLSETS
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            two_factor_external: TwoFactorExternal::Password,
+            max_repositories_per_user: 0,
+            max_repository_size_mb: 0,
+            max_push_file_size_mb: 0,
+            max_upload_size_mb: 0,
             local_passwords_disabled: false,
             registration: RegistrationPolicy::Closed,
         }
@@ -109,6 +207,25 @@ pub struct UpdateInstanceSettings {
     /// Require every user to have a second factor (users without one enrol after signing in).
     #[serde(default)]
     pub require_two_factor: Option<bool>,
+    /// The toolsets new MCP sessions start with (names from [`MCP_TOOLSETS`]); an empty list leaves only
+    /// the discovery toolset.
+    #[serde(default)]
+    pub mcp_default_toolsets: Option<Vec<String>>,
+    /// Whether sign-ins through authentication sources ask for the second factor.
+    #[serde(default)]
+    pub two_factor_external: Option<TwoFactorExternal>,
+    /// Repositories one user may own, at most [`MAX_REPOSITORIES_MAX`]; 0 removes the limit.
+    #[serde(default)]
+    pub max_repositories_per_user: Option<u32>,
+    /// Megabytes a repository may grow to, at most [`LIMIT_MB_MAX`]; 0 removes the limit.
+    #[serde(default)]
+    pub max_repository_size_mb: Option<u64>,
+    /// Megabytes of the largest file a push may add, at most [`LIMIT_MB_MAX`]; 0 removes the limit.
+    #[serde(default)]
+    pub max_push_file_size_mb: Option<u64>,
+    /// Megabytes of the largest upload, at most [`LIMIT_MB_MAX`]; 0 removes the limit.
+    #[serde(default)]
+    pub max_upload_size_mb: Option<u64>,
     /// Switch local passwords off for everybody but site administrators (needs an enabled authentication
     /// source), or on again.
     #[serde(default)]
@@ -132,7 +249,7 @@ impl Settings {
     }
 
     pub(crate) fn get(&self) -> InstanceSettings {
-        *self.current.read().unwrap_or_else(|e| e.into_inner())
+        self.current.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Takes the lock that serializes changes; hold it from the write to the call of
@@ -212,6 +329,38 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             }
         };
     }
+    if let Some(text) = meta::get(store.reader(), MCP_TOOLSETS_KEY).await? {
+        settings.mcp_default_toolsets = parse_toolsets(&text).ok_or(CtxError::InvalidSetting {
+            key: MCP_TOOLSETS_KEY,
+        })?;
+    }
+    if let Some(text) = meta::get(store.reader(), TWO_FACTOR_EXTERNAL_KEY).await? {
+        settings.two_factor_external = TwoFactorExternal::parse(&text).ok_or(CtxError::InvalidSetting {
+            key: TWO_FACTOR_EXTERNAL_KEY,
+        })?;
+    }
+    if let Some(text) = meta::get(store.reader(), MAX_REPOSITORIES_KEY).await? {
+        settings.max_repositories_per_user =
+            text.parse()
+                .ok()
+                .filter(|n| *n <= MAX_REPOSITORIES_MAX)
+                .ok_or(CtxError::InvalidSetting {
+                    key: MAX_REPOSITORIES_KEY,
+                })?;
+    }
+    for (key, field) in [
+        (MAX_REPOSITORY_SIZE_KEY, &mut settings.max_repository_size_mb),
+        (MAX_PUSH_FILE_KEY, &mut settings.max_push_file_size_mb),
+        (MAX_UPLOAD_KEY, &mut settings.max_upload_size_mb),
+    ] {
+        if let Some(text) = meta::get(store.reader(), key).await? {
+            *field = text
+                .parse()
+                .ok()
+                .filter(|n| *n <= LIMIT_MB_MAX)
+                .ok_or(CtxError::InvalidSetting { key })?;
+        }
+    }
     if let Some(text) = meta::get(store.reader(), crate::auth_sources::LOCAL_PASSWORDS_KEY).await? {
         settings.local_passwords_disabled = text == "true";
     }
@@ -238,6 +387,33 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
             })?;
     }
     Ok(settings)
+}
+
+/// The stored form of a toolset list: names separated by commas (an empty list is the empty text). `None`
+/// when a name is not a toolset.
+fn parse_toolsets(text: &str) -> Option<Vec<String>> {
+    let names: Vec<&str> = text.split(',').filter(|name| !name.is_empty()).collect();
+    normalize_toolsets(&names)
+}
+
+/// The names in the order of [`MCP_TOOLSETS`], each once; `None` when one is not a toolset.
+fn normalize_toolsets<S: AsRef<str>>(names: &[S]) -> Option<Vec<String>> {
+    if names.iter().any(|name| !MCP_TOOLSETS.contains(&name.as_ref())) {
+        return None;
+    }
+    Some(
+        MCP_TOOLSETS
+            .iter()
+            .filter(|known| names.iter().any(|name| name.as_ref() == **known))
+            .map(|known| (*known).to_owned())
+            .collect(),
+    )
+}
+
+/// The toolsets a new MCP session starts with. Not a secret and needs no permission: the MCP server reads
+/// it when a session opens.
+pub fn mcp_default_toolsets(ctx: &Ctx) -> Vec<String> {
+    ctx.instance().mcp_default_toolsets
 }
 
 /// Administrators and `System`; an administrator's token needs the `admin` scope at `access`.
@@ -291,6 +467,31 @@ pub async fn update_instance_settings(
     {
         v.check("audit_retention_days", Err(codes::OUT_OF_RANGE));
     }
+    let toolsets = match &input.mcp_default_toolsets {
+        Some(names) => {
+            let normalized = normalize_toolsets(names);
+            if normalized.is_none() {
+                v.check("mcp_default_toolsets", Err(codes::INVALID));
+            }
+            normalized
+        }
+        None => None,
+    };
+    if input
+        .max_repositories_per_user
+        .is_some_and(|n| n > MAX_REPOSITORIES_MAX)
+    {
+        v.check("max_repositories_per_user", Err(codes::OUT_OF_RANGE));
+    }
+    for (name, value) in [
+        ("max_repository_size_mb", input.max_repository_size_mb),
+        ("max_push_file_size_mb", input.max_push_file_size_mb),
+        ("max_upload_size_mb", input.max_upload_size_mb),
+    ] {
+        if value.is_some_and(|n| n > LIMIT_MB_MAX) {
+            v.check(name, Err(codes::OUT_OF_RANGE));
+        }
+    }
     v.finish()?;
     if input.local_passwords_disabled == Some(true) && !crate::auth_sources::any_enabled(ctx).await? {
         return Err(Error::conflict(codes::LAST_SIGN_IN_METHOD));
@@ -334,6 +535,40 @@ pub async fn update_instance_settings(
         let text = if require { "true" } else { "false" };
         meta::set(uow.tx(), REQUIRE_TWO_FACTOR_KEY, text, now).await?;
     }
+    if let Some(names) = toolsets {
+        meta::set(uow.tx(), MCP_TOOLSETS_KEY, &names.join(","), now).await?;
+        new.mcp_default_toolsets = names;
+    }
+    if let Some(mode) = input.two_factor_external {
+        new.two_factor_external = mode;
+        meta::set(uow.tx(), TWO_FACTOR_EXTERNAL_KEY, mode.as_str(), now).await?;
+    }
+    for (key, value, field) in [
+        (
+            MAX_REPOSITORY_SIZE_KEY,
+            input.max_repository_size_mb,
+            &mut new.max_repository_size_mb,
+        ),
+        (
+            MAX_PUSH_FILE_KEY,
+            input.max_push_file_size_mb,
+            &mut new.max_push_file_size_mb,
+        ),
+        (
+            MAX_UPLOAD_KEY,
+            input.max_upload_size_mb,
+            &mut new.max_upload_size_mb,
+        ),
+    ] {
+        if let Some(value) = value {
+            *field = value;
+            meta::set(uow.tx(), key, &value.to_string(), now).await?;
+        }
+    }
+    if let Some(n) = input.max_repositories_per_user {
+        new.max_repositories_per_user = n;
+        meta::set(uow.tx(), MAX_REPOSITORIES_KEY, &n.to_string(), now).await?;
+    }
     if let Some(off) = input.local_passwords_disabled {
         new.local_passwords_disabled = off;
         let text = if off { "true" } else { "false" };
@@ -356,6 +591,15 @@ pub async fn update_instance_settings(
             input.oauth_dynamic_registration.is_some(),
         ),
         ("require_two_factor", input.require_two_factor.is_some()),
+        ("mcp_default_toolsets", input.mcp_default_toolsets.is_some()),
+        ("two_factor_external", input.two_factor_external.is_some()),
+        (
+            "max_repositories_per_user",
+            input.max_repositories_per_user.is_some(),
+        ),
+        ("max_repository_size_mb", input.max_repository_size_mb.is_some()),
+        ("max_push_file_size_mb", input.max_push_file_size_mb.is_some()),
+        ("max_upload_size_mb", input.max_upload_size_mb.is_some()),
         (
             "local_passwords_disabled",
             input.local_passwords_disabled.is_some(),
@@ -366,6 +610,6 @@ pub async fn update_instance_settings(
     .collect();
     uow.audit(NewEntry::new(kinds::SETTINGS_UPDATED).detail("changed", changed));
     uow.commit().await?;
-    settings.set(new);
+    settings.set(new.clone());
     Ok(new)
 }
