@@ -80,6 +80,9 @@ pub enum Event {
     ReleaseUpdated(ReleaseChange),
     /// A release was deleted.
     ReleaseDeleted(ReleaseChange),
+    /// A page of a repository's wiki was created, changed, renamed or deleted, or the wiki was pushed to
+    /// (E17.1).
+    WikiChanged(WikiChange),
     /// A user starred a repository.
     RepositoryStarred(RepositoryStarred),
     /// A user took their star back.
@@ -259,6 +262,7 @@ impl Event {
             Self::ReleasePublished(_) => "release.published",
             Self::ReleaseUpdated(_) => "release.updated",
             Self::ReleaseDeleted(_) => "release.deleted",
+            Self::WikiChanged(_) => "wiki.changed",
             Self::RepositoryStarred(_) => "repository.starred",
             Self::RepositoryUnstarred(_) => "repository.unstarred",
             Self::OrganizationCreated(_) => "organization.created",
@@ -728,6 +732,61 @@ impl ReleaseChange {
             tag: tag.to_owned(),
             draft,
             prerelease,
+        }
+    }
+}
+
+/// What happened to a wiki (E17.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum WikiChangeKind {
+    /// A page was created.
+    PageCreated,
+    /// A page was changed.
+    PageUpdated,
+    /// A page was renamed.
+    PageRenamed,
+    /// A page was deleted.
+    PageDeleted,
+    /// A page was put back to an older text.
+    PageReverted,
+    /// A file (an image) was added.
+    FileAdded,
+    /// The wiki was pushed to with git.
+    Pushed,
+}
+
+/// What happened to a wiki (E17.1): the page and the commit, never the text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct WikiChange {
+    /// The repository the wiki belongs to.
+    pub repository: RepoId,
+    /// What happened.
+    pub kind: WikiChangeKind,
+    /// The page (the new name of a rename); `None` for a push.
+    pub page: Option<String>,
+    /// The old name of a renamed page.
+    pub from: Option<String>,
+    /// The commit the wiki is at now (hexadecimal).
+    pub commit: Option<String>,
+}
+
+impl WikiChange {
+    pub(crate) fn new(
+        repository: RepoId,
+        kind: WikiChangeKind,
+        page: Option<&str>,
+        from: Option<&str>,
+        commit: Option<&str>,
+    ) -> Self {
+        Self {
+            repository,
+            kind,
+            page: page.map(str::to_owned),
+            from: from.map(str::to_owned),
+            commit: commit.map(str::to_owned),
         }
     }
 }

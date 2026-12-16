@@ -182,17 +182,13 @@ pub async fn connection_ended(ctx: &Ctx, client: Option<IpAddr>, attempted: bool
 /// owner is never anonymous, so the answers are `NotFound` (private or missing), `Forbidden` (readable but
 /// no write access) and `Conflict` (push to an archived repository).
 pub async fn authorize(ctx: &Ctx, actor: &Actor, command: &GitCommand) -> Result<GitAccess, Error> {
-    let repository = git_auth::authorize(
+    git_auth::authorize_access(
         ctx,
         actor,
         RepoRef::name(command.owner.clone(), command.repo.clone()),
         command.service.need(),
     )
-    .await?;
-    Ok(GitAccess {
-        actor: actor.clone(),
-        repository,
-    })
+    .await
 }
 
 /// The longest owner or repository name accepted.

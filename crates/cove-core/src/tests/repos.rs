@@ -158,7 +158,7 @@ impl Fixture {
             .unwrap()
     }
 
-    fn trash(&self) -> Vec<String> {
+    pub(super) fn trash(&self) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.storage().trash_dir())
             .map(|entries| {
                 entries

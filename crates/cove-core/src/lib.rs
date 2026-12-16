@@ -80,6 +80,7 @@ pub mod tokens;
 pub mod twofa;
 mod uow;
 pub mod users;
+pub mod wiki;
 
 #[cfg(test)]
 mod tests;

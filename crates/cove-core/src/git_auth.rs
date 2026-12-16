@@ -84,6 +84,8 @@ pub struct GitAccess {
     pub actor: Actor,
     /// The repository.
     pub repository: Repository,
+    /// The request is for the wiki of the repository (`owner/repo.wiki.git`, E17.1), not for its code.
+    pub wiki: bool,
 }
 
 /// Resolves the credentials to an actor: [`Actor::Anonymous`] for none, the user for a right password, the
@@ -148,8 +150,36 @@ pub async fn access(
     need: GitNeed,
 ) -> Result<GitAccess, Error> {
     let actor = authenticate(ctx, credentials, client).await?;
-    let repository = authorize(ctx, &actor, repo, need).await?;
-    Ok(GitAccess { actor, repository })
+    authorize_access(ctx, &actor, repo, need).await
+}
+
+/// The access decision for an already authenticated actor, for the code of the repository or, when the
+/// name ends in `.wiki`, for its wiki (E17.1: the wiki unit decides, see [`crate::wiki`]).
+///
+/// Errors: as [`authorize`].
+pub async fn authorize_access(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    need: GitNeed,
+) -> Result<GitAccess, Error> {
+    if let RepoRef::Name { owner, name } = &repo
+        && let Some(base) = crate::wiki::wiki_repo_name(name)
+    {
+        let base = RepoRef::name(owner.clone(), base);
+        return match crate::wiki::git_access(ctx, actor, base, need).await {
+            Err(Error::NotFound | Error::Forbidden) if matches!(actor, Actor::Anonymous) => {
+                Err(Error::Unauthenticated)
+            }
+            other => other,
+        };
+    }
+    let repository = authorize(ctx, actor, repo, need).await?;
+    Ok(GitAccess {
+        actor: actor.clone(),
+        repository,
+        wiki: false,
+    })
 }
 
 /// The access decision for an already authenticated actor.

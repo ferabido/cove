@@ -169,8 +169,32 @@ impl From<rgit::Error> for GitError {
 
 /// The key of a repository in the [`RepoCache`]: the repository's database id as a plain number.
 /// `cove-git` knows nothing of the database; the caller passes `id.get()`.
+///
+/// The wiki of repository `id` (E17.1) is a second git repository next to it; its key is the negated id
+/// ([`RepoKey::wiki`], [`wiki_key`]), so every typed operation of [`RepoStorage`] works on it too and
+/// the two never share a cache entry or a directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RepoKey(pub i64);
+
+impl RepoKey {
+    /// The key of the wiki repository of repository `id`.
+    #[must_use]
+    pub fn wiki(id: i64) -> RepoKey {
+        RepoKey(-id)
+    }
+
+    /// Whether this is the key of a wiki repository.
+    #[must_use]
+    pub fn is_wiki(self) -> bool {
+        self.0 < 0
+    }
+}
+
+/// The plain key of the wiki repository of repository `id`, for the calls that take `impl Into<RepoKey>`.
+#[must_use]
+pub fn wiki_key(id: i64) -> i64 {
+    -id
+}
 
 impl From<i64> for RepoKey {
     fn from(id: i64) -> RepoKey {
@@ -197,14 +221,28 @@ impl std::fmt::Display for RepoKey {
 /// assert_eq!(cove_git::repo_path(repos, 1), Path::new("/data/repos/01/1.git"));
 /// assert_eq!(cove_git::repo_path(repos, 300), Path::new("/data/repos/2c/300.git"));
 /// ```
+///
+/// The wiki of a repository (E17.1) lives next to it, as `<id>.wiki.git` in the same directory:
+///
+/// ```
+/// use std::path::Path;
+/// let repos = Path::new("/data/repos");
+/// assert_eq!(
+///     cove_git::repo_path(repos, cove_git::RepoKey::wiki(300)),
+///     Path::new("/data/repos/2c/300.wiki.git")
+/// );
+/// ```
 #[must_use]
 pub fn repo_path(repos_dir: impl AsRef<Path>, id: impl Into<RepoKey>) -> PathBuf {
-    let RepoKey(id) = id.into();
+    let key: RepoKey = id.into();
+    let id = key.0.abs();
     let shard = id.rem_euclid(256);
-    repos_dir
-        .as_ref()
-        .join(format!("{shard:02x}"))
-        .join(format!("{id}.git"))
+    let name = if key.is_wiki() {
+        format!("{id}.wiki.git")
+    } else {
+        format!("{id}.git")
+    };
+    repos_dir.as_ref().join(format!("{shard:02x}")).join(name)
 }
 
 /// Opens the repository at `path` isolated from the process: no environment, no system or user
