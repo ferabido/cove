@@ -397,6 +397,7 @@ impl ServerHandler for McpSession {
             .enable_tools()
             .enable_tool_list_changed()
             .enable_resources()
+            .enable_resources_subscribe()
             .enable_prompts()
             .build();
         let mut info = InitializeResult::new(capabilities).with_instructions(self.mcp.instructions());
@@ -509,6 +510,82 @@ impl ServerHandler for McpSession {
         resources::read_contents(self.mcp.ctx(), &actor, self.mcp.config(), &request.uri)
             .await
             .map(ReadResourceResponse::from)
+    }
+
+    #[allow(deprecated)] // `resources/subscribe` is the legacy form; clients of older revisions use it.
+    async fn subscribe(
+        &self,
+        request: rmcp::model::SubscribeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        let actor = self.actor(&context);
+        let target = match crate::feed_resources::parse(&request.uri) {
+            Some(target) => target?,
+            None => {
+                return Err(ErrorData::invalid_params(
+                    "Only the event feed resources (cove-feed://{owner}/{repo}...) can be subscribed to.",
+                    None,
+                ));
+            }
+        };
+        let repo = target
+            .check(self.mcp.ctx(), &actor)
+            .await
+            .map_err(|e| resources::error(&e))?;
+        let uri = request.uri.split('?').next().unwrap_or_default().to_owned();
+        let subscriptions = self.session.subscriptions();
+        subscriptions.add(&uri, repo, target.thread_number());
+        if subscriptions.start_watching() {
+            let mut events = self.mcp.ctx().events().watch();
+            let session = self.session.clone();
+            let peer = context.peer.clone();
+            let shutdown = self.mcp.shutdown_token().clone();
+            tokio::spawn(async move {
+                loop {
+                    let envelope = tokio::select! {
+                        () = shutdown.cancelled() => return,
+                        received = events.recv() => match received {
+                            Ok(envelope) => envelope,
+                            // Missed events: tell the client about every subscription, it re-reads.
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                for uri in session.subscriptions().all() {
+                                    if peer.notify_resource_updated(rmcp::model::ResourceUpdatedNotificationParam::new(uri)).await.is_err() {
+                                        return;
+                                    }
+                                }
+                                continue;
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                        },
+                    };
+                    let Some(subject) = cove_core::feed::subject_of(&envelope) else {
+                        continue;
+                    };
+                    let thread = subject.thread.map(|(_, number)| number);
+                    for uri in session.subscriptions().matching(subject.repository, thread) {
+                        if peer
+                            .notify_resource_updated(rmcp::model::ResourceUpdatedNotificationParam::new(uri))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    #[allow(deprecated)]
+    async fn unsubscribe(
+        &self,
+        request: rmcp::model::UnsubscribeRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        let uri = request.uri.split('?').next().unwrap_or_default();
+        self.session.subscriptions().remove(uri);
+        Ok(())
     }
 
     async fn list_prompts(

@@ -21,6 +21,7 @@ use crate::config::McpConfig;
 /// The resource template of repository files and directories.
 pub(crate) fn templates() -> ListResourceTemplatesResult {
     ListResourceTemplatesResult::with_all_items(vec![
+        crate::feed_resources::template(),
         ResourceTemplate::new(RESOURCE_TEMPLATE, "repository-content")
             .with_title("Repository file or directory")
             .with_description(
@@ -115,6 +116,9 @@ pub(crate) async fn read_contents(
     config: &McpConfig,
     uri: &str,
 ) -> Result<ReadResourceResult, ErrorData> {
+    if let Some(target) = crate::feed_resources::parse(uri) {
+        return crate::feed_resources::read(ctx, actor, uri, &target?).await;
+    }
     let deadline = Instant::now() + config.call_timeout;
     let read: ResourceRead = with_deadline(deadline, read_resource(ctx, actor, uri))
         .await

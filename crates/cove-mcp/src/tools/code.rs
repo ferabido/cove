@@ -386,6 +386,10 @@ pub struct BranchView {
     /// Commits the default branch has that the branch has not; with `divergence`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub behind: Option<u64>,
+    /// The combined commit status of the tip: `pending`, `success` or `failure`; absent when nothing was
+    /// reported for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<&'static str>,
 }
 
 impl From<code::Branch> for BranchView {
@@ -399,6 +403,7 @@ impl From<code::Branch> for BranchView {
             author: Untrusted::new(branch.author),
             ahead: branch.divergence.map(|d| d.ahead),
             behind: branch.divergence.map(|d| d.behind),
+            status: branch.status.map(|s| s.state.as_str()),
         }
     }
 }
@@ -1331,6 +1336,9 @@ pub struct CommitOutput {
     /// The list of `containing` stopped at a limit; more may exist.
     #[serde(skip_serializing_if = "is_false")]
     pub containing_incomplete: bool,
+    /// The combined commit status: `pending`, `success` or `failure`; absent when nothing was reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<&'static str>,
     /// What to call next.
     pub hint: String,
 }
@@ -1386,6 +1394,7 @@ async fn get_commit(call: ToolCall, input: GetCommitInput) -> Result<CommitOutpu
             })
             .collect(),
         containing_incomplete: details.containing_truncated,
+        status: details.status.map(|s| s.state.as_str()),
     })
 }
 

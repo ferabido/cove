@@ -29,6 +29,8 @@ pub struct Seen {
     pub logs: Vec<Value>,
     /// `notifications/tools/list_changed` received.
     pub tool_list_changed: usize,
+    /// The URIs of `notifications/resources/updated` received, in order.
+    pub resource_updates: Vec<String>,
 }
 
 /// The client handler: records notifications for [`McpClient`].
@@ -54,6 +56,14 @@ impl ClientHandler for Recorder {
         _: NotificationContext<RoleClient>,
     ) {
         self.seen.lock().unwrap().logs.push(params.data);
+    }
+
+    async fn on_resource_updated(
+        &self,
+        params: rmcp::model::ResourceUpdatedNotificationParam,
+        _: NotificationContext<RoleClient>,
+    ) {
+        self.seen.lock().unwrap().resource_updates.push(params.uri);
     }
 
     async fn on_tool_list_changed(&self, _: NotificationContext<RoleClient>) {
@@ -170,6 +180,25 @@ impl McpClient {
         panic!(
             "expected {count} tools/list_changed notifications, got {}",
             self.tool_list_changed()
+        );
+    }
+
+    /// The URIs of the `notifications/resources/updated` received so far.
+    pub fn resource_updates(&self) -> Vec<String> {
+        self.seen.lock().unwrap().resource_updates.clone()
+    }
+
+    /// Waits until at least `count` resource update notifications have arrived; panics after 5 s.
+    pub async fn wait_resource_updates(&self, count: usize) {
+        for _ in 0..100 {
+            if self.resource_updates().len() >= count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!(
+            "expected {count} resource update notifications, got {:?}",
+            self.resource_updates()
         );
     }
 

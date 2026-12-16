@@ -7,8 +7,9 @@
 //! the tools of the `issues` toolset (`comment_on_issue`, `update_issue`, `get_issue`). Titles, bodies and
 //! commit messages are user content and returned [`Untrusted`].
 //!
-//! **Checks.** `get_pull_request` has a `checks` member from the start so clients need not change later;
-//! until commit statuses and CI exist (M16) it reports `{"state": "none", "items": []}`.
+//! **Checks.** `get_pull_request` has a `checks` member: the combined commit status of the head commit
+//! (`none` while nothing was reported, else `pending`, `success` or `failure`) and up to 20 of the
+//! statuses (context and state), see `create_commit_status`.
 
 use cove_core::code;
 use cove_core::issues::{self, IssueRef, TimelineEvent};
@@ -304,13 +305,22 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// The checks (commit statuses, CI) of a pull request. Always empty until M16.
+/// The checks (commit statuses) of a pull request's head commit.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ChecksView {
-    /// `none` while no statuses exist (always, until CI is connected).
+    /// `none` while no statuses exist, else the combined state: `pending`, `success` or `failure`.
     pub state: &'static str,
-    /// The individual checks.
-    pub items: Vec<String>,
+    /// The individual checks, by context, at most 20.
+    pub items: Vec<CheckView>,
+}
+
+/// One check.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CheckView {
+    /// What reported (user content).
+    pub context: Untrusted,
+    /// `pending`, `running`, `success`, `failure`, `error`, `warning` or `skipped`.
+    pub state: &'static str,
 }
 
 /// The merge settings of the repository, for the caller to choose a style.
@@ -359,7 +369,7 @@ pub struct PullView {
     pub merge_commit: Option<String>,
     /// The reference that follows the head: `refs/pull/<number>/head`.
     pub reference: String,
-    /// Commit statuses and CI; empty until M16.
+    /// The commit statuses of the head commit.
     pub checks: ChecksView,
     /// The number of comments.
     pub comment_count: u64,
@@ -382,6 +392,33 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
     let labels = issues::list_issue_labels(call.ctx(), call.actor(), reference.clone()).await?;
     let assignees = issues::list_assignees(call.ctx(), call.actor(), reference).await?;
     let state: PullStateView = pull.pull_state.into();
+    let checks = match pull.status {
+        None => ChecksView {
+            state: "none",
+            items: Vec::new(),
+        },
+        Some(summary) => {
+            let listed = cove_core::statuses::list_commit_statuses(
+                call.ctx(),
+                call.actor(),
+                repo.clone(),
+                &pull.head_commit,
+                cove_core::PageRequest::first().with_limit(20),
+            )
+            .await?;
+            ChecksView {
+                state: summary.state.as_str(),
+                items: listed
+                    .items
+                    .into_iter()
+                    .map(|s| CheckView {
+                        context: Untrusted::new(s.context),
+                        state: s.state.as_str(),
+                    })
+                    .collect(),
+            }
+        }
+    };
     Ok(PullView {
         id: issue.id.get(),
         repository: full_name(call, &repo).await?,
@@ -406,10 +443,7 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
         mergeability: mergeability_view(pull.mergeability),
         merged_at: pull.merged_at.map(|at| at.to_string()),
         merge_commit: pull.merge_commit,
-        checks: ChecksView {
-            state: "none",
-            items: Vec::new(),
-        },
+        checks,
         comment_count: issue.comment_count,
         labels: labels.into_iter().take(BRIEF_MAX).map(|l| l.name).collect(),
         assignees: assignees.into_iter().take(BRIEF_MAX).map(|u| u.name).collect(),

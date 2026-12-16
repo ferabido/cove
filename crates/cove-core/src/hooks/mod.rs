@@ -15,8 +15,8 @@
 //! # Delivery
 //!
 //! A command that causes an event writes a feed entry and, when a hook could apply, queues the job
-//! `hooks.dispatch` in the same transaction ([`outbox`]); the job cuts the payloads (Gitea's formats,
-//! [`payload`]) for every matching hook and stores one **delivery** each plus a job `hooks.deliver`, which
+//! `hooks.dispatch` in the same transaction (`outbox`); the job cuts the payloads (Gitea's formats,
+//! `payload.rs`) for every matching hook and stores one **delivery** each plus a job `hooks.deliver`, which
 //! sends it with the signature and headers, records request and response, and retries with the job
 //! backoff. Deliveries are kept for the last [`DELIVERIES_KEPT`] per hook; they can be repeated
 //! ([`redeliver`]) and a hook can be tried ([`test_hook`]).

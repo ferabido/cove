@@ -117,6 +117,8 @@ pub struct Branch {
     pub is_default: bool,
     /// The distance from the default branch, when asked for.
     pub divergence: Option<Divergence>,
+    /// The combined commit status of the tip, when anything was reported for it (E12.3).
+    pub status: Option<crate::statuses::CommitStatusSummary>,
 }
 
 /// What an annotated tag says: its message and who tagged when.
@@ -221,7 +223,7 @@ async fn list(
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`; `Invalid` on `cursor`, `query`; `DeadlineExceeded`.
 pub async fn list_branches(ctx: &Ctx, actor: &Actor, input: ListBranches) -> Result<Page<Branch>, Error> {
-    let (found, _) = list(
+    let (found, repo_id) = list(
         ctx,
         actor,
         &input.repo,
@@ -231,6 +233,10 @@ pub async fn list_branches(ctx: &Ctx, actor: &Actor, input: ListBranches) -> Res
         &input.page,
     )
     .await?;
+    let shas: Vec<String> = found.items.iter().map(|b| b.commit.to_hex()).collect();
+    let mut summaries = crate::statuses::summaries_of_commits(ctx, repo_id, &shas)
+        .await?
+        .into_iter();
     let items = found
         .items
         .into_iter()
@@ -242,6 +248,7 @@ pub async fn list_branches(ctx: &Ctx, actor: &Actor, input: ListBranches) -> Res
             author: b.author,
             is_default: b.is_default,
             divergence: b.divergence.map(Divergence::from),
+            status: summaries.next().flatten(),
         })
         .collect();
     Ok(page_of("branches", items, found.has_more, |b: &Branch| {

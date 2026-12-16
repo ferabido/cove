@@ -45,6 +45,7 @@ pub struct Session {
     toolsets: RwLock<BTreeSet<&'static str>>,
     log_level: Mutex<LogLevel>,
     client: OnceLock<ClientIdent>,
+    subscriptions: crate::feed_resources::Subscriptions,
 }
 
 impl Session {
@@ -54,6 +55,7 @@ impl Session {
             toolsets: RwLock::new(registry.default_toolsets(configured)),
             log_level: Mutex::new(LogLevel::Warning),
             client: OnceLock::new(),
+            subscriptions: crate::feed_resources::Subscriptions::default(),
         }
     }
 
@@ -100,6 +102,11 @@ impl Session {
 
     pub(crate) fn set_log_level(&self, level: LogLevel) {
         *self.log_level.lock().unwrap_or_else(|e| e.into_inner()) = level;
+    }
+
+    /// The resources the client subscribed to.
+    pub(crate) fn subscriptions(&self) -> &crate::feed_resources::Subscriptions {
+        &self.subscriptions
     }
 
     /// The client, once it has sent `initialize`.

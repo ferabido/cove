@@ -222,6 +222,8 @@ pub struct PullRequest {
     pub merge_commit: Option<String>,
     /// Whether the head merges into the base without conflicts, from the cache of the job.
     pub mergeability: Mergeability,
+    /// The combined commit status of the head commit, when anything was reported for it (E12.3).
+    pub status: Option<crate::statuses::CommitStatusSummary>,
 }
 
 impl PullRequest {
@@ -259,6 +261,7 @@ pub(crate) fn pull_from_rows(
         merged_at: pull.merged_at,
         merge_commit: pull.merge_commit,
         mergeability,
+        status: None,
     }
 }
 
@@ -277,12 +280,14 @@ pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resul
         Error::Internal
     })?;
     let mergeability = mergeability::of(ctx, row.is_closed, &pull_row).await?;
-    Ok(pull_from_rows(
-        ctx,
-        issues::issue_from_row(row)?,
-        pull_row,
-        mergeability,
-    ))
+    let repository = row.repository_id;
+    let mut pull = pull_from_rows(ctx, issues::issue_from_row(row)?, pull_row, mergeability);
+    pull.status = crate::statuses::summaries_of_commits(ctx, repository, &[pull.head_commit.clone()])
+        .await?
+        .into_iter()
+        .next()
+        .flatten();
+    Ok(pull)
 }
 
 /// Whether the pull requests unit of a repository is on. Whoever may see the repository may ask.

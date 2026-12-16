@@ -410,6 +410,8 @@ pub struct CommitDetails {
     pub containing: Vec<ContainingRef>,
     /// More references contain the commit than are listed, or not every reference was looked at.
     pub containing_truncated: bool,
+    /// The combined commit status, when anything was reported for the commit (E12.3).
+    pub status: Option<crate::statuses::CommitStatusSummary>,
 }
 
 /// Reads a commit: its message, parents and, on request, the branches and tags that contain it (at most
@@ -451,7 +453,13 @@ pub async fn get_commit(ctx: &Ctx, actor: &Actor, input: GetCommit) -> Result<Co
         message.truncate(cut);
         message_truncated = true;
     }
+    let status = crate::statuses::summaries_of_commits(ctx, id, &[commit.id.clone()])
+        .await?
+        .into_iter()
+        .next()
+        .flatten();
     Ok(CommitDetails {
+        status,
         revision: revision.into(),
         commit,
         message_truncated,

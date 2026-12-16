@@ -71,9 +71,14 @@ async fn files_and_directories_are_resources_with_permission_checks() {
     let peer = &alice.service;
 
     let templates = peer.list_resource_templates(None).await.unwrap();
-    assert_eq!(templates.resource_templates.len(), 1);
+    // The repository content and the event feed (E03.13).
+    assert_eq!(templates.resource_templates.len(), 2);
     assert_eq!(
         templates.resource_templates[0].uri_template,
+        "cove-feed://{owner}/{repo}{/kind,number}{?cursor}"
+    );
+    assert_eq!(
+        templates.resource_templates[1].uri_template,
         "cove://{owner}/{repo}/{ref}/{+path}{?lines,cursor}"
     );
 

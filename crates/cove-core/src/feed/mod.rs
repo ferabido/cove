@@ -4,7 +4,7 @@
 //!
 //! # Recording
 //!
-//! [`record`] runs inside the transaction of the command that caused the event (`UnitOfWork::commit`), so
+//! `record` runs inside the transaction of the command that caused the event (`UnitOfWork::commit`), so
 //! the feed holds exactly what committed, in commit order, and a crash after the commit loses nothing (the
 //! events of the bus are in memory only). Events about repositories, issues, pull requests, reviews,
 //! pushes, collaborators and commit statuses are recorded; events about accounts, organizations, teams,
