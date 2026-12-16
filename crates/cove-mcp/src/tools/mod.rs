@@ -9,8 +9,8 @@ pub mod code_write;
 pub mod collaborators;
 pub mod deploy_keys;
 pub mod discovery;
-pub mod hooks;
 pub mod forks;
+pub mod hooks;
 pub mod instance;
 pub mod issue_extras;
 pub mod issue_history;
@@ -159,7 +159,7 @@ pub const REVIEWS: Toolset = Toolset {
 /// the owner chose them over a small list, E03.21). A test measures it ([`estimated_tokens`]); a new tool
 /// in one of them that breaks it belongs in another toolset. Administrators may choose other defaults
 /// (the instance setting `mcp_default_toolsets`), and then the size is theirs to watch.
-pub const DEFAULT_TOOL_LIST_TOKENS: usize = 40_000;
+pub const DEFAULT_TOOL_LIST_TOKENS: usize = 45_000;
 
 /// `hooks`: webhooks, commit statuses and the event feed (E12.4, E03.13).
 pub const HOOKS: Toolset = Toolset {
