@@ -159,19 +159,13 @@ pub const REVIEWS: Toolset = Toolset {
 /// in one of them that breaks it belongs in another toolset. Administrators may choose other defaults
 /// (the instance setting `mcp_default_toolsets`), and then the size is theirs to watch.
 pub const DEFAULT_TOOL_LIST_TOKENS: usize = 40_000;
+
 /// `hooks`: webhooks, commit statuses and the event feed (E12.4, E03.13).
 pub const HOOKS: Toolset = Toolset {
     name: "hooks",
     title: "Webhooks and statuses",
     description: "Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories.",
-    default: false,
 };
-
-/// The budget of the default tool list, in estimated tokens (docs/concept/02-architecture.md): what
-/// `tools/list` of a new session without a toolset choice costs a client with every scope. A test
-/// measures it ([`estimated_tokens`]); a new tool in a default toolset that breaks it belongs in another
-/// toolset.
-pub const DEFAULT_TOOL_LIST_TOKENS: usize = 3_000;
 
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
 /// (`Budget::DEFAULT`: 24 KiB, about 6,000 tokens).
