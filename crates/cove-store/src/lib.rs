@@ -43,6 +43,7 @@ pub mod org_labels;
 pub mod orgs;
 pub mod profiles;
 pub mod projects;
+pub mod pull_marks;
 pub mod pulls;
 pub mod reactions;
 pub mod registration;

@@ -39,6 +39,7 @@ mod profile;
 mod projects;
 mod pulls;
 mod pulls_draft;
+mod pulls_marks;
 mod pulls_merge;
 mod pulls_reviews;
 mod pulls_update_branch;

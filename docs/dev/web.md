@@ -640,3 +640,32 @@ tab bar in `code/ref_tabs.html`), style `css/code/history.css`. Routes: `GET|POS
   mid-stream appends a note and aborts the response. Highlighting is per window.
 - Binary files, LFS pointers and files over 16 MiB get a note instead of a blame. `?w=1` ignores white space.
 - Budget: `pages.blame` (`crates/cove-test/budgets.toml`). `Ctx::git_stats()` exposes the executor counters.
+
+## Pull request pages (M23)
+
+Services: `docs/dev/pulls.md`. Code: `code_pages/compare.rs` (the form), `pages/pull_*.rs` (the pages), templates in
+`templates/pages/pulls/`, style `assets/css/pulls/pulls.css`.
+
+### Opening a pull request (E11.22)
+
+- **The form** is part of the compare view (`/{owner}/{repo}/compare/{base}...{head}`, three dots, first chunk): a
+  signed-in viewer of a repository whose pull requests unit is on and that is not archived gets `#pull-form` between
+  the commit list and the diff, filled from `pulls::suggest_pull_request` (one commit: its subject and message; several:
+  the branch name and a list of subjects). It is not shown when the two names are no branches (tags, ids), with two
+  dots, for anonymous viewers or when nothing is ahead. An open pull request of the pair replaces it with
+  `#pull-existing`, a link. The page's `ETag` carries whether the form is there and the number of the open pull
+  request, so an unchanged page is still a 304.
+- **Posting** `POST /{owner}/{repo}/pulls/new` (`base`, `head`, `title`, `body`, `draft=1`) calls
+  `pulls::create_pull_request` and answers 303 to `/{owner}/{repo}/pulls/{n}`. A refusal (empty title, a pair that
+  has a pull request now, no commits) renders the compare page again with status 422, the typed texts and the reason
+  under the field (`#pull-title-error`, `#pull-body-error`, `#pull-error`).
+- **The banner** of recently pushed branches: the root page of a repository has `#recent-pushes` for signed-in
+  viewers, a deferred fragment (`data-defer`, a `<noscript>` link without script) of
+  `/{owner}/{repo}/-/recent-pushes`. The fragment lists `pulls::list_recent_branches`: the branches the viewer pushed
+  in the last two hours (record: `branch_pushes`, migration 0078, written by the push hook for HTTP and SSH pushes
+  and the writing services, deleted with the branch and after seven days) that are not the default branch, have no
+  open pull request and are not in the default branch yet, each with the link to the compare view. The page itself
+  stays cacheable (the banner is not part of its `ETag`).
+- **Header**: the repository header has a "Pull requests" tab (`/{owner}/{repo}/pulls`) while the unit is on
+  (`Repository::pull_requests_enabled`, not serialized).
+- Tests: `cargo test -p cove-web --test pull_create`, `cargo test -p cove-core --lib tests::pulls_marks`.

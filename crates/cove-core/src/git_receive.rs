@@ -38,6 +38,9 @@ use crate::error::Error;
 use crate::events::{Event, PushedRef, RepositoryPushed};
 use crate::repos::{self, RepoRef};
 
+/// How long the record of who pushed a branch is kept.
+const BRANCH_PUSH_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+
 /// The longest a callback's async work may take.
 const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -146,6 +149,28 @@ impl ReceiveHooks {
             },
         )
         .await?;
+        // Who pushed which branch (E11.22): the banner on the repository page reads it.
+        for update in updates {
+            let Some(branch) = update.branch() else { continue };
+            match (&update.new, self.actor.user_id()) {
+                (Some(commit), Some(user)) => {
+                    cove_store::pull_marks::record_branch_push(
+                        uow.tx(),
+                        id,
+                        user,
+                        branch,
+                        &commit.to_string(),
+                        now,
+                    )
+                    .await?;
+                }
+                (None, _) => cove_store::pull_marks::forget_branch(uow.tx(), id, branch).await?,
+                _ => {}
+            }
+        }
+        if let Some(before) = now.checked_sub(BRANCH_PUSH_KEPT) {
+            cove_store::pull_marks::prune_branch_pushes(uow.tx(), id, before).await?;
+        }
         let refs: Vec<PushedRef> = updates
             .iter()
             .map(|u| {

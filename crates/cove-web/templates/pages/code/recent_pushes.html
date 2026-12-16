@@ -1,0 +1,16 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("pulls.recent_title") }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="recent-pushes" id="recent-pushes">
+{%- for row in rows %}
+<div class="alert alert-info recent-push" role="status">
+{{ m::icon("git-branch") }}
+<div class="recent-push-text"><strong>{{ row.name }}</strong> <span class="muted" title="{{ row.when_title }}">{{ crate::i18n::tf("pulls.recent_pushed", "when", row.when) }}</span></div>
+<a class="btn btn-sm btn-primary" href="{{ row.compare_url }}">{{ m::icon_sm("git-pull-request") }}{{ crate::i18n::t("pulls.recent_compare") }}</a>
+</div>
+{%- endfor %}
+</section>
+{% endblock %}

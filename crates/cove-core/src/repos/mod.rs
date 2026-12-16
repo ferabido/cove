@@ -178,6 +178,10 @@ pub struct Repository {
     pub created_at: Timestamp,
     /// When its settings last changed.
     pub updated_at: Timestamp,
+    /// The pull requests unit is on (the interfaces show their pages only then). Not part of the serialized
+    /// output: the unit switch has its own tools.
+    #[serde(skip)]
+    pub pull_requests_enabled: bool,
 }
 
 /// The owner of a repository: a user or an organization.
@@ -867,5 +871,6 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         languages: crate::languages::parse(&row.languages),
         created_at: row.created_at,
         updated_at: row.updated_at,
+        pull_requests_enabled: row.pull_requests_enabled,
     })
 }

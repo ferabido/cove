@@ -24,7 +24,7 @@ pub(crate) struct RepoHeader {
     pub(crate) archived: bool,
     /// The viewer writes the issues (labels, milestones, triage).
     pub(crate) can_write: bool,
-    /// The tab to mark: `code`, `issues`, `labels`, `milestones` or `projects`.
+    /// The tab to mark: `code`, `issues`, `pulls`, `labels`, `milestones` or `projects`.
     pub(crate) active: &'static str,
     /// How many users starred the repository.
     pub(crate) star_count: i64,
@@ -50,6 +50,8 @@ pub(crate) struct RepoHeader {
     pub(crate) clone_ssh: String,
     /// The language statistics of the default branch (E07.19); `None` until computed.
     pub(crate) languages: Option<cove_core::languages::LanguageStats>,
+    /// The pull requests unit is on: the header shows its tab.
+    pub(crate) pulls_enabled: bool,
 }
 
 /// The watch menu of the repository header: the viewer's level and what the forms post.
@@ -126,6 +128,7 @@ pub(crate) async fn load(
         clone_http: repo.clone_urls.http,
         clone_ssh: repo.clone_urls.ssh,
         languages: repo.languages,
+        pulls_enabled: repo.pull_requests_enabled,
     })
 }
 

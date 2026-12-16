@@ -7,6 +7,9 @@
 {%- if home && !repo.description.is_empty() %}
 <p class="repo-description" id="repo-description">{{ repo.description }}</p>
 {%- endif %}
+{%- if let Some(url) = recent_url %}
+<section class="recent-pushes" id="recent-pushes" data-defer="{{ url }}"><noscript><p class="muted"><a href="{{ url }}">{{ crate::i18n::t("pulls.recent_show") }}</a></p></noscript></section>
+{%- endif %}
 {% include "code/header.html" %}
 <section class="box tree-box" id="tree-box" aria-label="{{ crate::i18n::t("code.files") }}">
 {%- if let Some(commit) = latest %}

@@ -176,6 +176,9 @@ struct TreePage {
     readme: Option<Readme>,
     /// The language bar (home page only; empty when there is nothing to show).
     language_bar: String,
+    /// The fragment that lists the viewer's recently pushed branches (E11.22): the home page of a repository
+    /// with pull requests, for signed-in viewers.
+    recent_url: Option<String>,
 }
 
 struct LatestCommit {
@@ -340,6 +343,12 @@ async fn directory_page(
         reload_url: deferred_url,
         next_url,
         readme,
+        recent_url: (params.home
+            && target.header.signed_in
+            && target.header.pulls_enabled
+            && !target.header.archived
+            && !target.header.empty)
+            .then(|| target.header.path("/-/recent-pushes")),
         language_bar: if params.home {
             super::languages::language_bar(target.header.languages.as_ref())
         } else {
