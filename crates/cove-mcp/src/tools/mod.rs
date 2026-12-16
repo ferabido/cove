@@ -42,6 +42,7 @@ pub mod teams;
 pub mod tokens;
 pub mod transfers;
 pub mod users;
+pub mod wiki;
 
 use crate::registry::{Registry, Toolset};
 
@@ -79,6 +80,13 @@ pub const RELEASES: Toolset = Toolset {
     name: "releases",
     title: "Releases",
     description: "Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes.",
+};
+
+/// `wiki`: the wiki of a repository (E17.1).
+pub const WIKI: Toolset = Toolset {
+    name: "wiki",
+    title: "Wiki",
+    description: "Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes.",
 };
 
 /// `attachments`: files of issues, pull requests and comments (E15.5).
@@ -234,7 +242,8 @@ pub fn registry() -> Registry {
         .toolset(REVIEWS)
         .toolset(HOOKS)
         .toolset(PROTECTION)
-        .toolset(MIRRORS);
+        .toolset(MIRRORS)
+        .toolset(WIKI);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -269,6 +278,7 @@ pub fn registry() -> Registry {
     reviews::register(&mut registry);
     hooks::register(&mut registry);
     protection::register(&mut registry);
+    wiki::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     operations::register(&mut registry);

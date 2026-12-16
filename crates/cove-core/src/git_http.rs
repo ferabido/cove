@@ -38,9 +38,14 @@ pub async fn upload_pack(
     request: UploadRequest,
 ) -> Result<UploadResponse, Error> {
     let id = access.repository.id;
+    let key = if access.wiki {
+        cove_git::wiki_key(id.get())
+    } else {
+        id.get()
+    };
     match ctx
         .repos()
-        .upload_pack(id.get(), request, deadline::library_deadline(FETCH_TIMEOUT))
+        .upload_pack(key, request, deadline::library_deadline(FETCH_TIMEOUT))
         .await
     {
         Ok(response) => Ok(response),
@@ -78,12 +83,23 @@ pub async fn receive_pack(
     request: UploadRequest,
 ) -> Result<UploadResponse, Error> {
     let id = access.repository.id;
-    let hooks = crate::git_receive::ReceiveHooks::new(ctx, &access.actor, id);
-    match ctx
-        .repos()
-        .receive_pack(id.get(), request, hooks, deadline::library_deadline(PUSH_TIMEOUT))
-        .await
-    {
+    let result = if access.wiki {
+        let hooks = crate::wiki::WikiReceiveHooks::new(ctx, &access.actor, id);
+        ctx.repos()
+            .receive_pack(
+                cove_git::wiki_key(id.get()),
+                request,
+                hooks,
+                deadline::library_deadline(PUSH_TIMEOUT),
+            )
+            .await
+    } else {
+        let hooks = crate::git_receive::ReceiveHooks::new(ctx, &access.actor, id);
+        ctx.repos()
+            .receive_pack(id.get(), request, hooks, deadline::library_deadline(PUSH_TIMEOUT))
+            .await
+    };
+    match result {
         Ok(response) => Ok(response),
         Err(GitError::DeadlineExceeded) => Err(Error::DeadlineExceeded),
         Err(GitError::Busy) => Err(Error::RateLimited {

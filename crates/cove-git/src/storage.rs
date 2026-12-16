@@ -353,6 +353,26 @@ impl RepoStorage {
             .await
     }
 
+    /// [`init`](Self::init), but only when nothing is at the place of repository `id` yet; an existing
+    /// repository is left as it is. Returns whether it was created. For repositories that appear on first
+    /// use (the wiki, E17.1), where a leftover must never be trashed because it may hold pages.
+    ///
+    /// # Errors
+    /// As [`init`](Self::init).
+    pub async fn init_if_missing(
+        &self,
+        id: impl Into<RepoKey>,
+        options: InitRepository,
+        deadline: impl Into<Deadline>,
+    ) -> Result<bool, GitError> {
+        let key = id.into();
+        if self.exists(key) {
+            return Ok(false);
+        }
+        self.init(key, options, deadline).await?;
+        Ok(true)
+    }
+
     /// Reads the facts of repository `id`: emptiness, the branch of `HEAD`, the size of the object
     /// storage and the object format.
     ///
@@ -639,6 +659,7 @@ fn parse_entry_millis(name: &str) -> Option<i64> {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     let (millis, rest) = name.split_once('-')?;
     let rest = rest.strip_suffix(".git")?;
+    let rest = rest.strip_suffix(".wiki").unwrap_or(rest);
     let (id, counter) = rest.split_once('-').unwrap_or((rest, "0"));
     if !(digits(millis) && digits(id) && digits(counter)) {
         return None;
@@ -657,10 +678,12 @@ pub(crate) fn move_to_trash(
     std::fs::create_dir_all(trash_dir).map_err(|e| fail("create the trash directory", e))?;
     let stamp = unix_millis(at);
     for n in 0u32..1000 {
+        let kind = if key.is_wiki() { ".wiki" } else { "" };
+        let id = key.0.abs();
         let name = if n == 0 {
-            format!("{stamp}-{}.git", key.0)
+            format!("{stamp}-{id}{kind}.git")
         } else {
-            format!("{stamp}-{}-{n}.git", key.0)
+            format!("{stamp}-{id}-{n}{kind}.git")
         };
         let target = trash_dir.join(name);
         if target.symlink_metadata().is_ok() {
@@ -728,6 +751,14 @@ mod tests {
         );
         assert_eq!(
             parse_entry_millis("1797163200000-42-3.git"),
+            Some(1_797_163_200_000)
+        );
+        assert_eq!(
+            parse_entry_millis("1797163200000-42.wiki.git"),
+            Some(1_797_163_200_000)
+        );
+        assert_eq!(
+            parse_entry_millis("1797163200000-42-1.wiki.git"),
             Some(1_797_163_200_000)
         );
         for bad in [

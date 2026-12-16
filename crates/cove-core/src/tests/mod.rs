@@ -75,6 +75,7 @@ mod transfers;
 mod twofa;
 mod users;
 mod watching;
+mod wiki;
 
 use std::sync::Arc;
 

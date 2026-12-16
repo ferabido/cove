@@ -25,6 +25,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
+| [wiki.md](wiki.md) | The wiki of a repository: a second git repository, page names, wiki links, services, git access |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [operations.md](operations.md) | Backup, maintenance, doctor, HTTPS, metrics, service unit, administration tools |
 | [benchmarks.md](benchmarks.md) | The benchmark against Gitea: harness, rules, how to run |

@@ -75,6 +75,7 @@ pub const MCP_TOOLSETS: &[&str] = &[
     "hooks",
     "protection",
     "mirrors",
+    "wiki",
 ];
 
 /// The toolsets a new MCP session starts with until an administrator changes the setting.

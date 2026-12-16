@@ -20,6 +20,10 @@ depends on the id only, never on owner or name, so a rename never moves a direct
 reaches the file system. Only `cove-git` builds repository paths: `RepoStorage` takes ids, and paths
 never leave the crate.
 
+The wiki of a repository (E17.1) lives next to it in the same directory as `<id>.wiki.git`; its key is
+`RepoKey::wiki(id)` (the negated id), so all typed operations below work on it ([wiki.md](wiki.md)).
+`RepoStorage::init_if_missing` creates a repository only when nothing is at its place.
+
 ## Repository storage: the typed operations
 
 `RepoStorage` (cheap to clone, one per instance, built in `crates/rgit-cove/src/app.rs` from the data

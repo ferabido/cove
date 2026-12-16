@@ -532,6 +532,25 @@ pub(crate) async fn repository_for_git(
     output(ctx, &granted)
 }
 
+/// The repository for the git transports of its wiki (`owner/repo.wiki.git`, E17.1): `write` is write or
+/// read of the wiki unit. The errors are those of [`repository_for_git`].
+pub(crate) async fn repository_for_wiki(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    write: bool,
+) -> Result<Repository, Error> {
+    let wanted = if write {
+        Wanted::write(Unit::Wiki)
+    } else {
+        Wanted::read(Unit::Wiki)
+    };
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;
+    let granted = resolver.authorize(Db::Reader(ctx.store()), row, wanted).await?;
+    output(ctx, &granted)
+}
+
 /// Lists the repositories the actor may read, ordered by name (without regard to case), then id; one
 /// page at a time.
 ///
@@ -764,6 +783,13 @@ pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Resul
     if entry.is_none() {
         tracing::warn!(repo = %row.id, "deleting a repository whose directory is missing");
     }
+    // The wiki goes with the repository (E17.1); a repository without one has none.
+    let wiki_key = cove_git::wiki_key(row.id.get());
+    let wiki_entry = ctx
+        .repos()
+        .trash(wiki_key, deleted_at, library_deadline(GIT_TIMEOUT))
+        .await
+        .map_err(|e| git_failed("move the wiki to the trash", row.id, &e))?;
     if let Err(error) = uow.commit().await {
         if let Some(entry) = entry
             && let Err(e) = ctx.repos().restore(row.id.get(), entry, GIT_TIMEOUT).await
@@ -772,6 +798,15 @@ pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Resul
                 repo = %row.id,
                 error = %e,
                 "cannot move a repository back from the trash after a failed commit"
+            );
+        }
+        if let Some(entry) = wiki_entry
+            && let Err(e) = ctx.repos().restore(wiki_key, entry, GIT_TIMEOUT).await
+        {
+            tracing::error!(
+                repo = %row.id,
+                error = %e,
+                "cannot move a wiki back from the trash after a failed commit"
             );
         }
         return Err(error.into());
