@@ -58,3 +58,16 @@ Search text: 3 to 200 characters, one line, any case, as a substring; filters `r
 `path`. The MCP tool `search_code` without `repository` and the query kind `code` of the global search use it.
 Tests: `crates/cove-core/src/tests/code_index.rs`, `crates/cove-mcp/tests/code_index_tools.rs` (end to end
 through the job runner).
+
+## Web code search (E16.3)
+
+- The tab `Code` of `/search` (only when `code_search_enabled`; `kind=code` otherwise falls back to the
+  overview) lists the files of the index with the matching lines, the matches marked. The overview shows a
+  code section too. Links go to `/{owner}/{repo}/src/branch/{branch}/{path}#L{n}`.
+- `/{owner}/{repo}/search` (a link in every repository header) searches one repository live through
+  `code::search_code` (text or regular expression, case, whole word, directory, file glob). It has a time
+  budget and size caps in the service; a search that stops early says why and the button "Continue the
+  search" resumes it with the cursor, so a big repository is read in pieces. Works without the index.
+- Hits are data (`Part`s, marked or not) and escaped by the template; no HTML is built in Rust.
+  Code: `crates/cove-web/src/pages/search_code.rs`, templates `pages/search/repository.html` and
+  `partials/code_hits.html`; tests `crates/cove-web/tests/search.rs`.

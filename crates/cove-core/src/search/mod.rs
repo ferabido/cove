@@ -26,7 +26,7 @@ pub mod query;
 
 use serde::Serialize;
 
-pub use self::index::{CodeHit, CodeIndexSearch, CodeLine};
+pub use self::index::{CodeHit, CodeIndexSearch, CodeLine, enabled as code_enabled};
 
 use self::query::{IsKind, IsState, ParsedQuery};
 use crate::actor::Actor;

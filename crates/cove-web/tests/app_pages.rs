@@ -92,7 +92,10 @@ async fn the_dashboard_lists_filters_sorts_and_pages_the_users_repositories() {
     // Filter, sort and the state in the URL.
     let page = client.get_page("/?q=ar&sort=name-desc").await;
     assert_eq!(page.texts("#repo-list .list-title"), ["alice/charlie"]);
-    assert_eq!(page.attr("input[name=q]", "value").as_deref(), Some("ar"));
+    assert_eq!(
+        page.attr("#repo-filter input[name=q]", "value").as_deref(),
+        Some("ar")
+    );
     assert_eq!(
         page.attr("select[name=sort] option[selected]", "value")
             .as_deref(),

@@ -166,3 +166,138 @@ async fn the_page_pages_with_a_cursor() {
     assert_eq!(second.count(".list li"), 1);
     second.assert_exists("#pager");
 }
+
+/// Writes `a.rs` and `b.txt` into the default branch of `alice/<name>`.
+async fn write_code(ctx: &Ctx, name: &str) {
+    use cove_core::code_write::{CommitFiles, CommitOutcome, ExpectedFile, FileData, FileOp, commit_files};
+    let file = |path: &str, text: &str| FileOp::Write {
+        path: path.into(),
+        content: FileData::Text(text.to_owned()),
+        mode: None,
+        expect: ExpectedFile::Any,
+    };
+    let outcome = commit_files(
+        ctx,
+        &Actor::System,
+        CommitFiles {
+            repo: RepoRef::name("alice", name),
+            branch: "main".to_owned(),
+            create_branch: true,
+            start: None,
+            expected_tip: None,
+            files: vec![
+                file("src/a.rs", "fn needle() {}\nfn other() {}\nlet <b> = NEEDLE;\n"),
+                file("b.txt", "nothing here\n"),
+            ],
+            message: "code".to_owned(),
+            signoff: false,
+            allow_empty: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(outcome, CommitOutcome::Committed(_)));
+}
+
+#[tokio::test]
+async fn the_code_tab_is_opt_in_and_hides_private_repositories() {
+    use cove_core::instance::{self, UpdateInstanceSettings};
+    use cove_core::search::index;
+
+    let server = world().await;
+    let ctx = server.services();
+    for name in ["demo", "secret"] {
+        write_code(ctx, name).await;
+    }
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    // Off: no tab, and kind=code is the overview.
+    let page = alice.get_page("/search?q=needle&kind=code").await;
+    assert!(page.texts(".tabs .tab").iter().all(|t| t != "Code"));
+    assert_eq!(page.count(".code-hit"), 0);
+
+    instance::update_instance_settings(
+        ctx,
+        &Actor::System,
+        UpdateInstanceSettings {
+            code_search_enabled: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    for name in ["demo", "secret"] {
+        let repo = repos::get_repository(ctx, &Actor::System, RepoRef::name("alice", name))
+            .await
+            .unwrap();
+        index::update_repository(ctx, repo.id).await.unwrap();
+    }
+    let page = alice.get_page("/search?q=needle&kind=code").await;
+    assert!(page.texts(".tabs .tab").iter().any(|t| t == "Code"));
+    assert_eq!(page.count(".code-hit"), 2);
+    // The match is marked, the text is escaped, the link goes to the line.
+    assert!(page.texts(".code-hit mark").iter().any(|t| t == "NEEDLE"));
+    assert!(
+        page.html(".code-hit-text")
+            .iter()
+            .any(|h| h.contains("&lt;b&gt;"))
+    );
+    assert!(
+        page.attr(".code-hit .code-hit-no a", "href")
+            .unwrap()
+            .starts_with("/alice/demo/src/branch/main/src/a.rs#L")
+    );
+    // The overview has a section; a qualifier narrows the search.
+    let all = alice.get_page("/search?q=needle").await;
+    assert_eq!(all.count(".code-hit"), 2);
+    let one = alice
+        .get_page("/search?q=needle+repo%3Aalice%2Fdemo&kind=code")
+        .await;
+    assert_eq!(one.count(".code-hit"), 1);
+    // Outsiders see the public repository only.
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+    for client in [&bob, &server.client()] {
+        let page = client.get_page("/search?q=needle&kind=code").await;
+        assert_eq!(page.count(".code-hit"), 1);
+        assert!(
+            page.html(".code-hits")
+                .iter()
+                .all(|h| !h.contains("alice/secret"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn one_repository_is_searched_live_with_filters() {
+    let server = world().await;
+    let ctx = server.services();
+    write_code(ctx, "demo").await;
+    write_code(ctx, "secret").await;
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+    let page = bob.get_page("/alice/demo/search?q=needle").await;
+    assert_eq!(page.count(".code-hit"), 1);
+    assert_eq!(page.count(".code-hit-text mark"), 2);
+    assert!(
+        page.attr(".code-hit-head a", "href")
+            .unwrap()
+            .starts_with("/alice/demo/src/branch/main/src/a.rs")
+    );
+    // Filters: a directory and a file glob that exclude the file; a regular expression; a bad one.
+    let none = bob.get_page("/alice/demo/search?q=needle&glob=*.txt").await;
+    none.assert_exists("#empty");
+    let dir = bob.get_page("/alice/demo/search?q=needle&path=src").await;
+    assert_eq!(dir.count(".code-hit"), 1);
+    let regex = bob
+        .get_page("/alice/demo/search?q=n.edle%5Cb&regex=1&case=1")
+        .await;
+    assert_eq!(regex.count(".code-hit"), 1);
+    let bad = bob.get_page("/alice/demo/search?q=%28&regex=1").await;
+    bad.assert_exists("#search-error");
+    // The private repository does not exist for bob; the empty form works for anyone.
+    bob.get("/alice/secret/search?q=needle").await.assert_status(404);
+    bob.get_page("/alice/demo/search")
+        .await
+        .assert_exists("#repo-search-q");
+}

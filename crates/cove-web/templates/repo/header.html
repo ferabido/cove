@@ -13,6 +13,7 @@
 <span class="repo-forks cluster" id="repo-forks">
 {%- if repo.signed_in %}<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-button">{{ m::icon_sm("git-fork") }}{{ crate::i18n::t("fork.button") }}</a>{%- endif %}
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/forks" id="forks-link">{% if !repo.signed_in %}{{ m::icon_sm("git-fork") }}{% endif %}{{ crate::i18n::t("fork.list_link") }}</a>
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/search" id="code-search-link">{{ m::icon_sm("search") }}{{ crate::i18n::t("search.repo_link") }}</a>
 </span></h1>
 {%- if let Some(parent) = repo.fork_parent %}
 <p class="muted" id="fork-of">{{ crate::i18n::t("fork.forked_from") }} <a href="/{{ parent }}">{{ parent }}</a></p>
