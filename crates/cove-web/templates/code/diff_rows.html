@@ -1,22 +1,22 @@
 {#- Rows of a diff table, shared by the diff component and the context fragment. -#}
-{% macro unified_rows(rows) -%}
+{% macro unified_rows(rows, cmt) -%}
 {%- for row in rows %}
 {%- if row.kind == "nonl" %}
 <tr class="diff-row diff-nonl"><td class="diff-ln" data-n=""></td><td class="diff-ln" data-n=""></td><td class="diff-code muted">{{ crate::i18n::t("diff.no_newline") }}</td></tr>
 {%- else %}
-<tr class="diff-row diff-{{ row.kind }}"><td class="diff-ln" data-n="{% if row.old > 0 %}{{ row.old }}{% endif %}"></td><td class="diff-ln" data-n="{% if row.new > 0 %}{{ row.new }}{% endif %}"></td><td class="diff-code"><code data-sign="{% if row.kind == "add" %}+{% else if row.kind == "del" %}-{% else %} {% endif %}">{{ row.html|safe }}</code></td></tr>
+<tr class="diff-row diff-{{ row.kind }}"><td class="diff-ln" data-n="{% if row.old > 0 %}{{ row.old }}{% endif %}">{% if !cmt.is_empty() && row.kind == "del" %}<a class="diff-comment" href="{{ cmt }}&amp;side=old&amp;line={{ row.old }}#review-form" aria-label="{{ crate::i18n::t("pulls.comment_line") }}">+</a>{% endif %}</td><td class="diff-ln" data-n="{% if row.new > 0 %}{{ row.new }}{% endif %}">{% if !cmt.is_empty() && row.new > 0 %}<a class="diff-comment" href="{{ cmt }}&amp;side=new&amp;line={{ row.new }}#review-form" aria-label="{{ crate::i18n::t("pulls.comment_line") }}">+</a>{% endif %}</td><td class="diff-code"><code data-sign="{% if row.kind == "add" %}+{% else if row.kind == "del" %}-{% else %} {% endif %}">{{ row.html|safe }}</code></td></tr>
 {%- endif %}
 {%- endfor %}
 {%- endmacro %}
 
-{% macro split_rows(rows) -%}
+{% macro split_rows(rows, cmt) -%}
 {%- for row in rows %}
 {%- if row.note %}
 <tr class="diff-row diff-nonl"><td colspan="4" class="diff-code muted">{{ crate::i18n::t("diff.no_newline") }}</td></tr>
 {%- else %}
 <tr class="diff-row">
-{%- if let Some(l) = row.left %}<td class="diff-ln diff-{{ l.kind }}" data-n="{{ l.n }}"></td><td class="diff-code diff-{{ l.kind }}"><code>{{ l.html|safe }}</code></td>{% else %}<td class="diff-ln diff-empty" data-n=""></td><td class="diff-code diff-empty"></td>{% endif %}
-{%- if let Some(r) = row.right %}<td class="diff-ln diff-{{ r.kind }}" data-n="{{ r.n }}"></td><td class="diff-code diff-{{ r.kind }}"><code>{{ r.html|safe }}</code></td>{% else %}<td class="diff-ln diff-empty" data-n=""></td><td class="diff-code diff-empty"></td>{% endif %}
+{%- if let Some(l) = row.left %}<td class="diff-ln diff-{{ l.kind }}" data-n="{{ l.n }}">{% if !cmt.is_empty() && l.kind == "del" %}<a class="diff-comment" href="{{ cmt }}&amp;side=old&amp;line={{ l.n }}#review-form" aria-label="{{ crate::i18n::t("pulls.comment_line") }}">+</a>{% endif %}</td><td class="diff-code diff-{{ l.kind }}"><code>{{ l.html|safe }}</code></td>{% else %}<td class="diff-ln diff-empty" data-n=""></td><td class="diff-code diff-empty"></td>{% endif %}
+{%- if let Some(r) = row.right %}<td class="diff-ln diff-{{ r.kind }}" data-n="{{ r.n }}">{% if !cmt.is_empty() %}<a class="diff-comment" href="{{ cmt }}&amp;side=new&amp;line={{ r.n }}#review-form" aria-label="{{ crate::i18n::t("pulls.comment_line") }}">+</a>{% endif %}</td><td class="diff-code diff-{{ r.kind }}"><code>{{ r.html|safe }}</code></td>{% else %}<td class="diff-ln diff-empty" data-n=""></td><td class="diff-code diff-empty"></td>{% endif %}
 </tr>
 {%- endif %}
 {%- endfor %}

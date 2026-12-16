@@ -8,7 +8,7 @@
 <div class="diff-scroll box">
 <table class="diff-table {% if split %}diff-split{% else %}diff-unified{% endif %}">
 <tbody class="diff-gap" id="{{ id }}">
-{%- if split %}{{ d::split_rows(&split_rows) }}{% else %}{{ d::unified_rows(&rows) }}{% endif %}
+{%- if split %}{{ d::split_rows(&split_rows, "") }}{% else %}{{ d::unified_rows(&rows, "") }}{% endif %}
 {%- if let Some(gap) = gap %}{{ d::gap_row(&gap) }}{% endif %}
 </tbody>
 </table>

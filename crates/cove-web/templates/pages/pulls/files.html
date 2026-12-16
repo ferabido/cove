@@ -12,6 +12,67 @@
 {% include "repo/header.html" %}
 <div id="pull-main">
 {{ p::head(head, shell.csrf) }}
+{%- if let Some(error) = error %}
+<div class="alert alert-danger" role="alert" id="review-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form method="get" action="{{ scope.action }}" class="cluster diff-scope" id="diff-scope">
+<label class="label" for="scope-select">{{ crate::i18n::t("pulls.scope") }}</label>
+<select class="select" id="scope-select" name="scope">
+<option value=""{% if scope.scope.is_empty() %} selected{% endif %}>{{ crate::i18n::t("pulls.scope_all") }}</option>
+{%- if scope.has_since %}<option value="since-review"{% if scope.scope == "since-review" %} selected{% endif %}>{{ crate::i18n::t("pulls.scope_since") }}</option>{% endif %}
+{%- for c in scope.commits %}<option value="commit:{{ c.id }}"{% if scope.scope == format!("commit:{}", c.id) %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select>
+<label class="label" for="range-from">{{ crate::i18n::t("pulls.range_from") }}</label>
+<select class="select" id="range-from" name="from"><option value="">{{ crate::i18n::t("pulls.range_start") }}</option>
+{%- for c in scope.commits %}<option value="{{ c.id }}"{% if scope.from == c.id %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select>
+<label class="label" for="range-to">{{ crate::i18n::t("pulls.range_to") }}</label>
+<select class="select" id="range-to" name="to"><option value="">{{ crate::i18n::t("pulls.range_none") }}</option>
+{%- for c in scope.commits %}<option value="{{ c.id }}"{% if scope.to == c.id %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select>
+<button class="btn btn-sm" type="submit" id="scope-apply">{{ crate::i18n::t("pulls.scope_apply") }}</button>
+</form>
+{%- if panel.show %}
+<section class="box review-panel" id="review-panel">
+<div class="box-header"><strong>{{ crate::i18n::t("pulls.your_review") }}</strong>
+{%- if panel.pending %} <span class="badge" id="pending-count">{{ crate::i18n::tn("pulls.pending_comments", panel.comments) }}</span>{% endif %}</div>
+<div class="box-body">
+{%- if let Some(f) = form %}
+<form method="post" action="{{ f.action }}" class="form" id="review-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="path" value="{{ f.path }}"><input type="hidden" name="side" value="{{ f.side }}"><input type="hidden" name="line" value="{{ f.line }}"><input type="hidden" name="back" value="{{ panel.back }}">
+<p><strong>{{ crate::i18n::tf("pulls.comment_on", "path", f.path) }}</strong> <span class="muted">{{ crate::i18n::tf("pulls.thread_line", "n", f.line) }}</span></p>
+<div class="field"><label class="label" for="line-body">{{ crate::i18n::t("pulls.comment") }}</label>
+<div class="field-start"><label class="label" for="line-start">{{ crate::i18n::t("pulls.range_first_line") }}</label> <input class="input input-sm" id="line-start" name="start_line" inputmode="numeric" value="{% if f.start > 0 %}{{ f.start }}{% endif %}" size="5"></div>
+<textarea class="textarea" id="line-body" name="body" rows="4" required>{{ f.draft }}</textarea></div>
+<div class="form-actions cluster">
+<button class="btn btn-primary" type="submit" name="mode" value="review" id="comment-review">{% if f.pending %}{{ crate::i18n::t("pulls.add_to_review") }}{% else %}{{ crate::i18n::t("pulls.start_review") }}{% endif %}</button>
+<button class="btn" type="submit" name="mode" value="single" id="comment-single">{{ crate::i18n::t("pulls.comment_now") }}</button>
+</div>
+</form>
+{%- endif %}
+<details class="review-finish" id="review-finish"{% if panel.pending %} open{% endif %}>
+<summary class="btn btn-sm">{{ crate::i18n::t("pulls.finish_review") }}</summary>
+<form method="post" action="{{ panel.submit_action }}" class="form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="back" value="{{ panel.back }}">
+<label class="label" for="review-body">{{ crate::i18n::t("pulls.review_summary") }}</label>
+<textarea class="textarea" id="review-body" name="body" rows="3"></textarea>
+<fieldset class="stack"><legend class="label">{{ crate::i18n::t("pulls.verdict") }}</legend>
+<label class="check"><input type="radio" name="verdict" value="comment" checked> {{ crate::i18n::t("pulls.verdict_comment") }}</label>
+{%- if !panel.own %}
+<label class="check"><input type="radio" name="verdict" value="approve"> {{ crate::i18n::t("pulls.verdict_approve") }}</label>
+<label class="check"><input type="radio" name="verdict" value="request_changes"> {{ crate::i18n::t("pulls.verdict_changes") }}</label>
+{%- endif %}
+</fieldset>
+<button class="btn btn-primary" type="submit" id="submit-review">{{ crate::i18n::t("pulls.submit_review") }}</button>
+</form>
+{%- if panel.pending %}
+<form method="post" action="{{ panel.discard_action }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="back" value="{{ panel.back }}"><button class="btn btn-sm" type="submit" id="discard-review">{{ crate::i18n::t("pulls.discard_review") }}</button></form>
+{%- endif %}
+</details>
+</div>
+</section>
+{%- endif %}
+{%- if diff.viewed_total > 0 %}<p class="muted" id="viewed-count">{{ crate::i18n::tn("pulls.viewed_count", diff.viewed_total) }}</p>{% endif %}
 {% include "code/diff.html" %}
 </div>
 {% endblock %}
