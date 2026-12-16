@@ -674,7 +674,13 @@ pub struct ReleaseChange {
 }
 
 impl ReleaseChange {
-    pub(crate) fn new(repository: RepoId, release: ReleaseId, tag: &str, draft: bool, prerelease: bool) -> Self {
+    pub(crate) fn new(
+        repository: RepoId,
+        release: ReleaseId,
+        tag: &str,
+        draft: bool,
+        prerelease: bool,
+    ) -> Self {
         Self {
             repository,
             release,

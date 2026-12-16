@@ -103,7 +103,9 @@ pub async fn get<'e>(
     id: ReleaseId,
 ) -> Result<Option<ReleaseRow>, StoreError> {
     let row = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM releases r WHERE r.repository_id = $1 AND r.id = $2"
+        "SELECT ",
+        columns!(),
+        " FROM releases r WHERE r.repository_id = $1 AND r.id = $2"
     ))
     .bind(repo)
     .bind(id)
@@ -119,7 +121,9 @@ pub async fn get_by_tag<'e>(
     tag: &str,
 ) -> Result<Option<ReleaseRow>, StoreError> {
     let row = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM releases r WHERE r.repository_id = $1 AND r.tag_name = $2"
+        "SELECT ",
+        columns!(),
+        " FROM releases r WHERE r.repository_id = $1 AND r.tag_name = $2"
     ))
     .bind(repo)
     .bind(tag)
@@ -134,7 +138,9 @@ pub async fn latest<'e>(
     repo: RepoId,
 ) -> Result<Option<ReleaseRow>, StoreError> {
     let row = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM releases r WHERE r.repository_id = $1 AND r.is_draft = 0 \
+        "SELECT ",
+        columns!(),
+        " FROM releases r WHERE r.repository_id = $1 AND r.is_draft = 0 \
          AND r.is_prerelease = 0 ORDER BY r.created_at DESC, r.id DESC LIMIT 1"
     ))
     .bind(repo)
@@ -180,7 +186,11 @@ pub async fn list<'e>(
     after: Option<After>,
     limit: u32,
 ) -> Result<Vec<ReleaseRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!("SELECT ", columns!(), " FROM releases r WHERE r.repository_id = "));
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM releases r WHERE r.repository_id = "
+    ));
     query.push_bind(repo);
     if filter.only_drafts {
         query.push(" AND r.is_draft = 1");

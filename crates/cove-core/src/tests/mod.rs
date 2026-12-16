@@ -52,8 +52,8 @@ mod pulls_marks;
 mod pulls_merge;
 mod pulls_reviews;
 mod pulls_update_branch;
-mod releases;
 mod registration;
+mod releases;
 mod repos;
 mod repos_access;
 mod repos_features;
@@ -170,7 +170,15 @@ impl TestCtx {
     }
 
     async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
-        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None, None, None).await
+        Self::build_with(
+            events,
+            fetcher,
+            crate::mail::MailPolicy::default(),
+            None,
+            None,
+            None,
+        )
+        .await
     }
 
     async fn build_with(
@@ -179,7 +187,10 @@ impl TestCtx {
         mail: crate::mail::MailPolicy,
         http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
         sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
-        files: Option<(crate::attachments::AttachmentPolicy, crate::archives::ArchivePolicy)>,
+        files: Option<(
+            crate::attachments::AttachmentPolicy,
+            crate::archives::ArchivePolicy,
+        )>,
     ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();

@@ -56,7 +56,10 @@ pub trait ObjectStore: Send + Sync + 'static {
 
 /// Whether `key` is a SHA-256 in lowercase hexadecimal.
 pub fn is_key(key: &str) -> bool {
-    key.len() == 64 && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    key.len() == 64
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn bad_key() -> io::Error {

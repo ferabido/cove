@@ -293,7 +293,11 @@ fn assemble(
 async fn tag_commit(ctx: &Ctx, repo: RepoId, tag: &str) -> Result<Option<String>, Error> {
     match ctx
         .repos()
-        .resolve_revision(repo.get(), &format!("refs/tags/{tag}"), library_deadline(GIT_TIMEOUT))
+        .resolve_revision(
+            repo.get(),
+            &format!("refs/tags/{tag}"),
+            library_deadline(GIT_TIMEOUT),
+        )
         .await
     {
         Ok(found) => Ok(Some(found.commit.to_hex())),
@@ -388,8 +392,9 @@ pub async fn list_releases(ctx: &Ctx, actor: &Actor, input: ListReleases) -> Res
         limit,
         |row| Cursor::encode(LIST, &(row.created_at.as_unix_millis(), row.id.get())),
         |row| {
-            let (mine, rest): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut assets).into_iter().partition(|a| a.release_id == Some(row.id));
+            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut assets)
+                .into_iter()
+                .partition(|a| a.release_id == Some(row.id));
             assets = rest;
             assemble(row, &default_branch, latest, mine, None)
         },
@@ -419,14 +424,16 @@ pub async fn get_release(
         return Err(Error::NotFound);
     }
     let latest = store::latest_id(reader, repo_id).await?;
-    let assets = attachment_store::list_for_release(
-        reader,
-        row.id,
-        crate::attachments::MAX_FILES_PER_RELEASE,
-    )
-    .await?;
+    let assets =
+        attachment_store::list_for_release(reader, row.id, crate::attachments::MAX_FILES_PER_RELEASE).await?;
     let commit = tag_commit(ctx, repo_id, &row.tag_name).await?;
-    Ok(assemble(row, &granted.row().default_branch, latest, assets, commit))
+    Ok(assemble(
+        row,
+        &granted.row().default_branch,
+        latest,
+        assets,
+        commit,
+    ))
 }
 
 /// The tags of a repository that have no release (drafts do not count as releases here for readers),
@@ -482,7 +489,13 @@ pub async fn list_unreleased_tags(
 }
 
 fn change_of(row: &ReleaseRow) -> ReleaseChange {
-    ReleaseChange::new(row.repository_id, row.id, &row.tag_name, row.is_draft, row.is_prerelease)
+    ReleaseChange::new(
+        row.repository_id,
+        row.id,
+        &row.tag_name,
+        row.is_draft,
+        row.is_prerelease,
+    )
 }
 
 /// Creates a release.
@@ -605,7 +618,9 @@ pub async fn update_release(ctx: &Ctx, actor: &Actor, input: UpdateRelease) -> R
     )
     .await
     .map_err(release_conflict)?;
-    let row = store::get(uow.tx(), repo, current.id).await?.ok_or(Error::Internal)?;
+    let row = store::get(uow.tx(), repo, current.id)
+        .await?
+        .ok_or(Error::Internal)?;
     match (current.is_draft, row.is_draft) {
         (true, false) => uow.publish(Event::ReleasePublished(change_of(&row))),
         (false, false) => uow.publish(Event::ReleaseUpdated(change_of(&row))),
@@ -810,17 +825,15 @@ pub async fn rename_release_asset(
 ) -> Result<Attachment, Error> {
     let granted = authorize_write(ctx, actor, &repo).await?;
     let row = release_row(ctx, granted.row().id, release).await?;
-    let name = crate::attachments::clean_file_name(name).ok_or_else(|| Error::invalid("name", codes::INVALID))?;
+    let name =
+        crate::attachments::clean_file_name(name).ok_or_else(|| Error::invalid("name", codes::INVALID))?;
     let files = attachment_store::list_for_release(
         ctx.store().reader(),
         release,
         crate::attachments::MAX_FILES_PER_RELEASE,
     )
     .await?;
-    let found = files
-        .iter()
-        .find(|a| a.id == asset)
-        .ok_or(Error::NotFound)?;
+    let found = files.iter().find(|a| a.id == asset).ok_or(Error::NotFound)?;
     if files.iter().any(|a| a.name == name && a.id != asset) {
         return Err(Error::conflict(codes::ATTACHMENT_EXISTS));
     }

@@ -99,11 +99,13 @@ pub async fn get_by_uuid<'e>(
     uuid: &str,
 ) -> Result<Option<AttachmentRow>, StoreError> {
     let row = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM attachments a WHERE a.uuid = $1"
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.uuid = $1"
     ))
-        .bind(uuid)
-        .fetch_optional(executor)
-        .await?;
+    .bind(uuid)
+    .fetch_optional(executor)
+    .await?;
     Ok(row)
 }
 
@@ -113,11 +115,13 @@ pub async fn get<'e>(
     id: AttachmentId,
 ) -> Result<Option<AttachmentRow>, StoreError> {
     let row = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM attachments a WHERE a.id = $1"
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.id = $1"
     ))
-        .bind(id)
-        .fetch_optional(executor)
-        .await?;
+    .bind(id)
+    .fetch_optional(executor)
+    .await?;
     Ok(row)
 }
 
@@ -128,7 +132,9 @@ pub async fn list_for_release<'e>(
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
     let rows = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM attachments a WHERE a.release_id = $1 ORDER BY a.id LIMIT $2"
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.release_id = $1 ORDER BY a.id LIMIT $2"
     ))
     .bind(release)
     .bind(i64::from(limit))
@@ -146,12 +152,18 @@ pub async fn list_for_releases<'e>(
     if releases.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(concat!("SELECT ", columns!(), " FROM attachments a WHERE a.release_id IN ("));
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.release_id IN ("
+    ));
     let mut separated = query.separated(", ");
     for id in releases {
         separated.push_bind(*id);
     }
-    query.push(") ORDER BY a.release_id, a.id LIMIT ").push_bind(i64::from(limit));
+    query
+        .push(") ORDER BY a.release_id, a.id LIMIT ")
+        .push_bind(i64::from(limit));
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
 
@@ -174,7 +186,9 @@ pub async fn list_for_issue<'e>(
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
     let rows = sqlx::query_as(concat!(
-        "SELECT ", columns!(), " FROM attachments a WHERE a.issue_id = $1 ORDER BY a.id LIMIT $2"
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.issue_id = $1 ORDER BY a.id LIMIT $2"
     ))
     .bind(issue)
     .bind(i64::from(limit))
@@ -192,12 +206,18 @@ pub async fn list_for_comments<'e>(
     if comments.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(concat!("SELECT ", columns!(), " FROM attachments a WHERE a.comment_id IN ("));
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM attachments a WHERE a.comment_id IN ("
+    ));
     let mut separated = query.separated(", ");
     for id in comments {
         separated.push_bind(*id);
     }
-    query.push(") ORDER BY a.comment_id, a.id LIMIT ").push_bind(i64::from(limit));
+    query
+        .push(") ORDER BY a.comment_id, a.id LIMIT ")
+        .push_bind(i64::from(limit));
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
 

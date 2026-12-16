@@ -39,11 +39,17 @@ async fn upload_and_download_round_trip_with_deduplication() {
     let f = Fixture::new().await;
     let alice = user(f.alice, false);
     let repo = f.create(f.alice, "demo", Visibility::Public).await;
-    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"hello").await.unwrap();
-    let b = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "b.txt"), b"hello").await.unwrap();
+    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"hello")
+        .await
+        .unwrap();
+    let b = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "b.txt"), b"hello")
+        .await
+        .unwrap();
     assert_ne!(a.uuid, b.uuid);
     assert_eq!(a.size, 5);
-    let download = attachments::download_attachment(f.ctx(), &alice, &a.uuid, false).await.unwrap();
+    let download = attachments::download_attachment(f.ctx(), &alice, &a.uuid, false)
+        .await
+        .unwrap();
     assert_eq!(read_all(download).await, b"hello");
     // Two rows, one object.
     let mut objects = 0;
@@ -65,7 +71,9 @@ async fn the_size_limit_and_the_type_list_are_enforced() {
     assert!(matches!(big, Err(Error::Invalid { .. })), "{big:?}");
     let bad = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "run.exe"), b"MZ").await;
     assert!(matches!(bad, Err(Error::Invalid { .. })), "{bad:?}");
-    attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "ok.txt"), b"fine").await.unwrap();
+    attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "ok.txt"), b"fine")
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -74,7 +82,9 @@ async fn private_repository_files_are_not_found_for_others() {
     let alice = user(f.alice, false);
     let bob = user(f.bob, false);
     let repo = f.create(f.alice, "secret", Visibility::Private).await;
-    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"x").await.unwrap();
+    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"x")
+        .await
+        .unwrap();
     assert!(matches!(
         attachments::get_attachment(f.ctx(), &bob, &a.uuid).await,
         Err(Error::NotFound)
@@ -94,14 +104,23 @@ async fn cleanup_removes_stale_rows_and_orphan_objects() {
     let f = Fixture::new().await;
     let alice = user(f.alice, false);
     let repo = f.create(f.alice, "demo", Visibility::Public).await;
-    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"hello").await.unwrap();
-    // Too young: nothing happens.
-    let none = attachments::cleanup_attachments(f.ctx(), &Actor::System).await.unwrap();
-    assert_eq!(none.rows, 0);
-    f.t.clock.advance(Duration::from_secs(3 * 24 * 3600));
-    let report = attachments::cleanup_older_than(f.ctx(), &Actor::System, Duration::from_secs(24 * 3600), Duration::ZERO)
+    let a = attachments::upload_bytes(f.ctx(), &alice, input(repo.id, "a.txt"), b"hello")
         .await
         .unwrap();
+    // Too young: nothing happens.
+    let none = attachments::cleanup_attachments(f.ctx(), &Actor::System)
+        .await
+        .unwrap();
+    assert_eq!(none.rows, 0);
+    f.t.clock.advance(Duration::from_secs(3 * 24 * 3600));
+    let report = attachments::cleanup_older_than(
+        f.ctx(),
+        &Actor::System,
+        Duration::from_secs(24 * 3600),
+        Duration::ZERO,
+    )
+    .await
+    .unwrap();
     assert_eq!(report.rows, 1);
     assert_eq!(report.objects, 1);
     assert!(matches!(

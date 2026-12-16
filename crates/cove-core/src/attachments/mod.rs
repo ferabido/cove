@@ -72,9 +72,41 @@ pub const NAME_MAX_LEN: usize = 255;
 
 /// Gitea's default list of what may be attached to an issue or a comment (`[attachment] ALLOWED_TYPES`).
 pub const DEFAULT_ALLOWED_TYPES: &[&str] = &[
-    ".avif", ".cpuprofile", ".csv", ".dmp", ".docx", ".fodg", ".fodp", ".fods", ".fodt", ".gif", ".gz",
-    ".jpeg", ".jpg", ".json", ".jsonc", ".log", ".md", ".mov", ".mp4", ".odf", ".odg", ".odp", ".ods",
-    ".odt", ".patch", ".pdf", ".png", ".pptx", ".svg", ".tgz", ".txt", ".webm", ".webp", ".xls", ".xlsx",
+    ".avif",
+    ".cpuprofile",
+    ".csv",
+    ".dmp",
+    ".docx",
+    ".fodg",
+    ".fodp",
+    ".fods",
+    ".fodt",
+    ".gif",
+    ".gz",
+    ".jpeg",
+    ".jpg",
+    ".json",
+    ".jsonc",
+    ".log",
+    ".md",
+    ".mov",
+    ".mp4",
+    ".odf",
+    ".odg",
+    ".odp",
+    ".ods",
+    ".odt",
+    ".patch",
+    ".pdf",
+    ".png",
+    ".pptx",
+    ".svg",
+    ".tgz",
+    ".txt",
+    ".webm",
+    ".webp",
+    ".xls",
+    ".xlsx",
     ".zip",
 ];
 
@@ -128,7 +160,11 @@ pub(crate) struct Files {
 }
 
 impl Files {
-    pub(crate) fn new(store: Arc<dyn ObjectStore>, policy: AttachmentPolicy, archives: ArchivePolicy) -> Self {
+    pub(crate) fn new(
+        store: Arc<dyn ObjectStore>,
+        policy: AttachmentPolicy,
+        archives: ArchivePolicy,
+    ) -> Self {
         Self {
             store,
             gate: tokio::sync::RwLock::new(()),
@@ -318,7 +354,9 @@ fn usable_type(declared: &str) -> bool {
     !declared.is_empty()
         && declared.len() <= 255
         && declared.contains('/')
-        && !declared.chars().any(|c| c.is_control() || c.is_whitespace() && c != ' ')
+        && !declared
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() && c != ' ')
 }
 
 /// A random version 4 UUID in lowercase text.
@@ -418,10 +456,7 @@ pub async fn begin_upload(ctx: &Ctx, actor: &Actor, input: BeginUpload) -> Resul
             let granted = resolver
                 .authorize(Db::Reader(ctx.store()), row, Wanted::write(Unit::Releases))
                 .await?;
-            actor.require_scope(Scope::Category(
-                Access::Write,
-                Unit::Releases.scope_category(),
-            ))?;
+            actor.require_scope(Scope::Category(Access::Write, Unit::Releases.scope_category()))?;
             let found = cove_store::releases::get(ctx.store().reader(), granted.row().id, release).await?;
             if found.is_none() {
                 return Err(Error::NotFound);
@@ -641,11 +676,7 @@ impl std::fmt::Debug for AttachmentDownload {
 }
 
 /// What reading an attachment needs, decided from its parent.
-async fn check_read(
-    ctx: &Ctx,
-    actor: &Actor,
-    row: &AttachmentRow,
-) -> Result<access::Authorized, Error> {
+async fn check_read(ctx: &Ctx, actor: &Actor, row: &AttachmentRow) -> Result<access::Authorized, Error> {
     let mut resolver = Resolver::new(ctx, actor);
     let repo = resolver
         .load(Db::Reader(ctx.store()), &RepoRef::Id(row.repository_id))

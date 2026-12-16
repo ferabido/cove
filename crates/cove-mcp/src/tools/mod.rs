@@ -26,6 +26,7 @@ pub mod orgs;
 pub mod projects;
 pub mod protection;
 pub mod pulls;
+pub mod releases;
 pub mod repositories;
 pub mod reviews;
 pub mod search;
@@ -69,6 +70,13 @@ pub const CODE: Toolset = Toolset {
     name: "code",
     title: "Code",
     description: "Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context.",
+};
+
+/// `releases`: releases, their files, tags without a release and release notes (E15.2).
+pub const RELEASES: Toolset = Toolset {
+    name: "releases",
+    title: "Releases",
+    description: "Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes.",
 };
 
 /// `stars`: starring repositories, stargazers and starred lists (E13.6).
@@ -195,6 +203,7 @@ pub fn registry() -> Registry {
         .toolset(REPOSITORIES)
         .toolset(CODE)
         .toolset(STARS)
+        .toolset(RELEASES)
         .toolset(ACCESS)
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
@@ -218,6 +227,7 @@ pub fn registry() -> Registry {
     forks::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
+    releases::register(&mut registry);
     collaborators::register(&mut registry);
     deploy_keys::register(&mut registry);
     settings::register(&mut registry);

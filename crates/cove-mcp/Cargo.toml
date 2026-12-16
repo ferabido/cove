@@ -13,6 +13,7 @@ workspace = true
 # An interface crate: it depends on cove-core and on nothing below it (ADR 0003).
 [dependencies]
 cove-core.workspace = true
+base64ct.workspace = true
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 schemars.workspace = true
 serde.workspace = true
@@ -32,5 +33,4 @@ cove-test.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
 sha2.workspace = true
-base64ct.workspace = true
 tempfile.workspace = true
