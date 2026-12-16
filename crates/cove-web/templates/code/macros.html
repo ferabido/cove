@@ -1,3 +1,4 @@
+{% import "layout/macros.html" as m %}
 {#- Building blocks of the code pages. `{% import "code/macros.html" as c %}` -#}
 {% macro copy_row(id, label, value) -%}
 <div class="clone-row">
@@ -19,4 +20,21 @@
 {%- endif %}
 </div>
 </details>
+{%- endmacro %}
+
+{% macro branch_row(b, stale) -%}
+<li class="ref-row{% if stale %} is-stale{% endif %}" data-name="{{ b.name }}">
+<div class="ref-row-main">
+<a class="ref-row-name" href="{{ b.url }}">{{ m::icon_sm("git-branch") }}<span>{{ b.name }}</span></a>{% if b.is_default %} <span class="badge">{{ crate::i18n::t("branches.default") }}</span>{% endif %}
+<div class="ref-row-meta muted"><a href="{{ b.commit_url }}">{{ b.summary }}</a> · {{ b.author }} · <time title="{{ b.when_title }}">{{ b.when }}</time></div>
+</div>
+{%- if let Some(d) = b.divergence %}
+<div class="ref-row-divergence muted num" title="{{ crate::i18n::t("branches.behind") }} / {{ crate::i18n::t("branches.ahead") }}"><span class="behind">{{ d.1 }} {{ crate::i18n::t("branches.behind") }}</span> · <span class="ahead">{{ d.0 }} {{ crate::i18n::t("branches.ahead") }}</span></div>
+{%- endif %}
+<div class="ref-row-actions cluster">
+{%- if let Some(url) = b.compare_url %}<a class="btn btn-sm" href="{{ url }}">{{ crate::i18n::t("branches.compare") }}</a>{% endif %}
+<a class="btn btn-sm" href="{{ b.history_url }}" title="{{ crate::i18n::t("branches.history") }}" aria-label="{{ crate::i18n::t("branches.history") }}">{{ m::icon_sm("history") }}</a>
+{%- if let Some(url) = b.delete_url %}<a class="btn btn-sm btn-danger" href="{{ url }}" title="{{ crate::i18n::t("branches.delete") }}">{{ m::icon_sm("trash-2") }}<span class="visually-hidden">{{ crate::i18n::t("branches.delete") }}</span></a>{% endif %}
+</div>
+</li>
 {%- endmacro %}

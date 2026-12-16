@@ -105,3 +105,70 @@ async fn pages_commits() {
     h.server.assert_no_child_processes();
     h.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pages_branches() {
+    let Some(h) = BudgetHarness::start().await else {
+        return;
+    };
+    set_up(&h).await;
+    // 1,000 more branches, each at another commit of `main`, so every page needs its own walk.
+    let dir = h.server.repo_dir(h.repo.id);
+    let commits = h.git.run(&dir, ["rev-list", "--max-count=1000", "main"]);
+    let mut commands = String::new();
+    for (n, id) in commits.lines().enumerate() {
+        commands.push_str(&format!("create refs/heads/bulk/{n:04} {id}\n"));
+    }
+    h.git
+        .command(&dir)
+        .args(["update-ref", "--stdin"])
+        .stdin(commands.into_bytes())
+        .run();
+    let client = h.server.client();
+    let base = format!("/{}/reference", h.owner);
+
+    // The first page: the default branch on top, 50 branches (all stale: the history is old).
+    let first = h
+        .check("pages.branches", async {
+            get(&client, &format!("{base}/branches")).await
+        })
+        .await;
+    first.assert_status(200);
+    let page = first.page();
+    page.assert_exists("#default-branch");
+    assert_eq!(page.count("#stale-branches .ref-row"), 50);
+    assert_eq!(
+        page.text("#stale-branches .ref-row:first-child .ref-row-name"),
+        "bulk/0000"
+    );
+    assert!(page.exists("#stale-branches .ref-row-divergence"));
+    // A deep page through the cursor, and the one after it.
+    let mut url = page.attr("#next-page", "href").expect("more pages");
+    for _ in 0..9 {
+        let next = h
+            .check("pages.branches", async { get(&client, &url).await })
+            .await;
+        next.assert_status(200);
+        let next_page = next.page();
+        assert_eq!(next_page.count(".ref-row"), 50);
+        url = next_page.attr("#next-page", "href").expect("more pages");
+    }
+    // Search for a handful, and the tags page.
+    let found = h
+        .check("pages.branches", async {
+            get(&client, &format!("{base}/branches?q=bulk/009")).await
+        })
+        .await;
+    found.assert_status(200);
+    assert_eq!(found.page().count(".ref-row"), 10);
+    let tags = h
+        .check("pages.branches", async {
+            get(&client, &format!("{base}/tags")).await
+        })
+        .await;
+    tags.assert_status(200);
+    assert_eq!(tags.page().count(".ref-row"), h.reference.manifest.tags.len());
+
+    h.server.assert_no_child_processes();
+    h.server.shutdown().await;
+}

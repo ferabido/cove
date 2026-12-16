@@ -30,4 +30,5 @@
 {%- endif %}
 {%- endif %}
 {%- endif %}
+<a class="muted ref-all" id="ref-all" href="{{ code.refs.all_url }}">{% if code.refs.is_branch %}{{ crate::i18n::t("branches.all_branches") }}{% else %}{{ crate::i18n::t("branches.all_tags") }}{% endif %}</a>
 </div>

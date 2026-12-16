@@ -59,6 +59,8 @@ pub(crate) struct RefList {
     pub(crate) tags_url: String,
     /// What the panel loads.
     pub(crate) list_url: String,
+    /// The page that lists every branch or tag with details (E07.25).
+    pub(crate) all_url: String,
 }
 
 /// The URL of the list page.
@@ -120,6 +122,10 @@ impl RefList {
             branches_url: url("branch"),
             tags_url: url("tag"),
             list_url: list_url(owner, repo, kind, rk, current, path, "", None),
+            all_url: format!(
+                "/{owner}/{repo}/{}",
+                if kind == "tag" { "tags" } else { "branches" }
+            ),
         }
     }
 

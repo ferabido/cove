@@ -593,3 +593,33 @@ route (slashes allowed).
   `cargo test -p cove-core --lib commit_authors`, and the budget `pages.commits`
   (`cargo test -p cove-test --test budgets_pages_history pages_commits`): the first and second page of
   `main`, the hot file, a renamed file and a message search on the reference repository.
+
+## Branches and tags (E07.25)
+
+`code_pages/branches.rs`, templates `pages/code/{branches,tags,ref_delete}.html` (rows in `code/macros.html`, the
+tab bar in `code/ref_tabs.html`), style `css/code/history.css`. Routes: `GET|POST /{owner}/{repo}/branches`,
+`GET|POST /{owner}/{repo}/branches/delete`, and the same under `/tags`.
+
+- **Branches**: `code::list_branches` with `divergence: true` (ahead/behind against the default branch, one shared
+  walk per page), 50 a page in name order with the keyset cursor, filter `?q=` (substring of the name). The
+  default branch is shown on top of the first page (when it matches the filter; its last commit through
+  `get_commit`) and left out of the groups. **Active** and **stale** groups: a branch is stale when its tip is
+  older than `STALE_DAYS` = 90 days (committer time against the server's clock; no date counts as active). The
+  split is per page, because names, not dates, order the pages. Rows link to the tree, the history and
+  `/compare/{default}...{branch}`.
+- **Tags**: `code::list_tags` (page of 50, same cursor and filter). An annotated tag shows its message (cut at
+  2 KiB, a signature block removed), the tagger and the date of tagging (`Tag::annotation`, from
+  `cove_git::code::TagAnnotation`, read from the tag object of the page's annotated tags only); a lightweight tag
+  shows its commit's date.
+- **Create / delete**: plain forms with the `_csrf` field, shown to those with `RepoHeader::can_write` on a repository
+  that is not archived; the services (`code_write::create_branch`, `create_tag`, `delete_branch`, `delete_tag`)
+  decide again (a reader gets 403, an anonymous visitor the sign-in redirect). A refused create re-renders the page
+  with the form's values and the error under its field (`422`; the field `from` is the services' `start` / `target`).
+  Delete asks on a page of its own (`GET .../delete?name=..`, so it works without script); the branch's form carries
+  the tip that was shown as `expected`, and a branch that moved meanwhile answers `reference_changed` (a note,
+  nothing deleted). The default branch has no delete link; posting it answers `default_branch`.
+- No `ETag`: the lists change with every push.
+- Tests: `cargo test -p cove-web --test code_branches` (groups, ahead/behind, search, annotated tags, create and
+  delete with moved branch, permissions) and the budget `pages.branches` with 1,000 branches
+  (`cargo test -p cove-test --test budgets_pages_history pages_branches`: first page, ten deeper pages, a search, the
+  tags page).
