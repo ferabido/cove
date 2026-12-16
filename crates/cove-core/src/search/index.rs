@@ -344,6 +344,8 @@ pub struct CodeLine {
 pub struct CodeHit {
     /// The repository.
     pub repository: CodeHitRepository,
+    /// The branch the index follows (the default branch when it was indexed).
+    pub branch: String,
     /// The path from the root of the repository.
     pub path: String,
     /// The language by file name, lowercase; empty when unknown.
@@ -396,6 +398,12 @@ fn lines_of(content: &str, needle: &str) -> (usize, Vec<CodeLine>) {
         });
     }
     (count, lines)
+}
+
+/// Whether the instance keeps a code index (the setting `code_search_enabled`); the web shows the code tab
+/// of the search only then.
+pub fn enabled(ctx: &Ctx) -> bool {
+    ctx.instance().code_search_enabled
 }
 
 /// Searches the code index: files of the default branches that contain the text, in the repositories the
@@ -488,6 +496,7 @@ pub async fn search_code_index(
                     owner: row.owner_name,
                     name: row.repository_name,
                 },
+                branch: row.branch,
                 path: row.path,
                 language: row.language,
                 size: u64::try_from(row.size).unwrap_or(0),

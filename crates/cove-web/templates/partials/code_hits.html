@@ -1,0 +1,15 @@
+{#- File hits of a code search; the includer has `files` (Vec<FileHit>). -#}
+<ul class="code-hits" id="code-hits">
+{%- for file in files %}
+<li class="code-hit">
+<div class="code-hit-head"><a class="list-title" href="{{ file.href }}">{% if !file.repository.is_empty() %}<span class="muted">{{ file.repository }}/</span>{% endif %}{{ file.path }}</a>
+{%- if !file.language.is_empty() %} <span class="badge">{{ file.language }}</span>{% endif %}
+<span class="muted">{{ crate::i18n::tn("search.code_matches", file.matching) }}</span></div>
+<table class="code-hit-lines"><tbody>
+{%- for line in file.lines %}
+<tr{% if line.context %} class="is-context"{% endif %}><td class="code-hit-no"><a href="{{ line.href }}">{{ line.number }}</a></td><td class="code-hit-text"><code>{% for part in line.parts %}{% if part.mark %}<mark>{{ part.text }}</mark>{% else %}{{ part.text }}{% endif %}{% endfor %}</code></td></tr>
+{%- endfor %}
+</tbody></table>
+</li>
+{%- endfor %}
+</ul>

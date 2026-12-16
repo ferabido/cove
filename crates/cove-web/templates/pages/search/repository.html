@@ -1,0 +1,45 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{% if searched %}{{ q }} · {% endif %}{{ crate::i18n::tf("search.repo_title", "repo", repo.name) }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box" id="repo-search">
+<div class="box-header"><h2>{{ m::icon("search") }}{{ crate::i18n::t("search.repo_heading") }}</h2></div>
+<form class="box-body stack" method="get" action="/{{ repo.owner }}/{{ repo.name }}/search" role="search">
+<div class="cluster"><input class="input" type="search" name="q" id="repo-search-q" value="{{ q }}" placeholder="{{ crate::i18n::t("search.repo_placeholder") }}" aria-label="{{ crate::i18n::t("search.repo_placeholder") }}" maxlength="500" autofocus>
+<button class="btn" type="submit">{{ m::icon_sm("search") }}{{ crate::i18n::t("search.submit") }}</button></div>
+<div class="cluster">
+<input class="input input-sm" type="text" name="path" value="{{ path }}" placeholder="{{ crate::i18n::t("search.repo_path") }}" aria-label="{{ crate::i18n::t("search.repo_path") }}" maxlength="200">
+<input class="input input-sm" type="text" name="glob" value="{{ glob }}" placeholder="{{ crate::i18n::t("search.repo_glob") }}" aria-label="{{ crate::i18n::t("search.repo_glob") }}" maxlength="200">
+<label class="check"><input type="checkbox" name="regex" value="1"{% if regex %} checked{% endif %}> {{ crate::i18n::t("search.repo_regex") }}</label>
+<label class="check"><input type="checkbox" name="case" value="1"{% if case %} checked{% endif %}> {{ crate::i18n::t("search.repo_case") }}</label>
+<label class="check"><input type="checkbox" name="word" value="1"{% if word %} checked{% endif %}> {{ crate::i18n::t("search.repo_word") }}</label>
+</div>
+</form>
+</section>
+<div id="search-results">
+{%- if let Some(text) = error %}
+<div class="alert alert-error" role="alert" id="search-error">{{ text }}</div>
+{%- else if searched %}
+{%- if files.is_empty() %}
+<section class="box"><div class="empty" id="empty"><h3>{{ crate::i18n::t("search.none") }}</h3></div></section>
+{%- else %}
+<section class="box search-section">
+<div class="box-header"><h2>{{ crate::i18n::tn("search.repo_found", matches) }}</h2></div>
+{% include "partials/code_hits.html" %}
+</section>
+{%- endif %}
+{%- if binary > 0 %}<p class="muted" id="binary-note">{{ crate::i18n::tn("search.repo_binary", binary) }}</p>{%- endif %}
+{%- if let Some(text) = note %}<p class="muted" id="search-note" role="status">{{ text }}</p>{%- endif %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("dashboard.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("search.repo_continue") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

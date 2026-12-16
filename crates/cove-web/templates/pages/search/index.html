@@ -45,6 +45,7 @@
 {%- endfor %}
 </ul>
 {%- endif %}
+{%- if !section.files.is_empty() %}{% let files = section.files %}{% include "partials/code_hits.html" %}{%- endif %}
 {%- if !section.people.is_empty() %}
 <ul class="list">
 {%- for p in section.people %}<li>{% if p.organization %}<span class="muted">{{ m::icon("building-2") }}</span>{% else %}<img class="avatar avatar-sm" src="/-/avatar/{{ p.name }}" alt="" width="24" height="24" loading="lazy">{% endif %}<div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div></li>{%- endfor %}

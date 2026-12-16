@@ -18,6 +18,7 @@ use serde::Deserialize;
 
 use super::dashboard::{RepoRow, row};
 use super::profile::{request, url};
+use super::search_code::{FileHit, index_hit};
 use super::shell::{Shell, sign_in_url};
 use crate::i18n;
 use crate::render;
@@ -66,11 +67,12 @@ struct Section {
     repos: Vec<RepoRow>,
     issues: Vec<IssueHit>,
     people: Vec<PersonHit>,
+    files: Vec<FileHit>,
 }
 
 impl Section {
     fn is_empty(&self) -> bool {
-        self.repos.is_empty() && self.issues.is_empty() && self.people.is_empty()
+        self.repos.is_empty() && self.issues.is_empty() && self.people.is_empty() && self.files.is_empty()
     }
 }
 
@@ -152,6 +154,7 @@ fn empty_section(title: &str) -> Section {
         repos: Vec::new(),
         issues: Vec::new(),
         people: Vec::new(),
+        files: Vec::new(),
     }
 }
 
@@ -163,8 +166,8 @@ async fn page(
 ) -> Response {
     let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
     let q = query.q.trim().to_owned();
-    let code_on = false;
-    let kind = SearchKind::parse(&query.kind);
+    let code_on = search::code_enabled(&ctx);
+    let kind = SearchKind::parse(&query.kind).filter(|k| code_on || *k != SearchKind::Code);
     let kind_value = kind.map(SearchKind::as_str).unwrap_or("").to_owned();
     let mut out = SearchPage {
         shell: Shell::new(&ctx, &viewer, &path, "search").await,
@@ -218,6 +221,10 @@ async fn page(
                             .collect();
                         out.next_url = next(page.next_cursor);
                     }
+                    Results::Code(page) => {
+                        section.files = page.items.iter().map(index_hit).collect();
+                        out.next_url = next(page.next_cursor);
+                    }
                     _ => {}
                 }
                 if !query.cursor.is_empty() {
@@ -262,6 +269,12 @@ async fn page(
                     .collect();
                 s.more_url = more("organizations", all.organizations.has_more);
                 sections.push(s);
+                if let Some(code) = &all.code {
+                    let mut s = empty_section(&i18n::t("search.tab_code"));
+                    s.files = code.items.iter().map(index_hit).collect();
+                    s.more_url = more("code", code.has_more);
+                    sections.insert(3, s);
+                }
                 sections.retain(|s| !s.is_empty());
                 out.nothing = sections.is_empty();
                 out.sections = sections;

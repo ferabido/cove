@@ -661,3 +661,15 @@ span.reaction {
 .search-section + .search-section {
   margin-top: var(--space-6);
 }
+
+/* Code search hits (E16.3) */
+.code-hits { list-style: none; margin: 0; padding: 0; }
+.code-hit { border-top: 1px solid var(--color-border); padding: var(--space-3) var(--space-4); }
+.code-hit:first-child { border-top: 0; }
+.code-hit-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+.code-hit-lines { width: 100%; border-collapse: collapse; margin-top: var(--space-2); font-family: var(--font-mono); font-size: 0.85em; }
+.code-hit-no { width: 1%; padding-right: var(--space-3); text-align: right; white-space: nowrap; }
+.code-hit-no a { color: var(--color-text-muted); }
+.code-hit-text code { white-space: pre-wrap; word-break: break-all; }
+.code-hit-lines .is-context { color: var(--color-text-muted); }
+.code-hit mark { background: var(--color-warning-soft); color: inherit; border-radius: 2px; }

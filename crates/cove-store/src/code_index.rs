@@ -236,6 +236,8 @@ pub struct FoundFile {
     pub size: i64,
     /// The text.
     pub content: String,
+    /// The branch the index follows.
+    pub branch: String,
 }
 
 /// The FTS5 match expression for the literal text: a phrase, so the trigram index finds the text as a
@@ -253,9 +255,10 @@ pub async fn search<'e>(
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT r.id AS repository_id, u.name AS owner_name, u.lower_name AS owner_lower_name, \
          r.name AS repository_name, r.lower_name AS repository_lower_name, \
-         f.path, f.language, f.size, f.content \
+         f.path, f.language, f.size, f.content, s.branch AS branch \
          FROM code_index_fts \
          JOIN code_index_files f ON f.id = code_index_fts.rowid \
+         JOIN code_index_repos s ON s.repository_id = f.repository_id \
          JOIN repositories r ON r.id = f.repository_id \
          JOIN users u ON u.id = r.owner_id \
          WHERE code_index_fts MATCH ",
