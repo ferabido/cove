@@ -113,6 +113,8 @@ pub enum Event {
     IssueOpened(IssueChange),
     /// An issue's title or body was edited.
     IssueEdited(IssueEdited),
+    /// The head branch of an open pull request moved (a push, a force push, or the branch was made again).
+    PullRequestHeadMoved(PullRequestHeadMoved),
     /// An issue was closed.
     IssueClosed(IssueClosed),
     /// A closed issue was reopened.
@@ -243,6 +245,7 @@ impl Event {
             Self::OrganizationMemberVisibilityChanged(_) => "organization.member_visibility_changed",
             Self::IssueOpened(_) => "issue.opened",
             Self::IssueEdited(_) => "issue.edited",
+            Self::PullRequestHeadMoved(_) => "pull_request.head_moved",
             Self::IssueClosed(_) => "issue.closed",
             Self::IssueReopened(_) => "issue.reopened",
             Self::IssueCommentCreated(_) => "issue.comment_created",
@@ -940,6 +943,41 @@ pub struct IssueEdited {
 impl IssueEdited {
     pub(crate) fn new(issue: IssueChange, changed: Vec<&'static str>) -> Self {
         Self { issue, changed }
+    }
+}
+
+/// The head branch of an open pull request moved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullRequestHeadMoved {
+    /// The pull request (an issue of kind pull request).
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The head commit before (hexadecimal).
+    pub old_head: String,
+    /// The head commit after.
+    pub new_head: String,
+    /// The old head is not an ancestor of the new one.
+    pub force_pushed: bool,
+    /// How many commits the move added.
+    pub new_commits: u64,
+}
+
+impl PullRequestHeadMoved {
+    pub(crate) fn new(
+        issue: IssueChange,
+        old_head: String,
+        new_head: String,
+        force_pushed: bool,
+        new_commits: u64,
+    ) -> Self {
+        Self {
+            issue,
+            old_head,
+            new_head,
+            force_pushed,
+            new_commits,
+        }
     }
 }
 

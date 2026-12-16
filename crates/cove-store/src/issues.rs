@@ -44,7 +44,7 @@ macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
          t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, t.org_label_id, \
-         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.ref_repo_id, t.project_id, t.project_title, s.name AS subject_name, s.display_name AS subject_display_name \
+         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.ref_repo_id, t.project_id, t.project_title, t.commit_count, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
     };
@@ -324,6 +324,8 @@ pub struct TimelineRow {
     pub project_id: Option<crate::ids::ProjectId>,
     /// The title of that project when the entry was written.
     pub project_title: Option<String>,
+    /// The number of commits of a push to a pull request's head branch (`pull_pushed`; E11.1).
+    pub commit_count: Option<i64>,
 }
 
 /// A new timeline entry for [`insert_entry`].
@@ -654,6 +656,8 @@ pub struct IssueFilter<'a> {
     pub project: Option<crate::ids::ProjectId>,
     /// Only issues on no project board.
     pub no_project: bool,
+    /// Conditions on pull requests (E11.6); ignored unless `kind` is `pull_request`.
+    pub pull: crate::pulls::PullFilter<'a>,
 }
 
 impl<'a> IssueFilter<'a> {
@@ -678,6 +682,7 @@ impl<'a> IssueFilter<'a> {
             due: crate::issue_flags::DueFilter::default(),
             project: None,
             no_project: false,
+            pull: crate::pulls::PullFilter::default(),
         }
     }
 }
@@ -754,8 +759,12 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
                 TeamUnit::Issues
             };
             push_visibility_for(query, visible, only, unit);
-            // Only the issues unit can be switched off so far (pull requests have no switch yet).
-            query.push(" AND (i.kind <> 'issue' OR r.issues_enabled = 1)");
+            // The unit of the kind can be switched off per repository.
+            query.push(if filter.kind == "pull_request" {
+                " AND r.pull_requests_enabled = 1"
+            } else {
+                " AND r.issues_enabled = 1"
+            });
         }
     }
     if let (true, Some(closed)) = (with_state, filter.closed) {
@@ -844,6 +853,9 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
         query.push(" AND NOT EXISTS (SELECT 1 FROM project_cards fc WHERE fc.issue_id = i.id)");
     }
     crate::issue_flags::push_due_filter(query, &filter.due);
+    if filter.kind == "pull_request" {
+        crate::pulls::push_pull_filter(query, &filter.pull);
+    }
     for (column, op, bound) in [
         ("i.created_at", ">=", filter.created_from),
         ("i.created_at", "<", filter.created_until),

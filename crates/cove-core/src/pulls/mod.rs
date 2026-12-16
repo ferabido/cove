@@ -1,0 +1,220 @@
+//! Pull requests (E11.1 to E11.3, E11.6; docs/dev/pulls.md).
+//!
+//! A pull request **is an issue** (`IssueKind::PullRequest`): it shares the numbers of its repository,
+//! the title and body, comments, labels, milestone, assignees, reactions, the timeline and the issue
+//! filters with issues, and every function of [`crate::issues`] works on it (the unit that applies is the
+//! pull requests unit). This module adds what is specific: the head and the base branch, the tracked tips
+//! and merge base, the draft flag, the merge facts, `refs/pull/<n>/head`, the mergeability and the
+//! queries on commits and diffs.
+//!
+//! | Function | What |
+//! |---|---|
+//! | [`create_pull_request`], [`suggest_pull_request`] | open one from two branches; the title and body the commits suggest |
+//! | [`get_pull_request`] | read |
+//! | [`pull_requests_enabled`], [`set_pull_requests_enabled`] | the switch of the unit |
+//! | [`sync_pull_request`] | looks at the branches again (after a merge service moved them, or to repair) |
+//! | [`mergeability::run_job`] | the job `pulls.mergeability`: the in-memory merge check |
+//!
+//! # State
+//!
+//! [`PullState`]: `open`; `merged` (closed, with the merge facts set by the merge services of E11.4); `closed`
+//! (closed without merging). The issue's own state is open or closed; merged is closed plus `merged_at`.
+//!
+//! # Tracking
+//!
+//! The tips of the head and base branch and their merge base are stored. Every push (and every service
+//! that moves a branch: they all go through `git_receive::ReceiveHooks::record`) looks at the **open**
+//! pull requests whose head or base branch changed (`track.rs`): `refs/pull/<n>/head` follows the head
+//! branch, the new tips are stored, the timeline gets an entry for a push or a force push (`PullPushed`,
+//! `PullForcePushed`), the event [`Event::PullRequestHeadMoved`](crate::Event) is published and a
+//! mergeability job is queued. Deleting the head branch keeps the pull request, its last head and
+//! `refs/pull/<n>/head`; making the branch again resumes tracking. Closed and merged pull requests are not
+//! tracked (the reference stays where it was); a service that reopens one calls [`sync_pull_request`].
+
+mod create;
+pub mod mergeability;
+mod track;
+
+pub use create::{
+    CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
+};
+pub use mergeability::{Mergeability, MergeabilityFailure};
+pub use track::sync_pull_request;
+pub(crate) use track::track_push;
+
+use cove_store::Timestamp;
+use cove_store::pulls::{self as store, PullRow};
+use cove_store::repos as repo_store;
+use serde::{Deserialize, Serialize};
+
+use crate::actor::Actor;
+use crate::ctx::Ctx;
+use crate::error::Error;
+use crate::events::{Event, RepositoryUpdated};
+use crate::issues::{self, Issue, IssueKind, IssueRef, IssueState};
+use crate::repos::access::{self, Db, Wanted};
+use crate::repos::{RepoRef, Unit};
+
+/// Stable codes of this module (next to those of [`crate::codes`]).
+pub mod codes {
+    /// Head and base are the same branch.
+    pub const SAME_BRANCH: &str = "same_branch";
+    /// The two branches have no common history.
+    pub const NO_MERGE_BASE: &str = "no_merge_base";
+    /// The head has no commit the base lacks: nothing to merge.
+    pub const NO_CHANGES: &str = "no_changes";
+    /// An open pull request from the same head to the same base exists.
+    pub const PULL_REQUEST_EXISTS: &str = "pull_request_exists";
+    /// The pull request is merged or closed and cannot be changed this way.
+    pub const NOT_OPEN: &str = "not_open";
+}
+
+/// The state of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullState {
+    /// Open.
+    Open,
+    /// Merged: closed and its work is on the base branch.
+    Merged,
+    /// Closed without merging.
+    Closed,
+}
+
+/// A pull request: the issue it is and what it adds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullRequest {
+    /// The issue: number, title, body, author, labels' owner, comment count, times. Its `state` is open
+    /// or closed (merged is closed).
+    #[serde(flatten)]
+    pub issue: Issue,
+    /// Open, merged or closed.
+    pub pull_state: PullState,
+    /// A draft.
+    pub draft: bool,
+    /// The head branch (short name).
+    pub head_branch: String,
+    /// The head tip as tracked (the last known one while the branch does not exist).
+    pub head_commit: String,
+    /// The head branch does not exist (deleted after the pull request was opened).
+    pub head_deleted: bool,
+    /// The base branch (short name).
+    pub base_branch: String,
+    /// The base tip as tracked.
+    pub base_commit: String,
+    /// The merge base of the two tracked tips; `None`: unrelated histories.
+    pub merge_base: Option<String>,
+    /// When it was merged.
+    pub merged_at: Option<Timestamp>,
+    /// The commit that holds the work on the base branch (set by the merge services).
+    pub merge_commit: Option<String>,
+    /// Whether the head merges into the base without conflicts, from the cache of the job.
+    pub mergeability: Mergeability,
+}
+
+impl PullRequest {
+    /// The reference that follows the head: `refs/pull/<number>/head`.
+    pub fn pull_ref(&self) -> String {
+        cove_git::pulls::pull_head_ref(self.issue.number)
+    }
+}
+
+pub(crate) fn state_of(issue_closed: bool, pull: &PullRow) -> PullState {
+    match (issue_closed, pull.merged_at) {
+        (false, _) => PullState::Open,
+        (true, Some(_)) => PullState::Merged,
+        (true, None) => PullState::Closed,
+    }
+}
+
+/// Builds the output from the rows (`mergeability` decided by the caller, see [`mergeability::of`]).
+pub(crate) fn pull_from_rows(issue: Issue, pull: PullRow, mergeability: Mergeability) -> PullRequest {
+    PullRequest {
+        pull_state: state_of(issue.state == IssueState::Closed, &pull),
+        issue,
+        draft: pull.is_draft,
+        head_branch: pull.head_branch,
+        head_commit: pull.head_commit,
+        head_deleted: pull.head_deleted,
+        base_branch: pull.base_branch,
+        base_commit: pull.base_commit,
+        merge_base: pull.merge_base,
+        merged_at: pull.merged_at,
+        merge_commit: pull.merge_commit,
+        mergeability,
+    }
+}
+
+/// The pull request `pull` names.
+///
+/// Errors: `NotFound` (also for an issue that is no pull request, a unit that is off and a number that does
+/// not exist), `Unauthenticated`, `Forbidden`.
+pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Result<PullRequest, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let (_granted, row, kind) = issues::read_issue(ctx, &mut resolver, &pull).await?;
+    if kind != IssueKind::PullRequest {
+        return Err(Error::NotFound);
+    }
+    let pull_row = store::get(ctx.store().reader(), row.id).await?.ok_or_else(|| {
+        tracing::error!(issue = %row.id, "a pull request issue has no pull request row");
+        Error::Internal
+    })?;
+    let mergeability = mergeability::of(ctx, row.is_closed, &pull_row).await?;
+    Ok(pull_from_rows(
+        issues::issue_from_row(row)?,
+        pull_row,
+        mergeability,
+    ))
+}
+
+/// Whether the pull requests unit of a repository is on. Whoever may see the repository may ask.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (of the repository).
+pub async fn pull_requests_enabled(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<bool, Error> {
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Reader(ctx.store()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Reader(ctx.store()), row, Wanted::REPOSITORY)
+        .await?;
+    Ok(granted.row().pull_requests_enabled)
+}
+
+/// Switches the pull requests unit of a repository on or off (admins of the repository; also while
+/// archived). Off, every pull request service answers `NotFound` for it, pushes stop tracking its pull
+/// requests and no hint is printed; the pull requests stay stored. Setting the current state changes
+/// nothing.
+///
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (of the repository). Publishes
+/// [`Event::RepositoryUpdated`] with `pull_requests_enabled` when it changed.
+pub async fn set_pull_requests_enabled(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    enabled: bool,
+) -> Result<bool, Error> {
+    let mut uow = ctx.write(actor).await?;
+    let mut resolver = access::Resolver::new(ctx, actor);
+    let row = resolver.load(Db::Tx(uow.tx()), &repo).await?;
+    let granted = resolver
+        .authorize(Db::Tx(uow.tx()), row, Wanted::SETTINGS)
+        .await?;
+    let row = granted.into_row();
+    if row.pull_requests_enabled == enabled {
+        return Ok(enabled);
+    }
+    let now = uow.now();
+    repo_store::set_pull_requests_enabled(uow.tx(), row.id, enabled, now).await?;
+    uow.publish(Event::RepositoryUpdated(RepositoryUpdated::new(
+        row.id,
+        row.owner_id,
+        row.name,
+        None,
+        vec!["pull_requests_enabled"],
+    )));
+    uow.commit().await?;
+    Ok(enabled)
+}
+
+/// The unit the pull request services check.
+pub(crate) const UNIT: Unit = Unit::PullRequests;
