@@ -124,6 +124,13 @@ impl GUser {
         }
     }
 
+    /// A user known by id, name and display name (a member, an assignee).
+    pub(crate) fn named(urls: &Urls, id: UserId, name: &str, display_name: &str) -> Self {
+        let mut out = Self::basic(urls, id, name);
+        out.full_name = display_name.to_owned();
+        out
+    }
+
     /// From an account the actor may see; the private fields are there when the service gave them.
     pub(crate) fn of(urls: &Urls, user: &User, profile: Option<&Profile>) -> Self {
         let mut out = Self::basic(urls, user.id, &user.name);

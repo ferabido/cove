@@ -5,6 +5,8 @@
 //! The README block between the markers is written with `COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-api
 //! --test contract progress`.
 
+#[path = "contract/orgs.rs"]
+mod orgs;
 mod support;
 
 use std::collections::BTreeSet;
@@ -56,7 +58,7 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
 const START: &str = "<!-- api-progress:start -->";
 const END: &str = "<!-- api-progress:end -->";
 
-fn ssh_key_line() -> String {
+pub(crate) fn ssh_key_line() -> String {
     let mut blob = Vec::new();
     blob.extend_from_slice(&11u32.to_be_bytes());
     blob.extend_from_slice(b"ssh-ed25519");
@@ -744,6 +746,8 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
         paths.contains("docs/a.txt") && paths.contains("docs") && paths.contains("README.md"),
         "{paths:?}"
     );
+
+    orgs::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
