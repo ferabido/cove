@@ -402,3 +402,8 @@ without changing `sshd`, pick one:
    needs socket activation, not built in yet), so prefer the first two on most hosts.
 
 Nothing here changes the system's `sshd`. Serving behind the system's `sshd` (E06.12) is a later milestone.
+
+## Writing
+
+Writing code (commits, patches, branches, tags, the first commit) is in `cove-git`'s `write` module and
+`cove-core`'s `code_write` services: see [code-write.md](code-write.md).

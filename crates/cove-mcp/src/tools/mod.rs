@@ -5,6 +5,7 @@ pub mod admin;
 pub mod applications;
 pub mod auth_sources;
 pub mod code;
+pub mod code_write;
 pub mod collaborators;
 pub mod deploy_keys;
 pub mod discovery;
@@ -142,6 +143,14 @@ pub const ADMIN: Toolset = Toolset {
     default: false,
 };
 
+/// `code_write`: committing files, applying patches, branches and tags (E07.12).
+pub const CODE_WRITE: Toolset = Toolset {
+    name: "code_write",
+    title: "Code (write)",
+    description: "Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you.",
+    default: false,
+};
+
 /// The budget of the default tool list, in estimated tokens (docs/concept/02-architecture.md): what
 /// `tools/list` of a new session without a toolset choice costs a client with every scope. A test
 /// measures it ([`estimated_tokens`]); a new tool in a default toolset that breaks it belongs in another
@@ -173,7 +182,8 @@ pub fn registry() -> Registry {
         .toolset(PROJECTS)
         .toolset(NOTIFICATIONS)
         .toolset(APPLICATIONS)
-        .toolset(ADMIN);
+        .toolset(ADMIN)
+        .toolset(CODE_WRITE);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -199,6 +209,7 @@ pub fn registry() -> Registry {
     notifications::register(&mut registry);
     applications::register(&mut registry);
     admin::register(&mut registry);
+    code_write::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     mail::register(&mut registry);

@@ -1,0 +1,327 @@
+{
+  "input": {
+    "$defs": {
+      "FileChangeInput": {
+        "description": "One change of `commit_files`.",
+        "oneOf": [
+          {
+            "description": "Create or replace a file with the whole content.",
+            "properties": {
+              "action": {
+                "const": "write",
+                "type": "string"
+              },
+              "content": {
+                "description": "The content as text (UTF-8). Give this or content_base64.",
+                "type": "string"
+              },
+              "content_base64": {
+                "description": "The content as base64 (standard alphabet), for binary files.",
+                "type": "string"
+              },
+              "create_only": {
+                "default": false,
+                "description": "The path must not exist yet (creating a new file).",
+                "type": "boolean"
+              },
+              "expected_blob": {
+                "description": "The blob id of the file as you read it: the commit conflicts when it changed. Omit to overwrite.",
+                "type": "string"
+              },
+              "mode": {
+                "$ref": "#/$defs/ModeArg",
+                "description": "The entry kind; an existing file keeps its kind, a new one is regular."
+              },
+              "path": {
+                "description": "The path in the repository, with `/`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "path"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Delete a file.",
+            "properties": {
+              "action": {
+                "const": "delete",
+                "type": "string"
+              },
+              "expected_blob": {
+                "description": "The blob id of the file as you read it.",
+                "type": "string"
+              },
+              "path": {
+                "description": "The path in the repository.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "path"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Move a file, optionally with new content. The new path must not exist.",
+            "properties": {
+              "action": {
+                "const": "move",
+                "type": "string"
+              },
+              "content": {
+                "description": "New content as text; omit to keep the content.",
+                "type": "string"
+              },
+              "content_base64": {
+                "description": "New content as base64; omit to keep the content.",
+                "type": "string"
+              },
+              "expected_blob": {
+                "description": "The blob id of the file at `from` as you read it.",
+                "type": "string"
+              },
+              "from": {
+                "description": "The old path.",
+                "type": "string"
+              },
+              "mode": {
+                "$ref": "#/$defs/ModeArg",
+                "description": "The entry kind at the new place; omit to keep it."
+              },
+              "to": {
+                "description": "The new path.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ModeArg": {
+        "description": "The kind of file entry.",
+        "enum": [
+          "regular",
+          "executable",
+          "symlink"
+        ],
+        "type": "string"
+      },
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "allow_empty": {
+        "default": false,
+        "description": "Commit although the tree does not change.",
+        "type": "boolean"
+      },
+      "branch": {
+        "description": "The branch (short name).",
+        "type": "string"
+      },
+      "create_branch": {
+        "default": false,
+        "description": "Create the branch (it must not exist yet).",
+        "type": "boolean"
+      },
+      "expected_tip": {
+        "description": "The commit the existing branch should point at; the call conflicts (branch_changed) when it moved. Not for create_branch.",
+        "type": "string"
+      },
+      "files": {
+        "description": "The changes; a path appears once. 1 to 1000.",
+        "items": {
+          "$ref": "#/$defs/FileChangeInput"
+        },
+        "type": "array"
+      },
+      "message": {
+        "description": "The commit message.",
+        "type": "string"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      },
+      "signoff": {
+        "default": false,
+        "description": "Add a Signed-off-by line.",
+        "type": "boolean"
+      },
+      "start": {
+        "description": "For a new branch: the revision it starts at; default the default branch.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "repository",
+      "branch",
+      "message",
+      "files"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ChangedFileView": {
+        "description": "A path a commit changed.",
+        "properties": {
+          "blob": {
+            "description": "The blob now at the path.",
+            "type": "string"
+          },
+          "change": {
+            "description": "added, modified, deleted or moved.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The old path of a move.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The path (the new path of a move).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change"
+        ],
+        "type": "object"
+      },
+      "CommitView": {
+        "description": "A made commit.",
+        "properties": {
+          "branch": {
+            "description": "The branch.",
+            "type": "string"
+          },
+          "commit": {
+            "description": "The new commit id.",
+            "type": "string"
+          },
+          "created_branch": {
+            "description": "Whether the branch was created by this commit.",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "The changed paths.",
+            "items": {
+              "$ref": "#/$defs/ChangedFileView"
+            },
+            "type": "array"
+          },
+          "parent": {
+            "description": "Its parent commit; absent for a root commit.",
+            "type": "string"
+          },
+          "reference": {
+            "description": "The full reference that moved, like refs/heads/main.",
+            "type": "string"
+          },
+          "tree": {
+            "description": "Its tree id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "tree",
+          "branch",
+          "reference",
+          "created_branch",
+          "files"
+        ],
+        "type": "object"
+      },
+      "PathConflictView": {
+        "description": "A path that does not fit.",
+        "properties": {
+          "actual_blob": {
+            "description": "For changed: the blob the path holds now; absent when it is gone.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The path as given.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "invalid_path, duplicate, already_exists, not_found, changed, not_a_file or parent_not_a_directory.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "commit": {
+        "$ref": "#/$defs/CommitView",
+        "description": "The commit, when status is committed."
+      },
+      "conflicts": {
+        "description": "The paths that do not fit, when status is conflict: all of them.",
+        "items": {
+          "$ref": "#/$defs/PathConflictView"
+        },
+        "type": "array"
+      },
+      "message": {
+        "description": "What to do next.",
+        "type": "string"
+      },
+      "status": {
+        "description": "committed, or conflict (nothing was committed).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "message"
+    ],
+    "type": "object"
+  }
+}
