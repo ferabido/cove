@@ -9,6 +9,7 @@
 //! | `refs` | `/{owner}/{repo}/-/refs`: the branch and tag list of the switcher (a plain GET form) |
 //! | `file` | the file view; **`file::file_page` is the contract of the file-view issue** (see below) |
 //! | `branches` | `/{owner}/{repo}/branches` and `/tags`: the lists, create and delete (E07.25) |
+//! | `edit` | the web editor, new file, upload, delete and rename (E07.28, E07.29) |
 //! | `blame` | `/{owner}/{repo}/blame/{kind}/{ref}/{path}`: the streamed blame view (E07.26) |
 //! | `commits` | `/{owner}/{repo}/commits/{kind}/{ref}/{path}`: the history (E07.20) |
 //!
@@ -83,6 +84,7 @@ mod commit;
 mod commits;
 mod compare;
 pub(crate) mod diff;
+mod edit;
 pub(crate) mod file;
 mod home;
 pub(crate) mod languages;
@@ -105,6 +107,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(commits::routes())
         .merge(branches::routes())
         .merge(blame::routes())
+        .merge(edit::routes())
 }
 
 /// What a reference in a URL is.

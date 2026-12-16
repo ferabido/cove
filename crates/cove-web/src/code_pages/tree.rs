@@ -179,6 +179,13 @@ struct TreePage {
     /// The fragment that lists the viewer's recently pushed branches (E11.22): the home page of a repository
     /// with pull requests, for signed-in viewers.
     recent_url: Option<String>,
+    /// The add-file links, for a viewer who may write to the branch.
+    add: Option<AddLinks>,
+}
+
+struct AddLinks {
+    new_file: String,
+    upload: String,
 }
 
 struct LatestCommit {
@@ -343,6 +350,10 @@ async fn directory_page(
         reload_url: deferred_url,
         next_url,
         readme,
+        add: super::edit::ChangeLinks::of(&target).map(|links| AddLinks {
+            new_file: links.new_file(&target.path),
+            upload: links.upload(&target.path),
+        }),
         recent_url: (params.home
             && target.header.signed_in
             && target.header.pulls_enabled

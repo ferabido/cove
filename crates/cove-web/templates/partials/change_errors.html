@@ -1,0 +1,6 @@
+{% import "layout/macros.html" as m %}
+{%- if !errors.is_empty() %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>
+{%- for text in errors %}<p>{{ text }}</p>{%- endfor %}
+</div></div>
+{%- endif %}

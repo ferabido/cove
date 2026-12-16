@@ -1,0 +1,46 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ heading }} · {{ repo_full }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/file.css") }}">
+<script type="module" src="{{ crate::assets::url("js/code-editor.js") }}"></script>
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h1>{{ heading }}</h1></div>
+{% include "partials/change_errors.html" %}
+{%- if let Some(reason) = blocked %}
+<div class="box box-body" id="edit-blocked"><p>{{ reason }}</p>
+<p><a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("file_edit.cancel") }}</a>{% if !raw_url.is_empty() %} <a class="btn" href="{{ raw_url }}">{{ crate::i18n::t("code.raw") }}</a>{% endif %}</p></div>
+{%- else %}
+<form class="box box-body form" method="post" action="{{ action }}" id="edit-form" data-editor-src="{{ editor_src }}" data-repo="{{ repo_full }}">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{%- if path_field %}
+<div class="field">
+<label class="label" for="path">{{ crate::i18n::t("file_edit.path") }}</label>
+<input class="input input-mono" id="path" name="path" value="{{ path }}" required autofocus autocomplete="off" spellcheck="false" data-language-from-path>
+<p class="hint">{{ crate::i18n::t("file_edit.path_hint") }}</p>
+</div>
+{%- else %}
+<input type="hidden" name="blob" value="{{ blob }}">
+{%- endif %}
+<div class="field">
+<div class="editor-tabs cluster" id="editor-tabs" hidden>
+<button class="btn btn-sm" type="button" data-tab="edit" aria-pressed="true">{{ crate::i18n::t("file_edit.tab_edit") }}</button>
+{%- if markdown || path_field %}<button class="btn btn-sm" type="button" data-tab="preview" id="tab-preview">{{ crate::i18n::t("file_edit.tab_preview") }}</button>{% endif %}
+<button class="btn btn-sm" type="button" data-tab="diff" id="tab-diff">{{ crate::i18n::t("file_edit.tab_diff") }}</button>
+</div>
+<label class="label" for="content">{{ crate::i18n::t("file_edit.content") }}</label>
+<textarea class="textarea input-mono code-textarea" id="content" name="content" rows="24" spellcheck="false" wrap="off" data-language="{{ language }}" data-original="{% if !path_field %}1{% endif %}">{{ content }}</textarea>
+<div class="markdown editor-preview" id="editor-preview" hidden></div>
+<pre class="editor-diff" id="editor-diff" data-none="{{ crate::i18n::t("file_edit.diff_none") }}" hidden></pre>
+</div>
+{% include "partials/commit_form.html" %}
+<div class="form-actions">
+<button class="btn btn-primary" type="submit" id="commit-submit">{{ crate::i18n::t("file_edit.commit") }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("file_edit.cancel") }}</a>
+</div>
+</form>
+{%- endif %}
+{% endblock %}

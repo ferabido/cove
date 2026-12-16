@@ -187,3 +187,33 @@ scope does not even see them).
 - `expected_tip` is for committing to an *existing* branch; with `create_branch` it is meaningless.
 - Tests: `cargo test -p cove-mcp --test code_write_tools` (a bug fixed through `commit_files` and through
   `apply_patch` gives the tree git makes; branches and tags seen by git; access and scope).
+
+## Web editor, uploads and initialization (E07.28 to E07.30)
+
+The pages in `crates/cove-web/src/code_pages/edit.rs` are plain forms over [`commit_files`]; they hold no rule.
+
+| URL (`{ref}` and `{path}` as in `/src/`) | Page |
+|---|---|
+| `/{owner}/{repo}/_edit/branch/{ref}/{path}` | editor; commits with `ExpectedFile::Blob` of the blob that was read |
+| `/{owner}/{repo}/_new/branch/{ref}/{dir}` | new file at a typed path (`ExpectedFile::Absent`) |
+| `/{owner}/{repo}/_upload/branch/{ref}/{dir}` | `multipart/form-data` (CSRF token in the query of the action), one `FileOp::Write` with `FileData::Bytes` per file, directory parts of file names dropped |
+| `/{owner}/{repo}/_delete/...`, `/_rename/...` | confirmation and `FileOp::Delete` / `FileOp::Move` |
+
+- Only branches change; the viewer needs write access and the repository must not be archived (403 otherwise,
+  and the buttons are not shown). The service decides again, including the protected-branch rules.
+- Every form has the commit part (message, description) and the choice **direct** or **new branch**. A new
+  branch is made from the branch of the URL (`create_branch` with `start`), and the page leads to
+  `/compare/{branch}...{new}` where the pull request is opened. A refused direct commit shows the service's
+  error and suggests the new branch.
+- A browser posts text areas with `\r\n`; [`match_line_endings`] gives the file its own endings back. Only
+  UTF-8 text up to 512 KiB is edited; other files show why not.
+- Conflicts (`CommitOutcome::Conflicts`) are shown per path with the typed text kept (422).
+- The editor is **CodeMirror 6**, vendored as `assets/vendor/codemirror.js` (about 770 KB, 270 KB gzipped),
+  loaded with a dynamic `import()` by `js/code-editor.js` only on the editor pages; it is outside the 20 KB
+  script budget (which counts `js/` only). Rebuild with `scripts/vendor/codemirror/build.sh` (needs node and
+  network; `cargo build` does not). Without script the text area submits as it is. The Markdown preview uses
+  the comment editor's `/-/preview`; the preview of changes is a line diff computed in the script
+  (`diffLines`), since rgit-lib exposes no diff of two buffers.
+- **Initialization options** (E07.30): the new repository form has README, `.gitignore` templates and license;
+  `code_write::create_initialized_repository` creates the repository and its first commit (options are
+  validated first; a failing commit deletes the new repository). The REST `auto_init` uses the same service.

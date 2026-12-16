@@ -11,6 +11,12 @@
 <section class="recent-pushes" id="recent-pushes" data-defer="{{ url }}"><noscript><p class="muted"><a href="{{ url }}">{{ crate::i18n::t("pulls.recent_show") }}</a></p></noscript></section>
 {%- endif %}
 {% include "code/header.html" %}
+{%- if let Some(add) = add %}
+<div class="cluster add-files" id="add-files">
+<a class="btn btn-sm" id="new-file" href="{{ add.new_file }}">{{ m::icon_sm("plus") }}{{ crate::i18n::t("file_edit.new_file") }}</a>
+<a class="btn btn-sm" id="upload-files" href="{{ add.upload }}">{{ m::icon_sm("upload") }}{{ crate::i18n::t("file_edit.upload") }}</a>
+</div>
+{%- endif %}
 <section class="box tree-box" id="tree-box" aria-label="{{ crate::i18n::t("code.files") }}">
 {%- if let Some(commit) = latest %}
 <div class="commit-bar" id="commit-bar">
