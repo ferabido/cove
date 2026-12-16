@@ -85,7 +85,7 @@ impl ListPullRequests {
         query
     }
 
-    fn issue_query(&self, with_state: bool) -> IssueQuery {
+    fn issue_query(&self, ctx: &Ctx, with_state: bool) -> IssueQuery {
         let mut query = self.filters.clone();
         query.kind = IssueKind::PullRequest;
         let (state, merged) = match (with_state, self.state) {
@@ -99,6 +99,7 @@ impl ListPullRequests {
         query.pull = PullConditions {
             merged,
             draft: self.draft,
+            draft_prefixes: ctx.draft_prefixes().to_vec(),
             head: self
                 .head
                 .as_deref()
@@ -153,7 +154,7 @@ pub async fn list_pull_requests(
     query: ListPullRequests,
     page: PageRequest,
 ) -> Result<Page<ListedPullRequest>, Error> {
-    let found = issues::list_issues(ctx, actor, query.issue_query(true), page).await?;
+    let found = issues::list_issues(ctx, actor, query.issue_query(ctx, true), page).await?;
     let ids: Vec<IssueId> = found.items.iter().map(|item| item.issue.id).collect();
     let rows = store::get_many(ctx.store().reader(), &ids).await?;
     let items = found
@@ -165,7 +166,7 @@ pub async fn list_pull_requests(
                 .find(|row| row.issue_id == listed.issue.id)
                 .cloned()
                 .ok_or(Error::Internal)?;
-            Ok(listed_pull(listed, pull))
+            Ok(listed_pull(ctx, listed, pull))
         })
         .collect::<Result<Vec<_>, Error>>()?;
     Ok(Page {
@@ -174,10 +175,10 @@ pub async fn list_pull_requests(
     })
 }
 
-fn listed_pull(listed: ListedIssue, pull: PullRow) -> ListedPullRequest {
+fn listed_pull(ctx: &Ctx, listed: ListedIssue, pull: PullRow) -> ListedPullRequest {
     ListedPullRequest {
         pull_state: state_of(listed.issue.state == issues::IssueState::Closed, &pull),
-        draft: pull.is_draft,
+        draft: pull.is_draft || super::title_prefix(&listed.issue.title, ctx.draft_prefixes()).is_some(),
         head_branch: pull.head_branch,
         base_branch: pull.base_branch,
         head_commit: pull.head_commit,
@@ -196,7 +197,7 @@ pub async fn count_pull_requests(
     actor: &Actor,
     query: ListPullRequests,
 ) -> Result<IssueCounts, Error> {
-    issues::count_issues(ctx, actor, query.issue_query(false)).await
+    issues::count_issues(ctx, actor, query.issue_query(ctx, false)).await
 }
 
 /// Input of [`list_pull_commits`].

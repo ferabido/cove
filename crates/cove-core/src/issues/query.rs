@@ -146,6 +146,8 @@ pub(crate) struct PullConditions {
     pub(crate) merged: Option<bool>,
     /// Drafts or not.
     pub(crate) draft: Option<bool>,
+    /// The title prefixes that make a pull request a draft.
+    pub(crate) draft_prefixes: Vec<String>,
     /// From this head branch.
     pub(crate) head: Option<String>,
     /// Into this base branch.
@@ -284,6 +286,7 @@ fn filter<'a>(query: &'a IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -
     filter.pull = cove_store::pulls::PullFilter {
         merged: query.pull.merged,
         draft: query.pull.draft,
+        title_prefixes: &query.pull.draft_prefixes,
         head_branch: query.pull.head.as_deref(),
         base_branch: query.pull.base.as_deref(),
     };

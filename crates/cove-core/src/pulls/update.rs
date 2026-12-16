@@ -114,19 +114,42 @@ pub async fn update_pull_request(
         base_tracking = Some((base.to_owned(), tip, merge_base));
     }
 
-    if input.title.is_some() || input.body.is_some() {
+    // Ready for review also removes the draft prefix of the title; a title edit that adds or removes one
+    // changes the effective draft state and the timeline says so.
+    let prefixes = ctx.draft_prefixes();
+    let mut new_title = input.title.clone();
+    if new_draft == Some(false) {
+        let title = new_title.as_deref().unwrap_or(&current.issue.title);
+        if super::title_prefix(title, prefixes).is_some() {
+            new_title = Some(super::strip_draft_prefixes(title, prefixes));
+        }
+    }
+    let mut title_draft: Option<bool> = None;
+    if new_draft.is_none()
+        && current.pull_state == PullState::Open
+        && let Some(title) = new_title.as_deref()
+    {
+        let flag = store::get(ctx.store().reader(), current.issue.id)
+            .await?
+            .is_some_and(|row| row.is_draft);
+        let after = flag || super::title_prefix(title.trim(), prefixes).is_some();
+        if after != current.draft {
+            title_draft = Some(after);
+        }
+    }
+    if new_title.is_some() || input.body.is_some() {
         issues::update_issue(
             ctx,
             actor,
             UpdateIssue {
                 issue: input.pull.clone(),
-                title: input.title.clone(),
+                title: new_title,
                 body: input.body.clone(),
             },
         )
         .await?;
     }
-    if new_draft.is_none() && base_tracking.is_none() {
+    if new_draft.is_none() && title_draft.is_none() && base_tracking.is_none() {
         return super::get_pull_request(ctx, actor, input.pull).await;
     }
 
@@ -140,8 +163,10 @@ pub async fn update_pull_request(
     let now = uow.now();
     let by = actor.user_id();
     let mut changed: Vec<&'static str> = Vec::new();
-    if let Some(draft) = new_draft {
-        store::set_draft(uow.tx(), row.id, draft, now).await?;
+    if let Some(draft) = new_draft.or(title_draft) {
+        if new_draft.is_some() {
+            store::set_draft(uow.tx(), row.id, draft, now).await?;
+        }
         store::insert_entry(
             uow.tx(),
             &NewPullEntry {

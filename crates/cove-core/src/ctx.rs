@@ -48,6 +48,7 @@ struct Inner {
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
     last_commits: crate::last_commits::State,
+    draft_prefixes: Vec<String>,
     protection: Arc<dyn crate::code_write::RefProtection>,
 }
 
@@ -105,6 +106,10 @@ impl Ctx {
             mail: MailPolicy::default(),
             ui: UiPolicy::default(),
             last_commits: crate::last_commits::LastCommitPolicy::default(),
+            draft_prefixes: crate::pulls::DEFAULT_DRAFT_PREFIXES
+                .iter()
+                .map(|p| (*p).to_owned())
+                .collect(),
             external_http: None,
             ldap: None,
             smtp_auth: None,
@@ -245,6 +250,11 @@ impl Ctx {
         &self.inner.protection
     }
 
+    /// The title prefixes (case-insensitive) that make a pull request a draft.
+    pub fn draft_prefixes(&self) -> &[String] {
+        &self.inner.draft_prefixes
+    }
+
     pub(crate) fn last_commits_state(&self) -> &crate::last_commits::State {
         &self.inner.last_commits
     }
@@ -302,6 +312,7 @@ pub struct CtxBuilder {
     mail: MailPolicy,
     ui: UiPolicy,
     last_commits: crate::last_commits::LastCommitPolicy,
+    draft_prefixes: Vec<String>,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
@@ -395,6 +406,17 @@ impl CtxBuilder {
         self
     }
 
+    /// The title prefixes that make a pull request a draft (default: `WIP:` and `[WIP]`, as Gitea). Compared
+    /// case-insensitively; blank entries are dropped.
+    pub fn draft_prefixes(mut self, prefixes: Vec<String>) -> Self {
+        self.draft_prefixes = prefixes
+            .into_iter()
+            .map(|p| p.trim().to_owned())
+            .filter(|p| !p.is_empty())
+            .collect();
+        self
+    }
+
     /// The HTTP client of the authentication sources (OpenID Connect discovery, token exchange, userinfo).
     /// Without one, testing a source and signing in through one fail with `no_http_client`.
     pub fn external_http(mut self, http: Arc<dyn crate::auth_sources::ExternalHttp>) -> Self {
@@ -470,6 +492,7 @@ impl CtxBuilder {
                 smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),
                 last_commits: crate::last_commits::State::new(self.last_commits),
+                draft_prefixes: self.draft_prefixes,
                 protection: self
                     .protection
                     .unwrap_or_else(|| Arc::new(crate::code_write::AllowAll)),
