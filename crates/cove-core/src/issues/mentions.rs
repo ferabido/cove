@@ -154,26 +154,26 @@ fn scan_line(line: &str, names: &mut Vec<String>) {
 }
 
 /// One text of an issue whose mentions are recorded.
-pub(super) struct Text<'a> {
+pub(crate) struct Text<'a> {
     /// The issue.
-    pub(super) issue: IssueId,
+    pub(crate) issue: IssueId,
     /// Its number.
-    pub(super) number: i64,
+    pub(crate) number: i64,
     /// The unit of the issue's kind.
-    pub(super) unit: Unit,
+    pub(crate) unit: Unit,
     /// The comment; `None`: the body of the issue.
-    pub(super) comment: Option<CommentId>,
+    pub(crate) comment: Option<CommentId>,
     /// The text.
-    pub(super) text: &'a str,
+    pub(crate) text: &'a str,
     /// Who wrote it (not notified about their own mention).
-    pub(super) author: Option<UserId>,
+    pub(crate) author: Option<UserId>,
     /// The text was edited: the earlier mentions go first.
-    pub(super) replace: bool,
+    pub(crate) replace: bool,
 }
 
 /// Resolves and stores the mentions of one text of an issue of `repo`, inside a command. Publishes
 /// [`Event::UserMentioned`] for the users who were not mentioned in this text before.
-pub(super) async fn record_mentions(uow: &mut UnitOfWork, repo: &RepoRow, t: &Text<'_>) -> Result<(), Error> {
+pub(crate) async fn record_mentions(uow: &mut UnitOfWork, repo: &RepoRow, t: &Text<'_>) -> Result<(), Error> {
     let names = extract_mentions(t.text);
     let before: Vec<UserId> = if t.replace {
         links::mentioned_in(uow.tx(), t.issue, t.comment).await?

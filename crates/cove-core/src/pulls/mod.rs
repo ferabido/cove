@@ -39,6 +39,11 @@ mod hint;
 mod merge;
 pub mod mergeability;
 mod query;
+mod review_anchor;
+mod review_comments;
+mod review_requests;
+mod review_timeline;
+mod reviews;
 mod state;
 mod track;
 mod update;
@@ -55,8 +60,24 @@ pub use merge::{
 pub use mergeability::{Mergeability, MergeabilityFailure};
 pub use query::{
     CountPullRequests, DiffScope, ListPullCommits, ListPullRequests, ListedPullRequest, PullDiff,
-    PullDiffRequest, PullStateFilter, count_pull_requests, get_pull_diff, list_pull_commits,
+    PullDiffRequest, PullStateFilter, ReviewFilter, count_pull_requests, get_pull_diff, list_pull_commits,
     list_pull_requests,
+};
+pub use review_comments::{
+    CodeContext, CreateReviewComment, DiffSide, ListReviewThreads, ReplyToThread, Resolution, ReviewComment,
+    ReviewThread, ThreadFilter, ThreadOrigin, ThreadRef, TimelineThread, create_review_comment,
+    get_review_thread, list_review_threads, reopen_thread, reply_to_thread, resolve_thread,
+};
+pub use review_requests::{
+    RequestedTeam, ReviewRequestChange, ReviewRequestView, list_review_requests, remove_review_requests,
+    request_reviews,
+};
+pub(crate) use review_timeline::timeline_details;
+pub use reviews::{
+    DismissReason, DismissReview, Dismissal, Review, ReviewDecision, ReviewSettings, ReviewState,
+    ReviewSummary, ReviewTarget, ReviewVerdict, ReviewerState, ReviewerStatus, SubmitReview, discard_review,
+    dismiss_review, get_review_settings, get_review_summary, list_reviews, set_review_settings, start_review,
+    submit_review,
 };
 pub use state::{close_pull_request, reopen_pull_request};
 pub use track::sync_pull_request;
@@ -117,6 +138,18 @@ pub mod codes {
     pub const MERGE_CONFLICTS: &str = "merge_conflicts";
     /// The head already contains the base: nothing to update.
     pub const UP_TO_DATE: &str = "up_to_date";
+    /// The author of a pull request cannot approve it or ask for changes on it (E11.9).
+    pub const OWN_PULL_REQUEST: &str = "own_pull_request";
+    /// Only an approval or a change request can be dismissed (E11.9).
+    pub const NOT_DISMISSABLE: &str = "not_dismissable";
+    /// The review is dismissed already (E11.9).
+    pub const ALREADY_DISMISSED: &str = "already_dismissed";
+    /// The user or team cannot be asked to review: no access to the pull requests (E11.10).
+    pub const NOT_REQUESTABLE: &str = "not_requestable";
+    /// The file is no part of the diff of the pull request on that side (E11.8).
+    pub const NOT_IN_DIFF: &str = "not_in_diff";
+    /// The file is not text, so lines cannot be commented (E11.8).
+    pub const NOT_TEXT: &str = "not_text";
 }
 
 /// The title prefixes that make a pull request a draft unless the context says otherwise (Gitea's).

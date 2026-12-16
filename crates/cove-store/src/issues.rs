@@ -44,7 +44,7 @@ macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
          t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, t.org_label_id, \
-         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.ref_repo_id, t.project_id, t.project_title, t.commit_count, s.name AS subject_name, s.display_name AS subject_display_name \
+         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.ref_repo_id, t.project_id, t.project_title, t.commit_count, t.review_id, t.thread_id, t.team_id, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
     };
@@ -326,6 +326,12 @@ pub struct TimelineRow {
     pub project_title: Option<String>,
     /// The number of commits of a push to a pull request's head branch (`pull_pushed`; E11.1).
     pub commit_count: Option<i64>,
+    /// The review of `review_submitted` and `review_dismissed` entries (`None` once it is deleted; E11.9).
+    pub review_id: Option<crate::ids::ReviewId>,
+    /// The thread of `review_reply` entries (`None` once it is deleted; E11.8).
+    pub thread_id: Option<crate::ids::ReviewThreadId>,
+    /// The team of `review_requested` and `review_request_removed` entries (`None` once it is deleted).
+    pub team_id: Option<crate::ids::TeamId>,
 }
 
 /// A new timeline entry for [`insert_entry`].

@@ -352,6 +352,10 @@ pub struct PullFilter<'a> {
     pub head_branch: Option<&'a str>,
     /// Only pull requests into this base branch.
     pub base_branch: Option<&'a str>,
+    /// Only pull requests in this review state (E11.9).
+    pub review: Option<crate::reviews::ReviewStateFilter>,
+    /// Only pull requests a review is requested for from this user or one of their teams (E11.10).
+    pub requested_from: Option<UserId>,
 }
 
 /// The conditions of a [`PullFilter`], for a query over `issues i`.
@@ -362,7 +366,15 @@ pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Sqlite>, filter: &PullFi
         title_prefixes,
         head_branch,
         base_branch,
+        review,
+        requested_from,
     } = *filter;
+    if let Some(review) = review {
+        crate::reviews::push_review_state(query, review);
+    }
+    if let Some(user) = requested_from {
+        crate::reviews::push_requested_from(query, user);
+    }
     if merged.is_none() && draft.is_none() && head_branch.is_none() && base_branch.is_none() {
         return;
     }

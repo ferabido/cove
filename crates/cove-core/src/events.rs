@@ -117,6 +117,20 @@ pub enum Event {
     PullRequestHeadMoved(PullRequestHeadMoved),
     /// A pull request was merged (by a merge service, or found merged after a push to its base).
     PullRequestMerged(PullRequestMerged),
+    /// A review of a pull request was submitted (E11.9).
+    PullReviewSubmitted(PullReviewSubmitted),
+    /// A submitted review was dismissed, by a maintainer or because a push made it stale (E11.9).
+    PullReviewDismissed(PullReviewChange),
+    /// A review was requested from a user (or, for a team, from one of its members) (E11.10).
+    PullReviewRequested(PullReviewRequest),
+    /// A review request was taken back (E11.10).
+    PullReviewRequestRemoved(PullReviewRequest),
+    /// A comment was added to a thread of inline comments outside a review (E11.8).
+    PullThreadReplied(PullThreadChange),
+    /// A thread of inline comments was resolved (E11.8).
+    PullThreadResolved(PullThreadChange),
+    /// A resolved thread of inline comments was reopened (E11.8).
+    PullThreadReopened(PullThreadChange),
     /// An issue was closed.
     IssueClosed(IssueClosed),
     /// A closed issue was reopened.
@@ -249,6 +263,13 @@ impl Event {
             Self::IssueEdited(_) => "issue.edited",
             Self::PullRequestHeadMoved(_) => "pull_request.head_moved",
             Self::PullRequestMerged(_) => "pull_request.merged",
+            Self::PullReviewSubmitted(_) => "pull_request.review_submitted",
+            Self::PullReviewDismissed(_) => "pull_request.review_dismissed",
+            Self::PullReviewRequested(_) => "pull_request.review_requested",
+            Self::PullReviewRequestRemoved(_) => "pull_request.review_request_removed",
+            Self::PullThreadReplied(_) => "pull_request.thread_replied",
+            Self::PullThreadResolved(_) => "pull_request.thread_resolved",
+            Self::PullThreadReopened(_) => "pull_request.thread_reopened",
             Self::IssueClosed(_) => "issue.closed",
             Self::IssueReopened(_) => "issue.reopened",
             Self::IssueCommentCreated(_) => "issue.comment_created",
@@ -1005,6 +1026,97 @@ impl PullRequestMerged {
             merge_commit,
             style,
         }
+    }
+}
+
+/// A review of a pull request was submitted (E11.9).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullReviewSubmitted {
+    /// The pull request (an issue of kind pull request).
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The review.
+    pub review: cove_store::ids::ReviewId,
+    /// The verdict: `approved`, `changes_requested` or `commented`.
+    pub state: String,
+    /// The timeline entry of the submission.
+    pub entry: cove_store::ids::TimelineId,
+}
+
+impl PullReviewSubmitted {
+    pub(crate) fn new(
+        issue: IssueChange,
+        review: cove_store::ids::ReviewId,
+        state: String,
+        entry: cove_store::ids::TimelineId,
+    ) -> Self {
+        Self {
+            issue,
+            review,
+            state,
+            entry,
+        }
+    }
+}
+
+/// A review of a pull request changed (dismissed).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullReviewChange {
+    /// The pull request.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The review.
+    pub review: cove_store::ids::ReviewId,
+}
+
+impl PullReviewChange {
+    pub(crate) fn new(issue: IssueChange, review: cove_store::ids::ReviewId) -> Self {
+        Self { issue, review }
+    }
+}
+
+/// A review was requested from a user, or the request was taken back. For a team there is one event per
+/// member.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullReviewRequest {
+    /// The pull request.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The user asked (a member of the team for a team request).
+    pub user: UserId,
+    /// The team the request went to, if it did.
+    pub team: Option<cove_store::ids::TeamId>,
+}
+
+impl PullReviewRequest {
+    pub(crate) fn new(issue: IssueChange, user: UserId, team: Option<cove_store::ids::TeamId>) -> Self {
+        Self { issue, user, team }
+    }
+}
+
+/// Something happened to a thread of inline comments of a pull request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullThreadChange {
+    /// The pull request.
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The thread.
+    pub thread: cove_store::ids::ReviewThreadId,
+    /// The timeline entry of a reply published at once; `None` otherwise.
+    pub entry: Option<cove_store::ids::TimelineId>,
+}
+
+impl PullThreadChange {
+    pub(crate) fn new(
+        issue: IssueChange,
+        thread: cove_store::ids::ReviewThreadId,
+        entry: Option<cove_store::ids::TimelineId>,
+    ) -> Self {
+        Self { issue, thread, entry }
     }
 }
 
