@@ -2,7 +2,7 @@
 
 How the tools of the MCP server are designed and built. Every tool issue follows it; the rules of
 [03-mcp.md](../concept/03-mcp.md) are the short form. The reference of the existing tools is generated:
-[tools.md](tools.md). The protocol revision: [ADR 0008](../adr/0008-mcp-protocol-revision.md). How clients
+[tools.md](tools.md); the server's prompts for common workflows are in [prompts.md](prompts.md). The protocol revision: [ADR 0008](../adr/0008-mcp-protocol-revision.md). How clients
 connect: [clients.md](clients.md).
 
 ## The reader is a model
