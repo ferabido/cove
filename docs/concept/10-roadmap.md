@@ -317,7 +317,7 @@ Forks share objects with their network; pull requests across forks work.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
-| #137 | E05.15 | Fork model and shared object storage | L | E05 | #104, #100 |
+| #137 | E05.15 | Fork model and shared object storage | L | E05 | #104 |
 | #138 | E05.16 | Fork maintenance | M | E05 | #137 |
 | #139 | E05.17 | MCP tools: forks | S | E05 | #137 |
 | #140 | E11.14 | Cross-repository pull requests | L | E11 | #137, #126 |

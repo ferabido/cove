@@ -17,7 +17,7 @@
 # (split when started). Area rgit-lib: the work happens in the rgit repository.
 
 # Order of work, decided 2026-12-13 (docs/concept/11): these first, in this order, then the rest by number.
-! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21 M14 M23 M25 M16 M27
+! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21 M14 M23 M25 M16 M27 M15
 
 @ M00 | Foundation | The workspace builds, the CI workflow runs the complete suite on the milestone pull request, and a server started with no configuration on an empty data directory answers /healthz.
 @ M01 | rgit library I: in-process serving | In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green.
@@ -167,7 +167,7 @@ exit: The access matrix (anonymous, outsider, reader, writer, administrator, own
 - E05.12 M11 [M] Membership | Add and invite members, public or concealed membership, leaving, protection against removing the last owner; removal cleans up collaborator-like grants now and assignments and subscriptions once they exist (a cleanup hook later features register with). | Tests for each rule. | E05.11
 - E05.13 M11 [M] Repository transfer | Transfer between users and organizations with acceptance by the new owner, redirects from the old location, re-evaluation of collaborators and teams. | Tests: transfer accepted, declined and cancelled; the old location resolves for the services afterwards. Cloning by the old URL is checked by E06.6. | E05.10, E05.6
 - E05.14 M11 [M] MCP toolset: organizations and teams | Tools for organizations, teams, members and transfers. | Each tool has a test; a scripted scenario sets up an organization with two teams and verifies access. | E05.11, E05.12, E05.13
-- E05.15 M15 [L] Fork model and shared object storage | Fork relation and fork networks. A fork is created instantly as a repository that shares objects with a per-network object pool through alternates; rules that keep pools safe during maintenance; forking into an organization. | Tests: forking a large repository takes constant time and little disk; garbage collection in any member never loses objects another member needs. | E05.4, E14.9
+- E05.15 M15 [L] Fork model and shared object storage | Fork relation and fork networks. A fork is created instantly as a repository that shares objects with a per-network object pool through alternates; rules that keep pools safe during maintenance; forking into an organization. | Tests: forking a large repository takes constant time and little disk; garbage collection in any member never loses objects another member needs. | E05.4
 - E05.16 M15 [M] Fork maintenance | Deleting, privatizing or transferring a parent keeps forks intact (objects are copied when a member leaves the pool); "sync fork" fast-forwards a branch from the parent. | Tests for parent deletion and for sync with and without divergence. | E05.15
 - E05.17 M15 [S] MCP tools: forks | `fork_repository`, `list_forks`, `sync_fork`. | Each tool has a test. | E05.15
 - E05.18 M24 [M] Web: user profile and explore pages | `/{user}` with avatar, public information and the repositories visible to the viewer; `/explore/repos` and `/explore/users` on the discovery queries. | Tests: private repositories are hidden from others; the pages stay within the query budget. | E05.8, E08.1
