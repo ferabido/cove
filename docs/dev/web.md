@@ -510,3 +510,17 @@ later the pull request pages) does this:
 - Tests: `cargo test -p cove-web --test code_commit` (message, people, hunks, gaps, images, views, white space,
   chunks, root and merge commits, unknown ids, redirect, 304, private repositories, downloads against `git diff`,
   containing references, German texts).
+
+### Navigation of a diff (E07.23)
+
+The tree and the anchors work without JavaScript (see above). `js/diff.js` adds, per page path:
+
+- **Viewed marks**: the checkbox of a file header (hidden in the markup, shown by the script) is kept in
+  `localStorage` under `cove:viewed:<path of the page>` (the file paths); a viewed file is collapsed, its tree entry
+  dimmed (`is-viewed`), and the tree header counts them (`#diff-viewed-count`, text template in `data-msg`). Marks are
+  applied again to chunks loaded in place (`cove:swapped`).
+- **Keys**: `j` and `k` go to the next and the previous file (the anchor is put in the URL and the file header
+  gets the focus); ignored while typing and with modifier keys.
+- Test: `cargo test -p cove-web --test code_commit navigation` (anchors, chain of previous and next links, hidden
+  checkbox, the script's storage and keys); the script itself has no browser test (the server tests check what the
+  server sends).

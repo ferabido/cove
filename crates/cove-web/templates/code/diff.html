@@ -25,7 +25,7 @@
 <div class="diff-layout{% if diff.first && !diff.tree.is_empty() %} has-tree{% endif %}">
 {%- if diff.first && !diff.tree.is_empty() %}
 <nav class="diff-tree box" id="diff-tree" aria-label="{{ crate::i18n::t("diff.tree") }}">
-<div class="box-header"><strong>{{ crate::i18n::tn("diff.tree_files", diff.tree_count) }}</strong> <span class="muted diff-viewed-count" id="diff-viewed-count" hidden></span></div>
+<div class="box-header"><strong>{{ crate::i18n::tn("diff.tree_files", diff.tree_count) }}</strong> <span class="muted diff-viewed-count" id="diff-viewed-count" hidden data-msg="{{ crate::i18n::tf2("diff.viewed_count", "viewed", "{viewed}", "total", "{total}") }}"></span></div>
 <div class="box-body diff-tree-body">{{ diff.tree|safe }}
 {%- if diff.tree_more > 0 %}<p class="muted">{{ crate::i18n::tn("diff.tree_more", diff.tree_more) }}</p>{% endif %}</div>
 </nav>
