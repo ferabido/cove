@@ -134,8 +134,17 @@ async fn calls_appear_in_the_trail_and_secrets_never_do() {
         .await
         .expect("create_token");
     let created_secret = created["secret"].as_str().expect("the secret").to_owned();
-    let page = trail(&root, 5, json!({})).await;
-    let items = page["items"].as_array().unwrap();
+    // Calls are recorded after their answer, so root's own queries of the trail may land anywhere among
+    // the newest entries: leave them out.
+    trail(&root, 1, json!({ "tool": "create_token" })).await;
+    let page = trail(&root, 12, json!({})).await;
+    let items: Vec<Value> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| !(i["tool"] == "list_tool_calls" && i["outcome"] == "ok"))
+        .cloned()
+        .collect();
     assert_eq!(items[0]["tool"], "create_token");
     let items = &items[1..];
     // Newest first: the refused query, the unknown tool, the failure, the success.
