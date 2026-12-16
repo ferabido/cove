@@ -182,6 +182,12 @@ pub mod kinds {
     pub const TASK_RUN_REQUESTED: &str = "instance.task_run_requested";
     /// An administrator deleted a background job.
     pub const JOB_DELETED: &str = "instance.job_deleted";
+    /// A backup of the instance was written.
+    pub const BACKUP_CREATED: &str = "instance.backup_created";
+    /// An administrator started maintenance of a repository or of all.
+    pub const MAINTENANCE_RUN: &str = "instance.maintenance_run";
+    /// The doctor repaired findings.
+    pub const DOCTOR_REPAIRED: &str = "instance.doctor_repaired";
     /// The first-run setup finished.
     pub const SETUP_COMPLETED: &str = "instance.setup_completed";
     /// An authentication source was added.

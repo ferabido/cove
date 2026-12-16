@@ -205,6 +205,34 @@ impl Store {
         &self.inner.db_path
     }
 
+    /// Writes a consistent copy of the database to `path` (which must not exist) while the store is in use:
+    /// `VACUUM INTO` on the writer connection, so it sees one committed state and writers wait for it.
+    /// The copy is synced to disk. Used by `rgit-cove backup` (E14.4).
+    pub async fn snapshot_to(&self, path: &Path) -> Result<(), StoreError> {
+        let backup_error = |source: Box<dyn std::error::Error + Send + Sync>| StoreError::Backup {
+            path: path.to_owned(),
+            source,
+        };
+        let Some(target) = path.to_str() else {
+            return Err(backup_error("the path is not valid UTF-8".into()));
+        };
+        let mut conn = self.inner.writer.acquire().await?;
+        if let Err(error) = sqlx::query("VACUUM INTO $1")
+            .bind(target)
+            .execute(&mut *conn)
+            .await
+        {
+            let _ = tokio::fs::remove_file(path).await;
+            return Err(backup_error(error.into()));
+        }
+        drop(conn);
+        let file = tokio::fs::File::open(path)
+            .await
+            .map_err(|e| backup_error(e.into()))?;
+        file.sync_all().await.map_err(|e| backup_error(e.into()))?;
+        Ok(())
+    }
+
     /// Closes all connections, waiting for the ones in use to come back. Later calls fail with
     /// [`StoreError::Closed`].
     pub async fn close(&self) {

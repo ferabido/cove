@@ -38,6 +38,7 @@ mod mcp_oauth;
 mod notifications;
 mod oauth;
 mod oidc;
+mod operations;
 mod orgs;
 mod passwords;
 mod profile;

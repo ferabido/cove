@@ -117,6 +117,8 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc", "pass
 # (both already in the tree through tower-http's compression).
 askama = { version = "0.16", default-features = false, features = ["config", "derive", "std"] }
 flate2 = "1"
+# Backup archives (E14.4): the tar format, written and read in process (no xattr, no child process).
+tar = { version = "0.4", default-features = false }
 brotli = { version = "9", default-features = false, features = ["std"] }
 
 # Syntax highlighting (ADR 0009): tree-sitter and one grammar per language, all MIT. The grammar crates ship
