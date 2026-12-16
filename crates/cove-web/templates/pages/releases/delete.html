@@ -1,0 +1,19 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("releases.delete_heading") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="box box-danger box-body form" id="confirm">
+<h2>{{ crate::i18n::t("releases.delete_heading") }}</h2>
+<p><strong>{{ title }}</strong> <code>{{ tag }}</code></p>
+<p>{{ crate::i18n::t("releases.delete_text") }}</p>
+<form method="post" action="{{ action }}" class="form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="check"><input type="checkbox" name="delete_tag" value="1"><span class="check-text"><span>{{ crate::i18n::t("releases.delete_tag") }}</span></span></label>
+<div class="form-actions">
+<button class="btn btn-danger-solid" type="submit" id="confirm-delete">{{ crate::i18n::t("releases.delete") }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
+</form>
+</div>
+{% endblock %}

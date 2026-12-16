@@ -1,0 +1,23 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ item.title }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+{%- if let Some(error) = error %}
+<div class="alert alert-danger" role="alert" id="upload-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{% include "partials/release.html" %}
+{%- if repo.releases_write %}
+<section class="box box-body" id="upload">
+<h3>{{ crate::i18n::t("releases.upload") }}</h3>
+<form class="form" method="post" action="{{ upload_url }}" enctype="multipart/form-data" id="upload-form">
+<div class="field"><input class="input" type="file" name="attachment" required aria-label="{{ crate::i18n::t("releases.upload") }}"></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("releases.upload_button") }}</button></div>
+</form>
+</section>
+{%- endif %}
+<p><a href="{{ list_url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("releases.heading") }}</a></p>
+{% endblock %}

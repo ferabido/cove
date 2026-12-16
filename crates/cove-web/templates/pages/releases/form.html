@@ -1,0 +1,47 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% import "layout/editor.html" as e %}
+{% block title %}{{ heading }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ heading }}</h2></div>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if generated %}
+<div class="alert alert-success" role="status" id="generated">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("releases.generated") }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="{{ action }}" id="release-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="tag_name">{{ crate::i18n::t("releases.tag_name") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="tag_name" name="tag_name" value="{{ tag_name }}" required maxlength="255" autocomplete="off"{% if !tag_editable %} readonly{% endif %}{% if errors.get("tag_name").is_some() %} aria-invalid="true"{% endif %}>
+<p class="hint">{{ crate::i18n::t("releases.tag_hint") }}</p>
+{%- if let Some(error) = errors.get("tag_name") %}<p class="field-error" id="tag-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="target">{{ crate::i18n::t("releases.target") }}</label>
+<input class="input" id="target" name="target" value="{{ target }}" maxlength="255" autocomplete="off" placeholder="{{ repo.default_branch }}">
+<p class="hint">{{ crate::i18n::t("releases.target_hint") }}</p>
+{%- if let Some(error) = errors.get("target") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="title">{{ crate::i18n::t("releases.title_field") }}</label>
+<input class="input" id="title" name="title" value="{{ title }}" maxlength="255" autocomplete="off">
+{%- if let Some(error) = errors.get("title") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+{{ e::editor("body", "body", body, 12, crate::i18n::t("releases.notes"), repo_path, 0) }}
+{%- if let Some(error) = errors.get("body") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint"><button class="btn btn-sm" type="submit" name="generate" value="1" id="generate" formnovalidate>{{ crate::i18n::t("releases.generate") }}</button> {{ crate::i18n::t("releases.generate_hint") }}</p>
+</div>
+<label class="check"><input type="checkbox" name="prerelease" value="1"{% if prerelease %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("releases.prerelease") }}</span></span></label>
+<label class="check"><input type="checkbox" name="draft" value="1"{% if draft %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("releases.draft") }}</span></span></label>
+<div class="form-actions">
+<button class="btn btn-primary" type="submit" id="submit">{{ submit }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
+</form>
+{% endblock %}

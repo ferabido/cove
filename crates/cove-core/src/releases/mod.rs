@@ -868,6 +868,15 @@ pub async fn delete_release_asset(
     files_changed(ctx, actor, &row).await
 }
 
+/// Whether `actor` may write the releases of `repo` (create, edit, delete, see drafts). `false` when the
+/// repository cannot be seen. Pages use it to show their buttons; the services check again.
+pub async fn can_write_releases(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> bool {
+    authorize_read(ctx, actor, &repo)
+        .await
+        .map(|granted| writes(&granted))
+        .unwrap_or(false)
+}
+
 /// The number of releases of a repository, counted up to 1000, for pages that show a counter.
 pub async fn count_releases(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<u32, Error> {
     let granted = authorize_read(ctx, actor, &repo).await?;

@@ -1,0 +1,36 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("releases.title", "repo", repo.name) }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ crate::i18n::t("releases.heading") }}</h2>
+{%- if repo.releases_write %}<a class="btn btn-primary" href="{{ new_url }}" id="new-release">{{ m::icon_sm("plus") }}{{ crate::i18n::t("releases.new") }}</a>{%- endif %}</div>
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+{%- if items.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("tag") }}</div><h3>{{ crate::i18n::t("releases.empty") }}</h3></div>
+{%- else %}
+<div id="release-list">
+{%- for item in items %}
+{% include "partials/release.html" %}
+{%- endfor %}
+</div>
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+{%- if !tags.is_empty() %}
+<section class="box" id="unreleased-tags">
+<div class="box-body"><h3>{{ crate::i18n::t("releases.unreleased") }}</h3><p class="list-meta">{{ crate::i18n::t("releases.unreleased_hint") }}</p></div>
+<ul class="list">
+{%- for tag in tags %}
+<li><div class="list-main">{{ m::icon_sm("tag") }}<a href="{{ tag.url }}">{{ tag.name }}</a> <span class="list-meta">{{ tag.date_text }}</span></div>
+<a class="btn btn-sm" href="{{ tag.zip_url }}">{{ crate::i18n::t("releases.source_zip") }}</a>
+{%- if repo.releases_write %}<a class="btn btn-sm" href="{{ tag.make_url }}">{{ crate::i18n::t("releases.make_release") }}</a>{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+{% endblock %}
