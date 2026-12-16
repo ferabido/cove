@@ -21,7 +21,7 @@
 //! recent data. The other order would leave database rows without a repository. Inside a repository the
 //! references (`HEAD`, `packed-refs`, `refs/`) are read before the objects: a push writes its objects
 //! before it moves a reference, so every reference in the archive finds its objects. Garbage collection and
-//! backups exclude each other ([`Ctx::operations_gate`]), so no pack disappears while it is read. Pushes
+//! backups exclude each other (`Ctx::operations_gate`), so no pack disappears while it is read. Pushes
 //! are never blocked.
 //!
 //! **Restore** ([`restore_archive`]) works on a stopped instance and only into a directory that does not
