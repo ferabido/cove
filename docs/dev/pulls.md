@@ -288,6 +288,25 @@ and notifies again. Notifications reuse the reason `assigned` (the database allo
 subscribed, watching); the kind is `pull_request.review_requested`. Teams notify their members (at most 100,
 not the actor or the author). "Requested from me" includes the requests to the user's teams.
 
+## Auto-merge (E11.28)
+
+`pulls/auto_merge.rs`, migration 0135 (`pull_auto_merges`, one row per pull request). `schedule_auto_merge`
+stores the wish (style, title, message, `delete_branch`, `keep_on_push`) for an open pull request and then tries
+it once: when nothing stands in the way the pull request is merged at once (`AutoMergeOutcome::Merged`),
+otherwise it is `Scheduled` and the row remembers the code of the first blocker (`blocker`). The merge is
+made with the permissions of the user who scheduled it (their blockers, their merge list).
+
+The attempt is made again **by the services that change what a merge needs**, best effort and inline: a commit
+status for the head commit (`create_commit_status`), a review submitted or dismissed, and `track_push` (the head
+or base branch of the pull request moved). There is no event subscriber and no job: the tests drive it with the
+same service calls a client makes. A push to the head **cancels** the schedule unless `keep_on_push`; a closed
+or merged pull request, a deleted head branch, a vanished scheduler or a merge that conflicts remove it; a draft,
+a protection blocker or a base that moved (`branch_changed`) keep it. The recursion merge -> track -> merge is cut
+by a boxed future (`after_change`). `PullRequest::auto_merge` carries the schedule of an open pull request.
+
+Tools: `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge` (`tools/pull_extras.rs`). Web: the merge box
+shows "merge when ready" while forms are hidden by blockers and the schedule with a cancel button.
+
 ## MCP toolset `reviews` (E11.13)
 
 `crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,
@@ -307,5 +326,8 @@ and SHA-256, stale tips, conflicts), `crates/cove-core/src/tests/pulls_merge.rs`
 E11.8 to E11.13: `crates/cove-core/src/tests/pulls_reviews.rs` (placement across pushes, force push and rebase
 onto a new base, the review state machine, dismissal, stale approvals, filters, requests, notifications),
 `review_anchor` unit tests, `crates/cove-mcp/tests/reviews_tools.rs` (a scripted review through MCP).
+
+E11.28: `crates/cove-core/src/tests/pulls_auto_merge.rs`, `crates/cove-mcp/tests/pulls_extras_tools.rs`,
+`crates/cove-web/tests/pull_auto_merge.rs`.
 
 E11.16 to E11.21: see [protection.md](protection.md) (merge blockers, override, the push policy matrix).

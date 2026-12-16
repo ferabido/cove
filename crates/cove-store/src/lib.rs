@@ -54,6 +54,7 @@ pub mod packages;
 pub mod profiles;
 pub mod projects;
 pub mod protection;
+pub mod pull_auto_merge;
 pub mod pull_marks;
 pub mod pulls;
 pub mod reactions;

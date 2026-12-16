@@ -1,0 +1,250 @@
+//! Further tools of the `pulls` toolset (M42, E11.28 to E11.35): auto-merge, code owners, suggested changes,
+//! revert and cherry-pick, maintainer edits, merge message templates and conflict resolution. The rules are in
+//! `cove_core::pulls`; the tools translate.
+
+use cove_core::pulls::{self, AutoMerge, AutoMergeOutcome, ScheduleAutoMerge};
+use cove_core::{Access, Scope, ScopeCategory};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::call::ToolCall;
+use crate::error::ToolError;
+use crate::output::{ToolOutput, Untrusted};
+use crate::registry::{Budget, Effect, Registry, ToolSpec};
+use crate::tools::pulls::{PullRefInput, PullView, StyleArg, is_false, pull_ref, tool_error, view};
+use crate::tools::shared::RepositoryArg;
+
+const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Repository)];
+const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Repository)];
+
+/// The most bytes of a message in a result.
+const TEXT_BYTES: usize = 1_000;
+
+macro_rules! spec {
+    ($const:ident, $name:literal, $title:literal, $description:literal, $effect:expr, $scopes:expr) => {
+        #[doc = concat!("`", $name, "`.")]
+        pub const $const: ToolSpec = ToolSpec {
+            name: $name,
+            title: $title,
+            description: $description,
+            toolset: "pulls_advanced",
+            effect: $effect,
+            open_world: false,
+            scopes: $scopes,
+            budget: Budget::DEFAULT,
+        };
+    };
+}
+
+spec!(
+    ENABLE_AUTO_MERGE,
+    "enable_auto_merge",
+    "Merge a pull request when it is ready",
+    "Schedule the merge of an open pull request for the moment every requirement of the base branch's protection rule is met (approvals, checks, changes requested, up to date). It is merged at once when nothing is in the way. The merge uses your permissions. A new push to the head branch cancels the schedule unless keep_on_push is set; a merge that conflicts cancels it. style, title, message and delete_branch are those of merge_pull_request. Read the state with get_auto_merge, cancel with cancel_auto_merge.",
+    Effect::Write { idempotent: true },
+    WRITE_SCOPES
+);
+spec!(
+    CANCEL_AUTO_MERGE,
+    "cancel_auto_merge",
+    "Cancel auto-merge",
+    "Take the scheduled merge off a pull request. Needs write access. Cancelling a pull request that has none changes nothing.",
+    Effect::Write { idempotent: true },
+    WRITE_SCOPES
+);
+spec!(
+    GET_AUTO_MERGE,
+    "get_auto_merge",
+    "Get the auto-merge of a pull request",
+    "Whether a pull request is scheduled to be merged when ready: who scheduled it, the style, and what the last attempt found in the way (blocker: approvals_required, status_pending, draft, ...).",
+    Effect::Read,
+    READ_SCOPES
+);
+
+/// Adds the tools.
+pub fn register(registry: &mut Registry) {
+    registry
+        .add(ENABLE_AUTO_MERGE, enable_auto_merge)
+        .add(CANCEL_AUTO_MERGE, cancel_auto_merge)
+        .add(GET_AUTO_MERGE, get_auto_merge);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Auto-merge (E11.28)
+
+/// A schedule.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AutoMergeView {
+    /// The pull request's number.
+    pub number: i64,
+    /// Who scheduled it; the merge uses their permissions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scheduled_by: Option<String>,
+    /// The style (`merge`, `squash`, `rebase`, `fast_forward_only`); absent: the repository's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<&'static str>,
+    /// The subject line of the merge commit, when set (user content).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<Untrusted>,
+    /// Delete the head branch with the merge.
+    #[serde(skip_serializing_if = "is_false")]
+    pub delete_branch: bool,
+    /// A push to the head branch keeps the schedule.
+    #[serde(skip_serializing_if = "is_false")]
+    pub keep_on_push: bool,
+    /// The head commit the schedule follows.
+    pub head_commit: String,
+    /// When it was scheduled (RFC 3339, UTC).
+    pub created_at: String,
+    /// What the last attempt found in the way: the code of the first blocker.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    /// When the last attempt was (RFC 3339, UTC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_attempt: Option<String>,
+}
+
+impl From<AutoMerge> for AutoMergeView {
+    fn from(auto: AutoMerge) -> Self {
+        Self {
+            number: auto.number,
+            scheduled_by: auto.scheduled_by,
+            style: auto.style.map(|s| s.as_str()),
+            title: auto.title.as_deref().map(|t| Untrusted::bounded(t, TEXT_BYTES)),
+            delete_branch: auto.delete_branch,
+            keep_on_push: auto.keep_on_push,
+            head_commit: auto.head_commit,
+            created_at: auto.created_at.to_string(),
+            blocker: auto.blocker,
+            last_attempt: auto.last_attempt.map(|t| t.to_string()),
+        }
+    }
+}
+
+/// Input of `enable_auto_merge`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EnableAutoMergeInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The pull request's number in the repository.
+    pub number: i64,
+    /// `merge`, `squash`, `rebase` or `fast_forward_only`; the repository's default when omitted.
+    #[serde(default)]
+    pub style: Option<StyleArg>,
+    /// Replaces the subject line of a merge or squash commit.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Replaces the body of a merge or squash commit.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// Delete the head branch with the merge.
+    #[serde(default)]
+    pub delete_branch: bool,
+    /// A push to the head branch does not cancel the schedule.
+    #[serde(default)]
+    pub keep_on_push: bool,
+}
+
+/// The result of `enable_auto_merge`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct EnableAutoMergeOutput {
+    /// `scheduled`: it is merged when ready; `merged`: nothing was in the way, it is merged.
+    pub status: &'static str,
+    /// What happened and what to do next.
+    pub message: String,
+    /// When scheduled: the schedule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_merge: Option<AutoMergeView>,
+    /// When merged: the pull request as it is now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullView>,
+    /// When merged: the commit that is the tip of the base branch now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+}
+
+impl ToolOutput for EnableAutoMergeOutput {}
+
+async fn enable_auto_merge(
+    call: ToolCall,
+    input: EnableAutoMergeInput,
+) -> Result<EnableAutoMergeOutput, ToolError> {
+    let outcome = pulls::schedule_auto_merge(
+        call.ctx(),
+        call.actor(),
+        ScheduleAutoMerge {
+            pull: pull_ref(input.repository, input.number),
+            style: input.style.map(Into::into),
+            title: input.title,
+            message: input.message,
+            delete_branch: input.delete_branch,
+            keep_on_push: input.keep_on_push,
+        },
+    )
+    .await
+    .map_err(tool_error)?;
+    Ok(match outcome {
+        AutoMergeOutcome::Scheduled(auto) => EnableAutoMergeOutput {
+            status: "scheduled",
+            message: "The pull request is merged as soon as every requirement is met (see blocker)."
+                .to_owned(),
+            auto_merge: Some((*auto).into()),
+            pull_request: None,
+            commit: None,
+        },
+        AutoMergeOutcome::Merged(done) => {
+            let done = *done;
+            EnableAutoMergeOutput {
+                status: "merged",
+                message: format!(
+                    "Nothing was in the way: merged with style {}.",
+                    done.style.as_str()
+                ),
+                auto_merge: None,
+                commit: Some(done.commit),
+                pull_request: Some(view(&call, done.pull).await?),
+            }
+        }
+        _ => return Err(ToolError::internal()),
+    })
+}
+
+/// The result of `cancel_auto_merge`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CancelAutoMergeOutput {
+    /// There was a schedule and it is gone now.
+    pub cancelled: bool,
+}
+
+impl ToolOutput for CancelAutoMergeOutput {}
+
+async fn cancel_auto_merge(call: ToolCall, input: PullRefInput) -> Result<CancelAutoMergeOutput, ToolError> {
+    let cancelled =
+        pulls::cancel_auto_merge(call.ctx(), call.actor(), pull_ref(input.repository, input.number))
+            .await
+            .map_err(tool_error)?;
+    Ok(CancelAutoMergeOutput { cancelled })
+}
+
+/// The result of `get_auto_merge`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GetAutoMergeOutput {
+    /// The pull request is scheduled.
+    pub scheduled: bool,
+    /// The schedule, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_merge: Option<AutoMergeView>,
+}
+
+impl ToolOutput for GetAutoMergeOutput {}
+
+async fn get_auto_merge(call: ToolCall, input: PullRefInput) -> Result<GetAutoMergeOutput, ToolError> {
+    let auto = pulls::get_auto_merge(call.ctx(), call.actor(), pull_ref(input.repository, input.number))
+        .await
+        .map_err(tool_error)?;
+    Ok(GetAutoMergeOutput {
+        scheduled: auto.is_some(),
+        auto_merge: auto.map(Into::into),
+    })
+}

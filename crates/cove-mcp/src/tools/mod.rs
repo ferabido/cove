@@ -29,6 +29,7 @@ pub mod orgs;
 pub mod packages;
 pub mod projects;
 pub mod protection;
+pub mod pull_extras;
 pub mod pulls;
 pub mod releases;
 pub mod repositories;
@@ -197,6 +198,14 @@ pub const REVIEWS: Toolset = Toolset {
     description: "Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch.",
 };
 
+/// `pulls_advanced`: auto-merge, code owners, suggested changes, revert and cherry-pick, maintainer edits,
+/// merge message templates and conflict resolution (E11.28 to E11.35).
+pub const PULLS_ADVANCED: Toolset = Toolset {
+    name: "pulls_advanced",
+    title: "Pull request workflow",
+    description: "Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts.",
+};
+
 /// The budget of the default tool list, in estimated tokens (docs/concept/03-mcp.md): what `tools/list`
 /// of a new session without a toolset choice costs a client with every scope, with the built-in default
 /// toolsets (`instance`, `repositories`, `code`, `pulls`, [`cove_core::instance::MCP_DEFAULT_TOOLSETS`];
@@ -262,7 +271,8 @@ pub fn registry() -> Registry {
         .toolset(PROTECTION)
         .toolset(MIRRORS)
         .toolset(WIKI)
-        .toolset(SOCIAL);
+        .toolset(SOCIAL)
+        .toolset(PULLS_ADVANCED);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -295,6 +305,7 @@ pub fn registry() -> Registry {
     admin::register(&mut registry);
     code_write::register(&mut registry);
     pulls::register(&mut registry);
+    pull_extras::register(&mut registry);
     reviews::register(&mut registry);
     hooks::register(&mut registry);
     activity::register(&mut registry);

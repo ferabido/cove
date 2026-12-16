@@ -145,7 +145,7 @@ pub fn register(registry: &mut Registry) {
 }
 
 /// Turns the services' errors into tool errors, with advice for the conflicts of pull requests.
-fn tool_error(error: Error) -> ToolError {
+pub(crate) fn tool_error(error: Error) -> ToolError {
     let advice = match &error {
         Error::Conflict { code } => match *code {
             pulls::codes::NOT_OPEN => {
@@ -301,7 +301,7 @@ pub struct BranchView {
     pub deleted: bool,
 }
 
-fn is_false(value: &bool) -> bool {
+pub(crate) fn is_false(value: &bool) -> bool {
     !*value
 }
 
@@ -396,7 +396,7 @@ pub struct PullView {
 
 impl ToolOutput for PullView {}
 
-async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError> {
+pub(crate) async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError> {
     let issue = pull.issue.clone();
     let repo = RepoRef::Id(issue.repository);
     let reference = IssueRef::new(repo.clone(), issue.number);
@@ -475,7 +475,7 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
     })
 }
 
-fn pull_ref(repository: RepositoryArg, number: i64) -> IssueRef {
+pub(crate) fn pull_ref(repository: RepositoryArg, number: i64) -> IssueRef {
     IssueRef::new(RepoRef::from(repository), number)
 }
 
