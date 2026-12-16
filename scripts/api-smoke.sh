@@ -70,8 +70,38 @@ tea repos create --login cove --name tea-smoke --private=false
 tea repos list --login cove --output simple | tee "$work/repos.txt"
 grep -q "tea-smoke" "$work/repos.txt" || { echo "tea does not list the repository it created" >&2; exit 1; }
 
+echo "== tea issues and comments"
+tea issues create --login cove --repo admin/tea-smoke --title "Something is wrong" --description "details"
+tea comment --login cove --repo admin/tea-smoke 1 "I am on it"
+tea issues list --login cove --repo admin/tea-smoke --output simple | tee "$work/issues.txt"
+grep -q "Something is wrong" "$work/issues.txt" || { echo "tea does not list the issue it created" >&2; exit 1; }
+
 echo "== git clone"
 git clone -q "http://x-access-token:$token@127.0.0.1:$port/admin/tea-smoke.git" "$work/clone"
+
+echo "== tea pull requests"
+(
+    cd "$work/clone"
+    git config user.name smoke
+    git config user.email smoke@example.org
+    git switch -q -c main
+    echo "main" > main.txt
+    git add -A
+    git commit -q -m "Start"
+    git push -q origin main
+    git switch -q -c topic
+    echo "topic" > topic.txt
+    git add -A
+    git commit -q -m "Add a topic"
+    git push -q origin topic
+)
+tea pulls create --login cove --repo admin/tea-smoke --head topic --base main --title "Add a topic"
+tea pulls merge --login cove --repo admin/tea-smoke --style merge 2
+(
+    cd "$work/clone"
+    git pull -q origin main
+    [ -f topic.txt ] || { echo "the merged pull request is not on main" >&2; exit 1; }
+)
 
 echo "== Gitea Go SDK $SDK_VERSION"
 api-sdk "$url" "$token"

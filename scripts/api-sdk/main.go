@@ -68,6 +68,32 @@ func main() {
 		check("commits", fmt.Errorf("got %d", len(commits)))
 	}
 
+	issue, _, err := client.CreateIssue(me.UserName, "sdk-smoke", gitea.CreateIssueOption{Title: "From the SDK", Body: "details"})
+	check("POST /repos/{owner}/{repo}/issues", err)
+	_, _, err = client.CreateIssueComment(me.UserName, "sdk-smoke", issue.Index, gitea.CreateIssueCommentOption{Body: "a comment"})
+	check("POST /repos/{owner}/{repo}/issues/{index}/comments", err)
+	comments, _, err := client.ListIssueComments(me.UserName, "sdk-smoke", issue.Index, gitea.ListIssueCommentOptions{})
+	check("GET /repos/{owner}/{repo}/issues/{index}/comments", err)
+	if len(comments) != 1 {
+		check("comments", fmt.Errorf("got %d", len(comments)))
+	}
+	_, _, err = client.CreateStatus(me.UserName, "sdk-smoke", commits[0].SHA, gitea.CreateStatusOption{State: gitea.StatusSuccess, Context: "sdk/smoke"})
+	check("POST /repos/{owner}/{repo}/statuses/{sha}", err)
+	combined, _, err := client.GetCombinedStatus(me.UserName, "sdk-smoke", commits[0].SHA)
+	check("GET /repos/{owner}/{repo}/commits/{ref}/status", err)
+	if combined.State != gitea.StatusSuccess {
+		check("combined status", fmt.Errorf("got %q", combined.State))
+	}
+	hook, _, err := client.CreateRepoHook(me.UserName, "sdk-smoke", gitea.CreateHookOption{
+		Type:   gitea.HookTypeGitea,
+		Config: map[string]string{"url": "http://127.0.0.1:9/hook", "content_type": "json"},
+		Events: []string{"push"},
+		Active: true,
+	})
+	check("POST /repos/{owner}/{repo}/hooks", err)
+	_, err = client.DeleteRepoHook(me.UserName, "sdk-smoke", hook.ID)
+	check("DELETE /repos/{owner}/{repo}/hooks/{id}", err)
+
 	_, err = client.DeleteRepo(me.UserName, "sdk-smoke")
 	check("DELETE /repos/{owner}/{repo}", err)
 }
