@@ -24,6 +24,7 @@ mod notifications;
 mod org_labels;
 mod projects;
 mod pull_files;
+mod pull_list;
 mod pull_page;
 mod pull_review;
 pub(crate) mod repo_header;
@@ -57,6 +58,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(issue_page::routes())
         .merge(pull_page::routes())
         .merge(pull_files::routes())
+        .merge(pull_list::routes())
         .merge(pull_review::routes())
         .merge(issue_planning::routes())
         .merge(issue_templates::routes())

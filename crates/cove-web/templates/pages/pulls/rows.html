@@ -1,0 +1,11 @@
+{#- The rows of a pull request list. -#}
+<ul class="list issue-list pull-list" id="pull-rows">
+{%- for row in rows %}
+<li class="pull-row pull-row-{{ row.state }}">
+<span class="pull-row-state state-{{ row.state }}" title="{{ row.state_label }}">{% if row.state == "merged" %}{{ m::icon("git-merge") }}{% else %}{{ m::icon("git-pull-request") }}{% endif %}</span>
+<div class="list-main"><a class="list-title" href="{{ row.url }}">{{ row.title }}</a>{% if row.state == "draft" %} <span class="badge">{{ row.state_label }}</span>{% endif %}
+<div class="list-meta">{% if show_repo %}{{ row.repository }}{% endif %}#{{ row.number }} · {{ row.meta }} · <code>{{ row.head }}</code> &rarr; <code>{{ row.base }}</code></div></div>
+{%- if row.comments > 0 %}<span class="list-meta issue-comments" title="{{ crate::i18n::tn("issues.comments", row.comments) }}">{{ m::icon_sm("message-square") }} {{ row.comments }}</span>{% endif %}
+</li>
+{%- endfor %}
+</ul>

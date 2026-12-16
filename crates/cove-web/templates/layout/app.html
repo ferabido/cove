@@ -12,6 +12,7 @@
 <nav class="app-nav" aria-label="{{ crate::i18n::t("app.nav_main") }}">
 <a href="/"{% if shell.active == "dashboard" %} aria-current="page"{% endif %}>{{ m::icon("house") }}{{ crate::i18n::t("app.nav_dashboard") }}</a>
 <a href="/issues"{% if shell.active == "issues" %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("app.nav_issues") }}</a>
+<a href="/pulls"{% if shell.active == "pulls" %} aria-current="page"{% endif %}>{{ m::icon("git-pull-request") }}{{ crate::i18n::t("app.nav_pulls") }}</a>
 </nav>
 {%- else %}
 <span class="app-nav"></span>
