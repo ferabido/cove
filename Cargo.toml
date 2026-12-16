@@ -27,10 +27,12 @@ cove-markup = { path = "crates/cove-markup" }
 cove-test = { path = "crates/cove-test" }
 rgit-cove = { path = "crates/rgit-cove" }
 
-# rgit, pinned by revision (E01.5). Only `cove-git` may depend on these two.
+# rgit, pinned by revision (E01.5). Only `cove-git` may depend on these.
 # For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
 rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
 rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
+# The reachability walk the library's own receive-pack uses for `receive.denyNonFastForwards` (E11.16).
+rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }

@@ -25,7 +25,10 @@ commit of a new repository, patches. Two layers, next to the read side described
    `Event::RepositoryPushed` with the changed references (old and new id), the actor being the author. A
    failure of this step is logged, not returned: the reference changed already.
 
-## Protection hook (for M17)
+## Protection (E11.16) and the hook
+
+Every direct reference change first goes through the built-in rules (`protection::check_ref_change`, see
+[protection.md](protection.md)), then through the hook below.
 
 `cove_core::code_write::RefProtection` is an object-safe async trait on the context:
 `fn check(&self, ctx, &ProtectionRequest) -> BoxFuture<Result<(), Error>>`. The request has the repository id,

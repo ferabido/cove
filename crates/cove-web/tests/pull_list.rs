@@ -32,6 +32,7 @@ async fn the_repository_list_filters_by_state_draft_review_and_author() {
             delete_branch: false,
             expected_head: None,
             expected_base: None,
+            override_protection: false,
         },
     )
     .await

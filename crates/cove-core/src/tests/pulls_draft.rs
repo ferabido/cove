@@ -24,6 +24,7 @@ fn merge(w: &World, number: i64) -> MergePullRequest {
         delete_branch: false,
         expected_head: None,
         expected_base: None,
+        override_protection: false,
     }
 }
 

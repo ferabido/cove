@@ -42,6 +42,7 @@ mod orgs;
 mod passwords;
 mod profile;
 mod projects;
+mod protection;
 mod pulls;
 mod pulls_draft;
 mod pulls_marks;

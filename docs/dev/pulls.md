@@ -126,8 +126,8 @@ is computed once for any number of pull requests and looks. `PullRequest::mergea
 
 Results older than 7 days that no open pull request uses any more are deleted after each job. A job whose
 tips are gone from the repository (rewritten and collected) ends quietly; time-outs retry. E11.4 (merge
-styles) re-checks right before merging and must not trust the cache alone; M17 adds its blockers (reviews,
-status checks) next to this state.
+styles) re-checks right before merging and must not trust the cache alone; the blockers of branch protection
+(reviews, status checks, merge list; [protection.md](protection.md)) come next to this state in `PullRequest::blockers`.
 
 ## Queries (E11.6)
 
@@ -307,3 +307,5 @@ and SHA-256, stale tips, conflicts), `crates/cove-core/src/tests/pulls_merge.rs`
 E11.8 to E11.13: `crates/cove-core/src/tests/pulls_reviews.rs` (placement across pushes, force push and rebase
 onto a new base, the review state machine, dismissal, stale approvals, filters, requests, notifications),
 `review_anchor` unit tests, `crates/cove-mcp/tests/reviews_tools.rs` (a scripted review through MCP).
+
+E11.16 to E11.21: see [protection.md](protection.md) (merge blockers, override, the push policy matrix).

@@ -25,6 +25,7 @@ fn merge_input(w: &World, number: i64, style: MergeStyle) -> MergePullRequest {
         delete_branch: false,
         expected_head: None,
         expected_base: None,
+        override_protection: false,
     }
 }
 
@@ -603,6 +604,7 @@ async fn the_protection_hook_is_asked_for_the_base_and_the_deleted_head() {
         delete_branch: true,
         expected_head: None,
         expected_base: None,
+        override_protection: false,
     };
     gate.deny.store(true, Ordering::SeqCst);
     gate.seen.lock().unwrap().clear();

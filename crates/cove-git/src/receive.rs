@@ -87,6 +87,18 @@ impl PushContext<'_> {
         Ok(found)
     }
 
+    /// Whether `ancestor` is reachable from `descendant` in the objects of the push (the quarantine and the
+    /// repository): `false` for a force push. A commit that is missing counts as not reachable.
+    #[must_use]
+    pub fn is_ancestor(&self, ancestor: &ObjectId, descendant: &ObjectId) -> bool {
+        if ancestor == descendant {
+            return true;
+        }
+        let shallow = std::collections::HashSet::new();
+        rgit_ingest::unreached(self.hook.objects, &[ancestor.0], &[descendant.0], &shallow)
+            .is_ok_and(|unreached| unreached.is_empty())
+    }
+
     /// Sends a line to the pushing user; git shows it as `remote: <text>`.
     pub fn message(&self, text: &str) {
         self.hook.message(text);

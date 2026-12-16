@@ -18,6 +18,7 @@ test-support = []
 [dependencies]
 rgit.workspace = true
 rgit-server.workspace = true
+rgit-ingest.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-core.workspace = true

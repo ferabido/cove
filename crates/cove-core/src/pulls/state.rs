@@ -177,6 +177,30 @@ pub(crate) async fn record_merged(
     Ok(())
 }
 
+/// Records that a merge overrode protection blockers: a timeline entry with their codes.
+pub(crate) async fn record_override(
+    uow: &mut UnitOfWork,
+    issue: IssueId,
+    by: Option<UserId>,
+    blockers: &[String],
+) -> Result<(), Error> {
+    let now = uow.now();
+    store::insert_entry(
+        uow.tx(),
+        &NewPullEntry {
+            issue_id: issue,
+            kind: kinds::PULL_MERGE_OVERRIDDEN,
+            actor_id: by,
+            old_value: None,
+            new_value: Some(&blockers.join(",")),
+            commit_count: None,
+            now,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 /// Closes the issues of the repository `repo` that `texts` name with a closing keyword, as `actor` (their
 /// permissions decide; what they may not close stays open). Pull requests, issues that are closed, and
 /// issues the actor cannot read are skipped. Returns the numbers of the issues closed now.

@@ -6,7 +6,7 @@
 //!
 //! | Callback | What happens |
 //! |---|---|
-//! | `pre_receive` | the limits of the instance and the repository ([`limits`](crate::limits): repository size, file size) are checked, and the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. A refusal reaches the client as `remote: ...` and stores nothing. The place for the protected-branch rules of a later milestone is marked in the code. |
+//! | `pre_receive` | the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. Then the limits of the instance and the repository ([`limits`](crate::limits): repository size, file size) and the protection rules of branches and tags ([`protection`](crate::protection)) are checked for every reference of the push, with force pushes found on the pushed objects. A refusal reaches the client as `remote: ...` and stores nothing. |
 //! | `post_receive` | records the push: size, whether the repository is empty and the push time; sets `HEAD` on the first push; publishes [`Event::RepositoryPushed`] with the changed references; prints the repository URL to the client. |
 //!
 //! # First push and the default branch
@@ -36,6 +36,7 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::events::{Event, PushedRef, RepositoryPushed};
+use crate::protection::{PushAction, refusal_of};
 use crate::repos::{self, RepoRef};
 
 /// How long the record of who pushed a branch is kept.
@@ -235,18 +236,51 @@ impl ReceiveHooks {
 }
 
 impl PushHooks for ReceiveHooks {
-    fn pre_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
+    fn pre_receive(&self, push: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
         if let Err(text) = self.handle.block_on(self.check_write()) {
             return PushVerdict::Refuse(text);
         }
-        if let Err(text) = self.handle.block_on(self.check_limits(ctx, updates)) {
+        // The limits of E14.14 look at the pushed objects, which are still in quarantine.
+        if let Err(text) = self.handle.block_on(self.check_limits(push, updates)) {
             return PushVerdict::Refuse(text);
         }
-        // EXTENSION POINT (protected branches, a later milestone): decide here, per update, whether the
-        // actor may change the reference (`updates`: name, old and new id) and return
-        // `PushVerdict::Refuse(reason)` for the whole push. The limits of E14.14 (`check_limits`) look at the
-        // pushed objects, which are still in quarantine.
-        let _ = updates;
+        // The protection rules of branches and tags (E11.16).
+        for update in updates {
+            let action = match (&update.old, &update.new) {
+                (None, Some(_)) => PushAction::Create,
+                (Some(_), None) => PushAction::Delete,
+                (Some(old), Some(new)) => {
+                    if push.is_ancestor(old, new) {
+                        PushAction::Update
+                    } else {
+                        PushAction::ForceUpdate
+                    }
+                }
+                (None, None) => continue,
+            };
+            match self.block_on(refusal_of(
+                &self.ctx,
+                &self.actor,
+                self.repository,
+                &update.name,
+                action,
+            )) {
+                Ok(None) => {}
+                Ok(Some(refusal)) => return PushVerdict::Refuse(refusal.sentence(&update.name)),
+                Err(Error::NotFound) => {
+                    return PushVerdict::Refuse("the repository does not exist any more".to_owned());
+                }
+                Err(Error::Forbidden | Error::Unauthenticated) => {
+                    return PushVerdict::Refuse("you have no write access to this repository".to_owned());
+                }
+                Err(e) => {
+                    tracing::error!(repo = %self.repository, error = %e, "cannot check the protection rules during a push");
+                    return PushVerdict::Refuse(
+                        "the server cannot check the protection rules right now, try again".to_owned(),
+                    );
+                }
+            }
+        }
         PushVerdict::Accept
     }
 

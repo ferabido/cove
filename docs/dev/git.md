@@ -271,7 +271,8 @@ with the push options and `message`). `cove-core` implements it per request. The
 synchronous on the blocking thread of the lane; async work uses `Handle::block_on` there with a time limit.
 
 - `pre_receive`: write access is decided again (repository gone, archived, access lost) and refused with
-  a message. Marked extension point for protected branches and per-push limits that need the objects.
+  a message. Applies the protection rules of [protection.md](protection.md) per update (a force push is detected with
+  `PushContext::is_ancestor`, which uses the quarantined objects via `rgit-ingest`).
 - `post_receive`: records size, emptiness and push time (`repositories.pushed_at`, migration 0034); on a
   first push whose branches do not contain an unborn `HEAD` branch, sets `HEAD` to the configured default
   branch if pushed, else the first pushed branch; publishes `repository.pushed` (`refs` with old/new ids,

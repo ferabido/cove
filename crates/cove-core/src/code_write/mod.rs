@@ -29,7 +29,8 @@
 //!
 //! # Protection hook
 //!
-//! [`RefProtection`] is the point where the protected-branch rules of M17 are consulted. The services call
+//! The protected-branch rules of M17 ([`crate::protection`]) are checked first by `protect`, then
+//! [`RefProtection`], the hook for further rules, is consulted. The services call
 //! it before they change a reference, with the repository, the actor, the full reference name, what
 //! happens to it ([`RefChange`]) and, for commits, the paths touched. The default, [`AllowAll`], allows
 //! everything. An implementation is set with `CtxBuilder::ref_protection`; a denial is the `Error` it
@@ -239,8 +240,42 @@ pub(crate) async fn record_push(
     }
 }
 
-/// Asks the protection hook.
+/// Checks the protection rules of the repository ([`crate::protection`]) and then asks the protection
+/// hook: the check of every service that changes a reference directly. A service call is never a force
+/// push: its update moves the reference forward.
 pub(crate) async fn protect(
+    ctx: &Ctx,
+    actor: &Actor,
+    repository: RepoId,
+    reference: &str,
+    change: RefChange,
+    target: Option<&str>,
+    paths: &[String],
+) -> Result<(), Error> {
+    use crate::protection::{PushAction, check_ref_change};
+    match (change, target) {
+        (RefChange::Create, _) => {
+            check_ref_change(ctx, actor, repository, reference, PushAction::Create).await?;
+        }
+        (RefChange::Update, _) => {
+            check_ref_change(ctx, actor, repository, reference, PushAction::Update).await?;
+        }
+        (RefChange::Delete, _) => {
+            check_ref_change(ctx, actor, repository, reference, PushAction::Delete).await?;
+        }
+        (RefChange::Rename, target) => {
+            check_ref_change(ctx, actor, repository, reference, PushAction::Delete).await?;
+            if let Some(target) = target {
+                check_ref_change(ctx, actor, repository, target, PushAction::Create).await?;
+            }
+        }
+    }
+    protect_hook(ctx, actor, repository, reference, change, target, paths).await
+}
+
+/// Asks the protection hook only: for a merge into a branch, which the rules of the branch judge
+/// differently from a direct change ([`crate::pulls::merge_pull_request`]).
+pub(crate) async fn protect_hook(
     ctx: &Ctx,
     actor: &Actor,
     repository: RepoId,
