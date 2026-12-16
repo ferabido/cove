@@ -189,6 +189,25 @@ jobs:
       # SDK (versions pinned in the script) against the built server.
       - run: scripts/api-smoke.sh target/debug/rgit-cove
 
+  woodpecker:
+    name: woodpecker end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep equal to rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: woodpecker
+      - run: cargo build -p rgit-cove
+      # An unmodified Woodpecker server and agent (images pinned in the script) against the built server:
+      # OAuth2 sign-in with rgit-cove as the provider, activating a repository (the hook), a git push that
+      # starts a pipeline through the webhook, and the status reported back. The OAuth flow and the API calls
+      # Woodpecker makes are also replayed in Rust (`cargo test -p cove-api --test woodpecker`), which needs
+      # no container.
+      - run: scripts/woodpecker-e2e.sh target/debug/rgit-cove
+
   e2e:
     name: e2e smoke
     runs-on: ubuntu-latest

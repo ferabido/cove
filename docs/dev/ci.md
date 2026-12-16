@@ -89,6 +89,19 @@ token is refused. It needs node, npm and the npm registry; locally: `scripts/mcp
 client ID metadata document path needs a public HTTPS URL and is covered by the harness tests
 (`crates/cove-auth-web/tests/mcp_oauth.rs`) instead.
 
+## Woodpecker end-to-end
+
+`scripts/woodpecker-e2e.sh [binary]` (E12.5, CI job `woodpecker end-to-end`) starts the built server with a
+bootstrap administrator who has a password, registers an OAuth2 application through the REST API, and runs
+an unmodified Woodpecker server and agent in docker containers (host network, images pinned in the script
+as `WOODPECKER_VERSION`). `scripts/woodpecker-e2e.py` (standard library only) signs in to Woodpecker through
+rgit-cove with a scripted browser, activates the repository, pushes with git, waits for the pipeline the
+webhook started and reads the status Woodpecker reported. The pipeline sets `skip_clone`, so its step
+containers do not need to reach the server. The server runs with `COVE_WEBHOOKS_ALLOWED_HOSTS` for the
+loopback address. Needs docker, python3 and git. Everything that needs no container is a Rust test:
+`cargo test -p cove-api --test woodpecker` replays the OAuth flow (no scope, no PKCE, Basic client
+authentication) and the API calls of Woodpecker's Gitea driver. Move the Woodpecker version on purpose.
+
 ## End-to-end smoke suite
 
 `scripts/e2e.sh [binary]` starts the built server on a temporary data directory and a free port, reads the
