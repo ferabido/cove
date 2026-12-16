@@ -74,6 +74,10 @@ pub use query::{
 };
 
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};
+pub use attach::{
+    AttachmentTarget, IssueAttachmentUpload, add_issue_attachment, attach_files, begin_issue_attachment,
+    get_issue_attachment, list_issue_attachments, list_thread_attachments,
+};
 pub use bulk::{BulkChange, BulkFailure, BulkOutcome, BulkResult, MAX_BULK_ISSUES, bulk_update_issues};
 pub use closing::{CommitMention, KeywordAction, parse_commit_message};
 pub(crate) use commit_refs::on_push as on_commit_push;
@@ -100,10 +104,6 @@ pub use milestones::{
 pub use org_labels::{
     CreateOrgLabel, UpdateOrgLabel, create_org_label, delete_org_label, get_org_label, list_org_labels,
     update_org_label,
-};
-pub use attach::{
-    AttachmentTarget, IssueAttachmentUpload, add_issue_attachment, attach_files, begin_issue_attachment,
-    get_issue_attachment, list_issue_attachments, list_thread_attachments,
 };
 pub use reactions::{
     REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,

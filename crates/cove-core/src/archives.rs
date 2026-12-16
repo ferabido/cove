@@ -84,11 +84,13 @@ impl ArchiveFormat {
     /// Splits `v1.0.zip` into `("v1.0", Zip)`: the last part of an archive URL. `None` when the name does
     /// not end in `.zip`, `.tar.gz` or `.tar`.
     pub fn split_name(file: &str) -> Option<(&str, Self)> {
-        [Self::TarGz, Self::Zip, Self::Tar].into_iter().find_map(|format| {
-            file.strip_suffix(&format!(".{}", format.extension()))
-                .filter(|stem| !stem.is_empty())
-                .map(|stem| (stem, format))
-        })
+        [Self::TarGz, Self::Zip, Self::Tar]
+            .into_iter()
+            .find_map(|format| {
+                file.strip_suffix(&format!(".{}", format.extension()))
+                    .filter(|stem| !stem.is_empty())
+                    .map(|stem| (stem, format))
+            })
     }
 
     fn git(self, level: u32) -> GitFormat {
@@ -245,7 +247,13 @@ pub fn archive_path(full_name: &str, revision: &str, format: ArchiveFormat) -> S
 
 fn safe_part(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+') { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+') {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect()
 }
 
@@ -306,8 +314,16 @@ pub async fn open_archive(ctx: &Ctx, actor: &Actor, input: GetArchive) -> Result
     }
     let key: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     let state = ctx.files().archives();
-    let file = state.policy().directory.join(format!("{key}.{}", input.format.extension()));
-    let file_name = format!("{}-{}.{}", safe_part(&repo_name), safe_part(&revision), input.format.extension());
+    let file = state
+        .policy()
+        .directory
+        .join(format!("{key}.{}", input.format.extension()));
+    let file_name = format!(
+        "{}-{}.{}",
+        safe_part(&repo_name),
+        safe_part(&revision),
+        input.format.extension()
+    );
 
     let mut cached = true;
     if !touch(&file).await {
@@ -315,11 +331,7 @@ pub async fn open_archive(ctx: &Ctx, actor: &Actor, input: GetArchive) -> Result
         let _one = lock.lock().await;
         if !touch(&file).await {
             cached = false;
-            let permit = state
-                .permits
-                .acquire()
-                .await
-                .map_err(|_| Error::Internal)?;
+            let permit = state.permits.acquire().await.map_err(|_| Error::Internal)?;
             let result = generate(ctx, repo, &revision, &input, prefix, &file).await;
             drop(permit);
             if let Err(error) = result {

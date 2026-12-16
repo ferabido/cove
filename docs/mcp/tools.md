@@ -16,6 +16,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository`, `fork_repository`, `list_forks`, `sync_fork` | Repositories: list, look up, create, change and delete them. |
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
+| `releases` | no | `list_releases`, `get_release`, `create_release`, `update_release`, `delete_release`, `upload_release_asset`, `delete_release_asset`, `list_unreleased_tags`, `generate_release_notes` | Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
@@ -1681,6 +1682,301 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_starred_repositories.json`](../../crates/cove-mcp/snapshots/list_starred_repositories.json)
+
+## Toolset `releases`: Releases
+
+Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes.
+
+### `list_releases`: List releases
+
+List the releases of a repository you may read, newest first, one page at a time, with their files. Drafts are included only with include_drafts and only for people who may write releases.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `include_drafts` | boolean | no | Include drafts (only people who may write releases see any). |
+| `limit` | integer | no | The most releases on the page, 1 to 100; 50 when omitted. |
+| `prerelease` | boolean | no | Only pre-releases (true) or none (false); both when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ReleaseView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_releases.json`](../../crates/cove-mcp/snapshots/list_releases.json)
+
+### `get_release`: Get a release
+
+Read one release by id, by tag name, or the latest one (the newest published release that is no pre-release). Includes the notes, the files with download counts and the commit of the tag.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `id` | integer | no | The release id. |
+| `latest` | boolean | no | The latest release. |
+| `tag` | string | no | The tag name. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | array of AssetView | yes | The files. |
+| `body` | Untrusted | yes | The notes in Markdown (user content). |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: not public. |
+| `id` | integer | yes | The id. |
+| `latest` | boolean | yes | The newest published release that is no pre-release. |
+| `prerelease` | boolean | yes | Marked as a pre-release. |
+| `tag_name` | string | yes | The tag. |
+| `tarball` | string | yes | The path of the `.tar.gz` archive of the tag. |
+| `target` | string | yes | The branch or commit a new tag is made at. |
+| `title` | Untrusted | yes | The title (user content). |
+| `zipball` | string | yes | The path of the zip archive of the tag. |
+| `author` | string | no | The author's user name, when the account exists. |
+| `commit` | string | no | The commit the tag leads to; absent when the tag does not exist yet and in lists. |
+| `published_at` | string | no | When it was published; absent for a draft. |
+
+Schemas: [`snapshots/get_release.json`](../../crates/cove-mcp/snapshots/get_release.json)
+
+### `create_release`: Create a release
+
+Create a release for a tag. A tag that does not exist is made at target (a branch or commit; the default branch when omitted). A draft is not public and makes no tag until it is published. Needs write access to the releases of the repository. A token needs write:repository.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `tag_name` | string | yes | The tag name. |
+| `body` | string | no | The notes in Markdown. |
+| `draft` | boolean | no | Save as a draft. |
+| `prerelease` | boolean | no | Mark as a pre-release. |
+| `target` | string | no | The branch or commit a new tag is made at; the default branch when omitted. |
+| `title` | string | no | The title; the tag name when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | array of AssetView | yes | The files. |
+| `body` | Untrusted | yes | The notes in Markdown (user content). |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: not public. |
+| `id` | integer | yes | The id. |
+| `latest` | boolean | yes | The newest published release that is no pre-release. |
+| `prerelease` | boolean | yes | Marked as a pre-release. |
+| `tag_name` | string | yes | The tag. |
+| `tarball` | string | yes | The path of the `.tar.gz` archive of the tag. |
+| `target` | string | yes | The branch or commit a new tag is made at. |
+| `title` | Untrusted | yes | The title (user content). |
+| `zipball` | string | yes | The path of the zip archive of the tag. |
+| `author` | string | no | The author's user name, when the account exists. |
+| `commit` | string | no | The commit the tag leads to; absent when the tag does not exist yet and in lists. |
+| `published_at` | string | no | When it was published; absent for a draft. |
+
+Schemas: [`snapshots/create_release.json`](../../crates/cove-mcp/snapshots/create_release.json)
+
+### `update_release`: Update a release
+
+Change a release: title, notes, pre-release flag, or publish a draft (draft false). The tag name can change only while it is a draft. Omitted fields stay as they are.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The release id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `body` | string | no | New notes. |
+| `draft` | boolean | no | false publishes a draft; true makes a published release a draft again. |
+| `prerelease` | boolean | no | Pre-release or not. |
+| `tag_name` | string | no | A new tag name (drafts only). |
+| `target` | string | no | A new target for the tag a draft will make. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | array of AssetView | yes | The files. |
+| `body` | Untrusted | yes | The notes in Markdown (user content). |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: not public. |
+| `id` | integer | yes | The id. |
+| `latest` | boolean | yes | The newest published release that is no pre-release. |
+| `prerelease` | boolean | yes | Marked as a pre-release. |
+| `tag_name` | string | yes | The tag. |
+| `tarball` | string | yes | The path of the `.tar.gz` archive of the tag. |
+| `target` | string | yes | The branch or commit a new tag is made at. |
+| `title` | Untrusted | yes | The title (user content). |
+| `zipball` | string | yes | The path of the zip archive of the tag. |
+| `author` | string | no | The author's user name, when the account exists. |
+| `commit` | string | no | The commit the tag leads to; absent when the tag does not exist yet and in lists. |
+| `published_at` | string | no | When it was published; absent for a draft. |
+
+Schemas: [`snapshots/update_release.json`](../../crates/cove-mcp/snapshots/update_release.json)
+
+### `delete_release`: Delete a release
+
+Delete a release and its files. The tag stays unless delete_tag is true.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The release id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `delete_tag` | boolean | no | Delete the tag as well. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of what was deleted. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_release.json`](../../crates/cove-mcp/snapshots/delete_release.json)
+
+### `upload_release_asset`: Upload a release file
+
+Add a file to a release from content (text) or content_base64 (binary). The name must be unique within the release; at most 100 files per release and the instance upload limit apply.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The file name. |
+| `release` | integer | yes | The release id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `content` | string | no | The content as text (UTF-8). Give this or content_base64. |
+| `content_base64` | string | no | The content as base64 (standard alphabet), for binary files. |
+| `content_type` | string | no | The media type; guessed from the name when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `content_type` | string | yes | The media type. |
+| `created_at` | string | yes | When it was uploaded (RFC 3339, UTC). |
+| `download_count` | integer | yes | How often a release file was downloaded. |
+| `id` | integer | yes | The id. |
+| `name` | Untrusted | yes | The file name (user content). |
+| `path` | string | yes | The path of the file on the instance. |
+| `size` | integer | yes | The size in bytes. |
+| `uuid` | string | yes | The name in URLs: `/attachments/{uuid}`. |
+
+Schemas: [`snapshots/upload_release_asset.json`](../../crates/cove-mcp/snapshots/upload_release_asset.json)
+
+### `delete_release_asset`: Delete a release file
+
+Remove a file from a release.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `asset` | integer | yes | The file id. |
+| `release` | integer | yes | The release id. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of what was deleted. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_release_asset.json`](../../crates/cove-mcp/snapshots/delete_release_asset.json)
+
+### `list_unreleased_tags`: List tags without a release
+
+List the tags of a repository that have no release yet, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most tags on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TagView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_unreleased_tags.json`](../../crates/cove-mcp/snapshots/list_unreleased_tags.json)
+
+### `generate_release_notes`: Generate release notes
+
+Draft Markdown release notes for a tag from the merged pull requests and the commits since the previous tag (or previous_tag). Returns text only; nothing is saved. Pass the notes to create_release or update_release.
+
+- Effect: read-only
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `tag_name` | string | yes | The tag of the release to come; it need not exist yet. |
+| `previous_tag` | string | no | The tag to start after; the newest earlier tag when omitted. |
+| `target` | string | no | Where the tag is or will be made; the default branch when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The notes in Markdown (built from titles and messages written by users). |
+| `entries` | integer | yes | How many entries the notes list. |
+| `title` | string | yes | A title. |
+| `truncated` | boolean | yes | The list was cut. |
+| `previous_tag` | string | no | The tag the range starts after. |
+
+Schemas: [`snapshots/generate_release_notes.json`](../../crates/cove-mcp/snapshots/generate_release_notes.json)
 
 ## Toolset `access`: Access
 

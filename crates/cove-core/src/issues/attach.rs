@@ -18,7 +18,7 @@ use cove_store::ids::{AttachmentId, CommentId};
 use super::{IssueRef, policy, read_issue};
 use crate::actor::Actor;
 use crate::attachments::{
-    Attachment, MAX_FILES_PER_ISSUE_PARENT, Upload, UploadFor, begin_upload, is_uuid, BeginUpload,
+    Attachment, BeginUpload, MAX_FILES_PER_ISSUE_PARENT, Upload, UploadFor, begin_upload, is_uuid,
 };
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};

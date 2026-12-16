@@ -89,7 +89,10 @@ impl Fixture {
         notifier: Option<&crate::notifications::Notifier>,
         mail: bool,
         sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
-        files: Option<(crate::attachments::AttachmentPolicy, crate::archives::ArchivePolicy)>,
+        files: Option<(
+            crate::attachments::AttachmentPolicy,
+            crate::archives::ArchivePolicy,
+        )>,
     ) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();

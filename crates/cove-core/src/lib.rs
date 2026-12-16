@@ -87,10 +87,10 @@ pub use actor::{
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, CommitStatusId, DeliveryId, GrantId, IssueId, LabelId, MilestoneId,
-    NotificationId, ProjectCardId, ProjectColumnId, ProjectId, ProtectionRuleId, RepoId, ReviewCommentId,
-    ReviewId, ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId,
-    WebhookId,
+    ApplicationId, AttachmentId, CommentId, CommitStatusId, DeliveryId, GrantId, IssueId, LabelId,
+    MilestoneId, NotificationId, ProjectCardId, ProjectColumnId, ProjectId, ProtectionRuleId, ReleaseId,
+    RepoId, ReviewCommentId, ReviewId, ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId,
+    TokenId, UserId, WebhookId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};

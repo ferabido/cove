@@ -186,10 +186,15 @@ pub async fn generate_release_notes(
         body.push('\n');
     }
     if truncated {
-        body.push_str(&format!("\nThe list shows the newest {NOTES_MAX_ITEMS} entries only.\n"));
+        body.push_str(&format!(
+            "\nThe list shows the newest {NOTES_MAX_ITEMS} entries only.\n"
+        ));
     }
     if let Some((name, _)) = &previous {
-        body.push_str(&format!("\n**Full changelog**: compare {name}...{}\n", input.tag_name));
+        body.push_str(&format!(
+            "\n**Full changelog**: compare {name}...{}\n",
+            input.tag_name
+        ));
     }
     Ok(GeneratedNotes {
         title: input.tag_name,
@@ -228,7 +233,11 @@ async fn newest_tag_before(
         for tag in page.items {
             let time = tag.commit_time.unwrap_or(0);
             let older = end_time.is_none_or(|end| time <= end);
-            if tag.name != skip && tag.commit != end && older && best.as_ref().is_none_or(|(t, _, _)| time > *t) {
+            if tag.name != skip
+                && tag.commit != end
+                && older
+                && best.as_ref().is_none_or(|(t, _, _)| time > *t)
+            {
                 best = Some((time, tag.name, tag.commit));
             }
         }
