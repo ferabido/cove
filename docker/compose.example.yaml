@@ -1,0 +1,52 @@
+# An rgit-cove instance with docker compose (docs/operations/container.md).
+#
+#   cp docker/compose.example.yaml compose.yaml
+#   docker compose up -d
+#   docker compose cp rgit-cove:/data/bootstrap-token - | tar -xO   # the image has no shell: copy the token out
+#
+# The first start creates the administrator from the bootstrap variables and writes its access token
+# (scope `all`) to the token file, mode 0600, never to the log. Connect an MCP client with that token:
+#   claude mcp add --transport http rgit http://localhost:3000/mcp --header "Authorization: Bearer <token>"
+services:
+  rgit-cove:
+    image: ghcr.io/flomaetschke/rgit-cove:0.1
+    restart: unless-stopped
+    ports:
+      - "3000:3000" # HTTP: web, MCP at /mcp, git over HTTP
+      - "2222:2222" # git over SSH
+    volumes:
+      - rgit-cove-data:/data
+    environment:
+      # The address clients use; it appears in clone URLs and links.
+      COVE_BASE_URL: http://localhost:3000
+      # The first administrator. Ignored once an administrator exists.
+      COVE_BOOTSTRAP_ADMIN_NAME: admin
+      COVE_BOOTSTRAP_ADMIN_EMAIL: admin@example.org
+      COVE_BOOTSTRAP_TOKEN_FILE: /data/bootstrap-token
+      # Optional: a password for the web interface, from a file (see `secrets` below).
+      # COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      # Optional: serve /metrics (Prometheus), protected by a token from a file.
+      # COVE_METRICS_ENABLED: "true"
+      # COVE_METRICS_TOKEN_FILE: /run/secrets/metrics_token
+      # Behind a reverse proxy in the same compose project: believe its Forwarded headers.
+      # COVE_HTTP_TRUSTED_PROXIES: 172.16.0.0/12
+    read_only: true # the image writes to /data and /tmp only
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/rgit-cove", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  rgit-cove-data:
+
+# secrets:
+#   admin_password:
+#     file: ./admin_password.txt
