@@ -60,11 +60,12 @@ async fn the_scheduler_queues_the_purges_on_their_interval_and_a_restart_does_no
 #[test]
 fn an_interval_of_zero_schedules_no_maintenance() {
     let mut settings = rgit_cove::config::Settings::default();
-    // The two maintenance tasks (sessions, repositories) and the LDAP synchronisation tick (E04.13).
-    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 3);
+    // The two maintenance tasks (sessions, repositories), the attachment cleanup (E15.1) and the LDAP
+    // synchronisation tick (E04.13).
+    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 4);
     settings.maintenance.interval_secs = 0;
-    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 2);
+    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 3);
     settings.maintenance.repository_interval_secs = 0;
     let rest = rgit_cove::jobs::schedules(&settings);
-    assert_eq!(rest.len(), 1, "only the LDAP synchronisation tick is left");
+    assert_eq!(rest.len(), 2, "the attachment cleanup and the LDAP tick are left");
 }

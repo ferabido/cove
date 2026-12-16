@@ -1955,7 +1955,7 @@ Schemas: [`snapshots/list_unreleased_tags.json`](../../crates/cove-mcp/snapshots
 Draft Markdown release notes for a tag from the merged pull requests and the commits since the previous tag (or previous_tag). Returns text only; nothing is saved. Pass the notes to create_release or update_release.
 
 - Effect: read-only
-- Token scopes: `write:repository`
+- Token scopes: `read:repository`
 - Output budget: 24 KiB
 
 Arguments:
