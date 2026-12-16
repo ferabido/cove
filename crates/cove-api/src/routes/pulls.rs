@@ -1,5 +1,8 @@
 //! Pull requests, their reviews and review requests: `/repos/{owner}/{repo}/pulls`.
 
+// The core's option structs are `#[non_exhaustive]`: they are built from `Default` and filled in.
+#![allow(clippy::field_reassign_with_default)]
+
 use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use cove_core::code::{DiffDetail, DiffFile, FileStatus};

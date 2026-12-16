@@ -121,6 +121,7 @@ async fn threads(api: &Api, actor: &Actor, cx: &PageCx, params: &Params, repo: O
         if since.is_some_and(|s| n.updated_at < s) || before.is_some_and(|b| n.updated_at > b) {
             continue;
         }
+        #[allow(clippy::map_entry)] // the lookup is async; an entry cannot be held across it
         if !repositories.contains_key(&n.repository.get()) {
             let found = repos::get_repository(&api.ctx, actor, RepoRef::Id(n.repository))
                 .await
