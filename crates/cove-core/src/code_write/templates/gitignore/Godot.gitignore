@@ -1,0 +1,15 @@
+# Godot 4 generated files
+.godot/
+
+# Godot 3 generated files
+.import/
+
+# Exports
+export.cfg
+export_credentials.cfg
+*.translation
+
+# Mono
+.mono/
+data_*/
+mono_crash.*.json

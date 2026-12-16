@@ -16,6 +16,7 @@
 //! | Service | Module | Returns |
 //! |---|---|---|
 //! | [`commit_files`] | `commit` | a [`CommitOutcome`]: the new commit or the paths that conflict |
+//! | [`initialize_repository`], [`init_templates`] | `init` | the first commit with README, `.gitignore`, license |
 //! | [`create_branch`], [`rename_branch`], [`delete_branch`], [`create_tag`], [`delete_tag`] | `refs` | a [`RefResult`] |
 //!
 //! # Identity
@@ -43,6 +44,7 @@
 //! when the commit starts (a race with another writer is retried a few times).
 
 mod commit;
+mod init;
 mod refs;
 
 use std::future::Future;
@@ -57,6 +59,10 @@ pub use commit::{
 use cove_git::write::{Identity, WriteError};
 use cove_store::ids::{RepoId, UserId};
 use cove_store::users as user_store;
+pub use init::{
+    InitTemplates, InitializeRepository, InitializeResult, LicenseTemplate, init_templates,
+    initialize_repository,
+};
 pub use refs::{
     CreateBranch, CreateTag, DeleteBranch, DeleteTag, RefAction, RefKind, RefResult, RenameBranch,
     create_branch, create_tag, delete_branch, delete_tag, rename_branch,
@@ -84,6 +90,8 @@ pub mod codes {
     pub const NAME_CONFLICT: &str = "name_conflict";
     /// The default branch cannot be deleted; make another branch the default first.
     pub const DEFAULT_BRANCH: &str = "default_branch";
+    /// The repository has commits already; only an empty repository can be initialized.
+    pub const NOT_EMPTY: &str = "not_empty";
 }
 
 /// Time for the git work of one write call (the deadline of the request, when earlier, cuts it short).

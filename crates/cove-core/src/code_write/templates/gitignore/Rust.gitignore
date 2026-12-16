@@ -1,0 +1,11 @@
+# Build output
+/target/
+
+# Backup files made by rustfmt
+**/*.rs.bk
+
+# Debug information
+*.pdb
+
+# Profiling output
+*.profraw

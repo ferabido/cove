@@ -117,3 +117,29 @@ delete_tag(DeleteTag { repo, name, expected })
   protection hook sees `Create`, `Delete` and `Rename` (with the new name as `target`).
 - Tests: `cargo test -p cove-git --test write_refs` (refs compared with `git for-each-ref`, tags with git's
   own, SHA-1 and SHA-256, eight racing creators/deleters), `cargo test -p cove-core --lib tests::code_write`.
+
+## Repository initialization (E07.10)
+
+`initialize_repository(ctx, actor, InitializeRepository { repo, readme, gitignore: Vec<name>, license: Option<spdx>,
+copyright_holder, default_branch, message }) -> InitializeResult { commit, files }` makes the first commit of
+a repository without commits through [`commit_files`](#commit-service-e078) (so it is a root commit on the
+default branch, authored by the actor and recorded as the first push). `init_templates()` lists the names.
+
+- Creating a repository stays `repos::create_repository` (E05.2); the new-repository form calls both. The
+  repository must be empty (checked on the disk, not the flag): `Conflict not_empty`. At least one of README,
+  `.gitignore` or license is needed (`Invalid readme/required`).
+- `README.md` is `# <name>` and the description. `.gitignore` joins the named templates (headed
+  `# --- Name ---` when there are several). `LICENSE` is the template with `{year}` (UTC year of the clock)
+  and `{holder}` (`copyright_holder`, else the acting user's name) filled in.
+- A `default_branch` different from the repository's changes that setting first (`update_repository`, so it
+  needs admin access) and starts the commit on that branch.
+- Templates are embedded files in `crates/cove-core/src/code_write/templates/`. **Licenses** (SPDX ids):
+  `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `CC0-1.0`, `ISC`, `MIT`, `MPL-2.0`, `Unlicense`. The copyleft
+  families (GPL, LGPL, AGPL) are left out on purpose (the project does not take them in, `deny.toml`); the four
+  long texts are the SPDX list's verbatim texts, listed in `THIRD-PARTY-NOTICES.md`. **`.gitignore`**: `C`,
+  `C++`, `CSharp`, `Go`, `Godot`, `Java`, `JetBrains`, `Linux`, `Node`, `Python`, `Rust`, `Unity`,
+  `VisualStudioCode`, `Windows`, `macOS` (short, written for this project). Names match without regard to case.
+- Tests: `cargo test -p cove-git --test write_commit the_first_commit_of_a_new_repository` (the same
+  three files committed with git into a SHA-1 and a SHA-256 repository give the same commit id);
+  `cargo test -p cove-core --lib code_write` (`the_first_commit_has_readme_gitignore_and_license...` for
+  both hash algorithms through the service, validation, access, joined templates).

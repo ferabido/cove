@@ -1,0 +1,20 @@
+# Compiled files
+*.class
+
+# Packages
+*.jar
+*.war
+*.ear
+
+# Build output
+target/
+build/
+out/
+.gradle/
+
+# Logs
+*.log
+
+# JVM crash logs
+hs_err_pid*
+replay_pid*

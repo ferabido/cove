@@ -1,0 +1,21 @@
+# Binaries and test binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Coverage output
+*.out
+coverage.txt
+
+# Dependency directory when vendoring is not committed
+vendor/
+
+# Workspace file
+go.work
+go.work.sum
+
+# Environment files
+.env

@@ -333,3 +333,16 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
+
+### License texts offered when a repository is initialized (SPDX license list)
+
+- Origin: the SPDX license list texts (https://spdx.org/licenses/, data licensed CC0-1.0), as shipped in the
+  Arch Linux `licenses` package: `Apache-2.0`, `MPL-2.0`, `Unlicense`, `CC0-1.0`
+- License: the texts are the license texts themselves, which their authors allow to be copied verbatim
+  (Apache-2.0, MPL-2.0, Unlicense and CC0-1.0 are all permissive for this use and contain no copyright of a
+  third party that needs a notice here)
+- Copyright: none claimed on the texts; `MIT`, `ISC`, `BSD-2-Clause` and `BSD-3-Clause` are the standard
+  short texts written out with `{year}` and `{holder}` placeholders
+- Used in: `crates/cove-core/src/code_write/templates/license/`
+- Changes: none to the four verbatim texts; the `.gitignore` templates beside them are written for this
+  project and port nothing
