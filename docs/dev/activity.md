@@ -33,3 +33,13 @@ what happened in their repositories and in those they watch at level `all`), `re
 (counts per kind and the most active users for a period), `contribution_heatmap` (E17.6).
 
 MCP tools: `list_activity`, `get_repository_activity`, `set_activity_privacy`. Web: `/-/activity`.
+
+## Heatmap and profile tabs (E17.6)
+
+`activity::contribution_heatmap(user)`: the days of the last 365 days (UTC) on which the user did something
+the actor may see, with the number of actions; days without actions are left out. The same visibility rules
+as the feeds apply, so private repositories and private activity are not counted.
+`activity::get_profile_readme(user)`: the README (`README.md`, `readme.md`, `README`) of the user's
+`.profile` repository, when the actor may read it (at most 64 KiB, Markdown source). Tools
+`get_contribution_heatmap` and `get_profile_readme`. The profile page `/{user}` has the tabs overview
+(heatmap, README, repositories), `?tab=activity` and `?tab=starred`.

@@ -16,8 +16,10 @@ use cove_core::users::{self, UserRef, UserSummary};
 use cove_core::{Ctx, Cursor, Error, PageRequest};
 use serde::Deserialize;
 
+use super::activity::ActivityRow;
 use super::dashboard::{RepoRow, row};
 use super::orgs;
+use super::profile_tabs;
 use super::shell::{Shell, sign_in_url};
 use crate::i18n;
 use crate::render;
@@ -96,6 +98,9 @@ fn next(base: &str, cursor: &Cursor) -> Option<String> {
 struct ProfileQuery {
     #[serde(default)]
     cursor: String,
+    /// `overview` (default), `activity` or `starred`.
+    #[serde(default)]
+    tab: String,
 }
 
 #[derive(Template)]
@@ -108,6 +113,11 @@ struct UserPage {
     website: String,
     joined: i64,
     own: bool,
+    /// `overview`, `activity` or `starred`.
+    tab: &'static str,
+    heatmap: Option<profile_tabs::Heatmap>,
+    readme: Option<String>,
+    activities: Vec<ActivityRow>,
     repos: Vec<RepoRow>,
     next_url: Option<String>,
 }
@@ -134,8 +144,42 @@ async fn profile(
         .await
         .unwrap_or_default();
     let base = format!("/{}", user.name);
-    let (repos, next_url) = repositories_of(&ctx, &viewer, &user.name, &query.cursor, &base).await;
+    let target = UserRef::Id(user.id);
+    let tab = match query.tab.as_str() {
+        "activity" => "activity",
+        "starred" => "starred",
+        _ => "overview",
+    };
+    let (repos, next_url, activities, heatmap, readme) = match tab {
+        "activity" => {
+            let (rows, next) = profile_tabs::activity_of(
+                &ctx,
+                &viewer,
+                &target,
+                &query.cursor,
+                &format!("{base}?tab=activity"),
+            )
+            .await;
+            let next = next.map(|url| url.replace("?tab=activity?", "?tab=activity&"));
+            (Vec::new(), next, rows, None, None)
+        }
+        "starred" => {
+            let (repos, next) = profile_tabs::starred_of(&ctx, &viewer, &target, &query.cursor, &base).await;
+            let next = next.map(|url| url.replacen('?', "?tab=starred&", 1));
+            (repos, next, Vec::new(), None, None)
+        }
+        _ => {
+            let (repos, next) = repositories_of(&ctx, &viewer, &user.name, &query.cursor, &base).await;
+            let heatmap = profile_tabs::heatmap_of(&ctx, &viewer, &target).await;
+            let readme = profile_tabs::readme_of(&ctx, &viewer, &target, &user.name).await;
+            (repos, next, Vec::new(), Some(heatmap), readme)
+        }
+    };
     render(&UserPage {
+        tab,
+        heatmap,
+        readme,
+        activities,
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         own: viewer.user_id() == Some(user.id),
         name: user.name,

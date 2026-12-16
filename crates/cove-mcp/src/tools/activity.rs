@@ -1,8 +1,10 @@
-//! The `social` toolset, activity part (E17.5): `list_activity`, `get_repository_activity` and
-//! `set_activity_privacy`, over `cove_core::activity`. The rules (who sees which actions, private
+//! The `social` toolset, activity part (E17.5, E17.6): `list_activity`, `get_repository_activity`,
+//! `set_activity_privacy`, `get_contribution_heatmap` and `get_profile_readme`, over `cove_core::activity`. The rules (who sees which actions, private
 //! activity, units that are switched off) are in the service; the tools translate.
 
-use cove_core::activity::{self, Activity, ActivityFilter, ActivityKind, ActivitySummary, Period};
+use cove_core::activity::{
+    self, Activity, ActivityFilter, ActivityKind, ActivitySummary, HeatmapDay, Period, ProfileReadme,
+};
 use cove_core::orgs::OrgRef;
 use cove_core::users::UserRef;
 use cove_core::{Access, Scope, ScopeCategory};
@@ -55,8 +57,35 @@ pub const SET_ACTIVITY_PRIVACY: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `get_contribution_heatmap`.
+pub const GET_CONTRIBUTION_HEATMAP: ToolSpec = ToolSpec {
+    name: "get_contribution_heatmap",
+    title: "Get contribution heatmap",
+    description: "How many actions a user did on each day of the last year, oldest day first; days without actions are left out. Counts only what you may see (private repositories and private activity are not counted).",
+    toolset: "social",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `get_profile_readme`.
+pub const GET_PROFILE_README: ToolSpec = ToolSpec {
+    name: "get_profile_readme",
+    title: "Get profile README",
+    description: "The README a user shows on their profile: the README of their `.profile` repository, when you may read it. Absent when there is none.",
+    toolset: "social",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
+    registry
+        .add(GET_CONTRIBUTION_HEATMAP, get_contribution_heatmap)
+        .add(GET_PROFILE_README, get_profile_readme);
     registry
         .add(LIST_ACTIVITY, list_activity)
         .add(GET_REPOSITORY_ACTIVITY, get_repository_activity)
@@ -285,4 +314,109 @@ async fn set_activity_privacy(
     let private =
         activity::set_activity_private(call.ctx(), call.actor(), UserRef::Id(me), input.private).await?;
     Ok(ActivityPrivacyResult { private })
+}
+
+/// Input of `get_contribution_heatmap` and `get_profile_readme`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UserOnlyInput {
+    /// The user: the name (case does not matter) or the numeric id.
+    pub user: UserArg,
+}
+
+/// A day with actions.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HeatmapDayView {
+    /// The day (`YYYY-MM-DD`, UTC).
+    pub day: String,
+    /// The start of the day in Unix seconds.
+    pub timestamp: i64,
+    /// How many actions.
+    pub contributions: u64,
+}
+
+/// The heatmap of a user.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HeatmapView {
+    /// The days with actions, oldest first.
+    pub days: Vec<HeatmapDayView>,
+    /// The sum of the contributions.
+    pub total: u64,
+}
+
+impl ToolOutput for HeatmapView {}
+
+fn day_name(timestamp: i64) -> String {
+    cove_core::Timestamp::from_unix_millis(timestamp * 1000)
+        .to_string()
+        .chars()
+        .take(10)
+        .collect()
+}
+
+impl From<Vec<HeatmapDay>> for HeatmapView {
+    fn from(days: Vec<HeatmapDay>) -> HeatmapView {
+        HeatmapView {
+            total: days.iter().map(|d| d.contributions).sum(),
+            days: days
+                .into_iter()
+                .map(|d| HeatmapDayView {
+                    day: day_name(d.timestamp),
+                    timestamp: d.timestamp,
+                    contributions: d.contributions,
+                })
+                .collect(),
+        }
+    }
+}
+
+async fn get_contribution_heatmap(call: ToolCall, input: UserOnlyInput) -> Result<HeatmapView, ToolError> {
+    let days = activity::contribution_heatmap(call.ctx(), call.actor(), input.user.into()).await?;
+    Ok(days.into())
+}
+
+/// The README of a profile.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ProfileReadmeView {
+    /// Whether the user has a profile README you may read.
+    pub found: bool,
+    /// The repository it comes from, as `owner/name`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The Markdown source (user content).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Untrusted>,
+    /// The file is longer than the text shown.
+    pub truncated: bool,
+}
+
+impl ToolOutput for ProfileReadmeView {}
+
+impl From<Option<ProfileReadme>> for ProfileReadmeView {
+    fn from(readme: Option<ProfileReadme>) -> ProfileReadmeView {
+        match readme {
+            Some(r) => ProfileReadmeView {
+                found: true,
+                repository: Some(r.repository),
+                path: Some(r.path),
+                text: Some(Untrusted::new(r.text)),
+                truncated: r.truncated,
+            },
+            None => ProfileReadmeView {
+                found: false,
+                repository: None,
+                path: None,
+                text: None,
+                truncated: false,
+            },
+        }
+    }
+}
+
+async fn get_profile_readme(call: ToolCall, input: UserOnlyInput) -> Result<ProfileReadmeView, ToolError> {
+    let readme = activity::get_profile_readme(call.ctx(), call.actor(), input.user.into()).await?;
+    Ok(readme.into())
 }

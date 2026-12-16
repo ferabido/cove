@@ -329,3 +329,72 @@ async fn pages_continue_after_their_cursor() {
     assert!(second.next_cursor.is_none());
     assert!(second.items[0].id < first.items[1].id);
 }
+
+async fn write_readme(f: &Fixture, repo: cove_store::ids::RepoId, text: &str) {
+    use crate::code_write::{self, CommitFiles, CommitOutcome, ExpectedFile, FileData, FileOp};
+    let done = code_write::commit_files(
+        f.ctx(),
+        &Actor::System,
+        CommitFiles {
+            repo: RepoRef::Id(repo),
+            branch: "main".to_owned(),
+            create_branch: true,
+            start: None,
+            expected_tip: None,
+            files: vec![FileOp::Write {
+                path: "README.md".into(),
+                content: FileData::Text(text.to_owned()),
+                mode: None,
+                expect: ExpectedFile::Any,
+            }],
+            message: "readme".to_owned(),
+            signoff: false,
+            allow_empty: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(done, CommitOutcome::Committed(_)));
+}
+
+#[tokio::test]
+async fn the_profile_readme_comes_from_the_dot_profile_repository() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let ctx = f.ctx();
+    let readme = |viewer: Actor| async move {
+        activity::get_profile_readme(ctx, &viewer, UserRef::Name("alice".into()))
+            .await
+            .unwrap()
+    };
+    assert!(readme(bob.clone()).await.is_none());
+    let repo = f.create(f.alice, ".profile", Visibility::Private).await.id;
+    assert!(readme(alice.clone()).await.is_none(), "empty repository");
+    write_readme(&f, repo, "# Hello\n").await;
+    let own = readme(alice.clone()).await.unwrap();
+    assert_eq!(
+        (own.repository.as_str(), own.text.as_str()),
+        ("alice/.profile", "# Hello\n")
+    );
+    assert!(
+        readme(bob.clone()).await.is_none(),
+        "a private .profile stays private"
+    );
+    let preview =
+        crate::repos::preview_visibility_change(f.ctx(), &alice, RepoRef::Id(repo), Visibility::Public)
+            .await
+            .unwrap();
+    crate::repos::change_visibility(
+        f.ctx(),
+        &alice,
+        crate::repos::ChangeVisibility {
+            repo: RepoRef::Id(repo),
+            visibility: Visibility::Public,
+            confirm: preview.confirm,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(readme(bob).await.is_some());
+}
