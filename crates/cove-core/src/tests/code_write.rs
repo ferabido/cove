@@ -570,3 +570,345 @@ async fn the_protection_hook_is_asked_before_anything_is_written() {
     .unwrap();
     assert_eq!(branches.items[0].author, "Alice Liddell");
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Branches and tags (E07.9)
+
+use crate::code_write::{
+    CreateBranch, CreateTag, DeleteBranch, DeleteTag, RefAction, RefKind, RenameBranch, create_branch,
+    create_tag, delete_branch, delete_tag, rename_branch,
+};
+
+async fn seeded(f: &Fixture, name: &str) -> (RepoRef, code_write::CommitResult) {
+    let alice = user(f.alice, false);
+    let repo = f.create(f.alice, name, Visibility::Public).await;
+    let r = RepoRef::Id(repo.id);
+    let first = committed(
+        f.ctx(),
+        &alice,
+        commit(&r, "main", vec![put("a.txt", "a\n")], "First"),
+    )
+    .await;
+    (r, first)
+}
+
+fn branch_of(repo: &RepoRef, name: &str, start: Option<&str>) -> CreateBranch {
+    CreateBranch {
+        repo: repo.clone(),
+        name: name.into(),
+        start: start.map(str::to_owned),
+    }
+}
+
+#[tokio::test]
+async fn branches_are_created_renamed_and_deleted_and_the_default_branch_is_kept() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let (repo, first) = seeded(&f, "demo").await;
+    f.take_events();
+
+    let made = create_branch(f.ctx(), &alice, branch_of(&repo, "feature/x", None))
+        .await
+        .unwrap();
+    assert_eq!(made.reference, "refs/heads/feature/x");
+    assert_eq!(made.action, RefAction::Created);
+    assert_eq!(made.new.as_deref(), Some(first.commit.as_str()));
+    assert_eq!(made.commit.as_deref(), Some(first.commit.as_str()));
+    let events = f.take_events();
+    let pushed = events
+        .iter()
+        .find_map(|e| match &e.event {
+            Event::RepositoryPushed(p) => Some(p.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(pushed.refs.len(), 1);
+    assert_eq!(pushed.refs[0].name, "refs/heads/feature/x");
+    assert_eq!(
+        (pushed.refs[0].old.as_deref(), pushed.refs[0].new.as_deref()),
+        (None, Some(first.commit.as_str()))
+    );
+
+    // Errors.
+    assert_eq!(
+        create_branch(f.ctx(), &alice, branch_of(&repo, "feature/x", None))
+            .await
+            .unwrap_err(),
+        Error::conflict(write_codes::BRANCH_EXISTS)
+    );
+    assert_eq!(
+        create_branch(f.ctx(), &alice, branch_of(&repo, "feature", None))
+            .await
+            .unwrap_err(),
+        Error::conflict(write_codes::NAME_CONFLICT)
+    );
+    assert_eq!(
+        create_branch(f.ctx(), &alice, branch_of(&repo, "y", Some("nope")))
+            .await
+            .unwrap_err(),
+        Error::invalid("start", codes::UNKNOWN)
+    );
+    for bad in ["", "-x", "a..b", "HEAD", "x y"] {
+        assert!(
+            matches!(
+                create_branch(f.ctx(), &alice, branch_of(&repo, bad, None)).await,
+                Err(Error::Invalid { .. })
+            ),
+            "{bad:?}"
+        );
+    }
+
+    // Rename.
+    let renamed = rename_branch(
+        f.ctx(),
+        &alice,
+        RenameBranch {
+            repo: repo.clone(),
+            name: "feature/x".into(),
+            new_name: "feature/y".into(),
+            expected_tip: Some(first.commit.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(renamed.action, RefAction::Renamed);
+    assert_eq!(renamed.reference, "refs/heads/feature/y");
+    assert_eq!(
+        renamed.previous_reference.as_deref(),
+        Some("refs/heads/feature/x")
+    );
+    let events = f.take_events();
+    let pushed = events
+        .iter()
+        .find_map(|e| match &e.event {
+            Event::RepositoryPushed(p) if p.refs.len() == 2 => Some(p.clone()),
+            _ => None,
+        })
+        .expect("a rename is a push of two references");
+    assert_eq!(pushed.refs[0].new, None);
+    assert_eq!(pushed.refs[1].old, None);
+
+    // Renaming the default branch needs admin access and moves the default branch.
+    let carol = make_user(&f, "carol").await;
+    collaborate(&f, repo_id(&repo), carol, Role::Write).await;
+    let rename_default = |name: &str| RenameBranch {
+        repo: repo.clone(),
+        name: "main".into(),
+        new_name: name.into(),
+        expected_tip: None,
+    };
+    assert_eq!(
+        rename_branch(f.ctx(), &user(carol, false), rename_default("trunk"))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    rename_branch(f.ctx(), &alice, rename_default("trunk"))
+        .await
+        .unwrap();
+    let shown = repos::get_repository(f.ctx(), &alice, repo.clone())
+        .await
+        .unwrap();
+    assert_eq!(shown.default_branch, "trunk");
+    assert_eq!(text(f.ctx(), &alice, &repo, "HEAD", "a.txt").await, "a\n");
+    // The default branch is never deleted.
+    assert_eq!(
+        delete_branch(
+            f.ctx(),
+            &alice,
+            DeleteBranch {
+                repo: repo.clone(),
+                name: "trunk".into(),
+                expected_tip: None
+            }
+        )
+        .await
+        .unwrap_err(),
+        Error::conflict(write_codes::DEFAULT_BRANCH)
+    );
+
+    // Delete: a stale tip changes nothing, the right one deletes.
+    let second = committed(
+        f.ctx(),
+        &alice,
+        commit(&repo, "feature/y", vec![put("b.txt", "b")], "Second"),
+    )
+    .await;
+    let stale = delete_branch(
+        f.ctx(),
+        &alice,
+        DeleteBranch {
+            repo: repo.clone(),
+            name: "feature/y".into(),
+            expected_tip: Some(first.commit.clone()),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale, Error::conflict(write_codes::REFERENCE_CHANGED));
+    let gone = delete_branch(
+        f.ctx(),
+        &alice,
+        DeleteBranch {
+            repo: repo.clone(),
+            name: "feature/y".into(),
+            expected_tip: Some(second.commit.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!((gone.action, gone.kind), (RefAction::Deleted, RefKind::Branch));
+    assert_eq!(gone.old.as_deref(), Some(second.commit.as_str()));
+    assert_eq!(gone.new, None);
+    assert_eq!(
+        delete_branch(
+            f.ctx(),
+            &alice,
+            DeleteBranch {
+                repo: repo.clone(),
+                name: "feature/y".into(),
+                expected_tip: None
+            }
+        )
+        .await
+        .unwrap_err(),
+        Error::invalid("name", codes::UNKNOWN)
+    );
+}
+
+fn repo_id(repo: &RepoRef) -> crate::RepoId {
+    match repo {
+        RepoRef::Id(id) => *id,
+        RepoRef::Name { .. } => panic!("by id"),
+    }
+}
+
+#[tokio::test]
+async fn tags_are_created_lightweight_or_annotated_and_deleted() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let (repo, first) = seeded(&f, "demo").await;
+    let tag = |name: &str, message: Option<&str>| CreateTag {
+        repo: repo.clone(),
+        name: name.into(),
+        target: None,
+        message: message.map(str::to_owned),
+    };
+    let light = create_tag(f.ctx(), &alice, tag("v1", None)).await.unwrap();
+    assert!(!light.annotated);
+    assert_eq!(light.new.as_deref(), Some(first.commit.as_str()));
+    let note = create_tag(f.ctx(), &alice, tag("v2", Some("Release two\n")))
+        .await
+        .unwrap();
+    assert!(note.annotated);
+    assert_ne!(
+        note.new.as_deref(),
+        Some(first.commit.as_str()),
+        "a tag object of its own"
+    );
+    assert_eq!(note.commit.as_deref(), Some(first.commit.as_str()));
+
+    let listed = code::list_tags(
+        f.ctx(),
+        &alice,
+        code::ListTags {
+            repo: repo.clone(),
+            query: None,
+            divergence: false,
+            page: PageRequest::first(),
+        },
+    )
+    .await
+    .unwrap();
+    let v2 = listed.items.iter().find(|t| t.name == "v2").unwrap();
+    assert_eq!(v2.tag_object.as_deref(), note.new.as_deref());
+    assert_eq!(v2.commit, first.commit);
+
+    assert_eq!(
+        create_tag(f.ctx(), &alice, tag("v1", None)).await.unwrap_err(),
+        Error::conflict(write_codes::TAG_EXISTS)
+    );
+    assert_eq!(
+        create_tag(f.ctx(), &alice, tag("v3", Some("   ")))
+            .await
+            .unwrap_err(),
+        Error::invalid("message", codes::REQUIRED)
+    );
+    let mut missing = tag("v4", None);
+    missing.target = Some("no-such".into());
+    assert_eq!(
+        create_tag(f.ctx(), &alice, missing).await.unwrap_err(),
+        Error::invalid("target", codes::UNKNOWN)
+    );
+
+    // Delete the annotated tag with the wrong and then the right object.
+    let del = |expected: Option<&str>| DeleteTag {
+        repo: repo.clone(),
+        name: "v2".into(),
+        expected: expected.map(str::to_owned),
+    };
+    assert_eq!(
+        delete_tag(f.ctx(), &alice, del(Some(&first.commit)))
+            .await
+            .unwrap_err(),
+        Error::conflict(write_codes::REFERENCE_CHANGED)
+    );
+    let gone = delete_tag(f.ctx(), &alice, del(note.new.as_deref()))
+        .await
+        .unwrap();
+    assert!(gone.annotated);
+    assert_eq!(gone.commit.as_deref(), Some(first.commit.as_str()));
+    assert_eq!(
+        delete_tag(f.ctx(), &alice, del(None)).await.unwrap_err(),
+        Error::invalid("name", codes::UNKNOWN)
+    );
+    delete_tag(
+        f.ctx(),
+        &alice,
+        DeleteTag {
+            repo: repo.clone(),
+            name: "v1".into(),
+            expected: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // Access: a reader cannot create tags or branches.
+    let bob = user(f.bob, false);
+    assert_eq!(
+        create_tag(f.ctx(), &bob, tag("v9", None)).await.unwrap_err(),
+        Error::Forbidden
+    );
+    assert_eq!(
+        create_branch(f.ctx(), &bob, branch_of(&repo, "b", None))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+}
+
+#[tokio::test]
+async fn concurrent_branch_creations_have_one_winner() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let (repo, _first) = seeded(&f, "demo").await;
+    let mut tasks = Vec::new();
+    for _ in 0..6 {
+        let ctx = f.ctx().clone();
+        let actor = alice.clone();
+        let input = branch_of(&repo, "race", None);
+        tasks.push(tokio::spawn(
+            async move { create_branch(&ctx, &actor, input).await },
+        ));
+    }
+    let (mut won, mut lost) = (0, 0);
+    for t in tasks {
+        match t.await.unwrap() {
+            Ok(_) => won += 1,
+            Err(e) if e == Error::conflict(write_codes::BRANCH_EXISTS) => lost += 1,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+    assert_eq!((won, lost), (1, 5));
+}

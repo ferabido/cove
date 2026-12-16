@@ -16,6 +16,7 @@
 //! | Service | Module | Returns |
 //! |---|---|---|
 //! | [`commit_files`] | `commit` | a [`CommitOutcome`]: the new commit or the paths that conflict |
+//! | [`create_branch`], [`rename_branch`], [`delete_branch`], [`create_tag`], [`delete_tag`] | `refs` | a [`RefResult`] |
 //!
 //! # Identity
 //!
@@ -42,6 +43,7 @@
 //! when the commit starts (a race with another writer is retried a few times).
 
 mod commit;
+mod refs;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -55,6 +57,10 @@ pub use commit::{
 use cove_git::write::{Identity, WriteError};
 use cove_store::ids::{RepoId, UserId};
 use cove_store::users as user_store;
+pub use refs::{
+    CreateBranch, CreateTag, DeleteBranch, DeleteTag, RefAction, RefKind, RefResult, RenameBranch,
+    create_branch, create_tag, delete_branch, delete_tag, rename_branch,
+};
 
 use crate::actor::Actor;
 use crate::ctx::Ctx;
@@ -70,6 +76,14 @@ pub mod codes {
     pub const BRANCH_EXISTS: &str = "branch_exists";
     /// The change would leave the tree as it is.
     pub const NOTHING_TO_COMMIT: &str = "nothing_to_commit";
+    /// A reference is not where the caller expected it, or it moved while the change was made.
+    pub const REFERENCE_CHANGED: &str = "reference_changed";
+    /// A tag of that name exists.
+    pub const TAG_EXISTS: &str = "tag_exists";
+    /// Another reference clashes with the name: `a` exists and `a/b` is asked for, or the other way round.
+    pub const NAME_CONFLICT: &str = "name_conflict";
+    /// The default branch cannot be deleted; make another branch the default first.
+    pub const DEFAULT_BRANCH: &str = "default_branch";
 }
 
 /// Time for the git work of one write call (the deadline of the request, when earlier, cuts it short).
@@ -243,6 +257,10 @@ pub(crate) fn write_error(repo: RepoId, what: &'static str, error: WriteError) -
         WriteError::NothingToCommit => Error::conflict(codes::NOTHING_TO_COMMIT),
         WriteError::InvalidInput => Error::invalid("input", base_codes::INVALID),
         WriteError::InvalidName => Error::invalid("branch", base_codes::INVALID),
+        WriteError::TagExists => Error::conflict(codes::TAG_EXISTS),
+        WriteError::TagNotFound => Error::invalid("name", base_codes::UNKNOWN),
+        WriteError::NameConflict => Error::conflict(codes::NAME_CONFLICT),
+        WriteError::IsHead => Error::conflict(codes::DEFAULT_BRANCH),
         WriteError::Conflicts(_) => {
             tracing::error!(repo = %repo, what, "path conflicts reached the generic error mapping");
             Error::Internal

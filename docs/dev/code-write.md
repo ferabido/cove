@@ -83,3 +83,37 @@ the same commit id** (fixed identity and time); also `-s`, a new branch, every c
 and tip, eight concurrent commits (all land) and six based on one tip (exactly one wins), root commits.
 `cargo test -p cove-core --lib tests::code_write`: access matrix, validation, events like a push, first
 commit of an empty repository, identity, conflicts, the protection hook.
+
+## Branches and tags (E07.9)
+
+```text
+create_branch(CreateBranch { repo, name, start })                       // start default: the default branch
+rename_branch(RenameBranch { repo, name, new_name, expected_tip })
+delete_branch(DeleteBranch { repo, name, expected_tip })
+create_tag(CreateTag { repo, name, target, message })                   // a message makes it annotated
+delete_tag(DeleteTag { repo, name, expected })
+-> RefResult { kind, action: created|renamed|deleted, name, reference, previous_reference, old, new, commit, annotated }
+```
+
+- Every change is a reference transaction with an expected old value (`create` expects the name to be free,
+  `delete` expects what the caller read or, without that, what the reference held when the call started). A
+  reference that moved is `Conflict reference_changed`; a branch or tag that exists is `branch_exists` /
+  `tag_exists`; a name that clashes with another reference (`a` and `a/b`) is `name_conflict`; a missing one
+  is `Invalid name/unknown`.
+- Names follow the repository rules of branch names (`repos::rules::check_branch`): no `..`, spaces, `~^:?*[`,
+  leading `-` or `.`, `.lock` suffix, `HEAD`.
+- **The default branch** cannot be deleted (`Conflict default_branch`; the git layer also refuses to delete the
+  branch `HEAD` points at). Renaming it needs admin access, moves `HEAD` and stores the new default branch
+  (`Event::RepositoryUpdated`). The library cannot move `HEAD` and delete its target in one transaction, so
+  that rename is two transactions (create the new branch and point `HEAD` at it, then delete the old one,
+  undoing the first when the second fails).
+- A rename is one transaction (create the new name, delete the old one with the old tip as expected value);
+  it does not carry a reflog or `branch.<name>.*` settings, the forge keeps none.
+- An **annotated tag** is written by a handle whose environment carries the actor as committer
+  (`GIT_COMMITTER_NAME`, `_EMAIL`, `_DATE`), so the tagger is the acting user and the time the clock's; the
+  message is cleaned as `git tag -m` does. The same tag made with git (same message, tagger and time) has
+  the same object id (tested).
+- Every service records the change like a push (`RepositoryPushed`; a rename lists two references); the
+  protection hook sees `Create`, `Delete` and `Rename` (with the new name as `target`).
+- Tests: `cargo test -p cove-git --test write_refs` (refs compared with `git for-each-ref`, tags with git's
+  own, SHA-1 and SHA-256, eight racing creators/deleters), `cargo test -p cove-core --lib tests::code_write`.
