@@ -1,0 +1,87 @@
+{#- The diff component (src/code_pages/diff.rs). The page struct has a field `diff: DiffBlock`; the page adds
+    css/code/diff.css and js/diff.js to its head. -#}
+{% import "layout/macros.html" as m %}
+{% import "code/diff_rows.html" as d %}
+<div class="diff" id="diff">
+{%- if diff.first %}
+<div class="diff-toolbar cluster" id="diff-toolbar">
+{%- if let Some(t) = diff.totals %}
+<span class="diff-summary" id="diff-summary">{{ crate::i18n::tn("diff.files_changed", t.files) }} <span class="diff-add-count">+{{ t.insertions }}</span> <span class="diff-del-count">&minus;{{ t.deletions }}</span>{% if t.partial %} <span class="muted">{{ crate::i18n::t("diff.partial") }}</span>{% endif %}</span>
+{%- endif %}
+<span class="diff-toggles cluster">
+<a class="btn btn-sm" id="view-unified" href="{{ diff.toolbar.unified_url }}" aria-pressed="{% if diff.toolbar.split %}false{% else %}true{% endif %}">{{ crate::i18n::t("diff.unified") }}</a>
+<a class="btn btn-sm" id="view-split" href="{{ diff.toolbar.split_url }}" aria-pressed="{% if diff.toolbar.split %}true{% else %}false{% endif %}">{{ crate::i18n::t("diff.split") }}</a>
+<a class="btn btn-sm" id="whitespace-toggle" href="{{ diff.toolbar.whitespace_url }}" aria-pressed="{% if diff.toolbar.ignore_ws %}true{% else %}false{% endif %}">{% if diff.toolbar.ignore_ws %}{{ crate::i18n::t("diff.show_whitespace") }}{% else %}{{ crate::i18n::t("diff.hide_whitespace") }}{% endif %}</a>
+</span>
+</div>
+{%- if let Some((path, url)) = diff.toolbar.path_filter %}
+<p class="diff-filter muted" id="diff-filter">{{ crate::i18n::tf("diff.only_path", "path", path) }} <a href="{{ url }}">{{ crate::i18n::t("diff.show_all") }}</a></p>
+{%- endif %}
+{%- if diff.rename_limit %}<p class="muted" id="diff-rename-limit">{{ crate::i18n::t("diff.rename_limit") }}</p>{% endif %}
+{%- endif %}
+{%- if diff.empty %}
+<p class="box box-body muted" id="diff-empty">{{ crate::i18n::t("diff.empty") }}</p>
+{%- else %}
+<div class="diff-layout{% if diff.first && !diff.tree.is_empty() %} has-tree{% endif %}">
+{%- if diff.first && !diff.tree.is_empty() %}
+<nav class="diff-tree box" id="diff-tree" aria-label="{{ crate::i18n::t("diff.tree") }}">
+<div class="box-header"><strong>{{ crate::i18n::tn("diff.tree_files", diff.tree_count) }}</strong> <span class="muted diff-viewed-count" id="diff-viewed-count" hidden></span></div>
+<div class="box-body diff-tree-body">{{ diff.tree|safe }}
+{%- if diff.tree_more > 0 %}<p class="muted">{{ crate::i18n::tn("diff.tree_more", diff.tree_more) }}</p>{% endif %}</div>
+</nav>
+{%- endif %}
+<div class="diff-files" id="diff-files">
+<div class="diff-chunk" id="{{ diff.chunk_id }}">
+{%- for f in diff.files %}
+<details class="diff-file box" id="{{ f.id }}" open data-path="{{ f.path }}">
+<summary class="diff-file-head">
+<span class="diff-status diff-status-{{ f.status }}">{{ f.status_label }}</span>
+<code class="diff-path">{% if let Some(old) = f.old_path %}{{ old }} &rarr; {% endif %}{{ f.path }}</code>
+{%- if let Some(s) = f.similarity %}<span class="muted">{{ s }}%</span>{% endif %}
+{%- if let Some(note) = f.mode_note %}<span class="muted diff-mode">{{ note }}</span>{% endif %}
+<span class="diff-counts">{% if !f.insertions.is_empty() %}<span class="diff-add-count">+{{ f.insertions }}</span> {% endif %}{% if !f.deletions.is_empty() %}<span class="diff-del-count">&minus;{{ f.deletions }}</span>{% endif %}</span>
+<span class="diff-file-nav">
+{%- if let Some(p) = f.prev %}<a href="#{{ p }}" data-diff-prev aria-label="{{ crate::i18n::t("diff.prev_file") }}">{{ m::icon_sm("chevron-left") }}</a>{% endif %}
+{%- if let Some(n) = f.next %}<a href="#{{ n }}" data-diff-next aria-label="{{ crate::i18n::t("diff.next_file") }}">{{ m::icon_sm("chevron-right") }}</a>{% endif %}
+<label class="diff-viewed" hidden><input type="checkbox" data-viewed="{{ f.path }}"> {{ crate::i18n::t("diff.viewed") }}</label>
+</span>
+</summary>
+{%- if f.continued %}<p class="diff-note muted">{{ crate::i18n::t("diff.continued") }}</p>{% endif %}
+{%- if let Some(img) = f.image %}
+<div class="diff-images">
+{%- if let Some(url) = img.old %}<figure><figcaption class="muted">{{ crate::i18n::t("diff.image_old") }}</figcaption><img class="diff-image" src="{{ url }}" alt="{{ crate::i18n::t("diff.image_old") }}" loading="lazy"></figure>{% endif %}
+{%- if let Some(url) = img.new %}<figure><figcaption class="muted">{{ crate::i18n::t("diff.image_new") }}</figcaption><img class="diff-image" src="{{ url }}" alt="{{ crate::i18n::t("diff.image_new") }}" loading="lazy"></figure>{% endif %}
+</div>
+{%- endif %}
+{%- if f.sections.is_empty() %}
+{%- if f.binary && f.image.is_none() %}<p class="diff-note muted">{{ crate::i18n::t("diff.binary") }}</p>
+{%- else if !f.binary %}<p class="diff-note muted">{{ crate::i18n::t("diff.no_content_change") }}</p>{% endif %}
+{%- else %}
+<div class="diff-scroll">
+<table class="diff-table {% if diff.split %}diff-split{% else %}diff-unified{% endif %}">
+{%- for s in f.sections %}
+{%- if let Some(gap) = s.gap %}
+<tbody class="diff-gap" id="{{ gap.id }}">{{ d::gap_row(&gap) }}</tbody>
+{%- endif %}
+{%- if let Some(h) = s.hunk %}
+<tbody class="diff-hunk">
+<tr class="diff-hunk-head"><td colspan="4"><code>{{ h.header }}</code></td></tr>
+{%- if diff.split %}{{ d::split_rows(&h.split) }}{% else %}{{ d::unified_rows(&h.rows) }}{% endif %}
+{%- if h.truncated %}<tr class="diff-hunk-cut"><td colspan="4" class="muted">{{ crate::i18n::t("diff.hunk_cut") }}</td></tr>{% endif %}
+</tbody>
+{%- endif %}
+{%- endfor %}
+</table>
+</div>
+{%- endif %}
+{%- if f.continues %}<p class="diff-note muted">{{ crate::i18n::t("diff.continues") }}</p>{% endif %}
+</details>
+{%- endfor %}
+{%- if let Some(more) = diff.more %}
+<div class="diff-more" id="{{ more.id }}"><a class="btn" href="{{ more.url }}" data-diff-swap="{{ more.id }}">{{ crate::i18n::t("diff.load_more") }}</a></div>
+{%- endif %}
+</div>
+</div>
+</div>
+{%- endif %}
+</div>

@@ -36,7 +36,7 @@ pub(crate) const MAX_VIEW_BYTES: u64 = 512 * 1024;
 /// Text files with more lines than this are offered raw.
 pub(crate) const MAX_VIEW_LINES: u32 = 20_000;
 
-static HIGHLIGHTER: LazyLock<Highlighter> = LazyLock::new(Highlighter::default);
+pub(crate) static HIGHLIGHTER: LazyLock<Highlighter> = LazyLock::new(Highlighter::default);
 
 /// `?wrap=1` wraps long lines.
 fn wants_wrap(uri: &str) -> bool {

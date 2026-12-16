@@ -447,3 +447,39 @@ exists `file::interim_routes` serves `/{owner}/{repo}/src/{branch|tag|commit}/{r
 - **Links** show the target (a link when the path stays inside the repository), **submodules** their commit,
   **LFS pointers** a placeholder with object id and size (`#lfs`).
 - Tests: `cargo test -p cove-web --test code_file` (helpers in `tests/code_support/`).
+
+## Diff component (E07.21, E07.23)
+
+`code_pages/diff.rs`, templates `templates/code/diff.html` (the component), `code/diff_rows.html` (row macros) and
+`pages/code/diff_context.html` (the expansion fragment), style `css/code/diff.css`, script `js/diff.js`. The module
+documentation of `diff.rs` is the contract; in short, a page that shows a diff (the commit page, the compare view,
+later the pull request pages) does this:
+
+1. `DiffOptions::from_query(&DiffQuery)`: `view=split`, `w=1` (ignore white space), `path=` (one file or
+   directory), `cursor=` and `chunk=` of a later chunk. State is in the URL; every toggle is a plain link.
+2. Calls `get_diff` or `compare` with `DiffOptions::service_view()` (hunks with intra-line marks, 50 files or
+   2,000 lines per chunk) and, on the first chunk of a diff that has more chunks, once more with
+   `stats_view()` (statistics of up to 300 files) for the tree.
+3. `diff::build(&Source { owner, name, page: PageUrl }, &diff, stats, &opts)` gives the `DiffBlock`; the page's
+   template has the field `diff` and `{% include "code/diff.html" %}`, and adds the stylesheet and `js/diff.js`.
+
+- **Highlighting** is per hunk and side (old side: context and deleted lines; new side: context and added
+  lines), by `cove-markup`, cached by blob id and line range, on the blocking pool. **Intra-line** marks of the
+  service are laid over the highlighted HTML (`mark_changes`): a mark never spans a tag.
+- **Context** is expanded lazily: hidden lines before, between and after hunks are `tbody.diff-gap` rows with
+  links to `GET /{owner}/{repo}/-/diff-context?commit&path&from&to&d&dir=all|up|down&view&id`, a complete page
+  holding the element `#<id>` with the lines (read from the new side with `code::read_file` at the new commit;
+  `d` is the offset to the old line numbers). Up to 100 hidden lines expand at once, more by 50 from either side;
+  the end of a file is unknown and expands downwards. `js/diff.js` replaces the gap in place
+  (`a[data-diff-swap]`, no history entry); without it the link opens the fragment page.
+- **Images** (by extension) are shown before and after from the raw endpoint, next to the text diff (SVG).
+- **Beyond the limits**: the next chunk is `#diff-chunk-N`, a link with the service's cursor
+  (`?cursor=..&chunk=N`) that `js/diff.js` loads in place; it is also an ordinary page. A file continued on the
+  next chunk says so (and its anchor gets the number of the first hunk as a suffix).
+- **Collapse**: every file is a `<details open>`.
+- **Tree** (E07.23): nested `<details>` of the changed files (open to the first level, entirely up to 60
+  files) beside the diff; a file on the current chunk links to its anchor `#diff-<hash of path>`, others to
+  `?path=` (a one-file view). It lists at most 300 files and says how many more there are. Narrow screens put
+  it above the diff. Every file header has previous and next links (anchors).
+- **Tests**: `cargo test -p cove-web --lib code_pages::diff` (marks, split pairing, gaps, ids) and the page
+  tests of the commit page, `cargo test -p cove-web --test code_commit`.
