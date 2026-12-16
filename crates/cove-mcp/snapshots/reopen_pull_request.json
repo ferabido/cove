@@ -53,6 +53,42 @@
   },
   "output": {
     "$defs": {
+      "BlockerView": {
+        "description": "One thing that stops a merge.",
+        "properties": {
+          "code": {
+            "description": "`merge_restricted`, `approvals_required`, `changes_requested`, `status_missing`, `status_failed`,\n`status_pending` or `not_up_to_date`.",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "The context of a status blocker (user content)."
+          },
+          "count": {
+            "description": "Standing change requests.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "have": {
+            "description": "Approvals that count now.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "need": {
+            "description": "Approvals needed.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "description": "The state of a failed or pending status.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "BranchView": {
         "description": "A branch and the commit it was at when last looked at.",
         "properties": {
@@ -188,6 +224,13 @@
       "base": {
         "$ref": "#/$defs/BranchView",
         "description": "The base branch."
+      },
+      "blockers": {
+        "description": "What the protection rules of the base branch say stops a merge now (for you); `explain_protection`\ngives the details. Only get_pull_request fills it.",
+        "items": {
+          "$ref": "#/$defs/BlockerView"
+        },
+        "type": "array"
       },
       "body": {
         "$ref": "#/$defs/Untrusted",

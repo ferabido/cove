@@ -69,7 +69,7 @@ spec!(
     GET_PULL_REQUEST,
     "get_pull_request",
     "Get a pull request",
-    "Get one pull request by repository and number: state, branches and tips, mergeability (checking, mergeable, conflict with files, already_merged, unrelated, unavailable), the merge facts, checks (empty until CI exists), labels, assignees, the repository's allowed merge styles and the first page of its timeline (pushes, force pushes, comments, merge). Changes: get_pull_request_diff; commits: list_pull_request_commits.",
+    "Get one pull request by repository and number: state, branches and tips, mergeability (checking, mergeable, conflict with files, already_merged, unrelated, unavailable), the merge facts, checks (the commit statuses), blockers (what the protection rules of the base branch say stops a merge), labels, assignees, the repository's allowed merge styles and the first page of its timeline (pushes, force pushes, comments, merge). Changes: get_pull_request_diff; commits: list_pull_request_commits.",
     Effect::Read,
     READ_SCOPES
 );
@@ -109,7 +109,7 @@ spec!(
     MERGE_PULL_REQUEST,
     "merge_pull_request",
     "Merge a pull request",
-    "Merge an open pull request into its base with style merge (merge commit), squash (one commit, authored by the pull request's author), rebase (commits replayed on the base) or fast_forward_only; the repository decides which are allowed and the default. delete_branch removes the head branch in the same step. Needs write access. confirm must be owner/name#number. The base must not have moved (pin it with expected_base/expected_head): conflicts come back as status conflict with their files and nothing changes. Merging into the default branch closes issues named by closing keywords (fixes #1).",
+    "Merge an open pull request with style merge, squash, rebase or fast_forward_only (the repository decides which are allowed). delete_branch removes the head branch too. Needs write access. confirm must be owner/name#number. Pin the base with expected_base/expected_head; conflicts come back as status conflict and change nothing. Closes issues named by closing keywords (fixes #1). Branch protection can refuse with the code of the first blocker (see explain_protection); an administrator it does not bind may pass override_protection, which is recorded.",
     Effect::Destructive { idempotent: false },
     WRITE_SCOPES
 );
@@ -378,6 +378,10 @@ pub struct PullView {
     pub checkout: String,
     /// The commit statuses of the head commit.
     pub checks: ChecksView,
+    /// What the protection rules of the base branch say stops a merge now (for you); `explain_protection`
+    /// gives the details. Only get_pull_request fills it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<crate::tools::protection::BlockerView>,
     /// The number of comments.
     pub comment_count: u64,
     /// Label names.
@@ -399,6 +403,11 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
     let labels = issues::list_issue_labels(call.ctx(), call.actor(), reference.clone()).await?;
     let assignees = issues::list_assignees(call.ctx(), call.actor(), reference).await?;
     let state: PullStateView = pull.pull_state.into();
+    let blockers = pull
+        .blockers
+        .iter()
+        .map(crate::tools::protection::BlockerView::from)
+        .collect();
     let checks = match pull.status {
         None => ChecksView {
             state: "none",
@@ -457,6 +466,7 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
         merged_at: pull.merged_at.map(|at| at.to_string()),
         merge_commit: pull.merge_commit,
         checks,
+        blockers,
         comment_count: issue.comment_count,
         labels: labels.into_iter().take(BRIEF_MAX).map(|l| l.name).collect(),
         assignees: assignees.into_iter().take(BRIEF_MAX).map(|u| u.name).collect(),
@@ -1128,6 +1138,10 @@ pub struct MergePullRequestInput {
     /// The base commit you looked at: refuse (conflict branch_changed) when the base moved.
     #[serde(default)]
     pub expected_base: Option<String>,
+    /// Merge although protection rules name blockers (approvals, checks, ...). Only an administrator the
+    /// rule does not bind may; what was overridden is recorded in the timeline.
+    #[serde(default)]
+    pub override_protection: bool,
     /// Must be `owner/name#number` of the pull request (the repository without regard to case).
     pub confirm: String,
 }
@@ -1183,6 +1197,7 @@ async fn merge_pull_request(call: ToolCall, input: MergePullRequestInput) -> Res
             delete_branch: input.delete_branch,
             expected_head: input.expected_head,
             expected_base: input.expected_base,
+            override_protection: input.override_protection,
         },
     )
     .await

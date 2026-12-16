@@ -13,7 +13,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
-| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository`, `fork_repository`, `list_forks`, `sync_fork` | Repositories: list, look up, create, change and delete them. |
+| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
@@ -28,6 +28,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 | `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
+| `protection` | no | `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
 
 ## Toolset `instance`: Instance
 
@@ -911,7 +912,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -982,7 +982,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -1029,7 +1028,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -1072,106 +1070,6 @@ Result:
 | `message` | string | yes | What happened and how to undo it. |
 
 Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)
-
-### `fork_repository`: Fork a repository
-
-Fork a repository you may read into your account or an organization you may create repositories in. The fork shares its objects with the fork network of the parent, so it is made at once and uses next to no disk; it has the parent's branches, tags, visibility and default branch. One fork per owner and parent; an empty repository cannot be forked. Returns the new repository.
-
-- Effect: writes
-- Token scopes: `write:repository`
-- Output budget: 24 KiB
-
-Arguments:
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `repository` | integer or RepositoryName | yes | The repository to fork: its numeric id, or `{"owner": ..., "name": ...}`. |
-| `name` | string | no | The name of the fork; the parent's name when omitted. |
-| `owner` | integer or string | no | The owner of the fork: a user or organization, by name or id; default yourself. |
-
-Result:
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
-| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
-| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
-| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
-| `default_branch` | string | yes | The branch HEAD points at. |
-| `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
-| `full_name` | string | yes | `owner/name`. |
-| `id` | integer | yes | The stable id. |
-| `name` | string | yes | The repository's name. |
-| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
-| `owner` | string | yes | The owner's name. |
-| `owner_id` | integer | yes | The owner's user id. |
-| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
-| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
-| `stars` | integer | yes | How many users starred it. |
-| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
-| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
-| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
-| `description` | Untrusted | no | The description (user content); absent when none. |
-| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
-| `website` | Untrusted | no | The website (user content); absent when none. |
-
-Schemas: [`snapshots/fork_repository.json`](../../crates/cove-mcp/snapshots/fork_repository.json)
-
-### `list_forks`: List the forks of a repository
-
-List the direct forks of a repository you may read, by name, one page at a time. Shows only forks you may see.
-
-- Effect: read-only
-- Token scopes: `read:repository`
-- Output budget: 24 KiB
-
-Arguments:
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
-| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
-| `limit` | integer | no | The most forks on the page, 1 to 100; 50 when omitted. |
-
-Result:
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `items` | array of RepositoryView | yes | The items, in the list's order. |
-| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
-| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
-
-Schemas: [`snapshots/list_forks.json`](../../crates/cove-mcp/snapshots/list_forks.json)
-
-### `sync_fork`: Sync a fork with its parent
-
-Bring a branch of a fork up to date with the same branch of its parent by fast-forward (the branch is created when the fork lacks it). State up_to_date, fast_forwarded or diverged; a diverged branch (commits on both sides, ahead and behind) is left as it is. Needs write access to the fork; branch protection applies. Defaults to the fork's default branch.
-
-- Effect: writes, idempotent
-- Token scopes: `write:repository`
-- Output budget: 24 KiB
-
-Arguments:
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `repository` | integer or RepositoryName | yes | The fork: its numeric id, or `{"owner": ..., "name": ...}`. |
-| `branch` | string | no | The branch to bring up to date; the fork's default branch when omitted. |
-
-Result:
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `ahead` | integer | yes | When diverged: the commits only the fork has. |
-| `behind` | integer | yes | When diverged: the commits only the parent has. |
-| `branch` | string | yes | The fork's branch. |
-| `commits` | integer | yes | The commits the branch gained. |
-| `state` | `"up_to_date"`, `"fast_forwarded"`, `"diverged"` | yes | `up_to_date`, `fast_forwarded` or `diverged` (nothing changed). |
-| `tip` | string | yes | The tip of the branch now. |
-| `previous` | string | no | The tip before; absent when the branch was created. |
-
-Schemas: [`snapshots/sync_fork.json`](../../crates/cove-mcp/snapshots/sync_fork.json)
 
 ## Toolset `code`: Code
 
@@ -2068,7 +1966,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -2111,7 +2008,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -2154,7 +2050,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -2930,7 +2825,6 @@ Result:
 | `created_at` | string | yes | When it was created (RFC 3339, UTC). |
 | `default_branch` | string | yes | The branch HEAD points at. |
 | `empty` | boolean | yes | Nothing was pushed yet. |
-| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
 | `name` | string | yes | The repository's name. |
@@ -6148,7 +6042,7 @@ Schemas: [`snapshots/list_pull_requests.json`](../../crates/cove-mcp/snapshots/l
 
 ### `get_pull_request`: Get a pull request
 
-Get one pull request by repository and number: state, branches and tips, mergeability (checking, mergeable, conflict with files, already_merged, unrelated, unavailable), the merge facts, checks (empty until CI exists), labels, assignees, the repository's allowed merge styles and the first page of its timeline (pushes, force pushes, comments, merge). Changes: get_pull_request_diff; commits: list_pull_request_commits.
+Get one pull request by repository and number: state, branches and tips, mergeability (checking, mergeable, conflict with files, already_merged, unrelated, unavailable), the merge facts, checks (the commit statuses), blockers (what the protection rules of the base branch say stops a merge), labels, assignees, the repository's allowed merge styles and the first page of its timeline (pushes, force pushes, comments, merge). Changes: get_pull_request_diff; commits: list_pull_request_commits.
 
 - Effect: read-only
 - Token scopes: `read:repository`
@@ -6170,13 +6064,11 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
 | `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
 | `head` | BranchView | yes | The head branch. |
-| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
 | `id` | integer | yes | The id (the issue's id). |
 | `labels` | array of string | yes | Label names. |
 | `merge_styles` | MergeStylesView | yes | The merge styles the repository allows and its default. |
@@ -6189,7 +6081,7 @@ Result:
 | `title` | Untrusted | yes | The title (user content). |
 | `updated_at` | string | yes | The last change (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
-| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -6290,7 +6182,6 @@ Arguments:
 | `base` | string | no | The base branch to merge into (short name); the default branch when omitted. |
 | `body` | string | no | The body, at most 65,536 characters; suggested from the commits when omitted. |
 | `draft` | boolean | no | Open it as a draft, which cannot be merged until marked ready. |
-| `head_repository` | integer or RepositoryName | no | The repository that holds the head branch: a fork of this repository (or the repository the fork came from) that you may read; omit when the head branch is in this repository. |
 | `title` | string | no | The title, 1 to 255 characters on one line; suggested from the commits when omitted. |
 
 Result:
@@ -6300,13 +6191,11 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
 | `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
 | `head` | BranchView | yes | The head branch. |
-| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
 | `id` | integer | yes | The id (the issue's id). |
 | `labels` | array of string | yes | Label names. |
 | `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
@@ -6317,7 +6206,7 @@ Result:
 | `title` | Untrusted | yes | The title (user content). |
 | `updated_at` | string | yes | The last change (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
-| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -6350,13 +6239,11 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
 | `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
 | `head` | BranchView | yes | The head branch. |
-| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
 | `id` | integer | yes | The id (the issue's id). |
 | `labels` | array of string | yes | Label names. |
 | `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
@@ -6367,7 +6254,7 @@ Result:
 | `title` | Untrusted | yes | The title (user content). |
 | `updated_at` | string | yes | The last change (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
-| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -6376,7 +6263,7 @@ Schemas: [`snapshots/update_pull_request.json`](../../crates/cove-mcp/snapshots/
 
 ### `merge_pull_request`: Merge a pull request
 
-Merge an open pull request into its base with style merge (merge commit), squash (one commit, authored by the pull request's author), rebase (commits replayed on the base) or fast_forward_only; the repository decides which are allowed and the default. delete_branch removes the head branch in the same step. Needs write access. confirm must be owner/name#number. The base must not have moved (pin it with expected_base/expected_head): conflicts come back as status conflict with their files and nothing changes. Merging into the default branch closes issues named by closing keywords (fixes #1).
+Merge an open pull request with style merge, squash, rebase or fast_forward_only (the repository decides which are allowed). delete_branch removes the head branch too. Needs write access. confirm must be owner/name#number. Pin the base with expected_base/expected_head; conflicts come back as status conflict and change nothing. Closes issues named by closing keywords (fixes #1). Branch protection can refuse with the code of the first blocker (see explain_protection); an administrator it does not bind may pass override_protection, which is recorded.
 
 - Effect: destructive
 - Token scopes: `write:repository`
@@ -6393,6 +6280,7 @@ Arguments:
 | `expected_base` | string | no | The base commit you looked at: refuse (conflict branch_changed) when the base moved. |
 | `expected_head` | string | no | The head commit you looked at: refuse (conflict head_changed) when the head moved. |
 | `message` | string | no | Replaces the body of a merge or squash commit (ignored by rebase and fast_forward_only). |
+| `override_protection` | boolean | no | Merge although protection rules name blockers (approvals, checks, ...). Only an administrator the rule does not bind may; what was overridden is recorded in the timeline. |
 | `style` | `"merge"`, `"squash"`, `"rebase"`, `"fast_forward_only"` | no | `merge`, `squash`, `rebase` or `fast_forward_only`; the repository's default when omitted. The repository may allow only some (get_pull_request lists them). |
 | `title` | string | no | Replaces the subject line of a merge or squash commit (ignored by rebase and fast_forward_only). |
 
@@ -6435,13 +6323,11 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
 | `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
 | `head` | BranchView | yes | The head branch. |
-| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
 | `id` | integer | yes | The id (the issue's id). |
 | `labels` | array of string | yes | Label names. |
 | `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
@@ -6452,7 +6338,7 @@ Result:
 | `title` | Untrusted | yes | The title (user content). |
 | `updated_at` | string | yes | The last change (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
-| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -6481,13 +6367,11 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
 | `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
 | `head` | BranchView | yes | The head branch. |
-| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
 | `id` | integer | yes | The id (the issue's id). |
 | `labels` | array of string | yes | Label names. |
 | `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
@@ -6498,7 +6382,7 @@ Result:
 | `title` | Untrusted | yes | The title (user content). |
 | `updated_at` | string | yes | The last change (RFC 3339, UTC). |
 | `author` | string | no | The author's user name; absent when the account is gone. |
-| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -7222,3 +7106,199 @@ Result:
 | `next_cursor` | string | yes | Pass this as `cursor` to get what comes after; always present. |
 
 Schemas: [`snapshots/get_event_feed.json`](../../crates/cove-mcp/snapshots/get_event_feed.json)
+
+## Toolset `protection`: Branch protection
+
+Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused.
+
+### `list_protection_rules`: List protection rules
+
+List the protection rules of a repository's branches and tags, oldest first, one page at a time, with who may push and merge. Needs administrator access to the repository. When several rules match a name the most specific governs: a pattern without wildcards, then the longer literal part, then the older rule.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kind` | `"branch"` or `"tag"` | no | Only branch rules or only tag rules. |
+| `limit` | integer | no | The most rules on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of RuleView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_protection_rules.json`](../../crates/cove-mcp/snapshots/list_protection_rules.json)
+
+### `create_protection_rule`: Create a protection rule
+
+Protect the branches or tags matching `pattern` (`*` in one path segment, `**` across segments, `?` one character). Branch rules: `restrict_push` or `require_pull_request` limit direct pushes to `push_allow` (users, teams, roles write or admin); force pushes and deletion are refused unless allowed; `required_approvals`, `block_on_changes_requested`, `required_contexts`, `require_up_to_date` and `restrict_merge` with `merge_allow` govern merging. Tag rules: only `push_allow` and administrators create, move or delete. Administrators are exempt unless `enforce_admins`. Needs administrator access.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `kind` | `"branch"` or `"tag"` | yes | `branch` or `tag`. |
+| `pattern` | string | yes | The glob of the names. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `allow_deletion` | boolean | no | Allow deleting the branch (default: refused). |
+| `allow_force_push` | boolean | no | Allow force pushes (default: refused). |
+| `block_on_changes_requested` | boolean | no | A standing change request blocks the merge; default true. |
+| `dismiss_stale_approvals` | boolean | no | Approvals about an earlier head of the pull request do not count. |
+| `enforce_admins` | boolean | no | Administrators are bound by the rule as well. |
+| `merge_allow` | ListArg | no | Who may merge when `restrict_merge`. |
+| `push_allow` | ListArg | no | Who may push directly (a tag rule: who may change the tags). |
+| `require_pull_request` | boolean | no | Changes arrive through pull requests; direct pushes only for `push_allow`. |
+| `require_up_to_date` | boolean | no | The head must contain the tip of the base branch. |
+| `required_approvals` | integer | no | Approvals of reviewers who may write that a merge needs, 0 to 20. |
+| `required_contexts` | array of string | no | Patterns of status contexts that must be successful on the head commit (`ci/*`). |
+| `restrict_merge` | boolean | no | Only `merge_allow` merges into the branch. |
+| `restrict_push` | boolean | no | Only `push_allow` pushes directly. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `allow_deletion` | boolean | yes | Deletion is allowed. |
+| `allow_force_push` | boolean | yes | Force pushes are allowed. |
+| `block_on_changes_requested` | boolean | yes | A standing change request blocks the merge. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `dismiss_stale_approvals` | boolean | yes | Approvals about an earlier head do not count. |
+| `enforce_admins` | boolean | yes | Administrators are bound as well. |
+| `id` | integer | yes | The id. |
+| `kind` | string | yes | `branch` or `tag`. |
+| `merge_allow` | AllowedView | yes | Who may merge. |
+| `pattern` | Untrusted | yes | The glob (user content). |
+| `push_allow` | AllowedView | yes | Who may push directly. |
+| `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
+| `require_up_to_date` | boolean | yes | The head must contain the base tip. |
+| `required_approvals` | integer | yes | Approvals a merge needs. |
+| `required_contexts` | array of Untrusted | yes | The patterns of the required status contexts (user content). |
+| `restrict_merge` | boolean | yes | Only the merge list merges. |
+| `restrict_push` | boolean | yes | Only the push list pushes directly. |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+
+Schemas: [`snapshots/create_protection_rule.json`](../../crates/cove-mcp/snapshots/create_protection_rule.json)
+
+### `update_protection_rule`: Change a protection rule
+
+Change a protection rule by id: pattern and any of the settings of create_protection_rule; what is not given stays, a list that is given replaces the list. Needs administrator access.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `rule` | integer | yes | The rule's id. |
+| `allow_deletion` | boolean | no | See create_protection_rule. |
+| `allow_force_push` | boolean | no | See create_protection_rule. |
+| `block_on_changes_requested` | boolean | no | See create_protection_rule. |
+| `dismiss_stale_approvals` | boolean | no | See create_protection_rule. |
+| `enforce_admins` | boolean | no | See create_protection_rule. |
+| `merge_allow` | ListArg | no | Replaces the merge list. |
+| `pattern` | string | no | A new pattern. |
+| `push_allow` | ListArg | no | Replaces the push list. |
+| `require_pull_request` | boolean | no | See create_protection_rule. |
+| `require_up_to_date` | boolean | no | See create_protection_rule. |
+| `required_approvals` | integer | no | See create_protection_rule. |
+| `required_contexts` | array of string | no | Replaces the required contexts. |
+| `restrict_merge` | boolean | no | See create_protection_rule. |
+| `restrict_push` | boolean | no | See create_protection_rule. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `allow_deletion` | boolean | yes | Deletion is allowed. |
+| `allow_force_push` | boolean | yes | Force pushes are allowed. |
+| `block_on_changes_requested` | boolean | yes | A standing change request blocks the merge. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `dismiss_stale_approvals` | boolean | yes | Approvals about an earlier head do not count. |
+| `enforce_admins` | boolean | yes | Administrators are bound as well. |
+| `id` | integer | yes | The id. |
+| `kind` | string | yes | `branch` or `tag`. |
+| `merge_allow` | AllowedView | yes | Who may merge. |
+| `pattern` | Untrusted | yes | The glob (user content). |
+| `push_allow` | AllowedView | yes | Who may push directly. |
+| `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
+| `require_up_to_date` | boolean | yes | The head must contain the base tip. |
+| `required_approvals` | integer | yes | Approvals a merge needs. |
+| `required_contexts` | array of Untrusted | yes | The patterns of the required status contexts (user content). |
+| `restrict_merge` | boolean | yes | Only the merge list merges. |
+| `restrict_push` | boolean | yes | Only the push list pushes directly. |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+
+Schemas: [`snapshots/update_protection_rule.json`](../../crates/cove-mcp/snapshots/update_protection_rule.json)
+
+### `delete_protection_rule`: Delete a protection rule
+
+Delete a protection rule: what it matched is open to the repository's normal permissions from then on. Give confirm with the rule's pattern. Needs administrator access.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The rule's pattern, to confirm which rule is deleted. A wrong value changes nothing. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `rule` | integer | yes | The rule's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted rule. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_protection_rule.json`](../../crates/cove-mcp/snapshots/delete_protection_rule.json)
+
+### `explain_protection`: Explain why a change would be refused
+
+Explain what the protection rules say, for you, without changing anything. Either `reference` (`refs/heads/main`, `refs/tags/v1`) with `action` (create, update, force_update, delete): whether a push or service change would be refused, with the code and the rule. Or `pull` (a pull request number): the blockers of merging it now (merge_restricted, approvals_required, changes_requested, status_missing, status_failed, status_pending, not_up_to_date) and whether you could override them as an administrator. Needs read access.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `action` | `"create"` or `"update"` or `"force_update"` or `"delete"` | no | What would be done to the reference; default `update`. |
+| `pull` | integer | no | The number of a pull request: explain merging it now. |
+| `reference` | string | no | The full name of a reference (`refs/heads/main`, `refs/tags/v1`). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `allowed` | boolean | yes | The change or merge passes the protection rules. |
+| `blockers` | array of BlockerView | yes | What stops a merge. |
+| `may_override` | boolean | yes | For a merge: you could merge past the blockers with override_protection (an administrator the rule does not bind). |
+| `operation` | string | yes | `push` (a change of a reference) or `merge`. |
+| `protected` | boolean | yes | A rule governs the reference or the base branch. |
+| `pattern` | Untrusted | no | Its pattern (user content). |
+| `refusal` | string | no | The code of the refusal of a push (`push_restricted`, `pull_request_required`, `force_push_blocked`, `deletion_blocked`, `protected_tag`). |
+| `rule` | integer | no | The rule that decided. |
+
+Schemas: [`snapshots/explain_protection.json`](../../crates/cove-mcp/snapshots/explain_protection.json)
