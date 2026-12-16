@@ -231,9 +231,27 @@ pub(crate) async fn load(
     let settings = pulls::get_merge_settings(ctx, actor, header.repo_ref())
         .await
         .ok();
+    // A finished pull request keeps its stored head state, so ask for the branch itself.
+    let branch_exists = if pull.pull_state != PullState::Open && header.can_write && !header.archived {
+        let list = cove_core::code::list_branches(
+            ctx,
+            actor,
+            cove_core::code::ListBranches {
+                repo: header.repo_ref(),
+                query: Some(pull.head_branch.clone()),
+                divergence: false,
+                page: PageRequest::first().with_limit(50),
+            },
+        )
+        .await;
+        list.is_ok_and(|l| l.items.iter().any(|b| b.name == pull.head_branch))
+    } else {
+        false
+    };
     let merge = merge_box(
         header,
         &pull,
+        branch_exists,
         summary.as_ref(),
         settings.as_ref(),
         &MergeRights {
@@ -633,6 +651,7 @@ fn review_gate(summary: &ReviewSummary) -> Gate {
 pub(crate) fn merge_box(
     header: &RepoHeader,
     pull: &PullRequest,
+    branch_exists: bool,
     summary: Option<&ReviewSummary>,
     settings: Option<&MergeSettings>,
     rights: &MergeRights,
@@ -701,7 +720,7 @@ pub(crate) fn merge_box(
             .is_some_and(|mb| mb != pull.base_commit)
         && rights.can_merge;
     let finished_branch =
-        (!open && !pull.head_deleted && rights.can_merge && pull.head_branch != header.default_branch)
+        (!open && branch_exists && rights.can_merge && pull.head_branch != header.default_branch)
             .then(|| pull.head_branch.clone());
     let (merged, merge_commit) = match (pull.pull_state, &pull.merged_at, &pull.merge_commit) {
         (PullState::Merged, Some(at), commit) => (
