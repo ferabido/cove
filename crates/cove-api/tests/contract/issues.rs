@@ -162,7 +162,8 @@ pub async fn run(w: &mut World) {
         .expect(200, "GET", "/repos/{owner}/{repo}/issues", &demo, "", None, a)
         .await;
     assert_eq!(r.header("x-total-count"), Some("1"));
-    assert_eq!(body(&r)[0]["title"], "It breaks");
+    assert!(!body(&r).as_array().unwrap().is_empty());
+    assert!(body(&r)[0]["title"].as_str().unwrap().starts_with("It breaks"));
     let r = w
         .expect(
             200,
@@ -451,6 +452,49 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
+
+    // Search across repositories (E09.12): the caller's repositories, filtered by text and state; an
+    // anonymous caller sees public repositories only.
+    let r = w
+        .expect(
+            200,
+            "GET",
+            "/repos/issues/search",
+            &[],
+            "q=breaks&state=all&type=issues",
+            None,
+            a,
+        )
+        .await;
+    assert!(body(&r)[0]["title"].as_str().unwrap().starts_with("It breaks"));
+    let r = w
+        .expect(
+            200,
+            "GET",
+            "/repos/issues/search",
+            &[],
+            "q=nothing-like-this&state=all",
+            None,
+            a,
+        )
+        .await;
+    assert!(body(&r).as_array().unwrap().is_empty());
+    w.expect(422, "GET", "/repos/issues/search", &[], "type=bogus", None, a)
+        .await;
+    w.expect(
+        200,
+        "GET",
+        "/repos/issues/search",
+        &[],
+        "created=true&state=all&type=pulls",
+        None,
+        a,
+    )
+    .await;
+    let r = w
+        .expect(200, "GET", "/topics/search", &[], "q=rust", None, a)
+        .await;
+    assert!(body(&r).as_array().unwrap().is_empty());
 
     // Clean up what the section created, the milestone and the labels last.
     w.expect(

@@ -132,3 +132,13 @@ applicable; everything else missing is counted as missing until M48 classifies i
 `tests/clients.rs` replays the calls of `tea` and clones and pushes with git. `scripts/api-smoke.sh` runs
 the real `tea` and the Gitea Go SDK (`scripts/api-sdk`), both at pinned versions, against the built
 server; the CI job `api clients` runs it.
+
+### Search (M32)
+
+- `GET /repos/issues/search` is the issue and pull request list across the repositories the caller may read
+  (`issues::list_issues` without a repository, the service behind the global search). `team` and
+  `priority_repo_id` are not applied; `owner` filters the page it reads.
+- `GET /topics/search` always answers an empty list: repositories have no topics yet (E17).
+- `GET /repos/search` is unchanged (`q` matches the start of the name). The qualifier search
+  (`repo:`, `is:open`, ...) and the code index have no Gitea counterpart; use MCP `search` and `search_code`
+  or the web search page.

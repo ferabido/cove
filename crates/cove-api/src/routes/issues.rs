@@ -30,6 +30,7 @@ use crate::routes::repos::repo_ref;
 use crate::routes::users::signed_in;
 
 pub(crate) fn register(routes: &mut Routes) {
+    routes.get("/repos/issues/search", search_issues);
     routes.get("/repos/{owner}/{repo}/issues", list);
     routes.post("/repos/{owner}/{repo}/issues", create);
     routes.get("/repos/{owner}/{repo}/issues/{index}", get_one);
@@ -328,6 +329,86 @@ async fn list(
         let pull =
             (item.issue.kind == IssueKind::PullRequest).then(|| json!({"merged": false, "draft": false}));
         out.push(issue_json(&api, &actor, &found, &item.issue, pull).await?);
+    }
+    cx.respond(crate::paging::Listed {
+        items: out,
+        total: listed.total,
+        has_more: listed.has_more,
+    })
+}
+
+/// `GET /repos/issues/search`: issues and pull requests of every repository the caller may read (the same
+/// service as the global search). `state` (default open), `labels`, `milestones`, `q`, `type` (`issues`,
+/// `pulls`), `since`, `before`, `created`, `assigned` and `mentioned` (the caller), `owner` (a repository
+/// owner; the issues of other owners are left out of the page). `team` and `priority_repo_id` are not
+/// applied.
+async fn search_issues(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    cx: PageCx,
+    params: Params,
+) -> ApiResult {
+    let kind = match params.get("type") {
+        None | Some("issues") => IssueKind::Issue,
+        Some("pulls") => IssueKind::PullRequest,
+        Some(_) => return Err(ApiError::invalid("type", "invalid")),
+    };
+    let mut query = IssueQuery::default();
+    query.kind = kind;
+    query.state = match params.get("state") {
+        None | Some("open") => StateFilter::Open,
+        Some("closed") => StateFilter::Closed,
+        Some("all") => StateFilter::All,
+        Some(_) => return Err(ApiError::invalid("state", "invalid")),
+    };
+    query.labels = names(params.get("labels"));
+    query.text = params.get("q").map(str::to_owned);
+    query.milestone = names(params.get("milestones")).into_iter().next();
+    query.updated_from = optional_timestamp(&params, "since")?;
+    query.updated_until = optional_timestamp(&params, "before")?;
+    let me = if ["created", "assigned", "mentioned"]
+        .iter()
+        .any(|name| params.flag(name).ok().flatten() == Some(true))
+    {
+        let id = signed_in(&actor)?;
+        Some(
+            cove_core::users::get_user(&api.ctx, &actor, cove_core::users::UserRef::Id(id))
+                .await?
+                .name,
+        )
+    } else {
+        None
+    };
+    if params.flag("created")? == Some(true) {
+        query.author = me.clone();
+    }
+    if params.flag("assigned")? == Some(true) {
+        query.assignee = me.clone();
+    }
+    if params.flag("mentioned")? == Some(true) {
+        query.mentioned = me;
+    }
+    let owner = params.get("owner").map(str::to_lowercase);
+    let listed = cx
+        .collect(|page| issues::list_issues(&api.ctx, &actor, query.clone(), page))
+        .await?;
+    let mut found: std::collections::HashMap<cove_core::RepoId, Repository> =
+        std::collections::HashMap::new();
+    let mut out = Vec::with_capacity(listed.items.len());
+    for item in &listed.items {
+        if owner
+            .as_ref()
+            .is_some_and(|o| item.repository.owner.to_lowercase() != *o)
+        {
+            continue;
+        }
+        if let std::collections::hash_map::Entry::Vacant(slot) = found.entry(item.repository.id) {
+            slot.insert(repos::get_repository(&api.ctx, &actor, RepoRef::Id(item.repository.id)).await?);
+        }
+        let repo = &found[&item.repository.id];
+        let pull =
+            (item.issue.kind == IssueKind::PullRequest).then(|| json!({"merged": false, "draft": false}));
+        out.push(issue_json(&api, &actor, repo, &item.issue, pull).await?);
     }
     cx.respond(crate::paging::Listed {
         items: out,

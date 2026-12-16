@@ -58,6 +58,16 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
     ),
     ("get", "/users/search", "q matches the start of the name"),
     (
+        "get",
+        "/topics/search",
+        "repositories have no topics yet (E17), so the answer is always empty",
+    ),
+    (
+        "get",
+        "/repos/issues/search",
+        "`team` and `priority_repo_id` are not applied; `owner` filters the page it reads",
+    ),
+    (
         "post",
         "/user/repos",
         "without `private` the repository is private (Gitea: public)",
