@@ -27,17 +27,17 @@ const LOCAL_URL: &str = "ssh://cove.invalid/repository.git";
 /// Chunks of an in-memory pipe that may wait for the reader (bounds the memory of a large transfer).
 const PIPE_CHUNKS: usize = 64;
 
-struct PipeReader {
+pub(crate) struct PipeReader {
     rx: Receiver<Vec<u8>>,
     buf: Vec<u8>,
     pos: usize,
 }
 
-struct PipeWriter {
+pub(crate) struct PipeWriter {
     tx: SyncSender<Vec<u8>>,
 }
 
-fn pipe() -> (PipeReader, PipeWriter) {
+pub(crate) fn pipe() -> (PipeReader, PipeWriter) {
     let (tx, rx) = sync_channel(PIPE_CHUNKS);
     (
         PipeReader {

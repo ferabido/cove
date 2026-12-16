@@ -23,6 +23,7 @@ mod fork;
 mod fork_tests;
 mod last_commit;
 mod maintenance;
+mod mirror;
 pub mod pulls;
 pub mod receive;
 pub mod serve;
@@ -41,6 +42,10 @@ pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorSt
 pub use fork::FastForward;
 pub use last_commit::{DirTrees, LastCommitEntry, LastCommits};
 pub use maintenance::{DiskRepository, IntegrityReport, MaintenanceReport, MaintenanceTask};
+pub use mirror::{
+    ImportResult, ProgressSink, PullResult, PushResult, RefChange, Remote, RemoteAuth, SshAccess, SshDialer,
+    SshKeyPair, SshRequest, SshStreams, TransferProgress, is_ssh_url,
+};
 pub use storage::{
     DefaultBranchFiles, InitRepository, ObjectFormat, PurgeReport, ReadFiles, RepoFacts, RepoStorage,
     TrashEntry, TreeFile,
@@ -324,3 +329,6 @@ impl From<std::io::Error> for GitError {
         }
     }
 }
+
+#[cfg(test)]
+mod mirror_tests;
