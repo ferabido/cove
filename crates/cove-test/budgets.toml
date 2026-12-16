@@ -58,6 +58,11 @@ ms = 5000
 queries = 20
 bytes = 400000
 
+[ci.limits."mcp.code_exploration"]
+ms = 20000
+queries = 80
+bytes = 48000
+
 [local]
 repository = "large"
 
@@ -107,3 +112,8 @@ bytes = 60000
 ms = 500
 queries = 8
 bytes = 300000
+
+[local.limits."mcp.code_exploration"]
+ms = 8000
+queries = 60
+bytes = 48000
