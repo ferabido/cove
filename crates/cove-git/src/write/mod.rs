@@ -9,17 +9,22 @@
 //! | Module | Operations |
 //! |---|---|
 //! | `commit` | [`commit_files`](crate::RepoStorage::commit_files): create, update, delete and move files in one commit |
+//! | `patch` | [`check_patch`](crate::RepoStorage::check_patch) (dry run) and [`apply_patch`](crate::RepoStorage::apply_patch) |
 //! | `refs` | branches ([`create_branch`](crate::RepoStorage::create_branch), [`rename_branch`](crate::RepoStorage::rename_branch), [`delete_branch`](crate::RepoStorage::delete_branch)) and tags ([`create_tag`](crate::RepoStorage::create_tag), [`delete_tag`](crate::RepoStorage::delete_tag)) |
 //!
 //! Failures that the caller can act on are a [`WriteError`] (a branch that moved, a file that changed, a
 //! name that is taken); infrastructure failures are its [`WriteError::Git`] variant.
 
 mod commit;
+mod patch;
 mod refs;
 
 pub use commit::{
     ChangeKind, ChangedFile, CommitFiles, Committed, ConflictKind, Content, Expect, FileChange, FileMode,
     Identity, NewBranch, PathConflict, finish_message,
+};
+pub use patch::{
+    ApplyPatch, CheckPatch, Patch, PatchFile, PatchFileStatus, PatchReport, Patched, RejectedHunk,
 };
 pub use refs::{Annotation, CreateBranch, CreateTag, DeleteRef, RefChanged, RenameBranch};
 
@@ -69,6 +74,14 @@ pub enum WriteError {
     /// A reference whose name is a prefix of the new one, or has it as prefix, exists (`a` and `a/b`).
     #[error("the name clashes with another reference")]
     NameConflict,
+    /// The patch cannot be read, or the library refuses it (whitespace errors under `error`); the text
+    /// says why.
+    #[error("invalid patch: {0}")]
+    PatchInvalid(String),
+    /// The patch does not apply: files or hunks fail, or a three-way merge conflicts. The report says
+    /// which; nothing was written to the branch.
+    #[error("the patch does not apply")]
+    PatchFailed(PatchReport),
     /// The branch is the one `HEAD` points at (the default branch) and cannot be deleted.
     #[error("the branch is the default branch")]
     IsHead,
