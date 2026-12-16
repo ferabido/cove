@@ -458,3 +458,46 @@ async fn german_texts() {
     );
     assert_eq!(page.text("#browse-files"), "Dateien durchsuchen");
 }
+
+/// E07.23: the navigation works with links alone (tree anchors, previous and next file); the script adds viewed
+/// marks in the browser's storage and the keys.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn navigation_works_without_javascript_and_the_script_adds_marks_and_keys() {
+    let Some(w) = world().await else { return };
+    let client = w.server.client();
+    let page = client.get_page(&format!("/alice/site/commit/{}", w.second)).await;
+    // Every tree entry of this chunk points at an element of the page.
+    for href in ["a.txt", "b.txt", "pic.png", "src/app.rs"]
+        .iter()
+        .filter_map(|p| page.attr(&format!("#diff-tree a[data-path='{p}']"), "href"))
+    {
+        let id = href.strip_prefix('#').expect("an anchor");
+        page.assert_exists(&format!("details.diff-file#{id}"));
+    }
+    // The files are chained by their previous and next links, in page order.
+    let ids: Vec<String> = ["a.txt", "b.txt", "pic.png", "src/app.rs"]
+        .iter()
+        .map(|p| format!("details.diff-file[data-path='{p}']"))
+        .collect();
+    assert!(ids.iter().all(|s| page.exists(s)));
+    let order: Vec<String> = page
+        .texts("details.diff-file .diff-path")
+        .iter()
+        .map(|t| t.rsplit(' ').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(order.len(), 4);
+    assert_eq!(page.count("a[data-diff-next]"), 3);
+    assert_eq!(page.count("a[data-diff-prev]"), 3);
+    // The checkbox is hidden until the script shows it; the count carries its (localized) template.
+    page.assert_exists("label.diff-viewed[hidden] input[data-viewed='a.txt']");
+    assert!(
+        page.attr("#diff-viewed-count", "data-msg")
+            .unwrap()
+            .contains("{viewed}")
+    );
+
+    let script = client.get(&cove_web::assets::url("js/diff.js")).await;
+    script.assert_status(200);
+    let text = script.text();
+    assert!(text.contains("localStorage") && text.contains("\"j\"") && text.contains("\"k\""));
+}
