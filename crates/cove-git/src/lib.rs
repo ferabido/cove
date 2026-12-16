@@ -17,6 +17,9 @@
 mod cache;
 pub mod code;
 mod executor;
+mod fork;
+#[cfg(test)]
+mod fork_tests;
 mod last_commit;
 pub mod pulls;
 pub mod receive;
@@ -32,6 +35,7 @@ use std::path::{Path, PathBuf};
 
 pub use cache::{CacheStats, RepoCache};
 pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
+pub use fork::FastForward;
 pub use last_commit::{DirTrees, LastCommitEntry, LastCommits};
 pub use storage::{
     DefaultBranchFiles, InitRepository, ObjectFormat, PurgeReport, ReadFiles, RepoFacts, RepoStorage,

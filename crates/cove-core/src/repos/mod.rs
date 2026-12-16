@@ -49,6 +49,8 @@
 
 pub(crate) mod access;
 mod features;
+mod fork;
+mod fork_sync;
 pub(crate) mod rules;
 mod settings;
 mod transfer;
@@ -68,6 +70,8 @@ pub use self::access::{RepoAccess, Role, Unit, Visibility};
 pub use self::features::{
     RepositoryFeatures, UpdateRepositoryFeatures, get_repository_features, update_repository_features,
 };
+pub use self::fork::{ForkInfo, ForkRepository, fork_codes, fork_repository, get_fork_info, list_forks};
+pub use self::fork_sync::{ForkSync, SyncFork, SyncState, sync_fork};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
@@ -182,6 +186,8 @@ pub struct Repository {
     pub created_at: Timestamp,
     /// When its settings last changed.
     pub updated_at: Timestamp,
+    /// The repository is a fork (of a repository that may be deleted since); [`get_fork_info`] says more.
+    pub is_fork: bool,
     /// The pull requests unit is on (the interfaces show their pages only then). Not part of the serialized
     /// output: the unit switch has its own tools.
     #[serde(skip)]
@@ -724,6 +730,14 @@ pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Resul
         .await?;
     let row = granted.into_row();
     store::delete(uow.tx(), row.id).await?;
+    // Forks stay (they borrow from the pool, not from this repository); the last member of a network
+    // takes its pool with it (after the commit).
+    let emptied_network = match row.fork_network_id {
+        Some(network) => cove_store::forks::delete_network_if_empty(uow.tx(), network)
+            .await?
+            .then_some(network),
+        None => None,
+    };
     uow.publish(Event::RepositoryDeleted(RepositoryDeleted::new(
         row.id,
         row.owner_id,
@@ -749,6 +763,14 @@ pub async fn delete_repository(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Resul
             );
         }
         return Err(error.into());
+    }
+    if let Some(network) = emptied_network
+        && let Err(e) = ctx
+            .repos()
+            .remove_pool(network, library_deadline(GIT_TIMEOUT))
+            .await
+    {
+        tracing::error!(network, error = %e, "cannot remove the pool of a fork network without members");
     }
     Ok(())
 }
@@ -890,6 +912,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         languages: crate::languages::parse(&row.languages),
         created_at: row.created_at,
         updated_at: row.updated_at,
+        is_fork: row.is_fork,
         pull_requests_enabled: row.pull_requests_enabled,
         issues_enabled: row.issues_enabled,
         releases_enabled: row.releases_enabled,

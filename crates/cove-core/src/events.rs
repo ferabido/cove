@@ -53,6 +53,8 @@ pub enum Event {
     UserCreated(UserCreated),
     /// A repository was created.
     RepositoryCreated(RepositoryCreated),
+    /// A repository was forked (published next to [`Event::RepositoryCreated`] of the fork).
+    RepositoryForked(RepositoryForked),
     /// A repository's name, description, website or default branch changed.
     RepositoryUpdated(RepositoryUpdated),
     /// A repository's visibility changed.
@@ -234,6 +236,7 @@ impl Event {
         match self {
             Self::UserCreated(_) => "user.created",
             Self::RepositoryCreated(_) => "repository.created",
+            Self::RepositoryForked(_) => "repository.forked",
             Self::RepositoryUpdated(_) => "repository.updated",
             Self::RepositoryVisibilityChanged(_) => "repository.visibility_changed",
             Self::RepositoryArchived(_) => "repository.archived",
@@ -367,6 +370,28 @@ impl RepositoryCreated {
             owner,
             name: name.into(),
             visibility,
+        }
+    }
+}
+
+/// A repository was forked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct RepositoryForked {
+    /// The new fork.
+    pub repository: RepoId,
+    /// The repository it was forked from.
+    pub parent: RepoId,
+    /// The owner of the fork.
+    pub owner: UserId,
+}
+
+impl RepositoryForked {
+    pub(crate) fn new(repository: RepoId, parent: RepoId, owner: UserId) -> Self {
+        Self {
+            repository,
+            parent,
+            owner,
         }
     }
 }
