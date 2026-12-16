@@ -383,3 +383,14 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
+
+### Gitea API description (swagger 2.0, version 1.24.5)
+
+- Origin: Gitea v1.24.5, `templates/swagger/v1_json.tmpl` (https://github.com/go-gitea/gitea)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-api/gitea/swagger.v1.json` (the license text is `crates/cove-api/gitea/LICENSE`).
+  It is the reference of the contract check and the source of the OpenAPI document the server publishes.
+- Changes: the template placeholders are filled (version `1.24.5`, empty sub-URL) and the file is
+  re-indented; the content is otherwise unchanged. The served document keeps only the operations
+  rgit-cove implements, with their definitions and responses copied as they are.

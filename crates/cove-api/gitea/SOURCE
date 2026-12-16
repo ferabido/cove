@@ -1,0 +1,5 @@
+swagger.v1.json is the API description of Gitea v1.24.5 (MIT, see LICENSE), taken from
+templates/swagger/v1_json.tmpl of https://github.com/go-gitea/gitea at the tag v1.24.5.
+Changes: the template placeholders {{AppVer}} and {{AppSubUrl}} etc. are filled (version 1.24.5, empty
+sub-URL) and the file is re-indented. To move to another Gitea version, replace the file the same way, run
+`cargo test -p cove-api`, and update the version in crates/cove-api/src/gitea.rs and this note.
