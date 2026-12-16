@@ -169,3 +169,75 @@ async fn only_writers_create_and_see_drafts() {
     let dup = releases::create_release(f.ctx(), &alice, create(repo.id, "v3", false)).await;
     assert!(matches!(dup, Err(Error::Conflict { .. })), "{dup:?}");
 }
+
+#[tokio::test]
+async fn release_notes_list_merged_pull_requests_and_commits_since_the_previous_tag() {
+    use super::pulls::World;
+    use crate::issues::IssueRef;
+    use crate::pulls::{self, MergeOutcome, MergePullRequest, MergeStyle};
+    use crate::releases::GenerateNotes;
+
+    let w = World::new().await;
+    releases::create_release(w.ctx(), &w.alice, create(w.repo_id, "v1", false))
+        .await
+        .unwrap();
+    w.push("main", "direct.txt", "d\n", "Direct commit").await;
+    w.branch("feature", "f.txt", "f\n", "Add feature").await;
+    let pull = w.open("feature").await;
+    let outcome = pulls::merge_pull_request(
+        w.ctx(),
+        &w.alice,
+        MergePullRequest {
+            pull: IssueRef::new(w.repo.clone(), pull.issue.number),
+            style: Some(MergeStyle::Merge),
+            title: None,
+            message: None,
+            delete_branch: false,
+            expected_head: None,
+            expected_base: None,
+            override_protection: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(outcome, MergeOutcome::Merged(_)));
+
+    let notes = releases::generate_release_notes(
+        w.ctx(),
+        &w.alice,
+        GenerateNotes {
+            repo: w.repo.clone(),
+            tag_name: "v2".into(),
+            target: None,
+            previous_tag: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(notes.previous_tag.as_deref(), Some("v1"));
+    assert!(notes.body.contains("Direct commit"), "{}", notes.body);
+    assert!(
+        notes.body.contains(&format!("in #{}", pull.issue.number)),
+        "{}",
+        notes.body
+    );
+    assert!(
+        !notes.body.contains("Start"),
+        "older history is left out: {}",
+        notes.body
+    );
+    assert!(!notes.truncated);
+
+    let none = releases::generate_release_notes(
+        w.ctx(),
+        &user(w.f.bob, false),
+        GenerateNotes {
+            repo: w.repo.clone(),
+            tag_name: "v2".into(),
+            target: None,
+            previous_tag: None,
+        },
+    )
+    .await;
+    assert!(none.is_err());
+}
