@@ -164,3 +164,23 @@ three_way, allow_partial, allow_empty }) -> PatchOutcome::{Applied { commit, rep
 - Tests: `cargo test -p cove-git --test write_patch` (corpus made by `git diff -M --binary`: edit, create,
   delete, rename with edit, mode change, several hunks; same commit id as `git apply --index` for SHA-1 and
   SHA-256; rejects per hunk; stale tip) and `cargo test -p cove-core --lib tests::code_write`.
+
+## MCP tools (E07.12)
+
+Toolset `code_write` (off by default; `crates/cove-mcp/src/tools/code_write.rs`; reference in
+`docs/mcp/tools.md`): `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`,
+`delete_tag`. All need the `write:repository` scope and write access to the repository (a token without the
+scope does not even see them).
+
+- Data outcomes are normal results with a `status`: `commit_files` is `committed` or `conflict` (every
+  path that does not fit, with `reason` and `actual_blob`); `apply_patch` is `committed`, `rejected` (per
+  file and hunk) or `checked` (`dry_run`). Reference-level problems are errors with a `conflict` code
+  (`branch_changed`, `reference_changed`, `branch_exists`, `tag_exists`, `name_conflict`, `default_branch`,
+  `nothing_to_commit`), each with advice for the model.
+- Every result names the new commit (or tag object) and the full reference.
+- Destructive tools (`delete_branch`, `delete_tag`) take a required `confirm` naming the target as
+  `owner/name:ref` (repository without regard to case, reference name exactly); a mismatch is `invalid` on
+  `confirm`. `expected_tip` / `expected` make a delete refuse when the reference moved.
+- `expected_tip` is for committing to an *existing* branch; with `create_branch` it is meaningless.
+- Tests: `cargo test -p cove-mcp --test code_write_tools` (a bug fixed through `commit_files` and through
+  `apply_patch` gives the tree git makes; branches and tags seen by git; access and scope).

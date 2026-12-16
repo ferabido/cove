@@ -24,6 +24,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
 
 ## Toolset `instance`: Instance
 
@@ -5639,3 +5640,201 @@ Result:
 | `disabled` | boolean | yes | Whether local passwords are off (site administrators keep theirs). |
 
 Schemas: [`snapshots/set_local_password_policy.json`](../../crates/cove-mcp/snapshots/set_local_password_policy.json)
+
+## Toolset `code_write`: Code (write)
+
+Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you.
+
+### `commit_files`: Commit file changes
+
+Create, change, delete and move files in ONE commit on a branch, authored by you. Each file is {action: write|delete|move, ...}; send a changed file whole, with the blob you read (expected_blob) so a concurrent change is caught. Paths that do not fit are returned together as status conflict and nothing is committed. create_branch starts a new branch at start (default: the default branch); in an empty repository the first commit creates it. Returns the commit, the reference and the changed files.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `branch` | string | yes | The branch (short name). |
+| `files` | array of object or object or object | yes | The changes; a path appears once. 1 to 1000. |
+| `message` | string | yes | The commit message. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `allow_empty` | boolean | no | Commit although the tree does not change. |
+| `create_branch` | boolean | no | Create the branch (it must not exist yet). |
+| `expected_tip` | string | no | The commit the existing branch should point at; the call conflicts (branch_changed) when it moved. Not for create_branch. |
+| `signoff` | boolean | no | Add a Signed-off-by line. |
+| `start` | string | no | For a new branch: the revision it starts at; default the default branch. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What to do next. |
+| `status` | string | yes | committed, or conflict (nothing was committed). |
+| `commit` | CommitView | no | The commit, when status is committed. |
+| `conflicts` | array of PathConflictView | no | The paths that do not fit, when status is conflict: all of them. |
+
+Schemas: [`snapshots/commit_files.json`](../../crates/cove-mcp/snapshots/commit_files.json)
+
+### `apply_patch`: Apply a patch
+
+Apply a unified diff (git diff, diff -u) to a branch as ONE commit authored by you. With dry_run the patch is only checked: the result lists per file which hunks would be rejected. A patch with a rejected hunk is not committed (status rejected, with the rejected hunks per file) unless allow_partial is set, which commits what applies. Paths lose one leading component (a/, b/) unless strip says otherwise.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `branch` | string | yes | The branch the patch goes onto (short name). |
+| `patch` | string | yes | The unified diff as text. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `allow_empty` | boolean | no | Commit although the tree does not change. |
+| `allow_partial` | boolean | no | Commit the hunks that apply and report the others. |
+| `create_branch` | boolean | no | Create the branch (it must not exist yet). |
+| `dry_run` | boolean | no | Only check the patch: nothing is committed. |
+| `expected_tip` | string | no | The commit the existing branch should point at; conflicts (branch_changed) when it moved. Not for create_branch. |
+| `message` | string | no | The commit message; required unless dry_run. |
+| `signoff` | boolean | no | Add a Signed-off-by line. |
+| `start` | string | no | For a new branch: the revision it starts at; default the default branch. |
+| `strip` | integer | no | Leading path components to strip; default 1. |
+| `three_way` | boolean | no | Use a three-way merge for hunks that do not apply directly. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `files` | array of PatchFileView | yes | Per file, in patch order. |
+| `message` | string | yes | What to do next. |
+| `status` | string | yes | committed, rejected (the patch does not apply; nothing was committed) or checked (a dry run). |
+| `applies_cleanly` | boolean | no | For a dry run: whether the patch applies completely. |
+| `commit` | CommitView | no | The commit, when status is committed. |
+
+Schemas: [`snapshots/apply_patch.json`](../../crates/cove-mcp/snapshots/apply_patch.json)
+
+### `create_branch`: Create a branch
+
+Create a branch at a revision (a branch, tag or commit id; default: the default branch). Fails with conflict branch_exists when the name is taken. Returns the full reference and the commit it points at.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The new branch's short name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `start` | string | no | The revision it starts at (branch, tag, commit id); default the default branch. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | yes | created or deleted. |
+| `kind` | string | yes | branch or tag. |
+| `message` | string | yes | What happened. |
+| `name` | string | yes | The short name. |
+| `reference` | string | yes | The full reference, like refs/heads/main or refs/tags/v1. |
+| `commit` | string | no | The commit it points at (a deleted reference: the commit it pointed at). |
+| `tag_object` | string | no | The tag object of an annotated tag. |
+
+Schemas: [`snapshots/create_branch.json`](../../crates/cove-mcp/snapshots/create_branch.json)
+
+### `delete_branch`: Delete a branch
+
+Delete a branch. Its commits stay in the repository until garbage collection, but nothing names them any more. The default branch cannot be deleted (conflict default_branch). confirm must be the repository and branch as owner/name:branch. Give expected_tip (the commit you saw) to refuse the delete when the branch moved.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository and branch as owner/name:branch, to confirm what is deleted. A wrong value changes nothing. |
+| `name` | string | yes | The branch's short name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected_tip` | string | no | The commit the branch points at as you saw it; the call conflicts when it moved. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | yes | created or deleted. |
+| `kind` | string | yes | branch or tag. |
+| `message` | string | yes | What happened. |
+| `name` | string | yes | The short name. |
+| `reference` | string | yes | The full reference, like refs/heads/main or refs/tags/v1. |
+| `commit` | string | no | The commit it points at (a deleted reference: the commit it pointed at). |
+| `tag_object` | string | no | The tag object of an annotated tag. |
+
+Schemas: [`snapshots/delete_branch.json`](../../crates/cove-mcp/snapshots/delete_branch.json)
+
+### `create_tag`: Create a tag
+
+Create a tag at a revision (default: the default branch). Without a message the tag is lightweight; with a message it is annotated, tagged by you. Fails with conflict tag_exists when the name is taken. Returns the full reference and the commit.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The tag's short name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `message` | string | no | A message makes the tag annotated, tagged by you; omit for a lightweight tag. |
+| `target` | string | no | The revision it points at (branch, tag, commit id); default the default branch. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | yes | created or deleted. |
+| `kind` | string | yes | branch or tag. |
+| `message` | string | yes | What happened. |
+| `name` | string | yes | The short name. |
+| `reference` | string | yes | The full reference, like refs/heads/main or refs/tags/v1. |
+| `commit` | string | no | The commit it points at (a deleted reference: the commit it pointed at). |
+| `tag_object` | string | no | The tag object of an annotated tag. |
+
+Schemas: [`snapshots/create_tag.json`](../../crates/cove-mcp/snapshots/create_tag.json)
+
+### `delete_tag`: Delete a tag
+
+Delete a tag (not the commit it points at). confirm must be the repository and tag as owner/name:tag. Give expected (the commit of a lightweight tag, the tag object of an annotated one) to refuse the delete when the tag changed.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository and tag as owner/name:tag, to confirm what is deleted. A wrong value changes nothing. |
+| `name` | string | yes | The tag's short name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected` | string | no | What the tag holds as you saw it (a lightweight tag's commit, an annotated tag's tag object). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | yes | created or deleted. |
+| `kind` | string | yes | branch or tag. |
+| `message` | string | yes | What happened. |
+| `name` | string | yes | The short name. |
+| `reference` | string | yes | The full reference, like refs/heads/main or refs/tags/v1. |
+| `commit` | string | no | The commit it points at (a deleted reference: the commit it pointed at). |
+| `tag_object` | string | no | The tag object of an annotated tag. |
+
+Schemas: [`snapshots/delete_tag.json`](../../crates/cove-mcp/snapshots/delete_tag.json)
