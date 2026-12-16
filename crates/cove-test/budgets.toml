@@ -63,6 +63,31 @@ ms = 20000
 queries = 80
 bytes = 48000
 
+[ci.limits."pages.home"]
+ms = 5000
+queries = 20
+bytes = 60000
+
+[ci.limits."pages.tree"]
+ms = 5000
+queries = 20
+bytes = 150000
+
+[ci.limits."pages.tree_deep"]
+ms = 5000
+queries = 30
+bytes = 60000
+
+[ci.limits."pages.refs"]
+ms = 3000
+queries = 8
+bytes = 30000
+
+[ci.limits."pages.not_modified"]
+ms = 1000
+queries = 8
+bytes = 1
+
 [local]
 repository = "large"
 
@@ -117,3 +142,28 @@ bytes = 300000
 ms = 8000
 queries = 60
 bytes = 48000
+
+[local.limits."pages.home"]
+ms = 500
+queries = 14
+bytes = 60000
+
+[local.limits."pages.tree"]
+ms = 500
+queries = 16
+bytes = 150000
+
+[local.limits."pages.tree_deep"]
+ms = 800
+queries = 26
+bytes = 60000
+
+[local.limits."pages.refs"]
+ms = 100
+queries = 6
+bytes = 30000
+
+[local.limits."pages.not_modified"]
+ms = 50
+queries = 6
+bytes = 1

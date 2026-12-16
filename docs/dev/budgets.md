@@ -102,7 +102,7 @@ ignored stubs exist):
 | `code.search` | code search | E07 |
 | `mcp.code_exploration` | a scripted exploration of the reference repository through the `code` toolset (done, E07.7) | E07 |
 | `mcp.*` | other MCP tools on top of them | E24.x per tool |
-| `pages.*` | code pages, 304 on unchanged tip | E24.8 |
+| `pages.home`, `pages.tree`, `pages.tree_deep`, `pages.refs`, `pages.not_modified` | code pages over HTTP, 304 on an unchanged tip | E24.8 (done: `tests/budgets_pages.rs`) |
 
 ## What is budgeted today
 
@@ -112,6 +112,15 @@ ignored stubs exist):
 the reference repository: the log (every page against `git rev-list`, also page 1,000 on the large
 repository), the history of the hot file, the diff of commits and comparisons in both forms against
 `git diff --numstat -M`, and the last commit per entry against `git log -1`.
+
+### Code pages (E24.8)
+
+`crates/cove-test/tests/budgets_pages.rs` requests the pages of the public reference repository as an
+anonymous visitor: `pages.home` (cold, then warm), `pages.tree` (the first directory of the root),
+`pages.tree_deep` (the directory of the 40-levels-deep file: a long path costs eight reference lookups before
+the reference is found), `pages.refs` (branches, tags) and `pages.not_modified` (the conditional request for an
+unchanged tip: 304, no body, no git work). The size is the response body. The ETag choice (what is in the key,
+why the CSRF token is) is documented in `code_pages/mod.rs` and `docs/dev/web.md`.
 
 ### MCP code exploration (E07.7)
 
