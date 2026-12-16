@@ -106,3 +106,18 @@ pub type ReviewThreadId = Id<ReviewThreadMarker>;
 pub enum ReviewCommentMarker {}
 /// The id of an inline comment.
 pub type ReviewCommentId = Id<ReviewCommentMarker>;
+
+/// Marker of the webhooks (table `webhooks`, migration 0084).
+pub enum WebhookMarker {}
+/// The id of a webhook.
+pub type WebhookId = Id<WebhookMarker>;
+
+/// Marker of the deliveries of webhooks (table `webhook_deliveries`, migration 0084).
+pub enum DeliveryMarker {}
+/// The id of a webhook delivery.
+pub type DeliveryId = Id<DeliveryMarker>;
+
+/// Marker of the commit statuses (table `commit_statuses`, migration 0085).
+pub enum CommitStatusMarker {}
+/// The id of a commit status.
+pub type CommitStatusId = Id<CommitStatusMarker>;
