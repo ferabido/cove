@@ -28,7 +28,7 @@ mod identity;
 mod ldap;
 mod oidc;
 mod password;
-mod secrets;
+pub(crate) mod secrets;
 mod smtp;
 mod test;
 

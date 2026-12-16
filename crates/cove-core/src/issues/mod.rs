@@ -44,16 +44,16 @@
 //! switch publishes [`Event::RepositoryUpdated`] with `issues_enabled`. A call that changes nothing
 //! (closing a closed issue, an edit to the same text) publishes nothing.
 
-mod assignees;
+pub(crate) mod assignees;
 mod bulk;
 mod closing;
 mod commit_refs;
 mod dependencies;
 mod flags;
 mod history;
-mod labels;
+pub(crate) mod labels;
 pub(crate) mod mentions;
-mod milestones;
+pub(crate) mod milestones;
 mod org_labels;
 pub(crate) mod policy;
 mod query;

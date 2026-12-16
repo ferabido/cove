@@ -21,6 +21,7 @@ pub mod maintenance;
 pub mod mcp;
 pub mod proxy;
 pub mod reverse_proxy;
+pub mod webhook_sender;
 
 pub use app::{EventObserver, Instance, StartError, StartOptions};
 

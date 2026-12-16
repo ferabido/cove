@@ -15,7 +15,9 @@ mod commit_refs;
 mod deploy_keys;
 mod discovery;
 mod events;
+mod feed;
 mod git_auth;
+mod hooks;
 mod instance;
 mod issue_history;
 mod issue_queries;
@@ -113,7 +115,7 @@ impl TestCtx {
             enabled: true,
             ..Default::default()
         };
-        Self::build_with(events, None, mail, None).await
+        Self::build_with(events, None, mail, None, None).await
     }
 
     /// With an HTTP client for authentication sources.
@@ -123,12 +125,25 @@ impl TestCtx {
             None,
             crate::mail::MailPolicy::default(),
             Some(http),
+            None,
+        )
+        .await
+    }
+
+    /// With a sender of webhook requests and an event bus.
+    pub async fn with_webhook_sender(events: EventBus, sender: Arc<dyn crate::hooks::WebhookSender>) -> Self {
+        Self::build_with(
+            events,
+            None,
+            crate::mail::MailPolicy::default(),
+            None,
+            Some(sender),
         )
         .await
     }
 
     async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
-        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None).await
+        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None, None).await
     }
 
     async fn build_with(
@@ -136,6 +151,7 @@ impl TestCtx {
         fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
         mail: crate::mail::MailPolicy,
         http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+        sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
     ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
@@ -150,6 +166,9 @@ impl TestCtx {
         }
         if let Some(http) = http {
             builder = builder.external_http(http);
+        }
+        if let Some(sender) = sender {
+            builder = builder.webhook_sender(sender);
         }
         let ctx = builder.build().await.unwrap();
         Self {

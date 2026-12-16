@@ -39,6 +39,8 @@ pub struct Settings {
     pub jobs: JobsSettings,
     /// Outgoing e-mail (E13.3).
     pub mail: MailSettings,
+    /// Webhooks (E12.1).
+    pub webhooks: WebhookSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -68,6 +70,7 @@ impl Default for Settings {
             last_commits: LastCommitSettings::default(),
             jobs: JobsSettings::default(),
             mail: MailSettings::default(),
+            webhooks: WebhookSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -317,6 +320,40 @@ impl Default for JobsSettings {
             backoff_base_secs: 10,
             backoff_max_secs: 3600,
             dead_retention_days: 30,
+        }
+    }
+}
+
+/// Webhooks (E12.1; docs/dev/hooks.md): deliveries are background jobs with retries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebhookSettings {
+    /// Host names and addresses a webhook may call although they are, or resolve to, a loopback, private,
+    /// link-local or other non-public address. Everything else non-public is refused (SSRF protection).
+    /// An entry is a host name (`ci.internal`), `*.suffix` for all names below a domain, or an IP address.
+    pub allowed_hosts: Vec<String>,
+    /// Seconds one delivery request may take.
+    pub timeout_secs: u64,
+    /// Attempts per delivery, the first included; the job backoff (`jobs.backoff_*`) lies between them.
+    pub max_attempts: u32,
+}
+
+impl Default for WebhookSettings {
+    fn default() -> Self {
+        Self {
+            allowed_hosts: Vec::new(),
+            timeout_secs: 10,
+            max_attempts: 5,
+        }
+    }
+}
+
+impl WebhookSettings {
+    /// The policy the services use.
+    pub fn policy(&self) -> cove_core::hooks::HookPolicy {
+        cove_core::hooks::HookPolicy {
+            timeout: std::time::Duration::from_secs(self.timeout_secs.clamp(1, 120)),
+            max_attempts: self.max_attempts.clamp(1, 20),
         }
     }
 }
@@ -781,6 +818,24 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Refuse requests of the authentication sources (OpenID Connect discovery, token exchange, userinfo, avatars) to loopback, private, link-local and other non-public addresses. Off by default, because identity providers are often inside the network; switch it on when only public providers are used."
+    ),
+    key!(
+        "webhooks.allowed_hosts",
+        None,
+        "list of host names or addresses (comma-separated in the environment)",
+        "Hosts a webhook may call although they are, or resolve to, a loopback, private, link-local or other non-public address. Without an entry here such targets are refused, so a hook cannot be used to reach the internal network. An entry is a host name (`ci.internal`), `*.suffix` for every name below a domain, or an IP address. Public targets need no entry."
+    ),
+    key!(
+        "webhooks.timeout_secs",
+        None,
+        "integer (seconds)",
+        "How long one webhook request may take, connecting and reading the answer included (1 to 120)."
+    ),
+    key!(
+        "webhooks.max_attempts",
+        None,
+        "integer",
+        "How often one webhook delivery is tried, the first attempt included, before it is marked failed (1 to 20). The wait between attempts follows `jobs.backoff_*`."
     ),
     key!(
         "mail.enabled",

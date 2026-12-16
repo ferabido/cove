@@ -18,6 +18,8 @@
 //!
 //! Interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and `cove-api`) depend on this crate only.
 
+#![recursion_limit = "512"]
+
 mod actor;
 pub mod audit;
 pub mod auth_sources;
@@ -31,10 +33,12 @@ pub mod deadline;
 pub mod discovery;
 mod error;
 pub mod events;
+pub mod feed;
 pub mod git_auth;
 pub mod git_http;
 mod git_receive;
 pub mod git_ssh;
+pub mod hooks;
 pub mod idempotency;
 pub mod instance;
 pub mod issues;

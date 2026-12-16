@@ -9,6 +9,8 @@ Working rules for contributors and agents. The short version of the rules is in
 |---|---|
 | [ci.md](ci.md) | The CI workflow, its jobs, the no-process check and its allow-list |
 | [testing.md](testing.md) | The test harness `cove-test`: server in the test process, clients, fixtures |
+| [hooks.md](hooks.md) | Webhooks, their delivery jobs, payloads, SSRF guard; commit statuses |
+| [event-feed.md](event-feed.md) | The event feed and resource subscriptions |
 | [database.md](database.md) | The database: migrations, typed ids, test databases |
 | [services.md](services.md) | The service layer: `Ctx`, `Actor` and scopes, permissions, errors, pagination, events |
 | [projects.md](projects.md) | Projects and boards: the service API for boards, versions, ordering |
