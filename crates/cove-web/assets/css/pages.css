@@ -639,3 +639,25 @@ span.reaction {
 .watch-menu .menu-item[aria-current="true"] {
   font-weight: 600;
 }
+
+.app-search {
+  width: 220px;
+}
+
+.app-search > .input {
+  height: var(--control-md);
+}
+
+@media (max-width: 720px) {
+  .app-search {
+    display: none;
+  }
+}
+
+.search-help {
+  padding-left: var(--space-6);
+}
+
+.search-section + .search-section {
+  margin-top: var(--space-6);
+}

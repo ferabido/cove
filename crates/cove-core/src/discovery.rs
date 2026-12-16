@@ -199,7 +199,7 @@ fn no_stars(sort: Sort) -> Result<(), Error> {
 }
 
 /// Anonymous actors on an instance that hides discovery from them.
-fn gate(ctx: &Ctx, actor: &Actor) -> Result<(), Error> {
+pub(crate) fn gate(ctx: &Ctx, actor: &Actor) -> Result<(), Error> {
     if ctx.instance().discovery_requires_sign_in && matches!(actor, Actor::Anonymous) {
         return Err(Error::Unauthenticated);
     }

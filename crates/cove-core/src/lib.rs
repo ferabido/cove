@@ -62,6 +62,7 @@ pub mod pulls;
 pub mod ratelimit;
 pub mod releases;
 pub mod repos;
+pub mod search;
 pub mod security_log;
 pub mod sessions;
 pub mod setup;

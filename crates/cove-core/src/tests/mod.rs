@@ -59,6 +59,7 @@ mod repos_access;
 mod repos_features;
 mod repos_settings;
 mod reverse_proxy;
+mod search;
 mod security_log;
 mod sessions;
 mod setup;
