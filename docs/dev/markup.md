@@ -47,5 +47,10 @@ let html = link_references(out.html(), |r| match r { Reference::Mention(n) => ..
 - **References**: this crate does not link `@name` and `#123`. `link_references` runs over the sanitized HTML
   (outside `code`, `pre` and `a`) and hands each reference to the caller, who returns the HTML to insert. The
   returned HTML is not escaped again: build it from escaped values. Run it per request, after the cache.
+- **Commit references** (E07.24) are two more `Reference` variants: `Commit(id)` (7 to 40 lower-case hex digits,
+  at least one a digit, as a word of its own; a trailing `.` is not part of it) and `RepoCommit { owner, repo, sha }`
+  (`owner/repo@id`). Existence and visibility are the caller's business (`pages/markup.rs` asks
+  `code::resolve_revision` with the viewer's actor, so an unreadable repository is "not found" like a missing
+  commit, and caps the lookups per page at 24).
 - The cache key is the content id plus the whole `RenderContext`; without an id nothing is cached. Documents
   over 1 MiB are shown as an escaped `<pre class="md-plain">`.

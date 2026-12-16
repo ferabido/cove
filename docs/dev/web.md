@@ -524,3 +524,17 @@ The tree and the anchors work without JavaScript (see above). `js/diff.js` adds,
 - Test: `cargo test -p cove-web --test code_commit navigation` (anchors, chain of previous and next links, hidden
   checkbox, the script's storage and keys); the script itself has no browser test (the server tests check what the
   server sends).
+
+## Commit references in text (E07.24)
+
+`pages/markup.rs`: `#123` and `@name` were linked per request already; commit ids join them. `cove-markup` reports
+`Reference::Commit(id)` and `Reference::RepoCommit { owner, repo, sha }` (`docs/dev/markup.md`);
+`markup::resolve` looks each distinct id up with `code::resolve_revision` (the viewer's actor, the current
+repository or the one in the reference; only a *commit* counts) and `markup::link` writes
+`<a class="commit-ref" href="/{owner}/{repo}/commit/{full id}"><code>{as typed}</code></a>`. A commit that does not exist,
+an ambiguous abbreviation and a repository the viewer may not read stay text. Everything that goes through
+`resolve` and `link` gets this: issue pages and comments, the editor preview, and `markup::link_text` for plain
+text such as commit messages (`link_text(ctx, actor, repo, owner, name, text)` escapes the text, links it and returns
+HTML to show with `white-space: pre-wrap`; the commit page uses it, the commit lists can too). Tests:
+`cargo test -p cove-markup`, `cargo test -p cove-web --lib markup`, `cargo test -p cove-web --test code_refs`
+(public, private and unknown commits for anonymous, unrelated and authorized viewers).

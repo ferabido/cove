@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock};
 
+use cove_core::code::{self, RevisionKind};
 use cove_core::issues::{self, IssueRef};
 use cove_core::repos::RepoRef;
 use cove_core::users::{self, UserRef};
@@ -57,12 +58,19 @@ pub(crate) struct Targets {
     mentions: BTreeMap<String, String>,
     /// Number to the title of the issue.
     issues: BTreeMap<u64, String>,
+    /// Commit references that exist and may be read: (repository, typed id) to the full id. The repository is
+    /// `None` for the current one, else the typed owner and name.
+    commits: BTreeMap<CommitKey, String>,
 }
 
+/// What a commit reference points at: the repository (`None`: the current one) and the id as typed.
+type CommitKey = (Option<(String, String)>, String);
+
 /// The references in already rendered HTML.
-fn found(html: &[&str]) -> (BTreeSet<String>, BTreeSet<u64>) {
+fn found(html: &[&str]) -> (BTreeSet<String>, BTreeSet<u64>, BTreeSet<CommitKey>) {
     let mut names = BTreeSet::new();
     let mut numbers = BTreeSet::new();
+    let mut commits = BTreeSet::new();
     for html in html {
         link_references(html, |reference| {
             match reference {
@@ -72,11 +80,17 @@ fn found(html: &[&str]) -> (BTreeSet<String>, BTreeSet<u64>) {
                 Reference::Issue(number) => {
                     numbers.insert(*number);
                 }
+                Reference::Commit(sha) => {
+                    commits.insert((None, (*sha).to_owned()));
+                }
+                Reference::RepoCommit { owner, repo, sha } => {
+                    commits.insert((Some(((*owner).to_owned(), (*repo).to_owned())), (*sha).to_owned()));
+                }
             }
             None
         });
     }
-    (names, numbers)
+    (names, numbers, commits)
 }
 
 /// Looks up what the references in `html` point at. With `issue` set (the page of that issue), users must
@@ -88,7 +102,7 @@ pub(crate) async fn resolve(
     issue: Option<i64>,
     html: &[&str],
 ) -> Targets {
-    let (names, numbers) = found(html);
+    let (names, numbers, commits) = found(html);
     let mut targets = Targets::default();
     let names: Vec<String> = names.into_iter().take(MAX_LOOKUPS).collect();
     if !names.is_empty() {
@@ -122,13 +136,27 @@ pub(crate) async fn resolve(
             targets.issues.insert(number, found.title);
         }
     }
+    // A commit id is linked only when the commit exists in a repository the viewer may read: the lookup goes
+    // through the service with the viewer's actor, so an unreadable repository answers "not found" like a
+    // missing one.
+    for (key, sha) in commits.into_iter().take(MAX_LOOKUPS).map(|k| (k.clone(), k.1)) {
+        let target = match &key.0 {
+            Some((owner, name)) => RepoRef::name(owner.clone(), name.clone()),
+            None => repo.clone(),
+        };
+        if let Ok(found) = code::resolve_revision(ctx, actor, target, Some(&sha)).await
+            && found.kind == RevisionKind::Commit
+        {
+            targets.commits.insert(key, found.commit);
+        }
+    }
     targets
 }
 
 /// The HTML with the references that resolved turned into links (to the users and to the issues of
 /// `owner/name`).
 pub(crate) fn link(html: &str, targets: &Targets, owner: &str, name: &str) -> String {
-    if targets.mentions.is_empty() && targets.issues.is_empty() {
+    if targets.mentions.is_empty() && targets.issues.is_empty() && targets.commits.is_empty() {
         return html.to_owned();
     }
     link_references(html, |reference| match reference {
@@ -149,6 +177,36 @@ pub(crate) fn link(html: &str, targets: &Targets, owner: &str, name: &str) -> St
                 escape(title)
             ))
         }
+        Reference::Commit(sha) => {
+            let full = targets.commits.get(&(None, (*sha).to_owned()))?;
+            Some(format!(
+                r#"<a class="commit-ref" href="/{}/{}/commit/{}"><code>{}</code></a>"#,
+                escape(owner),
+                escape(name),
+                escape(full),
+                escape(sha)
+            ))
+        }
+        Reference::RepoCommit {
+            owner: other,
+            repo: other_name,
+            sha,
+        } => {
+            let key = (
+                Some(((*other).to_owned(), (*other_name).to_owned())),
+                (*sha).to_owned(),
+            );
+            let full = targets.commits.get(&key)?;
+            Some(format!(
+                r#"<a class="commit-ref" href="/{}/{}/commit/{}"><code>{}/{}@{}</code></a>"#,
+                escape(other),
+                escape(other_name),
+                escape(full),
+                escape(other),
+                escape(other_name),
+                escape(sha)
+            ))
+        }
     })
 }
 
@@ -166,4 +224,38 @@ pub(crate) async fn link_text(
     let html = escape(text);
     let targets = resolve(ctx, actor, repo, None, &[html.as_str()]).await;
     link(&html, &targets, owner, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn found_commits_are_linked_and_unknown_ones_stay_text() {
+        let mut targets = Targets::default();
+        let full = "a".repeat(40);
+        targets
+            .commits
+            .insert((None, "aaaaaaa1".to_owned()), full.clone());
+        targets.commits.insert(
+            (Some(("bob".to_owned(), "lib".to_owned())), "bbbbbbb".to_owned()),
+            "b".repeat(40),
+        );
+        let html = "<p>see aaaaaaa1 and bob/lib@bbbbbbb but not ccccccc1 or alice/x@ddddddd</p>";
+        let linked = link(html, &targets, "alice", "site");
+        assert!(
+            linked.contains(&format!(
+                r#"<a class="commit-ref" href="/alice/site/commit/{full}"><code>aaaaaaa1</code></a>"#
+            )),
+            "{linked}"
+        );
+        assert!(linked.contains(r#"href="/bob/lib/commit/bbbb"#), "{linked}");
+        assert!(linked.contains("but not ccccccc1 or alice/x@ddddddd"), "{linked}");
+    }
+
+    #[test]
+    fn found_collects_both_forms() {
+        let (_, _, commits) = found(&["<p>1a2b3c4d and bob/lib@abcdef0, #4 @eve</p>"]);
+        assert_eq!(commits.len(), 2);
+    }
 }

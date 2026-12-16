@@ -10,6 +10,18 @@ pub enum Reference<'a> {
     Mention(&'a str),
     /// `#123`: the number.
     Issue(u64),
+    /// A commit id of the current repository: 7 to 40 lower-case hex digits, at least one of them a digit
+    /// (so that words such as `defaced` are not taken for ids). Whether it exists is up to the caller.
+    Commit(&'a str),
+    /// `owner/repo@id`: a commit of another repository (the id as above, without the digit rule).
+    RepoCommit {
+        /// The owner's name.
+        owner: &'a str,
+        /// The repository's name.
+        repo: &'a str,
+        /// The (abbreviated) commit id.
+        sha: &'a str,
+    },
 }
 
 /// Replace references in sanitized HTML (as [`crate::Rendered::html`] returns it).
@@ -88,6 +100,18 @@ fn link_text(text: &str, link: &mut impl FnMut(&Reference<'_>) -> Option<String>
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
+        if b.is_ascii_alphanumeric()
+            && boundary_before(text, i)
+            && let Some((end, reference)) = commit_word(text, i)
+        {
+            if let Some(html) = link(&reference) {
+                out.push_str(&text[copied..i]);
+                out.push_str(&html);
+                copied = end;
+            }
+            i = end;
+            continue;
+        }
         if (b == b'@' || b == b'#') && boundary_before(text, i) {
             let start = i + 1;
             let end = start
@@ -128,6 +152,42 @@ fn link_text(text: &str, link: &mut impl FnMut(&Reference<'_>) -> Option<String>
     out.push_str(&text[copied..]);
 }
 
+/// The characters a commit reference may be made of.
+fn word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/' | b'@')
+}
+
+fn is_sha(text: &str) -> bool {
+    (7..=40).contains(&text.len()) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn name_part(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 100
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// A commit reference in the word that starts at `start`: its end and what it is. A trailing `.` is not part
+/// of it.
+fn commit_word(text: &str, start: usize) -> Option<(usize, Reference<'_>)> {
+    let rest = &text[start..];
+    let len = rest.bytes().take_while(|b| word_byte(*b)).count();
+    let word = rest[..len].trim_end_matches('.');
+    let end = start + word.len();
+    if is_sha(word) {
+        return word
+            .bytes()
+            .any(|b| b.is_ascii_digit())
+            .then_some((end, Reference::Commit(word)));
+    }
+    let (name, sha) = word.split_once('@')?;
+    let (owner, repo) = name.split_once('/')?;
+    (is_sha(sha) && name_part(owner) && name_part(repo))
+        .then_some((end, Reference::RepoCommit { owner, repo, sha }))
+}
+
 /// A reference starts a word: at the start of the text or after a space, an opening bracket or a quote.
 fn boundary_before(text: &str, at: usize) -> bool {
     match text[..at].chars().next_back() {
@@ -145,6 +205,9 @@ mod tests {
             Reference::Mention(name) => Some(format!("<a href=\"/{name}\">@{name}</a>")),
             Reference::Issue(n) if *n < 1000 => Some(format!("<a href=\"/i/{n}\">#{n}</a>")),
             Reference::Issue(_) => None,
+            Reference::Commit(sha) => Some(format!("<a href=\"/c/{sha}\">{sha}</a>")),
+            Reference::RepoCommit { owner, repo, sha } => (*owner != "no")
+                .then(|| format!("<a href=\"/{owner}/{repo}/c/{sha}\">{owner}/{repo}@{sha}</a>")),
         })
     }
 
@@ -183,5 +246,28 @@ mod tests {
             run("<p><code>x</code> #3 <a href=\"/q\">y</a> @z</p>"),
             "<p><code>x</code> <a href=\"/i/3\">#3</a> <a href=\"/q\">y</a> <a href=\"/z\">@z</a></p>"
         );
+    }
+
+    #[test]
+    fn commit_ids_and_repository_commits() {
+        assert_eq!(
+            run("<p>fixed in 1a2b3c4d5e. See acme/tool@abcdef0 and (deadbeef1)</p>"),
+            "<p>fixed in <a href=\"/c/1a2b3c4d5e\">1a2b3c4d5e</a>. See <a href=\"/acme/tool/c/abcdef0\">acme/tool@abcdef0</a> and (<a href=\"/c/deadbeef1\">deadbeef1</a>)</p>"
+        );
+        // The caller may decline.
+        assert_eq!(run("<p>no/tool@abcdef0</p>"), "<p>no/tool@abcdef0</p>");
+    }
+
+    #[test]
+    fn words_that_are_not_commit_ids_stay() {
+        for html in [
+            // Too short, too long, no digit, upper case, longer words, other punctuation.
+            "<p>abc123 and 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1 or defaced or ABCDEF1 or 1a2b3c4x</p>",
+            "<p>1a2b3c4d_x 1a2b3c4-d me@1a2b3c4d acme/tool@xyz1234 a/b/c@abcdef0</p>",
+            "<p><code>1a2b3c4d</code> <a href=\"/x\">1a2b3c4d</a></p>",
+            "<p>https://example.org/abcdef01 and a1b2c3d4/</p>",
+        ] {
+            assert_eq!(run(html), html, "{html}");
+        }
     }
 }
