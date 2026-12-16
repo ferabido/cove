@@ -1,0 +1,151 @@
+{#- Building blocks of the pull request pages (src/pages/pull_page.rs). -#}
+{% import "layout/macros.html" as m %}
+
+{#- The header of every pull request page: title, state, branches, the live note and the tabs. `v` is a HeadView. -#}
+{% macro head(v, csrf) %}
+<div class="page-header issue-title pull-title" id="issue-title">
+<h2><span id="issue-heading">{{ v.title }}</span> <span class="muted">#{{ v.number }}</span></h2>
+{%- if v.can_edit_title %}
+<details class="issue-title-edit">
+<summary class="btn btn-sm" id="edit-title">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("issue.edit_title") }}</summary>
+<form method="post" action="{{ v.title_action }}" class="form cluster">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<input class="input" name="title" value="{{ v.title }}" required maxlength="255" aria-label="{{ crate::i18n::t("issues.field_title") }}">
+<button class="btn btn-primary btn-sm" type="submit">{{ crate::i18n::t("issue.save") }}</button>
+</form>
+</details>
+{%- endif %}
+</div>
+<div class="issue-state cluster pull-state">
+<span class="badge {{ v.state_class }}" id="pull-state" data-state="{{ v.state }}">{{ m::icon_sm(v.state_icon) }}{{ v.state_label }}</span>
+<span class="pull-branches" id="pull-branches">
+{%- if let Some(url) = v.head_url %}<a class="branch-chip" href="{{ url }}"><code>{{ v.head_branch }}</code></a>{% else %}<code class="branch-chip" title="{{ crate::i18n::t("pulls.head_deleted") }}">{{ v.head_branch }}</code>{% endif %}
+<span class="muted">{{ m::icon_sm("arrow-right") }}</span>
+<a class="branch-chip" href="{{ v.base_url }}"><code>{{ v.base_branch }}</code></a>
+</span>
+<span class="list-meta">{{ v.meta }}</span>
+</div>
+<div class="pull-live" id="pull-live" data-poll="{{ v.poll_url }}" data-etag="{{ v.etag }}">
+<div class="alert alert-info" id="pull-changed" role="status" hidden>{{ m::icon("loader-circle") }}<div>{{ crate::i18n::t("pulls.changed") }} <a href="{{ v.page_url }}" data-swap="pull-main">{{ crate::i18n::t("pulls.show_changes") }}</a></div></div>
+<noscript><p class="muted"><a href="{{ v.page_url }}" id="pull-reload">{{ crate::i18n::t("pulls.reload") }}</a></p></noscript>
+</div>
+<nav class="tabs pull-tabs" id="pull-tabs" aria-label="{{ crate::i18n::t("pulls.tabs") }}">
+<a class="tab" href="{{ v.conversation_url }}"{% if v.tab == "conversation" %} aria-current="page"{% endif %}>{{ m::icon("message-square") }}{{ crate::i18n::t("pulls.tab_conversation") }} <span class="count">{{ v.comments }}</span></a>
+<a class="tab" href="{{ v.commits_url }}"{% if v.tab == "commits" %} aria-current="page"{% endif %}>{{ m::icon("git-commit-horizontal") }}{{ crate::i18n::t("pulls.tab_commits") }}</a>
+<a class="tab" href="{{ v.files_url }}"{% if v.tab == "files" %} aria-current="page"{% endif %}>{{ m::icon("file-code") }}{{ crate::i18n::t("pulls.tab_files") }}</a>
+</nav>
+{% endmacro %}
+
+{#- A review or a reply of the timeline. `r` is a ReviewCard. -#}
+{% macro review_card(r) %}
+<article class="box review review-{{ r.state }}">
+<div class="box-header comment-head">
+<img class="avatar avatar-sm" src="{{ r.avatar }}" width="24" height="24" alt=""><strong>{{ r.author }}</strong>
+<span class="review-verb review-verb-{{ r.state }}">{{ m::icon_sm(r.icon) }}{{ r.verb }}</span>
+<span class="muted" title="{{ r.when_title }}">{{ r.when }}</span>
+{%- if r.dismissed %} <span class="badge" data-review-dismissed>{{ crate::i18n::t("pulls.review_dismissed") }}</span>{% endif %}
+</div>
+{%- if !r.html.is_empty() %}<div class="box-body"><div class="markdown">{{ r.html|safe }}</div></div>{% endif %}
+{%- for t in r.threads %}
+<div class="review-thread{% if t.outdated %} is-outdated{% endif %}{% if t.resolved %} is-resolved{% endif %}">
+<div class="review-thread-head"><a href="{{ t.url }}"><code>{{ t.path }}</code></a> <span class="muted">{{ t.lines }}</span>
+{%- if t.outdated %} <span class="badge">{{ crate::i18n::t("pulls.outdated") }}</span>{% endif %}
+{%- if t.resolved %} <span class="badge badge-done">{{ crate::i18n::t("pulls.resolved") }}</span>{% endif %}</div>
+{%- if !t.code.is_empty() %}
+<table class="review-code"><tbody>
+{%- for line in t.code %}<tr><td class="diff-ln" data-n="{{ line.n }}"></td><td class="diff-code"><code>{{ line.text }}</code></td></tr>{% endfor %}
+</tbody></table>
+{%- endif %}
+{%- for c in t.comments %}
+<div class="review-comment">
+<div class="comment-head"><img class="avatar avatar-sm" src="{{ c.avatar }}" width="24" height="24" alt=""><strong>{{ c.author }}</strong> <span class="muted" title="{{ c.when_title }}">{{ c.when }}</span></div>
+<div class="markdown">{{ c.html|safe }}</div>
+</div>
+{%- endfor %}
+</div>
+{%- endfor %}
+</article>
+{% endmacro %}
+
+{#- The merge box. `b` is a MergeBox. -#}
+{% macro merge_box(b, csrf) %}
+<section class="box merge-box merge-{{ b.status }}" id="merge-box" aria-label="{{ crate::i18n::t("pulls.merge_box") }}">
+{%- if let Some(n) = b.notice %}
+<div class="alert alert-danger" role="alert" id="merge-notice">{{ m::icon("circle-x") }}<div>{{ n.text }}
+{%- if !n.files.is_empty() %}
+<ul class="conflict-files" id="merge-notice-files">{% for f in n.files %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+{%- if n.total > 1000 %}<p class="muted">{{ crate::i18n::tn("pulls.conflicts_total", n.total) }}</p>{% endif %}
+{%- endif %}</div></div>
+{%- endif %}
+{%- if b.status == "merged" %}
+<div class="box-body merge-state" id="merge-merged">{{ m::icon("git-merge") }}
+<strong>{{ crate::i18n::t("pulls.merged_headline") }}</strong>
+{%- if let Some(at) = b.merged %} <span class="muted">{{ at }}</span>{% endif %}
+{%- if let Some((short, url)) = b.merge_commit %} <a href="{{ url }}"><code>{{ short }}</code></a>{% endif %}
+</div>
+{%- else if b.status == "closed" %}
+<div class="box-body merge-state" id="merge-closed">{{ m::icon("circle-x") }} <strong>{{ crate::i18n::t("pulls.closed_headline") }}</strong></div>
+{%- endif %}
+{%- for blocker in b.blockers %}
+<div class="box-body blocker" data-code="{{ blocker.code }}" id="blocker-{{ blocker.code }}">{{ m::icon("circle-alert") }} <span>{{ blocker.text }}</span>
+{%- if blocker.code == "conflicts" %}
+<ul class="conflict-files" id="conflict-files">{% for f in b.conflicts %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+{%- endif %}
+{%- if blocker.code == "draft" && b.can_draft %}
+<form method="post" action="{{ b.base }}/draft" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ready"><button class="btn btn-sm btn-primary" type="submit" id="ready-for-review">{{ crate::i18n::t("pulls.ready_for_review") }}</button></form>
+{%- endif %}
+</div>
+{%- endfor %}
+{%- for g in b.gates %}
+<div class="box-body gate gate-{{ g.state }}" data-kind="{{ g.kind }}">{{ m::icon_sm("users") }} <span>{{ g.text }}</span></div>
+{%- endfor %}
+{#- M16 adds the gate of the required status checks here; M17 makes gates into blockers (docs/dev/web.md). -#}
+{%- if b.status == "ready" && b.styles.is_empty() %}
+<div class="box-body merge-state" id="merge-ready">{{ m::icon("circle-check") }} <span>{{ crate::i18n::t("pulls.ready_readonly") }}</span></div>
+{%- endif %}
+{%- for s in b.styles %}
+<details class="merge-style" id="merge-style-{{ s.value }}"{% if s.open %} open{% endif %}>
+<summary><strong>{{ s.label }}</strong> <span class="muted">{{ s.hint }}</span></summary>
+<form method="post" action="{{ b.base }}/merge" class="form merge-form">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<input type="hidden" name="style" value="{{ s.value }}">
+<input type="hidden" name="expected_head" value="{{ b.expected_head }}">
+<input type="hidden" name="expected_base" value="{{ b.expected_base }}">
+{%- if s.has_message %}
+<div class="field"><label class="label" for="merge-title-{{ s.value }}">{{ crate::i18n::t("pulls.merge_title") }}</label>
+<input class="input" id="merge-title-{{ s.value }}" name="title" value="{{ s.title }}" maxlength="255" autocomplete="off"></div>
+<div class="field"><label class="label" for="merge-message-{{ s.value }}">{{ crate::i18n::t("pulls.merge_message") }}</label>
+<textarea class="textarea" id="merge-message-{{ s.value }}" name="message" rows="3" placeholder="{{ crate::i18n::t("pulls.merge_message_placeholder") }}"></textarea></div>
+{%- endif %}
+<label class="check"><input type="checkbox" name="delete_branch" value="1"> {{ crate::i18n::tf("pulls.delete_branch_after", "branch", b.head_branch) }}</label>
+<div class="form-actions"><button class="btn btn-primary" type="submit" id="merge-{{ s.value }}">{{ m::icon_sm("git-merge") }}{{ crate::i18n::tf("pulls.merge_with", "style", s.label) }}</button></div>
+</form>
+</details>
+{%- endfor %}
+{%- if let Some(u) = b.update %}
+<div class="box-body update-branch" id="update-branch">
+<span>{{ crate::i18n::tf("pulls.behind", "base", b.base_branch) }}</span>
+<form method="post" action="{{ u.action }}" class="cluster">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<input type="hidden" name="expected_head" value="{{ b.expected_head }}">
+<button class="btn btn-sm" type="submit" name="method" value="merge" id="update-merge">{{ crate::i18n::t("pulls.update_merge") }}</button>
+<button class="btn btn-sm" type="submit" name="method" value="rebase" id="update-rebase">{{ crate::i18n::t("pulls.update_rebase") }}</button>
+</form>
+</div>
+{%- endif %}
+{%- if let Some(branch) = b.delete_branch %}
+<div class="box-body" id="delete-branch-box">
+<form method="post" action="{{ b.base }}/delete-branch" class="cluster">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<span>{{ crate::i18n::tf("pulls.branch_remains", "branch", branch) }}</span>
+<button class="btn btn-sm" type="submit" id="delete-branch">{{ m::icon_sm("trash-2") }}{{ crate::i18n::t("pulls.delete_branch") }}</button>
+</form>
+</div>
+{%- endif %}
+{%- if b.can_draft && !b.draft && b.status != "merged" && b.status != "closed" %}
+<div class="box-body" id="to-draft">
+<form method="post" action="{{ b.base }}/draft" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="draft"><button class="btn btn-sm" type="submit" id="convert-to-draft">{{ crate::i18n::t("pulls.convert_to_draft") }}</button></form>
+</div>
+{%- endif %}
+</section>
+{% endmacro %}

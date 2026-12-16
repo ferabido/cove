@@ -1,0 +1,17 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% import "pages/pulls/macros.html" as p %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/diff.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">
+<script type="module" src="{{ crate::assets::url("js/diff.js") }}"></script>
+<script type="module" src="{{ crate::assets::url("js/pull.js") }}"></script>{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div id="pull-main">
+{{ p::head(head, shell.csrf) }}
+{% include "code/diff.html" %}
+</div>
+{% endblock %}

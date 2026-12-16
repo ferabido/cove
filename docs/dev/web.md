@@ -669,3 +669,26 @@ Services: `docs/dev/pulls.md`. Code: `code_pages/compare.rs` (the form), `pages/
 - **Header**: the repository header has a "Pull requests" tab (`/{owner}/{repo}/pulls`) while the unit is on
   (`Repository::pull_requests_enabled`, not serialized).
 - Tests: `cargo test -p cove-web --test pull_create`, `cargo test -p cove-core --lib tests::pulls_marks`.
+
+### The pull request page (E11.23)
+
+A pull request is an issue, so `/{owner}/{repo}/pulls/{n}` is the issue page (`pages/issue_page.rs`) with a
+`PullPage` (`pages/pull_page.rs`): header with branches and the tabs conversation, commits
+(`/pulls/{n}/commits`) and files changed (`/pulls/{n}/files`, the diff component on `get_pull_diff`). `/issues/{n}`
+of a pull request answers `303` to `/pulls/{n}` and the other way round, keeping the query. Sidebar and comment
+forms still post to `/issues/{n}/...` (the redirect chain keeps the fragment). Closing and reopening a pull request
+goes through `close_pull_request`/`reopen_pull_request`.
+
+The timeline shows pushes, force pushes, head deletion/restoration, base changes, merges, draft changes, review
+requests and dismissals. Head changes show up live: `#pull-live` carries the URL of `/pulls/{n}/-/state` and the
+tag of the state the page was built from; `js/pull.js` polls it every 20 seconds with `If-None-Match` and reveals
+`#pull-changed` (a `data-swap` link to `#pull-main`) when the tag changes. Without script a `<noscript>` reload link
+is shown. The endpoint reads the pull request only (no git work).
+
+### The merge box (E11.24)
+
+See the module documentation of `pages/pull_page.rs`: blockers (`.blocker[data-code]`) hide the forms, gates
+(`.gate`) are advisory today. Extension points: M16 adds a gate `checks` in `merge_box`, M17 turns gates into
+blockers from the branch protection rules. One form per allowed merge style (works without script), with
+`expected_head`/`expected_base` so a push in between is refused. Conflicts of a merge or of an update-branch come
+back as `#merge-notice` with the file list.

@@ -21,6 +21,7 @@ use cove_core::issues::{
     MilestoneRef, StateReason, TimelineEntry, TimelineEvent, UpdateIssue,
 };
 use cove_core::notifications::{self, IssueSubscription, SubscriptionState};
+use cove_core::pulls;
 use cove_core::users::UserRef;
 use cove_core::{CommentId, Ctx, Error, PageRequest, Timestamp};
 
@@ -28,6 +29,7 @@ use super::issue_extras::{self, DueView, ReactionBar, ReasonOption};
 use super::issue_list::Chip;
 use super::issues::{LabelOption, MilestoneOption};
 use super::markup::{self, Targets};
+use super::pull_page;
 use super::repo_header::{self, RepoHeader};
 use super::shell::Shell;
 use super::{label_css, repo_header::FormErrors};
@@ -43,6 +45,7 @@ const MAX_BODY_BYTES: usize = 256 * 1024;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/issues/{number}", get(show))
+        .route("/{owner}/{repo}/pulls/{number}", get(show_pull))
         .route("/{owner}/{repo}/issues/{number}/comment", post(comment))
         .route("/{owner}/{repo}/issues/{number}/title", post(title))
         .route("/{owner}/{repo}/issues/{number}/state", post(state))
@@ -63,12 +66,12 @@ pub(crate) fn routes() -> Router<Ctx> {
 // The view
 
 pub(crate) struct Person {
-    name: String,
-    avatar: String,
+    pub(crate) name: String,
+    pub(crate) avatar: String,
 }
 
 impl Person {
-    fn of(user: &IssueUser) -> Person {
+    pub(crate) fn of(user: &IssueUser) -> Person {
         Person {
             avatar: format!("/-/avatar/{}", user.name),
             name: user.name.clone(),
@@ -112,19 +115,23 @@ struct EntryView {
     anchor: String,
     comment: Option<CommentView>,
     event: Option<EventView>,
+    /// A submitted review or a reply on a thread (pull requests).
+    review: Option<pull_page::ReviewCard>,
 }
 
 /// What a refused form brings back to the page.
 #[derive(Default)]
-struct Extra {
-    comment_draft: String,
-    comment_error: Option<String>,
-    general_error: Option<String>,
+pub(crate) struct Extra {
+    pub(crate) comment_draft: String,
+    pub(crate) comment_error: Option<String>,
+    pub(crate) general_error: Option<String>,
+    /// A refused merge or branch update of a pull request: the text and the conflicting files.
+    pub(crate) merge_notice: Option<pull_page::MergeNotice>,
 }
 
 impl Extra {
     fn refused(&self) -> bool {
-        self.comment_error.is_some() || self.general_error.is_some()
+        self.comment_error.is_some() || self.general_error.is_some() || self.merge_notice.is_some()
     }
 }
 
@@ -216,14 +223,16 @@ struct ShowPage {
     general_error: Option<String>,
     repo_path: String,
     planning: super::issue_planning::Sidebar,
+    /// What makes the page a pull request page (E11.23): tabs, merge box, reviewers.
+    pull: Option<pull_page::PullPage>,
 }
 
-fn when(time: Timestamp) -> (String, String) {
+pub(crate) fn when(time: Timestamp) -> (String, String) {
     let secs = time.as_unix_millis() / 1000;
     (i18n::ago(secs), i18n::datetime(secs))
 }
 
-pub(super) fn parse_number(raw: &str) -> Option<i64> {
+pub(crate) fn parse_number(raw: &str) -> Option<i64> {
     raw.parse::<i64>().ok().filter(|n| *n > 0)
 }
 
@@ -398,50 +407,164 @@ fn event_view(
             let short = commit.get(..7).unwrap_or(commit);
             view.target = Some(format!("{owner}/{repository}@{short} {summary}"));
         }
+        TimelineEvent::PullPushed { to, commits, .. } => {
+            view.icon = "git-commit-horizontal";
+            view.verb = i18n::tn("pulls.ev_pushed", i64::try_from(*commits).unwrap_or(i64::MAX));
+            view.target = Some(short(to).to_owned());
+            view.target_url = Some(header.path(&format!("/commit/{to}")));
+        }
+        TimelineEvent::PullForcePushed { from, to } => {
+            view.icon = "git-commit-horizontal";
+            view.verb = i18n::tf2("pulls.ev_force_pushed", "from", short(from), "to", short(to));
+            view.target_url = Some(header.path(&format!("/commit/{to}")));
+            view.target = Some(short(to).to_owned());
+        }
+        TimelineEvent::PullHeadDeleted { branch } => {
+            view.icon = "git-branch";
+            view.verb = i18n::t("pulls.ev_head_deleted").into_owned();
+            view.target = Some(branch.clone());
+        }
+        TimelineEvent::PullHeadRestored { branch } => {
+            view.icon = "git-branch";
+            view.verb = i18n::t("pulls.ev_head_restored").into_owned();
+            view.target = Some(branch.clone());
+        }
+        TimelineEvent::PullBaseChanged { from, to } => {
+            view.icon = "git-branch";
+            view.verb = i18n::tf2("pulls.ev_base_changed", "from", from, "to", to);
+        }
+        TimelineEvent::PullMerged { style, commit } => {
+            view.icon = "git-merge";
+            view.verb = i18n::tf("pulls.ev_merged", "style", &pull_page::style_label(style));
+            view.target = Some(short(commit).to_owned());
+            view.target_url = Some(header.path(&format!("/commit/{commit}")));
+        }
+        TimelineEvent::PullConvertedToDraft => {
+            view.icon = "git-pull-request";
+            view.verb = i18n::t("pulls.ev_to_draft").into_owned();
+        }
+        TimelineEvent::PullReadyForReview => {
+            view.icon = "git-pull-request";
+            view.verb = i18n::t("pulls.ev_ready").into_owned();
+        }
+        TimelineEvent::ReviewDismissed {
+            reviewer, message, ..
+        } => {
+            view.icon = "x";
+            view.verb = i18n::tf("pulls.ev_dismissed", "who", &person(reviewer));
+            if !message.is_empty() {
+                view.target = Some(message.clone());
+            }
+        }
+        TimelineEvent::ReviewRequested { reviewer, team } => {
+            view.icon = "user";
+            view.verb = i18n::t("pulls.ev_requested").into_owned();
+            view.target = Some(team.clone().unwrap_or_else(|| person(reviewer)));
+        }
+        TimelineEvent::ReviewRequestRemoved { reviewer, team } => {
+            view.icon = "user";
+            view.verb = i18n::t("pulls.ev_request_removed").into_owned();
+            view.target = Some(team.clone().unwrap_or_else(|| person(reviewer)));
+        }
         _ => return None,
     }
     Some(view)
 }
 
+/// The first characters of a commit id.
+pub(crate) fn short(id: &str) -> &str {
+    id.get(..8).unwrap_or(id)
+}
+
 /// Which issue a request is about: owner, repository, number and the path of the page.
 #[derive(Clone, Copy)]
-pub(super) struct Loc<'a> {
+pub(crate) struct Loc<'a> {
     owner: &'a str,
     name: &'a str,
     number: i64,
     path: &'a str,
+    want: Want,
+}
+
+/// What kind of thing the URL of a page asks for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Want {
+    /// `/issues/{n}`: a pull request is redirected to `/pulls/{n}`.
+    Issue,
+    /// `/pulls/{n}`: an issue is redirected to `/issues/{n}`.
+    Pull,
+    /// A form that shows its page again: whatever the number is.
+    Either,
 }
 
 impl<'a> Loc<'a> {
-    pub(super) fn new(owner: &'a str, name: &'a str, number: i64, path: &'a str) -> Self {
+    pub(crate) fn new(owner: &'a str, name: &'a str, number: i64, path: &'a str) -> Self {
         Loc {
             owner,
             name,
             number,
             path,
+            want: Want::Either,
         }
+    }
+
+    pub(crate) fn wanting(mut self, want: Want) -> Self {
+        self.want = want;
+        self
     }
 }
 
+/// The page of the other kind with the same number and query.
+fn same_page(header: &RepoHeader, segment: &str, number: i64, path: &str) -> String {
+    let query = path
+        .split_once('?')
+        .map(|(_, q)| format!("?{q}"))
+        .unwrap_or_default();
+    header.path(&format!("/{segment}/{number}{query}"))
+}
+
 /// Builds the page and renders it; a refused form (`extra`) gives status 422.
-async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>, extra: Extra) -> Response {
+pub(crate) async fn build(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    loc: &Loc<'_>,
+    cursor: Option<String>,
+    extra: Extra,
+) -> Response {
+    let refused = extra.refused();
+    let mut extra = extra;
+    let merge_notice = extra.merge_notice.take();
     let Loc {
         owner,
         name,
         number,
         path,
+        want,
     } = *loc;
-    let header = match repo_header::load(ctx, viewer, owner, name, "issues", path).await {
+    let mut header = match repo_header::load(ctx, viewer, owner, name, "issues", path).await {
         Ok(header) => header,
         Err(response) => return response,
     };
     let actor = viewer.actor();
     let reference = IssueRef::new(header.repo_ref(), number);
     let issue = match issues::get_issue(ctx, actor, reference.clone()).await {
-        Ok(issue) if issue.kind == issues::IssueKind::Issue => issue,
-        Ok(_) => return StatusCode::NOT_FOUND.into_response(),
+        Ok(issue) => issue,
         Err(error) => return repo_header::failure(&error, path),
     };
+    let is_pull = issue.kind == issues::IssueKind::PullRequest;
+    // The two URLs lead to each other: a pull request is an issue, but its page is `/pulls/{n}`.
+    match (want, is_pull) {
+        (Want::Issue, true) => {
+            return Redirect::to(&same_page(&header, "pulls", number, path)).into_response();
+        }
+        (Want::Pull, false) => {
+            return Redirect::to(&same_page(&header, "issues", number, path)).into_response();
+        }
+        _ => {}
+    }
+    if is_pull {
+        header.active = "pulls";
+    }
     // A visit reads the notification of the issue (E13.7); the counter in the header below follows.
     let subscription = if viewer.is_signed_in() {
         let _ = notifications::mark_thread_read(ctx, actor, issue.id).await;
@@ -512,10 +635,17 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
             _ => None,
         })
         .collect();
+    let review_texts = if is_pull {
+        pull_page::review_texts(&timeline.items)
+    } else {
+        pull_page::ReviewTexts::default()
+    };
     let mut htmls: Vec<&str> = vec![body_rendered.html()];
     htmls.extend(comment_rendered.iter().map(|(_, r)| r.html()));
+    htmls.extend(review_texts.htmls());
     let targets: Targets = markup::resolve(ctx, actor, &header.repo_ref(), Some(number), &htmls).await;
     let linked = |html: &str| markup::link(html, &targets, &header.owner, &header.name);
+    let mut review_cards = pull_page::review_cards(&timeline.items, &review_texts, &linked, &header, number);
 
     let comment_ids: Vec<CommentId> = comment_rendered.iter().map(|(id, _)| *id).collect();
     let base = header.path(&format!("/issues/{number}"));
@@ -562,12 +692,21 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
                         reactions,
                     }),
                     event: None,
+                    review: None,
+                })
+            } else if let Some(card) = review_cards.remove(&id) {
+                Some(EntryView {
+                    anchor: format!("review-{id}"),
+                    comment: None,
+                    event: None,
+                    review: Some(card),
                 })
             } else {
                 event_view(entry, &colors, &header).map(|event| EntryView {
                     anchor: format!("event-{id}"),
                     comment: None,
                     event: Some(event),
+                    review: None,
                 })
             }
         })
@@ -627,6 +766,11 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
     );
     let base = header.path(&format!("/issues/{number}"));
     let planning = super::issue_planning::sidebar(ctx, viewer, &header, &reference, can_organize).await;
+    let pull = if is_pull {
+        pull_page::load(ctx, viewer, &header, &issue, can_triage, merge_notice).await
+    } else {
+        None
+    };
     let open = issue.state == IssueState::Open;
     let author_name = issue
         .author
@@ -647,7 +791,6 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         })
         .into_owned()
     });
-    let refused = extra.refused();
     let shell = Shell::new(ctx, viewer, path, "").await;
     let page = ShowPage {
         subscribe: subscription.as_ref().map(subscribe_view),
@@ -713,6 +856,7 @@ async fn build(ctx: &Ctx, viewer: &Viewer, loc: &Loc<'_>, cursor: Option<String>
         general_error: extra.general_error,
         repo_path: format!("{}/{}", header.owner, header.name),
         planning,
+        pull,
         base,
         repo: header,
     };
@@ -731,11 +875,32 @@ fn urlencode(text: &str) -> String {
 }
 
 async fn show(
+    state: State<Ctx>,
+    viewer: Viewer,
+    path: Path<(String, String, String)>,
+    raw: RawQuery,
+    uri: OriginalUri,
+) -> Response {
+    show_kind(state, viewer, path, raw, uri, Want::Issue).await
+}
+
+async fn show_pull(
+    state: State<Ctx>,
+    viewer: Viewer,
+    path: Path<(String, String, String)>,
+    raw: RawQuery,
+    uri: OriginalUri,
+) -> Response {
+    show_kind(state, viewer, path, raw, uri, Want::Pull).await
+}
+
+async fn show_kind(
     State(ctx): State<Ctx>,
     viewer: Viewer,
     Path((owner, name, number)): Path<(String, String, String)>,
     RawQuery(raw): RawQuery,
     OriginalUri(uri): OriginalUri,
+    want: Want,
 ) -> Response {
     let Some(number) = parse_number(&number) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -748,7 +913,7 @@ async fn show(
     build(
         &ctx,
         &viewer,
-        &Loc::new(&owner, &name, number, &path),
+        &Loc::new(&owner, &name, number, &path).wanting(want),
         cursor,
         Extra::default(),
     )
@@ -798,7 +963,7 @@ macro_rules! prepare {
 }
 
 /// After a form: the issue page (or an anchor on it) when it worked, the page with the refusal when not.
-pub(super) async fn finish(
+pub(crate) async fn finish(
     ctx: &Ctx,
     user: &SignedInUser,
     loc: &Loc<'_>,
@@ -828,6 +993,7 @@ pub(super) async fn finish(
                     comment_draft: draft,
                     comment_error: Some(text),
                     general_error: None,
+                    merge_notice: None,
                 },
                 None => Extra {
                     general_error: Some(text),
@@ -872,11 +1038,14 @@ async fn comment(
         }
     }
     if result.is_ok() && wants_state {
-        let changed = if action == "close" {
-            issues::close_issue(&ctx, user.actor(), reference, reason_of(form.get("reason"))).await
-        } else {
-            issues::reopen_issue(&ctx, user.actor(), reference).await
-        };
+        let changed = set_state(
+            &ctx,
+            user.actor(),
+            reference,
+            action == "close",
+            form.get("reason"),
+        )
+        .await;
         if let Err(error) = changed {
             result = Err(error);
         }
@@ -889,6 +1058,39 @@ async fn comment(
         Some(text),
     )
     .await
+}
+
+/// Closes or reopens an issue or a pull request: a pull request goes through its own services, which refuse
+/// what an issue would allow (closing a merged one, reopening one whose branches are gone).
+async fn set_state(
+    ctx: &Ctx,
+    actor: &cove_core::Actor,
+    reference: IssueRef,
+    close: bool,
+    reason: &str,
+) -> Result<(), Error> {
+    let pull = if close {
+        pulls::close_pull_request(ctx, actor, reference.clone())
+            .await
+            .map(|_| ())
+    } else {
+        pulls::reopen_pull_request(ctx, actor, reference.clone())
+            .await
+            .map(|_| ())
+    };
+    match pull {
+        // Not a pull request (or not visible: the issue service says so as well).
+        Err(Error::NotFound) => {
+            if close {
+                issues::close_issue(ctx, actor, reference, reason_of(reason))
+                    .await
+                    .map(|_| ())
+            } else {
+                issues::reopen_issue(ctx, actor, reference).await.map(|_| ())
+            }
+        }
+        other => other,
+    }
 }
 
 fn reason_of(value: &str) -> StateReason {
@@ -935,12 +1137,15 @@ async fn state(
         cove_core::repos::RepoRef::name(owner.clone(), name.clone()),
         number,
     );
-    let result = if form.get("action") == "reopen" {
-        issues::reopen_issue(&ctx, user.actor(), reference).await
-    } else {
-        issues::close_issue(&ctx, user.actor(), reference, reason_of(form.get("reason"))).await
-    }
-    .map(|_| None);
+    let result = set_state(
+        &ctx,
+        user.actor(),
+        reference,
+        form.get("action") != "reopen",
+        form.get("reason"),
+    )
+    .await
+    .map(|()| None);
     finish(&ctx, &user, &Loc::new(&owner, &name, number, &path), result, None).await
 }
 
