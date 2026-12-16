@@ -23,6 +23,7 @@ pub mod notifications;
 pub mod oidc;
 pub mod orgs;
 pub mod projects;
+pub mod protection;
 pub mod pulls;
 pub mod repositories;
 pub mod reviews;
@@ -168,6 +169,13 @@ pub const HOOKS: Toolset = Toolset {
     description: "Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories.",
 };
 
+/// `protection`: protected branches and tags (E11.20).
+pub const PROTECTION: Toolset = Toolset {
+    name: "protection",
+    title: "Branch protection",
+    description: "Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused.",
+};
+
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
 /// (`Budget::DEFAULT`: 24 KiB, about 6,000 tokens).
 pub const BYTES_PER_TOKEN: usize = 4;
@@ -197,7 +205,8 @@ pub fn registry() -> Registry {
         .toolset(CODE_WRITE)
         .toolset(PULLS)
         .toolset(REVIEWS)
-        .toolset(HOOKS);
+        .toolset(HOOKS)
+        .toolset(PROTECTION);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -228,6 +237,7 @@ pub fn registry() -> Registry {
     pulls::register(&mut registry);
     reviews::register(&mut registry);
     hooks::register(&mut registry);
+    protection::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     mail::register(&mut registry);
