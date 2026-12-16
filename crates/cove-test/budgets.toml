@@ -43,6 +43,20 @@ bytes = 20000000
 ms = 15000
 queries = 8
 bytes = 300000
+[ci.limits."code.tree"]
+ms = 5000
+queries = 20
+bytes = 100000
+
+[ci.limits."code.history"]
+ms = 3000
+queries = 20
+bytes = 100000
+
+[ci.limits."code.diff"]
+ms = 5000
+queries = 20
+bytes = 400000
 
 [local]
 repository = "large"
@@ -79,4 +93,17 @@ bytes = 400000000
 [local.limits."code.search"]
 ms = 3000
 queries = 6
+[local.limits."code.tree"]
+ms = 2500
+queries = 12
+bytes = 100000
+
+[local.limits."code.history"]
+ms = 150
+queries = 8
+bytes = 60000
+
+[local.limits."code.diff"]
+ms = 500
+queries = 8
 bytes = 300000
