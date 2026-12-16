@@ -26,6 +26,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
 | `pulls` | no | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
+| `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 
 ## Toolset `instance`: Instance
 
@@ -5853,7 +5854,7 @@ Pull requests: list and read them with mergeability, commits and diffs; open, ch
 
 ### `list_pull_requests`: List pull requests
 
-List pull requests of one repository, or of every repository you may read, newest change first, one page at a time. state is open (default), merged, closed (not merged), finished (merged or closed) or all; filter by draft, head or base branch, author, labels, assignee, milestone and text. Use get_pull_request for one.
+List pull requests of one repository, or of every repository you may read, newest change first, one page at a time. state is open (default), merged, closed (not merged), finished (merged or closed) or all; filter by draft, head or base branch, author, labels, assignee, milestone, text, review state (approved, changes_requested, review_required) and review_requested_from_me. Use get_pull_request for one.
 
 - Effect: read-only
 - Token scopes: `read:repository`
@@ -5873,6 +5874,8 @@ Arguments:
 | `limit` | integer | no | The most pull requests on the page, 1 to 100; 50 when omitted. |
 | `milestone` | string | no | Only pull requests in the milestone with this title. |
 | `repository` | integer or RepositoryName | no | One repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit for every repository you may read. |
+| `review` | `"approved"`, `"changes_requested"`, `"review_required"` | no | Only pull requests in this review state: `approved`, `changes_requested` or `review_required`. |
+| `review_requested_from_me` | boolean | no | Only pull requests whose review is requested from you (or a team of yours). |
 | `state` | `"open"`, `"merged"`, `"closed"`, `"finished"`, `"all"` | no | `open` (default), `merged`, `closed` (closed without merging), `finished` (merged or closed) or `all`. |
 | `text` | string | no | Word-prefix search over titles, bodies and comments (at most 100 characters). |
 
@@ -6228,3 +6231,264 @@ Result:
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
 
 Schemas: [`snapshots/reopen_pull_request.json`](../../crates/cove-mcp/snapshots/reopen_pull_request.json)
+
+## Toolset `reviews`: Pull request reviews
+
+Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch.
+
+### `start_review`: Start a review
+
+Start your pending review of a pull request, or get the one you have. Comments added with review set (add_review_comment) stay invisible to others until submit_review. Starting is optional: a comment made without a pending review is published at once.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The text (user content). |
+| `comment_count` | integer | yes | The number of inline comments. |
+| `commit` | string | yes | The head commit the review was made on. |
+| `id` | integer | yes | The id. |
+| `state` | string | yes | `pending`, `approved`, `changes_requested` or `commented`. |
+| `decision` | string | no | The overall state of the pull request after this call (approved, changes_requested, review_required); present after submit_review. |
+| `reviewer` | string | no | The reviewer's user name. |
+| `submitted_at` | string | no | When it was submitted (RFC 3339, UTC); absent while pending. |
+
+Schemas: [`snapshots/start_review.json`](../../crates/cove-mcp/snapshots/start_review.json)
+
+### `add_review_comment`: Comment on a line of a pull request
+
+Open a thread on a line (or the range start_line to line) of a file in the diff of a pull request. side new (default) is the head's file, old the merge base's. Without a pending review the comment is published at once; with one it waits for submit_review. The thread follows its lines when the head changes and is marked outdated when they are gone.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | string | yes | The comment (Markdown), at most 65,536 bytes. |
+| `line` | integer | yes | The line (1-based); the last line of a range. |
+| `number` | integer | yes | The pull request's number in the repository. |
+| `path` | string | yes | The file, as in the diff (for `old` the path in the base). |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `commit` | string | no | The commit whose file the line numbers refer to; default the current head. Older ones are mapped to the head. |
+| `side` | `"old"`, `"new"` | no | `new` (default): a line of the head's file; `old`: a line of the merge base's file. |
+| `start_line` | integer | no | The first line of a range; omit for a single line. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | Untrusted | yes | The code the thread was made on (user content), the lines before and the commented ones. |
+| `code_first_line` | integer | yes | The line number of the first quoted line. |
+| `comments` | array of CommentView | yes | The comments you may see, oldest first. |
+| `id` | integer | yes | The id (for reply_to_thread and resolve_thread). |
+| `line` | integer | yes | The last line now; the same as start_line for one line. |
+| `outdated` | boolean | yes | The lines changed or are gone: the thread does not belong to the current diff any more. |
+| `path` | string | yes | The file. |
+| `resolved` | boolean | yes | The thread is resolved. |
+| `side` | string | yes | `old` (the merge base's file) or `new` (the head's). |
+| `start_line` | integer | yes | The first line now; the last known one while outdated. |
+| `resolved_by` | string | no | Resolved, by whom. |
+
+Schemas: [`snapshots/add_review_comment.json`](../../crates/cove-mcp/snapshots/add_review_comment.json)
+
+### `submit_review`: Submit a review
+
+Publish your pending review (started or implied by add_review_comment) with a verdict: approve, request_changes or comment. The author of the pull request can only comment. request_changes and comment need a body or at least one inline comment. Answers the review requests addressed to you.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `verdict` | `"approve"`, `"request_changes"`, `"comment"` | yes | `approve`, `request_changes` or `comment`. |
+| `body` | string | no | The summary of the review (Markdown); optional for approve. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The text (user content). |
+| `comment_count` | integer | yes | The number of inline comments. |
+| `commit` | string | yes | The head commit the review was made on. |
+| `id` | integer | yes | The id. |
+| `state` | string | yes | `pending`, `approved`, `changes_requested` or `commented`. |
+| `decision` | string | no | The overall state of the pull request after this call (approved, changes_requested, review_required); present after submit_review. |
+| `reviewer` | string | no | The reviewer's user name. |
+| `submitted_at` | string | no | When it was submitted (RFC 3339, UTC); absent while pending. |
+
+Schemas: [`snapshots/submit_review.json`](../../crates/cove-mcp/snapshots/submit_review.json)
+
+### `list_review_threads`: List review threads
+
+List the inline comment threads of a pull request with their comments, the code they were made on, their place now and whether they are outdated or resolved. filter: all (default), unresolved, resolved or outdated. Your own pending comments are included; those of others are not until submitted.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `filter` | `"all"`, `"unresolved"`, `"resolved"`, `"outdated"` | no | `all` (default), `unresolved`, `resolved` or `outdated`. |
+| `limit` | integer | no | The most threads on the page, 1 to 100; 50 when omitted. |
+| `path` | string | no | Only threads on this file. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ThreadView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_review_threads.json`](../../crates/cove-mcp/snapshots/list_review_threads.json)
+
+### `reply_to_thread`: Reply to a review thread
+
+Add a comment to a review thread. Without a pending review of yours it is published at once.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | string | yes | The reply (Markdown). |
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `thread` | integer | yes | The thread's id (list_review_threads). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | Untrusted | yes | The code the thread was made on (user content), the lines before and the commented ones. |
+| `code_first_line` | integer | yes | The line number of the first quoted line. |
+| `comments` | array of CommentView | yes | The comments you may see, oldest first. |
+| `id` | integer | yes | The id (for reply_to_thread and resolve_thread). |
+| `line` | integer | yes | The last line now; the same as start_line for one line. |
+| `outdated` | boolean | yes | The lines changed or are gone: the thread does not belong to the current diff any more. |
+| `path` | string | yes | The file. |
+| `resolved` | boolean | yes | The thread is resolved. |
+| `side` | string | yes | `old` (the merge base's file) or `new` (the head's). |
+| `start_line` | integer | yes | The first line now; the last known one while outdated. |
+| `resolved_by` | string | no | Resolved, by whom. |
+
+Schemas: [`snapshots/reply_to_thread.json`](../../crates/cove-mcp/snapshots/reply_to_thread.json)
+
+### `resolve_thread`: Resolve or reopen a review thread
+
+Mark a review thread resolved (default) or, with reopen true, unresolved again. The author of the thread, the author of the pull request and writers may.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `thread` | integer | yes | The thread's id (list_review_threads). |
+| `reopen` | boolean | no | Mark it unresolved again instead. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | Untrusted | yes | The code the thread was made on (user content), the lines before and the commented ones. |
+| `code_first_line` | integer | yes | The line number of the first quoted line. |
+| `comments` | array of CommentView | yes | The comments you may see, oldest first. |
+| `id` | integer | yes | The id (for reply_to_thread and resolve_thread). |
+| `line` | integer | yes | The last line now; the same as start_line for one line. |
+| `outdated` | boolean | yes | The lines changed or are gone: the thread does not belong to the current diff any more. |
+| `path` | string | yes | The file. |
+| `resolved` | boolean | yes | The thread is resolved. |
+| `side` | string | yes | `old` (the merge base's file) or `new` (the head's). |
+| `start_line` | integer | yes | The first line now; the last known one while outdated. |
+| `resolved_by` | string | no | Resolved, by whom. |
+
+Schemas: [`snapshots/resolve_thread.json`](../../crates/cove-mcp/snapshots/resolve_thread.json)
+
+### `request_reviewers`: Request reviews
+
+Ask users (user names with read access) and teams (names of teams of the repository's organization that can read its pull requests) to review a pull request; with remove true take the requests back. Asking again after changes notifies again. A review answers the request. Needs write access or being the author.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `remove` | boolean | no | Take the requests back instead of making them. |
+| `teams` | array of string | no | Team names of the repository's organization to ask. |
+| `users` | array of string | no | User names to ask (they need read access to the repository). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `teams` | array of string | yes | The teams asked and not answered yet. |
+| `users` | array of string | yes | The users asked and not answered yet. |
+
+Schemas: [`snapshots/request_reviewers.json`](../../crates/cove-mcp/snapshots/request_reviewers.json)
+
+### `update_pull_request_branch`: Update the branch of a pull request
+
+Bring the head branch of an open pull request up to date with its base: method merge (merge commit on the head, default) or rebase (the head's commits replayed on the base; rewrites the head branch). Conflicts come back as status conflict with the files and change nothing. Pin the head you looked at with expected_head.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected_head` | string | no | The head commit you looked at; a head elsewhere is refused (head_changed). |
+| `method` | `"merge"`, `"rebase"` | no | `merge` (default) or `rebase`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | string | yes | `updated`, or `conflict` (nothing changed). |
+| `conflict_total` | integer | no | For `conflict`: how many files conflict. |
+| `conflicts` | array of string | no | For `conflict`: the conflicting files (at most 30). |
+| `head` | string | no | The head branch's tip now (after `updated`). |
+| `method` | string | no | The method used (after `updated`). |
+| `old_head` | string | no | The tip before (after `updated`). |
+
+Schemas: [`snapshots/update_pull_request_branch.json`](../../crates/cove-mcp/snapshots/update_pull_request_branch.json)

@@ -26,7 +26,7 @@
 //! 7. A commit that is not in the repository any more (force-pushed away and collected) makes the thread
 //!    outdated; other errors (a deadline) leave the thread where it is, to be mapped by the next push.
 //!
-//! The moves are stored in the transaction that records the new tips (`reviews::on_head_moved`), each
+//! The moves are stored in the transaction that records the new tips (`reviews::on_tracked`), each
 //! guarded by the anchor commit it was computed from.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

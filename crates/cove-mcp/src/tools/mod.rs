@@ -23,6 +23,7 @@ pub mod orgs;
 pub mod projects;
 pub mod pulls;
 pub mod repositories;
+pub mod reviews;
 pub mod search;
 pub mod security_log;
 pub mod sessions;
@@ -160,6 +161,14 @@ pub const PULLS: Toolset = Toolset {
     default: false,
 };
 
+/// `reviews`: inline comments, reviews and review requests of pull requests (E11.13).
+pub const REVIEWS: Toolset = Toolset {
+    name: "reviews",
+    title: "Pull request reviews",
+    description: "Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch.",
+    default: false,
+};
+
 /// The budget of the default tool list, in estimated tokens (docs/concept/02-architecture.md): what
 /// `tools/list` of a new session without a toolset choice costs a client with every scope. A test
 /// measures it ([`estimated_tokens`]); a new tool in a default toolset that breaks it belongs in another
@@ -193,7 +202,8 @@ pub fn registry() -> Registry {
         .toolset(APPLICATIONS)
         .toolset(ADMIN)
         .toolset(CODE_WRITE)
-        .toolset(PULLS);
+        .toolset(PULLS)
+        .toolset(REVIEWS);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -221,6 +231,7 @@ pub fn registry() -> Registry {
     admin::register(&mut registry);
     code_write::register(&mut registry);
     pulls::register(&mut registry);
+    reviews::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     mail::register(&mut registry);

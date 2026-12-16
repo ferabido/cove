@@ -33,6 +33,15 @@
         ],
         "type": "object"
       },
+      "ReviewFilterArg": {
+        "description": "The review-state filter of `list_pull_requests`.",
+        "enum": [
+          "approved",
+          "changes_requested",
+          "review_required"
+        ],
+        "type": "string"
+      },
       "StateFilterArg": {
         "description": "The state filter of `list_pull_requests`.",
         "enum": [
@@ -92,6 +101,15 @@
       "repository": {
         "$ref": "#/$defs/RepositoryArg",
         "description": "One repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`. Omit for every repository you may read."
+      },
+      "review": {
+        "$ref": "#/$defs/ReviewFilterArg",
+        "description": "Only pull requests in this review state: `approved`, `changes_requested` or `review_required`."
+      },
+      "review_requested_from_me": {
+        "default": false,
+        "description": "Only pull requests whose review is requested from you (or a team of yours).",
+        "type": "boolean"
       },
       "state": {
         "$ref": "#/$defs/StateFilterArg",
