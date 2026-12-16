@@ -20,6 +20,7 @@ Status: **M00, M02, M03, M04, M08, M10, M11, M12, M18, M19, M22, M31, M26, M33, 
 | `crates/cove-markup/` | Syntax highlighting and Markdown rendering: text in, safe HTML out (M22) |
 | `crates/cove-transport/` | Smart HTTP and SSH git transport (from M03) |
 | `crates/cove-mcp/` | The MCP server (from M04) |
+| `crates/cove-api/` | The REST API: Gitea's `/api/v1`, a thin adapter over the services (from M27) |
 | `crates/cove-test/` | Test harness: server in the test process, clients, fixtures |
 | `docs/dev/` | Developer documentation: build, test policy, milestone workflow, CI, commit format |
 | `docs/concept/` | The concept: goal, features by importance, architecture, MCP, git integration, web UI, compatibility, operations, security, testing and workflow, roadmap, risks |
@@ -37,6 +38,20 @@ Status: **M00, M02, M03, M04, M08, M10, M11, M12, M18, M19, M22, M31, M26, M33, 
 | `scripts/` | Helper scripts, for example `check-no-processes.sh` |
 | `ci/` | Data for CI checks, for example the allow-list of the no-process check |
 | `CLAUDE.md` | Working rules for agents and contributors |
+
+## REST API progress
+
+<!-- api-progress:start -->
+Gitea API 1.24.5 (`crates/cove-api/gitea/swagger.v1.json`), checked by `cargo test -p cove-api --test contract`:
+
+| Operations of Gitea's description | Count |
+|---|---|
+| Implemented and checked against the schemas | 42 |
+| of these, deliberately different (see `DIFFERENT` in the test) | 6 |
+| Not applicable on purpose | 2 |
+| Missing (not done yet) | 408 |
+| Total | 452 |
+<!-- api-progress:end -->
 
 ## Documentation
 

@@ -35,6 +35,7 @@
 pub mod access_matrix;
 pub mod budget;
 pub mod clients;
+pub mod contract;
 pub mod csrf;
 pub mod fixtures;
 pub mod html;
