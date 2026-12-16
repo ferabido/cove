@@ -59,6 +59,10 @@ Start with [docs/concept/00-overview.md](docs/concept/00-overview.md).
 
 | Topic | Document |
 |---|---|
+| Quick start | [quick-start.md](docs/quick-start.md) |
+| Install, container, backup, upgrade, proxies, monitoring | [docs/operations/](docs/operations/install.md) |
+| Configuration and tool reference | [config.md](docs/config.md), [mcp/tools.md](docs/mcp/tools.md) |
+| FAQ | [faq.md](docs/faq.md) |
 | What is built first | [01-features.md](docs/concept/01-features.md) |
 | How it is structured | [02-architecture.md](docs/concept/02-architecture.md) |
 | The MCP server | [03-mcp.md](docs/concept/03-mcp.md) |

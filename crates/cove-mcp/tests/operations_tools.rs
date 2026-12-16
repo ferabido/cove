@@ -13,7 +13,7 @@ async fn administrators_operate_the_instance() {
     let ctx = server.services();
     create_user(ctx, "root", None, true).await;
     create_user(ctx, "alice", None, false).await;
-    let url = server.url("/mcp?toolsets=admin");
+    let url = server.url("/mcp?toolsets=admin,repositories");
     let root = connect(&url, Some(&create_token(ctx, "root", "all").await)).await;
     let alice = connect(&url, Some(&create_token(ctx, "alice", "all").await)).await;
     // A read-only token sees the reading tools and not the writing ones.
@@ -84,9 +84,22 @@ async fn administrators_operate_the_instance() {
         .await
         .unwrap_err();
     assert_eq!(missing["code"], "not_found");
+    let created = root
+        .call("create_repository", json!({"name": "checked"}))
+        .await
+        .unwrap();
+    let checked = root
+        .call(
+            "check_repository_integrity",
+            json!({"repository": created["id"].clone()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(checked["ok"], true, "{checked}");
+    assert_eq!(checked["errors"], 0);
     let doctor = root.call("run_doctor", json!({})).await.unwrap();
     assert!(doctor["findings"].is_array());
-    assert_eq!(doctor["repositories_checked"], 0);
+    assert_eq!(doctor["repositories_checked"], 1);
     let repaired = root.call("run_doctor", json!({"repair": true})).await.unwrap();
     assert!(repaired["findings"].is_array());
 

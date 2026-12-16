@@ -421,3 +421,7 @@ Writing code (commits, patches, branches, tags, the first commit) is in `cove-gi
 `create_fork` (a clone borrowing from the pool), `remove_pool`, `import_branch` (objects of a branch of another
 repository, no reference) and `fast_forward_from`. Transfers between repositories run through an `rgit::Connector`
 that serves the source in-process, so no `git-upload-pack` child process is started. See `forks.md`.
+
+## Maintenance
+
+`RepoStorage::maintain(repo, MaintenanceTask)`, `check_integrity` and `object_storage_size` (E14.9, `maintenance.rs`) run gc, commit-graph, fsck and size counting through the library. They run on the executor like every git operation, honour the deadline and cancellation, and never block pushes. See [operations.md](operations.md).

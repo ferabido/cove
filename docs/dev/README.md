@@ -24,6 +24,8 @@ Working rules for contributors and agents. The short version of the rules is in
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
+| [operations.md](operations.md) | Backup, maintenance, doctor, HTTPS, metrics, service unit, administration tools |
+| [benchmarks.md](benchmarks.md) | The benchmark against Gitea: harness, rules, how to run |
 | [ssh-keys.md](ssh-keys.md) | SSH public keys: accepted types, fingerprints, one key per instance, the lookup for the SSH server |
 | [reverse-proxy-auth.md](reverse-proxy-auth.md) | Reverse-proxy authentication: the trusted header, who is believed, sessions, account creation, where it does not apply |
 | [../config.md](../config.md) | The configuration reference (generated) |

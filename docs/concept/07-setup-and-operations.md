@@ -41,7 +41,7 @@ data_dir = "/var/lib/rgit-cove"
 
 [http]
 listen = "0.0.0.0:3000"
-tls = "acme"                 # or { cert = "...", key = "..." }
+tls_cert_file = "/etc/rgit-cove/fullchain.pem"   # with tls_key_file; ACME is not built in (docs/operations/reverse-proxy.md)
 
 [ssh]
 listen = "0.0.0.0:2222"

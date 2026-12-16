@@ -450,6 +450,9 @@ async fn an_instance_under_a_sub_path_answers_below_the_prefix_and_at_the_root()
     // advertises.
     let mcp = http.get(format!("{base}/forge/mcp")).send().await.unwrap();
     assert_ne!(mcp.status(), 404, "the MCP endpoint answers below the prefix");
-    assert_eq!(rgit_cove::app::base_path(server.instance().settings()).as_deref(), Some("/forge"));
+    assert_eq!(
+        rgit_cove::app::base_path(server.instance().settings()).as_deref(),
+        Some("/forge")
+    );
     server.shutdown().await;
 }
