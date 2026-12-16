@@ -59,11 +59,13 @@
   color: var(--color-success, inherit);
 }
 
-.merge-style {
+.merge-style,
+.auto-merge-form {
   padding: var(--space-5) var(--space-6);
 }
 
-.merge-style > summary {
+.merge-style > summary,
+.auto-merge-form > summary {
   cursor: pointer;
 }
 

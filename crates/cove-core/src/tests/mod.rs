@@ -55,6 +55,7 @@ mod profile;
 mod projects;
 mod protection;
 mod pulls;
+mod pulls_auto_merge;
 mod pulls_draft;
 mod pulls_marks;
 mod pulls_merge;

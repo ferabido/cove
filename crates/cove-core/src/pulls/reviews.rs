@@ -370,7 +370,9 @@ pub async fn submit_review(ctx: &Ctx, actor: &Actor, input: SubmitReview) -> Res
         .await?
         .ok_or(Error::Internal)?;
     let review = review_from_row(done)?;
+    let issue = row.id;
     uow.commit().await?;
+    super::auto_merge_after_change(ctx, vec![issue]).await;
     Ok(review)
 }
 
@@ -543,7 +545,9 @@ pub async fn dismiss_review(ctx: &Ctx, actor: &Actor, input: DismissReview) -> R
         .await?
         .ok_or(Error::Internal)?;
     let review = review_from_row(done)?;
+    let issue = row.id;
     uow.commit().await?;
+    super::auto_merge_after_change(ctx, vec![issue]).await;
     Ok(review)
 }
 

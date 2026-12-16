@@ -325,6 +325,8 @@ pub async fn create_commit_status(
         created,
     )));
     uow.commit().await?;
+    // A pull request waiting for this check (auto-merge) may be ready now.
+    crate::pulls::auto_merge_after_status(ctx, repository, &row.sha).await;
     CommitStatus::from_row(row)
 }
 

@@ -16,6 +16,7 @@
 //! | [`update_branch`], [`try_update_branch`] | bring the head up to date with the base by merge or rebase |
 //! | [`pull_requests_enabled`], [`set_pull_requests_enabled`] | the switch of the unit |
 //! | [`sync_pull_request`] | looks at the branches again (after a merge service moved them, or to repair) |
+//! | [`schedule_auto_merge`], [`cancel_auto_merge`], [`get_auto_merge`] | merge when every requirement is met (E11.28) |
 //! | [`mergeability::run_job`] | the job `pulls.mergeability`: the in-memory merge check |
 //!
 //! # State
@@ -34,6 +35,7 @@
 //! `refs/pull/<n>/head`; making the branch again resumes tracking. Closed and merged pull requests are not
 //! tracked (the reference stays where it was); a service that reopens one calls [`sync_pull_request`].
 
+mod auto_merge;
 mod blockers;
 mod create;
 mod hint;
@@ -52,6 +54,12 @@ mod update;
 mod update_branch;
 mod viewed;
 
+pub use auto_merge::{
+    AutoMerge, AutoMergeOutcome, ScheduleAutoMerge, cancel_auto_merge, get_auto_merge, schedule_auto_merge,
+};
+pub(crate) use auto_merge::{
+    after_change as auto_merge_after_change, after_status as auto_merge_after_status,
+};
 pub use blockers::{MergeBlocker, MergeExplanation, explain_merge};
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
@@ -238,6 +246,9 @@ pub struct PullRequest {
     /// What stops the merge under the protection rules of the base branch (E11.17, E11.18), for the actor
     /// who asked. Filled by [`get_pull_request`] for open pull requests; empty in lists.
     pub blockers: Vec<MergeBlocker>,
+    /// The schedule that merges the pull request when it is ready (E11.28). Filled by [`get_pull_request`]
+    /// for open pull requests; `None` in lists.
+    pub auto_merge: Option<AutoMerge>,
 }
 
 /// The repository the head branch of a cross-repository pull request lives in.
@@ -333,6 +344,7 @@ pub(crate) fn pull_from_rows(
         mergeability,
         status: None,
         blockers: Vec::new(),
+        auto_merge: None,
     }
 }
 
@@ -367,6 +379,11 @@ pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resul
         )
         .await?
         .blockers;
+    }
+    if !closed
+        && let Some(scheduled) = cove_store::pull_auto_merge::get(ctx.store().reader(), issue_id).await?
+    {
+        found.auto_merge = Some(auto_merge::view(ctx, found.issue.number, scheduled).await?);
     }
     found.status = crate::statuses::summaries_of_commits(ctx, repository, &[found.head_commit.clone()])
         .await?

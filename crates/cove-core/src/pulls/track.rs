@@ -63,11 +63,15 @@ pub(crate) async fn track_push(ctx: &Ctx, actor: &Actor, repo: RepoId, refs: &[P
             return;
         }
     };
+    let mut touched = Vec::new();
     for pull in pulls {
         if let Err(e) = sync_one(ctx, actor, repo, &pull).await {
             tracing::error!(repo = %repo, number = pull.number, error = %e, "cannot track a pull request");
         }
+        touched.push(pull.pull.issue_id);
     }
+    // A pull request waiting to be merged (E11.28) is looked at again: its head or base moved.
+    super::auto_merge_after_change(ctx, touched).await;
     // Pull requests of other repositories whose head branch lives here (E11.14).
     let from_here = store::open_with_head_in(ctx.store().reader(), repo, &branches, MAX_PER_PUSH).await;
     let from_here = match from_here {

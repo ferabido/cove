@@ -104,6 +104,7 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
                 "mirrors",
                 "wiki",
                 "social",
+                "pulls_advanced",
             ][..],
         ),
         ("", &["instance", "repositories", "code", "pulls"][..]),

@@ -78,6 +78,7 @@ pub const MCP_TOOLSETS: &[&str] = &[
     "mirrors",
     "wiki",
     "social",
+    "pulls_advanced",
 ];
 
 /// The toolsets a new MCP session starts with until an administrator changes the setting.

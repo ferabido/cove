@@ -85,6 +85,11 @@ pub(crate) fn routes() -> Router<Ctx> {
             post(delete_branch),
         )
         .route("/{owner}/{repo}/pulls/{number}/draft", post(draft))
+        .route("/{owner}/{repo}/pulls/{number}/auto-merge", post(auto_merge))
+        .route(
+            "/{owner}/{repo}/pulls/{number}/auto-merge/cancel",
+            post(cancel_auto_merge),
+        )
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -587,6 +592,18 @@ pub(crate) struct MergeBox {
     pub(crate) draft: bool,
     pub(crate) head_branch: String,
     pub(crate) base_branch: String,
+    /// Merge when ready (E11.28): the viewer may schedule the merge.
+    pub(crate) can_auto_merge: bool,
+    /// The schedule, when the pull request has one.
+    pub(crate) auto_merge: Option<AutoMergeNote>,
+    /// The styles the schedule form offers: the value and the label; the default comes first.
+    pub(crate) auto_styles: Vec<(&'static str, String)>,
+}
+
+/// What the merge box says about a schedule.
+pub(crate) struct AutoMergeNote {
+    pub(crate) text: String,
+    pub(crate) waiting: Option<String>,
 }
 
 fn style_title(style: MergeStyle, pull: &PullRequest) -> String {
@@ -800,6 +817,54 @@ pub(crate) fn merge_box(
         draft: pull.draft,
         head_branch: pull.head_branch.clone(),
         base_branch: pull.base_branch.clone(),
+        can_auto_merge: open
+            && rights.can_merge
+            && !pull.head_deleted
+            && !matches!(
+                pull.mergeability,
+                Mergeability::Conflict { .. } | Mergeability::Unrelated | Mergeability::Unavailable
+            ),
+        auto_merge: pull.auto_merge.as_ref().map(auto_merge_note),
+        auto_styles: {
+            let default = settings.map_or(MergeStyle::Merge, |s| s.default_style);
+            let mut allowed: Vec<MergeStyle> =
+                settings.map_or_else(|| MergeStyle::ALL.to_vec(), |s| s.allowed.clone());
+            allowed.sort_by_key(|s| *s != default);
+            allowed
+                .into_iter()
+                .map(|s| (s.as_str(), i18n::t(style_label_key(s)).into_owned()))
+                .collect()
+        },
+    }
+}
+
+fn style_label_key(style: MergeStyle) -> &'static str {
+    match style {
+        MergeStyle::Merge => "pulls.style_merge",
+        MergeStyle::Squash => "pulls.style_squash",
+        MergeStyle::Rebase => "pulls.style_rebase",
+        MergeStyle::FastForwardOnly => "pulls.style_fast_forward",
+    }
+}
+
+/// The text of a schedule and of what it waits for.
+fn auto_merge_note(auto: &pulls::AutoMerge) -> AutoMergeNote {
+    let who = auto.scheduled_by.clone().unwrap_or_default();
+    let waiting = auto.blocker.as_deref().map(|code| {
+        let key = match code {
+            "approvals_required" => "pulls.auto_waiting_approvals",
+            "changes_requested" => "pulls.auto_waiting_changes",
+            "status_missing" | "status_pending" | "status_failed" => "pulls.auto_waiting_checks",
+            "not_up_to_date" => "pulls.auto_waiting_up_to_date",
+            "merge_restricted" => "pulls.auto_waiting_restricted",
+            "draft" => "pulls.auto_waiting_draft",
+            _ => "pulls.auto_waiting_other",
+        };
+        i18n::t(key).into_owned()
+    });
+    AutoMergeNote {
+        text: i18n::tf("pulls.auto_scheduled", "who", &who),
+        waiting,
     }
 }
 
@@ -885,6 +950,69 @@ async fn merge(
         Ok(_) => finish(&ctx, &user, &loc, Ok(Some("merge-box".to_owned())), None).await,
         Err(error) => finish(&ctx, &user, &loc, Err(error), None).await,
     }
+}
+
+async fn auto_merge(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (Some(number), Some(form)) = (parse_number(&number), Form::parse(&body)) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = path_of(&owner, &name, number);
+    let loc = Loc::new(&owner, &name, number, &path).wanting(Want::Pull);
+    let style = match form.get("style") {
+        "" => None,
+        other => match MergeStyle::parse(other) {
+            Some(style) => Some(style),
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
+    };
+    let result = pulls::schedule_auto_merge(
+        &ctx,
+        user.actor(),
+        pulls::ScheduleAutoMerge {
+            pull: pull_ref(&owner, &name, number),
+            style,
+            title: None,
+            message: None,
+            delete_branch: form.get("delete_branch") == "1",
+            keep_on_push: form.get("keep_on_push") == "1",
+        },
+    )
+    .await;
+    finish(
+        &ctx,
+        &user,
+        &loc,
+        result.map(|_| Some("merge-box".to_owned())),
+        None,
+    )
+    .await
+}
+
+async fn cancel_auto_merge(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (Some(number), Some(_form)) = (parse_number(&number), Form::parse(&body)) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = path_of(&owner, &name, number);
+    let loc = Loc::new(&owner, &name, number, &path).wanting(Want::Pull);
+    let result = pulls::cancel_auto_merge(&ctx, user.actor(), pull_ref(&owner, &name, number)).await;
+    finish(
+        &ctx,
+        &user,
+        &loc,
+        result.map(|_| Some("merge-box".to_owned())),
+        None,
+    )
+    .await
 }
 
 async fn update_branch(

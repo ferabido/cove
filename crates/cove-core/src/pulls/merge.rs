@@ -318,7 +318,12 @@ pub enum MergeOutcome {
 }
 
 fn check_text(v: &mut Validation, input: &MergePullRequest) {
-    if let Some(title) = &input.title {
+    check_title_message(v, input.title.as_deref(), input.message.as_deref());
+}
+
+/// Validates the `title` and `message` fields of a merge (also those a schedule keeps for later).
+pub(super) fn check_title_message(v: &mut Validation, title: Option<&str>, message: Option<&str>) {
+    if let Some(title) = title {
         let outcome = if title.trim().is_empty() {
             Err(codes::REQUIRED)
         } else if title.chars().count() > MAX_TITLE {
@@ -330,7 +335,7 @@ fn check_text(v: &mut Validation, input: &MergePullRequest) {
         };
         v.check("title", outcome);
     }
-    if let Some(message) = &input.message {
+    if let Some(message) = message {
         let outcome = if message.len() > MAX_BODY {
             Err(codes::TOO_LONG)
         } else if message.contains('\0') {

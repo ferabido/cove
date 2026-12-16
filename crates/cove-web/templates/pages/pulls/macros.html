@@ -122,6 +122,26 @@
 </form>
 </details>
 {%- endfor %}
+{%- if b.can_auto_merge %}
+{%- if let Some(a) = b.auto_merge %}
+<div class="box-body auto-merge" id="auto-merge">{{ m::icon("git-merge") }} <span>{{ a.text }}</span>
+{%- if let Some(w) = a.waiting %} <span class="muted" id="auto-merge-waiting">{{ w }}</span>{% endif %}
+<form method="post" action="{{ b.base }}/auto-merge/cancel" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit" id="auto-merge-cancel">{{ crate::i18n::t("pulls.auto_cancel") }}</button></form>
+</div>
+{%- else %}
+<details class="auto-merge-form" id="auto-merge-form">
+<summary><strong>{{ crate::i18n::t("pulls.auto_heading") }}</strong> <span class="muted">{{ crate::i18n::t("pulls.auto_hint") }}</span></summary>
+<form method="post" action="{{ b.base }}/auto-merge" class="form merge-form">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<div class="field"><label class="label" for="auto-merge-style">{{ crate::i18n::t("pulls.auto_style") }}</label>
+<select class="select" id="auto-merge-style" name="style">{% for s in b.auto_styles %}<option value="{{ s.0 }}">{{ s.1 }}</option>{% endfor %}</select></div>
+<label class="check"><input type="checkbox" name="delete_branch" value="1"> {{ crate::i18n::tf("pulls.delete_branch_after", "branch", b.head_branch) }}</label>
+<label class="check"><input type="checkbox" name="keep_on_push" value="1"> {{ crate::i18n::t("pulls.auto_keep_on_push") }}</label>
+<div class="form-actions"><button class="btn btn-primary" type="submit" id="auto-merge-enable">{{ m::icon_sm("git-merge") }}{{ crate::i18n::t("pulls.auto_enable") }}</button></div>
+</form>
+</details>
+{%- endif %}
+{%- endif %}
 {%- if let Some(u) = b.update %}
 <div class="box-body update-branch" id="update-branch">
 <span>{{ crate::i18n::tf("pulls.behind", "base", b.base_branch) }}</span>
