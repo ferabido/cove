@@ -1,10 +1,74 @@
 {% extends "layout/app.html" %}
-{% block title %}{{ title }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf2("code.file_title", "path", path, "repo", repo.name) }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/file.css") }}">
+<script type="module" src="{{ crate::assets::url("js/file-lines.js") }}"></script>
+{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
 {% include "code/header.html" %}
-<section class="box file-view" id="file-view">
-<div class="box-body">{{ crate::i18n::tf2("code.file_placeholder", "kind", kind.as_str(), "size", size.as_str()) }}</div>
+<section class="box file-view" id="file-view" aria-label="{{ name }}">
+<div class="box-header file-head">
+<div class="file-info cluster" id="file-info">
+{%- match body %}
+{%- when Body::Text with (text) %}
+<span id="line-count">{{ crate::i18n::tn("code.lines", text.count) }}</span>
+{%- if let Some(language) = text.language %}<span class="muted" id="language">{{ language }}</span>{% endif %}
+{%- else %}
+{%- endmatch %}
+<span class="muted" id="file-size">{{ size }}</span>
+{%- if executable %}<span class="badge" id="executable">{{ crate::i18n::t("code.file_executable") }}</span>{% endif %}
+</div>
+<div class="file-actions cluster" id="file-actions">
+{%- match body %}
+{%- when Body::Text with (text) %}
+<a class="btn btn-sm" id="wrap-toggle" href="{{ wrap_url }}" aria-pressed="{% if wrap %}true{% else %}false{% endif %}">{% if wrap %}{{ crate::i18n::t("code.nowrap") }}{% else %}{{ crate::i18n::t("code.wrap") }}{% endif %}</a>
+{%- else %}
+{%- endmatch %}
+{%- if !on_commit %}
+<a class="btn btn-sm" id="permalink" href="{{ permalink }}" data-base="{{ permalink }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("code.permalink") }}</a>
+{%- endif %}
+<a class="btn btn-sm" id="raw-button" href="{{ urls.raw }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
+<a class="btn btn-sm" id="download-button" href="{{ urls.download }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("code.download") }}</a>
+</div>
+</div>
+{%- match body %}
+{%- when Body::Text with (text) %}
+{%- if text.lines.is_empty() %}
+<div class="box-body file-note" id="file-empty">{{ crate::i18n::t("code.empty") }}</div>
+{%- else %}
+{%- if text.plain_note %}<div class="box-body file-note muted" id="plain-note">{{ crate::i18n::t("code.not_highlighted") }}</div>{% endif %}
+<div class="code-scroll">
+<table class="code-table{% if wrap %} wrap{% endif %}" id="code" data-permalink="{{ permalink }}">
+<tbody>
+{%- for line in text.lines %}
+<tr id="L{{ line.n }}"><td class="ln"><a href="#L{{ line.n }}" data-line="{{ line.n }}" aria-label="{{ crate::i18n::tf("code.line_label", "n", &line.n.to_string()) }}"></a></td><td class="lc"><code>{{ line.html|safe }}</code></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+{%- when Body::Image with (url) %}
+<div class="box-body file-preview" id="preview"><img class="preview-image" src="{{ url }}" alt="{{ name }}"></div>
+{%- when Body::Pdf with (url) %}
+<div class="box-body file-preview" id="preview"><iframe class="preview-pdf" src="{{ url }}" title="{{ crate::i18n::tf("code.pdf_title", "name", name) }}"></iframe></div>
+{%- when Body::Audio with (url) %}
+<div class="box-body file-preview" id="preview"><audio class="preview-audio" controls preload="none" src="{{ url }}"></audio></div>
+{%- when Body::Video with (url) %}
+<div class="box-body file-preview" id="preview"><video class="preview-video" controls preload="metadata" src="{{ url }}"></video></div>
+{%- when Body::TooLarge with (size) %}
+<div class="box-body file-note" id="too-large">{{ crate::i18n::tf("code.too_large", "size", size) }}</div>
+{%- when Body::Binary with (size) %}
+<div class="box-body file-note" id="binary">{{ crate::i18n::tf("code.binary", "size", size) }}</div>
+{%- when Body::Symlink with (link) %}
+<div class="box-body file-note" id="symlink">{{ m::icon("external-link") }}{{ crate::i18n::t("code.file_symlink") }}
+{%- if let Some(url) = link.link %} <a href="{{ url }}" id="symlink-target">{{ link.target }}</a>{% else %} <code id="symlink-target">{{ link.target }}</code>{% endif %}</div>
+{%- when Body::Submodule with (id) %}
+<div class="box-body file-note" id="submodule">{{ crate::i18n::tf("code.submodule", "commit", id) }}</div>
+{%- when Body::Lfs with { oid, size } %}
+<div class="box-body file-note" id="lfs">{{ crate::i18n::tf2("code.lfs", "size", size, "oid", oid) }}</div>
+{%- endmatch %}
 </section>
 {% endblock %}

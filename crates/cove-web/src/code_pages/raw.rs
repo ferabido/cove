@@ -67,9 +67,6 @@ fn spec(kind: RefKind, name: &str) -> String {
 pub(crate) struct Located {
     /// The revision the name resolved to.
     pub(crate) revision: ResolvedRevision,
-    /// The name as it is in the URL (`feature/x`, or the commit id as written).
-    #[allow(dead_code)]
-    pub(crate) ref_name: String,
     /// The path inside the repository (may be empty only when `allow_empty_path`).
     pub(crate) path: String,
 }
@@ -117,7 +114,7 @@ pub(crate) async fn locate(
                 }
                 return Ok(Some(Located {
                     revision,
-                    ref_name: name,
+
                     path: segments[count..].join("/"),
                 }));
             }
@@ -232,7 +229,7 @@ pub(crate) fn type_of_bytes(head: &[u8]) -> Served {
 }
 
 /// The type of a file from its name, or from `head` for names the table does not know.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn served_as(file_name: &str, head: &[u8]) -> Served {
     type_of_name(file_name).unwrap_or_else(|| type_of_bytes(head))
 }
