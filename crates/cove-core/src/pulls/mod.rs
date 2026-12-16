@@ -13,6 +13,7 @@
 //! | [`list_pull_requests`], [`count_pull_requests`] | the issue filters plus state, draft, head and base |
 //! | [`list_pull_commits`], [`get_pull_diff`] | the commits and the structured diff of a pull request |
 //! | [`get_pull_request`], [`update_pull_request`] | read; edit title, body, draft flag and base branch |
+//! | [`update_branch`], [`try_update_branch`] | bring the head up to date with the base by merge or rebase |
 //! | [`pull_requests_enabled`], [`set_pull_requests_enabled`] | the switch of the unit |
 //! | [`sync_pull_request`] | looks at the branches again (after a merge service moved them, or to repair) |
 //! | [`mergeability::run_job`] | the job `pulls.mergeability`: the in-memory merge check |
@@ -41,6 +42,7 @@ mod query;
 mod state;
 mod track;
 mod update;
+mod update_branch;
 
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
@@ -60,6 +62,9 @@ pub use state::{close_pull_request, reopen_pull_request};
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
 pub use update::{UpdatePullRequest, update_pull_request};
+pub use update_branch::{
+    UpdateBranch, UpdateMethod, UpdateOutcome, UpdatedBranch, try_update_branch, update_branch,
+};
 
 use cove_store::Timestamp;
 use cove_store::pulls::{self as store, PullRow};
@@ -108,6 +113,10 @@ pub mod codes {
     pub const TOO_MANY_COMMITS: &str = "too_many_commits";
     /// The two branches have no common history.
     pub const UNRELATED: &str = "unrelated";
+    /// Updating the head branch conflicts in some files (the files come with `try_update_branch`).
+    pub const MERGE_CONFLICTS: &str = "merge_conflicts";
+    /// The head already contains the base: nothing to update.
+    pub const UP_TO_DATE: &str = "up_to_date";
 }
 
 /// The title prefixes that make a pull request a draft unless the context says otherwise (Gitea's).

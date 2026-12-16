@@ -226,7 +226,7 @@ Who: write access to the repository of the head branch (the decision a push gets
 requests unit; the `RefProtection` hook is asked for an `Update` of the head branch before anything is
 written. The pull request must be open. `expected_head` pins the head tip the caller looked at
 (`Conflict head_changed`); the head branch moves in ONE reference transaction with the tip the work was built on
-as expected value. Conflicts are returned as `UpdateOutcome::Conflicts { files, total }` and change nothing; a
+as expected value. Conflicts are returned by `try_update_branch` as `UpdateOutcome::Conflicts { files, total }` (`update_branch` itself, whose result is `UpdatedBranch { head, method, old_head, base }`, answers `Conflict merge_conflicts`) and change nothing; a
 head that already contains the base is `Conflict up_to_date`. Afterwards the change is recorded like a push, so
 tracking updates the pull request (a rebase shows as a force push in the timeline).
 
