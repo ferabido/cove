@@ -92,18 +92,25 @@ ignored stubs exist):
 
 | Budget name | Service / tool | Issue |
 |---|---|---|
-| `code.tree` | directory listing | E07 (code services) |
+| `code.tree` | directory listing with last commits (cold, then through the cache) | E07 (done: `budgets.rs::code_tree`) |
 | `code.file` | file reading (text, binary, big file) | E07 |
 | `code.history` | history of a branch and of a path (follows renames) | E07 |
 | `code.diff` | diff of a commit and between refs | E07 |
 | `code.search` | code search (done, E07.5) | E07 |
+| `code.history` | first page and page 1,000 of the log, history of the hot file (follows renames) | E07 (done: `code_history`) |
+| `code.diff` | diff of a commit and between refs | E07 (done: `code_diff`) |
+| `code.search` | code search | E07 |
 | `mcp.*` | the MCP tools on top of them | E24.x per tool |
 | `pages.*` | code pages, 304 on unchanged tip | E24.8 |
 
 ## What is budgeted today
 
 `repos.get`, `repos.list` (repository services); `git.ls_remote`, `git.clone`, `git.fetch_noop`,
-`git.clone_shallow` (smart HTTP of the imported reference repository).
+`git.clone_shallow` (smart HTTP of the imported reference repository); `code.tree`, `code.history`,
+`code.diff` (E07.3, E07.4, E07.6). The code budget tests also compare the services with the git client on
+the reference repository: the log (every page against `git rev-list`, also page 1,000 on the large
+repository), the history of the hot file, the diff of commits and comparisons in both forms against
+`git diff --numstat -M`, and the last commit per entry against `git log -1`.
 
 ## CI
 
