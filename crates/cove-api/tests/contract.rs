@@ -9,6 +9,8 @@
 mod issues;
 #[path = "contract/orgs.rs"]
 mod orgs;
+#[path = "contract/pulls.rs"]
+mod pulls;
 mod support;
 
 use std::collections::BTreeSet;
@@ -69,7 +71,7 @@ pub(crate) fn ssh_key_line() -> String {
     format!("ssh-ed25519 {} api-test", Base64::encode_string(&blob))
 }
 
-fn b64(text: &str) -> String {
+pub(crate) fn b64(text: &str) -> String {
     Base64::encode_string(text.as_bytes())
 }
 
@@ -751,6 +753,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
 
     orgs::run(&mut w).await;
     issues::run(&mut w).await;
+    pulls::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
