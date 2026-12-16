@@ -623,3 +623,20 @@ tab bar in `code/ref_tabs.html`), style `css/code/history.css`. Routes: `GET|POS
   delete with moved branch, permissions) and the budget `pages.branches` with 1,000 branches
   (`cargo test -p cove-test --test budgets_pages_history pages_branches`: first page, ten deeper pages, a search, the
   tags page).
+
+## Blame view (E07.26)
+
+`code_pages/blame.rs` serves `/{owner}/{repo}/blame/{kind}/{ref}/{path}` on `code::blame_file`.
+
+- Rows are grouped by commit: a run of lines of one commit has one info cell (`rowspan`) with the short id,
+  summary, author, age and a "blame before this change" link. Every row carries `data-commit` and `id="L<n>"`.
+  The age bands (`age-1` to `age-6`: a week, a month, three months, a year, three years, older) are absolute.
+- "Blame before this change" is `/{owner}/{repo}/blame/-/before/{sha}?path=&line=`: it redirects (303) to the
+  blame at the first parent of `sha`, at the path and line the commit knew. A root commit has no link.
+- Streaming: the first window (400 lines) is blamed before the response starts, so errors are real status
+  codes. The rest of the page (up to 4,000 lines; `?from=` pages further) follows window by window in a
+  hand-written `Stream` that owns the pending service call. When the client leaves, the body is dropped, the
+  call's future with it, and the executor cancels the library work (`ExecutorStats.abandoned`). A window failing
+  mid-stream appends a note and aborts the response. Highlighting is per window.
+- Binary files, LFS pointers and files over 16 MiB get a note instead of a blame. `?w=1` ignores white space.
+- Budget: `pages.blame` (`crates/cove-test/budgets.toml`). `Ctx::git_stats()` exposes the executor counters.

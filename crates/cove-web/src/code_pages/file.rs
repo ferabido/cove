@@ -37,6 +37,7 @@ pub(crate) const MAX_VIEW_BYTES: u64 = 512 * 1024;
 pub(crate) const MAX_VIEW_LINES: u32 = 20_000;
 
 pub(crate) static HIGHLIGHTER: LazyLock<Highlighter> = LazyLock::new(Highlighter::default);
+pub(super) static HIGHLIGHTER: LazyLock<Highlighter> = LazyLock::new(Highlighter::default);
 
 /// `?wrap=1` wraps long lines.
 fn wants_wrap(uri: &str) -> bool {
@@ -243,6 +244,8 @@ struct Urls {
     permalink: String,
     /// The history of the file (E07.20).
     history: String,
+    /// The blame view of the file (E07.26).
+    blame: String,
     /// `/{owner}/{repo}/src/{kind}/{ref}`: tree and file URLs are this plus `/path`.
     src_base: String,
 }
@@ -255,6 +258,7 @@ impl Urls {
             src_self: target.src_url(&target.path),
             permalink: target.url_at(RefKind::Commit, &target.revision.commit, &target.path),
             history: target.commits_url(&target.path),
+            blame: target.blame_url(&target.path),
             src_base: target.ref_root_url(),
             raw,
         }

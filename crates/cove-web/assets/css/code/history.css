@@ -118,3 +118,52 @@
   border-radius: var(--radius-md, 6px);
   font: inherit;
 }
+
+/* Blame ------------------------------------------------------------------------------------------ */
+.blame-table .blame-info {
+  width: 22rem;
+  max-width: 40vw;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  border-left: 4px solid var(--blame-age, var(--color-border));
+  background: color-mix(in srgb, var(--blame-age, transparent) 12%, transparent);
+  font-family: var(--font-body, inherit);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  overflow: hidden;
+}
+
+.blame-table .age-1 { --blame-age: color-mix(in srgb, var(--color-accent) 100%, transparent); }
+.blame-table .age-2 { --blame-age: color-mix(in srgb, var(--color-accent) 80%, transparent); }
+.blame-table .age-3 { --blame-age: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.blame-table .age-4 { --blame-age: color-mix(in srgb, var(--color-accent) 42%, transparent); }
+.blame-table .age-5 { --blame-age: color-mix(in srgb, var(--color-accent) 26%, transparent); }
+.blame-table .age-6 { --blame-age: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+
+.blame-table .blame-sha {
+  font-family: var(--font-mono, monospace);
+}
+
+.blame-table .blame-summary {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.blame-table .blame-meta {
+  display: block;
+}
+
+.blame-table .blame-before {
+  float: right;
+}
+
+.blame-table .blame-error td {
+  padding: var(--space-4);
+  color: var(--color-danger-text);
+}
+
+.blame-more {
+  padding: var(--space-4) var(--space-5);
+}
