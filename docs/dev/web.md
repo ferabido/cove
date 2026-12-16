@@ -426,3 +426,24 @@ contract for the pages that build on it (file view, raw, language bar).
   gets the whole file; `If-Range` is honoured for the ETag only. `Cache-Control: private, max-age=0,
   must-revalidate` (the cache may keep it but must ask).
 - Tests: `cargo test -p cove-web --test code_raw`.
+
+## File view (E07.17)
+
+`code_pages/file.rs`, template `pages/code/file.html`, script `js/file-lines.js`, style `css/code/file.css`.
+`file_page(ctx, viewer, header, FileTarget { kind, ref_name, revision, path, here }, &FileQuery)` renders a path that
+is a file at a resolved revision (404 for anything else); the route of the tree view calls it. Until that route
+exists `file::interim_routes` serves `/{owner}/{repo}/src/{branch|tag|commit}/{ref}/{path}` (remove it then).
+
+- **Text**: `code::read_file`, highlighted by `cove-markup` (cache key: blob id) on the blocking pool; one table
+  row per line, `tr#L<n>` with a link `a[data-line]` whose number is drawn by CSS (copying code does not copy
+  numbers). `#L10-L20` marks a range (`file-lines.js`; click sets, shift-click extends, the permalink button
+  follows); without the script `:target` marks one line. `?wrap=1` wraps lines (a link, no script).
+- **Limits**: over 512 KiB (`MAX_VIEW_BYTES`) or 20,000 lines (`MAX_VIEW_LINES`) the page shows a note with the raw
+  and download buttons. Binary files likewise. The highlighter's own limit (2 MiB, 2 s) cannot be reached.
+- **Permalink**: on branch and tag URLs the button leads to `/src/commit/<id>/<path>`.
+- **Previews** are embedded from the raw endpoint (`#preview`): `<img>` for images and SVG (never inline SVG; the
+  raw response is sandboxed and an image cannot run scripts), `<audio>`, `<video>` and, for PDF, an `<iframe>`.
+  Those pages (only) extend the content security policy by `media-src 'self'` or `frame-src 'self'`.
+- **Links** show the target (a link when the path stays inside the repository), **submodules** their commit,
+  **LFS pointers** a placeholder with object id and size (`#lfs`).
+- Tests: `cargo test -p cove-web --test code_file` (helpers in `tests/code_support/`).

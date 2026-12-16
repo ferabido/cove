@@ -1,0 +1,93 @@
+/* The file view (E07.17): breadcrumbs, the file header, the code table with line numbers, previews. */
+.file-crumbs {
+  margin-bottom: var(--space-4);
+  align-items: center;
+}
+
+.file-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.file-note {
+  padding: var(--space-5);
+}
+
+.code-scroll {
+  overflow-x: auto;
+}
+
+.code-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.code-table td {
+  padding: 0;
+  vertical-align: top;
+}
+
+.code-table .ln {
+  width: 1%;
+  min-width: 3.5rem;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* The number comes from an attribute, so selecting code does not copy it. */
+.code-table .ln a {
+  display: block;
+  padding: 0 var(--space-4);
+  color: var(--color-text-muted, inherit);
+  text-decoration: none;
+}
+
+.code-table .ln a::before {
+  content: attr(data-line);
+}
+
+.code-table .ln a:hover {
+  text-decoration: underline;
+}
+
+.code-table .lc code {
+  display: block;
+  padding: 0 var(--space-4);
+  white-space: pre;
+  font: inherit;
+}
+
+.code-table.wrap .lc code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-table tr:target,
+.code-table tr.selected {
+  background: color-mix(in srgb, var(--color-accent, #f5c400) 22%, transparent);
+}
+
+.preview-image {
+  max-width: 100%;
+  height: auto;
+  background: repeating-conic-gradient(var(--color-inset) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+
+.preview-pdf {
+  width: 100%;
+  height: 75vh;
+  border: 0;
+}
+
+.preview-audio,
+.preview-video {
+  width: 100%;
+  max-width: 48rem;
+}
