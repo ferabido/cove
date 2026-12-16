@@ -463,8 +463,8 @@ Version 0.3, the forge with its web UI: the admin panel completes the browser co
 | #200 | E04.17 | Second factor for external sign-in | S | E04 | #237, #291 |
 | #201 | E05.22 | Repository features and limits | M | E05 | #106 |
 | #202 | E14.11 | Web: admin panel for users, organizations, repositories | L | E14 | #110, #163 |
-| #203 | E14.12 | Web: instance settings | M | E14 | #101 |
-| #204 | E14.13 | Web: system and jobs | M | E14 | #101 |
+| #203 | E14.12 | Web: instance settings | M | E14 | #62 |
+| #204 | E14.13 | Web: system and jobs | M | E14 | #62 |
 | #205 | E14.14 | Instance limits | S | E14 | #55 |
 
 <a id="m26"></a>

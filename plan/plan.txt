@@ -17,7 +17,7 @@
 # (split when started). Area rgit-lib: the work happens in the rgit repository.
 
 # Order of work, decided 2026-12-13 (docs/concept/11): these first, in this order, then the rest by number.
-! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21 M14 M23
+! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21 M14 M23 M25
 
 @ M00 | Foundation | The workspace builds, the CI workflow runs the complete suite on the milestone pull request, and a server started with no configuration on an empty data directory answers /healthz.
 @ M01 | rgit library I: in-process serving | In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green.
@@ -365,8 +365,8 @@ exit: A new administrator reaches a working instance in under a minute, and ever
 - E14.9 M09 [M] Repository maintenance | Scheduled and manual maintenance through the library (garbage collection, repack, commit-graph, bitmaps), integrity check on demand, size accounting, cleanup of orphaned directories; never blocks pushes. | Tests: maintenance during concurrent pushes loses nothing; sizes are updated. | E01.11, E06.1
 - E14.10 M09 [M] Instance settings and MCP toolset: administration | Runtime settings stored in the database (instance name, registration policy, default visibility, limits); values fixed by configuration or environment are reported read-only with their source. Tools for settings, jobs (list, retry), maintenance, backup, doctor and recent log entries. | Each tool has a test; a setting changes without a restart. | E03.7, E14.4, E14.9
 - E14.11 M25 [L] Web: admin panel for users, organizations, repositories | List, search, create, edit, disable and delete users; lists of organizations and repositories with sizes and owners; batch actions. | Integration tests; every admin route is covered by the authorization matrix. | E05.11, E08.1
-- E14.12 M25 [M] Web: instance settings | Pages for the runtime settings, with fixed values shown read-only and their source. | Integration tests. | E14.10
-- E14.13 M25 [M] Web: system and jobs | A dashboard with version, uptime, counts and storage use; the job queue with retry and delete; scheduled tasks with "run now"; recent log entries; the tool call trail. | Integration tests. | E14.10
+- E14.12 M25 [M] Web: instance settings | Pages for the runtime settings, with fixed values shown read-only and their source. | Integration tests. | E03.7
+- E14.13 M25 [M] Web: system and jobs | A dashboard with version, uptime, counts and storage use; the job queue with retry and delete; scheduled tasks with "run now"; recent log entries; the tool call trail. | Integration tests. | E03.7
 - E14.14 M25 [S] Instance limits | Maximum repositories per user, repository size, file size in a push (checked in pre-receive) and upload sizes: service, tools, page. | Tests for each limit. | E06.5
 - E14.15 M47 [XL] PostgreSQL | A dialect layer, migrations per dialect, the CI workflow on both databases, and a copy tool that moves an instance from SQLite to PostgreSQL. Split when started. | The complete suite passes on PostgreSQL; the copy tool round-trips a fixture instance. | E01.8
 - E14.16 M47 [L] S3-compatible object storage | Attachments, LFS objects, packages, artifacts and avatars through one object store abstraction with local and S3 back ends, a migration command between them and pre-signed downloads. | Tests against a MinIO container. | E15.1
