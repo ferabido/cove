@@ -349,3 +349,34 @@ Sized for a model's context:
 Tests: `cargo test -p cove-mcp --test code_tools` (each tool, errors, paging, private repositories) and the
 scripted exploration `cargo test -p cove-test --test mcp_code_exploration` (budget `mcp.code_exploration`,
 docs/dev/budgets.md).
+
+## Language statistics (E07.19)
+
+`cove_core::languages` (`crates/cove-core/src/languages/`), `cove_git::code::scan_files`, migration `0065`.
+
+- **Job** `languages.compute` (`languages::JOB`, handler `languages::run_job`, registered in
+  `rgit_cove::jobs::registry`): resolves `refs/heads/<default branch>`, returns when the stored commit is that
+  tip, else walks the tree (`RepoStorage::scan_files`: every regular file with its size and the
+  `linguist-vendored`, `-generated`, `-documentation`, `-detectable` and `-language` attributes, read from the
+  `.gitattributes` files of **that commit's tree**, never from the machine; at most `MAX_ENTRIES` = 500,000
+  entries, 120 s) and stores the shares. After storing it looks at the tip again (a push that came while the job
+  ran queued nothing, the job is unique), at most three rounds. Jobs queue unique per repository.
+- **Trigger**: `LanguageTracker` (a task subscriber of the event bus, registered in `rgit-cove`'s `app.rs` like the
+  notifier) queues the job on `RepositoryPushed` when the push touched the default branch (or set it), and on
+  every `RepositoryUpdated` (which covers a changed default branch; with the same tip the job is a no-op).
+- **Detection** (`languages/table.rs`): a table of about 70 languages by whole file name, then extension (case
+  insensitive); no content heuristics. Only programming and markup languages count, data and prose (JSON, YAML,
+  Markdown, text) only with `linguist-detectable` or `linguist-language`. Vendored (`node_modules`, `vendor`,
+  `third_party`, ...), generated (lock files, `*.min.js`, `*.pb.go`, ...) and documentation (`docs`, `examples`, ...)
+  files do not count by default; attributes override the defaults in both directions (`-attr`, `attr=false`).
+  Bytes are blob sizes; links and submodules are not files.
+- **Storage**: JSON text in `repositories.languages` (`LanguageStats { commit, branch, computed_at, truncated,
+  languages: [LanguageShare { name, color, bytes, files }] }`, largest first, at most 30), so it comes with the row
+  every repository read already makes: no extra query on any page. Empty until computed.
+- **Summary**: `Repository::languages: Option<LanguageStats>` (also in lists); MCP `get_repository` and
+  `list_repositories` show up to 8 as `languages: [{name, percent, bytes}]` (absent until computed).
+  `languages::get_languages` returns the stats of one repository.
+- **Web**: `code_pages::languages::language_bar(Option<&LanguageStats>) -> String` renders the bar and legend (inline
+  SVG with presentation attributes, `css/languages.css`); `RepoHeader::languages` carries the stats; `tree.rs` renders the bar in a box on the repository home (not on directory pages), and the stats' commit is part of `page_key`, so the ETag changes when they do.
+- Tests: `cargo test -p cove-core --lib languages`, `cargo test -p cove-git --lib scanning_files`,
+  `cargo test -p cove-test --test languages` (push, job, MCP, no job for other branches).

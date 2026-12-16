@@ -1,0 +1,12 @@
+<div class="lang-stats" id="language-bar">
+<svg class="lang-bar" viewBox="0 0 100 1" preserveAspectRatio="none" role="img" aria-label="{{ summary }}">
+{%- for s in segments %}
+<rect x="{{ s.x }}" y="0" width="{{ s.width }}" height="1" fill="#{{ s.color }}"><title>{{ s.name }} {{ s.percent }}%</title></rect>
+{%- endfor %}
+</svg>
+<ul class="lang-legend cluster">
+{%- for s in segments %}
+<li class="lang-item"><svg class="lang-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="#{{ s.color }}"/></svg><span class="lang-name">{{ s.name }}</span> <span class="muted lang-percent">{{ s.percent }}%</span></li>
+{%- endfor %}
+</ul>
+</div>

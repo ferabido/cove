@@ -921,6 +921,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/create_repository.json`](../../crates/cove-mcp/snapshots/create_repository.json)
@@ -990,6 +991,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/get_repository.json`](../../crates/cove-mcp/snapshots/get_repository.json)
@@ -1035,6 +1037,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/update_repository.json`](../../crates/cove-mcp/snapshots/update_repository.json)
@@ -1903,6 +1906,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/change_repository_visibility.json`](../../crates/cove-mcp/snapshots/change_repository_visibility.json)
@@ -1944,6 +1948,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/archive_repository.json`](../../crates/cove-mcp/snapshots/archive_repository.json)
@@ -1985,6 +1990,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/unarchive_repository.json`](../../crates/cove-mcp/snapshots/unarchive_repository.json)
@@ -2759,6 +2765,7 @@ Result:
 | `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
 | `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
 | `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/accept_transfer.json`](../../crates/cove-mcp/snapshots/accept_transfer.json)

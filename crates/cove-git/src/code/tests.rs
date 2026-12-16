@@ -658,3 +658,70 @@ async fn a_one_gigabyte_blob_streams_with_flat_memory() {
     let expected: Vec<u8> = (SIZE - 100..SIZE).map(|i| (i % 251) as u8).collect();
     assert_eq!(got, expected);
 }
+
+#[tokio::test]
+async fn scanning_files_reads_sizes_and_linguist_attributes_from_the_tree() {
+    let f = fixture();
+    f.repo
+        .test_commit(
+            "main",
+            &[
+                TestEdit::file(
+                    ".gitattributes",
+                    "third_party/** linguist-vendored\n*.gen.rs linguist-generated=true\n\
+                     docs/** -linguist-documentation\n*.inc linguist-language=C\nkeep.rs linguist-vendored=false\n",
+                ),
+                TestEdit::file("src/main.rs", "fn main() {}\n"),
+                TestEdit::file("src/api.gen.rs", "// generated\n"),
+                TestEdit::file("third_party/lib.c", "int x;\n"),
+                TestEdit::file("keep.rs", "x"),
+                TestEdit::file("table.inc", "abc"),
+                TestEdit::file("sub/.gitattributes", "*.md linguist-documentation\n"),
+                TestEdit::file("sub/guide.md", "g"),
+                TestEdit::Symlink("link".into(), "src/main.rs".into()),
+            ],
+            "all",
+            T,
+        )
+        .unwrap();
+    let scan = f
+        .storage
+        .scan_files(
+            1,
+            ScanFiles {
+                rev: "main".into(),
+                max_entries: 1000,
+            },
+            LONG,
+        )
+        .await
+        .unwrap();
+    assert!(!scan.truncated);
+    let get = |path: &str| scan.files.iter().find(|file| file.path == path).unwrap();
+    assert!(
+        scan.files.iter().all(|file| file.path != "link"),
+        "links are not files"
+    );
+    assert_eq!(get("src/main.rs").size, 13);
+    assert_eq!(get("src/main.rs").attributes, LinguistAttributes::default());
+    assert_eq!(get("src/api.gen.rs").attributes.generated, Some(true));
+    assert_eq!(get("third_party/lib.c").attributes.vendored, Some(true));
+    assert_eq!(get("keep.rs").attributes.vendored, Some(false));
+    assert_eq!(get("table.inc").attributes.language.as_deref(), Some("C"));
+    // A .gitattributes in a subdirectory applies below it.
+    assert_eq!(get("sub/guide.md").attributes.documentation, Some(true));
+
+    let cut = f
+        .storage
+        .scan_files(
+            1,
+            ScanFiles {
+                rev: "main".into(),
+                max_entries: 3,
+            },
+            LONG,
+        )
+        .await
+        .unwrap();
+    assert!(cut.truncated);
+}

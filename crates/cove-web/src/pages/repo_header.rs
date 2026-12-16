@@ -48,6 +48,8 @@ pub(crate) struct RepoHeader {
     pub(crate) clone_http: String,
     /// The SSH clone URL; empty when SSH is switched off.
     pub(crate) clone_ssh: String,
+    /// The language statistics of the default branch (E07.19); `None` until computed.
+    pub(crate) languages: Option<cove_core::languages::LanguageStats>,
 }
 
 /// The watch menu of the repository header: the viewer's level and what the forms post.
@@ -123,6 +125,7 @@ pub(crate) async fn load(
         empty: repo.empty,
         clone_http: repo.clone_urls.http,
         clone_ssh: repo.clone_urls.ssh,
+        languages: repo.languages,
     })
 }
 

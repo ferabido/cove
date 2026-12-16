@@ -326,3 +326,37 @@ async fn german_texts() {
     assert_eq!(page.text("#line-count"), "1 Zeile");
     assert_eq!(page.text("#raw-button"), "Rohdaten");
 }
+
+/// E07.19: the language bar on the repository home, and a 304 after the statistics changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_home_page_shows_the_language_bar() {
+    let Some(w) = world().await else { return };
+    let ctx = w.server.services();
+    let anonymous = w.server.client();
+    let before = anonymous.get_page("/alice/site").await;
+    assert_eq!(before.count("#language-bar"), 0);
+    let repo = cove_core::repos::get_repository(
+        ctx,
+        &cove_core::Actor::System,
+        cove_core::repos::RepoRef::name("alice", "site"),
+    )
+    .await
+    .unwrap();
+    cove_core::languages::compute(ctx, repo.id).await.unwrap();
+    let after = anonymous.get_page("/alice/site").await;
+    assert_eq!(after.count("#language-bar"), 1);
+    assert!(
+        after.text("#language-bar").contains("Rust"),
+        "{}",
+        after.text("#language-bar")
+    );
+    assert_eq!(after.count("#language-bar rect"), 1);
+    // Not on the page of a directory.
+    assert_eq!(
+        anonymous
+            .get_page("/alice/site/src/branch/main/src")
+            .await
+            .count("#language-bar"),
+        0
+    );
+}

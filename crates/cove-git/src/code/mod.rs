@@ -26,6 +26,7 @@ mod grep;
 mod history;
 mod refs;
 pub(crate) mod rev;
+mod scan;
 #[cfg(any(test, feature = "test-support"))]
 mod testing;
 #[cfg(test)]
@@ -51,6 +52,7 @@ pub use history::{
 };
 pub use refs::{Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList};
 pub use rev::{Revision, RevisionKind};
+pub use scan::{FileScan, LinguistAttributes, ScanFiles, ScannedFile};
 #[cfg(any(test, feature = "test-support"))]
 pub use testing::TestEdit;
 pub use tree::{
