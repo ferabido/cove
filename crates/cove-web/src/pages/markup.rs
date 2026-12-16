@@ -151,3 +151,19 @@ pub(crate) fn link(html: &str, targets: &Targets, owner: &str, name: &str) -> St
         }
     })
 }
+
+/// Plain text (a commit message) as HTML with its references linked: the text is escaped, then `@name`,
+/// `#123` and commit ids are linked for what `actor` may see in `repo`. Line breaks stay in the text (show it
+/// with `white-space: pre-wrap`).
+pub(crate) async fn link_text(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: &RepoRef,
+    owner: &str,
+    name: &str,
+    text: &str,
+) -> String {
+    let html = escape(text);
+    let targets = resolve(ctx, actor, repo, None, &[html.as_str()]).await;
+    link(&html, &targets, owner, name)
+}

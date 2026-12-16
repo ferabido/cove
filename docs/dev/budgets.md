@@ -102,7 +102,7 @@ ignored stubs exist):
 | `code.search` | code search | E07 |
 | `mcp.code_exploration` | a scripted exploration of the reference repository through the `code` toolset (done, E07.7) | E07 |
 | `mcp.*` | other MCP tools on top of them | E24.x per tool |
-| `pages.home`, `pages.tree`, `pages.tree_deep`, `pages.refs`, `pages.not_modified` | code pages over HTTP, 304 on an unchanged tip | E24.8 (done: `tests/budgets_pages.rs`) |
+| `pages.home`, `pages.tree`, `pages.tree_deep`, `pages.refs`, `pages.not_modified`, `pages.commit` (E07.22), `pages.compare` (E07.27) | code pages over HTTP, 304 on an unchanged tip | E24.8 (done: `tests/budgets_pages.rs`) |
 
 ## What is budgeted today
 

@@ -217,3 +217,55 @@ mark.diff-ch {
 .diff-file[data-viewed] > summary {
   opacity: 0.7;
 }
+
+/* The commit page (E07.22). */
+.commit-box {
+  margin-bottom: var(--space-6);
+}
+
+.commit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.commit-subject {
+  margin: 0;
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+
+.commit-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-5);
+}
+
+.commit-meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-5);
+}
+
+.commit-meta dt {
+  color: var(--color-text-muted);
+}
+
+.commit-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.parent-diff.is-selected {
+  font-weight: var(--weight-semibold);
+}
+
+.containing-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: wrap;
+}

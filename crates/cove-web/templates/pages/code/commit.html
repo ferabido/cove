@@ -1,0 +1,54 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/diff.css") }}">
+<script type="module" src="{{ crate::assets::url("js/diff.js") }}"></script>
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box commit-box" id="commit">
+<div class="box-header commit-head">
+<h1 class="commit-subject" id="commit-subject">{{ subject|safe }}</h1>
+<div class="commit-actions cluster">
+<a class="btn btn-sm" id="browse-files" href="{{ browse_url }}">{{ m::icon_sm("folder") }}{{ crate::i18n::t("commit.browse_files") }}</a>
+<a class="btn btn-sm" id="download-diff" href="{{ diff_url }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("commit.diff") }}</a>
+<a class="btn btn-sm" id="download-patch" href="{{ patch_url }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("commit.patch") }}</a>
+</div>
+</div>
+<div class="box-body">
+{%- if !body.is_empty() %}
+<div class="commit-body" id="commit-body">{{ body|safe }}</div>
+{%- endif %}
+{%- if truncated %}<p class="muted" id="message-truncated">{{ crate::i18n::t("commit.message_truncated") }}</p>{% endif %}
+<dl class="commit-meta" id="commit-meta">
+<dt>{{ crate::i18n::t("commit.author") }}</dt>
+<dd id="commit-author">{{ author.name }} <time class="muted" title="{{ author.when_title }}">{{ author.when }}</time></dd>
+{%- if let Some(c) = committer %}
+<dt>{{ crate::i18n::t("commit.committer") }}</dt>
+<dd id="commit-committer">{{ c.name }} <time class="muted" title="{{ c.when_title }}">{{ c.when }}</time></dd>
+{%- endif %}
+<dt>{{ crate::i18n::t("commit.commit") }}</dt>
+<dd><code id="commit-id">{{ sha }}</code></dd>
+{%- if root %}
+<dt>{{ crate::i18n::t("commit.parents") }}</dt>
+<dd class="muted" id="commit-root">{{ crate::i18n::t("commit.root") }}</dd>
+{%- else %}
+<dt>{{ crate::i18n::t("commit.parents") }}</dt>
+<dd id="commit-parents">
+{%- for p in parents %}
+<div class="commit-parent"><a href="{{ p.url }}"><code>{{ p.short }}</code></a> <span class="muted">{{ p.summary }}</span>
+{%- if let Some(url) = p.diff_url %} <a class="parent-diff{% if p.selected %} is-selected{% endif %}" href="{{ url }}"{% if p.selected %} aria-current="true"{% endif %}>{{ crate::i18n::t("commit.diff_against") }}</a>{% endif %}</div>
+{%- endfor %}
+{%- if merge %}<p class="muted" id="commit-merge">{{ crate::i18n::t("commit.merge") }}</p>{% endif %}
+</dd>
+{%- endif %}
+</dl>
+<section class="commit-containing" id="containing" data-defer="{{ containing_url }}" data-defer-on="visible" data-keep-title>
+<a href="{{ containing_url }}">{{ crate::i18n::t("commit.containing_show") }}</a>
+</section>
+</div>
+</section>
+{% include "code/diff.html" %}
+{% endblock %}

@@ -83,6 +83,11 @@ ms = 3000
 queries = 8
 bytes = 30000
 
+[ci.limits."pages.commit"]
+ms = 5000
+queries = 24
+bytes = 400000
+
 [ci.limits."pages.not_modified"]
 ms = 1000
 queries = 8
@@ -162,6 +167,11 @@ bytes = 60000
 ms = 100
 queries = 6
 bytes = 30000
+
+[local.limits."pages.commit"]
+ms = 600
+queries = 18
+bytes = 400000
 
 [local.limits."pages.not_modified"]
 ms = 50

@@ -483,3 +483,30 @@ later the pull request pages) does this:
   it above the diff. Every file header has previous and next links (anchors).
 - **Tests**: `cargo test -p cove-web --lib code_pages::diff` (marks, split pairing, gaps, ids) and the page
   tests of the commit page, `cargo test -p cove-web --test code_commit`.
+
+## Commit page (E07.22)
+
+`code_pages/commit.rs`, templates `pages/code/commit.html` and `commit_refs.html`.
+
+| Route | Page |
+|---|---|
+| `/{owner}/{repo}/commit/{sha}` | the commit: message, author and committer, parents, statistics, diff, link to the tree |
+| `/{owner}/{repo}/commit/{sha}.diff`, `.patch` | the unified diff (against the first parent, `?parent=N` for another), `.patch` with a mail header |
+| `/{owner}/{repo}/-/commit-refs/{sha}` | the branches and tags that contain the commit (the deferred fragment of the page) |
+
+- An abbreviated id (4 hex digits or more) redirects (303, query kept) to the full id; an unknown id, a name that is
+  not a commit and a repository the viewer may not see are a plain 404. A merge commit shows a diff against one parent
+  at a time and links the others (`?parent=N`); a root commit compares with the empty tree.
+- The message is escaped text (`white-space: pre-wrap`), with `@name`, `#123` and commit ids linked through
+  `pages::markup::link_text` (see "Commit references in text").
+- `#containing` is `data-defer-on="visible"`: the page never walks references itself (`get_commit` without
+  `containing`); without JavaScript the section is a link to the fragment page.
+- `.diff` and `.patch` are built from the structured model page by page (300 files, 20,000 lines) up to 32 MiB
+  (`413` beyond), `Content-Type: text/plain`, an `ETag` of commit, parent and form. They match `git diff -M` of the
+  parent and the commit apart from the abbreviated ids of the `index` lines (test). A hunk the model cut at 1,000
+  lines is cut in the download as well; the model carries no `--binary` data, so binary files are the
+  `Binary files ... differ` line.
+- ETag and 304: as for the other code pages (`page_key` plus the commit), answered before any git work for a full id.
+- Tests: `cargo test -p cove-web --test code_commit` (message, people, hunks, gaps, images, views, white space,
+  chunks, root and merge commits, unknown ids, redirect, 304, private repositories, downloads against `git diff`,
+  containing references, German texts).
