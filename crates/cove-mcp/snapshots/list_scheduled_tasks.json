@@ -1,0 +1,45 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ScheduledTaskView": {
+        "description": "A scheduled task.",
+        "properties": {
+          "last_run_at": {
+            "description": "The last time the scheduler queued it (RFC 3339, UTC).",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "next_run_at": {
+            "description": "When it is queued next (RFC 3339, UTC).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "next_run_at"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "tasks": {
+        "description": "The tasks, by name.",
+        "items": {
+          "$ref": "#/$defs/ScheduledTaskView"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "tasks"
+    ],
+    "type": "object"
+  }
+}
