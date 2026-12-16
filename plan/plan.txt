@@ -17,7 +17,7 @@
 # (split when started). Area rgit-lib: the work happens in the rgit repository.
 
 # Order of work, decided 2026-12-13 (docs/concept/11): these first, in this order, then the rest by number.
-! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21
+! order M00 M02 M04 M10 M11 M12 M19 M22 M18 M31 M01 M03 M33 M08 M41 M26 M39 M05 M06 M07 M20 M13 M21 M14
 
 @ M00 | Foundation | The workspace builds, the CI workflow runs the complete suite on the milestone pull request, and a server started with no configuration on an empty data directory answers /healthz.
 @ M01 | rgit library I: in-process serving | In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green.
