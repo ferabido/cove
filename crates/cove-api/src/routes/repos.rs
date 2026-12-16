@@ -31,7 +31,7 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.delete("/repos/{owner}/{repo}", delete_one);
     routes.get("/repos/{owner}/{repo}/topics", topics);
     routes.get("/repos/{owner}/{repo}/forks", list_forks);
-    routes.post("/repos/{owner}/{repo}/forks", fork);
+    routes.post("/repos/{owner}/{repo}/forks", create_fork);
     routes.get("/users/{username}/repos", list_of);
     routes.get("/orgs/{org}/repos", list_of_org);
     routes.post("/orgs/{org}/repos", create_in_org);
@@ -264,7 +264,7 @@ struct CreateForkOption {
 
 /// `POST /repos/{owner}/{repo}/forks`: forks into the user's account or the named organization. Answers
 /// `202` with the new repository, which is complete when the answer is written (there is no queue).
-async fn fork(
+async fn create_fork(
     State(api): State<Api>,
     Caller(actor): Caller,
     Path((owner, repo)): Path<(String, String)>,

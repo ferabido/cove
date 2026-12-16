@@ -134,6 +134,7 @@ impl World {
     }
 
     /// [`World::call`] with the default case and the status the caller expects (asserted).
+    #[allow(clippy::too_many_arguments)]
     pub async fn expect(
         &mut self,
         status: u16,
