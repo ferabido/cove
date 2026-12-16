@@ -21,6 +21,7 @@ cove-mail = { path = "crates/cove-mail" }
 cove-transport = { path = "crates/cove-transport" }
 cove-mcp = { path = "crates/cove-mcp" }
 cove-web = { path = "crates/cove-web" }
+cove-api = { path = "crates/cove-api" }
 cove-auth-web = { path = "crates/cove-auth-web" }
 cove-markup = { path = "crates/cove-markup" }
 cove-test = { path = "crates/cove-test" }
