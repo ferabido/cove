@@ -1335,7 +1335,7 @@ mod tests {
         // "fn a&b()": characters 0..2 are `fn`, 3..6 are `a&b`.
         assert_eq!(
             mark_changes(html, &[(1, 5)]),
-            "<span class=\"hl-keyword\"><mark class=\"diff-ch\">n</mark></span><mark class=\"diff-ch\"> a&amp;</mark>b()"
+            "<span class=\"hl-keyword\">f<mark class=\"diff-ch\">n</mark></span><mark class=\"diff-ch\"> a&amp;</mark>b()"
         );
         assert_eq!(mark_changes("abc", &[]), "abc");
         assert_eq!(

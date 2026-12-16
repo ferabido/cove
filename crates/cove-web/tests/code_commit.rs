@@ -330,7 +330,7 @@ async fn the_diff_download_matches_the_git_client() {
     // A clone of the repository for the reference output.
     let work = git.env().work_dir().join("reference-clone");
     git.run(
-        &git.env().work_dir(),
+        git.env().work_dir(),
         [
             "clone",
             "-q",
