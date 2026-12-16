@@ -309,11 +309,13 @@ async fn other_commands_and_path_tricks_are_refused() {
     let addr = l.server.ssh_addr();
     for (command, message) in [
         (
-            "git-upload-archive 'alice/pub.git'",
-            "git-upload-archive is not supported",
+            "ls",
+            "only git-upload-pack, git-receive-pack and git-upload-archive",
         ),
-        ("ls", "only git-upload-pack and git-receive-pack"),
-        ("sh -c id", "only git-upload-pack and git-receive-pack"),
+        (
+            "sh -c id",
+            "only git-upload-pack, git-receive-pack and git-upload-archive",
+        ),
         ("git-upload-pack '../alice/pub'", "owner/repository"),
         ("git-upload-pack '/etc/passwd'", "repository not found"),
         ("git-upload-pack '~alice/pub'", "owner/repository"),
@@ -716,5 +718,34 @@ async fn a_client_that_half_closes_after_its_request_gets_the_full_response() {
             String::from_utf8_lossy(&out.stdout)
         );
     }
+    l.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn git_archive_remote_gives_the_same_tree_as_a_local_archive() {
+    let Some(l) = lab().await else { return };
+    let work = l.local("work", "main");
+    l.command(&l.git, &work, &l.alice)
+        .args(["push", "-q", &l.url("pub"), "main"])
+        .run();
+    let remote = l
+        .command(&l.git, &work, &l.alice)
+        .args([
+            "archive",
+            &format!("--remote={}", l.url("pub")),
+            "--format=tar",
+            "main",
+        ])
+        .output();
+    remote.assert_success();
+    let local = l.git.output(&work, ["archive", "--format=tar", "main"]);
+    // Equal archives: the same entries (names and content), compared as lists of `tar tvf`-like names.
+    assert_eq!(remote.stdout_bytes(), local.stdout_bytes());
+    // A private repository stays closed to a key without access.
+    let denied = l
+        .command(&l.git, &work, &l.bob)
+        .args(["archive", &format!("--remote={}", l.url("priv")), "main"])
+        .output();
+    denied.assert_failure();
     l.server.shutdown().await;
 }
