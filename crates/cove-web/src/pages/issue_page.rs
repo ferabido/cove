@@ -381,6 +381,23 @@ fn event_view(
                 source.owner, source.repository, source.number
             ));
         }
+        TimelineEvent::CommitReferenced {
+            owner,
+            repository,
+            commit,
+            summary,
+            action,
+        } => {
+            view.icon = "git-commit-horizontal";
+            view.verb = i18n::t(match action {
+                issues::CommitAction::Close => "issue.ev_commit_closed",
+                issues::CommitAction::Reopen => "issue.ev_commit_reopened",
+                _ => "issue.ev_commit_referenced",
+            })
+            .into_owned();
+            let short = commit.get(..7).unwrap_or(commit);
+            view.target = Some(format!("{owner}/{repository}@{short} {summary}"));
+        }
         _ => return None,
     }
     Some(view)

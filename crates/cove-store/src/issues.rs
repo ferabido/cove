@@ -44,7 +44,7 @@ macro_rules! timeline_columns {
     () => {
         "t.id, t.issue_id, t.kind, t.actor_id, a.name AS actor_name, a.display_name AS actor_display_name, \
          t.body, t.old_value, t.new_value, t.created_at, t.updated_at, t.edited_at, t.label_id, t.org_label_id, \
-         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.project_id, t.project_title, s.name AS subject_name, s.display_name AS subject_display_name \
+         t.milestone_id, t.subject_user_id, t.ref_issue_id, t.ref_comment_id, t.ref_repo_id, t.project_id, t.project_title, s.name AS subject_name, s.display_name AS subject_display_name \
          FROM issue_timeline t LEFT JOIN users a ON a.id = t.actor_id \
          LEFT JOIN users s ON s.id = t.subject_user_id"
     };
@@ -317,6 +317,8 @@ pub struct TimelineRow {
     pub ref_issue_id: Option<IssueId>,
     /// `referenced`: the comment that mentions this issue (`None`: the body of `ref_issue_id`).
     pub ref_comment_id: Option<TimelineId>,
+    /// `commit_referenced`: the repository the commit lives in.
+    pub ref_repo_id: Option<RepoId>,
     /// The project of `project_added`, `project_moved` and `project_removed` entries (`None` once it is
     /// deleted; E21.4).
     pub project_id: Option<crate::ids::ProjectId>,
@@ -1048,4 +1050,80 @@ pub async fn sources<'e>(
     }
     query.push(")");
     Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Commit references (E10.8)
+
+/// A new `commit_referenced` entry for [`insert_commit_reference`].
+#[derive(Clone, Copy, Debug)]
+pub struct NewCommitReference<'a> {
+    /// The issue that is mentioned.
+    pub issue: IssueId,
+    /// The repository of the commit.
+    pub repository: RepoId,
+    /// The commit id (hex).
+    pub commit: &'a str,
+    /// The first line of the commit message.
+    pub summary: &'a str,
+    /// What the push did: `reference`, `close` or `reopen`.
+    pub action: &'a str,
+    /// Who pushed; `None`: a deploy key.
+    pub actor_id: Option<UserId>,
+    /// Creation time.
+    pub now: Timestamp,
+}
+
+/// Appends a `commit_referenced` entry. Does not touch the issue.
+pub async fn insert_commit_reference(
+    tx: &mut WriteTx,
+    reference: &NewCommitReference<'_>,
+) -> Result<TimelineId, StoreError> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO issue_timeline (issue_id, kind, actor_id, body, old_value, new_value, created_at, \
+         updated_at, ref_repo_id) VALUES ($1, 'commit_referenced', $2, $3, $4, $5, $6, $6, $7) RETURNING id",
+    )
+    .bind(reference.issue)
+    .bind(reference.actor_id)
+    .bind(reference.commit)
+    .bind(reference.summary)
+    .bind(reference.action)
+    .bind(reference.now)
+    .bind(reference.repository)
+    .fetch_one(tx)
+    .await?;
+    Ok(id)
+}
+
+/// The entry `(id, action)` that records `commit` of `repository` on `issue`, if there is one.
+pub async fn get_commit_reference<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    issue: IssueId,
+    repository: RepoId,
+    commit: &str,
+) -> Result<Option<(TimelineId, String)>, StoreError> {
+    let row = sqlx::query_as(
+        "SELECT id, COALESCE(new_value, 'reference') FROM issue_timeline WHERE kind = 'commit_referenced' \
+         AND issue_id = $1 AND ref_repo_id = $2 AND body = $3",
+    )
+    .bind(issue)
+    .bind(repository)
+    .bind(commit)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
+/// Records what the push did on an existing `commit_referenced` entry.
+pub async fn set_commit_reference_action(
+    tx: &mut WriteTx,
+    entry: TimelineId,
+    action: &str,
+) -> Result<(), StoreError> {
+    sqlx::query("UPDATE issue_timeline SET new_value = $2 WHERE id = $1 AND kind = 'commit_referenced'")
+        .bind(entry)
+        .bind(action)
+        .execute(tx)
+        .await?;
+    Ok(())
 }

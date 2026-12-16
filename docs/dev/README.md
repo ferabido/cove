@@ -15,6 +15,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [notifications.md](notifications.md) | Watching, subscriptions and the inbox: who is notified, the event to entry flow, the hook for e-mail |
 | [auth-sources.md](auth-sources.md) | Authentication sources: OpenID Connect and OAuth2 sign-in, the sources framework, the instance key, the extension points of LDAP and SMTP |
 | [mail.md](mail.md) | Outgoing e-mail: the mailer, the `mail.send` job, notification and account mails, templates, the SMTP sink of the tests |
+| [closing-keywords.md](closing-keywords.md) | Commits that close or mention issues: keywords, the push job, permissions, idempotency, the scan cap |
 | [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |

@@ -18,6 +18,9 @@
 /// The most references one text can make; the rest is ignored.
 pub const MAX_REFERENCES: usize = 50;
 
+/// The most occurrences [`scan_references`] reports.
+const SCAN_LIMIT: usize = 500;
+
 /// A reference as written.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RawReference {
@@ -119,9 +122,24 @@ fn may_follow(c: char) -> bool {
 
 /// The references in `text`, code excluded; at most [`MAX_REFERENCES`].
 pub fn parse_references(text: &str) -> Vec<RawReference> {
-    let stripped = strip_code(text);
-    let chars: Vec<char> = stripped.chars().collect();
-    let mut found: Vec<RawReference> = Vec::new();
+    let chars: Vec<char> = strip_code(text).chars().collect();
+    let mut distinct: Vec<RawReference> = Vec::new();
+    for (_, reference) in scan_references(&chars) {
+        if !distinct.contains(&reference) {
+            distinct.push(reference);
+            if distinct.len() == MAX_REFERENCES {
+                break;
+            }
+        }
+    }
+    distinct
+}
+
+/// Every occurrence of a reference in `chars` with the index where it begins (the `owner` of the long
+/// form, or the `#`); at most [`SCAN_LIMIT`] occurrences. Code is not looked at here: callers strip it
+/// when it matters (commit messages are scanned as they are).
+pub(super) fn scan_references(chars: &[char]) -> Vec<(usize, RawReference)> {
+    let mut found: Vec<(usize, RawReference)> = Vec::new();
     for (at, c) in chars.iter().enumerate() {
         if *c != '#' {
             continue;
@@ -164,11 +182,9 @@ pub fn parse_references(text: &str) -> Vec<RawReference> {
             continue;
         }
         let reference = RawReference { repo, number };
-        if !found.contains(&reference) {
-            found.push(reference);
-            if found.len() == MAX_REFERENCES {
-                break;
-            }
+        found.push((begin, reference));
+        if found.len() == SCAN_LIMIT {
+            break;
         }
     }
     found

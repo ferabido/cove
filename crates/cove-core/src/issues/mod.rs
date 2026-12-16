@@ -46,6 +46,8 @@
 
 mod assignees;
 mod bulk;
+mod closing;
+mod commit_refs;
 mod dependencies;
 mod flags;
 mod history;
@@ -71,6 +73,9 @@ pub use query::{
 
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};
 pub use bulk::{BulkChange, BulkFailure, BulkOutcome, BulkResult, MAX_BULK_ISSUES, bulk_update_issues};
+pub use closing::{CommitMention, KeywordAction, parse_commit_message};
+pub(crate) use commit_refs::on_push as on_commit_push;
+pub use commit_refs::{JOB as COMMIT_REFS_JOB, MAX_COMMITS_PER_PUSH, run_job as run_commit_refs_job};
 pub use dependencies::{
     Dependencies, DependencyChange, DependencyIssue, MAX_DEPENDENCIES, Relation, add_dependency,
     list_dependencies, remove_dependency,
@@ -479,6 +484,34 @@ pub enum TimelineEvent {
         /// Where the mention is.
         source: ReferenceSource,
     },
+    /// A pushed commit mentions this issue (E10.8). Only shown to actors who may read the code of the
+    /// commit's repository.
+    CommitReferenced {
+        /// The owner of the repository the commit is in.
+        owner: String,
+        /// The repository the commit is in.
+        repository: String,
+        /// The commit id (hex).
+        commit: String,
+        /// The first line of the commit message (user content).
+        summary: String,
+        /// What the push did to the issue.
+        action: CommitAction,
+    },
+}
+
+/// What a pushed commit did to the issue it mentions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CommitAction {
+    /// Only mentioned it (any branch, or no keyword).
+    Reference,
+    /// Closed it (a closing keyword on the default branch; the issue has its own `closed` entry unless it
+    /// was closed before).
+    Close,
+    /// Reopened it (a reopen keyword on the default branch).
+    Reopen,
 }
 
 /// The issue or pull request that mentions another one, and where.
@@ -513,6 +546,7 @@ pub(crate) mod kinds {
     pub(super) const ASSIGNED: &str = "assigned";
     pub(super) const UNASSIGNED: &str = "unassigned";
     pub(super) const REFERENCED: &str = "referenced";
+    pub(super) const COMMIT_REFERENCED: &str = "commit_referenced";
     pub(super) const PINNED: &str = "pinned";
     pub(super) const UNPINNED: &str = "unpinned";
     pub(super) const LOCKED: &str = "locked";
@@ -802,7 +836,7 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
             to: flags::parse_time(row.new_value.as_deref()),
         },
         // Built by `list_timeline`, which knows the sources and who may see them.
-        kinds::REFERENCED => return Err(Error::Internal),
+        kinds::REFERENCED | kinds::COMMIT_REFERENCED => return Err(Error::Internal),
         other => {
             tracing::error!(kind = other, "unknown timeline kind in the database");
             return Err(Error::Internal);
@@ -1315,6 +1349,7 @@ pub async fn list_timeline(
     )
     .await?;
     let sources = references::visible_sources(ctx, &mut resolver, &rows).await?;
+    let commit_repos = commit_refs::visible_repositories(ctx, &mut resolver, &rows).await?;
     // Entries the actor may not see stay out of the page but still count for its position, so the
     // cursors and the end of the list are those of the unfiltered timeline (a page may be short).
     let items = rows
@@ -1323,6 +1358,8 @@ pub async fn list_timeline(
             let key = (row.created_at, row.id);
             let entry = if row.kind == kinds::REFERENCED {
                 references::referenced_entry(row, &sources)
+            } else if row.kind == kinds::COMMIT_REFERENCED {
+                Ok(commit_refs::entry(row, &commit_repos))
             } else {
                 entry_from_row(row).map(Some)
             };

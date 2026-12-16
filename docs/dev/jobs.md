@@ -103,7 +103,7 @@ in `job_schedules`, so:
 The periodic maintenance (`maintenance.interval_secs`: session, account, audit, security log, OAuth client
 and repository trash purges) is the task `maintenance.purge`; its handler calls `maintenance::run_once`.
 LDAP synchronisation is the task `ldap.sync` (every 60 seconds; the handler runs the sources that are due, see
-`docs/dev/auth-sources.md`). The same mechanism will carry certificate renewal and mirror syncs.
+`docs/dev/auth-sources.md`). The job `issues.commit_refs` (queued by the push event, unique per push) applies closing keywords and reference entries of pushed commits, see `docs/dev/closing-keywords.md`. The same mechanism will carry certificate renewal and mirror syncs.
 
 ## Metrics
 

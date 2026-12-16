@@ -180,6 +180,23 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
 
+### Closing keywords of commits (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea: `modules/setting/repository.go` (the default
+  `CloseKeywords` and `ReopenKeywords`: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`,
+  `resolves`, `resolved`; `reopen`, `reopens`, `reopened`) and the behaviour of `modules/references` and
+  `models/issues/issue_update.go` (`UpdateIssuesCommit`: a keyword before `#n` or `owner/repo#n` closes or
+  reopens on the default branch, any other commit only references). Written from the documented behaviour;
+  no code was copied.
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors
+- Used in: `crates/cove-core/src/issues/closing.rs`, `crates/cove-core/src/issues/commit_refs.rs`
+- Changes: written in Rust; one timeline entry per (issue, repository, commit) makes the job idempotent;
+  the pusher's own permissions decide, a refusal is skipped; pull requests are never closed by a keyword.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.
+
 ### List of common passwords (SecLists)
 
 - Origin: SecLists, https://github.com/danielmiessler/SecLists, commit
