@@ -134,29 +134,28 @@ async fn scope_of(
             text.to_owned(),
         );
     }
-    if let Some(range) = text.strip_prefix("range:") {
-        if let Some((from, to)) = range.split_once("..") {
-            return (
-                DiffScope::Range {
-                    from: (!from.is_empty()).then(|| from.to_owned()),
-                    to: to.to_owned(),
-                },
-                text.to_owned(),
-            );
-        }
+    if let Some(range) = text.strip_prefix("range:")
+        && let Some((from, to)) = range.split_once("..")
+    {
+        return (
+            DiffScope::Range {
+                from: (!from.is_empty()).then(|| from.to_owned()),
+                to: to.to_owned(),
+            },
+            text.to_owned(),
+        );
     }
-    if text == "since-review" {
-        if let Some(commit) = pull_review::last_review_commit(ctx, viewer, reference).await {
-            if commit != pull.head_commit {
-                return (
-                    DiffScope::Range {
-                        from: Some(commit),
-                        to: pull.head_commit.clone(),
-                    },
-                    text.to_owned(),
-                );
-            }
-        }
+    if text == "since-review"
+        && let Some(commit) = pull_review::last_review_commit(ctx, viewer, reference).await
+        && commit != pull.head_commit
+    {
+        return (
+            DiffScope::Range {
+                from: Some(commit),
+                to: pull.head_commit.clone(),
+            },
+            text.to_owned(),
+        );
     }
     (DiffScope::Whole, String::new())
 }

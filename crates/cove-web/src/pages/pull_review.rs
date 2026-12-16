@@ -201,22 +201,21 @@ pub(crate) async fn load_files(
     // Reviews of the viewer: the pending one.
     let mut pending_comments = 0;
     let mut pending = false;
-    if signed_in {
-        if let Ok(list) = pulls::list_reviews(
+    if signed_in
+        && let Ok(list) = pulls::list_reviews(
             ctx,
             viewer.actor(),
             reference.clone(),
             PageRequest::first().with_limit(100),
         )
         .await
-        {
-            for review in list.items {
-                if review.state == ReviewState::Pending
-                    && review.reviewer.as_ref().map(|r| r.id) == viewer.user_id()
-                {
-                    pending = true;
-                    pending_comments = i64::try_from(review.comment_count).unwrap_or(0);
-                }
+    {
+        for review in list.items {
+            if review.state == ReviewState::Pending
+                && review.reviewer.as_ref().map(|r| r.id) == viewer.user_id()
+            {
+                pending = true;
+                pending_comments = i64::try_from(review.comment_count).unwrap_or(0);
             }
         }
     }
@@ -498,6 +497,8 @@ pub(crate) fn sidebar(
 // Forms
 
 struct Args {
+    owner: String,
+    name: String,
     number: i64,
     form: Form,
     reference: IssueRef,
@@ -511,6 +512,8 @@ fn args(owner: &str, name: &str, number: &str, body: &Bytes) -> Option<Args> {
     let page_path = format!("/{owner}/{name}/pulls/{number}");
     let back = safe_back(form.get("back"), &format!("{page_path}/files"));
     Some(Args {
+        owner: owner.to_owned(),
+        name: name.to_owned(),
         number,
         reference: IssueRef::new(cove_core::repos::RepoRef::name(owner, name), number),
         form,
@@ -527,8 +530,6 @@ fn bad() -> Response {
 async fn refused(
     ctx: &Ctx,
     user: &SignedInUser,
-    owner: &str,
-    name: &str,
     a: &Args,
     error: cove_core::Error,
     draft: &str,
@@ -545,8 +546,8 @@ async fn refused(
             render_files(
                 ctx,
                 user.viewer(),
-                owner,
-                name,
+                &a.owner,
+                &a.name,
                 a.number,
                 &query,
                 &format!("{}/files", a.page_path),
@@ -613,7 +614,7 @@ async fn comment(
     .await;
     match result {
         Ok(_) => Redirect::to(&format!("{}#review-panel", a.back)).into_response(),
-        Err(error) => refused(&ctx, &user, &owner, &name, &a, error, &text, line_query(&a)).await,
+        Err(error) => refused(&ctx, &user, &a, error, &text, line_query(&a)).await,
     }
 }
 
@@ -645,7 +646,7 @@ async fn submit(
     .await;
     match result {
         Ok(_) => Redirect::to(&format!("{}#timeline", a.page_path)).into_response(),
-        Err(error) => refused(&ctx, &user, &owner, &name, &a, error, "", FilesQuery::default()).await,
+        Err(error) => refused(&ctx, &user, &a, error, "", FilesQuery::default()).await,
     }
 }
 
@@ -668,7 +669,7 @@ async fn discard(
     .await
     {
         Ok(()) => Redirect::to(&a.back).into_response(),
-        Err(error) => refused(&ctx, &user, &owner, &name, &a, error, "", FilesQuery::default()).await,
+        Err(error) => refused(&ctx, &user, &a, error, "", FilesQuery::default()).await,
     }
 }
 
@@ -713,7 +714,7 @@ async fn thread_action(
     };
     match result {
         Ok(()) => Redirect::to(&format!("{}#thread-{thread}", a.back)).into_response(),
-        Err(error) => refused(&ctx, &user, &owner, &name, &a, error, "", FilesQuery::default()).await,
+        Err(error) => refused(&ctx, &user, &a, error, "", FilesQuery::default()).await,
     }
 }
 
@@ -738,7 +739,7 @@ async fn viewed(
     .await;
     match result {
         Ok(()) => Redirect::to(&a.back).into_response(),
-        Err(error) => refused(&ctx, &user, &owner, &name, &a, error, "", FilesQuery::default()).await,
+        Err(error) => refused(&ctx, &user, &a, error, "", FilesQuery::default()).await,
     }
 }
 

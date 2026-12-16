@@ -356,20 +356,20 @@ async fn page(
     let Some((base, head, mode)) = parse_spec(spec) else {
         return not_found();
     };
-    let header = match repo_header::load(&ctx, &viewer, &owner, &name, "code", &uri).await {
+    let header = match repo_header::load(ctx, viewer, owner, name, "code", uri).await {
         Ok(header) => header,
         Err(response) => return response,
     };
-    let base_rev = match resolve(&ctx, &viewer, &header, base, &uri).await {
+    let base_rev = match resolve(ctx, viewer, &header, base, uri).await {
         Ok(r) => r,
         Err(response) => return response,
     };
-    let head_rev = match resolve(&ctx, &viewer, &header, head, &uri).await {
+    let head_rev = match resolve(ctx, viewer, &header, head, uri).await {
         Ok(r) => r,
         Err(response) => return response,
     };
-    let shell = Shell::new(&ctx, &viewer, &uri, "").await;
-    let key = page_key(&shell, &header, &uri);
+    let shell = Shell::new(ctx, viewer, uri, "").await;
+    let key = page_key(&shell, &header, uri);
     // The form to open a pull request is part of the page (E11.22): only signed-in viewers of a repository whose
     // pull requests unit is on get it, and an open pull request of the pair replaces it, so that number is in the
     // tag.
@@ -379,7 +379,7 @@ async fn page(
         && !header.archived
         && DiffOptions::from_query(query).is_first();
     let existing = if wants_form {
-        open_pull_of(&ctx, &viewer, &header, head, base).await
+        open_pull_of(ctx, viewer, &header, head, base).await
     } else {
         None
     };
@@ -392,7 +392,7 @@ async fn page(
             existing.unwrap_or(0)
         ),
     );
-    if !refused && let Some(response) = conditional(&headers, &tag) {
+    if !refused && let Some(response) = conditional(headers, &tag) {
         return response;
     }
     let opts = DiffOptions::from_query(query);
@@ -411,7 +411,7 @@ async fn page(
     } else {
         CompareMode::ThreeDot
     };
-    let two_dot_url = spec_url(&owner, &name, base, head, CompareMode::TwoDot);
+    let two_dot_url = spec_url(owner, name, base, head, CompareMode::TwoDot);
     let mut page = ComparePage {
         title: i18n::tf("compare.title", "repo", &format!("{owner}/{name}")),
         action: format!("/{owner}/{name}/compare"),
@@ -432,14 +432,13 @@ async fn page(
         repo: header.clone(),
     };
     if opts.is_first() {
-        page.options = refs_for_pickers(&ctx, &viewer, &header).await;
+        page.options = refs_for_pickers(ctx, viewer, &header).await;
     }
     if base_rev.commit == head_rev.commit {
         page.notice = "same";
         return finish(render(&page), Some(&tag));
     }
-    let result = match code::compare(&ctx, viewer.actor(), input(opts.service_view(), opts.is_first())).await
-    {
+    let result = match code::compare(ctx, viewer.actor(), input(opts.service_view(), opts.is_first())).await {
         Ok(result) => result,
         Err(Error::Invalid { fields })
             if fields
@@ -450,10 +449,10 @@ async fn page(
             return finish(render(&page), Some(&tag));
         }
         Err(Error::Invalid { .. }) => return not_found(),
-        Err(error) => return repo_header::failure(&error, &uri),
+        Err(error) => return repo_header::failure(&error, uri),
     };
     let stats = if opts.is_first() && result.diff.files.next_cursor.is_some() {
-        code::compare(&ctx, viewer.actor(), input(opts.stats_view(), false))
+        code::compare(ctx, viewer.actor(), input(opts.stats_view(), false))
             .await
             .ok()
             .map(|c| c.diff)
@@ -461,14 +460,14 @@ async fn page(
         None
     };
     let source = Source {
-        owner: &owner,
-        name: &name,
-        page: PageUrl::new(spec_url(&owner, &name, base, head, mode)),
+        owner,
+        name,
+        page: PageUrl::new(spec_url(owner, name, base, head, mode)),
     };
     let block = diff::build(&source, &result.diff, stats.as_ref(), &opts).await;
     page.diff = Some(block);
     if wants_form {
-        page.pull = pull_form(&ctx, &viewer, &header, head, base, existing, draft).await;
+        page.pull = pull_form(ctx, viewer, &header, head, base, existing, draft).await;
     }
     if opts.is_first() {
         page.commits = result
@@ -492,7 +491,7 @@ async fn page(
             merge_base: result
                 .merge_base
                 .map(|m| (m.chars().take(8).collect(), format!("/{owner}/{name}/commit/{m}"))),
-            other_mode_url: spec_url(&owner, &name, base, head, other_mode),
+            other_mode_url: spec_url(owner, name, base, head, other_mode),
             three: mode == CompareMode::ThreeDot,
         });
     }
