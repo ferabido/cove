@@ -96,6 +96,39 @@ remote:   <base_url>/<owner>/<repo>/compare/<default>...<branch>
 branch, a branch reachable from it, a branch that is the head of an open pull request, an archived repository or
 when the unit is off. It is for both HTTP and SSH pushes.
 
+## Mergeability (E11.3)
+
+The job `pulls.mergeability` (`cove_core::pulls::mergeability::JOB`, handler `run_job`, registered in
+`rgit_cove::jobs::registry`) computes whether the head merges into the base. Payload: repository and the two tips.
+It is queued (unique per pair while pending or running, 3 attempts) when a pull request is opened, when tracking
+sees its head or base move (or its head branch come back), and when its base is changed.
+
+`RepoStorage::check_merge(repo, base, head)`: a head reachable from the base is `already_merged`; unrelated
+histories (no merge base) are `unrelated`; otherwise the library's `merge_trees` merges the trees in memory
+(merge base as base, base tip as ours, head tip as theirs) and the conflicting paths are listed (sorted, at most
+1,000, plus the real number). A criss-cross history uses the merge base the library picks (`merge_base`), not a
+virtual one. **No work tree, no index and no temporary clone**; the merged blobs and trees the library writes
+go into the object store of the repository (as for any merge) and no reference moves (the test compares the
+directory layout before and after).
+
+The result is stored by `(repository, base tip, head tip)` in `pull_mergeability` (migration 0068), so a pair
+is computed once for any number of pull requests and looks. `PullRequest::mergeability`:
+
+| State | Meaning |
+|---|---|
+| `checking` | no result for the current pair yet (the job is queued or running) |
+| `mergeable` | merges without conflicts |
+| `conflict { files, total }` | conflicts in these files |
+| `already_merged` | the head is reachable from the base |
+| `unrelated` | no common history |
+| `unavailable` | the head branch does not exist |
+| `closed` | the pull request is merged or closed: nothing is computed |
+
+Results older than 7 days that no open pull request uses any more are deleted after each job. A job whose
+tips are gone from the repository (rewritten and collected) ends quietly; time-outs retry. E11.4 (merge
+styles) re-checks right before merging and must not trust the cache alone; M17 adds its blockers (reviews,
+status checks) next to this state.
+
 ## Tests
 
 `cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,

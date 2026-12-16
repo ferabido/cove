@@ -651,3 +651,170 @@ async fn a_pull_request_can_be_edited_and_retargeted() {
     );
     assert_eq!(w.get(number).await.pull_state, PullState::Closed);
 }
+
+// ---------------------------------------------------------------------------------------------------
+// E11.3: mergeability
+
+impl World {
+    /// Runs the mergeability job of the current pair of the pull request, as a worker would.
+    async fn check(&self, number: i64) -> pulls::Mergeability {
+        let p = self.get(number).await;
+        let payload = format!(
+            r#"{{"repo":{},"base":"{}","head":"{}"}}"#,
+            self.repo_id.get(),
+            p.base_commit,
+            p.head_commit
+        );
+        pulls::mergeability::run_job(self.ctx(), &payload).await.unwrap();
+        self.get(number).await.mergeability
+    }
+
+    async fn pending_jobs(&self) -> u64 {
+        crate::jobs::job_counts(self.ctx(), &Actor::System)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|c| c.name == pulls::mergeability::JOB)
+            .map(|c| c.count)
+            .sum()
+    }
+}
+
+fn names(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn mergeability_is_computed_by_a_job_per_pair_of_tips() {
+    let w = World::new().await;
+    w.branch("feature", "b.txt", "b\n", "Add b").await;
+    let pull = w.open("feature").await;
+    // Opening queued the job; until it ran the answer is "checking".
+    assert_eq!(pull.mergeability, pulls::Mergeability::Checking);
+    assert_eq!(w.pending_jobs().await, 1);
+
+    let repo_dir = cove_git::repo_path(w.f.storage().repos_dir(), w.repo_id.get());
+    let before = (names(&repo_dir), names(w.f.storage().repos_dir()));
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+    // Computing it again finds the cached result.
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+    // No work tree, no index, no temporary clone: the layout of the data is as it was.
+    assert_eq!((names(&repo_dir), names(w.f.storage().repos_dir())), before);
+    assert!(!repo_dir.join("index").exists());
+
+    // The base moves: a new pair, "checking" again (a new job), then clean again.
+    w.push("main", "m.txt", "m\n", "Main moves").await;
+    assert_eq!(w.get(1).await.mergeability, pulls::Mergeability::Checking);
+    assert!(w.pending_jobs().await >= 1);
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+
+    // The head moves: another pair.
+    w.push("feature", "c.txt", "c\n", "More").await;
+    assert_eq!(w.get(1).await.mergeability, pulls::Mergeability::Checking);
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+    // A closed pull request computes nothing.
+    issues::close_issue(
+        w.ctx(),
+        &w.alice,
+        IssueRef::new(w.repo.clone(), 1),
+        issues::StateReason::Completed,
+    )
+    .await
+    .unwrap();
+    assert_eq!(w.get(1).await.mergeability, pulls::Mergeability::Closed);
+}
+
+#[tokio::test]
+async fn conflicts_are_listed_by_file() {
+    let w = World::new().await;
+    commit_to(
+        w.ctx(),
+        &w.alice,
+        &w.repo,
+        "feature",
+        Some("main"),
+        vec![put("a.txt", "one\nFEATURE\nthree\n"), put("z.txt", "feature z\n")],
+        "Feature edits",
+    )
+    .await;
+    w.open("feature").await;
+    commit_to(
+        w.ctx(),
+        &w.alice,
+        &w.repo,
+        "main",
+        None,
+        vec![put("a.txt", "one\nMAIN\nthree\n"), put("z.txt", "main z\n")],
+        "Main edits",
+    )
+    .await;
+    assert_eq!(
+        w.check(1).await,
+        pulls::Mergeability::Conflict {
+            files: vec!["a.txt".into(), "z.txt".into()],
+            total: 2
+        }
+    );
+    // The head resolves the conflict by taking the base's text: clean again, for the new pair.
+    commit_to(
+        w.ctx(),
+        &w.alice,
+        &w.repo,
+        "feature",
+        None,
+        vec![put("a.txt", "one\nMAIN\nthree\n"), put("z.txt", "main z\n")],
+        "Resolve",
+    )
+    .await;
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+}
+
+#[tokio::test]
+async fn a_head_reachable_from_the_base_is_already_merged() {
+    let w = World::new().await;
+    code_write::create_branch(
+        w.ctx(),
+        &w.alice,
+        CreateBranch {
+            repo: w.repo.clone(),
+            name: "release".into(),
+            start: None,
+        },
+    )
+    .await
+    .unwrap();
+    w.branch("feature", "b.txt", "b\n", "Add b").await;
+    w.open_pair("feature", "release").await;
+    assert_eq!(w.check(1).await, pulls::Mergeability::Mergeable);
+    // `release` takes over the feature's commits (delete and create it there).
+    code_write::delete_branch(
+        w.ctx(),
+        &w.alice,
+        DeleteBranch {
+            repo: w.repo.clone(),
+            name: "release".into(),
+            expected_tip: None,
+        },
+    )
+    .await
+    .unwrap();
+    code_write::create_branch(
+        w.ctx(),
+        &w.alice,
+        CreateBranch {
+            repo: w.repo.clone(),
+            name: "release".into(),
+            start: Some("feature".into()),
+        },
+    )
+    .await
+    .unwrap();
+    let now = w.get(1).await;
+    assert_eq!(now.base_commit, now.head_commit);
+    assert_eq!(w.check(1).await, pulls::Mergeability::AlreadyMerged);
+}
