@@ -164,7 +164,7 @@ pub(crate) fn repository(urls: &Urls, repo: &Repository) -> Value {
         "empty": repo.empty,
         "private": repo.visibility == Visibility::Private,
         "internal": repo.visibility == Visibility::Internal,
-        "fork": false,
+        "fork": repo.is_fork,
         "template": false,
         "mirror": false,
         "size": repo.git_size / 1024,

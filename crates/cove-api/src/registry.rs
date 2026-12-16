@@ -45,8 +45,12 @@ impl Routes {
             "{API_PREFIX}{}",
             path.replace("/pulls/{base}/", "/pulls/{index}/")
         );
+        // A wildcard takes the rest of the path, so only a last segment can be one (a revision before
+        // `/status` is a single segment: a branch with a slash must be percent-encoded there).
         for name in WILDCARDS {
-            axum_path = axum_path.replace(&format!("{{{name}}}"), &format!("{{*{name}}}"));
+            if let Some(head) = axum_path.strip_suffix(&format!("/{{{name}}}")) {
+                axum_path = format!("{head}/{{*{name}}}");
+            }
         }
         let merged = match self.by_path.remove(&axum_path) {
             Some(existing) => existing.merge(route),

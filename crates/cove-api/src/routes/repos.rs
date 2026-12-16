@@ -11,7 +11,7 @@ use cove_core::{Actor, Error};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{created, json, no_content};
+use super::{created, json, json_status, no_content};
 use crate::Api;
 use crate::auth::Caller;
 use crate::error::{ApiError, ApiResult};
@@ -29,6 +29,8 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.patch("/repos/{owner}/{repo}", edit);
     routes.delete("/repos/{owner}/{repo}", delete_one);
     routes.get("/repos/{owner}/{repo}/topics", topics);
+    routes.get("/repos/{owner}/{repo}/forks", list_forks);
+    routes.post("/repos/{owner}/{repo}/forks", fork);
     routes.get("/users/{username}/repos", list_of);
     routes.get("/orgs/{org}/repos", list_of_org);
     routes.post("/orgs/{org}/repos", create_in_org);
@@ -220,7 +222,63 @@ async fn get_one(
     Path((owner, repo)): Path<(String, String)>,
 ) -> ApiResult {
     let found = repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
-    Ok(json(&repository(&Urls::new(&api), &found)))
+    let urls = Urls::new(&api);
+    let mut out = repository(&urls, &found);
+    // A fork shows its parent, and every repository its number of forks.
+    let info = repos::get_fork_info(&api.ctx, &actor, RepoRef::Id(found.id)).await?;
+    out["forks_count"] = json!(info.fork_count);
+    if let Some(parent) = &info.parent {
+        out["parent"] = repository(&urls, parent);
+    }
+    Ok(json(&out))
+}
+
+/// `GET /repos/{owner}/{repo}/forks`.
+async fn list_forks(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo)): Path<(String, String)>,
+    cx: PageCx,
+) -> ApiResult {
+    let urls = Urls::new(&api);
+    let target = repo_ref(owner, repo);
+    let listed = cx
+        .collect(|page| repos::list_forks(&api.ctx, &actor, target.clone(), page))
+        .await?;
+    cx.respond(listed.map(|repo| repository(&urls, &repo)))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CreateForkOption {
+    organization: Option<String>,
+    name: Option<String>,
+}
+
+/// `POST /repos/{owner}/{repo}/forks`: forks into the user's account or the named organization. Answers
+/// `202` with the new repository, which is complete when the answer is written (there is no queue).
+async fn fork(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo)): Path<(String, String)>,
+    body: bytes::Bytes,
+) -> ApiResult {
+    signed_in(&actor)?;
+    let input: CreateForkOption = json_body(&body)?;
+    let made = repos::fork_repository(
+        &api.ctx,
+        &actor,
+        repos::ForkRepository {
+            repo: repo_ref(owner, repo),
+            owner: input.organization.filter(|o| !o.is_empty()).map(UserRef::Name),
+            name: input.name.filter(|n| !n.is_empty()),
+        },
+    )
+    .await?;
+    Ok(json_status(
+        http::StatusCode::ACCEPTED,
+        &repository(&Urls::new(&api), &made),
+    ))
 }
 
 /// `GET /repos/{owner}/{repo}/topics`: repositories have no topics yet, so the list is empty. `tea repos
