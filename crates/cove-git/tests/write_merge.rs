@@ -75,6 +75,7 @@ fn request(style: MergeStyle) -> MergeBranches {
     MergeBranches {
         base_branch: "main".into(),
         head_branch: "feature".into(),
+        head_ref: None,
         style,
         expected_base: None,
         expected_head: None,

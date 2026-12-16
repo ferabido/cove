@@ -75,7 +75,7 @@ pub async fn update_pull_request(
     let mut base_tracking: Option<(String, String, Option<String>)> = None;
     if let Some(base) = new_base {
         rules::check_branch(base).map_err(|code| Error::invalid("base", code))?;
-        if base == current.head_branch {
+        if base == current.head_branch && current.head_repository.is_none() {
             return Err(Error::invalid("base", pull_codes::SAME_BRANCH));
         }
         let tip = match ctx
@@ -105,7 +105,8 @@ pub async fn update_pull_request(
         if merge_base.is_none() {
             return Err(Error::invalid("base", pull_codes::NO_MERGE_BASE));
         }
-        if store::find_open_pair(ctx.store().reader(), repo, &current.head_branch, base)
+        let head_repo = current.head_repository.as_ref().and_then(|h| h.id);
+        if store::find_open_pair(ctx.store().reader(), repo, head_repo, &current.head_branch, base)
             .await?
             .is_some()
         {
@@ -188,7 +189,7 @@ pub async fn update_pull_request(
     }
     if let Some((base, tip, merge_base)) = &base_tracking {
         let fresh = store::get(uow.tx(), row.id).await?.ok_or(Error::Internal)?;
-        if store::find_open_pair(uow.tx(), repo, &fresh.head_branch, base)
+        if store::find_open_pair(uow.tx(), repo, fresh.head_repository_id, &fresh.head_branch, base)
             .await?
             .is_some()
         {

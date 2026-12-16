@@ -369,6 +369,13 @@ pub struct PullView {
     pub merge_commit: Option<String>,
     /// The reference that follows the head: `refs/pull/<number>/head`.
     pub reference: String,
+    /// The fork the head branch is in as `owner/name`; absent when it is in this repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_repository: Option<String>,
+    /// The head repository was deleted; the pull request stays at its last head.
+    pub head_repository_deleted: bool,
+    /// How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`.
+    pub checkout: String,
     /// The commit statuses of the head commit.
     pub checks: ChecksView,
     /// The number of comments.
@@ -429,6 +436,12 @@ async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView, ToolError>
         draft: pull.draft,
         author: issue.author.as_ref().map(|user| user.name.clone()),
         reference: pull.pull_ref(),
+        head_repository: pull.head_repository.as_ref().map(|h| h.full_name.clone()),
+        head_repository_deleted: pull.head_repository.as_ref().is_some_and(|h| h.deleted),
+        checkout: format!(
+            "{} && {}",
+            pull.checkout.fetch_command, pull.checkout.switch_command
+        ),
         head: BranchView {
             branch: pull.head_branch,
             commit: pull.head_commit,
@@ -988,6 +1001,10 @@ async fn list_pull_request_commits(
 pub struct CreatePullRequestInput {
     /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
     pub repository: RepositoryArg,
+    /// The repository that holds the head branch: a fork of this repository (or the repository the fork
+    /// came from) that you may read; omit when the head branch is in this repository.
+    #[serde(default)]
+    pub head_repository: Option<RepositoryArg>,
     /// The head branch: the one with the commits to merge (short name).
     pub head: String,
     /// The base branch to merge into (short name); the default branch when omitted.
@@ -1010,6 +1027,7 @@ async fn create_pull_request(call: ToolCall, input: CreatePullRequestInput) -> R
         call.actor(),
         CreatePullRequest {
             repo: input.repository.into(),
+            head_repo: input.head_repository.map(RepoRef::from),
             head: input.head,
             base: input.base,
             title: input.title,

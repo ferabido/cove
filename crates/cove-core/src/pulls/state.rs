@@ -87,7 +87,14 @@ pub async fn reopen_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Re
             Err(e) => Err(git_error(repo, "resolve a branch", e)),
         }
     };
-    let Some(head) = tip_of(current.head_branch.clone()).await? else {
+    let pull_row = store::get(ctx.store().reader(), current.issue.id)
+        .await?
+        .ok_or(Error::Internal)?;
+    let head = match super::track::head_tip(ctx, repo, &pull_row).await? {
+        cove_git::pulls::HeadSource::Branch => tip_of(current.head_branch.clone()).await?,
+        cove_git::pulls::HeadSource::Imported(tip) => tip,
+    };
+    let Some(head) = head else {
         return Err(Error::conflict(pull_codes::HEAD_DELETED));
     };
     let Some(base) = tip_of(current.base_branch.clone()).await? else {
@@ -104,6 +111,7 @@ pub async fn reopen_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Re
     if store::find_open_pair(
         ctx.store().reader(),
         repo,
+        pull_row.head_repository_id,
         &current.head_branch,
         &current.base_branch,
     )

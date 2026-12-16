@@ -33,6 +33,7 @@ async fn open_titled(w: &World, head: &str, title: &str) -> pulls::PullRequest {
         &w.alice,
         pulls::CreatePullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: head.into(),
             base: None,
             title: Some(title.into()),

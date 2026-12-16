@@ -41,10 +41,25 @@ pub struct PullRow {
     pub merged_by_id: Option<UserId>,
     /// The commit that holds the work on the base branch.
     pub merge_commit: Option<String>,
+    /// The repository of the head branch when it is another one than `repository_id` (`0080`); `None` for
+    /// a pull request inside one repository and after the head repository was deleted.
+    pub head_repository_id: Option<RepoId>,
+    /// `owner/name` of the head repository; `Some` for every cross-repository pull request, also after the
+    /// head repository was deleted.
+    pub head_repository_label: Option<String>,
+}
+
+impl PullRow {
+    /// The head branch lives in another repository than the base (also when that is deleted now).
+    #[must_use]
+    pub fn is_cross_repository(&self) -> bool {
+        self.head_repository_label.is_some()
+    }
 }
 
 const PULL_COLUMNS: &str = "p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, \
-     p.base_commit, p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit";
+     p.base_commit, p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
+     p.head_repository_id, p.head_repository_label";
 
 /// An open pull request a push may concern, with its number.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -75,13 +90,16 @@ pub struct NewPull<'a> {
     pub merge_base: Option<&'a str>,
     /// A draft.
     pub is_draft: bool,
+    /// The head repository and its label (`owner/name`) for a cross-repository pull request.
+    pub head_repository: Option<(RepoId, &'a str)>,
 }
 
 /// Stores the pull request part of an issue.
 pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO pull_requests (issue_id, repository_id, head_branch, base_branch, head_commit, \
-         base_commit, merge_base, is_draft) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         base_commit, merge_base, is_draft, head_repository_id, head_repository_label) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(pull.issue_id)
     .bind(pull.repository_id)
@@ -91,6 +109,8 @@ pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreErr
     .bind(pull.base_commit)
     .bind(pull.merge_base)
     .bind(pull.is_draft)
+    .bind(pull.head_repository.map(|(id, _)| id))
+    .bind(pull.head_repository.map(|(_, label)| label))
     .execute(tx)
     .await?;
     Ok(())
@@ -103,7 +123,8 @@ pub async fn get<'e>(
 ) -> Result<Option<PullRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, p.base_commit, \
-         p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit \
+         p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
+         p.head_repository_id, p.head_repository_label \
          FROM pull_requests p WHERE p.issue_id = $1",
     )
     .bind(issue)
@@ -131,7 +152,9 @@ pub async fn get_many<'e>(
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
 
-/// The open pull requests of `repo` whose head or base branch is one of `branches` (short names).
+/// The open pull requests of `repo` whose base branch is one of `branches` (short names), or whose head
+/// branch is when the head lives in `repo` too (the head of a cross-repository pull request moves with
+/// pushes to its own repository: [`open_with_head_in`]).
 pub async fn open_touching<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     repo: RepoId,
@@ -146,12 +169,12 @@ pub async fn open_touching<'e>(
         .push(PULL_COLUMNS)
         .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.repository_id = ")
         .push_bind(repo)
-        .push(" AND i.is_closed = 0 AND (p.head_branch IN (");
+        .push(" AND i.is_closed = 0 AND ((p.head_repository_label IS NULL AND p.head_branch IN (");
     let mut names = query.separated(", ");
     for name in branches {
         names.push_bind(name.clone());
     }
-    query.push(") OR p.base_branch IN (");
+    query.push(")) OR p.base_branch IN (");
     let mut names = query.separated(", ");
     for name in branches {
         names.push_bind(name.clone());
@@ -162,21 +185,50 @@ pub async fn open_touching<'e>(
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
 
-/// The number of the open pull request of `repo` from `head` into `base`, if there is one.
+/// The open cross-repository pull requests (of any base repository) whose head branch lives in
+/// `head_repo` and is one of `branches`.
+pub async fn open_with_head_in<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    head_repo: RepoId,
+    branches: &[String],
+    limit: u32,
+) -> Result<Vec<TrackedPull>, StoreError> {
+    if branches.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    query
+        .push(PULL_COLUMNS)
+        .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.head_repository_id = ")
+        .push_bind(head_repo)
+        .push(" AND i.is_closed = 0 AND p.head_branch IN (");
+    let mut names = query.separated(", ");
+    for name in branches {
+        names.push_bind(name.clone());
+    }
+    query.push(") ORDER BY i.id LIMIT ").push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// The number of the open pull request of `repo` from `head` (a branch of `head_repo`, `None`: of `repo`
+/// itself) into `base`, if there is one.
 pub async fn find_open_pair<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     repo: RepoId,
+    head_repo: Option<RepoId>,
     head: &str,
     base: &str,
 ) -> Result<Option<i64>, StoreError> {
     Ok(sqlx::query_scalar(
         "SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
          WHERE p.repository_id = $1 AND p.head_branch = $2 AND p.base_branch = $3 AND i.is_closed = 0 \
+         AND p.head_repository_id IS $4 AND ((p.head_repository_label IS NULL) = ($4 IS NULL)) \
          ORDER BY i.number LIMIT 1",
     )
     .bind(repo)
     .bind(head)
     .bind(base)
+    .bind(head_repo)
     .fetch_optional(executor)
     .await?)
 }
@@ -192,7 +244,7 @@ pub async fn heads_with_open<'e>(
     }
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT DISTINCT p.head_branch FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
-         WHERE p.repository_id = ",
+         WHERE p.head_repository_label IS NULL AND p.repository_id = ",
     );
     query
         .push_bind(repo)

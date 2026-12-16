@@ -134,6 +134,7 @@ impl PullWorld {
             who,
             CreatePullRequest {
                 repo: RepoRef::name("alice", "demo"),
+                head_repo: None,
                 head: head.into(),
                 base: None,
                 title: Some(title.into()),

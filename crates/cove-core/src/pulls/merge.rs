@@ -359,7 +359,10 @@ fn compose_message(
         (None, _) => format!(
             "Merge pull request '{}' (#{number}) from {} into {}",
             pull.issue.title.trim(),
-            pull.head_branch,
+            match &pull.head_repository {
+                Some(head) => format!("{}:{}", head.full_name, pull.head_branch),
+                None => pull.head_branch.clone(),
+            },
             pull.base_branch
         ),
     };
@@ -434,13 +437,13 @@ fn code_write_error(repo: crate::RepoId, error: WriteError) -> Error {
 }
 
 async fn branch_tip(ctx: &Ctx, repo: crate::RepoId, branch: &str) -> Result<Option<String>, Error> {
+    branch_tip_of(ctx, repo, &format!("refs/heads/{branch}")).await
+}
+
+async fn branch_tip_of(ctx: &Ctx, repo: crate::RepoId, reference: &str) -> Result<Option<String>, Error> {
     match ctx
         .repos()
-        .resolve_revision(
-            repo.get(),
-            &format!("refs/heads/{branch}"),
-            library_deadline(GIT_TIMEOUT),
-        )
+        .resolve_revision(repo.get(), reference, library_deadline(GIT_TIMEOUT))
         .await
     {
         Ok(rev) => Ok(Some(rev.commit.to_hex())),
@@ -489,16 +492,40 @@ pub async fn merge_pull_request(
     if !settings.allowed.contains(&style) {
         return Err(Error::conflict(pull_codes::STYLE_NOT_ALLOWED));
     }
-    let Some(head_tip) = branch_tip(ctx, repo_id, &pull.head_branch).await? else {
+    // A head in another repository is merged from `refs/pull/<n>/head` of this repository, which follows
+    // it (its objects are here); it works after the head repository was deleted. The branch of the fork
+    // is not ours to delete.
+    let cross = pull.is_cross_repository();
+    let head_tip = if cross {
+        // Bring the reference up to date with the fork once more.
+        if let Some(row) = store::get(ctx.store().reader(), pull.issue.id).await? {
+            let tracked = store::TrackedPull {
+                pull: row,
+                number: pull.issue.number,
+            };
+            if let Err(e) = super::track::sync_one(ctx, actor, repo_id, &tracked).await {
+                tracing::warn!(repo = %repo_id, number = pull.issue.number, error = %e, "cannot look at the head before merging");
+            }
+        }
+        branch_tip_of(ctx, repo_id, &pull.pull_ref()).await?
+    } else {
+        branch_tip(ctx, repo_id, &pull.head_branch).await?
+    };
+    let Some(head_tip) = head_tip else {
         return Err(Error::conflict(pull_codes::HEAD_DELETED));
     };
     let Some(base_tip) = branch_tip(ctx, repo_id, &pull.base_branch).await? else {
         return Err(Error::conflict(pull_codes::BASE_MISSING));
     };
     let base_ref = format!("refs/heads/{}", pull.base_branch);
-    let head_ref = format!("refs/heads/{}", pull.head_branch);
+    let head_ref = if cross {
+        pull.pull_ref()
+    } else {
+        format!("refs/heads/{}", pull.head_branch)
+    };
+    let delete_branch = input.delete_branch && !cross;
     protect(ctx, actor, repo_id, &base_ref, RefChange::Update, None, &[]).await?;
-    if input.delete_branch {
+    if delete_branch {
         protect(ctx, actor, repo_id, &head_ref, RefChange::Delete, None, &[]).await?;
     }
 
@@ -565,13 +592,14 @@ pub async fn merge_pull_request(
             git::MergeBranches {
                 base_branch: pull.base_branch.clone(),
                 head_branch: pull.head_branch.clone(),
+                head_ref: cross.then(|| head_ref.clone()),
                 style: style.to_git(),
                 expected_base: input.expected_base.clone(),
                 expected_head: Some(pinned_head),
                 message,
                 author,
                 committer,
-                delete_head: input.delete_branch,
+                delete_head: delete_branch,
             },
             library_deadline(GIT_TIMEOUT),
         )

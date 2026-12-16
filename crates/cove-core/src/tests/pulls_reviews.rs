@@ -1049,6 +1049,7 @@ async fn someone_without_access_cannot_be_asked_to_review() {
         &w.alice,
         pulls::CreatePullRequest {
             repo: repo.clone(),
+            head_repo: None,
             head: "topic".into(),
             base: None,
             title: None,
@@ -1114,6 +1115,7 @@ async fn reviews_and_review_requests_notify_like_comments() {
         &alice,
         pulls::CreatePullRequest {
             repo: repo_ref.clone(),
+            head_repo: None,
             head: "topic".into(),
             base: None,
             title: None,
@@ -1235,6 +1237,7 @@ async fn teams_of_the_owning_organization_can_be_asked_and_their_members_are_not
         &alice,
         pulls::CreatePullRequest {
             repo: repo_ref.clone(),
+            head_repo: None,
             head: "topic".into(),
             base: None,
             title: None,

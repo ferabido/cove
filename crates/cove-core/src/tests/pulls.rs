@@ -118,6 +118,7 @@ impl World {
             &self.alice,
             pulls::CreatePullRequest {
                 repo: self.repo.clone(),
+                head_repo: None,
                 head: head.into(),
                 base: None,
                 title: None,
@@ -135,6 +136,7 @@ impl World {
             &self.alice,
             pulls::CreatePullRequest {
                 repo: self.repo.clone(),
+                head_repo: None,
                 head: head.into(),
                 base: Some(base.into()),
                 title: None,
@@ -420,6 +422,7 @@ async fn creating_checks_access_and_the_branches() {
                 &actor,
                 pulls::CreatePullRequest {
                     repo,
+                    head_repo: None,
                     head,
                     base,
                     title: None,
@@ -508,6 +511,7 @@ async fn title_and_body_come_from_the_commits() {
         &w.alice,
         pulls::SuggestPullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: "add-more_things".into(),
             base: None,
         },
@@ -529,6 +533,7 @@ async fn title_and_body_come_from_the_commits() {
         &w.alice,
         pulls::CreatePullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: "given".into(),
             base: Some("main".into()),
             title: Some("  My title ".into()),
@@ -549,6 +554,7 @@ async fn title_and_body_come_from_the_commits() {
         &w.alice,
         pulls::SuggestPullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: "given".into(),
             base: None,
         },
@@ -657,7 +663,7 @@ async fn a_pull_request_can_be_edited_and_retargeted() {
 
 impl World {
     /// Runs the mergeability job of the current pair of the pull request, as a worker would.
-    async fn check(&self, number: i64) -> pulls::Mergeability {
+    pub(super) async fn check(&self, number: i64) -> pulls::Mergeability {
         let p = self.get(number).await;
         let payload = format!(
             r#"{{"repo":{},"base":"{}","head":"{}"}}"#,

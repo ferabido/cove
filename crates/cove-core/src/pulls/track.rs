@@ -16,9 +16,10 @@
 //! Work that finds nothing changed writes nothing. A failure of one pull request is logged and does not
 //! stop the others (the next push looks again: the steps are idempotent).
 
-use cove_git::pulls::SyncPull;
+use cove_git::GitError;
+use cove_git::pulls::{HeadSource, SyncPull};
 use cove_store::ids::RepoId;
-use cove_store::pulls::{self as store, NewPullEntry, TrackedPull, Tracking};
+use cove_store::pulls::{self as store, NewPullEntry, PullRow, TrackedPull, Tracking};
 use cove_store::repos as repo_store;
 
 use super::{mergeability, review_anchor, reviews, state};
@@ -67,6 +68,53 @@ pub(crate) async fn track_push(ctx: &Ctx, actor: &Actor, repo: RepoId, refs: &[P
             tracing::error!(repo = %repo, number = pull.number, error = %e, "cannot track a pull request");
         }
     }
+    // Pull requests of other repositories whose head branch lives here (E11.14).
+    let from_here = store::open_with_head_in(ctx.store().reader(), repo, &branches, MAX_PER_PUSH).await;
+    let from_here = match from_here {
+        Ok(pulls) => pulls,
+        Err(e) => {
+            tracing::error!(repo = %repo, error = %e, "cannot look for pull requests from a repository after a push");
+            return;
+        }
+    };
+    for pull in from_here {
+        let base = pull.pull.repository_id;
+        match repo_store::get(ctx.store().reader(), base).await {
+            Ok(Some(row)) if row.pull_requests_enabled => {}
+            _ => continue,
+        }
+        if let Err(e) = sync_one(ctx, actor, base, &pull).await {
+            tracing::error!(repo = %base, number = pull.number, error = %e, "cannot track a pull request from a fork");
+        }
+    }
+}
+
+/// The tip of the head branch of `pull`, read from where the branch lives; for a head in another repository
+/// the objects are brought into the base repository `base` first. `None`: the branch does not exist (or
+/// the head repository is not there any more and the pull request is frozen at its last head, which is
+/// then returned instead).
+pub(crate) async fn head_tip(ctx: &Ctx, base: RepoId, pull: &PullRow) -> Result<HeadSource, Error> {
+    match (&pull.head_repository_label, pull.head_repository_id) {
+        (None, _) => Ok(HeadSource::Branch),
+        (Some(_), None) => Ok(HeadSource::Imported(Some(pull.head_commit.clone()))),
+        (Some(_), Some(head_repo)) => {
+            match ctx
+                .repos()
+                .import_branch(
+                    base.get(),
+                    head_repo.get(),
+                    &pull.head_branch,
+                    library_deadline(GIT_TIMEOUT),
+                )
+                .await
+            {
+                Ok(tip) => Ok(HeadSource::Imported(tip.map(|t| t.to_hex()))),
+                // The directory of the head repository is gone: as if it were deleted.
+                Err(GitError::NotFound) => Ok(HeadSource::Imported(Some(pull.head_commit.clone()))),
+                Err(e) => Err(git_error(base, "bring in the head of a pull request", e)),
+            }
+        }
+    }
 }
 
 /// Looks at the branches of one pull request and stores what changed. Returns whether anything did.
@@ -77,6 +125,7 @@ pub(crate) async fn sync_one(
     tracked: &TrackedPull,
 ) -> Result<bool, Error> {
     let pull = &tracked.pull;
+    let head_source = head_tip(ctx, repo, pull).await?;
     let found = ctx
         .repos()
         .sync_pull(
@@ -84,6 +133,7 @@ pub(crate) async fn sync_one(
             SyncPull {
                 number: tracked.number,
                 head_branch: pull.head_branch.clone(),
+                head_source,
                 base_branch: pull.base_branch.clone(),
                 tracked_head: pull.head_commit.clone(),
                 tracked_base: pull.base_commit.clone(),

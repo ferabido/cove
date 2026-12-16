@@ -143,6 +143,11 @@ pub mod codes {
     pub const MERGE_CONFLICTS: &str = "merge_conflicts";
     /// The head already contains the base: nothing to update.
     pub const UP_TO_DATE: &str = "up_to_date";
+    /// The pull request is from a repository of the base's fork network, and `head_repo` names a repository
+    /// that is not in it or that is not the base's own (E11.14).
+    pub const HEAD_REPOSITORY_UNRELATED: &str = "head_repository_unrelated";
+    /// The pull request is from another repository: the head branch cannot be updated from here (E11.14).
+    pub const CROSS_REPOSITORY: &str = "cross_repository";
     /// The author of a pull request cannot approve it or ask for changes on it (E11.9).
     pub const OWN_PULL_REQUEST: &str = "own_pull_request";
     /// Only an approval or a change request can be dismissed (E11.9).
@@ -224,12 +229,62 @@ pub struct PullRequest {
     pub mergeability: Mergeability,
     /// The combined commit status of the head commit, when anything was reported for it (E12.3).
     pub status: Option<crate::statuses::CommitStatusSummary>,
+    /// The repository of the head branch when it is not the base repository (a fork or its parent).
+    pub head_repository: Option<PullHeadRepository>,
+    /// How to check the pull request out with git.
+    pub checkout: PullCheckout,
+}
+
+/// The repository the head branch of a cross-repository pull request lives in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullHeadRepository {
+    /// The repository; `None` after it was deleted (the pull request keeps working: its commits are in
+    /// the base repository).
+    pub id: Option<cove_store::ids::RepoId>,
+    /// `owner/name`, as of now while the repository exists, else as of the last look.
+    pub full_name: String,
+    /// The repository was deleted.
+    pub deleted: bool,
+}
+
+/// How to check a pull request out: the reference of the base repository that follows its head, and the git
+/// commands (the remote is assumed to be called `origin`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullCheckout {
+    /// `refs/pull/<number>/head`; readable by whoever may read the base repository.
+    pub reference: String,
+    /// The local branch the commands create, `pr-<number>`.
+    pub branch: String,
+    /// `git fetch origin pull/<number>/head:pr-<number>`.
+    pub fetch_command: String,
+    /// `git switch pr-<number>`.
+    pub switch_command: String,
+}
+
+impl PullCheckout {
+    /// The checkout hints of pull request `number`.
+    #[must_use]
+    pub fn of(number: i64) -> Self {
+        Self {
+            reference: cove_git::pulls::pull_head_ref(number),
+            branch: format!("pr-{number}"),
+            fetch_command: format!("git fetch origin pull/{number}/head:pr-{number}"),
+            switch_command: format!("git switch pr-{number}"),
+        }
+    }
 }
 
 impl PullRequest {
     /// The reference that follows the head: `refs/pull/<number>/head`.
     pub fn pull_ref(&self) -> String {
         cove_git::pulls::pull_head_ref(self.issue.number)
+    }
+
+    /// The head lives in another repository (also when that was deleted).
+    pub fn is_cross_repository(&self) -> bool {
+        self.head_repository.is_some()
     }
 }
 
@@ -248,9 +303,19 @@ pub(crate) fn pull_from_rows(
     pull: PullRow,
     mergeability: Mergeability,
 ) -> PullRequest {
+    let head_repository = pull
+        .head_repository_label
+        .as_ref()
+        .map(|label| PullHeadRepository {
+            id: pull.head_repository_id,
+            full_name: label.clone(),
+            deleted: pull.head_repository_id.is_none(),
+        });
     PullRequest {
         pull_state: state_of(issue.state == IssueState::Closed, &pull),
         draft: pull.is_draft || title_prefix(&issue.title, ctx.draft_prefixes()).is_some(),
+        checkout: PullCheckout::of(issue.number),
+        head_repository,
         issue,
         head_branch: pull.head_branch,
         head_commit: pull.head_commit,
@@ -281,13 +346,20 @@ pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resul
     })?;
     let mergeability = mergeability::of(ctx, row.is_closed, &pull_row).await?;
     let repository = row.repository_id;
-    let mut pull = pull_from_rows(ctx, issues::issue_from_row(row)?, pull_row, mergeability);
-    pull.status = crate::statuses::summaries_of_commits(ctx, repository, &[pull.head_commit.clone()])
+    let mut found = pull_from_rows(ctx, issues::issue_from_row(row)?, pull_row, mergeability);
+    found.status = crate::statuses::summaries_of_commits(ctx, repository, &[found.head_commit.clone()])
         .await?
         .into_iter()
         .next()
         .flatten();
-    Ok(pull)
+    // The name of a head repository that exists is its current one (it may have been renamed or moved).
+    if let Some(head) = found.head_repository.as_mut()
+        && let Some(id) = head.id
+        && let Some(live) = repo_store::get(ctx.store().reader(), id).await?
+    {
+        head.full_name = format!("{}/{}", live.owner_name, live.name);
+    }
+    Ok(found)
 }
 
 /// Whether the pull requests unit of a repository is on. Whoever may see the repository may ask.

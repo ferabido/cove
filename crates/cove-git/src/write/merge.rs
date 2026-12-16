@@ -31,6 +31,9 @@ pub struct MergeBranches {
     pub base_branch: String,
     /// The head branch (short name).
     pub head_branch: String,
+    /// The complete name of the reference the head is read from, when it is not `refs/heads/<head_branch>`
+    /// (the head of a pull request from a fork: `refs/pull/<n>/head`). Never deleted by `delete_head`.
+    pub head_ref: Option<String>,
     /// The style.
     pub style: MergeStyle,
     /// The base tip the caller based the decision on; a base elsewhere is [`WriteError::TipChanged`].
@@ -174,7 +177,10 @@ fn merge(
     request: &MergeBranches,
 ) -> Result<Merged, WriteError> {
     let base_full = format!("refs/heads/{}", request.base_branch);
-    let head_full = format!("refs/heads/{}", request.head_branch);
+    let head_full = request
+        .head_ref
+        .clone()
+        .unwrap_or_else(|| format!("refs/heads/{}", request.head_branch));
     let base = read(repo, &base_full)?.ok_or(WriteError::BranchNotFound)?;
     let head = read(repo, &head_full)?.ok_or(WriteError::HeadNotFound)?;
     if let Some(expected) = &request.expected_base

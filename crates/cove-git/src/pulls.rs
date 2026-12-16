@@ -21,6 +21,18 @@ pub fn pull_head_ref(number: i64) -> String {
     format!("refs/pull/{number}/head")
 }
 
+/// Where the head of a pull request comes from ([`SyncPull::head_source`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum HeadSource {
+    /// The head branch of this repository.
+    #[default]
+    Branch,
+    /// The head lives in another repository (a fork) and was brought in already
+    /// ([`RepoStorage::import_branch`]): this is its tip, `None` when the branch is gone. The reference
+    /// `refs/pull/<n>/head` is the only name the tip has in this repository.
+    Imported(Option<String>),
+}
+
 /// What to look at for one pull request ([`RepoStorage::sync_pull`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncPull {
@@ -28,6 +40,8 @@ pub struct SyncPull {
     pub number: i64,
     /// The head branch (short name).
     pub head_branch: String,
+    /// Where the head tip is read from.
+    pub head_source: HeadSource,
     /// The base branch (short name).
     pub base_branch: String,
     /// The head tip tracked so far (hexadecimal).
@@ -141,7 +155,10 @@ impl RepoStorage {
         let key = id.into();
         self.executor()
             .with_repo(key, self.path(key), "sync_pull", deadline, move |repo, cancel| {
-                let head = read_branch(repo, &request.head_branch)?;
+                let head = match &request.head_source {
+                    HeadSource::Branch => read_branch(repo, &request.head_branch)?,
+                    HeadSource::Imported(tip) => tip.as_deref().and_then(|t| parse(repo, t)),
+                };
                 let base = read_branch(repo, &request.base_branch)?;
                 let tracked = parse(repo, &request.tracked_head);
                 let full = pull_head_ref(request.number);

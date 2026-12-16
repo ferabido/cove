@@ -121,6 +121,11 @@ pub async fn try_update_branch(
     let pull = super::get_pull_request(ctx, actor, input.pull.clone()).await?;
     let repo_id = pull.issue.repository;
     let (_repository, _user) = authorize_write(ctx, actor, RepoRef::Id(repo_id)).await?;
+    if pull.is_cross_repository() {
+        // The head branch is in another repository: this one has no right to move it (maintainer edits
+        // are a later feature).
+        return Err(Error::conflict(pull_codes::CROSS_REPOSITORY));
+    }
     let mut v = Validation::new();
     if let Some(id) = input.expected_head.as_deref()
         && !(id.len() >= 40 && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
