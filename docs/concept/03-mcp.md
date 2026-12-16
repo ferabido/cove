@@ -57,7 +57,7 @@ Every tool call is written to the tool call trail (M04), which becomes part of t
 ## Toolsets
 
 A long tool list costs every client context and makes tool choice worse. Tools are therefore grouped, the
-default list is small, and a client can add toolsets when it needs them (`list_toolsets`, `enable_toolset`,
+default list is chosen by the instance, and a client can add toolsets when it needs them (`list_toolsets`, `enable_toolset`,
 or a query parameter on the URL).
 
 | Toolset | Tools (selection) | Milestone |
@@ -76,12 +76,15 @@ or a query parameter on the URL).
 | `admin` | settings, jobs, maintenance, backup, doctor, logs, tool call trail | M09 |
 | later | notifications, releases, search, wiki, projects, actions, packages | M26– |
 
-**Choosing toolsets (M04).** A new session starts with `instance` only: its tools tell who you are, what the
-server is and which toolsets exist, and the default list has to stay under 3,000 tokens
-([02-architecture.md](02-architecture.md); `instance` costs about 1,700, `repositories` alone would add about
-4,300). A client asks for more when it connects, with the query parameter `toolsets` or the header
-`X-MCP-Toolsets` (both together add up): `/mcp?toolsets=repositories,users`. Names are separated by
-commas; `all` stands for every toolset and `default` for the default ones; `instance` is always on. An
+**Choosing toolsets (M04, E03.21).** A new session starts with the toolsets of the instance setting
+`mcp_default_toolsets`; administrators change it through the `update_instance_settings` tool or the admin
+settings page, and it applies to sessions opened afterwards. The built-in default, decided by the owner, is
+`instance`, `repositories`, `code` and `pulls`: the default list then costs about 36,000 tokens and has to
+stay under 40,000 (`DEFAULT_TOOL_LIST_TOKENS`, checked by a test; an administrator who chooses more toolsets
+watches the size). `instance` holds the discovery tools and is always on. A client asks for its own choice
+when it connects, with the query parameter `toolsets` or the header `X-MCP-Toolsets` (both together add up):
+`/mcp?toolsets=repositories,users`. Names are separated by commas; `all` stands for every toolset and
+`default` for the instance's default ones. An
 unknown name is refused with `400` and the list of toolsets. During a session `list_toolsets` describes every
 toolset (enabled or not, and how many of its tools the connection's token may use), `enable_toolset` and
 `disable_toolset` change the session's list and announce it with `notifications/tools/list_changed`. They

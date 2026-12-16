@@ -563,7 +563,7 @@ async fn private_repositories_stay_hidden() {
             .is_ok()
     );
     // Without the code toolset the tools do not exist.
-    let default = connect(&server.url("/mcp"), Some(&token)).await;
+    let default = connect(&server.url("/mcp?toolsets=instance"), Some(&token)).await;
     assert!(!default.tool_names().await.iter().any(|n| n == "read_file"));
     bob.close().await;
     default.close().await;

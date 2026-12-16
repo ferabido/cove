@@ -47,7 +47,6 @@ fn registry() -> Registry {
             name: "test",
             title: "Test",
             description: "Tools of the tests.",
-            default: true,
         })
         // The real toolsets, not on by default: the clients ask for them in the URL.
         .toolset(cove_mcp::tools::USERS)
@@ -107,7 +106,7 @@ async fn calls_appear_in_the_trail_and_secrets_never_do() {
     let alice_token = create_token(ctx, "alice", "all").await;
     let mcp = mcp_with(ctx, registry(), Duration::from_secs(30));
     let (url, _task) = serve(&mcp).await;
-    let url = format!("{url}?toolsets=default,users,admin");
+    let url = format!("{url}?toolsets=test,users,admin");
 
     let alice = connect(&url, Some(&alice_token)).await;
     let arguments = json!({

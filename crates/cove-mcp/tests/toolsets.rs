@@ -10,6 +10,20 @@ use serde_json::{Value, json};
 use support::raw::{self, Session};
 use support::{connect, create_token, create_user};
 
+/// Sets the toolsets new sessions start with (the instance setting, E03.21).
+async fn set_defaults(ctx: &cove_core::Ctx, names: &[&str]) {
+    cove_core::instance::update_instance_settings(
+        ctx,
+        &cove_core::Actor::System,
+        cove_core::instance::UpdateInstanceSettings {
+            mcp_default_toolsets: Some(names.iter().map(|name| (*name).to_owned()).collect()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+}
+
 /// The names of the tools of `toolsets`, in registry order.
 fn tools_of(toolsets: &[&str]) -> Vec<String> {
     let registry = cove_mcp::tools::registry();
@@ -31,8 +45,9 @@ async fn the_default_tool_list_stays_within_its_budget() {
     let client = connect(&server.url("/mcp"), Some(&token)).await;
 
     let registry = cove_mcp::tools::registry();
-    let defaults: Vec<&str> = registry.default_toolsets().into_iter().collect();
-    assert_eq!(defaults, ["instance"]);
+    let configured = cove_core::instance::mcp_default_toolsets(ctx);
+    let defaults: Vec<&str> = registry.default_toolsets(&configured).into_iter().collect();
+    assert_eq!(defaults, ["code", "instance", "pulls", "repositories"]);
     let tools = client.list_tools().await;
     let names: Vec<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
     assert_eq!(names, tools_of(&defaults));
@@ -57,7 +72,10 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
 
     for (query, toolsets) in [
         ("users", &["instance", "users"][..]),
-        ("default, repositories", &["instance", "repositories"][..]),
+        (
+            "default, users",
+            &["instance", "repositories", "code", "pulls", "users"][..],
+        ),
         ("repositories,users", &["instance", "users", "repositories"][..]),
         (
             "all",
@@ -80,7 +98,7 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
                 "reviews",
             ][..],
         ),
-        ("", &["instance"][..]),
+        ("", &["instance", "repositories", "code", "pulls"][..]),
     ] {
         let url = server.url(&format!("/mcp?toolsets={query}"));
         let client = connect(&url, Some(&token)).await;
@@ -154,6 +172,7 @@ fn entry<'a>(list: &'a Value, name: &str) -> &'a Value {
 async fn enabling_a_toolset_changes_the_tool_list_and_notifies_the_client() {
     let server = TestServer::start().await;
     let ctx = server.services();
+    set_defaults(ctx, &["instance"]).await;
     create_user(ctx, "root", None, true).await;
     let token = create_token(ctx, "root", "all").await;
     let client = connect(&server.url("/mcp"), Some(&token)).await;
@@ -240,6 +259,7 @@ async fn enabling_a_toolset_changes_the_tool_list_and_notifies_the_client() {
 async fn the_discovery_tools_count_only_what_the_token_may_use() {
     let server = TestServer::start().await;
     let ctx = server.services();
+    set_defaults(ctx, &["instance"]).await;
     create_user(ctx, "alice", None, false).await;
     // A token that may read repositories only.
     let token = create_token(ctx, "alice", "read:repository").await;
@@ -267,4 +287,58 @@ async fn the_discovery_tools_count_only_what_the_token_may_use() {
     assert_eq!(users["tools"], json!([]), "no users tool for this token");
     client.close().await;
     server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_changed_setting_changes_the_tool_list_of_new_sessions() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    create_user(ctx, "root", None, true).await;
+    let token = create_token(ctx, "root", "all").await;
+
+    // The built-in default: instance, repositories, code and pulls.
+    let first = connect(&server.url("/mcp"), Some(&token)).await;
+    assert_eq!(
+        first.tool_names().await,
+        tools_of(&["instance", "repositories", "code", "pulls"])
+    );
+
+    // An administrator changes it; the open session keeps its list, a new one starts with the new.
+    set_defaults(ctx, &["users", "issues"]).await;
+    assert_eq!(
+        first.tool_names().await,
+        tools_of(&["instance", "repositories", "code", "pulls"])
+    );
+    let second = connect(&server.url("/mcp"), Some(&token)).await;
+    assert_eq!(
+        second.tool_names().await,
+        tools_of(&["instance", "users", "issues"])
+    );
+    // `default` in a connection's own choice means the setting too; the choice still wins.
+    let chosen = connect(&server.url("/mcp?toolsets=default,stars"), Some(&token)).await;
+    assert_eq!(
+        chosen.tool_names().await,
+        tools_of(&["instance", "users", "issues", "stars"])
+    );
+    let own = connect(&server.url("/mcp?toolsets=stars"), Some(&token)).await;
+    assert_eq!(own.tool_names().await, tools_of(&["instance", "stars"]));
+
+    // An empty list leaves the discovery toolset only.
+    set_defaults(ctx, &[]).await;
+    let bare = connect(&server.url("/mcp"), Some(&token)).await;
+    assert_eq!(bare.tool_names().await, tools_of(&["instance"]));
+    for client in [first, second, chosen, own, bare] {
+        client.close().await;
+    }
+    server.shutdown().await;
+}
+
+#[test]
+fn the_toolset_names_of_the_setting_are_the_registry_s() {
+    let registry = cove_mcp::tools::registry();
+    let names: Vec<&str> = registry.toolsets().iter().map(|toolset| toolset.name).collect();
+    assert_eq!(names, cove_core::instance::MCP_TOOLSETS);
+    for name in cove_core::instance::MCP_DEFAULT_TOOLSETS {
+        assert!(names.contains(name), "{name}");
+    }
 }

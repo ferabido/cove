@@ -61,7 +61,11 @@ the same JSON as text); errors are results with `isError: true` and the text\n\
             out,
             "| `{}` | {} | {} | {} |",
             toolset.name,
-            if toolset.default { "yes" } else { "no" },
+            if cove_core::instance::MCP_DEFAULT_TOOLSETS.contains(&toolset.name) {
+                "yes"
+            } else {
+                "no"
+            },
             if tools.is_empty() {
                 "(none yet)".to_owned()
             } else {

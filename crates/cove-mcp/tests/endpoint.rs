@@ -78,9 +78,9 @@ async fn a_client_initializes_lists_tools_and_pings() {
         .tools()
         .iter()
         .filter(|tool| {
-            registry
-                .find_toolset(tool.spec().toolset)
-                .is_some_and(|set| set.default)
+            // An anonymous client sees the tools that only read.
+            cove_core::instance::MCP_DEFAULT_TOOLSETS.contains(&tool.spec().toolset)
+                && matches!(tool.spec().effect, cove_mcp::Effect::Read)
         })
         .map(|tool| tool.spec().name)
         .collect();
