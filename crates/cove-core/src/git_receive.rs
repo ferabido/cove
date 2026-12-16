@@ -192,7 +192,26 @@ impl PushHooks for ReceiveHooks {
 
     fn post_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) {
         match self.block_on(self.record(updates, ctx.push_options)) {
-            Ok(Some(url)) => ctx.message(&format!("repository: {url}")),
+            Ok(Some(url)) => {
+                ctx.message(&format!("repository: {url}"));
+                // The way to open a pull request for the branches just pushed (E11.2).
+                let refs: Vec<PushedRef> = updates
+                    .iter()
+                    .map(|u| {
+                        PushedRef::new(
+                            &u.name,
+                            u.old.as_ref().map(ToString::to_string),
+                            u.new.as_ref().map(ToString::to_string),
+                        )
+                    })
+                    .collect();
+                let lines = self
+                    .block_on(async { Ok(crate::pulls::push_hints(&self.ctx, self.repository, &refs).await) })
+                    .unwrap_or_default();
+                for line in lines {
+                    ctx.message(&line);
+                }
+            }
             // Deleted while the push ran: nothing to record.
             Ok(None) => {}
             Err(e) => {

@@ -10,7 +10,7 @@
 //! | Function | What |
 //! |---|---|
 //! | [`create_pull_request`], [`suggest_pull_request`] | open one from two branches; the title and body the commits suggest |
-//! | [`get_pull_request`] | read |
+//! | [`get_pull_request`], [`update_pull_request`] | read; edit title, body, draft flag and base branch |
 //! | [`pull_requests_enabled`], [`set_pull_requests_enabled`] | the switch of the unit |
 //! | [`sync_pull_request`] | looks at the branches again (after a merge service moved them, or to repair) |
 //! | [`mergeability::run_job`] | the job `pulls.mergeability`: the in-memory merge check |
@@ -32,15 +32,19 @@
 //! tracked (the reference stays where it was); a service that reopens one calls [`sync_pull_request`].
 
 mod create;
+mod hint;
 pub mod mergeability;
 mod track;
+mod update;
 
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
 };
+pub(crate) use hint::push_hints;
 pub use mergeability::{Mergeability, MergeabilityFailure};
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
+pub use update::{UpdatePullRequest, update_pull_request};
 
 use cove_store::Timestamp;
 use cove_store::pulls::{self as store, PullRow};
