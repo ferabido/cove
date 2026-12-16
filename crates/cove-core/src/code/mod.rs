@@ -74,9 +74,9 @@ pub use resource::{
     read_resource, resource_uri,
 };
 pub use search::{
-    DEFAULT_BYTES, DEFAULT_MATCHES, MAX_BYTES, MAX_CONTEXT, MAX_FILES, MAX_GLOB, MAX_GLOBS, MAX_LINE_BYTES,
-    MAX_MATCHES, MAX_PATTERN, SEARCH_BUDGET, SearchCode, SearchFile, SearchLine, SearchMode, SearchResults,
-    SearchStatus, search_code,
+    DEFAULT_BYTES, DEFAULT_MATCHES, MAX_BYTES, MAX_FILES, MAX_GLOB, MAX_GLOBS, MAX_LINE_BYTES, MAX_MATCHES,
+    MAX_PATTERN, MAX_SEARCH_CONTEXT, SEARCH_BUDGET, SearchCode, SearchFile, SearchLine, SearchMode,
+    SearchResults, SearchStatus, search_code,
 };
 pub use tree::{
     CommitSummary, Directory, DirectoryEntry, FindFiles, FoundFile, FoundFiles, LastCommitsStatus,

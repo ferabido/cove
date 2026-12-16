@@ -27,7 +27,7 @@ pub const MAX_MATCHES: u32 = 200;
 /// Files with matches per result: at most.
 pub const MAX_FILES: u32 = 50;
 /// Context lines before and after a match: at most.
-pub const MAX_CONTEXT: u32 = 10;
+pub const MAX_SEARCH_CONTEXT: u32 = 10;
 /// The text of a result (all lines together) is cut at this size by default: 32 KiB.
 pub const DEFAULT_BYTES: u32 = 32 * 1024;
 /// The largest size a caller may ask for: 256 KiB.
@@ -72,7 +72,7 @@ pub struct SearchCode {
     pub include: Vec<String>,
     /// Globs of files to leave out, same rules.
     pub exclude: Vec<String>,
-    /// Context lines around each match: 0 when absent, at most [`MAX_CONTEXT`].
+    /// Context lines around each match: 0 when absent, at most [`MAX_SEARCH_CONTEXT`].
     pub context: Option<u32>,
     /// Matching lines in the result: [`DEFAULT_MATCHES`] when absent, at most [`MAX_MATCHES`].
     pub max_matches: Option<u32>,
@@ -207,7 +207,7 @@ pub async fn search_code(ctx: &Ctx, actor: &Actor, input: SearchCode) -> Result<
         }
     };
     let context = match input.context {
-        Some(c) if c > MAX_CONTEXT => return Err(Error::invalid("context", codes::OUT_OF_RANGE)),
+        Some(c) if c > MAX_SEARCH_CONTEXT => return Err(Error::invalid("context", codes::OUT_OF_RANGE)),
         c => c.unwrap_or(0) as usize,
     };
     let max_matches = bounded("max_matches", input.max_matches, DEFAULT_MATCHES, MAX_MATCHES)?;
