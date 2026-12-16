@@ -178,11 +178,12 @@ async fn the_session_starts_only_after_the_code() {
     assert!(set_cookie(&wrong, SESSION).is_none());
 
     // The right one: the session cookie, the way back, and the pending cookie is gone.
+    let used = code(&secret, 0);
     let right = client
         .submit_form(
             "/user/login/second-factor",
             "/user/login/second-factor",
-            &[("code", &code(&secret, 0)), ("redirect_to", "/start")],
+            &[("code", &used), ("redirect_to", "/start")],
         )
         .await;
     right.assert_status(303);
@@ -199,14 +200,14 @@ async fn the_session_starts_only_after_the_code() {
         consent.location()
     );
 
-    // A used code does not sign in again.
+    // A used code does not sign in again (the same code: a new time step would bring a fresh one).
     let again = server.client();
     password_step(&again, "alice", "/").await.assert_status(303);
     let replay = again
         .submit_form(
             "/user/login/second-factor",
             "/user/login/second-factor",
-            &[("code", &code(&secret, 0)), ("redirect_to", "/")],
+            &[("code", &used), ("redirect_to", "/")],
         )
         .await;
     replay.assert_status(401);
