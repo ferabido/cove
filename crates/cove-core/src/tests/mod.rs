@@ -40,6 +40,7 @@ mod projects;
 mod pulls;
 mod pulls_draft;
 mod pulls_merge;
+mod pulls_update_branch;
 mod registration;
 mod repos;
 mod repos_access;

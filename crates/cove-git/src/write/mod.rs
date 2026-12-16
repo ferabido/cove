@@ -24,7 +24,7 @@ pub use commit::{
     ChangeKind, ChangedFile, CommitFiles, Committed, ConflictKind, Content, Expect, FileChange, FileMode,
     Identity, NewBranch, PathConflict, finish_message,
 };
-pub use merge::{MergeBranches, MergeStyle, Merged};
+pub use merge::{BranchUpdated, MergeBranches, MergeStyle, Merged, UpdateBranch, UpdateMethod};
 pub use patch::{
     ApplyPatch, CheckPatch, Patch, PatchFile, PatchFileStatus, PatchReport, Patched, RejectedHunk,
 };
