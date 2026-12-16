@@ -912,3 +912,163 @@ async fn concurrent_branch_creations_have_one_winner() {
     }
     assert_eq!((won, lost), (1, 5));
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Repository initialization (E07.10)
+
+use crate::code_write::{InitializeRepository, init_templates, initialize_repository};
+use crate::repos::ObjectFormat;
+
+fn init_input(repo: &RepoRef) -> InitializeRepository {
+    InitializeRepository {
+        repo: repo.clone(),
+        readme: true,
+        gitignore: vec!["Rust".into()],
+        license: Some("mit".into()),
+        copyright_holder: None,
+        default_branch: None,
+        message: None,
+    }
+}
+
+#[tokio::test]
+async fn the_first_commit_has_readme_gitignore_and_license_for_both_hash_algorithms() {
+    for (n, format) in [ObjectFormat::Sha1, ObjectFormat::Sha256].into_iter().enumerate() {
+        let f = Fixture::new().await;
+        let alice = user(f.alice, false);
+        let created = repos::create_repository(
+            f.ctx(),
+            &alice,
+            CreateRepository {
+                name: format!("fresh{n}"),
+                description: Some("A fresh repository".into()),
+                object_format: format,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let repo = RepoRef::Id(created.id);
+        f.take_events();
+
+        let mut input = init_input(&repo);
+        input.default_branch = Some("trunk".into());
+        let done = initialize_repository(f.ctx(), &alice, input).await.unwrap();
+        let hex_len = match format {
+            ObjectFormat::Sha1 => 40,
+            ObjectFormat::Sha256 => 64,
+        };
+        assert_eq!(done.commit.commit.len(), hex_len);
+        assert_eq!(done.commit.tree.len(), hex_len);
+        assert_eq!(done.commit.parent, None, "a root commit");
+        assert_eq!(done.commit.reference, "refs/heads/trunk");
+        assert_eq!(done.files, ["README.md", ".gitignore", "LICENSE"]);
+
+        let shown = repos::get_repository(f.ctx(), &alice, repo.clone())
+            .await
+            .unwrap();
+        assert_eq!(shown.default_branch, "trunk");
+        assert!(!shown.empty);
+        assert_eq!(
+            text(f.ctx(), &alice, &repo, "HEAD", "README.md").await,
+            format!("# fresh{n}\n\nA fresh repository\n")
+        );
+        assert_eq!(
+            text(f.ctx(), &alice, &repo, "HEAD", ".gitignore").await,
+            include_str!("../code_write/templates/gitignore/Rust.gitignore")
+        );
+        let license = text(f.ctx(), &alice, &repo, "HEAD", "LICENSE").await;
+        assert!(
+            license.starts_with("MIT License\n\nCopyright (c) 2026 alice\n"),
+            "{license}"
+        );
+        assert!(
+            f.take_events().iter().any(
+                |e| matches!(&e.event, Event::RepositoryPushed(p) if p.refs[0].name == "refs/heads/trunk")
+            )
+        );
+
+        // Only an empty repository is initialized.
+        assert_eq!(
+            initialize_repository(f.ctx(), &alice, init_input(&repo))
+                .await
+                .unwrap_err(),
+            Error::conflict(write_codes::NOT_EMPTY)
+        );
+    }
+}
+
+#[tokio::test]
+async fn initialization_validates_templates_and_needs_something_to_write() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let repo = RepoRef::Id(f.create(f.alice, "demo", Visibility::Private).await.id);
+    let mut bad = init_input(&repo);
+    bad.gitignore = vec!["Rust".into(), "Cobol".into()];
+    bad.license = Some("Proprietary".into());
+    bad.default_branch = Some("a..b".into());
+    bad.copyright_holder = Some("  ".into());
+    let Error::Invalid { fields } = initialize_repository(f.ctx(), &alice, bad).await.unwrap_err() else {
+        panic!("invalid expected");
+    };
+    let got: Vec<_> = fields.iter().map(|f| (f.field.to_string(), f.code)).collect();
+    for want in [
+        ("gitignore[1]", codes::UNKNOWN),
+        ("license", codes::UNKNOWN),
+        ("default_branch", codes::INVALID),
+        ("copyright_holder", codes::INVALID),
+    ] {
+        assert!(got.contains(&(want.0.to_owned(), want.1)), "{want:?} in {got:?}");
+    }
+    let mut nothing = init_input(&repo);
+    nothing.readme = false;
+    nothing.gitignore = vec![];
+    nothing.license = None;
+    assert_eq!(
+        initialize_repository(f.ctx(), &alice, nothing).await.unwrap_err(),
+        Error::invalid("readme", codes::REQUIRED)
+    );
+    // Write access is needed; the default branch name of a collaborator without admin access stays.
+    let carol = make_user(&f, "carol").await;
+    collaborate(&f, repo_id(&repo), carol, Role::Write).await;
+    let mut other = init_input(&repo);
+    other.default_branch = Some("trunk".into());
+    assert_eq!(
+        initialize_repository(f.ctx(), &user(carol, false), other)
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    // Without a new default branch name a writer may initialize; several templates are joined, the license
+    // takes the given holder, the message is used.
+    let mut ok = init_input(&repo);
+    ok.gitignore = vec!["rust".into(), "JetBrains".into()];
+    ok.license = Some("Apache-2.0".into());
+    ok.message = Some("Start the project".into());
+    ok.copyright_holder = Some("Carol & Co".into());
+    ok.readme = false;
+    let done = initialize_repository(f.ctx(), &user(carol, false), ok)
+        .await
+        .unwrap();
+    assert_eq!(done.files, [".gitignore", "LICENSE"]);
+    let ignore = text(f.ctx(), &alice, &repo, "HEAD", ".gitignore").await;
+    assert!(
+        ignore.starts_with("# --- Rust ---\n# Build output\n/target/"),
+        "{ignore}"
+    );
+    assert!(ignore.contains("\n# --- JetBrains ---\n.idea/"), "{ignore}");
+    assert!(
+        text(f.ctx(), &alice, &repo, "HEAD", "LICENSE")
+            .await
+            .contains("Apache License")
+    );
+    assert_eq!(
+        init_templates()
+            .licenses
+            .iter()
+            .map(|l| l.spdx)
+            .collect::<Vec<_>>()
+            .len(),
+        8
+    );
+}

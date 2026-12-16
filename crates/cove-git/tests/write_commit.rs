@@ -430,3 +430,71 @@ async fn the_first_commit_of_an_empty_branch_is_a_root_commit() {
     );
     w.fsck();
 }
+
+async fn first_commit_like_git(format: &'static str) {
+    let Some(git) = cove_test::GitClient::find() else {
+        return;
+    };
+    let root = git.env().root().join(format!("first-{format}"));
+    std::fs::create_dir_all(&root).unwrap();
+    let storage = cove_git::RepoStorage::new(
+        cove_git::GitExecutor::default(),
+        root.join("repos"),
+        root.join("trash"),
+    );
+    let bare = cove_git::repo_path(storage.repos_dir(), 7);
+    std::fs::create_dir_all(bare.parent().unwrap()).unwrap();
+    git.command(&root)
+        .args([
+            "init",
+            "-q",
+            "--bare",
+            "-b",
+            "main",
+            &format!("--object-format={format}"),
+        ])
+        .args([&bare])
+        .run();
+    let work = root.join("work");
+    git.command(&root)
+        .args(["init", "-q", "-b", "main", &format!("--object-format={format}")])
+        .args([&work])
+        .run();
+    let files = [
+        ("README.md", "# fresh\n\nA fresh repository\n", false),
+        (".gitignore", "/target/\n", false),
+        ("LICENSE", "MIT License\n", false),
+    ];
+    write_files(&work, &files);
+    git.run(&work, ["add", "-A"]);
+    commit_as(&git, &work, "Initial commit", &who(T));
+
+    let mut req = request(
+        files
+            .iter()
+            .map(|(p, c, _)| FileChange::Write {
+                path: (*p).into(),
+                content: c.as_bytes().to_vec(),
+                mode: None,
+                expect: Expect::Absent,
+            })
+            .collect(),
+        "Initial commit",
+    );
+    req.author = who(T);
+    req.committer = who(T);
+    req.new_branch = Some(NewBranch { start: None });
+    let done = storage.commit_files(7, req, LONG).await.unwrap();
+    let expected = git.run(&work, ["rev-parse", "HEAD"]).trim().to_owned();
+    assert_eq!(done.commit.to_hex(), expected, "{format}");
+    assert_eq!(done.commit.to_hex().len(), if format == "sha1" { 40 } else { 64 });
+    assert_eq!(git.run(&bare, ["rev-parse", "main"]).trim(), expected);
+    assert_eq!(git.run(&bare, ["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+    git.run(&bare, ["fsck", "--strict"]);
+}
+
+#[tokio::test]
+async fn the_first_commit_of_a_new_repository_equals_gits_for_sha1_and_sha256() {
+    first_commit_like_git("sha1").await;
+    first_commit_like_git("sha256").await;
+}
