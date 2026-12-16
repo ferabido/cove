@@ -21,6 +21,7 @@ pub mod jobs;
 pub mod mail;
 pub mod notifications;
 pub mod oidc;
+pub mod operations;
 pub mod orgs;
 pub mod projects;
 pub mod protection;
@@ -240,6 +241,7 @@ pub fn registry() -> Registry {
     protection::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
+    operations::register(&mut registry);
     mail::register(&mut registry);
     oidc::register(&mut registry);
     auth_sources::register(&mut registry);

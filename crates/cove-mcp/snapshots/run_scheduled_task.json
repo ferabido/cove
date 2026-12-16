@@ -1,0 +1,32 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "description": "The task's name, from list_scheduled_tasks.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happens next.",
+        "type": "string"
+      },
+      "name": {
+        "description": "The task.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "message"
+    ],
+    "type": "object"
+  }
+}

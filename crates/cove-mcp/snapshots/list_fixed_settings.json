@@ -1,0 +1,51 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "FixedSettingView": {
+        "description": "One setting fixed at start.",
+        "properties": {
+          "description": {
+            "description": "What it does.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The dotted key, for example `http.listen`.",
+            "type": "string"
+          },
+          "source": {
+            "description": "`default`, `file <path>`, `env <NAME>` or `flag <--name>`.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The effective value as text; secrets are `***`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "source",
+          "description"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "settings": {
+        "description": "Every setting, in the order of the reference.",
+        "items": {
+          "$ref": "#/$defs/FixedSettingView"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "settings"
+    ],
+    "type": "object"
+  }
+}
