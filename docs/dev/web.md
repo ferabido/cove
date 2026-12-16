@@ -401,3 +401,28 @@ contract for the pages that build on it (file view, raw, language bar).
 - **Tests.** `cargo test -p cove-web --test code_pages` (slashes, tags, commits, symbolic links, submodules,
   README, deferred fragment with `last_commits.quick_budget_ms = 0`, the switcher without JavaScript, the empty
   repository, 304) and the budgets `pages.*` (`cargo test -p cove-test --test budgets_pages`).
+
+## Raw and media endpoints (E07.18)
+
+`code_pages/raw.rs`: `GET|HEAD /{owner}/{repo}/raw/{branch|tag|commit}/{ref}/{path}` (also under
+`/-/user-content/` so a separate content host can serve it, `security.user_content_host`). The bytes come from
+`code::read_raw` (streamed, flat memory); the response is **user content** built by
+`security::user_content_response`, never a page of this site.
+
+- **Reference and path** are one URL tail. `locate` takes the longest prefix that names a branch (`refs/heads/..`)
+  or tag (`refs/tags/..`); a commit is the first segment (7 to 64 hex digits, abbreviations allowed). The same
+  function serves the file view. No match, a directory, a link or a submodule is a plain 404.
+- **Types**: by extension (images, PDF, audio, video), else from the first 8,000 bytes (PNG, JPEG, GIF, WebP and
+  PDF signatures; no NUL byte and valid UTF-8 means text, a byte order mark sets the UTF-16 charset), else
+  `application/octet-stream`. HTML, XML, scripts, style sheets and Markdown are `text/plain`; SVG is
+  `image/svg+xml` and is only embedded as `<img>`. Every response has `nosniff` and
+  `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`. The one
+  exception is PDF (the browser's viewer does not run in a sandboxed document): `default-src 'none';
+  frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`, so only this site frames it.
+- **Disposition**: `inline` for text, images, PDF, audio and video; `attachment` for other binaries and with
+  `?download=1`.
+- **Conditional and range**: `ETag` is the blob id (`"<hex>"`), `If-None-Match` (lists, `W/`, `*`) answers 304;
+  one `Range` is honoured (206, `Content-Range`), an unsatisfiable one is 416, a malformed or multiple range
+  gets the whole file; `If-Range` is honoured for the ETag only. `Cache-Control: private, max-age=0,
+  must-revalidate` (the cache may keep it but must ask).
+- Tests: `cargo test -p cove-web --test code_raw`.
