@@ -28,6 +28,7 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/repos/{owner}/{repo}", get_one);
     routes.patch("/repos/{owner}/{repo}", edit);
     routes.delete("/repos/{owner}/{repo}", delete_one);
+    routes.get("/repos/{owner}/{repo}/topics", topics);
     routes.get("/users/{username}/repos", list_of);
     routes.get("/orgs/{org}/repos", list_of_org);
     routes.post("/orgs/{org}/repos", create_in_org);
@@ -220,6 +221,17 @@ async fn get_one(
 ) -> ApiResult {
     let found = repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
     Ok(json(&repository(&Urls::new(&api), &found)))
+}
+
+/// `GET /repos/{owner}/{repo}/topics`: repositories have no topics yet, so the list is empty. `tea repos
+/// create` reads it after creating a repository.
+async fn topics(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo)): Path<(String, String)>,
+) -> ApiResult {
+    repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
+    Ok(json(&json!({ "topics": [] })))
 }
 
 #[derive(Deserialize, Default)]
