@@ -19,7 +19,7 @@ administrator (`write:admin`). A hook is never reachable through another scope.
 
 Names are Gitea's. Groups: `issues` (with `issue_assign`, `issue_label`, `issue_milestone`,
 `issue_comment`), `pull_request` (with the other pull request events), `pull_request_review`; `*` selects
-everything. Not sent, because the feature does not exist: `fork`, `wiki`, `release`, `package`. The names
+everything. Not sent, because the feature does not exist: `fork`, `wiki`, `package`. The `release` event (E12.7) is sent for `release.published`, `release.updated` and `release.deleted` in the shape of Gitea's `ReleasePayload`; drafts send nothing. Release notifications for the inbox are not made yet (the inbox is bound to issue threads). The names
 are accepted anyway so that Gitea integrations can create their hooks.
 
 | Feed kind | Hook event |

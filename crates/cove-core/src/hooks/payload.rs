@@ -7,7 +7,7 @@
 //!
 //! Deviations from Gitea, all deliberate: e-mail addresses of users are empty (a hook receiver is not
 //! entitled to them); `changes.from` of an edited issue is not sent (the previous text is not kept); the
-//! `fork`, `wiki`, `release` and `package` events are not sent (there is no such feature); the commits of a
+//! `fork`, `wiki` and `package` events are not sent (there is no such feature); the commits of a
 //! push carry no lists of changed files (`added`, `removed`, `modified` are empty); `verification` is
 //! `null`.
 
@@ -51,6 +51,9 @@ pub(crate) fn may_fire(kind: &str) -> bool {
             | "repository.pushed"
             | "repository.transferred"
             | "commit_status.changed"
+            | "release.published"
+            | "release.updated"
+            | "release.deleted"
     ) || kind.starts_with("issue.")
         || kind.starts_with("pull_request.")
         || kind.starts_with("pull_review.")
@@ -732,6 +735,106 @@ async fn repository_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec
     }])
 }
 
+/// A Gitea `Release` (`modules/structs/release.go`) for the payload: the current state of the release;
+/// a deleted release (or one that is gone) is made from what the event says.
+async fn release_json(ctx: &Ctx, row: &FeedRow, data: &Value, repository: &Value) -> Value {
+    let base = ctx.base_url();
+    let full = text(repository, "full_name");
+    let tag = text(data, "tag");
+    let id = number(data, "release").unwrap_or(0);
+    let current = crate::releases::get_release(
+        ctx,
+        &Actor::System,
+        RepoRef::Id(row.repository_id),
+        crate::releases::ReleaseSelector::Id(cove_store::ids::ReleaseId::new(id)),
+    )
+    .await
+    .ok();
+    let api = format!("{base}/api/v1/repos/{full}/releases/{id}");
+    let Some(release) = current else {
+        return json!({
+            "id": id,
+            "tag_name": tag,
+            "target_commitish": "",
+            "name": tag,
+            "body": "",
+            "url": api,
+            "html_url": format!("{base}/{full}/releases/tag/{tag}"),
+            "tarball_url": format!("{base}/{full}/archive/{tag}.tar.gz"),
+            "zipball_url": format!("{base}/{full}/archive/{tag}.zip"),
+            "upload_url": format!("{api}/assets"),
+            "draft": data.get("draft").and_then(Value::as_bool).unwrap_or(false),
+            "prerelease": data.get("prerelease").and_then(Value::as_bool).unwrap_or(false),
+            "created_at": row.created_at,
+            "published_at": row.created_at,
+            "author": null,
+            "assets": [],
+        });
+    };
+    let author = match &release.author {
+        Some(a) => user_by_id(ctx, a.id)
+            .await
+            .unwrap_or_else(|| user_json(ctx, a.id.get(), &a.name, "", None)),
+        None => Value::Null,
+    };
+    let assets: Vec<Value> = release
+        .assets
+        .iter()
+        .map(|a| {
+            json!({
+                "id": a.id.get(),
+                "name": a.name,
+                "size": a.size,
+                "download_count": a.download_count,
+                "created_at": a.created_at,
+                "uuid": a.uuid,
+                "browser_download_url": format!("{base}/{full}/releases/download/{}/{}", release.tag_name, a.name),
+            })
+        })
+        .collect();
+    json!({
+        "id": release.id.get(),
+        "tag_name": release.tag_name,
+        "target_commitish": release.target,
+        "name": release.title,
+        "body": release.body,
+        "url": api,
+        "html_url": format!("{base}/{full}/releases/tag/{}", release.tag_name),
+        "tarball_url": format!("{base}/{full}/archive/{}.tar.gz", release.tag_name),
+        "zipball_url": format!("{base}/{full}/archive/{}.zip", release.tag_name),
+        "upload_url": format!("{api}/assets"),
+        "draft": release.draft,
+        "prerelease": release.prerelease,
+        "created_at": release.created_at,
+        "published_at": release.published_at,
+        "author": author,
+        "assets": assets,
+    })
+}
+
+/// Gitea's `ReleasePayload`: `action` is `published`, `updated` or `deleted`.
+async fn release_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec<Built>, Error> {
+    let action = match row.kind.as_str() {
+        "release.published" => "published",
+        "release.updated" => "updated",
+        "release.deleted" => "deleted",
+        _ => return Ok(Vec::new()),
+    };
+    let repository = repository_of(ctx, row, data).await;
+    let sender = sender_of(ctx, row).await;
+    let release = release_json(ctx, row, data, &repository).await;
+    Ok(vec![Built {
+        event: HookEvent::Release,
+        branch: None,
+        body: json!({
+            "action": action,
+            "release": release,
+            "repository": repository,
+            "sender": sender,
+        }),
+    }])
+}
+
 async fn status_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec<Built>, Error> {
     let repository = repository_of(ctx, row, data).await;
     let sender = sender_of(ctx, row).await;
@@ -774,6 +877,7 @@ pub(crate) async fn build(ctx: &Ctx, row: &FeedRow) -> Result<Vec<Built>, Error>
     match row.kind.as_str() {
         "repository.pushed" => push_events(ctx, row, &data).await,
         "commit_status.changed" => status_events(ctx, row, &data).await,
+        k if k.starts_with("release.") => release_events(ctx, row, &data).await,
         k if k.starts_with("repository.") => repository_events(ctx, row, &data).await,
         _ => thread_events(ctx, row, &data).await,
     }
