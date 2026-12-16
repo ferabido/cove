@@ -74,6 +74,7 @@ use crate::i18n;
 use crate::pages::repo_header::{self, RepoHeader};
 use crate::pages::shell::Shell;
 
+pub(crate) mod diff;
 pub(crate) mod file;
 mod home;
 pub(crate) mod languages;
@@ -90,6 +91,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(tree::routes())
         .merge(raw::routes())
         .merge(refs::routes())
+        .merge(diff::routes())
 }
 
 /// What a reference in a URL is.

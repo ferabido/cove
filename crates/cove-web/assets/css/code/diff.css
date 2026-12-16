@@ -1,0 +1,219 @@
+/* The diff component (E07.21, E07.23): toolbar, changed-files tree, file boxes, unified and split tables. */
+.diff-toolbar {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.diff-toggles .btn[aria-pressed="true"] {
+  background: var(--color-hover);
+  font-weight: var(--weight-semibold);
+}
+
+.diff-add-count,
+.diff-status-added {
+  color: var(--color-success-text);
+}
+
+.diff-del-count,
+.diff-status-deleted {
+  color: var(--color-danger-text);
+}
+
+.diff-layout.has-tree {
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 52rem) {
+  .diff-layout.has-tree {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.diff-tree {
+  position: sticky;
+  top: var(--space-5);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow: auto;
+}
+
+.diff-tree-list {
+  list-style: none;
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.diff-tree-body > .diff-tree-list {
+  padding-left: 0;
+}
+
+.diff-tree-file {
+  display: block;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.diff-tree-file.is-viewed {
+  opacity: 0.55;
+}
+
+.diff-tree-added::before,
+.diff-tree-deleted::before,
+.diff-tree-modified::before,
+.diff-tree-renamed::before {
+  display: inline-block;
+  width: 1.2em;
+  font-family: var(--font-mono);
+}
+
+.diff-tree-added::before { content: "+"; color: var(--color-success-text); }
+.diff-tree-deleted::before { content: "\2212"; color: var(--color-danger-text); }
+.diff-tree-modified::before { content: "\00b7"; }
+.diff-tree-renamed::before { content: "\2192"; }
+
+.diff-file {
+  margin-bottom: var(--space-6);
+  overflow: hidden;
+}
+
+.diff-file-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5);
+  cursor: pointer;
+  background: var(--color-inset);
+}
+
+.diff-path {
+  overflow-wrap: anywhere;
+}
+
+.diff-file-nav {
+  margin-left: auto;
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.diff-note {
+  padding: var(--space-4) var(--space-5);
+  margin: 0;
+}
+
+.diff-images {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  padding: var(--space-5);
+}
+
+.diff-images figure {
+  margin: 0;
+}
+
+.diff-image {
+  max-width: 24rem;
+  max-height: 20rem;
+  background: repeating-conic-gradient(var(--color-inset) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+
+.diff-scroll {
+  overflow-x: auto;
+}
+
+.diff-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.diff-table td {
+  padding: 0;
+  vertical-align: top;
+}
+
+.diff-ln {
+  width: 1%;
+  min-width: 3rem;
+  padding: 0 var(--space-4) !important;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.diff-ln::before {
+  content: attr(data-n);
+}
+
+.diff-code code {
+  display: block;
+  padding: 0 var(--space-4);
+  white-space: pre;
+  font: inherit;
+}
+
+.diff-code code[data-sign]::before {
+  content: attr(data-sign);
+  display: inline-block;
+  width: 1.2ch;
+  user-select: none;
+  color: var(--color-text-muted);
+}
+
+.diff-split .diff-code {
+  width: 50%;
+}
+
+.diff-add,
+td.diff-add {
+  background: var(--color-success-soft);
+}
+
+.diff-del,
+td.diff-del {
+  background: var(--color-danger-soft);
+}
+
+.diff-empty {
+  background: var(--color-inset);
+}
+
+mark.diff-ch {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 2px;
+}
+
+.diff-hunk-head td {
+  padding: 0 var(--space-5);
+  background: var(--color-accent-soft);
+  color: var(--color-text-muted);
+}
+
+.diff-gap-row td {
+  padding: 0 var(--space-5);
+  background: var(--color-inset);
+  font-family: var(--font-sans);
+}
+
+.diff-expand {
+  margin-right: var(--space-5);
+}
+
+.diff-more {
+  text-align: center;
+  padding: var(--space-5);
+}
+
+.diff-file[data-viewed] > summary {
+  opacity: 0.7;
+}

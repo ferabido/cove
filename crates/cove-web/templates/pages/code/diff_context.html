@@ -1,0 +1,16 @@
+{% extends "layout/app.html" %}
+{% import "code/diff_rows.html" as d %}
+{% block title %}{{ crate::i18n::t("diff.context_title") }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/diff.css") }}">{% endblock %}
+{% block page %}
+<p><a href="{{ back }}">{{ crate::i18n::t("code.back") }}</a></p>
+<div class="diff-scroll box">
+<table class="diff-table {% if split %}diff-split{% else %}diff-unified{% endif %}">
+<tbody class="diff-gap" id="{{ id }}">
+{%- if split %}{{ d::split_rows(&split_rows) }}{% else %}{{ d::unified_rows(&rows) }}{% endif %}
+{%- if let Some(gap) = gap %}{{ d::gap_row(&gap) }}{% endif %}
+</tbody>
+</table>
+</div>
+{% endblock %}
