@@ -24,6 +24,7 @@ mod blob;
 mod diff;
 mod grep;
 mod history;
+mod index;
 mod refs;
 pub(crate) mod rev;
 mod scan;
@@ -50,6 +51,7 @@ pub use history::{
     CommitCount, CommitDetails, CommitHead, CommitInfo, CommitLog, ContainingRef, CountCommits, GetCommit,
     LogQuery, LogResume, Person,
 };
+pub use index::{IndexFiles, IndexScan, IndexedFile, SkipFn};
 pub use refs::{
     Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList, TAG_MESSAGE_BYTES, TagAnnotation,
 };

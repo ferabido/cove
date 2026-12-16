@@ -104,6 +104,31 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                 }
             })
     });
+    registry.register(cove_core::search::index::JOB, |ctx: Ctx, job: Job| async move {
+        cove_core::search::index::run_job(&ctx, &job.payload)
+            .await
+            .map_err(|failure| {
+                if failure.retryable {
+                    JobError::retryable(failure.message)
+                } else {
+                    JobError::permanent(failure.message)
+                }
+            })
+    });
+    registry.register(
+        cove_core::search::index::SYNC_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            cove_core::search::index::run_sync_job(&ctx)
+                .await
+                .map_err(|failure| {
+                    if failure.retryable {
+                        JobError::retryable(failure.message)
+                    } else {
+                        JobError::permanent(failure.message)
+                    }
+                })
+        },
+    );
     registry.register(
         cove_core::issues::COMMIT_REFS_JOB,
         |ctx: Ctx, job: Job| async move {
@@ -160,11 +185,21 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
         NewJob::new(cove_core::auth_sources::SYNC_JOB).max_attempts(1),
         LDAP_SYNC_TICK,
     ));
+    // The code index (E16.2): a daily pass that queues every repository, so a missed push is made up for;
+    // the job does nothing while the instance setting is off.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::search::index::SYNC_JOB)
+            .unique(cove_core::search::index::SYNC_JOB)
+            .max_attempts(1),
+        CODE_INDEX_SYNC,
+    ));
     schedules
 }
 
 /// How often stale attachments are cleaned up.
 const ATTACHMENT_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
+/// How often the job `code_index.sync` queues the repositories.
+const CODE_INDEX_SYNC: Duration = Duration::from_secs(24 * 3600);
 
 /// How often the job `ldap.sync` looks for LDAP sources that are due (their intervals are at least 60 s).
 const LDAP_SYNC_TICK: Duration = Duration::from_secs(60);

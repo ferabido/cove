@@ -127,6 +127,8 @@ pub struct InstanceSettingsView {
     pub audit_retention_days: u32,
     /// Users who are not administrators may create organizations.
     pub users_may_create_organizations: bool,
+    /// The default branches are indexed for code search across repositories.
+    pub code_search_enabled: bool,
     /// Clients may register themselves at the OAuth server.
     pub oauth_dynamic_registration: bool,
     /// Every user must have a second factor.
@@ -157,6 +159,7 @@ impl From<instance::InstanceSettings> for InstanceSettingsView {
             repository_trash_days: settings.repository_trash_days,
             audit_retention_days: settings.audit_retention_days,
             users_may_create_organizations: settings.users_may_create_organizations,
+            code_search_enabled: settings.code_search_enabled,
             oauth_dynamic_registration: settings.oauth_dynamic_registration,
             require_two_factor: settings.require_two_factor,
             two_factor_external: settings.two_factor_external.into(),
@@ -198,6 +201,10 @@ pub struct UpdateInstanceSettingsInput {
     /// Users who are not administrators may create organizations.
     #[serde(default)]
     pub users_may_create_organizations: Option<bool>,
+    /// Index the default branches for code search across repositories (a job builds the index), or remove
+    /// the index.
+    #[serde(default)]
+    pub code_search_enabled: Option<bool>,
     /// Clients may register themselves at the OAuth server.
     #[serde(default)]
     pub oauth_dynamic_registration: Option<bool>,
@@ -238,6 +245,7 @@ async fn update_instance_settings(
             repository_trash_days: input.repository_trash_days,
             audit_retention_days: input.audit_retention_days,
             users_may_create_organizations: input.users_may_create_organizations,
+            code_search_enabled: input.code_search_enabled,
             oauth_dynamic_registration: input.oauth_dynamic_registration,
             require_two_factor: input.require_two_factor,
             two_factor_external: input.two_factor_external.map(Into::into),

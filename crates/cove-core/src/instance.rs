@@ -17,6 +17,7 @@
 //! | `max_repository_size_mb` | 0 (no limit) | size a repository may grow to; a push over it is refused (E14.14) |
 //! | `max_push_file_size_mb` | 0 (no limit) | the largest file a push may add (E14.14), checked in pre-receive |
 //! | `max_upload_size_mb` | 0 (no limit) | the largest upload (attachments, avatars, release assets) (E14.14) |
+//! | `code_search_enabled` | off | the default branches of all repositories are indexed for code search across repositories (E16.2); a job builds and keeps the index, switching it off removes it |
 //! | `users_may_create_organizations` | on | users who are not administrators may create organizations (Gitea's `DISABLE_REGULAR_ORG_CREATION`, inverted) |
 //!
 //! Settings fixed at start (addresses, directories) are in the configuration of the binary, not here.
@@ -39,6 +40,7 @@ const REQUIRE_SIGN_IN_KEY: &str = "instance.require_sign_in";
 const DISCOVERY_SIGN_IN_KEY: &str = "instance.discovery_requires_sign_in";
 const TRASH_DAYS_KEY: &str = "repository.trash_days";
 const AUDIT_RETENTION_KEY: &str = "audit.retention_days";
+const CODE_SEARCH_KEY: &str = "search.code_enabled";
 const USERS_CREATE_ORGS_KEY: &str = "organization.users_may_create";
 const OAUTH_REGISTRATION_KEY: &str = "oauth.dynamic_registration";
 const REQUIRE_TWO_FACTOR_KEY: &str = "auth.require_two_factor";
@@ -153,6 +155,8 @@ pub struct InstanceSettings {
     pub max_push_file_size_mb: u64,
     /// The largest upload, in megabytes; 0: no limit.
     pub max_upload_size_mb: u64,
+    /// The default branches are indexed for code search across repositories (E16.2).
+    pub code_search_enabled: bool,
     /// Local passwords are off: people sign in through an authentication source (E04.15) or a passkey.
     /// Site administrators keep their passwords as a fallback, so a broken provider never locks the
     /// instance (also for git over HTTP). Needs at least one enabled source when it is switched on.
@@ -181,6 +185,7 @@ impl Default for InstanceSettings {
             max_repository_size_mb: 0,
             max_push_file_size_mb: 0,
             max_upload_size_mb: 0,
+            code_search_enabled: false,
             local_passwords_disabled: false,
             registration: RegistrationPolicy::Closed,
         }
@@ -234,6 +239,10 @@ pub struct UpdateInstanceSettings {
     /// source), or on again.
     #[serde(default)]
     pub local_passwords_disabled: Option<bool>,
+    /// Index the default branches for code search across repositories, or remove the index (E16.2). The
+    /// index is built by a job in the background.
+    #[serde(default)]
+    pub code_search_enabled: Option<bool>,
 }
 
 /// The settings in memory, and the lock that serializes their changes (so the memory always holds the
@@ -364,6 +373,9 @@ pub(crate) async fn load(store: &Store) -> Result<InstanceSettings, CtxError> {
                 .filter(|n| *n <= LIMIT_MB_MAX)
                 .ok_or(CtxError::InvalidSetting { key })?;
         }
+    }
+    if let Some(text) = meta::get(store.reader(), CODE_SEARCH_KEY).await? {
+        settings.code_search_enabled = text == "true";
     }
     if let Some(text) = meta::get(store.reader(), crate::auth_sources::LOCAL_PASSWORDS_KEY).await? {
         settings.local_passwords_disabled = text == "true";
@@ -578,6 +590,10 @@ pub async fn update_instance_settings(
         let text = if off { "true" } else { "false" };
         meta::set(uow.tx(), crate::auth_sources::LOCAL_PASSWORDS_KEY, text, now).await?;
     }
+    if let Some(on) = input.code_search_enabled {
+        new.code_search_enabled = on;
+        meta::set(uow.tx(), CODE_SEARCH_KEY, if on { "true" } else { "false" }, now).await?;
+    }
     let changed: Vec<&str> = [
         ("require_sign_in", input.require_sign_in.is_some()),
         (
@@ -608,6 +624,7 @@ pub async fn update_instance_settings(
             "local_passwords_disabled",
             input.local_passwords_disabled.is_some(),
         ),
+        ("code_search_enabled", input.code_search_enabled.is_some()),
     ]
     .into_iter()
     .filter_map(|(name, set)| set.then_some(name))
@@ -615,5 +632,11 @@ pub async fn update_instance_settings(
     uow.audit(NewEntry::new(kinds::SETTINGS_UPDATED).detail("changed", changed));
     uow.commit().await?;
     settings.set(new.clone());
+    if input.code_search_enabled.is_some() {
+        // Builds the index, or removes it; a failure is logged, the next scheduled run tries again.
+        if let Err(error) = crate::search::index::queue_sync(ctx).await {
+            tracing::warn!(%error, "cannot queue the code index job");
+        }
+    }
     Ok(new)
 }

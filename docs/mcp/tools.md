@@ -1342,7 +1342,7 @@ Schemas: [`snapshots/read_file.json`](../../crates/cove-mcp/snapshots/read_file.
 
 ### `search_code`: Search code
 
-Search the file contents of a repository at a revision for a text or a regular expression. Matches come per file as `line:text` (context lines as `line-text`). Narrow with `under`, `include` and `exclude` globs; when more exists the result has `next_cursor`. To find files by name use find_files.
+Search the file contents of a repository at a revision for a text or a regular expression. Matches come per file as `line:text` (context lines as `line-text`). Narrow with `under`, `include` and `exclude` globs; when more exists the result has `next_cursor`. Without `repository` it searches the code index of the default branches of every repository you may see (when the instance has it on): plain text of at least 3 characters, with `owner`, `language` and `path` filters. To find files by name use find_files.
 
 - Effect: read-only
 - Token scopes: `read:repository`
@@ -1352,15 +1352,18 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `query` | string | yes | What to search for: one line of at most 1,024 bytes. |
-| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `query` | string | yes | What to search for: one line of at most 1,024 bytes (across repositories: 3 to 200 characters of plain text). |
 | `case_sensitive` | boolean | no | Match the case exactly; off by default. |
 | `context` | integer | no | Lines of context before and after each match, 0 to 10; none when omitted. |
 | `cursor` | string | no | The next_cursor of the previous result, to continue the search; omit to start. |
 | `exclude` | array of string | no | Skip files that match one of these globs. |
 | `include` | array of string | no | Only files that match one of these globs (`*.rs` at any depth, `src/**/*.rs` below `under`). |
+| `language` | string | no | Across repositories only: only files of this language (`rust`, `python`, ...). |
 | `max_matches` | integer | no | The most matches, 1 to 100; 30 when omitted. |
 | `mode` | `"text"`, `"regex"` | no | Plain `text` (the default) or a `regex`. |
+| `owner` | string | no | Across repositories only: only repositories of this user or organization. |
+| `path` | string | no | Across repositories only: only files whose path contains this text. |
+| `repository` | integer or RepositoryName | no | The repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit it to search the code index of all repositories you may see (default branches only). |
 | `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
 | `under` | string | no | Search only below this directory. |
 | `whole_word` | boolean | no | Match whole words only. |
@@ -1371,12 +1374,12 @@ Result:
 |---|---|---|---|
 | `files` | array of SearchFileView | yes | The files with matches. |
 | `matches` | integer | yes | Matches in all files of this result. |
-| `repository` | string | yes | The repository (`owner/name`). |
-| `revision` | RevisionView | yes | The state searched. |
 | `status` | `"complete"`, `"match_limit"`, `"file_limit"`, `"byte_limit"`, `"time_budget"` | yes | Why the search ended; anything but `complete` means more may exist. |
 | `binary_files` | array of string | no | Binary files that contain the query (not shown). |
 | `hint` | string | no | How to get more or better results. |
 | `next_cursor` | string | no | Pass this as `cursor` to continue the search. Absent when it is done. |
+| `repository` | string | no | The repository (`owner/name`); absent in a search across repositories. |
+| `revision` | RevisionView | no | The state searched; absent in a search across repositories (the index holds default branches). |
 | `truncated` | Truncation | no | Present when the result is shorter than asked because of the output budget. |
 
 Schemas: [`snapshots/search_code.json`](../../crates/cove-mcp/snapshots/search_code.json)
@@ -5826,6 +5829,7 @@ Result:
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `audit_retention_days` | integer | yes | Days the audit trail of tool calls is kept; 0 keeps it forever. |
+| `code_search_enabled` | boolean | yes | The default branches are indexed for code search across repositories. |
 | `discovery_requires_sign_in` | boolean | yes | Anonymous visitors may not search repositories and users. |
 | `local_passwords_disabled` | boolean | yes | Only administrators sign in with a local password. |
 | `max_push_file_size_mb` | integer | yes | Megabytes of the largest file a push may add; 0: no limit. |
@@ -5855,6 +5859,7 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `audit_retention_days` | integer | no | Days the audit trail is kept, 0 (forever) to 3650. |
+| `code_search_enabled` | boolean | no | Index the default branches for code search across repositories (a job builds the index), or remove the index. |
 | `discovery_requires_sign_in` | boolean | no | Anonymous visitors may not search. |
 | `max_push_file_size_mb` | integer | no | Megabytes of the largest file a push may add; 0 removes the limit. |
 | `max_repositories_per_user` | integer | no | Repositories one user may own; 0 removes the limit. |
@@ -5873,6 +5878,7 @@ Result:
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `audit_retention_days` | integer | yes | Days the audit trail of tool calls is kept; 0 keeps it forever. |
+| `code_search_enabled` | boolean | yes | The default branches are indexed for code search across repositories. |
 | `discovery_requires_sign_in` | boolean | yes | Anonymous visitors may not search repositories and users. |
 | `local_passwords_disabled` | boolean | yes | Only administrators sign in with a local password. |
 | `max_push_file_size_mb` | integer | yes | Megabytes of the largest file a push may add; 0: no limit. |

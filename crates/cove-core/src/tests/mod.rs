@@ -9,6 +9,7 @@ mod bootstrap;
 mod code;
 mod code_diff;
 mod code_history;
+mod code_index;
 mod code_search;
 mod code_write;
 mod collaborators;
