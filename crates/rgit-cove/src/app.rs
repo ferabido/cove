@@ -342,13 +342,26 @@ impl Instance {
             },
             _ => None,
         };
-        routes = routes.merge(crate::observe::router(crate::observe::Observe::new(
+        let observe = crate::observe::Observe::new(
             ctx.clone(),
             requests.clone(),
             draining.clone(),
             settings.metrics.enabled,
             metrics_token,
-        )));
+        );
+        // Under a sub-path (`base_url = "https://host/forge"`) every route answers below the prefix as well
+        // as the health endpoints at the root, so a proxy may forward with or without stripping it.
+        routes = match base_path(settings) {
+            Some(prefix) => Router::new()
+                .nest(
+                    &prefix,
+                    routes
+                        .merge(crate::observe::router(observe.clone()))
+                        .route("/healthz", axum::routing::get(http::healthz)),
+                )
+                .merge(crate::observe::router(observe)),
+            None => routes.merge(crate::observe::router(observe)),
+        };
         routes = routes.layer(axum::middleware::from_fn_with_state(
             requests,
             crate::observe::count,
@@ -543,6 +556,13 @@ impl Instance {
         tracing::info!(data_dir = %root.display(), "instance stopped");
         served
     }
+}
+
+/// The path of `base_url` without a trailing slash (`/forge`), when the instance is hosted under one.
+pub fn base_path(settings: &Settings) -> Option<String> {
+    let url = url::Url::parse(settings.base_url.as_deref()?).ok()?;
+    let path = url.path().trim_end_matches('/');
+    (!path.is_empty()).then(|| path.to_owned())
 }
 
 /// The clients of the authentication sources an instance is built with; `None` takes the server's own.

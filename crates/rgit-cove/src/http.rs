@@ -134,7 +134,7 @@ pub fn router_secured(
     )
 }
 
-async fn healthz() -> ([(HeaderName, &'static str); 2], &'static str) {
+pub(crate) async fn healthz() -> ([(HeaderName, &'static str); 2], &'static str) {
     (
         [
             (header::CACHE_CONTROL, "no-store"),

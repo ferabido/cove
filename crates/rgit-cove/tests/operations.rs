@@ -433,3 +433,23 @@ fn healthcheck_asks_a_running_instance() {
     assert!(!bad.status.success());
     rt.block_on(server.shutdown());
 }
+
+#[tokio::test]
+async fn an_instance_under_a_sub_path_answers_below_the_prefix_and_at_the_root() {
+    let server = TestServer::builder()
+        .settings(|s| s.base_url = Some("https://example.org/forge".to_owned()))
+        .start()
+        .await;
+    let http = reqwest::Client::new();
+    let base = server.base_url();
+    for path in ["/healthz", "/forge/healthz", "/readyz", "/forge/readyz"] {
+        let response = http.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+    }
+    // The MCP endpoint is below the prefix, like the clone URLs and the OAuth metadata the instance
+    // advertises.
+    let mcp = http.get(format!("{base}/forge/mcp")).send().await.unwrap();
+    assert_ne!(mcp.status(), 404, "the MCP endpoint answers below the prefix");
+    assert_eq!(rgit_cove::app::base_path(server.instance().settings()).as_deref(), Some("/forge"));
+    server.shutdown().await;
+}
