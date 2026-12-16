@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Write docs/concept/10-roadmap.md from plan/plan.txt."""
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,6 +22,10 @@ PHASES = [
 
 milestones, epics = parse()
 nums = number(epics)
+# Issues created later (or out of order) carry their real GitHub number in created.json.
+_state = Path(__file__).resolve().parent / "created.json"
+if _state.exists():
+    nums.update({k: v["number"] for k, v in json.loads(_state.read_text()).items()})
 titles = {e["key"]: e["title"] for e in epics}
 per = {m: [] for m in milestones}
 for i in ordered(epics):
