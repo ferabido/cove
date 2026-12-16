@@ -9,7 +9,7 @@ use crate::releases::{
 use crate::repos::{RepoRef, Role, Visibility};
 use crate::{Actor, Error, PageRequest, RepoId};
 
-async fn seed(f: &Fixture, actor: &Actor, repo: RepoId) {
+pub(super) async fn seed_repo(f: &Fixture, actor: &Actor, repo: RepoId) {
     code_write::commit_files(
         f.ctx(),
         actor,
@@ -59,7 +59,7 @@ async fn events_follow_publication_and_drafts_stay_silent() {
     let f = Fixture::new().await;
     let alice = user(f.alice, false);
     let repo = f.create(f.alice, "demo", Visibility::Public).await;
-    seed(&f, &alice, repo.id).await;
+    seed_repo(&f, &alice, repo.id).await;
     f.take_events();
 
     let draft = releases::create_release(f.ctx(), &alice, create(repo.id, "v1", true))
@@ -122,7 +122,7 @@ async fn only_writers_create_and_see_drafts() {
     let alice = user(f.alice, false);
     let bob = user(f.bob, false);
     let repo = f.create(f.alice, "demo", Visibility::Public).await;
-    seed(&f, &alice, repo.id).await;
+    seed_repo(&f, &alice, repo.id).await;
     releases::create_release(f.ctx(), &alice, create(repo.id, "v1", true))
         .await
         .unwrap();

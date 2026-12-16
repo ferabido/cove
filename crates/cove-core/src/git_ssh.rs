@@ -20,8 +20,8 @@
 //! `'\!'` for a bang); a leading `/` and a trailing `.git` are optional and the rest must be exactly
 //! `owner/repo` in the characters repository and user names have. Everything else (options, extra
 //! arguments, `..`, `~user`, control characters, deeper paths, other commands) is refused with a
-//! [`CommandError`]. `git-upload-archive` is its own refusal ([`CommandError::Archive`]; it comes with
-//! E15.3). The access decision is [`git_auth::authorize`], the same as for HTTP.
+//! [`CommandError`]. `git-upload-archive` (`git archive --remote`, E15.3) is accepted like `git-upload-pack` and needs the
+//! same access (read). The access decision is [`git_auth::authorize`], the same as for HTTP.
 
 use std::net::IpAddr;
 
@@ -40,13 +40,15 @@ pub enum GitService {
     UploadPack,
     /// `git-receive-pack`: push.
     ReceivePack,
+    /// `git-upload-archive`: `git archive --remote` (E15.3); served by [`crate::archives`].
+    UploadArchive,
 }
 
 impl GitService {
     /// What the service needs on the repository.
     pub fn need(self) -> GitNeed {
         match self {
-            GitService::UploadPack => GitNeed::Fetch,
+            GitService::UploadPack | GitService::UploadArchive => GitNeed::Fetch,
             GitService::ReceivePack => GitNeed::Push,
         }
     }
@@ -67,8 +69,6 @@ pub struct GitCommand {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CommandError {
-    /// `git-upload-archive` (E15.3).
-    Archive,
     /// A command that is not one of the two pack programs (or a malformed command line).
     Unsupported,
     /// The path is not `owner/repo`.
@@ -217,7 +217,7 @@ pub fn parse_command(line: &str) -> Result<GitCommand, CommandError> {
     let service = match program {
         "git-upload-pack" => GitService::UploadPack,
         "git-receive-pack" => GitService::ReceivePack,
-        "git-upload-archive" => return Err(CommandError::Archive),
+        "git-upload-archive" => GitService::UploadArchive,
         _ => return Err(CommandError::Unsupported),
     };
     let path = words.next().ok_or(CommandError::BadPath)?;
@@ -385,15 +385,9 @@ mod tests {
     }
 
     #[test]
-    fn other_commands_are_refused_and_the_archive_has_its_own_answer() {
-        assert_eq!(
-            parse_command("git-upload-archive 'alice/proj'"),
-            Err(CommandError::Archive)
-        );
-        assert_eq!(
-            parse_command("git upload-archive 'alice/proj'"),
-            Err(CommandError::Archive)
-        );
+    fn other_commands_are_refused_and_the_archive_is_a_service() {
+        assert_eq!(ok("git-upload-archive 'alice/proj'").0, GitService::UploadArchive);
+        assert_eq!(ok("git upload-archive 'alice/proj'").0, GitService::UploadArchive);
         for line in [
             "ls",
             "sh -c id",

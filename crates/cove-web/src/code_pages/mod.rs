@@ -78,6 +78,7 @@ use crate::i18n;
 use crate::pages::repo_header::{self, RepoHeader};
 use crate::pages::shell::Shell;
 
+mod archive;
 mod blame;
 mod branches;
 mod commit;
@@ -100,6 +101,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(home::routes())
         .merge(tree::routes())
         .merge(raw::routes())
+        .merge(archive::routes())
         .merge(refs::routes())
         .merge(diff::routes())
         .merge(commit::routes())

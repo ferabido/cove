@@ -104,9 +104,8 @@ async fn say(channel: &ExecChannel, text: &str) {
 
 fn command_message(error: CommandError) -> &'static str {
     match error {
-        CommandError::Archive => "rgit-cove: git-upload-archive is not supported over SSH",
         CommandError::BadPath => "rgit-cove: the repository must be given as owner/repository",
-        _ => "rgit-cove: only git-upload-pack and git-receive-pack can be run over SSH",
+        _ => "rgit-cove: only git-upload-pack, git-receive-pack and git-upload-archive can be run over SSH",
     }
 }
 
@@ -118,7 +117,7 @@ fn access_message(error: &Error, service: GitService, actor: &Actor) -> &'static
                 "rgit-cove: this deploy key is read-only, you do not have write access to this repository"
             }
             GitService::ReceivePack => "rgit-cove: you do not have write access to this repository",
-            GitService::UploadPack => "rgit-cove: access denied",
+            GitService::UploadPack | GitService::UploadArchive => "rgit-cove: access denied",
         },
         Error::Conflict { .. } => "rgit-cove: the repository is archived and read-only",
         Error::RateLimited { .. } => "rgit-cove: too many requests, try again later",
@@ -151,6 +150,9 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
         }
     };
 
+    if command.service == GitService::UploadArchive {
+        return run_archive(ctx, &request, &command, channel).await;
+    }
     let closed = channel.closed_token();
     let mut stdout = channel.stdout();
     let (tx, rx) = mpsc::channel::<Result<Bytes, io::Error>>(git_http::INPUT_CHANNEL_CHUNKS);
@@ -159,6 +161,7 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
         match command.service {
             GitService::UploadPack => git_http::upload_pack(ctx, &access, upload).await,
             GitService::ReceivePack => git_http::receive_pack(ctx, &access, upload).await,
+            GitService::UploadArchive => unreachable!("served by run_archive"),
         }
     };
     let mut response = tokio::select! {
@@ -247,4 +250,134 @@ impl Stream for Input {
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         self.0.poll_recv(cx)
     }
+}
+
+/// One pkt-line: `Some(payload)`, `None` for a flush packet or the end of the input.
+async fn read_pkt(stdin: &mut (impl tokio::io::AsyncRead + Unpin)) -> io::Result<Option<Vec<u8>>> {
+    let mut head = [0_u8; 4];
+    stdin.read_exact(&mut head).await?;
+    let len = std::str::from_utf8(&head)
+        .ok()
+        .and_then(|h| usize::from_str_radix(h, 16).ok())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad pkt-line"))?;
+    if len == 0 {
+        return Ok(None);
+    }
+    if !(4..=65520).contains(&len) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "bad pkt-line length"));
+    }
+    let mut payload = vec![0_u8; len - 4];
+    stdin.read_exact(&mut payload).await?;
+    Ok(Some(payload))
+}
+
+fn pkt(band: Option<u8>, data: &[u8]) -> Vec<u8> {
+    let mut out = format!("{:04x}", 4 + data.len() + usize::from(band.is_some())).into_bytes();
+    if let Some(band) = band {
+        out.push(band);
+    }
+    out.extend_from_slice(data);
+    out
+}
+
+/// The most archive bytes in one sideband packet (65520 less the length, the band byte).
+const SIDEBAND_DATA: usize = 65_515;
+
+/// `git-upload-archive`: reads the `argument` lines, answers `ACK`, then sends the archive on sideband 1
+/// (a refusal goes to band 3, progress is not sent).
+async fn run_archive(
+    ctx: &Ctx,
+    request: &ExecRequest,
+    command: &GitCommand,
+    channel: &mut ExecChannel,
+) -> u32 {
+    let closed = channel.closed_token();
+    let mut arguments = Vec::new();
+    let mut malformed = false;
+    {
+        let mut stdin = channel.stdin();
+        loop {
+            match read_pkt(&mut stdin).await {
+                Ok(Some(line)) => {
+                    let line = String::from_utf8_lossy(&line);
+                    match line.trim_end_matches('\n').strip_prefix("argument ") {
+                        Some(argument) if arguments.len() < 256 => arguments.push(argument.to_owned()),
+                        _ => {
+                            malformed = true;
+                            break;
+                        }
+                    }
+                }
+                Ok(None) => break,
+                Err(_) => return 1,
+            }
+        }
+    }
+    if malformed {
+        say(channel, "rgit-cove: malformed git-upload-archive request").await;
+        return 1;
+    }
+    let mut stdout = channel.stdout();
+    let repo = cove_core::repos::RepoRef::name(command.owner.clone(), command.repo.clone());
+    let refuse = |text: String| async move {
+        let mut out = pkt(None, b"ACK");
+        out.extend(b"0000");
+        out.extend(pkt(Some(3), format!("{text}\n").as_bytes()));
+        out.extend(b"0000");
+        out
+    };
+    let input = match cove_core::archives::parse_remote_arguments(repo, &arguments) {
+        Ok(input) => input,
+        Err(text) => {
+            let _ = stdout.write_all(&refuse(format!("fatal: {text}")).await).await;
+            let _ = stdout.flush().await;
+            return 1;
+        }
+    };
+    let download = match cove_core::archives::open_archive(ctx, &request.identity.actor, input).await {
+        Ok(download) => download,
+        Err(error) => {
+            let text = match error {
+                Error::NotFound => "fatal: no such ref or path",
+                Error::Conflict { .. } => "fatal: the archive is too large",
+                _ => "fatal: the archive could not be made",
+            };
+            let _ = stdout.write_all(&refuse(text.to_owned()).await).await;
+            let _ = stdout.flush().await;
+            return 1;
+        }
+    };
+    let mut head = pkt(None, b"ACK");
+    head.extend(b"0000");
+    if stdout.write_all(&head).await.is_err() {
+        return 1;
+    }
+    let mut stream = Box::pin(download.into_stream());
+    loop {
+        let item = tokio::select! {
+            item = next(&mut stream) => item,
+            () = closed.cancelled() => return 1,
+        };
+        match item {
+            Some(Ok(chunk)) => {
+                for part in chunk.chunks(SIDEBAND_DATA) {
+                    if stdout.write_all(&pkt(Some(1), part)).await.is_err() {
+                        return 1;
+                    }
+                }
+            }
+            Some(Err(_)) => {
+                let _ = stdout
+                    .write_all(&pkt(Some(3), b"fatal: reading the archive failed\n"))
+                    .await;
+                let _ = stdout.write_all(b"0000").await;
+                return 1;
+            }
+            None => break,
+        }
+    }
+    if stdout.write_all(b"0000").await.is_err() || stdout.flush().await.is_err() {
+        return 1;
+    }
+    0
 }

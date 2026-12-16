@@ -451,3 +451,44 @@ async fn evict(dir: &Path, max: u64, keep: &Path) {
         tracing::warn!(%error, "cannot trim the archive cache");
     }
 }
+
+/// Reads the `argument` lines of a `git archive --remote` request (what the client sends to
+/// `git-upload-archive`): `--format=<tar|zip|tar.gz|tgz>`, `--prefix=<p>`, `-0`..`-9` (ignored: the server
+/// decides the compression), then the tree-ish and optional paths. Everything else is refused with the
+/// text to show the client. `repo` is the repository.
+pub fn parse_remote_arguments(repo: RepoRef, arguments: &[String]) -> Result<GetArchive, String> {
+    let mut format = ArchiveFormat::Tar;
+    let mut prefix = None;
+    let mut rest = Vec::new();
+    let mut options = true;
+    for argument in arguments {
+        if options && argument == "--" {
+            options = false;
+        } else if options && argument.starts_with('-') && argument.len() > 1 {
+            if let Some(name) = argument.strip_prefix("--format=") {
+                format =
+                    ArchiveFormat::parse(name).ok_or_else(|| format!("Unknown archive format '{name}'"))?;
+            } else if let Some(value) = argument.strip_prefix("--prefix=") {
+                if value.len() > 1024 || value.contains('\0') || value.contains("..") {
+                    return Err("Invalid prefix".to_owned());
+                }
+                prefix = Some(value.to_owned());
+            } else if argument.len() == 2 && argument.as_bytes()[1].is_ascii_digit() {
+                // Compression level: the instance decides.
+            } else {
+                return Err(format!("Unsupported option '{argument}'"));
+            }
+        } else {
+            rest.push(argument.clone());
+        }
+    }
+    let mut rest = rest.into_iter();
+    let revision = rest.next().ok_or_else(|| "No tree-ish given".to_owned())?;
+    Ok(GetArchive {
+        repo,
+        revision,
+        format,
+        prefix: Prefix::Exactly(prefix),
+        paths: rest.collect(),
+    })
+}
