@@ -86,7 +86,7 @@ func main() {
 	}
 	hook, _, err := client.CreateRepoHook(me.UserName, "sdk-smoke", gitea.CreateHookOption{
 		Type:   gitea.HookTypeGitea,
-		Config: map[string]string{"url": "http://127.0.0.1:9/hook", "content_type": "json"},
+		Config: map[string]string{"url": "http://hooks.example.org/hook", "content_type": "json"},
 		Events: []string{"push"},
 		Active: true,
 	})

@@ -40,11 +40,11 @@ pub struct AuthorizeRequest {
     pub redirect_uri: Option<String>,
     /// `response_type`: must be `code`.
     pub response_type: Option<String>,
-    /// `scope`: space-separated scope names, required.
+    /// `scope`: space-separated scope names; required of public clients.
     pub scope: Option<String>,
     /// `state`, passed back unchanged.
     pub state: Option<String>,
-    /// `code_challenge`, required.
+    /// `code_challenge`; required of public clients (PKCE).
     pub code_challenge: Option<String>,
     /// `code_challenge_method`: must be `S256`.
     pub code_challenge_method: Option<String>,
@@ -100,6 +100,10 @@ fn canonical(ctx: &Ctx, resource: Option<&str>) -> Result<Option<String>, OAuthE
         })
         .transpose()
 }
+
+/// The scope of a confidential client's request that names none: what a CI server needs to read the
+/// user, their organizations and repositories, and to create hooks and report statuses.
+const CONFIDENTIAL_DEFAULT_SCOPE: &str = "read:user read:organization write:repository";
 
 /// Checks an authorization request of the signed-in user and stores it until the user decides. Returns the
 /// id of the pending request, for the consent page.
@@ -165,23 +169,35 @@ pub async fn begin_authorization(
             "only the authorization code flow (response_type=code) is supported",
         )));
     }
-    let Some(challenge) = request.code_challenge.as_deref() else {
-        return Err(fail(OAuthError::invalid_request(
-            "code_challenge is required (PKCE)",
-        )));
+    // A confidential client authenticates itself at the token endpoint, so RFC 9700 lets it leave PKCE
+    // out, and plain OAuth 2.0 clients (Woodpecker, Drone, Jenkins plugins) send neither a challenge nor a
+    // scope. Public clients need PKCE and a scope as before.
+    let confidential = client.secret_hash.is_some();
+    let challenge = match request.code_challenge.as_deref() {
+        Some(challenge) => {
+            if request.code_challenge_method.as_deref() != Some("S256") {
+                return Err(fail(OAuthError::invalid_request(
+                    "code_challenge_method must be S256",
+                )));
+            }
+            if !rules::valid_challenge(challenge) {
+                return Err(fail(OAuthError::invalid_request(
+                    "code_challenge is not a base64url SHA-256",
+                )));
+            }
+            challenge
+        }
+        None if confidential => "",
+        None => {
+            return Err(fail(OAuthError::invalid_request(
+                "code_challenge is required (PKCE)",
+            )));
+        }
     };
-    if request.code_challenge_method.as_deref() != Some("S256") {
-        return Err(fail(OAuthError::invalid_request(
-            "code_challenge_method must be S256",
-        )));
-    }
-    if !rules::valid_challenge(challenge) {
-        return Err(fail(OAuthError::invalid_request(
-            "code_challenge is not a base64url SHA-256",
-        )));
-    }
-    let Some(scope) = request.scope.as_deref() else {
-        return Err(fail(OAuthError::invalid_scope("scope is required")));
+    let scope = match request.scope.as_deref() {
+        Some(scope) => scope,
+        None if confidential => CONFIDENTIAL_DEFAULT_SCOPE,
+        None => return Err(fail(OAuthError::invalid_scope("scope is required"))),
     };
     let Ok((scopes, identity)) = rules::parse_scope_request(scope) else {
         return Err(fail(OAuthError::invalid_scope(
@@ -592,10 +608,10 @@ async fn exchange_code(
     let Some(code) = request.code.as_deref() else {
         return Err(OAuthError::invalid_request("code is required"));
     };
-    let Some(verifier) = request.code_verifier.as_deref() else {
-        return Err(OAuthError::invalid_request("code_verifier is required (PKCE)"));
-    };
-    if !rules::valid_verifier(verifier) {
+    let verifier = request.code_verifier.as_deref();
+    if let Some(verifier) = verifier
+        && !rules::valid_verifier(verifier)
+    {
         return Err(OAuthError::invalid_request("code_verifier is malformed"));
     }
     let invalid = OAuthError::invalid_grant("the code is invalid, expired or was used");
@@ -634,7 +650,21 @@ async fn exchange_code(
         )
         .await);
     }
-    if !rules::verifier_matches(verifier, &row.code_challenge) {
+    // A code without a challenge was issued to a confidential client (see `begin_authorization`); one with a
+    // challenge needs its verifier.
+    if verifier.is_none() && !row.code_challenge.is_empty() {
+        return Err(burn(
+            uow,
+            row.id,
+            OAuthError::invalid_request("code_verifier is required (PKCE)"),
+        )
+        .await);
+    }
+    let pkce_ok = match verifier {
+        Some(verifier) => rules::verifier_matches(verifier, &row.code_challenge),
+        None => client.secret_hash.is_some(),
+    };
+    if !pkce_ok {
         return Err(burn(
             uow,
             row.id,

@@ -78,7 +78,7 @@ async fn a_tea_session_creates_lists_and_clones_a_repository() {
 }
 
 /// What `tea issues create`, `tea comment`, `tea pulls create` and `tea pulls merge` send: Go clients write
-/// `null` for every empty list and optional value.
+/// `null` for every empty value, and `tea` sends `[0]` for no labels and `[""]` for no assignees.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     let Some(git) = GitClient::find() else {
@@ -104,17 +104,20 @@ async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     )
     .await;
     assert_eq!(r.status(), 201, "{}", r.text());
-    let clone_url = body(&r)["clone_url"]
-        .as_str()
-        .unwrap()
-        .replacen("http://", &format!("http://alice:{}@", w.alice), 1);
+    let clone_url =
+        body(&r)["clone_url"]
+            .as_str()
+            .unwrap()
+            .replacen("http://", &format!("http://alice:{}@", w.alice), 1);
 
     // `tea issues create`.
     let r = call(
         "POST",
         "/repos/alice/work/issues",
-        Some(json!({"title": "Something is wrong", "body": "details", "assignees": null, "labels": null,
-            "milestone": 0, "due_date": null, "closed": false, "ref": ""})),
+        Some(
+            json!({"title": "Something is wrong", "body": "details", "assignees": null, "labels": null,
+            "milestone": 0, "due_date": null, "closed": false, "ref": ""}),
+        ),
     )
     .await;
     assert_eq!(r.status(), 201, "{}", r.text());
@@ -128,10 +131,20 @@ async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     .await;
     assert_eq!(r.status(), 201, "{}", r.text());
     // `tea issues list`.
-    let r = call("GET", "/repos/alice/work/issues?state=open&type=issues&page=1&limit=30", None).await;
+    let r = call(
+        "GET",
+        "/repos/alice/work/issues?state=open&type=issues&page=1&limit=30",
+        None,
+    )
+    .await;
     assert_eq!(body(&r).as_array().unwrap().len(), 1);
     // `tea issues close`.
-    let r = call("PATCH", "/repos/alice/work/issues/1", Some(json!({"state": "closed"}))).await;
+    let r = call(
+        "PATCH",
+        "/repos/alice/work/issues/1",
+        Some(json!({"state": "closed"})),
+    )
+    .await;
     assert_eq!(r.status(), 201, "{}", r.text());
 
     // A branch pushed with git, then `tea pulls create` and `tea pulls merge`.
@@ -146,8 +159,10 @@ async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     let r = call(
         "POST",
         "/repos/alice/work/pulls",
-        Some(json!({"title": "Add a topic", "head": "topic", "base": "main", "body": "",
-            "assignees": null, "labels": null, "milestone": 0, "due_date": null})),
+        Some(
+            json!({"title": "Add a topic", "head": "topic", "base": "main", "body": "",
+            "assignees": null, "labels": null, "milestone": 0, "due_date": null}),
+        ),
     )
     .await;
     assert_eq!(r.status(), 201, "{}", r.text());
@@ -155,9 +170,11 @@ async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     let r = call(
         "POST",
         &format!("/repos/alice/work/pulls/{number}/merge"),
-        Some(json!({"Do": "squash", "MergeMessageField": "", "MergeTitleField": "",
+        Some(
+            json!({"Do": "squash", "MergeMessageField": "", "MergeTitleField": "",
             "delete_branch_after_merge": false, "force_merge": false, "head_commit_id": "",
-            "merge_when_checks_succeed": false})),
+            "merge_when_checks_succeed": false}),
+        ),
     )
     .await;
     assert_eq!(r.status(), 200, "{}", r.text());

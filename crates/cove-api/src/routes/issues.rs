@@ -279,6 +279,16 @@ async fn repository_of(api: &Api, actor: &Actor, owner: String, repo: String) ->
     Ok(repos::get_repository(&api.ctx, actor, repo_ref(owner, repo)).await?)
 }
 
+/// `tea` sends `[0]` for no labels and `[""]` for no assignees: a zero or empty entry is none.
+fn is_blank(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => n.as_i64().is_some_and(|id| id <= 0),
+        Value::String(text) => text.is_empty(),
+        Value::Null => true,
+        _ => false,
+    }
+}
+
 /// A label of the request: a number is an id, text a name.
 fn label_of(value: &Value) -> ApiResult<LabelRef> {
     match value {
@@ -360,7 +370,12 @@ async fn create(
     .await?;
     let target = IssueRef::new(RepoRef::Id(found.id), made.number);
     add_labels_by_value(&api.ctx, &actor, &target, &input.labels).await?;
-    for name in input.assignees.iter().chain(input.assignee.iter()) {
+    for name in input
+        .assignees
+        .iter()
+        .chain(input.assignee.iter())
+        .filter(|n| !n.is_empty())
+    {
         issues::add_assignee(
             &api.ctx,
             &actor,
@@ -447,6 +462,8 @@ pub(crate) async fn replace_assignees(
     target: &IssueRef,
     wanted: &[String],
 ) -> ApiResult<()> {
+    let wanted: Vec<String> = wanted.iter().filter(|n| !n.is_empty()).cloned().collect();
+    let wanted = wanted.as_slice();
     let now = issues::list_assignees(ctx, actor, target.clone()).await?;
     for user in &now {
         if !wanted.iter().any(|w| w.eq_ignore_ascii_case(&user.name)) {
@@ -512,7 +529,7 @@ pub(crate) async fn add_labels_by_value(
     target: &IssueRef,
     labels: &[Value],
 ) -> ApiResult<()> {
-    for label in labels {
+    for label in labels.iter().filter(|l| !is_blank(l)) {
         issues::add_issue_label(ctx, actor, target.clone(), label_of(label)?).await?;
     }
     Ok(())

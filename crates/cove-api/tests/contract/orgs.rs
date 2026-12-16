@@ -264,6 +264,19 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
+    let r = w
+        .expect(
+            200,
+            "GET",
+            "/users/{username}/orgs/{org}/permissions",
+            &[("org", "operations"), ("username", "bob")],
+            "",
+            None,
+            a,
+        )
+        .await;
+    assert_eq!(body(&r)["is_owner"], false);
+    assert_eq!(body(&r)["can_read"], true);
     // Bob conceals and shows his membership.
     let bob_member = [("org", "operations"), ("username", "bob")];
     w.expect(

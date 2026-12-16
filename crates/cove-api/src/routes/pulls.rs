@@ -311,6 +311,7 @@ async fn create(
     add_labels_by_value(&api.ctx, &actor, &reference, &input.labels).await?;
     let mut assignees = input.assignees.clone();
     assignees.extend(input.assignee.clone());
+    assignees.retain(|a| !a.is_empty());
     if !assignees.is_empty() {
         replace_assignees(&api.ctx, &actor, &reference, &assignees).await?;
     }
