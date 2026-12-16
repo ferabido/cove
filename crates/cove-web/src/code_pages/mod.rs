@@ -77,12 +77,12 @@ use crate::i18n;
 use crate::pages::repo_header::{self, RepoHeader};
 use crate::pages::shell::Shell;
 
-mod commit;
-mod compare;
-pub(crate) mod diff;
 mod blame;
 mod branches;
+mod commit;
 mod commits;
+mod compare;
+pub(crate) mod diff;
 pub(crate) mod file;
 mod home;
 pub(crate) mod languages;
