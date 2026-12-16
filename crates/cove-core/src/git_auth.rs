@@ -95,28 +95,41 @@ pub async fn authenticate(
     credentials: &GitCredentials,
     client: Option<IpAddr>,
 ) -> Result<Actor, Error> {
+    authenticate_for(ctx, "git", credentials, client).await
+}
+
+/// [`authenticate`] for another interface that takes the same credentials (the REST API, `interface` =
+/// `api`): the rules, the throttle and the security log are the same, the log entry names `interface`.
+///
+/// Errors: as [`authenticate`].
+pub async fn authenticate_for(
+    ctx: &Ctx,
+    interface: &'static str,
+    credentials: &GitCredentials,
+    client: Option<IpAddr>,
+) -> Result<Actor, Error> {
     match credentials {
         GitCredentials::None => Ok(Actor::Anonymous),
         GitCredentials::Malformed => {
             let throttle = ctx.sign_ins();
             let key = token_key(client);
             if let Err(retry_after) = throttle.check(&key, client, ctx.now()) {
-                record(ctx, Outcome::Blocked, "token", None).await;
+                record(ctx, interface, Outcome::Blocked, "token", None).await;
                 return Err(Error::RateLimited { retry_after });
             }
-            fail(ctx, &key, client, "malformed", None).await;
+            fail(ctx, interface, &key, client, "malformed", None).await;
             Err(Error::Unauthenticated)
         }
-        GitCredentials::Bearer(value) => by_token(ctx, value.expose(), None, client).await,
+        GitCredentials::Bearer(value) => by_token(ctx, interface, value.expose(), None, client).await,
         GitCredentials::Basic { login, secret } => {
             let (login, secret) = (login.as_str(), secret.expose());
             if tokens::well_formed(secret) {
                 let expected = Some(login).filter(|l| !l.is_empty() && !is_token_placeholder(l));
-                by_token(ctx, secret, expected, client).await
+                by_token(ctx, interface, secret, expected, client).await
             } else if secret.is_empty() && tokens::well_formed(login) {
-                by_token(ctx, login, None, client).await
+                by_token(ctx, interface, login, None, client).await
             } else {
-                by_password(ctx, login, secret, client).await
+                by_password(ctx, interface, login, secret, client).await
             }
         }
     }
@@ -167,6 +180,7 @@ fn token_key(client: Option<IpAddr>) -> String {
 
 async fn by_token(
     ctx: &Ctx,
+    interface: &'static str,
     value: &str,
     expected_login: Option<&str>,
     client: Option<IpAddr>,
@@ -174,13 +188,13 @@ async fn by_token(
     let throttle = ctx.sign_ins();
     let key = token_key(client);
     if let Err(retry_after) = throttle.check(&key, client, ctx.now()) {
-        record(ctx, Outcome::Blocked, "token", None).await;
+        record(ctx, interface, Outcome::Blocked, "token", None).await;
         return Err(Error::RateLimited { retry_after });
     }
     let actor = match tokens::authenticate_token(ctx, value).await {
         Ok(actor) => actor,
         Err(Error::Unauthenticated) => {
-            fail(ctx, &key, client, "wrong_token", None).await;
+            fail(ctx, interface, &key, client, "wrong_token", None).await;
             return Err(Error::Unauthenticated);
         }
         Err(other) => return Err(other),
@@ -190,18 +204,32 @@ async fn by_token(
             .await?
             .map(|found| found.user.id);
         if owner.is_none() || owner != actor.user_id() {
-            fail(ctx, &key, client, "token_user_mismatch", actor.user_id()).await;
+            fail(
+                ctx,
+                interface,
+                &key,
+                client,
+                "token_user_mismatch",
+                actor.user_id(),
+            )
+            .await;
             return Err(Error::Unauthenticated);
         }
     }
     Ok(actor)
 }
 
-async fn by_password(ctx: &Ctx, login: &str, password: &str, client: Option<IpAddr>) -> Result<Actor, Error> {
+async fn by_password(
+    ctx: &Ctx,
+    interface: &'static str,
+    login: &str,
+    password: &str,
+    client: Option<IpAddr>,
+) -> Result<Actor, Error> {
     let account = login.to_lowercase();
     let throttle = ctx.sign_ins();
     if let Err(retry_after) = throttle.check(&account, client, ctx.now()) {
-        record(ctx, Outcome::Blocked, "password", None).await;
+        record(ctx, interface, Outcome::Blocked, "password", None).await;
         return Err(Error::RateLimited { retry_after });
     }
     let credentials = Credentials {
@@ -218,14 +246,14 @@ async fn by_password(ctx: &Ctx, login: &str, password: &str, client: Option<IpAd
             match external {
                 Ok(Some(authenticated)) => authenticated,
                 Ok(None) | Err(Error::Conflict { .. } | Error::Forbidden | Error::Unauthenticated) => {
-                    fail(ctx, &account, client, "wrong_credentials", None).await;
+                    fail(ctx, interface, &account, client, "wrong_credentials", None).await;
                     return Err(Error::Unauthenticated);
                 }
                 Err(other) => return Err(other),
             }
         }
         Err(Error::Forbidden) => {
-            fail(ctx, &account, client, "disabled", None).await;
+            fail(ctx, interface, &account, client, "disabled", None).await;
             return Err(Error::Unauthenticated);
         }
         Err(other) => return Err(other),
@@ -233,20 +261,41 @@ async fn by_password(ctx: &Ctx, login: &str, password: &str, client: Option<IpAd
     let user = authenticated.user.id;
     if !twofa::password_allowed_for_git(ctx, &Actor::System, UserRef::Id(user)).await? {
         // Counted like a wrong password, so the answer is no oracle for the password.
-        fail(ctx, &account, client, "second_factor_requires_token", Some(user)).await;
+        fail(
+            ctx,
+            interface,
+            &account,
+            client,
+            "second_factor_requires_token",
+            Some(user),
+        )
+        .await;
         return Err(Error::Unauthenticated);
     }
     throttle.succeeded(&account);
     Ok(authenticated.actor)
 }
 
-async fn fail(ctx: &Ctx, key: &str, client: Option<IpAddr>, reason: &str, subject: Option<crate::UserId>) {
+async fn fail(
+    ctx: &Ctx,
+    interface: &'static str,
+    key: &str,
+    client: Option<IpAddr>,
+    reason: &str,
+    subject: Option<crate::UserId>,
+) {
     ctx.sign_ins().failed(key, client, ctx.now());
-    record(ctx, Outcome::Failed, reason, subject).await;
+    record(ctx, interface, Outcome::Failed, reason, subject).await;
 }
 
-async fn record(ctx: &Ctx, outcome: Outcome, reason: &str, subject: Option<crate::UserId>) {
-    record_for(ctx, "git", outcome, reason, subject).await;
+async fn record(
+    ctx: &Ctx,
+    interface: &'static str,
+    outcome: Outcome,
+    reason: &str,
+    subject: Option<crate::UserId>,
+) {
+    record_for(ctx, interface, outcome, reason, subject).await;
 }
 
 /// Writes an `auth.sign_in` entry for a git transport (`interface` is `git` for HTTP, `ssh` for SSH).

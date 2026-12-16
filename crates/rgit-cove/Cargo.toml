@@ -33,6 +33,7 @@ cove-jobs.workspace = true
 cove-mail.workspace = true
 cove-transport.workspace = true
 cove-mcp.workspace = true
+cove-api.workspace = true
 # The web UI; the server builds without it (`--no-default-features`) and runs without it (`interfaces.web`).
 cove-web = { workspace = true, optional = true }
 cove-auth-web.workspace = true

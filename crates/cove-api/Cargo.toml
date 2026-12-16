@@ -1,0 +1,36 @@
+[package]
+name = "cove-api"
+description = "The REST API of rgit-cove (Gitea's /api/v1): a thin adapter over the services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# An interface crate: it depends on cove-core and on nothing below it (ADR 0003). `cove-auth-web` only
+# names the session cookie (`CookieMode`).
+[dependencies]
+cove-core.workspace = true
+cove-auth-web.workspace = true
+axum.workspace = true
+http.workspace = true
+bytes.workspace = true
+base64ct.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+# A real server of the harness for the contract check and the client tests (a cycle cargo allows for tests).
+cove-test.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true
+base64ct.workspace = true
+serde_json.workspace = true

@@ -274,6 +274,14 @@ impl Instance {
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }
+        // The REST API (Gitea's `/api/v1`) and its description.
+        if settings.interfaces.api {
+            let base_url = ctx.base_url();
+            routes = routes.merge(cove_api::router(
+                ctx.clone(),
+                cove_api::ApiConfig::for_base_url(&base_url),
+            ));
+        }
         #[cfg_attr(not(feature = "web"), allow(unused_mut))]
         let mut auth = build_auth_web(&ctx);
         match crate::reverse_proxy::HeaderAuth::from_settings(&settings.auth.reverse_proxy) {
