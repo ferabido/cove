@@ -21,8 +21,8 @@
 
 mod blame;
 mod blob;
-mod grep;
 mod diff;
+mod grep;
 mod history;
 mod refs;
 mod rev;
@@ -40,11 +40,11 @@ pub use blame::{Blame, BlameHunk, BlameResult};
 pub use blob::{
     FileBytes, FileStream, LfsPointer, MAX_READ_BYTES, PathInfo, ReadFile, StreamFile, parse_lfs_pointer,
 };
-pub use grep::{SearchCode, SearchFile, SearchLine, SearchMode, SearchPosition, SearchResult, SearchStop};
 pub use diff::{
     DiffBase, DiffDetail, DiffFile, DiffHunk, DiffLine, DiffPosition, DiffRequest, DiffResult, DiffTotals,
     FileStatus, LineKind, Whitespace,
 };
+pub use grep::{SearchCode, SearchFile, SearchLine, SearchMode, SearchPosition, SearchResult, SearchStop};
 pub use history::{
     CommitCount, CommitDetails, CommitHead, CommitInfo, CommitLog, ContainingRef, CountCommits, GetCommit,
     LogQuery, LogResume, Person,
