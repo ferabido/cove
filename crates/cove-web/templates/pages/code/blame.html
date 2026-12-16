@@ -1,0 +1,40 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/file.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/history.css") }}">
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{% include "code/header.html" %}
+<section class="box file-view blame-view" id="blame-view" aria-label="{{ name }}">
+<div class="box-header file-head">
+<div class="file-info cluster" id="file-info">
+{%- if !lines.is_empty() %}<span id="line-count">{{ lines }}</span>{% endif %}
+<span class="muted" id="file-size">{{ size }}</span>
+<span class="badge">{{ crate::i18n::t("blame.badge") }}</span>
+</div>
+<div class="file-actions cluster" id="file-actions">
+<a class="btn btn-sm" id="blame-ws" href="{{ ws_url }}" aria-pressed="{% if ws %}true{% else %}false{% endif %}">{% if ws %}{{ crate::i18n::t("blame.ws_on") }}{% else %}{{ crate::i18n::t("blame.ws_off") }}{% endif %}</a>
+<a class="btn btn-sm" id="normal-view" href="{{ src_url }}">{{ m::icon_sm("file") }}{{ crate::i18n::t("blame.normal") }}</a>
+<a class="btn btn-sm" id="history-button" href="{{ history_url }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
+<a class="btn btn-sm" id="raw-button" href="{{ raw_url }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
+{%- if let Some(url) = permalink %}<a class="btn btn-sm" id="permalink" href="{{ url }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("code.permalink") }}</a>{% endif %}
+</div>
+</div>
+{%- if let Some(note) = note %}
+<div class="box-body file-note" id="blame-note">{{ note }}</div>
+{%- else %}
+{%- if let Some(url) = prev_url %}<p class="box-body blame-more" id="blame-prev"><a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("blame.prev_page") }}</a></p>{% endif %}
+<div class="code-scroll">
+<table class="code-table blame-table" id="blame">
+<tbody id="blame-body">
+{{ rows_mark|safe }}
+</tbody></table>
+{{ end_mark|safe }}
+</div>
+{%- endif %}
+</section>
+{% endblock %}

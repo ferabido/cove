@@ -108,6 +108,11 @@ ms = 5000
 queries = 24
 bytes = 120000
 
+[ci.limits."pages.blame"]
+ms = 5000
+queries = 24
+bytes = 400000
+
 [local]
 repository = "large"
 
@@ -207,3 +212,8 @@ bytes = 80000
 ms = 500
 queries = 18
 bytes = 120000
+
+[local.limits."pages.blame"]
+ms = 600
+queries = 18
+bytes = 400000

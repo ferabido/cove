@@ -9,6 +9,7 @@
 //! | `refs` | `/{owner}/{repo}/-/refs`: the branch and tag list of the switcher (a plain GET form) |
 //! | `file` | the file view; **`file::file_page` is the contract of the file-view issue** (see below) |
 //! | `branches` | `/{owner}/{repo}/branches` and `/tags`: the lists, create and delete (E07.25) |
+//! | `blame` | `/{owner}/{repo}/blame/{kind}/{ref}/{path}`: the streamed blame view (E07.26) |
 //! | `commits` | `/{owner}/{repo}/commits/{kind}/{ref}/{path}`: the history (E07.20) |
 //!
 //! # URLs
@@ -79,6 +80,7 @@ use crate::pages::shell::Shell;
 mod commit;
 mod compare;
 pub(crate) mod diff;
+mod blame;
 mod branches;
 mod commits;
 pub(crate) mod file;
@@ -102,6 +104,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(compare::routes())
         .merge(commits::routes())
         .merge(branches::routes())
+        .merge(blame::routes())
 }
 
 /// What a reference in a URL is.
@@ -208,6 +211,12 @@ impl CodeTarget {
     /// The history of `path` at this reference: `/{owner}/{repo}/commits/{kind}/{ref}/{path}` (E07.20).
     pub(crate) fn commits_url(&self, path: &str) -> String {
         join(&self.base("commits"), path)
+    }
+
+    /// The blame view of the file `path` at this reference: `/{owner}/{repo}/blame/{kind}/{ref}/{path}`
+    /// (E07.26).
+    pub(crate) fn blame_url(&self, path: &str) -> String {
+        join(&self.base("blame"), path)
     }
 
     /// The commit page of `id` (the page itself belongs to the history issues).

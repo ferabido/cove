@@ -177,3 +177,58 @@ pub async fn world() -> Option<World> {
         main,
     })
 }
+
+/// A second repository `alice/<name>`: `build` fills a fresh work tree (it commits itself), then everything
+/// is mirrored into the server's repository directory.
+pub async fn add_repo(w: &World, name: &str, build: impl FnOnce(&GitClient, &Path)) -> cove_core::RepoId {
+    let repo = repos::create_repository(
+        w.server.services(),
+        &Actor::System,
+        CreateRepository {
+            owner: Some(UserRef::Name("alice".to_owned())),
+            name: name.to_owned(),
+            visibility: Visibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let work = w.git.env().work_dir().join(format!("{name}-fixture"));
+    w.git.run(
+        w.git.env().work_dir(),
+        ["init", "-q", "-b", "main", work.to_str().unwrap()],
+    );
+    build(&w.git, &work);
+    w.git.run(
+        &work,
+        [
+            "push",
+            "-q",
+            "--mirror",
+            w.server.repo_dir(repo.id).to_str().unwrap(),
+        ],
+    );
+    repo.id
+}
+
+/// `(line number, commit)` pairs of `git blame --porcelain` for `path` at `rev`.
+pub fn git_blame(git: &GitClient, work: &Path, rev: &str, path: &str) -> Vec<(usize, String)> {
+    let out = git.run(work, ["blame", "--porcelain", rev, "--", path]);
+    let mut lines = Vec::new();
+    for line in out.lines() {
+        let mut parts = line.split(' ');
+        let (Some(sha), Some(_orig), Some(fin)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if sha.len() == 40
+            && sha.bytes().all(|b| b.is_ascii_hexdigit())
+            && !line.starts_with('\t')
+            && let Ok(n) = fin.parse::<usize>()
+        {
+            lines.push((n, sha.to_owned()));
+        }
+    }
+    lines.sort();
+    lines.dedup();
+    lines
+}

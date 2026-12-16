@@ -144,6 +144,12 @@ impl Ctx {
         &self.inner.repos
     }
 
+    /// The counters of the git executor: library calls started, running now, abandoned by a caller that
+    /// went away (for metrics and for tests that check that work stops).
+    pub fn git_stats(&self) -> cove_git::ExecutorStats {
+        self.inner.repos.executor().stats()
+    }
+
     /// How the instance sends e-mail (E13.3): whether it does at all, and the default language.
     pub fn mail_policy(&self) -> &MailPolicy {
         &self.inner.mail

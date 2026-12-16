@@ -172,3 +172,31 @@ async fn pages_branches() {
     h.server.assert_no_child_processes();
     h.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pages_blame() {
+    let Some(h) = BudgetHarness::start().await else {
+        return;
+    };
+    set_up(&h).await;
+    let client = h.server.client();
+    let m = &h.reference.manifest;
+    // The hot file has the longest history of one path: the blame walks all of it. The whole streamed page
+    // (first window and the rest) is measured.
+    let url = format!("/{}/reference/blame/branch/main/{}", h.owner, m.hot_file);
+    let page = h.check("pages.blame", async { get(&client, &url).await }).await;
+    page.assert_status(200);
+    let page = page.page();
+    assert!(page.count(".blame-row") > 0);
+    assert!(page.count(".blame-info") > 0);
+    // A deep window of the same file through `from`.
+    let deep = h
+        .check("pages.blame", async {
+            get(&client, &format!("{url}?from=3")).await
+        })
+        .await;
+    deep.assert_status(200);
+
+    h.server.assert_no_child_processes();
+    h.server.shutdown().await;
+}
