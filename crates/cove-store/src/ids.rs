@@ -91,3 +91,18 @@ pub type ProjectCardId = Id<ProjectCardMarker>;
 pub enum NotificationMarker {}
 /// The id of an entry of a user's notification inbox.
 pub type NotificationId = Id<NotificationMarker>;
+
+/// Marker of the reviews of pull requests (table `pull_reviews`, migration 0072).
+pub enum ReviewMarker {}
+/// The id of a review of a pull request.
+pub type ReviewId = Id<ReviewMarker>;
+
+/// Marker of the inline comment threads of pull requests (table `pull_review_threads`, migration 0073).
+pub enum ReviewThreadMarker {}
+/// The id of a thread of inline comments.
+pub type ReviewThreadId = Id<ReviewThreadMarker>;
+
+/// Marker of the inline comments of pull requests (table `pull_review_comments`, migration 0073).
+pub enum ReviewCommentMarker {}
+/// The id of an inline comment.
+pub type ReviewCommentId = Id<ReviewCommentMarker>;

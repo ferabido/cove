@@ -152,6 +152,10 @@ pub(crate) struct PullConditions {
     pub(crate) head: Option<String>,
     /// Into this base branch.
     pub(crate) base: Option<String>,
+    /// In this review state (E11.9).
+    pub(crate) review: Option<cove_store::reviews::ReviewStateFilter>,
+    /// A review is requested from this user or one of their teams (E11.10).
+    pub(crate) requested_from: Option<crate::UserId>,
 }
 
 impl Default for IssueQuery {
@@ -289,6 +293,8 @@ fn filter<'a>(query: &'a IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -
         title_prefixes: &query.pull.draft_prefixes,
         head_branch: query.pull.head.as_deref(),
         base_branch: query.pull.base.as_deref(),
+        review: query.pull.review,
+        requested_from: query.pull.requested_from,
     };
     filter.due = cove_store::issue_flags::DueFilter {
         before: query.due_before,

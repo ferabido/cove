@@ -21,7 +21,7 @@ use cove_store::ids::RepoId;
 use cove_store::pulls::{self as store, NewPullEntry, TrackedPull, Tracking};
 use cove_store::repos as repo_store;
 
-use super::{mergeability, state};
+use super::{mergeability, review_anchor, reviews, state};
 use crate::actor::Actor;
 use crate::code::{GIT_TIMEOUT, git_error};
 use crate::ctx::Ctx;
@@ -109,6 +109,18 @@ pub(crate) async fn sync_one(
         return Ok(false);
     }
 
+    // Inline comments follow the head (and the merge base, for the old side): the moves are computed before
+    // the transaction (git work) and stored in it.
+    let anchors_moved = head_moved || merge_base != pull.merge_base;
+    let plan = if anchors_moved
+        && !head_deleted
+        && !found.head_in_base
+        && cove_store::reviews::has_active_threads(ctx.store().reader(), pull.issue_id).await?
+    {
+        review_anchor::plan(ctx, repo, pull.issue_id, &head, merge_base.as_deref()).await
+    } else {
+        Vec::new()
+    };
     let mut uow = ctx.write(actor).await?;
     // The row as it is now: another look may have been faster.
     let Some(fresh) = store::get(uow.tx(), pull.issue_id).await? else {
@@ -135,6 +147,15 @@ pub(crate) async fn sync_one(
     .await?;
     let by = actor.user_id();
     let issue_id = pull.issue_id;
+    if anchors_moved || head_moved {
+        reviews::on_tracked(
+            &mut uow,
+            IssueChange::new(repo, pull.issue_id, tracked.number),
+            &plan,
+            head_moved.then_some(head.as_str()),
+        )
+        .await?;
+    }
     fn entry<'a>(
         issue_id: cove_store::ids::IssueId,
         by: Option<cove_store::ids::UserId>,

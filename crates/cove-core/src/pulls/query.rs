@@ -8,10 +8,10 @@
 //! and the base branch; `IssueQuery::kind` and `IssueQuery::state` are overwritten. One more query adds the
 //! pull request columns for the whole page. The count of open and closed is [`count_pull_requests`].
 //!
-//! **Extension point for reviews (M14, E11.9 and E11.10):** the review state ("approved", "changes requested",
-//! "review requested from me") is one more field of [`ListPullRequests`] and one more condition of
-//! `cove_store::pulls::PullFilter` (`push_pull_filter` builds an `EXISTS` over the table of reviews); the
-//! issue filters and the cursors stay as they are.
+//! **Reviews (E11.9, E11.10):** [`ListPullRequests::review`] (`approved`, `changes_requested`,
+//! `review_required`) and [`ListPullRequests::review_requested_from_me`] are conditions of
+//! `cove_store::pulls::PullFilter` (`EXISTS` over the tables of reviews and review requests); the issue
+//! filters and the cursors stay as they are.
 //!
 //! # Commits and diffs
 //!
@@ -75,6 +75,23 @@ pub struct ListPullRequests {
     pub head: Option<String>,
     /// Only pull requests into this base branch.
     pub base: Option<String>,
+    /// Only pull requests in this review state (E11.9).
+    pub review: Option<ReviewFilter>,
+    /// Only pull requests a review is requested for from the actor or one of their teams (E11.10).
+    pub review_requested_from_me: bool,
+}
+
+/// The review state a list of pull requests is filtered by. The rule is the one of the review summary
+/// (`reviews::get_review_summary`): per reviewer the latest decisive review that is not dismissed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewFilter {
+    /// At least one approval and no change request.
+    Approved,
+    /// At least one change request.
+    ChangesRequested,
+    /// Neither: nobody has decided (or every decision was dismissed).
+    ReviewRequired,
 }
 
 impl ListPullRequests {
@@ -85,7 +102,7 @@ impl ListPullRequests {
         query
     }
 
-    fn issue_query(&self, ctx: &Ctx, with_state: bool) -> IssueQuery {
+    fn issue_query(&self, ctx: &Ctx, with_state: bool, me: Option<crate::UserId>) -> IssueQuery {
         let mut query = self.filters.clone();
         query.kind = IssueKind::PullRequest;
         let (state, merged) = match (with_state, self.state) {
@@ -112,6 +129,12 @@ impl ListPullRequests {
                 .map(str::trim)
                 .filter(|b| !b.is_empty())
                 .map(str::to_owned),
+            review: self.review.map(|r| match r {
+                ReviewFilter::Approved => cove_store::reviews::ReviewStateFilter::Approved,
+                ReviewFilter::ChangesRequested => cove_store::reviews::ReviewStateFilter::ChangesRequested,
+                ReviewFilter::ReviewRequired => cove_store::reviews::ReviewStateFilter::ReviewRequired,
+            }),
+            requested_from: me.filter(|_| self.review_requested_from_me),
         };
         query
     }
@@ -154,7 +177,8 @@ pub async fn list_pull_requests(
     query: ListPullRequests,
     page: PageRequest,
 ) -> Result<Page<ListedPullRequest>, Error> {
-    let found = issues::list_issues(ctx, actor, query.issue_query(ctx, true), page).await?;
+    let me = requested_user(actor, &query)?;
+    let found = issues::list_issues(ctx, actor, query.issue_query(ctx, true, me), page).await?;
     let ids: Vec<IssueId> = found.items.iter().map(|item| item.issue.id).collect();
     let rows = store::get_many(ctx.store().reader(), &ids).await?;
     let items = found
@@ -197,7 +221,16 @@ pub async fn count_pull_requests(
     actor: &Actor,
     query: ListPullRequests,
 ) -> Result<IssueCounts, Error> {
-    issues::count_issues(ctx, actor, query.issue_query(ctx, false)).await
+    let me = requested_user(actor, &query)?;
+    issues::count_issues(ctx, actor, query.issue_query(ctx, false, me)).await
+}
+
+/// The user "review requested from me" means: the actor, who must be a user then.
+fn requested_user(actor: &Actor, query: &ListPullRequests) -> Result<Option<crate::UserId>, Error> {
+    if !query.review_requested_from_me {
+        return Ok(None);
+    }
+    actor.user_id().map(Some).ok_or(Error::Unauthenticated)
 }
 
 /// Input of [`list_pull_commits`].
@@ -302,7 +335,7 @@ fn is_hex_id(text: &str) -> bool {
 
 /// Checks that `commits` (full or abbreviated ids as given) belong to the pull request; returns them
 /// resolved to full ids.
-async fn members(
+pub(super) async fn members(
     ctx: &Ctx,
     pull: &PullRequest,
     field: &'static str,

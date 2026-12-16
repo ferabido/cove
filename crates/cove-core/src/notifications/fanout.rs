@@ -172,6 +172,13 @@ fn cause_of(event: &Event) -> Option<(Cause, &IssueChange, Option<CommentId>)> {
         Event::IssueCommentCreated(comment) => {
             Some((Cause::Commented, &comment.issue, Some(comment.comment)))
         }
+        // Reviews and replies in a review notify like comments; a review request addresses the reviewer
+        // like an assignment does.
+        Event::PullReviewSubmitted(review) => Some((Cause::Commented, &review.issue, Some(review.entry))),
+        Event::PullThreadReplied(reply) => Some((Cause::Commented, &reply.issue, reply.entry)),
+        Event::PullReviewRequested(request) => {
+            Some((Cause::Assigned { user: request.user }, &request.issue, None))
+        }
         Event::IssueAssigned(assigned) => {
             Some((Cause::Assigned { user: assigned.user }, &assigned.issue, None))
         }

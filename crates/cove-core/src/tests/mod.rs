@@ -41,6 +41,7 @@ mod pulls;
 mod pulls_draft;
 mod pulls_merge;
 mod pulls_update_branch;
+mod pulls_reviews;
 mod registration;
 mod repos;
 mod repos_access;

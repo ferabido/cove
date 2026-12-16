@@ -52,7 +52,7 @@ mod dependencies;
 mod flags;
 mod history;
 mod labels;
-mod mentions;
+pub(crate) mod mentions;
 mod milestones;
 mod org_labels;
 pub(crate) mod policy;
@@ -264,7 +264,7 @@ pub struct IssueUser {
 
 impl IssueUser {
     /// The user of stored columns; `None` when the account is gone (or for the server).
-    fn of(id: Option<UserId>, name: Option<String>, display_name: Option<String>) -> Option<Self> {
+    pub(crate) fn of(id: Option<UserId>, name: Option<String>, display_name: Option<String>) -> Option<Self> {
         id.map(|id| Self {
             id,
             name: name.unwrap_or_default(),
@@ -521,6 +521,52 @@ pub enum TimelineEvent {
         /// The commit that holds the work on the base branch.
         commit: String,
     },
+    /// A review was submitted (E11.9), with the inline threads it started or answered and the code they
+    /// were about (E11.8).
+    ReviewSubmitted {
+        /// The review; `None` once it is deleted.
+        review: Option<cove_store::ids::ReviewId>,
+        /// The verdict.
+        state: crate::pulls::ReviewState,
+        /// The text of the review (user content).
+        body: String,
+        /// The head commit the review is about.
+        commit: String,
+        /// The review was dismissed since.
+        dismissed: bool,
+        /// The inline threads with this review's comments.
+        threads: Vec<crate::pulls::TimelineThread>,
+    },
+    /// A review was dismissed by a maintainer, or because a push made an approval stale (E11.9).
+    ReviewDismissed {
+        /// The review; `None` once it is deleted.
+        review: Option<cove_store::ids::ReviewId>,
+        /// Whose review it was.
+        reviewer: Option<IssueUser>,
+        /// The maintainer's message (user content); empty for a stale approval.
+        message: String,
+        /// Why.
+        reason: crate::pulls::DismissReason,
+    },
+    /// A reply to an inline thread, published outside a review (E11.8).
+    ReviewReply {
+        /// The thread with the reply as its only comment.
+        thread: Option<crate::pulls::TimelineThread>,
+    },
+    /// A review was requested (E11.10).
+    ReviewRequested {
+        /// The requested user, for a user request.
+        reviewer: Option<IssueUser>,
+        /// The name of the requested team, for a team request.
+        team: Option<String>,
+    },
+    /// A review request was taken back (E11.10).
+    ReviewRequestRemoved {
+        /// The user, for a user request.
+        reviewer: Option<IssueUser>,
+        /// The name of the team, for a team request.
+        team: Option<String>,
+    },
     /// A pull request was turned into a draft (E11.2).
     PullConvertedToDraft,
     /// A draft pull request was marked ready for review (E11.2).
@@ -610,6 +656,11 @@ pub(crate) mod kinds {
     pub(crate) const PULL_MERGED: &str = "pull_merged";
     pub(crate) const PULL_CONVERTED_TO_DRAFT: &str = "pull_converted_to_draft";
     pub(crate) const PULL_READY_FOR_REVIEW: &str = "pull_ready_for_review";
+    pub(crate) const REVIEW_SUBMITTED: &str = "review_submitted";
+    pub(crate) const REVIEW_DISMISSED: &str = "review_dismissed";
+    pub(crate) const REVIEW_REPLY: &str = "review_reply";
+    pub(crate) const REVIEW_REQUESTED: &str = "review_requested";
+    pub(crate) const REVIEW_REQUEST_REMOVED: &str = "review_request_removed";
 }
 
 /// A version of an edited body or comment.
@@ -688,7 +739,7 @@ fn check_title(title: &str) -> Result<(), &'static str> {
 }
 
 /// A body: at most [`BODY_MAX_LEN`] characters, no NUL (which PostgreSQL text cannot hold).
-fn check_body(body: &str) -> Result<(), &'static str> {
+pub(crate) fn check_body(body: &str) -> Result<(), &'static str> {
     if body.chars().count() > BODY_MAX_LEN {
         Err(codes::TOO_LONG)
     } else if body.contains('\0') {
@@ -915,8 +966,27 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         },
         kinds::PULL_CONVERTED_TO_DRAFT => TimelineEvent::PullConvertedToDraft,
         kinds::PULL_READY_FOR_REVIEW => TimelineEvent::PullReadyForReview,
+        kinds::REVIEW_DISMISSED => TimelineEvent::ReviewDismissed {
+            review: row.review_id,
+            reviewer: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
+            message: row.body,
+            reason: row.new_value.as_deref().map_or(
+                crate::pulls::DismissReason::Manual,
+                crate::pulls::DismissReason::from_db,
+            ),
+        },
+        kinds::REVIEW_REQUESTED => TimelineEvent::ReviewRequested {
+            reviewer: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
+            team: row.new_value,
+        },
+        kinds::REVIEW_REQUEST_REMOVED => TimelineEvent::ReviewRequestRemoved {
+            reviewer: IssueUser::of(row.subject_user_id, row.subject_name, row.subject_display_name),
+            team: row.new_value,
+        },
         // Built by `list_timeline`, which knows the sources and who may see them.
         kinds::REFERENCED | kinds::COMMIT_REFERENCED => return Err(Error::Internal),
+        // Built by `list_timeline` from the review tables.
+        kinds::REVIEW_SUBMITTED | kinds::REVIEW_REPLY => return Err(Error::Internal),
         other => {
             tracing::error!(kind = other, "unknown timeline kind in the database");
             return Err(Error::Internal);
@@ -1490,6 +1560,7 @@ pub async fn list_timeline(
     .await?;
     let sources = references::visible_sources(ctx, &mut resolver, &rows).await?;
     let commit_repos = commit_refs::visible_repositories(ctx, &mut resolver, &rows).await?;
+    let reviews = crate::pulls::timeline_details(ctx, &rows).await?;
     // Entries the actor may not see stay out of the page but still count for its position, so the
     // cursors and the end of the list are those of the unfiltered timeline (a page may be short).
     let items = rows
@@ -1500,6 +1571,8 @@ pub async fn list_timeline(
                 references::referenced_entry(row, &sources)
             } else if row.kind == kinds::COMMIT_REFERENCED {
                 Ok(commit_refs::entry(row, &commit_repos))
+            } else if row.kind == kinds::REVIEW_SUBMITTED || row.kind == kinds::REVIEW_REPLY {
+                reviews.entry(row).map(Some)
             } else {
                 entry_from_row(row).map(Some)
             };
