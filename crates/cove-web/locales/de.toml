@@ -1115,3 +1115,24 @@ containing_title = "Branches und Tags, die {id} enthalten"
 containing_none = "Kein Branch und kein Tag enthält diesen Commit."
 containing_more = "Möglicherweise enthalten mehr Branches oder Tags diesen Commit, als aufgeführt sind."
 back = "Zurück zum Commit"
+
+[compare]
+title = "Änderungen in {repo} vergleichen"
+heading = "Änderungen vergleichen"
+base = "Basis"
+head = "Vergleich"
+mode = "Modus"
+mode_three = "Änderungen seit dem gemeinsamen Vorfahren (...)"
+mode_two = "Unterschied zwischen beiden (..)"
+submit = "Vergleichen"
+same = "Beide Referenzen zeigen auf denselben Commit. Es gibt nichts zu vergleichen."
+unrelated = "Diese beiden Verläufe haben keinen gemeinsamen Vorfahren, daher gibt es keine Merge-Basis."
+compare_trees = "Die beiden Bäume direkt vergleichen"
+ahead = { one = "{n} Commit voraus", other = "{n} Commits voraus" }
+behind = { one = "{n} Commit zurück", other = "{n} Commits zurück" }
+merge_base = "Merge-Basis:"
+switch_two = "Unterschied der beiden Bäume anzeigen"
+switch_three = "Änderungen seit der Merge-Basis anzeigen"
+no_commits = "Die verglichene Referenz hat keine Commits, die der Basis fehlen."
+commits_cut = { one = "Nur der erste Commit ist aufgeführt.", other = "Nur die ersten {n} Commits sind aufgeführt." }
+history = "Verlauf anzeigen"

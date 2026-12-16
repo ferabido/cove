@@ -1184,3 +1184,24 @@ containing_title = "Branches and tags that contain {id}"
 containing_none = "No branch or tag contains this commit."
 containing_more = "More branches or tags may contain this commit than are listed."
 back = "Back to the commit"
+
+[compare]
+title = "Compare changes in {repo}"
+heading = "Compare changes"
+base = "Base"
+head = "Compare"
+mode = "Mode"
+mode_three = "Changes since the common ancestor (...)"
+mode_two = "Difference between the two (..)"
+submit = "Compare"
+same = "The two references point to the same commit. There is nothing to compare."
+unrelated = "These two histories have no common ancestor, so there is no merge base to compare from."
+compare_trees = "Compare the two trees directly"
+ahead = { one = "{n} commit ahead", other = "{n} commits ahead" }
+behind = { one = "{n} commit behind", other = "{n} commits behind" }
+merge_base = "Merge base:"
+switch_two = "Show the difference of the two trees"
+switch_three = "Show the changes since the merge base"
+no_commits = "The compared reference has no commits that the base lacks."
+commits_cut = { one = "Only the first commit is listed.", other = "Only the first {n} commits are listed." }
+history = "Show the history"

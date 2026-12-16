@@ -538,3 +538,28 @@ text such as commit messages (`link_text(ctx, actor, repo, owner, name, text)` e
 HTML to show with `white-space: pre-wrap`; the commit page uses it, the commit lists can too). Tests:
 `cargo test -p cove-markup`, `cargo test -p cove-web --lib markup`, `cargo test -p cove-web --test code_refs`
 (public, private and unknown commits for anonymous, unrelated and authorized viewers).
+
+## Compare view (E07.27)
+
+`code_pages/compare.rs`, template `pages/code/compare.html`.
+
+| Route | Page |
+|---|---|
+| `/{owner}/{repo}/compare/{base}...{head}` | what `head` did since the merge base of the two (three dots) |
+| `/{owner}/{repo}/compare/{base}..{head}` | the difference of the two trees (two dots) |
+| `/{owner}/{repo}/compare?base=&head=&mode=three\|two` | the pickers' form: redirects (303) to the canonical URL when both names are given, else shows the form |
+
+- A name is a branch, a tag or a commit id (resolved by the service) and may contain slashes. Names never contain
+  `..`, so the first `..` of the tail is the separator (`parse_spec`); a tail without it, an unknown name and a
+  repository the viewer may not read are a plain 404.
+- The pickers are text inputs with a `<datalist>` of up to 100 branches and 100 tags (no script needed).
+- Identical tips (same commit) show `#compare-same` and no diff. Unrelated histories under three dots
+  (`Invalid base/no_merge_base`) show `#compare-unrelated` with a link to the two-dot form, which works.
+  Otherwise: ahead and behind counts, the merge base, the first 20 commits of `head` that `base` lacks (a note and
+  a link to the history of `head` when there are more), a link that switches the mode, and the diff component
+  (`PageUrl` is the compare URL, so toggles, chunks and `?path=` stay on it).
+- ETag over the two resolved commits, the mode and `page_key` (304 before the comparison runs). Budget:
+  `pages.compare` (`tests/budgets_pages.rs`).
+- Tests: `cargo test -p cove-web --test code_compare` (three and two dots, slashes on both sides, tags and ids, identical
+  tips, unrelated histories, the form redirect, unknown names, private repositories, 304, German).
+  The push hint of the repository (M13) can link `/compare/{default}...{branch}`; the pull request form builds on this page.
