@@ -1,0 +1,21 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("commit.containing_title", "id", short) }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<p><a href="{{ back }}">{{ crate::i18n::t("commit.back") }}</a></p>
+<section class="commit-containing" id="containing">
+<h2>{{ crate::i18n::tf("commit.containing_title", "id", short) }}</h2>
+{%- if refs.is_empty() %}
+<p class="muted" id="containing-none">{{ crate::i18n::t("commit.containing_none") }}</p>
+{%- else %}
+<ul class="containing-list cluster" id="containing-list">
+{%- for r in refs %}
+<li><a class="badge containing-ref" href="{{ r.url }}">{% if r.tag %}{{ m::icon_sm("tag") }}{% else %}{{ m::icon_sm("git-branch") }}{% endif %}{{ r.name }}</a></li>
+{%- endfor %}
+</ul>
+{%- if truncated %}<p class="muted" id="containing-truncated">{{ crate::i18n::t("commit.containing_more") }}</p>{% endif %}
+{%- endif %}
+</section>
+{% endblock %}

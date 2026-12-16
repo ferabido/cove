@@ -17,7 +17,7 @@ mod issues;
 pub(crate) mod label_css;
 mod labels;
 mod mail_settings;
-mod markup;
+pub(crate) mod markup;
 mod milestones;
 mod my_issues;
 mod notifications;
