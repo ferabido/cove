@@ -1,0 +1,78 @@
+//! Client flows (E09.5), in the test process. The `tea` client and the Gitea SDK are not installed on
+//! every machine, so this test replays what they send (their User-Agent, `Authorization: token`, the
+//! version probe, the calls of `tea repos create` and `tea repos list`) and then uses plain git on the
+//! repository the API created. The real programs run in CI (`scripts/api-smoke.sh`).
+
+mod support;
+
+use cove_test::GitClient;
+use serde_json::json;
+use support::{World, body};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tea_session_creates_lists_and_clones_a_repository() {
+    let Some(git) = GitClient::find() else {
+        return;
+    };
+    let w = World::start().await;
+    let c = &w.client;
+    let call = |method: &str, path: &str, payload: Option<serde_json::Value>| {
+        let mut request = c
+            .reqwest()
+            .request(method.parse().unwrap(), c.url(&format!("/api/v1{path}")))
+            .header("user-agent", "tea/0.9.2")
+            .header("authorization", format!("token {}", w.alice));
+        if let Some(payload) = payload {
+            request = request.json(&payload);
+        }
+        c.send(request)
+    };
+
+    // `tea login add`: the version probe and the user check.
+    let r = call("GET", "/version", None).await;
+    assert_eq!(r.status(), 200);
+    let r = call("GET", "/user", None).await;
+    assert_eq!(body(&r)["login"], "alice");
+
+    // `tea repos create`.
+    let r = call(
+        "POST",
+        "/user/repos",
+        Some(
+            json!({"name": "from-tea", "description": "made by tea", "private": false, "auto_init": true,
+            "default_branch": "main", "readme": "Default", "trust_model": "default"}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    let created = body(&r);
+
+    // `tea repos list`: pages of 30 until a page comes back short.
+    let r = call("GET", "/user/repos?page=1&limit=30", None).await;
+    assert_eq!(r.status(), 200);
+    let listed = body(&r);
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["full_name"], "alice/from-tea");
+    assert_eq!(listed[0]["clone_url"], created["clone_url"]);
+
+    // The clone URL the API names works with git, with the token as the password.
+    let clone_url =
+        created["clone_url"]
+            .as_str()
+            .unwrap()
+            .replacen("http://", &format!("http://alice:{}@", w.alice), 1);
+    let work = git.env().work_dir().to_owned();
+    git.run(&work, ["clone", "-q", clone_url.as_str(), "clone"]);
+    let clone = work.join("clone");
+    assert!(clone.join("README.md").is_file());
+    // A push goes back, and the API sees it.
+    std::fs::write(clone.join("note.txt"), "pushed\n").unwrap();
+    git.run(&clone, ["add", "-A"]);
+    git.run(&clone, ["commit", "-q", "-m", "Add a note"]);
+    git.run(&clone, ["push", "-q", "origin", "main"]);
+    let r = call("GET", "/repos/alice/from-tea/raw/note.txt", None).await;
+    assert_eq!(r.text(), "pushed\n");
+    let r = call("GET", "/repos/alice/from-tea/commits?limit=1", None).await;
+    assert_eq!(body(&r)[0]["commit"]["message"], "Add a note");
+    w.server.shutdown().await;
+}

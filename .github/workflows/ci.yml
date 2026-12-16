@@ -169,6 +169,26 @@ jobs:
       # pages, then tools/list and a tools/call run with the token it got.
       - run: scripts/mcp-oauth-check.sh target/debug/rgit-cove
 
+  api-clients:
+    name: api clients (tea, Gitea SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep equal to rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: api-clients
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+      - run: cargo build -p rgit-cove
+      # The contract check against Gitea's API description runs with the tests of the test job
+      # (`cargo test -p cove-api --test contract`). This job runs the real clients: `tea` and the Gitea Go
+      # SDK (versions pinned in the script) against the built server.
+      - run: scripts/api-smoke.sh target/debug/rgit-cove
+
   e2e:
     name: e2e smoke
     runs-on: ubuntu-latest
