@@ -54,6 +54,10 @@ pub(crate) struct RepoHeader {
     pub(crate) pulls_enabled: bool,
     /// The issues unit is on.
     pub(crate) issues_enabled: bool,
+    /// The releases unit is on: the header shows its tab.
+    pub(crate) releases_enabled: bool,
+    /// The viewer writes the releases (set by the release pages only).
+    pub(crate) releases_write: bool,
     /// The viewer administers the repository (the settings tab).
     pub(crate) can_admin: bool,
     /// The parent of a fork the viewer may see: `owner/name`.
@@ -144,6 +148,8 @@ pub(crate) async fn load(
         languages: repo.languages,
         pulls_enabled: repo.pull_requests_enabled,
         issues_enabled: repo.issues_enabled,
+        releases_enabled: repo.releases_enabled,
+        releases_write: false,
         can_admin: repo.permission >= RepoAccess::Admin && viewer.is_signed_in(),
         fork_parent,
     })

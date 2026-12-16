@@ -33,6 +33,7 @@ mod pull_files;
 mod pull_list;
 mod pull_page;
 mod pull_review;
+mod releases;
 mod repo_collaborators;
 mod repo_forks;
 mod repo_general;
@@ -83,6 +84,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(pull_files::routes())
         .merge(pull_list::routes())
         .merge(pull_review::routes())
+        .merge(releases::routes())
         .merge(issue_planning::routes())
         .merge(issue_templates::routes())
         .merge(issues::routes())

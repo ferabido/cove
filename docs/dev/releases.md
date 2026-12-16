@@ -18,3 +18,21 @@ migration `0110_releases.sql`, MCP toolset `releases`.
   `previous..target`; commits that are the merge commit of a merged pull request are listed as that
   pull request. At most 200 entries. The previous tag is the newest tag older than the target unless given.
 - Not done: upload of a file by URL (needs an SSRF-guarded fetcher in `rgit-cove`).
+
+## Web pages (E15.6)
+
+`crates/cove-web/src/pages/releases.rs` serves, under `/{owner}/{repo}/releases`:
+
+| Route | What |
+| --- | --- |
+| `GET /releases` | releases (drafts for writers), then the tags without a release; cursor paging |
+| `GET /releases/tag/{tag}` | one release with files and the source archives |
+| `GET/POST /releases/new` | create or publish (`?tag=` prefills; the "generate" button fills the notes) |
+| `GET/POST /releases/edit/{tag}` | edit; only a draft may change its tag |
+| `GET/POST /releases/delete/{tag}` | confirmation page, optional tag deletion |
+| `POST /releases/upload/{id}?_csrf=` | multipart upload of one file (works without JavaScript) |
+| `POST /releases/remove/{id}/{asset}` | remove a file |
+| `GET /releases/download/{tag}/{file}` | the file as sandboxed user content, counted |
+
+The tab appears when the repository's releases unit is on; with it off the pages answer 404. Notes are
+rendered by the shared Markdown renderer. All writes go through the release services, which check access.
