@@ -718,6 +718,17 @@ pub async fn get_review_summary(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Res
     summarize(rows, &pull_row.head_commit, requested)
 }
 
+/// The review summary of a pull request by its issue and head, without a permission check (merge
+/// protection reads it for services that authorized the actor already).
+pub(crate) async fn summary_of(
+    ctx: &Ctx,
+    issue: cove_store::ids::IssueId,
+    head: &str,
+) -> Result<ReviewSummary, Error> {
+    let rows = store::submitted_reviews(ctx.store().reader(), issue, SUMMARY_REVIEWS_MAX).await?;
+    summarize(rows, head, Vec::new())
+}
+
 fn summarize(
     rows: Vec<ReviewRow>,
     head: &str,

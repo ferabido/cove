@@ -513,6 +513,12 @@ pub enum TimelineEvent {
         /// The base branch after.
         to: String,
     },
+    /// An administrator merged a pull request past the blockers of the protection rules (E11.18); the
+    /// codes of the blockers that were overridden.
+    PullMergeOverridden {
+        /// The blocker codes (`approvals_required`, `status_failed`, ...).
+        blockers: Vec<String>,
+    },
     /// A pull request was merged (E11.4, E11.5).
     PullMerged {
         /// The style: `merge`, `squash`, `rebase`, `fast_forward_only`, or `manual` (found merged after a
@@ -654,6 +660,7 @@ pub(crate) mod kinds {
     pub(crate) const PULL_HEAD_RESTORED: &str = "pull_head_restored";
     pub(crate) const PULL_BASE_CHANGED: &str = "pull_base_changed";
     pub(crate) const PULL_MERGED: &str = "pull_merged";
+    pub(crate) const PULL_MERGE_OVERRIDDEN: &str = "pull_merge_overridden";
     pub(crate) const PULL_CONVERTED_TO_DRAFT: &str = "pull_converted_to_draft";
     pub(crate) const PULL_READY_FOR_REVIEW: &str = "pull_ready_for_review";
     pub(crate) const REVIEW_SUBMITTED: &str = "review_submitted";
@@ -963,6 +970,15 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         kinds::PULL_MERGED => TimelineEvent::PullMerged {
             style: row.old_value.unwrap_or_default(),
             commit: row.new_value.unwrap_or_default(),
+        },
+        kinds::PULL_MERGE_OVERRIDDEN => TimelineEvent::PullMergeOverridden {
+            blockers: row
+                .new_value
+                .unwrap_or_default()
+                .split(',')
+                .filter(|b| !b.is_empty())
+                .map(str::to_owned)
+                .collect(),
         },
         kinds::PULL_CONVERTED_TO_DRAFT => TimelineEvent::PullConvertedToDraft,
         kinds::PULL_READY_FOR_REVIEW => TimelineEvent::PullReadyForReview,

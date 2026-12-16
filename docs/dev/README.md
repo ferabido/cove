@@ -9,6 +9,7 @@ Working rules for contributors and agents. The short version of the rules is in
 |---|---|
 | [ci.md](ci.md) | The CI workflow, its jobs, the no-process check and its allow-list |
 | [testing.md](testing.md) | The test harness `cove-test`: server in the test process, clients, fixtures |
+| [protection.md](protection.md) | Branch and tag protection rules, the one check for pushes and services, merge blockers, override |
 | [hooks.md](hooks.md) | Webhooks, their delivery jobs, payloads, SSRF guard; commit statuses |
 | [event-feed.md](event-feed.md) | The event feed and resource subscriptions |
 | [api.md](api.md) | The REST API: crate layout, conventions, differences from Gitea, the contract check |

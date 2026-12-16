@@ -121,3 +121,8 @@ pub type DeliveryId = Id<DeliveryMarker>;
 pub enum CommitStatusMarker {}
 /// The id of a commit status.
 pub type CommitStatusId = Id<CommitStatusMarker>;
+
+/// Marker of the protection rules of branches and tags (table `ref_protection_rules`, migration 0086).
+pub enum ProtectionRuleMarker {}
+/// The id of a protection rule.
+pub type ProtectionRuleId = Id<ProtectionRuleMarker>;

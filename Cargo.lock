@@ -778,6 +778,7 @@ dependencies = [
  "cove-test",
  "flate2",
  "futures-core",
+ "rgit-ingest",
  "rgit-lib",
  "rgit-server",
  "tempfile",

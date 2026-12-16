@@ -34,6 +34,7 @@
 //! `refs/pull/<n>/head`; making the branch again resumes tracking. Closed and merged pull requests are not
 //! tracked (the reference stays where it was); a service that reopens one calls [`sync_pull_request`].
 
+mod blockers;
 mod create;
 mod hint;
 mod merge;
@@ -51,6 +52,7 @@ mod update;
 mod update_branch;
 mod viewed;
 
+pub use blockers::{MergeBlocker, MergeExplanation, explain_merge};
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
 };
@@ -233,6 +235,9 @@ pub struct PullRequest {
     pub head_repository: Option<PullHeadRepository>,
     /// How to check the pull request out with git.
     pub checkout: PullCheckout,
+    /// What stops the merge under the protection rules of the base branch (E11.17, E11.18), for the actor
+    /// who asked. Filled by [`get_pull_request`] for open pull requests; empty in lists.
+    pub blockers: Vec<MergeBlocker>,
 }
 
 /// The repository the head branch of a cross-repository pull request lives in.
@@ -327,6 +332,7 @@ pub(crate) fn pull_from_rows(
         merge_commit: pull.merge_commit,
         mergeability,
         status: None,
+        blockers: Vec::new(),
     }
 }
 
@@ -346,7 +352,22 @@ pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resul
     })?;
     let mergeability = mergeability::of(ctx, row.is_closed, &pull_row).await?;
     let repository = row.repository_id;
+    let issue_id = row.id;
+    let closed = row.is_closed;
     let mut found = pull_from_rows(ctx, issues::issue_from_row(row)?, pull_row, mergeability);
+    if !closed {
+        found.blockers = blockers::evaluate(
+            ctx,
+            actor,
+            repository,
+            issue_id,
+            &found.base_branch,
+            &found.base_commit,
+            &found.head_commit,
+        )
+        .await?
+        .blockers;
+    }
     found.status = crate::statuses::summaries_of_commits(ctx, repository, &[found.head_commit.clone()])
         .await?
         .into_iter()

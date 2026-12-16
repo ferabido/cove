@@ -52,6 +52,7 @@ pub mod oauth;
 pub mod orgs;
 mod page;
 pub mod projects;
+pub mod protection;
 pub mod pulls;
 pub mod ratelimit;
 pub mod repos;
@@ -81,8 +82,9 @@ pub use actor::{
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
     ApplicationId, CommentId, CommitStatusId, DeliveryId, GrantId, IssueId, LabelId, MilestoneId,
-    NotificationId, ProjectCardId, ProjectColumnId, ProjectId, RepoId, ReviewCommentId, ReviewId,
-    ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId, WebhookId,
+    NotificationId, ProjectCardId, ProjectColumnId, ProjectId, ProtectionRuleId, RepoId, ReviewCommentId,
+    ReviewId, ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId,
+    WebhookId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};

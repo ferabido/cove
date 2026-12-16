@@ -25,9 +25,10 @@
 //! `checking`, `conflicts`, `unrelated`, `already_merged`, `archived`); each shows as `.blocker[data-code]`
 //! and hides the merge forms. **Gates** (`.gate`) are what a repository may require before merging:
 //! the review decision is shown (approvals, requested changes, requests) but not enforced, because the service
-//! does not enforce it yet. M16 adds the required status checks as a gate of kind `checks` (the pull request has
-//! none until commit statuses exist) and M17 turns gates into blockers by reading the branch protection rules;
-//! both only add to [`merge_box`]. Every allowed style has a form of its own (no script needed): title and message
+//! does not enforce it yet. The protection rules of the base branch (M17) add their blockers
+//! ([`PullRequest::blockers`]: `merge_restricted`, `approvals_required`, `changes_requested`,
+//! `status_missing`, `status_failed`, `status_pending`, `not_up_to_date`) to the same list; the merge forms stay
+//! hidden while one stands (an administrator overrides through MCP, see `docs/dev/protection.md`). Every allowed style has a form of its own (no script needed): title and message
 //! for `merge` and `squash`, a box for deleting the head branch, the tips the page looked at
 //! (`expected_head`, `expected_base`) so a push between looking and clicking is refused (`head_changed`,
 //! `branch_changed`). A head that is behind the base offers the update buttons (merge, rebase); conflicts of a
@@ -666,6 +667,31 @@ fn review_gate(summary: &ReviewSummary) -> Gate {
     }
 }
 
+/// A blocker the protection rules of the base branch name.
+fn protection_blocker(found: &pulls::MergeBlocker) -> Blocker {
+    use pulls::MergeBlocker as B;
+    let text = match found {
+        B::MergeRestricted => i18n::t("pulls.blocker_merge_restricted").into_owned(),
+        B::ApprovalsRequired { have, need } => i18n::tf2(
+            "pulls.blocker_approvals_required",
+            "need",
+            &need.to_string(),
+            "have",
+            &have.to_string(),
+        ),
+        B::ChangesRequested { .. } => i18n::t("pulls.blocker_changes_requested").into_owned(),
+        B::StatusMissing { context } => i18n::tf("pulls.blocker_status_missing", "context", context),
+        B::StatusFailed { context, .. } => i18n::tf("pulls.blocker_status_failed", "context", context),
+        B::StatusPending { context, .. } => i18n::tf("pulls.blocker_status_pending", "context", context),
+        B::NotUpToDate => i18n::t("pulls.blocker_not_up_to_date").into_owned(),
+        _ => i18n::t("pulls.blocker_merge_restricted").into_owned(),
+    };
+    Blocker {
+        code: found.code(),
+        text,
+    }
+}
+
 /// Builds the merge box (see the module documentation for the rules).
 pub(crate) fn merge_box(
     header: &RepoHeader,
@@ -702,6 +728,10 @@ pub(crate) fn merge_box(
         }
         if pull.draft {
             blockers.push(blocker("draft"));
+        }
+        // The protection rules of the base branch (E11.16 to E11.18).
+        for found in &pull.blockers {
+            blockers.push(protection_blocker(found));
         }
         match &pull.mergeability {
             Mergeability::Checking => blockers.push(blocker("checking")),
@@ -843,6 +873,7 @@ async fn merge(
             delete_branch: form.get("delete_branch") == "1",
             expected_head: nonblank(form.get("expected_head")),
             expected_base: nonblank(form.get("expected_base")),
+            override_protection: form.get("override_protection") == "1",
         },
     )
     .await;

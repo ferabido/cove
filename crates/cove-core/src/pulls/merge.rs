@@ -12,8 +12,11 @@
 //!
 //! Write access to the repository's code (the decision a push gets: archived repositories, read-only
 //! tokens and private repositories included) and read access to the pull requests unit; the protection
-//! hook ([`RefProtection`](crate::code_write::RefProtection), M17) is asked for an update of the base
-//! branch and, with `delete_branch`, a deletion of the head branch. A draft cannot be merged.
+//! hook ([`RefProtection`](crate::code_write::RefProtection)) is asked for an update of the base
+//! branch and, with `delete_branch`, a deletion of the head branch. The protection rules of the base branch
+//! ([`crate::protection`], [`MergeBlocker`](super::MergeBlocker)) decide who may merge and what a merge needs;
+//! `Conflict` with the code of the first blocker otherwise, or the merge goes through with
+//! `override_protection` for an administrator the rule does not bind (recorded in the timeline). A draft cannot be merged.
 //!
 //! # Styles and identities
 //!
@@ -57,10 +60,12 @@ use cove_store::pulls as store;
 use cove_store::repos as repo_store;
 use serde::{Deserialize, Serialize};
 
-use super::{PullRequest, PullState, UNIT, codes as pull_codes, state};
+use super::{PullRequest, PullState, UNIT, blockers, codes as pull_codes, state};
 use crate::actor::{Actor, UserActor};
 use crate::code::{GIT_TIMEOUT, git_error};
-use crate::code_write::{self, RefChange, authorize_write, commit_identity, protect, record_push};
+use crate::code_write::{
+    self, RefChange, authorize_write, commit_identity, protect, protect_hook, record_push,
+};
 use crate::ctx::Ctx;
 use crate::deadline::library_deadline;
 use crate::error::{Error, Validation, codes};
@@ -269,6 +274,10 @@ pub struct MergePullRequest {
     /// The base tip the caller looked at (hexadecimal); a base elsewhere is `Conflict branch_changed`.
     #[serde(default)]
     pub expected_base: Option<String>,
+    /// Merge although the protection rules of the base branch name blockers (approvals, checks, ...). Only
+    /// an administrator the rule does not bind may; the overridden blockers are recorded in the timeline.
+    #[serde(default)]
+    pub override_protection: bool,
 }
 
 /// A merge that happened.
@@ -524,7 +533,30 @@ pub async fn merge_pull_request(
         format!("refs/heads/{}", pull.head_branch)
     };
     let delete_branch = input.delete_branch && !cross;
-    protect(ctx, actor, repo_id, &base_ref, RefChange::Update, None, &[]).await?;
+    // The base is moved by a merge, not by a direct change: the rules of its branch judge that below.
+    protect_hook(ctx, actor, repo_id, &base_ref, RefChange::Update, None, &[]).await?;
+    let guarded = blockers::evaluate(
+        ctx,
+        actor,
+        repo_id,
+        pull.issue.id,
+        &pull.base_branch,
+        &base_tip,
+        &head_tip,
+    )
+    .await?;
+    let mut overridden: Vec<String> = Vec::new();
+    if let Some(first) = guarded.blockers.first() {
+        if !input.override_protection {
+            return Err(Error::conflict(first.code()));
+        }
+        let who = crate::protection::standing(ctx, actor, repo_id).await?;
+        if !guarded.may_override(&who) {
+            return Err(Error::conflict(crate::protection::codes::OVERRIDE_NOT_ALLOWED));
+        }
+        overridden = guarded.blockers.iter().map(|b| b.code().to_owned()).collect();
+        tracing::warn!(repo = %repo_id, pull = pull.issue.number, blockers = ?overridden, "a merge overrode the protection rules");
+    }
     if delete_branch {
         protect(ctx, actor, repo_id, &head_ref, RefChange::Delete, None, &[]).await?;
     }
@@ -626,6 +658,9 @@ pub async fn merge_pull_request(
                 style.as_str(),
             )
             .await?;
+            if !overridden.is_empty() {
+                state::record_override(&mut uow, pull.issue.id, merger, &overridden).await?;
+            }
         }
         uow.commit().await?;
     }
