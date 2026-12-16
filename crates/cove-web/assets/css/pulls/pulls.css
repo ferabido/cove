@@ -113,3 +113,57 @@
 .review-comment {
   margin-top: var(--space-4);
 }
+
+/* Review on the files tab (E11.25, E11.26). */
+.diff-ln {
+  position: relative;
+}
+
+.diff-comment {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  padding: 0 var(--space-2);
+  background: var(--color-accent);
+  color: var(--color-on-accent, #fff);
+  border-radius: var(--radius-md);
+  text-decoration: none;
+}
+
+.diff-row:hover .diff-comment,
+.diff-comment:focus-visible {
+  visibility: visible;
+}
+
+.review-threads {
+  border-top: 1px solid var(--color-border);
+}
+
+.review-panel {
+  margin-block: var(--space-5);
+}
+
+.diff-scope {
+  margin-block: var(--space-4);
+  align-items: center;
+}
+
+.diff-viewed-form {
+  display: inline;
+}
+
+.review-decision-approved {
+  color: var(--color-success, inherit);
+}
+
+.review-decision-changes_requested {
+  color: var(--color-danger);
+}
+
+.reviewer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

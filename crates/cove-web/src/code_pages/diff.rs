@@ -192,6 +192,9 @@ pub(crate) struct PageUrl {
     pub(crate) path: String,
     /// Query pairs the page needs itself (a parent number, say).
     pub(crate) extra: Vec<(&'static str, String)>,
+    /// Where a line's "comment" link leads (the pull request files tab): the page URL with a query to which
+    /// `&path=..&side=..&line=..` is appended. `None`: no such links.
+    pub(crate) comment: Option<String>,
 }
 
 impl PageUrl {
@@ -199,12 +202,23 @@ impl PageUrl {
         PageUrl {
             path: path.into(),
             extra: Vec::new(),
+            comment: None,
         }
     }
 
     pub(crate) fn with_extra(mut self, key: &'static str, value: impl Into<String>) -> PageUrl {
         self.extra.push((key, value.into()));
         self
+    }
+
+    /// The base of the comment links of `path` (empty when the page has none).
+    fn comment_for(&self, path: &str) -> String {
+        self.comment.as_ref().map_or_else(String::new, |base| {
+            format!(
+                "{base}&{}",
+                serde_urlencoded::to_string([("cpath", path)]).unwrap_or_default()
+            )
+        })
     }
 
     fn url(&self, pairs: &[(&str, String)]) -> String {
@@ -308,6 +322,25 @@ pub(crate) struct FileView {
     /// The previous and the next file of the chunk, as anchors.
     pub(crate) prev: Option<String>,
     pub(crate) next: Option<String>,
+    /// The base of the "comment on this line" links (`""`: none); the template appends `&side=..&line=..`.
+    pub(crate) comment_url: String,
+    /// Trusted HTML shown after the file's table (the review threads of a pull request).
+    pub(crate) after: String,
+    /// The blob of the file's new side (empty for a deleted file): what a viewed mark refers to.
+    pub(crate) blob: String,
+    /// The server-side viewed mark of the file (pull request files tab), when the page keeps them.
+    pub(crate) viewed: Option<ViewedMark>,
+}
+
+/// A viewed mark kept on the server: the form that toggles it and its state.
+pub(crate) struct ViewedMark {
+    pub(crate) action: String,
+    /// The file is marked and has not changed since.
+    pub(crate) on: bool,
+    /// The file is marked but changed since.
+    pub(crate) stale: bool,
+    /// Where to return after the form.
+    pub(crate) back: String,
 }
 
 pub(crate) struct TotalsView {
@@ -351,6 +384,8 @@ pub(crate) struct DiffBlock {
     pub(crate) tree_more: i64,
     pub(crate) rename_limit: bool,
     pub(crate) empty: bool,
+    /// How many of the files are marked viewed on the server (pull request files tab).
+    pub(crate) viewed_total: i64,
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -469,6 +504,7 @@ pub(crate) async fn build(
         chunk_id: format!("diff-chunk-{chunk}"),
         first,
         empty: files.is_empty() && first,
+        viewed_total: 0,
         files,
         more,
         tree,
@@ -542,6 +578,10 @@ fn file_view(source: &Source<'_>, diff: &Diff, file: &DiffFile, body: Body) -> F
         continued,
         prev: None,
         next: None,
+        comment_url: source.page.comment_for(&file.path),
+        after: String::new(),
+        blob: file.new_id.clone().unwrap_or_default(),
+        viewed: None,
     }
 }
 

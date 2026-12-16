@@ -692,3 +692,24 @@ See the module documentation of `pages/pull_page.rs`: blockers (`.blocker[data-c
 blockers from the branch protection rules. One form per allowed merge style (works without script), with
 `expected_head`/`expected_base` so a push in between is refused. Conflicts of a merge or of an update-branch come
 back as `#merge-notice` with the file list.
+
+### Reviews on the files tab (E11.25)
+
+`pages/pull_review.rs` (module documentation has the routes). The diff component got review hooks, all off
+for pages that do not set them: `PageUrl::comment` makes every line number a "+" link to
+`?cpath=..&side=..&line=..#review-form`; `FileView::after` is trusted HTML shown after a file's table (the
+threads); `FileView::viewed` renders the viewed form (see below). Comments go to the viewer's pending review
+(`mode=review`, which starts one when needed) or are published at once (`mode=single`); the panel finishes or
+discards the pending review; threads have reply and resolve/reopen forms. A refused form re-renders the files
+tab with status 422 and the comment text. The conversation shows submitted reviews and replies as cards with
+their threads, and the sidebar the review decision, reviewers and open requests with a request form
+(user names; teams stay a service/MCP feature). Lines of scoped diffs (commit, range) and the context expansion
+fragments have no comment links.
+
+### Review experience (E11.26)
+
+Viewed marks are server-side (`pull_viewed_files`, migration 0077): one form per file, the mark stores the
+file's blob id, so a file that changed shows `[data-viewed-stale]` and counts as not viewed. The script marks of
+the plain diff component (local storage) stay for pages without server marks. The scope form
+(`?scope=since-review|commit:<id>`, `?from=&to=`) chooses what the diff shows; "since my last review" needs a
+submitted review of the viewer whose commit is not the head. j/k (next/previous file) come from `diff.js`.

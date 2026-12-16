@@ -209,6 +209,7 @@ pub(crate) fn head_view(header: &RepoHeader, pull: &PullRequest, tab: Tab, can_e
 pub(crate) struct PullPage {
     pub(crate) head: HeadView,
     pub(crate) merge: MergeBox,
+    pub(crate) reviews: Option<super::pull_review::ReviewSidebar>,
 }
 
 /// Loads what the conversation page adds (called by `issue_page::build` for a pull request); `None` when the
@@ -260,9 +261,11 @@ pub(crate) async fn load(
         },
         notice,
     );
+    let reviews = super::pull_review::sidebar(header, &pull, summary.as_ref(), header.can_write);
     Some(PullPage {
         head: head_view(header, &pull, Tab::Conversation, can_triage),
         merge,
+        reviews,
     })
 }
 

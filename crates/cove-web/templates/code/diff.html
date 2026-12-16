@@ -43,7 +43,16 @@
 <span class="diff-file-nav">
 {%- if let Some(p) = f.prev %}<a href="#{{ p }}" data-diff-prev aria-label="{{ crate::i18n::t("diff.prev_file") }}">{{ m::icon_sm("chevron-left") }}</a>{% endif %}
 {%- if let Some(n) = f.next %}<a href="#{{ n }}" data-diff-next aria-label="{{ crate::i18n::t("diff.next_file") }}">{{ m::icon_sm("chevron-right") }}</a>{% endif %}
+{%- if let Some(v) = f.viewed %}
+<form method="post" action="{{ v.action }}" class="diff-viewed-form" data-viewed-form>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="path" value="{{ f.path }}"><input type="hidden" name="back" value="{{ v.back }}">
+<input type="hidden" name="viewed" value="{% if v.on %}0{% else %}1{% endif %}">
+<button class="btn btn-sm{% if v.on %} is-on{% endif %}" type="submit" aria-pressed="{% if v.on %}true{% else %}false{% endif %}">{% if v.on %}{{ crate::i18n::t("pulls.viewed_on") }}{% else %}{{ crate::i18n::t("pulls.viewed_off") }}{% endif %}</button>
+{%- if v.stale %} <span class="badge" data-viewed-stale>{{ crate::i18n::t("pulls.viewed_stale") }}</span>{% endif %}
+</form>
+{%- else %}
 <label class="diff-viewed" hidden><input type="checkbox" data-viewed="{{ f.path }}"> {{ crate::i18n::t("diff.viewed") }}</label>
+{%- endif %}
 </span>
 </summary>
 {%- if f.continued %}<p class="diff-note muted">{{ crate::i18n::t("diff.continued") }}</p>{% endif %}
@@ -66,7 +75,7 @@
 {%- if let Some(h) = s.hunk %}
 <tbody class="diff-hunk">
 <tr class="diff-hunk-head"><td colspan="4"><code>{{ h.header }}</code></td></tr>
-{%- if diff.split %}{{ d::split_rows(&h.split) }}{% else %}{{ d::unified_rows(&h.rows) }}{% endif %}
+{%- if diff.split %}{{ d::split_rows(&h.split, f.comment_url) }}{% else %}{{ d::unified_rows(&h.rows, f.comment_url) }}{% endif %}
 {%- if h.truncated %}<tr class="diff-hunk-cut"><td colspan="4" class="muted">{{ crate::i18n::t("diff.hunk_cut") }}</td></tr>{% endif %}
 </tbody>
 {%- endif %}
@@ -75,6 +84,7 @@
 </div>
 {%- endif %}
 {%- if f.continues %}<p class="diff-note muted">{{ crate::i18n::t("diff.continues") }}</p>{% endif %}
+{%- if !f.after.is_empty() %}{{ f.after|safe }}{% endif %}
 </details>
 {%- endfor %}
 {%- if let Some(more) = diff.more %}

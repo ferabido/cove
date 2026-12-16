@@ -136,6 +136,26 @@
 {%- endif %}
 </div>
 <aside class="issue-sidebar" id="sidebar" aria-label="{{ crate::i18n::t("issue.sidebar") }}">
+{%- if let Some(pv) = pull %}{% if let Some(rv) = pv.reviews %}
+<section class="side-section" id="side-reviews">
+<h3>{{ crate::i18n::t("pulls.reviewers") }}</h3>
+<p class="review-decision review-decision-{{ rv.decision }}" id="review-decision">{{ rv.decision_label }}</p>
+<ul class="plain-list" id="reviewer-list">
+{%- for r in rv.reviewers %}<li class="reviewer reviewer-{{ r.state }}"><img class="avatar avatar-sm" src="{{ r.avatar }}" width="20" height="20" alt=""> {{ r.name }} <span class="muted">{{ r.label }}{% if r.stale %} · {{ crate::i18n::t("pulls.reviewer_stale") }}{% endif %}</span></li>{% endfor %}
+{%- for q in rv.requested %}<li class="reviewer reviewer-requested">{{ q.name }} <span class="muted">{{ crate::i18n::t("pulls.reviewer_requested") }}</span>
+{%- if rv.can_request %}<form method="post" action="{{ rv.action }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="name" value="{{ q.value }}">{% if q.team %}<input type="hidden" name="team" value="1">{% endif %}<button class="btn btn-sm" type="submit">{{ crate::i18n::t("pulls.remove_request") }}</button></form>{% endif %}</li>{% endfor %}
+</ul>
+{%- if rv.reviewers.is_empty() && rv.requested.is_empty() %}<p class="muted">{{ crate::i18n::t("pulls.no_reviewers") }}</p>{% endif %}
+{%- if rv.can_request %}
+<form method="post" action="{{ rv.action }}" class="stack" id="request-review-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="label" for="request-users">{{ crate::i18n::t("pulls.request_users") }}</label>
+<input class="input" id="request-users" name="users" autocomplete="off" required>
+<button class="btn btn-sm" type="submit" id="request-review">{{ crate::i18n::t("pulls.request_review") }}</button>
+</form>
+{%- endif %}
+</section>
+{%- endif %}{% endif %}
 <section class="side-section" id="side-labels">
 <h3>{{ crate::i18n::t("issues.labels") }}</h3>
 {%- if can_organize %}
