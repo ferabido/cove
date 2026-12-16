@@ -1,6 +1,6 @@
 //! Git side of pull requests (E11.1, E11.3; docs/dev/pulls.md): keeping `refs/pull/<n>/head`, looking at
 //! the two branches of a pull request, and the in-memory merge check. Typed operations on
-//! [`RepoStorage`](crate::RepoStorage); nothing touches a work tree, an index or a temporary clone (the
+//! [`RepoStorage`]; nothing touches a work tree, an index or a temporary clone (the
 //! merge check writes the merged blobs and trees it builds into the object store, as the library's
 //! `merge_trees` does, and moves no reference).
 

@@ -134,6 +134,22 @@ pub struct IssueQuery {
     pub sort: IssueSort,
     /// The direction; `None`: descending (newest or largest first).
     pub order: Option<SortOrder>,
+    /// What only pull requests have (E11.6); set by `crate::pulls`, ignored for issues.
+    #[serde(skip)]
+    pub(crate) pull: PullConditions,
+}
+
+/// The conditions of a list of pull requests that are not issue filters (`crate::pulls::list_pull_requests`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PullConditions {
+    /// `Some(true)`: merged; `Some(false)`: not merged.
+    pub(crate) merged: Option<bool>,
+    /// Drafts or not.
+    pub(crate) draft: Option<bool>,
+    /// From this head branch.
+    pub(crate) head: Option<String>,
+    /// Into this base branch.
+    pub(crate) base: Option<String>,
 }
 
 impl Default for IssueQuery {
@@ -162,6 +178,7 @@ impl Default for IssueQuery {
             no_project: false,
             sort: IssueSort::Updated,
             order: None,
+            pull: PullConditions::default(),
         }
     }
 }
@@ -243,7 +260,7 @@ fn prepare(query: &IssueQuery, now: Timestamp) -> Result<Prepared, Error> {
     })
 }
 
-fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> IssueFilter<'a> {
+fn filter<'a>(query: &'a IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> IssueFilter<'a> {
     let mut filter = IssueFilter::new(scope, query.kind.as_db());
     filter.closed = match query.state {
         StateFilter::Open => Some(false),
@@ -264,6 +281,12 @@ fn filter<'a>(query: &IssueQuery, prepared: &'a Prepared, scope: Where<'a>) -> I
     filter.mentioned_lower_name = prepared.mentioned.as_deref();
     filter.project = query.project.filter(|_| !query.no_project);
     filter.no_project = query.no_project;
+    filter.pull = cove_store::pulls::PullFilter {
+        merged: query.pull.merged,
+        draft: query.pull.draft,
+        head_branch: query.pull.head.as_deref(),
+        base_branch: query.pull.base.as_deref(),
+    };
     filter.due = cove_store::issue_flags::DueFilter {
         before: query.due_before,
         after: query.due_after,

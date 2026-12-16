@@ -818,3 +818,357 @@ async fn a_head_reachable_from_the_base_is_already_merged() {
     assert_eq!(now.base_commit, now.head_commit);
     assert_eq!(w.check(1).await, pulls::Mergeability::AlreadyMerged);
 }
+
+// ---------------------------------------------------------------------------------------------------
+// E11.6: queries
+
+fn paths(diff: &crate::code::Diff) -> Vec<&str> {
+    diff.files.items.iter().map(|f| f.path.as_str()).collect()
+}
+
+#[tokio::test]
+async fn lists_filter_by_state_draft_head_and_base_inside_the_query_budget() {
+    let w = World::new().await;
+    w.branch("open-one", "o1.txt", "1\n", "Open one").await;
+    w.branch("open-two", "o2.txt", "2\n", "Open two").await;
+    w.branch("to-merge", "m.txt", "m\n", "To merge").await;
+    w.branch("to-close", "c.txt", "c\n", "To close").await;
+    code_write::create_branch(
+        w.ctx(),
+        &w.alice,
+        CreateBranch {
+            repo: w.repo.clone(),
+            name: "release".into(),
+            start: None,
+        },
+    )
+    .await
+    .unwrap();
+    let p1 = w.open("open-one").await;
+    let p2 = w.open("open-two").await;
+    let merged = w.open("to-merge").await;
+    let closed = w.open("to-close").await;
+    let into_release = w.open_pair("open-one", "release").await;
+    pulls::update_pull_request(
+        w.ctx(),
+        &w.alice,
+        pulls::UpdatePullRequest {
+            pull: IssueRef::new(w.repo.clone(), p2.issue.number),
+            title: None,
+            body: None,
+            draft: Some(true),
+            base: None,
+        },
+    )
+    .await
+    .unwrap();
+    // Merged: what the merge service of E11.4 will store.
+    issues::close_issue(
+        w.ctx(),
+        &w.alice,
+        IssueRef::new(w.repo.clone(), merged.issue.number),
+        issues::StateReason::Completed,
+    )
+    .await
+    .unwrap();
+    let mut tx = w.ctx().store().write().await.unwrap();
+    cove_store::pulls::set_merged(&mut tx, merged.issue.id, Some(w.f.alice), None, w.ctx().now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    issues::close_issue(
+        w.ctx(),
+        &w.alice,
+        IssueRef::new(w.repo.clone(), closed.issue.number),
+        issues::StateReason::NotPlanned,
+    )
+    .await
+    .unwrap();
+
+    let list =
+        |state: pulls::PullStateFilter, draft: Option<bool>, head: Option<&str>, base: Option<&str>| {
+            let mut q = pulls::ListPullRequests::in_repo(w.repo.clone());
+            q.state = state;
+            q.draft = draft;
+            q.head = head.map(str::to_owned);
+            q.base = base.map(str::to_owned);
+            let ctx = w.ctx().clone();
+            let actor = w.alice.clone();
+            async move {
+                pulls::list_pull_requests(&ctx, &actor, q, PageRequest::first())
+                    .await
+                    .unwrap()
+                    .items
+                    .into_iter()
+                    .map(|p| p.listed.issue.number)
+                    .collect::<Vec<_>>()
+            }
+        };
+    use pulls::PullStateFilter as S;
+    let sorted = |mut v: Vec<i64>| {
+        v.sort();
+        v
+    };
+    assert_eq!(
+        sorted(list(S::Open, None, None, None).await),
+        vec![p1.issue.number, p2.issue.number, into_release.issue.number]
+    );
+    assert_eq!(list(S::Merged, None, None, None).await, vec![merged.issue.number]);
+    assert_eq!(list(S::Closed, None, None, None).await, vec![closed.issue.number]);
+    assert_eq!(
+        sorted(list(S::Finished, None, None, None).await),
+        vec![merged.issue.number, closed.issue.number]
+    );
+    assert_eq!(list(S::All, None, None, None).await.len(), 5);
+    assert_eq!(list(S::Open, Some(true), None, None).await, vec![p2.issue.number]);
+    assert_eq!(list(S::Open, Some(false), None, None).await.len(), 2);
+    assert_eq!(
+        sorted(list(S::Open, None, Some("open-one"), None).await),
+        vec![p1.issue.number, into_release.issue.number]
+    );
+    assert_eq!(
+        list(S::Open, None, None, Some("release")).await,
+        vec![into_release.issue.number]
+    );
+    // The issue filters apply too (here: the author and the text).
+    let mut q = pulls::ListPullRequests::in_repo(w.repo.clone());
+    q.filters.text = Some("two".into());
+    let by_text = pulls::list_pull_requests(w.ctx(), &w.alice, q, PageRequest::first())
+        .await
+        .unwrap();
+    assert_eq!(by_text.items.len(), 1);
+    let item = &by_text.items[0];
+    assert_eq!((item.pull_state, item.draft), (PullState::Open, true));
+    assert_eq!(item.head_branch, "open-two");
+    // Counts ignore the state: merged pull requests count as closed.
+    let counts = pulls::count_pull_requests(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullRequests::in_repo(w.repo.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!((counts.open, counts.closed), (3, 2));
+    // Issues never show up in a list of pull requests, and the other way round.
+    issues::create_issue(
+        w.ctx(),
+        &w.alice,
+        issues::CreateIssue {
+            repo: w.repo.clone(),
+            title: "plain".into(),
+            body: String::new(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(list(S::All, None, None, None).await.len(), 5);
+
+    // The budget: the repository, the page and the pull request columns of the page.
+    let (page, queries) = cove_store::count_queries(pulls::list_pull_requests(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullRequests::in_repo(w.repo.clone()),
+        PageRequest::first(),
+    ))
+    .await;
+    assert_eq!(page.unwrap().items.len(), 3);
+    assert!(queries <= 3, "{queries} queries");
+    // Across repositories: one query for the page, one for the columns.
+    let (page, queries) = cove_store::count_queries(pulls::list_pull_requests(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullRequests::default(),
+        PageRequest::first(),
+    ))
+    .await;
+    assert_eq!(page.unwrap().items.len(), 3);
+    assert!(queries <= 2, "{queries} queries");
+    // Another repository's pull requests are not in the list of this one, and a switched-off unit hides all.
+    pulls::set_pull_requests_enabled(w.ctx(), &w.alice, w.repo.clone(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        pulls::list_pull_requests(
+            w.ctx(),
+            &w.alice,
+            pulls::ListPullRequests::in_repo(w.repo.clone()),
+            PageRequest::first()
+        )
+        .await
+        .err(),
+        Some(Error::NotFound)
+    );
+    let all = pulls::list_pull_requests(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullRequests::default(),
+        PageRequest::first(),
+    )
+    .await
+    .unwrap();
+    assert!(all.items.is_empty());
+}
+
+#[tokio::test]
+async fn commits_and_diffs_of_a_pull_request_whole_per_commit_and_per_range() {
+    let w = World::new().await;
+    let c1 = w.branch("feature", "b.txt", "b\n", "First").await;
+    let c2 = w.push("feature", "c.txt", "c\n", "Second").await;
+    let c3 = w.push("feature", "a.txt", "one\nTWO\nthree\n", "Third").await;
+    // The base moves on: its commits are not the pull request's.
+    w.push("main", "m.txt", "m\n", "Main moves").await;
+    let pull = w.open("feature").await;
+    let number = pull.issue.number;
+    let at = IssueRef::new(w.repo.clone(), number);
+
+    // Commits, newest first, paged.
+    let first = pulls::list_pull_commits(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullCommits {
+            pull: at.clone(),
+            with_total: true,
+            page: PageRequest::first().with_limit(2),
+        },
+    )
+    .await
+    .unwrap();
+    let ids: Vec<&str> = first.commits.items.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, [c3.as_str(), c2.as_str()]);
+    assert_eq!(first.total.as_ref().map(|t| t.count), Some(3));
+    let rest = pulls::list_pull_commits(
+        w.ctx(),
+        &w.alice,
+        pulls::ListPullCommits {
+            pull: at.clone(),
+            with_total: false,
+            page: PageRequest::after(first.commits.next_cursor.clone().unwrap()).with_limit(2),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        rest.commits
+            .items
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        [c1.as_str()]
+    );
+    assert!(rest.commits.next_cursor.is_none());
+
+    let diff = |scope: pulls::DiffScope| {
+        let (ctx, actor, at) = (w.ctx().clone(), w.alice.clone(), at.clone());
+        async move {
+            pulls::get_pull_diff(
+                &ctx,
+                &actor,
+                pulls::PullDiffRequest {
+                    pull: at,
+                    scope,
+                    view: crate::code::DiffView::default(),
+                },
+            )
+            .await
+        }
+    };
+    // The whole pull request: what the head did since the merge base, not what the base did.
+    let whole = diff(pulls::DiffScope::Whole).await.unwrap();
+    assert_eq!(paths(&whole.diff), ["a.txt", "b.txt", "c.txt"]);
+    assert_eq!(whole.merge_base.as_deref(), Some(w.main.as_str()));
+    assert_eq!(whole.head_commit, c3);
+    // One commit.
+    let one = diff(pulls::DiffScope::Commit { commit: c2.clone() })
+        .await
+        .unwrap();
+    assert_eq!(paths(&one.diff), ["c.txt"]);
+    // A range: the commits after the first, up to the third.
+    let range = diff(pulls::DiffScope::Range {
+        from: Some(c1.clone()),
+        to: c3.clone(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(paths(&range.diff), ["a.txt", "c.txt"]);
+    // From the start of the pull request.
+    let start = diff(pulls::DiffScope::Range {
+        from: None,
+        to: c2.clone(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(paths(&start.diff), ["b.txt", "c.txt"]);
+    // Abbreviated ids work; commits of the base and wrong orders are refused.
+    let short = diff(pulls::DiffScope::Commit {
+        commit: c1[..10].to_owned(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(paths(&short.diff), ["b.txt"]);
+    assert_eq!(
+        diff(pulls::DiffScope::Commit {
+            commit: w.main.clone()
+        })
+        .await
+        .err(),
+        Some(Error::invalid("commit", "not_in_pull"))
+    );
+    assert_eq!(
+        diff(pulls::DiffScope::Range {
+            from: Some(c3.clone()),
+            to: c1.clone()
+        })
+        .await
+        .err(),
+        Some(Error::invalid("range", "order"))
+    );
+    assert_eq!(
+        diff(pulls::DiffScope::Commit { commit: "zz".into() }).await.err(),
+        Some(Error::invalid("commit", crate::codes::INVALID))
+    );
+    // Not readable: a private repository answers not found to strangers.
+    let stranger = user(w.f.bob, false);
+    let preview =
+        crate::repos::preview_visibility_change(w.ctx(), &w.alice, w.repo.clone(), Visibility::Private)
+            .await
+            .unwrap();
+    crate::repos::change_visibility(
+        w.ctx(),
+        &w.alice,
+        crate::repos::ChangeVisibility {
+            repo: w.repo.clone(),
+            visibility: Visibility::Private,
+            confirm: preview.confirm,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        pulls::get_pull_diff(
+            w.ctx(),
+            &stranger,
+            pulls::PullDiffRequest {
+                pull: at.clone(),
+                scope: pulls::DiffScope::Whole,
+                view: crate::code::DiffView::default()
+            }
+        )
+        .await
+        .err(),
+        Some(Error::NotFound)
+    );
+    assert_eq!(
+        pulls::list_pull_commits(
+            w.ctx(),
+            &stranger,
+            pulls::ListPullCommits {
+                pull: at,
+                with_total: false,
+                page: PageRequest::first()
+            }
+        )
+        .await
+        .err(),
+        Some(Error::NotFound)
+    );
+}

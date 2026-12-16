@@ -3,7 +3,7 @@
 //!
 //! # What the commits suggest
 //!
-//! The commits of the head that the base lacks (at most [`SUGGEST_COMMITS`] are looked at):
+//! The commits of the head that the base lacks (at most `SUGGEST_COMMITS` (50) are looked at):
 //!
 //! - **one commit**: its subject is the title and the rest of its message the body (as Gitea and GitHub do);
 //! - **several**: the head branch name is the title (`-` and `_` become spaces, the first letter is
@@ -79,9 +79,9 @@ pub struct PullSuggestion {
     pub title: String,
     /// The suggested body.
     pub body: String,
-    /// The number of commits the head has that the base lacks, up to [`SUGGEST_COMMITS`].
+    /// The number of commits the head has that the base lacks, up to `SUGGEST_COMMITS` (50).
     pub commits: u32,
-    /// There are more commits than [`SUGGEST_COMMITS`].
+    /// There are more commits than `SUGGEST_COMMITS` (50).
     pub more_commits: bool,
     /// The head tip.
     pub head_commit: String,
