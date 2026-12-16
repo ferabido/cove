@@ -63,6 +63,34 @@
   },
   "output": {
     "$defs": {
+      "CommitBrief": {
+        "description": "A pushed commit that mentions an issue (a closing keyword or a plain mention).",
+        "properties": {
+          "action": {
+            "description": "What the push did: `reference`, `close` (a closing keyword on the default branch) or `reopen`.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The commit id (hex).",
+            "type": "string"
+          },
+          "repository": {
+            "description": "`owner/name` of the repository the commit is in.",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "The first line of the commit message (user content)."
+          }
+        },
+        "required": [
+          "repository",
+          "id",
+          "summary",
+          "action"
+        ],
+        "type": "object"
+      },
       "LabelBrief": {
         "description": "A label on an issue.",
         "properties": {
@@ -239,6 +267,10 @@
           "body": {
             "$ref": "#/$defs/Untrusted",
             "description": "A comment's text (user content), cut when long."
+          },
+          "commit": {
+            "$ref": "#/$defs/CommitBrief",
+            "description": "`commit_referenced`: the pushed commit that mentions this issue."
           },
           "created_at": {
             "description": "When (RFC 3339, UTC).",

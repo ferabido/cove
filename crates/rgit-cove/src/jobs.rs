@@ -53,6 +53,20 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                 }
             })
     });
+    registry.register(
+        cove_core::issues::COMMIT_REFS_JOB,
+        |ctx: Ctx, job: Job| async move {
+            cove_core::issues::run_commit_refs_job(&ctx, &job.payload)
+                .await
+                .map_err(|failure| {
+                    if failure.retryable {
+                        JobError::retryable(failure.message)
+                    } else {
+                        JobError::permanent(failure.message)
+                    }
+                })
+        },
+    );
     registry
 }
 

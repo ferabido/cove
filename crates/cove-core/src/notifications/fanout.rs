@@ -197,6 +197,11 @@ pub async fn process(ctx: &Ctx, envelope: &Envelope) -> Result<Option<Fanout>, E
             auto_watch(ctx, added.repository, added.user, envelope.at).await?;
             Ok(None)
         }
+        // Closing keywords and reference events of the pushed commits (E10.8): a job does the work.
+        Event::RepositoryPushed(pushed) => {
+            crate::issues::on_commit_push(ctx, envelope.actor.user(), pushed).await;
+            Ok(None)
+        }
         event => match cause_of(event) {
             Some((cause, change, comment)) => fan_out(ctx, envelope, cause, change, comment).await,
             None => Ok(None),

@@ -477,6 +477,9 @@ pub struct TimelineItem {
     /// `referenced`: the issue or pull request that mentions this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referenced_by: Option<ReferenceBrief>,
+    /// `commit_referenced`: the pushed commit that mentions this issue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<CommitBrief>,
     /// `locked`: why (`off_topic`, `too_heated`, `resolved`, `spam`); absent when none given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_reason: Option<String>,
@@ -508,6 +511,19 @@ pub struct ReferenceBrief {
     pub comment_id: Option<i64>,
 }
 
+/// A pushed commit that mentions an issue (a closing keyword or a plain mention).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CommitBrief {
+    /// `owner/name` of the repository the commit is in.
+    pub repository: String,
+    /// The commit id (hex).
+    pub id: String,
+    /// The first line of the commit message (user content).
+    pub summary: Untrusted,
+    /// What the push did: `reference`, `close` (a closing keyword on the default branch) or `reopen`.
+    pub action: String,
+}
+
 impl TimelineItem {
     fn from_entry(entry: TimelineEntry) -> TimelineItem {
         let mut item = TimelineItem {
@@ -524,6 +540,7 @@ impl TimelineItem {
             milestone: None,
             assignee: None,
             referenced_by: None,
+            commit: None,
             lock_reason: None,
             due_from: None,
             due_to: None,
@@ -582,6 +599,26 @@ impl TimelineItem {
                     comment_id: source.comment.map(|id| id.get()),
                 });
                 "referenced"
+            }
+            TimelineEvent::CommitReferenced {
+                owner,
+                repository,
+                commit,
+                summary,
+                action,
+            } => {
+                item.commit = Some(CommitBrief {
+                    repository: format!("{owner}/{repository}"),
+                    id: commit,
+                    summary: Untrusted::bounded(&summary, TEXT_BYTES),
+                    action: match action {
+                        issues::CommitAction::Close => "close",
+                        issues::CommitAction::Reopen => "reopen",
+                        _ => "reference",
+                    }
+                    .to_owned(),
+                });
+                "commit_referenced"
             }
             TimelineEvent::Pinned => "pinned",
             TimelineEvent::Unpinned => "unpinned",
