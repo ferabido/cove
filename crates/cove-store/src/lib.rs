@@ -14,6 +14,7 @@
 mod grants;
 
 pub mod account;
+pub mod attachments;
 pub mod audit;
 pub mod auth_sources;
 pub mod collaborators;
@@ -49,6 +50,7 @@ pub mod protection;
 pub mod pull_marks;
 pub mod pulls;
 pub mod reactions;
+pub mod releases;
 pub mod registration;
 pub mod repos;
 pub mod reviews;

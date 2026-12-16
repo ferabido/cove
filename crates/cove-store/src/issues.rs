@@ -171,6 +171,18 @@ pub async fn get_by_number<'e>(
     Ok(row)
 }
 
+/// The issue (or pull request) with this id.
+pub async fn get_by_id<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: IssueId,
+) -> Result<Option<IssueRow>, StoreError> {
+    let row = sqlx::query_as(concat!("SELECT ", issue_columns!(), " WHERE i.id = $1"))
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(row)
+}
+
 /// The pinned issues of `repo` in the order of their positions (E10.16).
 pub async fn pinned_issues<'e>(
     executor: impl Executor<'e, Database = Sqlite>,

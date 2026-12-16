@@ -1,6 +1,8 @@
 //! Tests of the services against temporary databases.
 
 mod account_deletion;
+mod archives;
+mod attachments;
 mod audit;
 mod auth_sources;
 mod bootstrap;
@@ -50,6 +52,7 @@ mod pulls_marks;
 mod pulls_merge;
 mod pulls_reviews;
 mod pulls_update_branch;
+mod releases;
 mod registration;
 mod repos;
 mod repos_access;
@@ -120,7 +123,7 @@ impl TestCtx {
             enabled: true,
             ..Default::default()
         };
-        Self::build_with(events, None, mail, None, None).await
+        Self::build_with(events, None, mail, None, None, None).await
     }
 
     /// With an HTTP client for authentication sources.
@@ -130,6 +133,7 @@ impl TestCtx {
             None,
             crate::mail::MailPolicy::default(),
             Some(http),
+            None,
             None,
         )
         .await
@@ -143,12 +147,30 @@ impl TestCtx {
             crate::mail::MailPolicy::default(),
             None,
             Some(sender),
+            None,
+        )
+        .await
+    }
+
+    /// With the policies of attachments and of the archive cache (limits, a small cache).
+    pub async fn with_file_policies(
+        events: EventBus,
+        attachments: crate::attachments::AttachmentPolicy,
+        archives: crate::archives::ArchivePolicy,
+    ) -> Self {
+        Self::build_with(
+            events,
+            None,
+            crate::mail::MailPolicy::default(),
+            None,
+            None,
+            Some((attachments, archives)),
         )
         .await
     }
 
     async fn build(events: EventBus, fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>) -> Self {
-        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None, None).await
+        Self::build_with(events, fetcher, crate::mail::MailPolicy::default(), None, None, None).await
     }
 
     async fn build_with(
@@ -157,6 +179,7 @@ impl TestCtx {
         mail: crate::mail::MailPolicy,
         http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
         sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+        files: Option<(crate::attachments::AttachmentPolicy, crate::archives::ArchivePolicy)>,
     ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
@@ -174,6 +197,9 @@ impl TestCtx {
         }
         if let Some(sender) = sender {
             builder = builder.webhook_sender(sender);
+        }
+        if let Some((attachments, archives)) = files {
+            builder = builder.attachment_policy(attachments).archive_policy(archives);
         }
         let ctx = builder.build().await.unwrap();
         Self {

@@ -31,8 +31,8 @@ use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
 use cove_store::ids::{
-    CommentId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId, ProjectId, RepoId, SessionId,
-    SshKeyId, TeamId, UserId,
+    CommentId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId, ProjectId, ReleaseId, RepoId,
+    SessionId, SshKeyId, TeamId, UserId,
 };
 use serde::Serialize;
 use tokio::sync::Notify;
@@ -73,6 +73,13 @@ pub enum Event {
     CollaboratorChanged(CollaboratorChanged),
     /// A collaborator was removed, or left.
     CollaboratorRemoved(CollaboratorRemoved),
+    /// A release was published (made public: created as no draft, or a draft was published).
+    ReleasePublished(ReleaseChange),
+    /// A release's title, notes, tag or flags changed (a draft that is saved, a published release that is
+    /// edited, a file added or removed).
+    ReleaseUpdated(ReleaseChange),
+    /// A release was deleted.
+    ReleaseDeleted(ReleaseChange),
     /// A user starred a repository.
     RepositoryStarred(RepositoryStarred),
     /// A user took their star back.
@@ -246,6 +253,9 @@ impl Event {
             Self::CollaboratorAdded(_) => "repository.collaborator_added",
             Self::CollaboratorChanged(_) => "repository.collaborator_changed",
             Self::CollaboratorRemoved(_) => "repository.collaborator_removed",
+            Self::ReleasePublished(_) => "release.published",
+            Self::ReleaseUpdated(_) => "release.updated",
+            Self::ReleaseDeleted(_) => "release.deleted",
             Self::RepositoryStarred(_) => "repository.starred",
             Self::RepositoryUnstarred(_) => "repository.unstarred",
             Self::OrganizationCreated(_) => "organization.created",
@@ -642,6 +652,35 @@ impl CollaboratorRemoved {
             user,
             role,
             left,
+        }
+    }
+}
+
+/// What happened to a release (E12.7): ids and the tag, never the notes (the payload of a webhook reads
+/// the current state when it is cut).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ReleaseChange {
+    /// The repository.
+    pub repository: RepoId,
+    /// The release.
+    pub release: ReleaseId,
+    /// The tag of the release.
+    pub tag: String,
+    /// Whether the release is a draft after the change.
+    pub draft: bool,
+    /// Whether it is a pre-release after the change.
+    pub prerelease: bool,
+}
+
+impl ReleaseChange {
+    pub(crate) fn new(repository: RepoId, release: ReleaseId, tag: &str, draft: bool, prerelease: bool) -> Self {
+        Self {
+            repository,
+            release,
+            tag: tag.to_owned(),
+            draft,
+            prerelease,
         }
     }
 }

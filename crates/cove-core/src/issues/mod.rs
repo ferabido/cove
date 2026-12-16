@@ -45,6 +45,7 @@
 //! (closing a closed issue, an edit to the same text) publishes nothing.
 
 pub(crate) mod assignees;
+mod attach;
 mod bulk;
 mod closing;
 mod commit_refs;
@@ -99,6 +100,10 @@ pub use milestones::{
 pub use org_labels::{
     CreateOrgLabel, UpdateOrgLabel, create_org_label, delete_org_label, get_org_label, list_org_labels,
     update_org_label,
+};
+pub use attach::{
+    AttachmentTarget, IssueAttachmentUpload, add_issue_attachment, attach_files, begin_issue_attachment,
+    get_issue_attachment, list_issue_attachments, list_thread_attachments,
 };
 pub use reactions::{
     REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,

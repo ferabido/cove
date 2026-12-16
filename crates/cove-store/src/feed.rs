@@ -133,6 +133,8 @@ pub async fn read<'e>(
         " AND (f.thread_kind IS NULL OR (f.thread_kind = 'issue' AND r.issues_enabled = 1) \
          OR (f.thread_kind = 'pull_request' AND r.pull_requests_enabled = 1))",
     );
+    // The releases of a repository whose releases unit is off are not part of its feed (E12.7).
+    query.push(" AND (f.kind NOT LIKE 'release.%' OR r.releases_enabled = 1)");
     if let Some(repository) = read.repository {
         query.push(" AND f.repository_id = ").push_bind(repository);
     }

@@ -126,3 +126,13 @@ pub type CommitStatusId = Id<CommitStatusMarker>;
 pub enum ProtectionRuleMarker {}
 /// The id of a protection rule.
 pub type ProtectionRuleId = Id<ProtectionRuleMarker>;
+
+/// Marker of the releases (table `releases`, migration 0110).
+pub enum ReleaseMarker {}
+/// The id of a release.
+pub type ReleaseId = Id<ReleaseMarker>;
+
+/// Marker of the attachments (table `attachments`, migration 0111).
+pub enum AttachmentMarker {}
+/// The id of an attachment: a file of a release, an issue or a comment.
+pub type AttachmentId = Id<AttachmentMarker>;
