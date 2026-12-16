@@ -147,6 +147,7 @@ async fn a_pull_request_from_a_fork_is_tracked_checked_and_merged_in_the_base() 
             delete_branch: true,
             expected_head: None,
             expected_base: None,
+            override_protection: false,
         },
     )
     .await
@@ -229,6 +230,7 @@ async fn a_pull_request_survives_the_deletion_of_the_fork() {
             delete_branch: false,
             expected_head: None,
             expected_base: None,
+            override_protection: false,
         },
     )
     .await
