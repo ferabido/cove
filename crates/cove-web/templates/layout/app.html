@@ -18,6 +18,7 @@
 <span class="app-nav"></span>
 {%- endif %}
 <div class="app-header-actions">
+<form class="app-search input-search" action="/search" method="get" role="search">{{ m::icon("search") }}<input class="input" type="search" name="q" id="header-search" placeholder="{{ crate::i18n::t("app.search") }}" aria-label="{{ crate::i18n::t("app.search") }}" maxlength="200"></form>
 {%- if let Some(user) = shell.user %}
 <a class="btn btn-ghost btn-sm notification-link" id="notifications-link" href="/notifications"{% if shell.active == "notifications" %} aria-current="page"{% endif %} aria-label="{% if shell.unread > 0 %}{{ crate::i18n::tn("app.nav_notifications_unread", shell.unread) }}{% else %}{{ crate::i18n::t("app.nav_notifications") }}{% endif %}">{{ m::icon("bell") }}{% if shell.unread > 0 %}<span class="counter" id="notifications-count">{{ shell.unread }}</span>{% endif %}</a>
 <details class="menu">

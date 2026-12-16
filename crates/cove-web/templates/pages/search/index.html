@@ -1,0 +1,63 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{% if searched %}{{ q }} · {% endif %}{{ crate::i18n::t("search.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("search.title") }}</h1></div>
+<form class="cluster dashboard-filter" method="get" action="/search" id="search-form" role="search">
+<div class="input-search">{{ m::icon("search") }}
+<input class="input" type="search" name="q" value="{{ q }}" placeholder="{{ crate::i18n::t("search.placeholder") }}" aria-label="{{ crate::i18n::t("search.placeholder") }}" maxlength="200" autofocus></div>
+{%- if !kind.is_empty() %}<input type="hidden" name="kind" value="{{ kind }}">{%- endif %}
+<button class="btn" type="submit">{{ crate::i18n::t("search.submit") }}</button>
+</form>
+<nav class="tabs" aria-label="{{ crate::i18n::t("search.tabs") }}">
+{%- for tab in tabs %}
+<a class="tab" href="{{ tab.href }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+{%- endfor %}
+</nav>
+<div id="search-results">
+{%- if !searched %}
+<section class="box"><div class="box-body">
+<h2>{{ crate::i18n::t("search.help_title") }}</h2>
+<p>{{ crate::i18n::t("search.help_intro") }}</p>
+<ul class="search-help">
+<li><code>repo:owner/name</code> {{ crate::i18n::t("search.help_repo") }}</li>
+<li><code>owner:name</code> {{ crate::i18n::t("search.help_owner") }}</li>
+<li><code>is:open</code> <code>is:closed</code> <code>is:merged</code> {{ crate::i18n::t("search.help_state") }}</li>
+<li><code>is:issue</code> <code>is:pr</code> {{ crate::i18n::t("search.help_kind") }}</li>
+<li><code>author:name</code> <code>assignee:name</code> <code>mentions:name</code> {{ crate::i18n::t("search.help_people") }}</li>
+<li><code>label:name</code> <code>milestone:"title"</code> {{ crate::i18n::t("search.help_labels") }}</li>
+</ul>
+</div></section>
+{%- else if nothing %}
+<section class="box"><div class="empty" id="empty"><h3>{{ crate::i18n::t("search.none") }}</h3></div></section>
+{%- else %}
+{%- for section in sections %}
+<section class="box search-section">
+{%- if !section.title.is_empty() %}<div class="box-header"><h2>{{ section.title }}</h2>{% if let Some(url) = section.more_url %}<a class="btn btn-sm" href="{{ url }}">{{ crate::i18n::t("search.show_all") }}{{ m::icon_sm("arrow-right") }}</a>{% endif %}</div>{%- endif %}
+{%- if !section.repos.is_empty() %}{% let repos = section.repos %}{% include "partials/repo_list.html" %}{%- endif %}
+{%- if !section.issues.is_empty() %}
+<ul class="list">
+{%- for hit in section.issues %}
+<li><span class="muted">{% if hit.is_pull %}{{ m::icon("git-pull-request") }}{% else %}{{ m::icon("circle-dot") }}{% endif %}</span>
+<div class="list-main"><a class="list-title" href="{{ hit.href }}">{{ hit.title }}</a>
+<div class="list-meta">{{ hit.repository }}#{{ hit.number }}{% if !hit.author.is_empty() %} · {{ hit.author }}{% endif %} · {{ hit.updated }}</div></div>
+<span class="badge {% if hit.open %}badge-success{% else %}badge-done{% endif %}">{{ hit.state }}</span></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if !section.people.is_empty() %}
+<ul class="list">
+{%- for p in section.people %}<li>{% if p.organization %}<span class="muted">{{ m::icon("building-2") }}</span>{% else %}<img class="avatar avatar-sm" src="/-/avatar/{{ p.name }}" alt="" width="24" height="24" loading="lazy">{% endif %}<div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div></li>{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{%- endfor %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("dashboard.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("dashboard.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

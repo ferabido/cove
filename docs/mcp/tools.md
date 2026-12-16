@@ -19,7 +19,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `releases` | no | `list_releases`, `get_release`, `create_release`, `update_release`, `delete_release`, `upload_release_asset`, `delete_release_asset`, `list_unreleased_tags`, `generate_release_notes` | Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes. |
 | `attachments` | no | `upload_issue_attachment`, `list_issue_attachments` | Attach files to issues, pull requests and comments, and list them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
-| `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
+| `search` | no | `search_repositories`, `search_users`, `search`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
@@ -2595,6 +2595,33 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/search_users.json`](../../crates/cove-mcp/snapshots/search_users.json)
+
+### `search`: Search
+
+Search repositories, issues, pull requests, users and organizations at once, or one kind, with qualifiers: repo:owner/name, owner:name, is:open, is:closed, is:merged, is:issue, is:pr, author:name, assignee:name, mentions:name, label:name, milestone:title (quote values with spaces). Shows exactly what you may see. Without `kind` you get the first hits of every kind; with it, one page at a time. Code is searched with search_code.
+
+- Effect: read-only
+- Token scopes: `read:repository` or `read:issue` or `read:user` or `read:organization`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | The query: words that must all occur, plus qualifiers such as `repo:alice/demo is:open author:bob label:bug`. At most 200 characters. |
+| `cursor` | string | no | The next_cursor of the previous page (with `kind`); keep query and kind the same. |
+| `kind` | `"repositories"`, `"users"`, `"organizations"`, `"issues"`, `"pull_requests"` | no | Only this kind of result, one page at a time; omit for the first hits of every kind. |
+| `limit` | integer | no | The most hits per kind (10 at most without `kind`), 1 to 100; 20 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SearchHit | yes | The hits; without `kind` the first of every kind, in the order repositories, issues, pull requests, users, organizations. |
+| `more` | array of `"repository"`, `"user"`, `"organization"`, `"issue"`, `"pull_request"` | no | Without `kind`: the kinds that have more hits; search them with `kind`. |
+| `next_cursor` | string | no | With `kind`: pass this as `cursor` for the next page. Absent on the last page. |
+
+Schemas: [`snapshots/search.json`](../../crates/cove-mcp/snapshots/search.json)
 
 ### `search_organizations`: Search organizations
 
