@@ -19,3 +19,17 @@ Attachment storage (E15.1) holds the files of releases, issues, pull requests an
   abandoned staging files.
 - **Delivery.** Files are served from `/attachments/{uuid}` through the sandboxed user-content response
   (images inline, everything else as a download).
+
+## Issues, pull requests and comments (E15.5)
+
+- `cove_core::issues::{add_issue_attachment, begin_issue_attachment, attach_files, list_thread_attachments}`.
+  Who may attach: the author of the issue or comment and whoever may write the unit (like editing it).
+  At most 20 files per parent.
+- **Editor flow.** The Markdown editor uploads dropped or pasted files to `POST /{owner}/{repo}/attachments`
+  (multipart field `file`, CSRF in `x-csrf-token`, JSON answer `{uuid,name,url,image}`) while the text is
+  written; the file is *unattached* (visible to the uploader only, removed after 24 h by the cleanup).
+  The form carries the uuids in the hidden field `attachments`; the create-issue and comment handlers call
+  `attach_files` after saving the text.
+- `GET /attachments/{uuid}` serves a file as user content (sandboxing policy, `nosniff`; images inline,
+  the rest as download). Everything the actor may not read is 404.
+- MCP: toolset `attachments` (`upload_issue_attachment`, `list_issue_attachments`).
