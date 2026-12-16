@@ -12,9 +12,11 @@ commit messages: English.
   `cargo fmt` and `cargo clippy` for the touched crates. Never run the complete suite locally.
 - **Do not push** before every issue of the milestone is done. No work-in-progress branches, no draft pull
   requests, no manual CI runs.
-- Milestone complete: push once, open one pull request `Mxx <title>` that closes its issues. CI runs
-  everything. Red: read the whole run, fix all failures locally with targeted tests, push once. Green:
-  rebase-merge, tag, close the milestone.
+- **GitHub Actions CI is disabled** (since 2026-12-16). A finished milestone is checked locally instead,
+  one crate at a time (`cargo test -p <crate> -j 4`, never one workspace-wide run), plus build, fmt,
+  clippy, doc, MSRV, cargo-deny, `scripts/check-no-processes.sh`, the plan check, the reference and config
+  snapshots and `scripts/{mcp-conformance,mcp-oauth-check,e2e}.sh`. All green: push once, open one pull
+  request `Mxx <title>` that closes its issues, rebase-merge, tag, close the milestone.
 - Commit per issue: `E05.2: <what changed>` with `Refs #<issue>` in the body.
 - Agents working in parallel commit locally in worktrees; the lead integrates. Agents never push.
 
