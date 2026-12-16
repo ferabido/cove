@@ -1,4 +1,4 @@
-# Pull requests (E11.1 to E11.7)
+# Pull requests (E11.1 to E11.13)
 
 Code: `cove_core::pulls` (`crates/cove-core/src/pulls/`), the table part in `cove_store::pulls`, the git side in
 `cove_git::pulls` (`RepoStorage::{sync_pull, check_merge, set_pull_head, is_ancestor_of, pull_contains}`).
@@ -230,6 +230,60 @@ as expected value. Conflicts are returned by `try_update_branch` as `UpdateOutco
 head that already contains the base is `Conflict up_to_date`. Afterwards the change is recorded like a push, so
 tracking updates the pull request (a rebase shows as a force push in the timeline).
 
+## Inline comments, reviews and review requests (E11.8 to E11.10)
+
+Code: `pulls/review_comments.rs` (threads), `pulls/reviews.rs` (reviews, summary, dismissal, settings),
+`pulls/review_requests.rs`, `pulls/review_anchor.rs` (placement), `pulls/review_timeline.rs` (timeline
+entries); store: `cove_store::reviews`. Migrations 0072 (`pull_reviews`, the repository setting
+`pull_dismiss_stale_approvals`), 0073 (`pull_review_threads`, `pull_review_comments`), 0074
+(`pull_review_requests`), 0075 (`issue_timeline.review_id|thread_id|team_id`).
+
+**Threads (E11.8).** `create_review_comment` opens a thread on a line or range (`start_line..line`) of a file on
+the `new` side (head) or `old` side (merge base). The file must be a text file of the diff on that side
+(`Invalid path not_in_diff|not_text`), lines must exist (`Invalid line out_of_range`). The thread stores the
+commit it was made on (`original`), a code snapshot (two lines before and the commented ones) and its current
+place. A comment made on an older commit is mapped to the head at once. `reply_to_thread`, `resolve_thread` /
+`reopen_thread` (the thread's author, the pull request's author or a writer), `list_review_threads` (filters
+all, unresolved, resolved, outdated; optional path), `get_review_thread`. A reply or a single comment outside
+a pending review is published at once (the single comment as an automatic `commented` review) and shows in the
+timeline with its code context.
+
+**Placement.** The algorithm is documented in `review_anchor.rs` and runs from `track::sync_one` whenever the
+head or the merge base moved: a tree diff per (anchor commit, new commit) without renames and context, lines
+mapped through the hunks (a pure insertion shifts what follows, a changed line is gone, a range moves only
+when no hunk with old lines touches it). Normal pushes, force pushes and rebases are the same mapping. Threads
+whose lines are gone, whose file is gone or renamed, or whose anchor commit is collected are `outdated`: they
+keep their last place and snapshot and are not moved again. Each move is guarded by the anchor commit it was
+computed from. Not done: following renames.
+
+**Reviews (E11.9).** One pending review per user and pull request, private to its author (also its comments,
+threads and the review itself in every listing). `start_review` is idempotent; comments join it
+automatically. `submit_review(verdict approve|request_changes|comment, body)`: the author of the pull request
+can only comment (`Conflict own_pull_request`), a change request or comment needs a body or an inline comment,
+the pull request must be open. Submitting ends the reviewer's open requests, writes a timeline entry with the
+threads and code, records mentions and notifies like a comment. `get_review_summary` derives the decision from
+the latest approving or change-requesting review of each reviewer that is not dismissed: any change request is
+`changes_requested`, else any approval `approved`, else `review_required`; `stale` marks approvals of an older
+head. `dismiss_review` (writers; message required; only decisive reviews, once) keeps the verdict readable
+and records a timeline entry. The repository setting `dismiss_stale_approvals` (`get_review_settings`,
+`set_review_settings`, admins) makes a push that moves the head dismiss the approvals (reason `stale`).
+`list_pull_requests` takes `review: approved|changes_requested|review_required` and
+`review_requested_from_me`. How approvals count towards merging is M17.
+
+**Requests (E11.10).** `request_reviews` / `remove_review_requests` (author or writer, open pull request):
+users must be active, not the author and able to read the pull requests; teams must belong to the
+repository's organization and read its pull requests. Asking again after an answered request makes a new one
+and notifies again. Notifications reuse the reason `assigned` (the database allows only mentioned, assigned,
+subscribed, watching); the kind is `pull_request.review_requested`. Teams notify their members (at most 100,
+not the actor or the author). "Requested from me" includes the requests to the user's teams.
+
+## MCP toolset `reviews` (E11.13)
+
+`crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,
+`list_review_threads`, `reply_to_thread`, `resolve_thread` (`reopen: true` reopens), `request_reviewers`
+(`remove: true` takes back) and `update_pull_request_branch` (over `try_update_branch`; conflicts come back as
+status `conflict` with files). Comment texts and quoted code are returned as untrusted user content.
+
 ## Tests
 
 `cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,
@@ -238,3 +292,7 @@ a push and a force push of a head): `cargo test -p cove-test --test pulls_push`.
 E11.4 to E11.7: `crates/cove-git/tests/write_merge.rs` (differential tests against git for every style, SHA-1
 and SHA-256, stale tips, conflicts), `crates/cove-core/src/tests/pulls_merge.rs` (service rules),
 `crates/cove-mcp/tests/pulls_tools.rs` (a pull request opened, inspected and merged through MCP only).
+
+E11.8 to E11.13: `crates/cove-core/src/tests/pulls_reviews.rs` (placement across pushes, force push and rebase
+onto a new base, the review state machine, dismissal, stale approvals, filters, requests, notifications),
+`review_anchor` unit tests, `crates/cove-mcp/tests/reviews_tools.rs` (a scripted review through MCP).

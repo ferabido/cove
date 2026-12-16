@@ -60,7 +60,7 @@ spec!(
     LIST_PULL_REQUESTS,
     "list_pull_requests",
     "List pull requests",
-    "List pull requests of one repository, or of every repository you may read, newest change first, one page at a time. state is open (default), merged, closed (not merged), finished (merged or closed) or all; filter by draft, head or base branch, author, labels, assignee, milestone and text. Use get_pull_request for one.",
+    "List pull requests of one repository, or of every repository you may read, newest change first, one page at a time. state is open (default), merged, closed (not merged), finished (merged or closed) or all; filter by draft, head or base branch, author, labels, assignee, milestone, text, review state (approved, changes_requested, review_required) and review_requested_from_me. Use get_pull_request for one.",
     Effect::Read,
     READ_SCOPES
 );
@@ -437,6 +437,16 @@ pub enum StateFilterArg {
     All,
 }
 
+/// The review-state filter of `list_pull_requests`.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewFilterArg {
+    // Plain `enum` in the schema: variants carry no doc comments on purpose.
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+}
+
 /// Input of `list_pull_requests`.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -471,6 +481,12 @@ pub struct ListPullRequestsInput {
     /// Only pull requests in the milestone with this title.
     #[serde(default)]
     pub milestone: Option<String>,
+    /// Only pull requests in this review state: `approved`, `changes_requested` or `review_required`.
+    #[serde(default)]
+    pub review: Option<ReviewFilterArg>,
+    /// Only pull requests whose review is requested from you (or a team of yours).
+    #[serde(default)]
+    pub review_requested_from_me: bool,
     /// The next_cursor of the previous page; omit for the first page. Keep the filters the same.
     #[serde(default)]
     pub cursor: Option<String>,
@@ -498,6 +514,12 @@ async fn list_pull_requests(
         Some(StateFilterArg::Finished) => PullStateFilter::Finished,
         Some(StateFilterArg::All) => PullStateFilter::All,
     };
+    query.review = input.review.map(|r| match r {
+        ReviewFilterArg::Approved => pulls::ReviewFilter::Approved,
+        ReviewFilterArg::ChangesRequested => pulls::ReviewFilter::ChangesRequested,
+        ReviewFilterArg::ReviewRequired => pulls::ReviewFilter::ReviewRequired,
+    });
+    query.review_requested_from_me = input.review_requested_from_me;
     query.draft = input.draft;
     query.head = input.head;
     query.base = input.base;
