@@ -39,6 +39,7 @@ mod hint;
 mod merge;
 pub mod mergeability;
 mod query;
+mod recent;
 mod review_anchor;
 mod review_comments;
 mod review_requests;
@@ -48,6 +49,7 @@ mod state;
 mod track;
 mod update;
 mod update_branch;
+mod viewed;
 
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
@@ -63,6 +65,7 @@ pub use query::{
     PullDiffRequest, PullStateFilter, ReviewFilter, count_pull_requests, get_pull_diff, list_pull_commits,
     list_pull_requests,
 };
+pub use recent::{RECENT_MAX, RECENT_WINDOW, RecentBranch, list_recent_branches};
 pub use review_comments::{
     CodeContext, CreateReviewComment, DiffSide, ListReviewThreads, ReplyToThread, Resolution, ReviewComment,
     ReviewThread, ThreadFilter, ThreadOrigin, ThreadRef, TimelineThread, create_review_comment,
@@ -86,6 +89,8 @@ pub use update::{UpdatePullRequest, update_pull_request};
 pub use update_branch::{
     UpdateBranch, UpdateMethod, UpdateOutcome, UpdatedBranch, try_update_branch, update_branch,
 };
+
+pub use viewed::{SetFileViewed, VIEWED_MAX, ViewedFile, list_viewed_files, set_file_viewed};
 
 use cove_store::Timestamp;
 use cove_store::pulls::{self as store, PullRow};

@@ -156,3 +156,6 @@ empty_readonly = "In dieses Repository wurde noch nichts hochgeladen. Sie dürfe
 [history]
 too_slow = "Die Suche hat zu lange gedauert. Grenzen Sie sie ein und versuchen Sie es noch einmal."
 bad_cursor = "Dieser Link zur nächsten Seite gilt nicht mehr. Gehen Sie zurück auf die erste Seite."
+
+[pulls]
+recent_pushed = "Sie haben diesen Branch {when} gepusht."

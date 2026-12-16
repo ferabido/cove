@@ -10,7 +10,7 @@ mod editor;
 mod issue_extras;
 mod issue_history;
 mod issue_list;
-mod issue_page;
+pub(crate) mod issue_page;
 mod issue_planning;
 mod issue_templates;
 mod issues;

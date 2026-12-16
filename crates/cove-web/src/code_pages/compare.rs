@@ -16,19 +16,23 @@
 
 use askama::Template;
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::get;
-use cove_auth_web::Viewer;
+use axum::routing::{get, post};
+use cove_auth_web::{SignedInUser, Viewer};
 use cove_core::code::{self, Compare, CompareMode, DiffView, ListBranches, ListTags, ResolvedRevision};
+use cove_core::pulls::{self, CreatePullRequest, ListPullRequests, SuggestPullRequest};
+use cove_core::repos::RepoRef;
 use cove_core::{Ctx, Error, PageRequest};
 use serde::Deserialize;
 
 use super::diff::{self, DiffBlock, DiffOptions, DiffQuery, PageUrl, Source};
 use super::{conditional, enc_path, etag, finish, not_found, page_key, request_uri};
 use crate::i18n;
-use crate::pages::repo_header::{self, RepoHeader};
+use crate::pages::issue_page::Form;
+use crate::pages::repo_header::{self, FormErrors, RepoHeader};
 use crate::pages::shell::Shell;
 use crate::render;
 
@@ -41,6 +45,96 @@ pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/compare", get(form))
         .route("/{owner}/{repo}/compare/{*spec}", get(compare))
+        .route("/{owner}/{repo}/pulls/new", post(create_pull))
+        .route("/{owner}/{repo}/-/recent-pushes", get(recent_pushes))
+}
+
+struct RecentRow {
+    name: String,
+    when: String,
+    when_title: String,
+    compare_url: String,
+}
+
+#[derive(Template)]
+#[template(path = "pages/code/recent_pushes.html")]
+struct RecentPage {
+    shell: Shell,
+    repo: RepoHeader,
+    rows: Vec<RecentRow>,
+}
+
+/// The banner of the repository page (E11.22): the branches the viewer pushed in the last two hours that have
+/// no open pull request, each with the link to the compare page. A complete page (the runtime takes the element
+/// `#recent-pushes`); without a result the element is empty.
+async fn recent_pushes(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, name)): Path<(String, String)>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let uri = request_uri(&uri);
+    let header = match repo_header::load(&ctx, &viewer, &owner, &name, "code", &uri).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    let branches = if viewer.is_signed_in() {
+        pulls::list_recent_branches(&ctx, viewer.actor(), header.repo_ref())
+            .await
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let rows = branches
+        .into_iter()
+        .map(|b| {
+            let secs = b.pushed_at.as_unix_millis().div_euclid(1000);
+            RecentRow {
+                compare_url: spec_url(
+                    &owner,
+                    &name,
+                    &header.default_branch,
+                    &b.name,
+                    CompareMode::ThreeDot,
+                ),
+                name: b.name,
+                when: i18n::ago(secs),
+                when_title: i18n::datetime(secs),
+            }
+        })
+        .collect();
+    let shell = Shell::new(&ctx, &viewer, &uri, "").await;
+    render(&RecentPage {
+        shell,
+        repo: header,
+        rows,
+    })
+}
+
+/// What a refused "create pull request" form brings back to the page.
+#[derive(Default)]
+struct Draft {
+    title: String,
+    body: String,
+    draft: bool,
+    title_error: Option<String>,
+    body_error: Option<String>,
+    general_error: Option<String>,
+}
+
+/// The form that opens a pull request from the compared branches (E11.22).
+struct PullForm {
+    action: String,
+    title: String,
+    body: String,
+    draft: bool,
+    title_error: Option<String>,
+    body_error: Option<String>,
+    general_error: Option<String>,
+    /// The open pull request of the pair: the form is replaced by a link to it.
+    existing: Option<(i64, String)>,
+    repo_path: String,
+    commits: i64,
 }
 
 /// Splits `base..head` or `base...head`.
@@ -116,6 +210,7 @@ struct ComparePage {
     commits_shown: i64,
     history_url: String,
     diff: Option<DiffBlock>,
+    pull: Option<PullForm>,
 }
 
 async fn refs_for_pickers(ctx: &Ctx, viewer: &Viewer, header: &RepoHeader) -> Vec<String> {
@@ -196,6 +291,7 @@ async fn form(
         commits_cut: false,
         commits_shown: 0,
         diff: None,
+        pull: None,
     };
     finish(render(&page), None)
 }
@@ -223,7 +319,41 @@ async fn compare(
     headers: HeaderMap,
 ) -> Response {
     let uri = request_uri(&uri);
-    let Some((base, head, mode)) = parse_spec(&spec) else {
+    page(&ctx, &viewer, &owner, &name, &spec, &query, &uri, &headers, None).await
+}
+
+/// The open pull request of a pair of branches, with the viewer's access: `None` when there is none or the
+/// pull requests unit is off.
+async fn open_pull_of(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    header: &RepoHeader,
+    head: &str,
+    base: &str,
+) -> Option<i64> {
+    let mut query = ListPullRequests::in_repo(header.repo_ref());
+    query.head = Some(head.to_owned());
+    query.base = Some(base.to_owned());
+    let found = pulls::list_pull_requests(ctx, viewer.actor(), query, PageRequest::first().with_limit(1))
+        .await
+        .ok()?;
+    found.items.first().map(|p| p.listed.issue.number)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn page(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    owner: &str,
+    name: &str,
+    spec: &str,
+    query: &DiffQuery,
+    uri: &str,
+    headers: &HeaderMap,
+    draft: Option<Draft>,
+) -> Response {
+    let refused = draft.is_some();
+    let Some((base, head, mode)) = parse_spec(spec) else {
         return not_found();
     };
     let header = match repo_header::load(&ctx, &viewer, &owner, &name, "code", &uri).await {
@@ -240,11 +370,32 @@ async fn compare(
     };
     let shell = Shell::new(&ctx, &viewer, &uri, "").await;
     let key = page_key(&shell, &header, &uri);
-    let tag = etag(&key, &format!("{}:{}:{mode:?}", base_rev.commit, head_rev.commit));
-    if let Some(response) = conditional(&headers, &tag) {
+    // The form to open a pull request is part of the page (E11.22): only signed-in viewers of a repository whose
+    // pull requests unit is on get it, and an open pull request of the pair replaces it, so that number is in the
+    // tag.
+    let wants_form = mode == CompareMode::ThreeDot
+        && viewer.is_signed_in()
+        && header.pulls_enabled
+        && !header.archived
+        && DiffOptions::from_query(query).is_first();
+    let existing = if wants_form {
+        open_pull_of(&ctx, &viewer, &header, head, base).await
+    } else {
+        None
+    };
+    let tag = etag(
+        &key,
+        &format!(
+            "{}:{}:{mode:?}:{wants_form}:{}",
+            base_rev.commit,
+            head_rev.commit,
+            existing.unwrap_or(0)
+        ),
+    );
+    if !refused && let Some(response) = conditional(&headers, &tag) {
         return response;
     }
-    let opts = DiffOptions::from_query(&query);
+    let opts = DiffOptions::from_query(query);
     let repo = header.repo_ref();
     let input = |view: DiffView, first: bool| Compare {
         repo: repo.clone(),
@@ -276,6 +427,7 @@ async fn compare(
         commits_shown: 0,
         history_url: format!("/{owner}/{name}/commits/{}", enc_path(head)),
         diff: None,
+        pull: None,
         shell,
         repo: header.clone(),
     };
@@ -315,6 +467,9 @@ async fn compare(
     };
     let block = diff::build(&source, &result.diff, stats.as_ref(), &opts).await;
     page.diff = Some(block);
+    if wants_form {
+        page.pull = pull_form(&ctx, &viewer, &header, head, base, existing, draft).await;
+    }
     if opts.is_first() {
         page.commits = result
             .commits
@@ -341,7 +496,148 @@ async fn compare(
             three: mode == CompareMode::ThreeDot,
         });
     }
+    if refused {
+        return repo_header::unprocessable(render(&page), true);
+    }
     finish(render(&page), Some(&tag))
+}
+
+/// The form of the page: the suggestion of the service (or what a refused form sent), `None` where a pull
+/// request makes no sense (the names are no branches, nothing to propose).
+async fn pull_form(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    header: &RepoHeader,
+    head: &str,
+    base: &str,
+    existing: Option<i64>,
+    draft: Option<Draft>,
+) -> Option<PullForm> {
+    let repo_path = format!("{}/{}", header.owner, header.name);
+    let link = |n: i64| (n, header.path(&format!("/pulls/{n}")));
+    if let Some(n) = existing {
+        return Some(PullForm {
+            action: header.path("/pulls/new"),
+            title: String::new(),
+            body: String::new(),
+            draft: false,
+            title_error: None,
+            body_error: None,
+            general_error: None,
+            existing: Some(link(n)),
+            repo_path,
+            commits: 0,
+        });
+    }
+    let suggestion = pulls::suggest_pull_request(
+        ctx,
+        viewer.actor(),
+        SuggestPullRequest {
+            repo: header.repo_ref(),
+            head: head.to_owned(),
+            base: Some(base.to_owned()),
+        },
+    )
+    .await
+    .ok()?;
+    if suggestion.commits == 0 {
+        return None;
+    }
+    let draft = draft.unwrap_or(Draft {
+        title: suggestion.title.clone(),
+        body: suggestion.body.clone(),
+        ..Draft::default()
+    });
+    Some(PullForm {
+        action: header.path("/pulls/new"),
+        title: draft.title,
+        body: draft.body,
+        draft: draft.draft,
+        title_error: draft.title_error,
+        body_error: draft.body_error,
+        general_error: draft.general_error,
+        existing: suggestion.existing.map(link),
+        repo_path,
+        commits: i64::from(suggestion.commits),
+    })
+}
+
+/// `POST /{owner}/{repo}/pulls/new`: opens the pull request of the compare form and leads to its page; a
+/// refusal shows the compare page again with the texts and the reasons (422).
+async fn create_pull(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some(form) = Form::parse(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let (base, head) = (
+        form.get("base").trim().to_owned(),
+        form.get("head").trim().to_owned(),
+    );
+    if base.is_empty() || head.is_empty() || base.contains("..") || head.contains("..") {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let title = form.get("title").trim().to_owned();
+    let text = form.get("body").to_owned();
+    let draft = form.get("draft") == "1";
+    let result = pulls::create_pull_request(
+        &ctx,
+        user.actor(),
+        CreatePullRequest {
+            repo: RepoRef::name(owner.clone(), name.clone()),
+            head: head.clone(),
+            base: Some(base.clone()),
+            title: Some(title.clone()),
+            body: Some(text.clone()),
+            draft,
+        },
+    )
+    .await;
+    match result {
+        Ok(pull) => Redirect::to(&format!("/{owner}/{name}/pulls/{}", pull.issue.number)).into_response(),
+        Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
+        Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
+        Err(Error::Unauthenticated) => Redirect::to(&crate::pages::shell::sign_in_url(&format!(
+            "/{owner}/{name}/pulls/new"
+        )))
+        .into_response(),
+        Err(error) => {
+            let locale = i18n::current();
+            let errors = FormErrors::from_error(locale, &error, "title");
+            let draft = Draft {
+                title,
+                body: text,
+                draft,
+                title_error: errors.get("title").cloned(),
+                body_error: errors.get("body").cloned(),
+                general_error: errors
+                    .general
+                    .clone()
+                    .or_else(|| errors.get("head").or(errors.get("base")).cloned()),
+            };
+            let spec = format!("{base}...{head}");
+            let uri = format!(
+                "/{owner}/{name}/compare/{}...{}",
+                enc_path(&base),
+                enc_path(&head)
+            );
+            page(
+                &ctx,
+                user.viewer(),
+                &owner,
+                &name,
+                &spec,
+                &DiffQuery::default(),
+                &uri,
+                &HeaderMap::new(),
+                Some(draft),
+            )
+            .await
+        }
+    }
 }
 
 #[cfg(test)]

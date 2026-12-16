@@ -759,24 +759,24 @@ async fn show(
 // Forms
 
 /// The fields of a posted form (`_csrf` is the session layer's), repeated ones kept in order.
-pub(super) struct Form(Vec<(String, String)>);
+pub(crate) struct Form(Vec<(String, String)>);
 
 impl Form {
-    pub(super) fn parse(body: &Bytes) -> Option<Form> {
+    pub(crate) fn parse(body: &Bytes) -> Option<Form> {
         if body.len() > MAX_BODY_BYTES {
             return None;
         }
         serde_urlencoded::from_bytes(body).ok().map(Form)
     }
 
-    pub(super) fn get(&self, key: &str) -> &str {
+    pub(crate) fn get(&self, key: &str) -> &str {
         self.0
             .iter()
             .find(|(k, _)| k == key)
             .map_or("", |(_, v)| v.as_str())
     }
 
-    pub(super) fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
+    pub(crate) fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
         self.0
             .iter()
             .filter(move |(k, _)| k == key)
