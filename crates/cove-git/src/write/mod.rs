@@ -16,6 +16,7 @@
 //! name that is taken); infrastructure failures are its [`WriteError::Git`] variant.
 
 mod commit;
+mod merge;
 mod patch;
 mod refs;
 
@@ -23,12 +24,16 @@ pub use commit::{
     ChangeKind, ChangedFile, CommitFiles, Committed, ConflictKind, Content, Expect, FileChange, FileMode,
     Identity, NewBranch, PathConflict, finish_message,
 };
+pub use merge::{MergeBranches, MergeStyle, Merged};
 pub use patch::{
     ApplyPatch, CheckPatch, Patch, PatchFile, PatchFileStatus, PatchReport, Patched, RejectedHunk,
 };
 pub use refs::{Annotation, CreateBranch, CreateTag, DeleteRef, RefChanged, RenameBranch};
 
 use crate::{GitError, ObjectId};
+
+/// The most commits a rebase merge replays.
+pub const MAX_REBASE_COMMITS: usize = 1_000;
 
 /// Why a write operation did not happen. Nothing was changed when one of these is returned.
 #[derive(Debug, thiserror::Error)]
@@ -85,6 +90,38 @@ pub enum WriteError {
     /// The branch is the one `HEAD` points at (the default branch) and cannot be deleted.
     #[error("the branch is the default branch")]
     IsHead,
+    /// The head branch of a merge does not exist.
+    #[error("no such head branch")]
+    HeadNotFound,
+    /// The head branch is not where the caller expected it, or it moved while the merge was made.
+    #[error("the head branch changed")]
+    HeadChanged {
+        /// The tip of the head branch now (`None`: it does not exist).
+        actual: Option<ObjectId>,
+    },
+    /// The merge conflicts: nothing was changed. At most 1,000 paths are listed, sorted; `total` counts all.
+    #[error("{total} path(s) conflict in the merge")]
+    MergeConflicts {
+        /// The conflicting paths.
+        paths: Vec<String>,
+        /// How many paths conflict.
+        total: usize,
+    },
+    /// The head is reachable from the base: there is nothing to merge.
+    #[error("nothing to merge")]
+    NothingToMerge,
+    /// The two branches have no common history.
+    #[error("unrelated histories")]
+    Unrelated,
+    /// A fast-forward was asked, but the base has commits the head lacks.
+    #[error("not a fast-forward")]
+    NotFastForward,
+    /// A rebase was asked and the commits to replay include a merge commit.
+    #[error("the commits cannot be rebased")]
+    RebaseNotPossible,
+    /// A rebase was asked and there are more than [`MAX_REBASE_COMMITS`] commits to replay.
+    #[error("too many commits")]
+    TooManyCommits,
 }
 
 impl From<rgit::Error> for WriteError {

@@ -193,6 +193,7 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 - Used in: `crates/cove-core/src/issues/closing.rs`, `crates/cove-core/src/issues/commit_refs.rs`
 - Changes: written in Rust; one timeline entry per (issue, repository, commit) makes the job idempotent;
   the pusher's own permissions decide, a refusal is skipped; pull requests are never closed by a keyword.
+  Also used for the merge of a pull request (`crates/cove-core/src/pulls/merge.rs`, `state.rs`): the merger decides.
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.

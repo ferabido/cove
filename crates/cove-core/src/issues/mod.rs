@@ -513,6 +513,14 @@ pub enum TimelineEvent {
         /// The base branch after.
         to: String,
     },
+    /// A pull request was merged (E11.4, E11.5).
+    PullMerged {
+        /// The style: `merge`, `squash`, `rebase`, `fast_forward_only`, or `manual` (found merged after a
+        /// push to the base branch).
+        style: String,
+        /// The commit that holds the work on the base branch.
+        commit: String,
+    },
     /// A pull request was turned into a draft (E11.2).
     PullConvertedToDraft,
     /// A draft pull request was marked ready for review (E11.2).
@@ -599,6 +607,7 @@ pub(crate) mod kinds {
     pub(crate) const PULL_HEAD_DELETED: &str = "pull_head_deleted";
     pub(crate) const PULL_HEAD_RESTORED: &str = "pull_head_restored";
     pub(crate) const PULL_BASE_CHANGED: &str = "pull_base_changed";
+    pub(crate) const PULL_MERGED: &str = "pull_merged";
     pub(crate) const PULL_CONVERTED_TO_DRAFT: &str = "pull_converted_to_draft";
     pub(crate) const PULL_READY_FOR_REVIEW: &str = "pull_ready_for_review";
 }
@@ -899,6 +908,10 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
         kinds::PULL_BASE_CHANGED => TimelineEvent::PullBaseChanged {
             from: row.old_value.unwrap_or_default(),
             to: row.new_value.unwrap_or_default(),
+        },
+        kinds::PULL_MERGED => TimelineEvent::PullMerged {
+            style: row.old_value.unwrap_or_default(),
+            commit: row.new_value.unwrap_or_default(),
         },
         kinds::PULL_CONVERTED_TO_DRAFT => TimelineEvent::PullConvertedToDraft,
         kinds::PULL_READY_FOR_REVIEW => TimelineEvent::PullReadyForReview,

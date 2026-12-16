@@ -21,7 +21,7 @@ use cove_store::ids::RepoId;
 use cove_store::pulls::{self as store, NewPullEntry, TrackedPull, Tracking};
 use cove_store::repos as repo_store;
 
-use super::mergeability;
+use super::{mergeability, state};
 use crate::actor::Actor;
 use crate::code::{GIT_TIMEOUT, git_error};
 use crate::ctx::Ctx;
@@ -214,10 +214,31 @@ pub(crate) async fn sync_one(
             found.new_commits,
         )));
     }
-    if !head_deleted && (head_moved || base_moved || pull.head_deleted) {
+    // A manual merge: the head became reachable from the base (a `git merge` pushed to the base branch, a
+    // fast-forward, or the base branch moved onto the head). The pull request is merged by the pusher, with
+    // the oldest commit of the base's first-parent history that contains the head.
+    let merged_by_push = !head_deleted && found.head_in_base;
+    if merged_by_push {
+        let commit = found
+            .merged_in
+            .map(|id| id.to_hex())
+            .unwrap_or_else(|| base.clone());
+        state::record_merged(
+            &mut uow,
+            pull.issue_id,
+            IssueChange::new(repo, pull.issue_id, tracked.number),
+            by,
+            &commit,
+            "manual",
+        )
+        .await?;
+    } else if !head_deleted && (head_moved || base_moved || pull.head_deleted) {
         uow.enqueue(&mergeability::job(repo, &base, &head)).await?;
     }
     uow.commit().await?;
+    if merged_by_push {
+        close_linked_after_manual_merge(ctx, actor, repo, tracked.number, &pull.base_branch).await;
+    }
     Ok(true)
 }
 
@@ -248,4 +269,22 @@ pub async fn sync_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resu
         },
     )
     .await
+}
+
+/// Closes the issues the title and body of a pull request that was found merged name (a merge into the
+/// default branch only; the pusher's permissions decide). Problems are logged.
+async fn close_linked_after_manual_merge(ctx: &Ctx, actor: &Actor, repo: RepoId, number: i64, base: &str) {
+    let default_branch = match repo_store::get(ctx.store().reader(), repo).await {
+        Ok(Some(row)) => row.default_branch,
+        _ => return,
+    };
+    if default_branch != base {
+        return;
+    }
+    let Ok(pull) =
+        super::get_pull_request(ctx, actor, IssueRef::new(crate::repos::RepoRef::Id(repo), number)).await
+    else {
+        return;
+    };
+    state::close_linked(ctx, actor, repo, &[&pull.issue.title, &pull.issue.body]).await;
 }
