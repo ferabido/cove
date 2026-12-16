@@ -157,6 +157,7 @@ async fn git_push_prints_the_link_to_open_a_pull_request_until_one_exists() {
         &alice,
         CreatePullRequest {
             repo: RepoRef::name("alice", "demo"),
+            head_repo: None,
             head: "feature/x#y".into(),
             base: None,
             title: None,
@@ -198,6 +199,7 @@ async fn pushes_and_force_pushes_by_git_move_the_reference_and_show_in_the_timel
         &alice,
         CreatePullRequest {
             repo: repo.clone(),
+            head_repo: None,
             head: "topic".into(),
             base: None,
             title: Some("Topic".into()),
@@ -239,4 +241,104 @@ async fn pushes_and_force_pushes_by_git_move_the_reference_and_show_in_the_timel
             },
         ]
     );
+}
+
+/// E11.15: `refs/pull/<n>/head` of a pull request from a fork is fetchable by anyone who may read the base
+/// repository, with the command the pull request data names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pull_request_from_a_fork_is_fetchable_from_the_base_repository() {
+    let Some(s) = serve().await else {
+        return;
+    };
+    let ctx = s.server.services();
+    let work = s.local();
+    s.push(&work, ["main"]).assert_success();
+
+    users::create_user(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "bob".into(),
+            email: "bob@example.org".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let fork = repos::fork_repository(
+        ctx,
+        &Actor::System,
+        repos::ForkRepository {
+            repo: RepoRef::name("alice", "demo"),
+            owner: Some(UserRef::Name("bob".into())),
+            name: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(fork.full_name, "bob/demo");
+    let bob_token = tokens::create_token(
+        ctx,
+        &Actor::System,
+        CreateToken {
+            user: Some(UserRef::Name("bob".into())),
+            name: "push".into(),
+            scopes: Scopes::parse("write:repository").unwrap(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .secret
+    .expose()
+    .to_owned();
+
+    let bob = tokens::authenticate_token(ctx, &bob_token).await.unwrap();
+    // bob pushes a branch to his fork with git.
+    s.git.run(&work, ["checkout", "-q", "-b", "feature"]);
+    let head = s.commit(&work, "from-the-fork");
+    let fork_url = s
+        .server
+        .url("/bob/demo.git")
+        .replacen("http://", &format!("http://bob:{bob_token}@"), 1);
+    s.git
+        .command(&work)
+        .args(["push", &fork_url, "feature"])
+        .output()
+        .assert_success();
+
+    let pull = pulls::create_pull_request(
+        ctx,
+        &bob,
+        CreatePullRequest {
+            repo: RepoRef::name("alice", "demo"),
+            head_repo: Some(RepoRef::Id(fork.id)),
+            head: "feature".into(),
+            base: None,
+            title: None,
+            body: None,
+            draft: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(pull.checkout.fetch_command, "git fetch origin pull/1/head:pr-1");
+
+    // Somebody else clones the base (no credentials; it is public) and checks the pull request out.
+    let other = s.git.env().work_dir().join("other");
+    s.git.run(
+        s.git.env().work_dir(),
+        [
+            "clone",
+            "-q",
+            &s.server.url("/alice/demo.git"),
+            other.to_str().unwrap(),
+        ],
+    );
+    s.git
+        .command(&other)
+        .args(["fetch", "origin", "pull/1/head:pr-1"])
+        .output()
+        .assert_success();
+    assert_eq!(s.git.run(&other, ["rev-parse", "pr-1"]).trim(), head);
 }
