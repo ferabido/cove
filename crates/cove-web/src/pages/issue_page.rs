@@ -1033,7 +1033,17 @@ async fn comment(
         )
         .await
         {
-            Ok(created) => anchor = Some(format!("comment-{}", created.id.get())),
+            Ok(created) => {
+                super::attachments::attach_from_form(
+                    &ctx,
+                    user.actor(),
+                    reference.clone(),
+                    Some(created.id),
+                    form.get("attachments"),
+                )
+                .await;
+                anchor = Some(format!("comment-{}", created.id.get()));
+            }
             Err(error) => result = Err(error),
         }
     }

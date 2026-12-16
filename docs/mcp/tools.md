@@ -17,6 +17,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `releases` | no | `list_releases`, `get_release`, `create_release`, `update_release`, `delete_release`, `upload_release_asset`, `delete_release_asset`, `list_unreleased_tags`, `generate_release_notes` | Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes. |
+| `attachments` | no | `upload_issue_attachment`, `list_issue_attachments` | Attach files to issues, pull requests and comments, and list them. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
@@ -1977,6 +1978,70 @@ Result:
 | `previous_tag` | string | no | The tag the range starts after. |
 
 Schemas: [`snapshots/generate_release_notes.json`](../../crates/cove-mcp/snapshots/generate_release_notes.json)
+
+## Toolset `attachments`: Attachments
+
+Attach files to issues, pull requests and comments, and list them.
+
+### `upload_issue_attachment`: Attach a file to an issue or comment
+
+Attach a file to an issue or pull request (or to one of its comments when comment is given) from content (text) or content_base64 (binary). Only the author and people who may write the unit can attach. At most 20 files per issue or comment, 50 MiB each, allowed types only. The result's path can be linked in Markdown.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The file name. |
+| `number` | integer | yes | The issue's or pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `comment` | integer | no | A comment of it (its id); omit to attach to the issue itself. |
+| `content` | string | no | The content as text (UTF-8). Give this or content_base64. |
+| `content_base64` | string | no | The content as base64 (standard alphabet), for binary files. |
+| `content_type` | string | no | The media type; guessed from the name when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `content_type` | string | yes | The media type. |
+| `created_at` | string | yes | When it was uploaded (RFC 3339, UTC). |
+| `download_count` | integer | yes | How often a release file was downloaded. |
+| `id` | integer | yes | The id. |
+| `name` | Untrusted | yes | The file name (user content). |
+| `path` | string | yes | The path of the file on the instance. |
+| `size` | integer | yes | The size in bytes. |
+| `uuid` | string | yes | The name in URLs: `/attachments/{uuid}`. |
+
+Schemas: [`snapshots/upload_issue_attachment.json`](../../crates/cove-mcp/snapshots/upload_issue_attachment.json)
+
+### `list_issue_attachments`: List the files of an issue
+
+List the files attached to an issue or pull request and all its comments, oldest first.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The issue's or pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of AssetView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_issue_attachments.json`](../../crates/cove-mcp/snapshots/list_issue_attachments.json)
 
 ## Toolset `access`: Access
 

@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod applications;
+pub mod attachments;
 pub mod auth_sources;
 pub mod code;
 pub mod code_write;
@@ -77,6 +78,13 @@ pub const RELEASES: Toolset = Toolset {
     name: "releases",
     title: "Releases",
     description: "Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes.",
+};
+
+/// `attachments`: files of issues, pull requests and comments (E15.5).
+pub const ATTACHMENTS: Toolset = Toolset {
+    name: "attachments",
+    title: "Attachments",
+    description: "Attach files to issues, pull requests and comments, and list them.",
 };
 
 /// `stars`: starring repositories, stargazers and starred lists (E13.6).
@@ -204,6 +212,7 @@ pub fn registry() -> Registry {
         .toolset(CODE)
         .toolset(STARS)
         .toolset(RELEASES)
+        .toolset(ATTACHMENTS)
         .toolset(ACCESS)
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
@@ -228,6 +237,7 @@ pub fn registry() -> Registry {
     code::register(&mut registry);
     stars::register(&mut registry);
     releases::register(&mut registry);
+    attachments::register(&mut registry);
     collaborators::register(&mut registry);
     deploy_keys::register(&mut registry);
     settings::register(&mut registry);

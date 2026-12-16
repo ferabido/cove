@@ -189,6 +189,66 @@ function initComplete(root, area) {
   area.addEventListener("blur", () => setTimeout(close, 100));
 }
 
+// Files dropped or pasted into the text are uploaded to /{owner}/{repo}/attachments (E15.5); the link is
+// inserted as Markdown and the form carries the uuids in the field "attachments", so the server attaches
+// them when the text is saved. Without JavaScript the form works without files.
+function initUpload(root, area) {
+  const repo = root.dataset.repo;
+  if (!repo || !repo.includes("/")) return;
+  const form = area.closest("form");
+  if (!form) return;
+  const field = () => {
+    let input = form.querySelector("input[name=attachments]");
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "attachments";
+      form.append(input);
+    }
+    return input;
+  };
+  const upload = async (file) => {
+    const marker = `![${file.name}](uploading...)`;
+    area.setRangeText(marker + "\n", area.selectionStart, area.selectionEnd, "end");
+    changed(area);
+    try {
+      const body = new FormData();
+      body.append("file", file, file.name);
+      const response = await fetch(`/${repo}/attachments`, {
+        method: "POST",
+        body,
+        credentials: "same-origin",
+        headers: { "x-csrf-token": csrfOf(root), accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      const link = data.image ? `![${data.name}](${data.url})` : `[${data.name}](${data.url})`;
+      area.value = area.value.replace(marker, link);
+      const input = field();
+      input.value = `${input.value} ${data.uuid}`.trim();
+    } catch {
+      area.value = area.value.replace(marker + "\n", "");
+    }
+    changed(area);
+  };
+  const files = (event) => [...(event.clipboardData ?? event.dataTransfer)?.files ?? []];
+  area.addEventListener("paste", (event) => {
+    const list = files(event);
+    if (list.length === 0) return;
+    event.preventDefault();
+    list.forEach(upload);
+  });
+  area.addEventListener("dragover", (event) => {
+    if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+  });
+  area.addEventListener("drop", (event) => {
+    const list = files(event);
+    if (list.length === 0) return;
+    event.preventDefault();
+    list.forEach(upload);
+  });
+}
+
 function init(root) {
   const area = root.querySelector("textarea");
   const pane = root.querySelector(".editor-preview");
@@ -199,6 +259,7 @@ function init(root) {
   }
   initTabs(root, area, pane);
   initComplete(root, area);
+  initUpload(root, area);
 }
 
 for (const root of document.querySelectorAll("[data-editor]")) init(root);

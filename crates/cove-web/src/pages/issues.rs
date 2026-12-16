@@ -350,6 +350,7 @@ struct NewForm {
     labels: Vec<String>,
     milestone: String,
     assignees: String,
+    attachments: String,
 }
 
 impl NewForm {
@@ -363,6 +364,7 @@ impl NewForm {
                 "label" => form.labels.push(value),
                 "milestone" => form.milestone = value,
                 "assignees" => form.assignees = value,
+                "attachments" => form.attachments = value,
                 _ => {}
             }
         }
@@ -454,6 +456,7 @@ async fn new_page(
             labels: prefill.labels,
             milestone: String::new(),
             assignees: prefill.assignees,
+            attachments: String::new(),
         },
         Opened::Page(response) => return response,
     };
@@ -497,6 +500,14 @@ async fn create(
     match created {
         Ok(issue) => {
             let reference = IssueRef::new(header.repo_ref(), issue.number);
+            super::attachments::attach_from_form(
+                &ctx,
+                user.actor(),
+                reference.clone(),
+                None,
+                &form.attachments,
+            )
+            .await;
             // Writers may also organize the new issue; a failure here leaves the issue as it is.
             if header.can_write {
                 organize(&ctx, &user, &reference, &form).await;

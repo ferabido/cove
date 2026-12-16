@@ -57,6 +57,8 @@ pub const MCP_TOOLSETS: &[&str] = &[
     "repositories",
     "code",
     "stars",
+    "releases",
+    "attachments",
     "access",
     "search",
     "organizations",

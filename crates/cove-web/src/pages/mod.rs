@@ -5,6 +5,7 @@ mod account_data;
 mod account_mail;
 mod admin;
 mod admin_system;
+pub(crate) mod attachments;
 mod auth_sources;
 pub(crate) mod avatar;
 mod dashboard;
@@ -70,6 +71,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(account_mail::routes())
         .merge(admin::routes())
         .merge(admin_system::routes())
+        .merge(attachments::routes())
         .merge(auth_sources::routes())
         .merge(crate::code_pages::routes())
         .merge(dashboard::routes())
