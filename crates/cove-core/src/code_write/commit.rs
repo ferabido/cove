@@ -341,7 +341,12 @@ pub async fn commit_files(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> Resul
         }],
     )
     .await;
-    Ok(CommitOutcome::Committed(CommitResult {
+    Ok(CommitOutcome::Committed(commit_result(done, reference)))
+}
+
+/// The service's view of what the git layer committed.
+pub(super) fn commit_result(done: git::Committed, reference: String) -> CommitResult {
+    CommitResult {
         commit: done.commit.to_hex(),
         tree: done.tree.to_hex(),
         parent: done.parent.map(|id: ObjectId| id.to_hex()),
@@ -364,7 +369,7 @@ pub async fn commit_files(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> Resul
                 blob: f.blob.map(|id| id.to_hex()),
             })
             .collect(),
-    }))
+    }
 }
 
 fn op_paths(op: &FileOp) -> Vec<String> {

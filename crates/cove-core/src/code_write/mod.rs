@@ -45,6 +45,7 @@
 
 mod commit;
 mod init;
+mod patch;
 mod refs;
 
 use std::future::Future;
@@ -62,6 +63,10 @@ use cove_store::users as user_store;
 pub use init::{
     InitTemplates, InitializeRepository, InitializeResult, LicenseTemplate, init_templates,
     initialize_repository,
+};
+pub use patch::{
+    ApplyPatch, CheckPatch, HunkReject, PatchFileResult, PatchFileState, PatchOutcome, PatchReport,
+    apply_patch, check_patch,
 };
 pub use refs::{
     CreateBranch, CreateTag, DeleteBranch, DeleteTag, RefAction, RefKind, RefResult, RenameBranch,
@@ -91,6 +96,8 @@ pub mod codes {
     /// The default branch cannot be deleted; make another branch the default first.
     pub const DEFAULT_BRANCH: &str = "default_branch";
     /// The repository has commits already; only an empty repository can be initialized.
+    /// The patch is not a readable unified diff.
+    pub const PATCH_INVALID: &str = "patch_invalid";
     pub const NOT_EMPTY: &str = "not_empty";
 }
 

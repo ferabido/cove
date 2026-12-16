@@ -1072,3 +1072,94 @@ async fn initialization_validates_templates_and_needs_something_to_write() {
         8
     );
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Patch application (E07.11)
+
+use crate::code_write::{ApplyPatch, CheckPatch, PatchFileState, PatchOutcome, apply_patch, check_patch};
+
+fn patch_input(repo: &RepoRef, patch: &str) -> ApplyPatch {
+    ApplyPatch {
+        repo: repo.clone(),
+        patch: patch.into(),
+        branch: "main".into(),
+        create_branch: false,
+        start: None,
+        expected_tip: None,
+        message: "Apply a patch".into(),
+        signoff: false,
+        strip: None,
+        three_way: false,
+        allow_partial: false,
+        allow_empty: false,
+    }
+}
+
+#[tokio::test]
+async fn a_patch_is_checked_applied_or_rejected_without_writing() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let (repo, first) = seeded(&f, "demo").await;
+    let good = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n a\n+b\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hello\n";
+    let bad = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n zzz\n+b\n";
+
+    let report = check_patch(
+        f.ctx(),
+        &alice,
+        CheckPatch {
+            repo: repo.clone(),
+            revision: None,
+            patch: good.into(),
+            strip: None,
+            three_way: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(report.applies_cleanly(), "{report:?}");
+
+    let outcome = apply_patch(f.ctx(), &alice, patch_input(&repo, bad))
+        .await
+        .unwrap();
+    let PatchOutcome::Rejected { report } = outcome else {
+        panic!("rejected expected")
+    };
+    assert!(matches!(
+        report.files[0].state,
+        PatchFileState::Rejected { .. } | PatchFileState::Failed { .. }
+    ));
+    assert_eq!(text(f.ctx(), &alice, &repo, "main", "a.txt").await, "a\n");
+
+    f.take_events();
+    let PatchOutcome::Applied { commit, report } = apply_patch(f.ctx(), &alice, patch_input(&repo, good))
+        .await
+        .unwrap()
+    else {
+        panic!("applied expected")
+    };
+    assert!(report.applies_cleanly());
+    assert_eq!(commit.parent.as_deref(), Some(first.commit.as_str()));
+    assert_eq!(commit.reference, "refs/heads/main");
+    assert_eq!(text(f.ctx(), &alice, &repo, "main", "a.txt").await, "a\nb\n");
+    assert_eq!(text(f.ctx(), &alice, &repo, "main", "new.txt").await, "hello\n");
+    assert!(
+        f.take_events()
+            .iter()
+            .any(|e| matches!(e.event, Event::RepositoryPushed(_)))
+    );
+
+    // Validation and access.
+    let Error::Invalid { fields } = apply_patch(f.ctx(), &alice, patch_input(&repo, " "))
+        .await
+        .unwrap_err()
+    else {
+        panic!("invalid")
+    };
+    assert!(fields.iter().any(|x| x.field == "patch"));
+    assert_eq!(
+        apply_patch(f.ctx(), &user(f.bob, false), patch_input(&repo, good))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+}

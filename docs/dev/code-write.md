@@ -143,3 +143,24 @@ default branch, authored by the actor and recorded as the first push). `init_tem
   three files committed with git into a SHA-1 and a SHA-256 repository give the same commit id);
   `cargo test -p cove-core --lib code_write` (`the_first_commit_has_readme_gitignore_and_license...` for
   both hash algorithms through the service, validation, access, joined templates).
+
+## Patch application (E07.11)
+
+`check_patch(CheckPatch { repo, revision, patch, strip, three_way }) -> PatchReport` (dry run) and
+`apply_patch(ApplyPatch { repo, patch, branch, create_branch, start, expected_tip, message, signoff, strip,
+three_way, allow_partial, allow_empty }) -> PatchOutcome::{Applied { commit, report }, Rejected { report }}`.
+
+- The engine is the library's `Repository::apply_to_tree` on the tree of the branch's tip (no work tree, no
+  index). The commit goes through the same `commit_onto` step as `commit_files` (branch creation, expected
+  tip, retries, compare-and-swap of the reference), so the branch errors are the same.
+- A report lists per file `old_path`, `path` (absent for a created or deleted file) and a `state`:
+  `applied`, `merged`, `conflicted` (three-way), `rejected { hunks: [{ number, old_start, text }] }` or
+  `failed { reason }` (file missing, exists, differs).
+- Without `allow_partial` a patch with any rejected hunk is `Rejected`: nothing is written, the report comes
+  from a second pass in reject mode, so it names every hunk, not only the first. With `allow_partial` the
+  applying hunks are committed and the report tells the rest. The dry run always uses reject mode.
+- `strip` defaults to one component (`a/`, `b/`); a mailbox of several patches is not accepted. `three_way`
+  needs the preimage blobs of the `index` lines in the repository.
+- Tests: `cargo test -p cove-git --test write_patch` (corpus made by `git diff -M --binary`: edit, create,
+  delete, rename with edit, mode change, several hunks; same commit id as `git apply --index` for SHA-1 and
+  SHA-256; rejects per hunk; stale tip) and `cargo test -p cove-core --lib tests::code_write`.

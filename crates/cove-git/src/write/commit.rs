@@ -308,20 +308,41 @@ enum Edit {
     },
 }
 
-fn commit(
+/// Where and how a commit goes onto a branch: the part every writing operation shares.
+pub(super) struct Target<'a> {
+    pub branch: &'a str,
+    pub new_branch: &'a Option<NewBranch>,
+    pub expected_tip: Option<&'a str>,
+    /// The cleaned message, with its line feed.
+    pub message: &'a str,
+    pub author: &'a Identity,
+    pub committer: &'a Identity,
+    pub allow_empty: bool,
+}
+
+/// The commit a [`Target`] got.
+pub(super) struct Made {
+    pub commit: rgit::ObjectId,
+    pub tree: rgit::ObjectId,
+    pub parent: Option<rgit::ObjectId>,
+    pub old_tip: Option<rgit::ObjectId>,
+}
+
+/// Builds a tree on the branch's tip with `make_tree` (given the tip's tree, `None` for a branch without
+/// history; it returns the new tree and whatever the operation wants to report), writes the commit and
+/// moves the branch with the tip as expected old value. Without an expected tip a lost race starts again.
+pub(super) fn commit_onto<T>(
     repo: &rgit::Repository,
     cancel: &rgit::Cancel,
-    request: &CommitFiles,
-) -> Result<Committed, WriteError> {
+    target: &Target<'_>,
+    mut make_tree: impl FnMut(Option<&rgit::ObjectId>) -> Result<(rgit::ObjectId, T), WriteError>,
+) -> Result<(Made, T), WriteError> {
     let format = repo.object_format();
-    let parse =
-        |hex: &str| rgit::ObjectId::from_hex(format, hex.as_bytes()).map_err(|_| WriteError::InvalidInput);
-    let expected_tip = request.expected_tip.as_deref().map(parse).transpose()?;
-    let full = format!("refs/heads/{}", request.branch);
-    let message = finish_message(&request.message, request.signoff.then_some(&request.committer));
-    if message.is_empty() {
-        return Err(WriteError::InvalidInput);
-    }
+    let expected_tip = target
+        .expected_tip
+        .map(|hex| rgit::ObjectId::from_hex(format, hex.as_bytes()).map_err(|_| WriteError::InvalidInput))
+        .transpose()?;
+    let full = format!("refs/heads/{}", target.branch);
     for attempt in 0..ATTEMPTS {
         crate::code::check_cancel(cancel)?;
         let tip = match repo.find_reference(&full) {
@@ -336,7 +357,7 @@ fn commit(
                 actual: tip.map(ObjectId::from_rgit),
             });
         }
-        let base_commit = match (&tip, &request.new_branch) {
+        let base_commit = match (&tip, target.new_branch) {
             (Some(_), Some(_)) => return Err(WriteError::BranchExists),
             (Some(tip), None) => Some(*tip),
             (None, None) => return Err(WriteError::BranchNotFound),
@@ -360,18 +381,15 @@ fn commit(
             None => None,
         };
 
-        let edits = plan(repo, base_tree.as_ref(), request, cancel)?;
-        let mut editor = repo.tree_editor(base_tree.as_ref())?.with_cancel(cancel.clone());
-        let files = apply(repo, &mut editor, edits)?;
-        let tree = editor.write()?;
-        if Some(tree) == base_tree && !request.allow_empty && base_commit.is_some() {
+        let (tree, extra) = make_tree(base_tree.as_ref())?;
+        if Some(tree) == base_tree && !target.allow_empty && base_commit.is_some() {
             return Err(WriteError::NothingToCommit);
         }
         let mut new = rgit::NewCommit::new(
             tree,
-            request.author.to_rgit(),
-            request.committer.to_rgit(),
-            message.as_str(),
+            target.author.to_rgit(),
+            target.committer.to_rgit(),
+            target.message,
         );
         if let Some(parent) = base_commit {
             new = new.parent(parent);
@@ -387,23 +405,23 @@ fn commit(
         let moved = repo
             .transaction()
             .update(&full, new_id, expected)
-            .message(format!("commit: {}", message.lines().next().unwrap_or("")))
+            .message(format!("commit: {}", target.message.lines().next().unwrap_or("")))
             .commit();
         match moved {
             Ok(()) => {
-                return Ok(Committed {
-                    commit: ObjectId::from_rgit(new_id),
-                    tree: ObjectId::from_rgit(tree),
-                    parent: base_commit.map(ObjectId::from_rgit),
-                    old_tip: tip.map(ObjectId::from_rgit),
-                    branch: request.branch.clone(),
-                    created_branch: tip.is_none(),
-                    files,
-                });
+                return Ok((
+                    Made {
+                        commit: new_id,
+                        tree,
+                        parent: base_commit,
+                        old_tip: tip,
+                    },
+                    extra,
+                ));
             }
             // The branch moved (or appeared) between reading it and updating it.
             Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
-                if request.expected_tip.is_some() || attempt + 1 == ATTEMPTS {
+                if target.expected_tip.is_some() || attempt + 1 == ATTEMPTS {
                     let actual = repo.find_reference(&full)?.and_then(|r| r.id);
                     return Err(WriteError::TipChanged {
                         actual: actual.map(ObjectId::from_rgit),
@@ -414,6 +432,41 @@ fn commit(
         }
     }
     Err(WriteError::TipChanged { actual: None })
+}
+
+fn commit(
+    repo: &rgit::Repository,
+    cancel: &rgit::Cancel,
+    request: &CommitFiles,
+) -> Result<Committed, WriteError> {
+    let message = finish_message(&request.message, request.signoff.then_some(&request.committer));
+    if message.is_empty() {
+        return Err(WriteError::InvalidInput);
+    }
+    let target = Target {
+        branch: &request.branch,
+        new_branch: &request.new_branch,
+        expected_tip: request.expected_tip.as_deref(),
+        message: &message,
+        author: &request.author,
+        committer: &request.committer,
+        allow_empty: request.allow_empty,
+    };
+    let (made, files) = commit_onto(repo, cancel, &target, |base_tree| {
+        let edits = plan(repo, base_tree, request, cancel)?;
+        let mut editor = repo.tree_editor(base_tree)?.with_cancel(cancel.clone());
+        let files = apply(repo, &mut editor, edits)?;
+        Ok((editor.write()?, files))
+    })?;
+    Ok(Committed {
+        commit: ObjectId::from_rgit(made.commit),
+        tree: ObjectId::from_rgit(made.tree),
+        parent: made.parent.map(ObjectId::from_rgit),
+        old_tip: made.old_tip.map(ObjectId::from_rgit),
+        branch: request.branch.clone(),
+        created_branch: made.old_tip.is_none(),
+        files,
+    })
 }
 
 /// Checks every change against the base tree and collects the edits, or all conflicts.
