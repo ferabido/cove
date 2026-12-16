@@ -14,6 +14,7 @@
 //! can run a library call of its own. [`GitRepo`] is a synchronous handle API with types of this crate,
 //! for code without a runtime (start-up, tests). A new operation is a typed function here.
 
+mod archive;
 mod cache;
 pub mod code;
 mod executor;
@@ -34,6 +35,7 @@ pub mod write;
 
 use std::path::{Path, PathBuf};
 
+pub use archive::{ArchiveFormat, ArchiveRequest, ArchiveWritten};
 pub use cache::{CacheStats, RepoCache};
 pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
 pub use fork::FastForward;

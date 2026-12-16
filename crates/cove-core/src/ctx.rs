@@ -55,6 +55,7 @@ struct Inner {
     started_at: Timestamp,
     fixed_settings: Vec<crate::system::FixedSetting>,
     operations_gate: tokio::sync::Mutex<()>,
+    files: crate::attachments::Files,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -122,6 +123,9 @@ impl Ctx {
             smtp_auth: None,
             protection: None,
             fixed_settings: Vec::new(),
+            object_store: None,
+            attachment_policy: crate::attachments::AttachmentPolicy::default(),
+            archive_policy: crate::archives::ArchivePolicy::default(),
         }
     }
 
@@ -150,6 +154,11 @@ impl Ctx {
             .parent()
             .map(ToOwned::to_owned)
             .unwrap_or_default()
+    }
+
+    /// The object store, the limits and the archive cache (E15).
+    pub(crate) fn files(&self) -> &crate::attachments::Files {
+        &self.inner.files
     }
 
     /// Held by repository maintenance and by backups while they run: the two exclude each other (a backup
@@ -365,6 +374,9 @@ pub struct CtxBuilder {
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     protection: Option<Arc<dyn crate::code_write::RefProtection>>,
     fixed_settings: Vec<crate::system::FixedSetting>,
+    object_store: Option<Arc<dyn crate::attachments::ObjectStore>>,
+    attachment_policy: crate::attachments::AttachmentPolicy,
+    archive_policy: crate::archives::ArchivePolicy,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -454,6 +466,26 @@ impl CtxBuilder {
         self
     }
 
+    /// Where attachments and release files are kept (default: the directory `attachments/` of the data
+    /// directory). Another back end (S3, M47) implements [`ObjectStore`](crate::attachments::ObjectStore).
+    pub fn object_store(mut self, store: Arc<dyn crate::attachments::ObjectStore>) -> Self {
+        self.object_store = Some(store);
+        self
+    }
+
+    /// What may be attached to issues and comments, and how many files (default: Gitea's list of types).
+    pub fn attachment_policy(mut self, policy: crate::attachments::AttachmentPolicy) -> Self {
+        self.attachment_policy = policy;
+        self
+    }
+
+    /// The archive cache: its directory and its size caps (default: `cache/archives/` of the data
+    /// directory, 1 GiB in all, 512 MiB per archive).
+    pub fn archive_policy(mut self, policy: crate::archives::ArchivePolicy) -> Self {
+        self.archive_policy = policy;
+        self
+    }
+
     /// The settings fixed at start, for the read-only part of the administration pages (default: none).
     pub fn fixed_settings(mut self, settings: Vec<crate::system::FixedSetting>) -> Self {
         self.fixed_settings = settings;
@@ -527,6 +559,22 @@ impl CtxBuilder {
                 .unwrap_or_default();
             RepoStorage::new(GitExecutor::default(), data.join("repos"), data.join("trash"))
         });
+        let data_dir = self
+            .store
+            .db_path()
+            .parent()
+            .map(ToOwned::to_owned)
+            .unwrap_or_default();
+        let object_store = self.object_store.unwrap_or_else(|| {
+            Arc::new(crate::attachments::LocalObjectStore::new(
+                data_dir.join("attachments"),
+            ))
+        });
+        let mut archive_policy = self.archive_policy;
+        if archive_policy.directory.as_os_str().is_empty() {
+            archive_policy.directory = data_dir.join("cache").join("archives");
+        }
+        let files = crate::attachments::Files::new(object_store, self.attachment_policy, archive_policy);
         let stored_url = meta::get(self.store.reader(), crate::setup::BASE_URL_KEY).await?;
         let instance_name = meta::get(self.store.reader(), crate::setup::NAME_KEY)
             .await?
@@ -569,6 +617,7 @@ impl CtxBuilder {
                 started_at: now,
                 fixed_settings: self.fixed_settings,
                 operations_gate: tokio::sync::Mutex::new(()),
+                files,
             }),
         })
     }

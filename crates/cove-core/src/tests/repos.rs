@@ -65,7 +65,15 @@ impl Fixture {
 
     /// With a sender of webhook requests.
     pub(super) async fn with_sender(sender: Arc<dyn crate::hooks::WebhookSender>) -> Self {
-        Self::build_full(None, None, false, Some(sender)).await
+        Self::build_full(None, None, false, Some(sender), None).await
+    }
+
+    /// With the policies of attachments and of the archive cache (E15).
+    pub(super) async fn with_files(
+        attachments: crate::attachments::AttachmentPolicy,
+        archives: crate::archives::ArchivePolicy,
+    ) -> Self {
+        Self::build_full(None, None, false, None, Some((attachments, archives))).await
     }
 
     async fn build(
@@ -73,7 +81,7 @@ impl Fixture {
         notifier: Option<&crate::notifications::Notifier>,
         mail: bool,
     ) -> Self {
-        Self::build_full(fetcher, notifier, mail, None).await
+        Self::build_full(fetcher, notifier, mail, None, None).await
     }
 
     async fn build_full(
@@ -81,6 +89,7 @@ impl Fixture {
         notifier: Option<&crate::notifications::Notifier>,
         mail: bool,
         sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+        files: Option<(crate::attachments::AttachmentPolicy, crate::archives::ArchivePolicy)>,
     ) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();
@@ -93,6 +102,10 @@ impl Fixture {
         }
         let bus = builder.build();
         let t = match fetcher {
+            None if files.is_some() => {
+                let (attachments, archives) = files.unwrap();
+                TestCtx::with_file_policies(bus, attachments, archives).await
+            }
             None if sender.is_some() => TestCtx::with_webhook_sender(bus, sender.unwrap()).await,
             None if mail => TestCtx::with_events_and_mail(bus).await,
             None => TestCtx::with_events(bus).await,

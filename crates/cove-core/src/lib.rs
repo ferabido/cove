@@ -21,6 +21,8 @@
 #![recursion_limit = "512"]
 
 mod actor;
+pub mod archives;
+pub mod attachments;
 pub mod audit;
 pub mod auth_sources;
 pub mod backup;
@@ -58,6 +60,7 @@ pub mod projects;
 pub mod protection;
 pub mod pulls;
 pub mod ratelimit;
+pub mod releases;
 pub mod repos;
 pub mod security_log;
 pub mod sessions;

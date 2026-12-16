@@ -197,6 +197,8 @@ pub mod codes {
     pub const NOT_ALLOWED: &str = "not_allowed";
     /// The upload is not a picture the instance can read, or too large in pixels.
     pub const INVALID_IMAGE: &str = "invalid_image";
+    /// The file is larger than the limit of the instance (E15.1).
+    pub const TOO_LARGE: &str = "too_large";
 
     // Conflict codes.
 
@@ -215,6 +217,14 @@ pub mod codes {
     pub const ADMIN_EXISTS: &str = "admin_exists";
     /// The newest version of a content is its current text and cannot be deleted from the history (E10.20).
     pub const CURRENT_VERSION: &str = "current_version";
+    /// A release exists for this tag already (E15.2).
+    pub const RELEASE_EXISTS: &str = "release_exists";
+    /// A release has a file of this name already (E15.2).
+    pub const ATTACHMENT_EXISTS: &str = "attachment_exists";
+    /// The release, issue or comment has as many files as it may have (E15.1).
+    pub const TOO_MANY_ATTACHMENTS: &str = "too_many_attachments";
+    /// The archive would be larger than the instance serves (E15.3).
+    pub const ARCHIVE_TOO_LARGE: &str = "archive_too_large";
     /// The repository is archived: it is read-only until an admin unarchives it.
     pub const REPOSITORY_ARCHIVED: &str = "repository_archived";
     /// The conversation is locked: only collaborators may comment or react (E10.16).

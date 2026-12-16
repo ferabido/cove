@@ -39,6 +39,19 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         }
     });
     registry.register(
+        cove_core::attachments::CLEANUP_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Stale unattached uploads, unreferenced objects, abandoned staging files.
+            match cove_core::attachments::cleanup_attachments(&ctx, &cove_core::Actor::System).await {
+                Ok(report) => {
+                    tracing::info!(?report, "attachment cleanup finished");
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
+    registry.register(
         cove_core::auth_sources::SYNC_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Each source has its own interval; the job only looks which ones are due. Failures are recorded
@@ -138,6 +151,10 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
             Duration::from_secs(settings.maintenance.repository_interval_secs),
         ));
     }
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::attachments::CLEANUP_JOB).max_attempts(1),
+        ATTACHMENT_CLEANUP_INTERVAL,
+    ));
     // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.
     schedules.push(Schedule::every(
         NewJob::new(cove_core::auth_sources::SYNC_JOB).max_attempts(1),
@@ -145,6 +162,9 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     ));
     schedules
 }
+
+/// How often stale attachments are cleaned up.
+const ATTACHMENT_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
 
 /// How often the job `ldap.sync` looks for LDAP sources that are due (their intervals are at least 60 s).
 const LDAP_SYNC_TICK: Duration = Duration::from_secs(60);
