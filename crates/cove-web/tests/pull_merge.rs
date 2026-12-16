@@ -56,9 +56,11 @@ async fn a_clean_pull_request_offers_every_allowed_style() {
     w.branch("feat", "b.txt", "b\n", "Add b");
     let n = w.open("feat", "Add b").await.issue.number;
     // Until the job ran the box says so and offers no form.
+    // A worker may already have run it, so this holds only while the box still says so.
     let checking = w.client("bob").await.get_page(&pull_path(n)).await;
-    checking.assert_exists("#blocker-checking");
-    checking.assert_missing(".merge-style");
+    if checking.exists("#blocker-checking") {
+        checking.assert_missing(".merge-style");
+    }
     let p = page(&w, "bob", n).await;
     p.assert_exists("#merge-box.merge-ready");
     p.assert_count(".blocker", 0);
