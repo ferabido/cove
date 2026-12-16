@@ -98,6 +98,11 @@ ms = 1000
 queries = 8
 bytes = 1
 
+[ci.limits."pages.commits"]
+ms = 5000
+queries = 24
+bytes = 80000
+
 [local]
 repository = "large"
 
@@ -187,3 +192,8 @@ bytes = 400000
 ms = 50
 queries = 6
 bytes = 1
+
+[local.limits."pages.commits"]
+ms = 600
+queries = 18
+bytes = 80000

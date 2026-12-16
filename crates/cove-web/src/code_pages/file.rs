@@ -241,6 +241,8 @@ struct Urls {
     src_self: String,
     /// The same file at the commit id.
     permalink: String,
+    /// The history of the file (E07.20).
+    history: String,
     /// `/{owner}/{repo}/src/{kind}/{ref}`: tree and file URLs are this plus `/path`.
     src_base: String,
 }
@@ -252,6 +254,7 @@ impl Urls {
             download: format!("{raw}?download=1"),
             src_self: target.src_url(&target.path),
             permalink: target.url_at(RefKind::Commit, &target.revision.commit, &target.path),
+            history: target.commits_url(&target.path),
             src_base: target.ref_root_url(),
             raw,
         }

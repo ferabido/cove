@@ -30,6 +30,7 @@
 {%- if !on_commit %}
 <a class="btn btn-sm" id="permalink" href="{{ permalink }}" data-base="{{ permalink }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("code.permalink") }}</a>
 {%- endif %}
+<a class="btn btn-sm" id="history-button" href="{{ urls.history }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
 <a class="btn btn-sm" id="raw-button" href="{{ urls.raw }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
 <a class="btn btn-sm" id="download-button" href="{{ urls.download }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("code.download") }}</a>
 </div>

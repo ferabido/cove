@@ -1,0 +1,59 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/history.css") }}">
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{% include "code/header.html" %}
+<section class="box history" id="history" aria-label="{{ crate::i18n::t("history.heading") }}">
+<div class="box-header">
+<h2>{{ m::icon("history") }}{% if path.is_empty() %}{{ crate::i18n::t("history.heading") }}{% else %}{{ crate::i18n::tf("history.heading_path", "path", path) }}{% endif %}</h2>
+{%- if can_follow %}
+<a class="btn btn-sm" id="follow-toggle" href="{{ follow_url }}" aria-pressed="{% if following %}true{% else %}false{% endif %}">{% if following %}{{ crate::i18n::t("history.follow_on") }}{% else %}{{ crate::i18n::t("history.follow_off") }}{% endif %}</a>
+{%- endif %}
+</div>
+<form class="history-search" id="history-search" method="get" action="{{ action }}" role="search">
+{%- if !follow_field.is_empty() %}<input type="hidden" name="follow" value="{{ follow_field }}">{% endif %}
+<input class="input input-sm" type="search" name="q" id="history-q" value="{{ q }}" placeholder="{{ crate::i18n::t("history.search_message") }}" aria-label="{{ crate::i18n::t("history.search_message") }}" maxlength="200">
+<input class="input input-sm" type="search" name="author" id="history-author" value="{{ author }}" placeholder="{{ crate::i18n::t("history.search_author") }}" aria-label="{{ crate::i18n::t("history.search_author") }}" maxlength="200">
+<button class="btn btn-sm" type="submit">{{ m::icon_sm("search") }}{{ crate::i18n::t("history.search") }}</button>
+{%- if filtered %}<a class="btn btn-sm" id="history-reset" href="{{ reset_url }}">{{ m::icon_sm("x") }}{{ crate::i18n::t("history.reset") }}</a>{% endif %}
+</form>
+{%- if let Some(text) = error %}
+<div class="box-body history-error" id="history-error" role="alert">{{ text }}</div>
+{%- endif %}
+{%- if let Some(old) = renamed_from %}
+<p class="box-body muted" id="history-renamed">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::tf("history.renamed_from", "path", old) }}</p>
+{%- endif %}
+{%- if days.is_empty() && error.is_none() %}
+<div class="box-body muted" id="history-empty">{% if filtered %}{{ crate::i18n::t("history.no_match") }}{% else %}{{ crate::i18n::t("history.empty") }}{% endif %}</div>
+{%- endif %}
+{%- for day in days %}
+<h3 class="history-day">{{ day.label }}</h3>
+<ul class="history-list">
+{%- for commit in day.commits %}
+<li class="history-row" id="c-{{ commit.id }}" data-commit="{{ commit.id }}">
+<div class="history-main">
+<a class="history-summary" href="{{ commit.url }}">{{ commit.summary }}</a>{% if commit.merge %} <span class="badge">{{ crate::i18n::t("history.merge") }}</span>{% endif %}
+<div class="history-meta muted">
+{%- if let Some(account) = commit.account %}<a class="history-author" href="{{ account.1 }}">{{ account.0 }}</a>{% else %}<span class="history-author">{{ commit.author }}</span>{% endif %}
+{%- if let Some(who) = commit.committer %} · {{ crate::i18n::tf("history.committed_by", "name", who) }}{% endif %}
+ · <time title="{{ commit.when_title }}">{{ commit.when }}</time>
+</div>
+</div>
+<div class="history-actions cluster">
+<a class="btn btn-sm history-id" href="{{ commit.url }}">{{ commit.short }}</a>
+<a class="btn btn-sm history-browse" href="{{ commit.tree_url }}" title="{{ crate::i18n::t("history.browse") }}" aria-label="{{ crate::i18n::t("history.browse") }}">{{ m::icon_sm("code") }}</a>
+</div>
+</li>
+{%- endfor %}
+</ul>
+{%- endfor %}
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("history.older") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+</section>
+{% endblock %}

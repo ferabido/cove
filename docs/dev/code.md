@@ -219,6 +219,13 @@ this is the usual approximation (renames at the point the file appears, not copi
 rename on a side branch). `with_total` adds the number of commits (see below; not with author or message
 filters).
 
+### Commit authors as users
+
+`users::commit_authors(ctx, actor, &[email]) -> Vec<CommitAuthor { email, user, display_name }>` maps the
+addresses of a page of commits to accounts in one batch (`cove_store::mail::verified_names`, 200 addresses a
+query, at most 500 per call): only **verified** addresses of **active** accounts count, case-insensitive; the
+others are left out. Any actor may ask. The commit list page uses it to link authors.
+
 ### Commit counts
 
 `count_commits` uses the library's count (a bitmap or the commit-graph when the repository has them, else a

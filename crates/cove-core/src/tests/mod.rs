@@ -11,6 +11,7 @@ mod code_search;
 mod code_write;
 mod collaborators;
 mod commit_refs;
+mod commit_authors;
 mod deploy_keys;
 mod discovery;
 mod events;

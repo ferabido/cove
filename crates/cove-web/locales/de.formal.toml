@@ -152,3 +152,7 @@ secret_kept = "Ein Secret ist gespeichert. Lassen Sie das Feld leer, um es zu be
 [code]
 empty_intro = "Legen Sie auf Ihrem Rechner ein Repository an und übertragen Sie den ersten Commit hierher."
 empty_readonly = "In dieses Repository wurde noch nichts hochgeladen. Sie dürfen hier nichts hochladen."
+
+[history]
+too_slow = "Die Suche hat zu lange gedauert. Grenzen Sie sie ein und versuchen Sie es noch einmal."
+bad_cursor = "Dieser Link zur nächsten Seite gilt nicht mehr. Gehen Sie zurück auf die erste Seite."

@@ -164,6 +164,8 @@ struct TreePage {
     title: String,
     home: bool,
     latest: Option<LatestCommit>,
+    /// The history of this directory (E07.20).
+    history_url: String,
     entries: Vec<EntryRow>,
     /// The URL that loads the last commits (`data-defer` and the link without JavaScript).
     deferred: Option<String>,
@@ -331,6 +333,7 @@ async fn directory_page(
         title,
         home: params.home,
         latest,
+        history_url: target.commits_url(&target.path),
         entries,
         deferred,
         gave_up,
