@@ -60,7 +60,7 @@ export function initSwap(root) {
   root.addEventListener("click", onClick);
   // A swapped page in the history is not stored: going back or forward loads it again.
   window.addEventListener("popstate", (event) => {
-    if (event.state && event.state.cove) location.reload();
+    if (event.state && event.state.cove && !event.state.boost) location.reload();
   });
   if (!history.state) history.replaceState({ cove: true }, "");
 }

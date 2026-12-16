@@ -17,13 +17,13 @@
 </head>
 <body>
 <a class="skip-link" href="#main">{{ crate::i18n::t("layout.skip") }}</a>
-<header class="app-header">
+<header class="app-header" id="app-header">
 <div class="container app-header-inner">
 <a class="app-brand" href="/"><span class="app-brand-mark"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-git-fork"></use></svg></span><span>rgit-cove</span>{% block brand_instance %}{% endblock %}</a>
 {% block header_nav %}{% endblock %}
 </div>
 </header>
-<main id="main">
+<main id="main" data-boost data-prefetch>
 {% block content %}{% endblock %}
 </main>
 </body>
