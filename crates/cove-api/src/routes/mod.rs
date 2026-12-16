@@ -12,6 +12,7 @@ mod oauth_apps;
 mod orgs;
 mod protection;
 mod pulls;
+mod releases;
 mod repos;
 mod statuses;
 mod tokens;
@@ -37,6 +38,7 @@ pub(crate) fn register(routes: &mut Routes) {
     orgs::register(routes);
     issues::register(routes);
     pulls::register(routes);
+    releases::register(routes);
     hooks::register(routes);
     statuses::register(routes);
     protection::register(routes);

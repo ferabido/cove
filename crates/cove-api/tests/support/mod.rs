@@ -133,6 +133,57 @@ impl World {
         response
     }
 
+    /// A `multipart/form-data` request with one file field `attachment` (the upload of a file), checked
+    /// against the contract like [`World::call`].
+    #[allow(clippy::too_many_arguments)]
+    pub async fn upload(
+        &mut self,
+        template: &str,
+        vars: &[(&str, &str)],
+        query: &str,
+        file_name: &str,
+        content: &[u8],
+        auth: Auth<'_>,
+    ) -> TestResponse {
+        let mut path = format!("/api/v1{template}");
+        for (name, value) in vars {
+            path = path.replace(&format!("{{{name}}}"), &encode(value));
+        }
+        if !query.is_empty() {
+            path.push('?');
+            path.push_str(query);
+        }
+        let boundary = "RGITCOVEBOUNDARY";
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"{file_name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend_from_slice(content);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let mut request = self
+            .client
+            .reqwest()
+            .post(self.client.url(&path))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body);
+        if let Auth::Token(value) = auth {
+            request = request.header("authorization", format!("token {value}"));
+        }
+        let response = self.client.send(request).await;
+        self.contract.check(
+            "POST",
+            template,
+            None,
+            response.status(),
+            response.body(),
+            &Case::default(),
+        );
+        response
+    }
+
     /// [`World::call`] with the default case and the status the caller expects (asserted).
     #[allow(clippy::too_many_arguments)]
     pub async fn expect(

@@ -76,7 +76,7 @@ pub use query::{
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};
 pub use attach::{
     AttachmentTarget, IssueAttachmentUpload, add_issue_attachment, attach_files, begin_issue_attachment,
-    get_issue_attachment, list_issue_attachments, list_thread_attachments,
+    comment_target, get_issue_attachment, list_issue_attachments, list_thread_attachments,
 };
 pub use bulk::{BulkChange, BulkFailure, BulkOutcome, BulkResult, MAX_BULK_ISSUES, bulk_update_issues};
 pub use closing::{CommitMention, KeywordAction, parse_commit_message};

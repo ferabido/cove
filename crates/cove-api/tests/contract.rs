@@ -15,6 +15,8 @@ mod issues;
 mod orgs;
 #[path = "contract/pulls.rs"]
 mod pulls;
+#[path = "contract/releases.rs"]
+mod releases;
 mod support;
 
 use std::collections::BTreeSet;
@@ -111,6 +113,16 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "put",
         "/notifications",
         "marks everything unread before `last_read_at` and answers an empty list; `to-status` can only be `read`",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/releases/{id}/assets",
+        "only the multipart field `attachment` (no `external_url`); the first field must be the file",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/releases",
+        "a draft gets its tag when it is published; `target_commitish` shows the default branch when none was given",
     ),
     (
         "get",
@@ -817,6 +829,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     pulls::run(&mut w).await;
     ci::run(&mut w).await;
     activity::run(&mut w).await;
+    releases::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
