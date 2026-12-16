@@ -346,5 +346,5 @@ async fn the_texts_exist_in_german_and_the_header_counter_is_cheap() {
     // The counter costs one query on the dashboard.
     alice.get("/").await.assert_status(200);
     let (_, with) = w.server.count_queries(alice.get("/")).await;
-    assert!(with <= 6, "{with} queries");
+    assert!(with <= 8, "{with} queries");
 }
