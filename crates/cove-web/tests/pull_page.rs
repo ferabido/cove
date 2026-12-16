@@ -111,8 +111,19 @@ async fn pushes_and_force_pushes_show_in_the_timeline_and_change_the_live_tag() 
     moved.assert_status(200);
     let tag2 = moved.header("etag").unwrap().to_owned();
     assert_ne!(tag, tag2);
-    let page = alice.get_page(&path).await;
-    assert_eq!(page.attr("#pull-live", "data-etag").unwrap(), tag2);
+    // Background work after a push (the mergeability job, the event feed) may move the tag again: the page
+    // carries the tag of the state it was rendered from, so compare once the state holds still.
+    let mut page = alice.get_page(&path).await;
+    for _ in 0..50 {
+        let before = alice.get(&state).await.header("etag").unwrap().to_owned();
+        page = alice.get_page(&path).await;
+        let after = alice.get(&state).await.header("etag").unwrap().to_owned();
+        if before == after {
+            assert_eq!(page.attr("#pull-live", "data-etag").unwrap(), after);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     assert!(
         page.text(".timeline").contains("pushed"),
         "{}",
