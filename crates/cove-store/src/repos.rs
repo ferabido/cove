@@ -30,7 +30,7 @@ macro_rules! repo_columns {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
          r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.pull_requests_enabled, r.releases_enabled, r.wiki_enabled, r.is_template, r.size_limit_mb, r.created_at, r.updated_at, \
-         r.pushed_at, r.star_count, r.languages"
+         r.pushed_at, r.star_count, r.languages, r.is_fork, r.fork_parent_id, r.fork_network_id"
     };
 }
 
@@ -121,6 +121,13 @@ pub struct RepoRow {
     /// The language statistics as JSON text, empty until computed (`0065_repository_languages.sql`; the
     /// format is owned by `cove_core::languages`).
     pub languages: String,
+    /// A fork (`0079_forks.sql`); stays true when its parent is deleted.
+    pub is_fork: bool,
+    /// The repository it was forked from; `None` for a repository that is not a fork and for a fork whose
+    /// parent was deleted.
+    pub fork_parent_id: Option<RepoId>,
+    /// The fork network it belongs to; `None` until it has been forked or is a fork.
+    pub fork_network_id: Option<i64>,
 }
 
 /// What one user (the viewer of a query) holds on a repository besides owning it.
@@ -683,7 +690,16 @@ pub async fn list<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
-    list_in(executor, filter, None).await
+    list_in(executor, filter, None, None).await
+}
+
+/// [`list`] restricted to the direct forks of `parent`.
+pub async fn list_forks<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    parent: RepoId,
+    filter: &ListRepos<'_>,
+) -> Result<Vec<RepoWithGrants>, StoreError> {
+    list_in(executor, filter, None, Some(parent)).await
 }
 
 /// [`list`] restricted to the repositories the team `team` covers (all of its organization's, or those
@@ -693,16 +709,20 @@ pub async fn list_of_team<'e>(
     team: TeamId,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
-    list_in(executor, filter, Some(team)).await
+    list_in(executor, filter, Some(team), None).await
 }
 
 async fn list_in<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     filter: &ListRepos<'_>,
     team: Option<TeamId>,
+    fork_of: Option<RepoId>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
     let mut query = select_with_grants(filter.viewer);
     push_visibility(&mut query, filter.visible, filter.only);
+    if let Some(parent) = fork_of {
+        query.push(" AND r.fork_parent_id = ").push_bind(parent);
+    }
     if let Some(team) = team {
         query
             .push(" AND EXISTS (SELECT 1 FROM teams lt WHERE lt.id = ")

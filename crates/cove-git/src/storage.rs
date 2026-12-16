@@ -647,7 +647,7 @@ fn parse_entry_millis(name: &str) -> Option<i64> {
 }
 
 /// Renames `path` to `<trash_dir>/<unix ms>-<id>.git`, with a counter when the name is taken.
-fn move_to_trash(
+pub(crate) fn move_to_trash(
     path: &Path,
     trash_dir: &Path,
     key: RepoKey,

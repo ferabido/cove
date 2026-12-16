@@ -22,6 +22,7 @@ mod count;
 pub mod discovery;
 mod error;
 pub mod feed;
+pub mod forks;
 mod id;
 pub mod idempotency;
 pub mod ids;

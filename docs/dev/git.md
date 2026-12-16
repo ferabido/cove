@@ -413,3 +413,10 @@ Nothing here changes the system's `sshd`. Serving behind the system's `sshd` (E0
 
 Writing code (commits, patches, branches, tags, the first commit) is in `cove-git`'s `write` module and
 `cove-core`'s `code_write` services: see [code-write.md](code-write.md).
+
+## Forks (E05.15)
+
+`RepoStorage` also manages the object pools of fork networks (`pools/<network>.git`): `pool_take_in`,
+`create_fork` (a clone borrowing from the pool), `remove_pool`, `import_branch` (objects of a branch of another
+repository, no reference) and `fast_forward_from`. Transfers between repositories run through an `rgit::Connector`
+that serves the source in-process, so no `git-upload-pack` child process is started. See `forks.md`.
