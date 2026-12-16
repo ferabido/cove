@@ -1,0 +1,28 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ full_name }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/repos/{{ id }}" id="repo-form">
+<h2><a href="/{{ full_name }}">{{ full_name }}</a></h2>
+<p class="muted">{{ owner }} · {{ visibility }} · {{ size }}</p>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="size_limit_mb">{{ crate::i18n::t("admin.size_limit_mb") }}</label>
+<input class="input" id="size_limit_mb" name="size_limit_mb" inputmode="numeric" value="{{ size_limit_mb }}">
+<p class="muted">{{ crate::i18n::t("admin.size_limit_hint") }}</p>
+{%- if let Some(error) = errors.get("size_limit_mb") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button>
+<a class="btn" href="/-/admin/repos">{{ crate::i18n::t("admin.back_repos") }}</a></div>
+</form>
+<section class="box box-body">
+<form method="post" action="/-/admin/repos/{{ id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="delete-repo">{{ crate::i18n::t("admin.delete") }}</button></form>
+<p class="muted">{{ crate::i18n::t("admin.delete_repo_hint") }}</p>
+</section>
+{% endblock %}

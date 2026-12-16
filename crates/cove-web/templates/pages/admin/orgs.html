@@ -1,0 +1,31 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.orgs_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+<form class="form" method="get" action="/-/admin/orgs" id="org-search" role="search">
+<label class="label" for="q">{{ crate::i18n::t("admin.search_name") }}</label>
+<input class="input" id="q" name="q" value="{{ q }}" autocomplete="off">
+<button class="btn" type="submit">{{ crate::i18n::t("admin.search") }}</button>
+</form>
+{%- if rows.is_empty() %}
+<p class="muted" id="orgs-empty">{{ crate::i18n::t("admin.orgs_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table" id="orgs">
+<thead><tr><th>{{ crate::i18n::t("admin.name") }}</th><th>{{ crate::i18n::t("admin.visibility") }}</th><th>{{ crate::i18n::t("admin.owners") }}</th><th>{{ crate::i18n::t("admin.created_column") }}</th></tr></thead>
+<tbody>
+{%- for row in rows %}
+<tr class="org-row" data-org="{{ row.name }}">
+<td><a href="/{{ row.name }}"><strong>{{ row.name }}</strong></a>{% if !row.display_name.is_empty() %} <span class="muted">{{ row.display_name }}</span>{% endif %}</td>
+<td>{{ row.visibility }}</td>
+<td>{% for owner in row.owners %}<a href="/{{ owner }}">{{ owner }}</a>{% if !loop.last %}, {% endif %}{% endfor %}</td>
+<td>{{ row.created }}</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+{%- if let Some(next_url) = next %}
+<p><a class="btn" id="next-page" href="{{ next_url }}">{{ crate::i18n::t("admin.next") }}</a></p>
+{%- endif %}
+{% endblock %}

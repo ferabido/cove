@@ -178,6 +178,8 @@ pub mod kinds {
     pub const PASSWORD_PARAMS_CHANGED: &str = "instance.password_params_changed";
     /// An administrator made a dead background job pending again.
     pub const JOB_RETRIED: &str = "instance.job_retried";
+    /// An administrator asked for a scheduled task to run now.
+    pub const TASK_RUN_REQUESTED: &str = "instance.task_run_requested";
     /// An administrator deleted a background job.
     pub const JOB_DELETED: &str = "instance.job_deleted";
     /// The first-run setup finished.

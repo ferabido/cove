@@ -1,0 +1,79 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.settings_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/settings" id="settings-form">
+<h2>{{ crate::i18n::t("admin.settings_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.settings_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("admin.group_access") }}</legend>
+<label class="checkbox"><input type="checkbox" name="require_sign_in" value="1"{% if form.require_sign_in %} checked{% endif %}> {{ crate::i18n::t("admin.require_sign_in") }}</label>
+<label class="checkbox"><input type="checkbox" name="discovery_requires_sign_in" value="1"{% if form.discovery_requires_sign_in %} checked{% endif %}> {{ crate::i18n::t("admin.discovery_requires_sign_in") }}</label>
+<label class="checkbox"><input type="checkbox" name="users_may_create_organizations" value="1"{% if form.users_may_create_organizations %} checked{% endif %}> {{ crate::i18n::t("admin.users_may_create_organizations") }}</label>
+<label class="checkbox"><input type="checkbox" name="oauth_dynamic_registration" value="1"{% if form.oauth_dynamic_registration %} checked{% endif %}> {{ crate::i18n::t("admin.oauth_dynamic_registration") }}</label>
+</fieldset>
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("admin.group_security") }}</legend>
+<label class="checkbox"><input type="checkbox" name="require_two_factor" value="1"{% if form.require_two_factor %} checked{% endif %}> {{ crate::i18n::t("admin.require_two_factor") }}</label>
+<label class="label" for="two_factor_external">{{ crate::i18n::t("admin.two_factor_external") }}</label>
+<select class="select" id="two_factor_external" name="two_factor_external">
+<option value="password"{% if form.two_factor_external == "password" %} selected{% endif %}>{{ crate::i18n::t("admin.two_factor_password") }}</option>
+<option value="all"{% if form.two_factor_external == "all" %} selected{% endif %}>{{ crate::i18n::t("admin.two_factor_all") }}</option>
+<option value="none"{% if form.two_factor_external == "none" %} selected{% endif %}>{{ crate::i18n::t("admin.two_factor_none") }}</option>
+</select>
+</fieldset>
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("admin.group_retention") }}</legend>
+<label class="label" for="repository_trash_days">{{ crate::i18n::t("admin.repository_trash_days") }}</label>
+<input class="input" id="repository_trash_days" name="repository_trash_days" inputmode="numeric" value="{{ form.repository_trash_days }}">
+{%- if let Some(error) = errors.get("repository_trash_days") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<label class="label" for="audit_retention_days">{{ crate::i18n::t("admin.audit_retention_days") }}</label>
+<input class="input" id="audit_retention_days" name="audit_retention_days" inputmode="numeric" value="{{ form.audit_retention_days }}">
+{%- if let Some(error) = errors.get("audit_retention_days") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<fieldset class="field" id="limits"><legend class="label">{{ crate::i18n::t("admin.group_limits") }}</legend>
+<p class="muted">{{ crate::i18n::t("admin.limits_hint") }}</p>
+<label class="label" for="max_repositories_per_user">{{ crate::i18n::t("admin.max_repositories_per_user") }}</label>
+<input class="input" id="max_repositories_per_user" name="max_repositories_per_user" inputmode="numeric" value="{{ form.max_repositories_per_user }}">
+{%- if let Some(error) = errors.get("max_repositories_per_user") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<label class="label" for="max_repository_size_mb">{{ crate::i18n::t("admin.max_repository_size_mb") }}</label>
+<input class="input" id="max_repository_size_mb" name="max_repository_size_mb" inputmode="numeric" value="{{ form.max_repository_size_mb }}">
+{%- if let Some(error) = errors.get("max_repository_size_mb") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<label class="label" for="max_push_file_size_mb">{{ crate::i18n::t("admin.max_push_file_size_mb") }}</label>
+<input class="input" id="max_push_file_size_mb" name="max_push_file_size_mb" inputmode="numeric" value="{{ form.max_push_file_size_mb }}">
+{%- if let Some(error) = errors.get("max_push_file_size_mb") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<label class="label" for="max_upload_size_mb">{{ crate::i18n::t("admin.max_upload_size_mb") }}</label>
+<input class="input" id="max_upload_size_mb" name="max_upload_size_mb" inputmode="numeric" value="{{ form.max_upload_size_mb }}">
+{%- if let Some(error) = errors.get("max_upload_size_mb") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<fieldset class="field" id="toolsets"><legend class="label">{{ crate::i18n::t("admin.group_toolsets") }}</legend>
+<p class="muted">{{ crate::i18n::t("admin.toolsets_hint") }}</p>
+{%- for toolset in form.toolsets %}
+<label class="checkbox"><input type="checkbox" name="toolset" value="{{ toolset.name }}"{% if toolset.on %} checked{% endif %}> {{ toolset.name }}</label>
+{%- endfor %}
+{%- if let Some(error) = errors.get("mcp_default_toolsets") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button></div>
+</form>
+<section class="box box-body" id="fixed-settings">
+<h2>{{ crate::i18n::t("admin.fixed_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.fixed_text") }}</p>
+{%- if fixed.is_empty() %}
+<p class="muted" id="fixed-empty">{{ crate::i18n::t("admin.fixed_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("admin.key") }}</th><th>{{ crate::i18n::t("admin.value") }}</th><th>{{ crate::i18n::t("admin.source") }}</th></tr></thead>
+<tbody>
+{%- for row in fixed %}
+<tr data-key="{{ row.key }}"><td><code>{{ row.key }}</code><br><span class="muted">{{ row.description }}</span></td><td><code>{{ row.value }}</code></td><td>{{ row.source }}</td></tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+{% endblock %}

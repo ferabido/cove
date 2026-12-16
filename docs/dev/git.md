@@ -252,6 +252,12 @@ disconnect and write failure, bounded channels, no-cache headers. The service he
   handle the executor opens (so a change needs a restart); the client reads
   `remote: fatal: pack exceeds maximum allowed size (...)`. The request body is also capped at the limit
   plus 8 MiB (`serve_limited`).
+- **Instance limits (E14.14).** `pre_receive` also enforces the limits of `cove_core::limits` (settings
+  `max_repository_size_mb`, `max_push_file_size_mb`, and the per-repository `size_limit_mb`): a push is refused
+  with a message when the repository is already over its size limit (measured size at the last push, so one
+  push may cross the line; a push that only deletes references always passes), or when it adds a blob over the
+  file limit. New blobs are those of the quarantine (`PushContext::new_blobs_larger_than`: every object the push
+  can see that the repository does not have yet, filtered by size from the header; a limit of 0 skips the scan).
 - **Policy on open:** `receive.advertisePushOptions=true` (push options reach the hooks and the event).
 - **Concurrency.** Pushes to one reference are serialised by the library's reference transactions: one
   wins, the others are told `failed to update ref`.

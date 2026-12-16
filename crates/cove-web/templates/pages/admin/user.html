@@ -1,0 +1,41 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ name }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/users/{{ name }}" id="user-form">
+<h2>{{ name }}{% if disabled %} <span class="muted">({{ crate::i18n::t("admin.disabled") }})</span>{% endif %}</h2>
+<p class="muted">{{ crate::i18n::tf("admin.created", "when", &created) }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="display_name">{{ crate::i18n::t("admin.display_name") }}</label>
+<input class="input" id="display_name" name="display_name" value="{{ display_name }}">
+{%- if let Some(error) = errors.get("display_name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="email">{{ crate::i18n::t("admin.email") }}</label>
+<input class="input" id="email" name="email" type="email" value="{{ email }}" required>
+{%- if let Some(error) = errors.get("email") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<label class="checkbox"><input type="checkbox" name="is_admin" value="1"{% if is_admin %} checked{% endif %}> {{ crate::i18n::t("admin.administrator") }}</label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button>
+<a class="btn" href="/-/admin/users">{{ crate::i18n::t("admin.back_users") }}</a></div>
+</form>
+<section class="box box-body" id="user-actions">
+{%- if let Some(due) = deletion_due %}
+<p id="deletion-due">{{ crate::i18n::tf("admin.deletion_due", "when", due) }}</p>
+<form method="post" action="/-/admin/users/{{ name }}/cancel-deletion"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="cancel-deletion">{{ crate::i18n::t("admin.cancel_deletion") }}</button></form>
+{%- else %}
+{%- if disabled %}
+<form method="post" action="/-/admin/users/{{ name }}/enable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="enable-user">{{ crate::i18n::t("admin.enable") }}</button></form>
+{%- else %}
+<form method="post" action="/-/admin/users/{{ name }}/disable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="disable-user">{{ crate::i18n::t("admin.disable") }}</button></form>
+{%- endif %}
+<form method="post" action="/-/admin/users/{{ name }}/delete" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="delete-user">{{ crate::i18n::t("admin.delete") }}</button></form>
+<p class="muted">{{ crate::i18n::t("admin.delete_hint") }}</p>
+{%- endif %}
+</section>
+{% endblock %}

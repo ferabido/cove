@@ -722,3 +722,26 @@ milestone, author, assignee, sort) plus `state` (open, merged, closed, all), `dr
 (approved, changes_requested, required), all in the URL with open/finished counters. Rows show state, branches,
 comment count; label chips are not shown because `ListedPullRequest` carries no label details (the filter
 works). Budget `pages.pulls` (list 11 queries, files tab 23, conversation 47 in the CI profile).
+
+## Administration (E14.11 to E14.13)
+
+`pages/admin.rs` and `pages/admin_system.rs`, templates `pages/admin/`, navigation `partials/admin_nav.html`.
+Every page is for administrators; the services decide, and a refusal is a `404` (the pages do not exist for
+others; the older security log answers `403`). Handlers that parse a form check the administrator first so the
+answer does not depend on the body.
+
+| Path | What |
+|---|---|
+| `/-/admin` | dashboard: version, uptime, counts, storage, job counters |
+| `/-/admin/users`, `/new`, `/{name}` | list and search (name prefix, cursor), create, edit, disable, enable, delete (account deletion with grace), batch (`action` + repeated `name`, delete needs `confirm=1`) |
+| `/-/admin/orgs` | organizations with their owners (the owners team) |
+| `/-/admin/repos`, `/{id}` | repositories with owner and size, size limit, delete, batch delete |
+| `/-/admin/settings` | runtime instance settings (form) and the settings fixed at start, read only, with their source |
+| `/-/admin/jobs` | the queue, retry of dead jobs, delete |
+| `/-/admin/tasks` | scheduled tasks, "run now" |
+| `/-/admin/logs`, `/-/admin/tool-calls` | recent log entries (in memory), the MCP tool-call trail |
+
+The authorization matrix of these routes is `crates/cove-web/tests/admin.rs`: a table of every route with the
+expected answers for anonymous visitors, users and administrators, and a test that fails when a route the
+source declares is missing from the table. A repository's features page (`/{owner}/{repo}/settings/features`,
+`pages/repo_settings.rs`) is for the repository's administrators.

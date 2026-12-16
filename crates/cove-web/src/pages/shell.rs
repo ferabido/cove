@@ -11,6 +11,8 @@ pub(crate) struct ShellUser {
     pub(crate) name: String,
     /// The letter in the avatar.
     pub(crate) initial: String,
+    /// Administrator of the instance (the menu offers the administration).
+    pub(crate) is_admin: bool,
 }
 
 /// The data of the header of a page.
@@ -39,6 +41,7 @@ impl Shell {
                 .await
                 .ok()
                 .map(|user| ShellUser {
+                    is_admin: user.private.as_ref().is_some_and(|p| p.is_admin),
                     initial: user
                         .name
                         .chars()

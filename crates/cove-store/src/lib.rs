@@ -54,6 +54,7 @@ pub mod sessions;
 pub mod ssh_keys;
 pub mod stars;
 mod store;
+pub mod system;
 pub mod teams;
 mod time;
 pub mod tokens;

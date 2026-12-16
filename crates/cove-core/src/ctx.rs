@@ -50,6 +50,8 @@ struct Inner {
     last_commits: crate::last_commits::State,
     draft_prefixes: Vec<String>,
     protection: Arc<dyn crate::code_write::RefProtection>,
+    started_at: Timestamp,
+    fixed_settings: Vec<crate::system::FixedSetting>,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -114,6 +116,7 @@ impl Ctx {
             ldap: None,
             smtp_auth: None,
             protection: None,
+            fixed_settings: Vec::new(),
         }
     }
 
@@ -250,6 +253,17 @@ impl Ctx {
         &self.inner.protection
     }
 
+    /// When the context was built (the start of the instance).
+    pub fn started_at(&self) -> Timestamp {
+        self.inner.started_at
+    }
+
+    /// The settings the operator fixed at start (configuration file, environment, flags), as the
+    /// administration shows them ([`crate::system`]).
+    pub(crate) fn fixed_settings(&self) -> &[crate::system::FixedSetting] {
+        &self.inner.fixed_settings
+    }
+
     /// The title prefixes (case-insensitive) that make a pull request a draft.
     pub fn draft_prefixes(&self) -> &[String] {
         &self.inner.draft_prefixes
@@ -317,6 +331,7 @@ pub struct CtxBuilder {
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     protection: Option<Arc<dyn crate::code_write::RefProtection>>,
+    fixed_settings: Vec<crate::system::FixedSetting>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -406,6 +421,12 @@ impl CtxBuilder {
         self
     }
 
+    /// The settings fixed at start, for the read-only part of the administration pages (default: none).
+    pub fn fixed_settings(mut self, settings: Vec<crate::system::FixedSetting>) -> Self {
+        self.fixed_settings = settings;
+        self
+    }
+
     /// The title prefixes that make a pull request a draft (default: `WIP:` and `[WIP]`, as Gitea). Compared
     /// case-insensitively; blank entries are dropped.
     pub fn draft_prefixes(mut self, prefixes: Vec<String>) -> Self {
@@ -447,6 +468,7 @@ impl CtxBuilder {
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
+        let now = self.clock.now();
         let params =
             password::load_params(&self.store, self.initial_password_params, self.clock.now()).await?;
         let settings = instance::load(&self.store).await?;
@@ -496,6 +518,8 @@ impl CtxBuilder {
                 protection: self
                     .protection
                     .unwrap_or_else(|| Arc::new(crate::code_write::AllowAll)),
+                started_at: now,
+                fixed_settings: self.fixed_settings,
             }),
         })
     }

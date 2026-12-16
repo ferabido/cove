@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         }
     };
     match cli.command.unwrap_or(Command::Serve) {
-        Command::Serve => serve(&loaded.settings),
+        Command::Serve => serve(&loaded),
         Command::Config {
             command: ConfigCommand::Show,
         } => {
@@ -35,7 +35,8 @@ fn main() -> ExitCode {
 }
 
 /// `rgit-cove serve`: start the instance, print the banner, run until SIGINT or SIGTERM, stop gracefully.
-fn serve(settings: &Settings) -> ExitCode {
+fn serve(loaded: &rgit_cove::config::Loaded) -> ExitCode {
+    let settings = &loaded.settings;
     if let Err(e) = logging::init(&settings.log) {
         print_error(&StartError::from(e));
         return ExitCode::from(2);
@@ -51,7 +52,15 @@ fn serve(settings: &Settings) -> ExitCode {
         }
     };
     runtime.block_on(async {
-        let instance = match Instance::start(settings).await {
+        let instance = match Instance::start_with(
+            settings,
+            rgit_cove::app::StartOptions {
+                fixed_settings: Some(loaded.fixed_settings()),
+                ..Default::default()
+            },
+        )
+        .await
+        {
             Ok(instance) => instance,
             Err(e) => {
                 print_error(&e);

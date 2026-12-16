@@ -1,0 +1,30 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.user_new") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+<form class="box box-body form" method="post" action="/-/admin/users" id="user-form">
+<h2>{{ crate::i18n::t("admin.user_new") }}</h2>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="name">{{ crate::i18n::t("admin.name") }}</label>
+<input class="input" id="name" name="name" value="{{ fields.name }}" required autocomplete="off">
+{%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="email">{{ crate::i18n::t("admin.email") }}</label>
+<input class="input" id="email" name="email" type="email" value="{{ fields.email }}" required>
+{%- if let Some(error) = errors.get("email") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="display_name">{{ crate::i18n::t("admin.display_name") }}</label>
+<input class="input" id="display_name" name="display_name" value="{{ fields.display_name }}">
+{%- if let Some(error) = errors.get("display_name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="password">{{ crate::i18n::t("admin.password") }}</label>
+<input class="input" id="password" name="password" type="password" autocomplete="new-password">
+<p class="muted">{{ crate::i18n::t("admin.password_hint") }}</p>
+{%- if let Some(error) = errors.get("password") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<label class="checkbox"><input type="checkbox" name="is_admin" value="1"{% if fields.is_admin %} checked{% endif %}> {{ crate::i18n::t("admin.administrator") }}</label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.create") }}</button>
+<a class="btn" href="/-/admin/users">{{ crate::i18n::t("admin.cancel") }}</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.tool_calls_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+<section class="box box-body">
+<h2>{{ crate::i18n::t("admin.tool_calls_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.tool_calls_text") }}</p>
+<form class="form" method="get" action="/-/admin/tool-calls" id="call-filter">
+<label class="label" for="tool">{{ crate::i18n::t("admin.tool") }}</label>
+<input class="input" id="tool" name="tool" value="{{ tool }}" autocomplete="off">
+<label class="label" for="outcome">{{ crate::i18n::t("admin.outcome") }}</label>
+<input class="input" id="outcome" name="outcome" value="{{ outcome }}" autocomplete="off">
+<button class="btn" type="submit">{{ crate::i18n::t("admin.filter") }}</button>
+</form>
+{%- if rows.is_empty() %}
+<p class="muted" id="calls-empty">{{ crate::i18n::t("admin.tool_calls_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table" id="tool-calls">
+<thead><tr><th>{{ crate::i18n::t("admin.time") }}</th><th>{{ crate::i18n::t("admin.actor") }}</th><th>{{ crate::i18n::t("admin.tool") }}</th><th>{{ crate::i18n::t("admin.target") }}</th><th>{{ crate::i18n::t("admin.outcome") }}</th><th>{{ crate::i18n::t("admin.duration") }}</th><th>{{ crate::i18n::t("admin.arguments") }}</th></tr></thead>
+<tbody>
+{%- for row in rows %}
+<tr class="call-row" data-tool="{{ row.tool }}" data-outcome="{{ row.outcome }}"><td>{{ row.at }}</td><td>{{ row.actor }}</td><td><code>{{ row.tool }}</code></td><td>{{ row.target }}</td><td>{% if row.ok %}ok{% else %}<strong>{{ row.outcome }}</strong>{% endif %}</td><td>{{ row.duration }}</td><td><code>{{ row.arguments }}</code></td></tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+{%- if let Some(next_url) = next %}
+<p><a class="btn" id="next-page" href="{{ next_url }}">{{ crate::i18n::t("admin.next") }}</a></p>
+{%- endif %}
+</section>
+{% endblock %}
