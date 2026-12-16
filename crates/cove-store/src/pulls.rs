@@ -343,8 +343,11 @@ pub async fn insert_entry(tx: &mut WriteTx, entry: &NewPullEntry<'_>) -> Result<
 pub struct PullFilter<'a> {
     /// `Some(true)`: merged ones; `Some(false)`: not merged (open, or closed without merging).
     pub merged: Option<bool>,
-    /// `Some(true)`: drafts; `Some(false)`: not drafts.
+    /// `Some(true)`: drafts; `Some(false)`: not drafts. A pull request is a draft when its flag is set or
+    /// its title starts with one of `title_prefixes`.
     pub draft: Option<bool>,
+    /// The title prefixes (case-insensitive) that make a pull request a draft (`WIP:`).
+    pub title_prefixes: &'a [String],
     /// Only pull requests from this head branch.
     pub head_branch: Option<&'a str>,
     /// Only pull requests into this base branch.
@@ -356,6 +359,7 @@ pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Sqlite>, filter: &PullFi
     let PullFilter {
         merged,
         draft,
+        title_prefixes,
         head_branch,
         base_branch,
     } = *filter;
@@ -373,7 +377,20 @@ pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Sqlite>, filter: &PullFi
         None => {}
     }
     if let Some(draft) = draft {
-        query.push(" AND fp.is_draft = ").push_bind(draft);
+        query.push(if draft {
+            " AND (fp.is_draft = 1"
+        } else {
+            " AND (fp.is_draft = 0"
+        });
+        for prefix in title_prefixes {
+            let pattern = format!("{}%", escape_like(&prefix.to_lowercase()));
+            query.push(if draft { " OR " } else { " AND NOT " });
+            query
+                .push("lower(i.title) LIKE ")
+                .push_bind(pattern)
+                .push(" ESCAPE '\\'");
+        }
+        query.push(")");
     }
     if let Some(head) = head_branch {
         query.push(" AND fp.head_branch = ").push_bind(head.to_owned());
@@ -382,6 +399,10 @@ pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Sqlite>, filter: &PullFi
         query.push(" AND fp.base_branch = ").push_bind(base.to_owned());
     }
     query.push(")");
+}
+
+fn escape_like(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
 // ---------------------------------------------------------------------------------------------------

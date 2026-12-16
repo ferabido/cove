@@ -196,6 +196,40 @@ on request, cursors, like `get_diff`), `list_pull_request_commits`, `create_pull
 come back as `status: conflict`), `close_pull_request`, `reopen_pull_request`. Comments and labels use the
 `issues` tools. There is no tool for the merge settings.
 
+## Drafts (E11.11)
+
+A pull request is a draft when its `is_draft` flag is set **or** its title starts with a draft prefix
+(`Ctx::draft_prefixes`, default `WIP:` and `[WIP]` as in Gitea; case-insensitive, white space before the prefix
+is ignored; set with `CtxBuilder::draft_prefixes`). `PullRequest::draft`, `ListedPullRequest::draft` and the
+`draft` filter of `list_pull_requests` (`cove_store::pulls::PullFilter::title_prefixes`, a `lower(title) LIKE`)
+all use this effective state, and `merge_pull_request` refuses a draft (`Conflict draft`) for either reason.
+
+- Converting to a draft (`update_pull_request` with `draft: true`) sets the flag and leaves the title alone;
+  ready for review (`draft: false`) clears the flag **and removes the prefixes from the title**, so the pull
+  request really leaves the draft state. Both write `PullConvertedToDraft` / `PullReadyForReview`.
+- Editing the title so that the effective state changes (adding or removing a prefix) writes the same
+  timeline entry without touching the flag.
+- Only open pull requests change their draft state (`Conflict not_open`).
+
+## Update branch (E11.12)
+
+`pulls::update_branch(ctx, actor, UpdateBranch { pull, method, expected_head })` brings the head branch up to
+date with the base (code in `pulls/update_branch.rs`, git side `RepoStorage::update_branch`). `UpdateMethod`:
+
+- `merge`: a merge commit on the head with parents `[head, base]` (author and committer the actor, message
+  `Merge branch '<base>' into <head>`). When the head is an ancestor of the base the head fast-forwards.
+- `rebase`: the commits `base..head` replayed on the base tip (rgit `replay`; author kept, committer the
+  actor); the head branch is rewritten (a force update that the protection hook sees as `Update`). Merge
+  commits among them or more than 1000 commits refuse it (`rebase_not_possible`, `too_many_commits`).
+
+Who: write access to the repository of the head branch (the decision a push gets) and read access to the pull
+requests unit; the `RefProtection` hook is asked for an `Update` of the head branch before anything is
+written. The pull request must be open. `expected_head` pins the head tip the caller looked at
+(`Conflict head_changed`); the head branch moves in ONE reference transaction with the tip the work was built on
+as expected value. Conflicts are returned as `UpdateOutcome::Conflicts { files, total }` and change nothing; a
+head that already contains the base is `Conflict up_to_date`. Afterwards the change is recorded like a push, so
+tracking updates the pull request (a rebase shows as a force push in the timeline).
+
 ## Tests
 
 `cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,

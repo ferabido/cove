@@ -110,6 +110,29 @@ pub mod codes {
     pub const UNRELATED: &str = "unrelated";
 }
 
+/// The title prefixes that make a pull request a draft unless the context says otherwise (Gitea's).
+pub const DEFAULT_DRAFT_PREFIXES: [&str; 2] = ["WIP:", "[WIP]"];
+
+/// The length in bytes of the draft prefix `title` starts with (case-insensitive, after leading white
+/// space), `None` when it has none.
+pub(crate) fn title_prefix(title: &str, prefixes: &[String]) -> Option<usize> {
+    let trimmed = title.trim_start();
+    let lead = title.len() - trimmed.len();
+    prefixes.iter().find_map(|prefix| {
+        let head = trimmed.get(..prefix.len())?;
+        head.eq_ignore_ascii_case(prefix).then_some(lead + prefix.len())
+    })
+}
+
+/// `title` without its draft prefixes (as many as it starts with) and the white space after them.
+pub(crate) fn strip_draft_prefixes(title: &str, prefixes: &[String]) -> String {
+    let mut rest = title;
+    while let Some(n) = title_prefix(rest, prefixes) {
+        rest = rest[n..].trim_start();
+    }
+    rest.trim().to_owned()
+}
+
 /// The state of a pull request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -170,11 +193,16 @@ pub(crate) fn state_of(issue_closed: bool, pull: &PullRow) -> PullState {
 }
 
 /// Builds the output from the rows (`mergeability` decided by the caller, see [`mergeability::of`]).
-pub(crate) fn pull_from_rows(issue: Issue, pull: PullRow, mergeability: Mergeability) -> PullRequest {
+pub(crate) fn pull_from_rows(
+    ctx: &Ctx,
+    issue: Issue,
+    pull: PullRow,
+    mergeability: Mergeability,
+) -> PullRequest {
     PullRequest {
         pull_state: state_of(issue.state == IssueState::Closed, &pull),
+        draft: pull.is_draft || title_prefix(&issue.title, ctx.draft_prefixes()).is_some(),
         issue,
-        draft: pull.is_draft,
         head_branch: pull.head_branch,
         head_commit: pull.head_commit,
         head_deleted: pull.head_deleted,
@@ -203,6 +231,7 @@ pub async fn get_pull_request(ctx: &Ctx, actor: &Actor, pull: IssueRef) -> Resul
     })?;
     let mergeability = mergeability::of(ctx, row.is_closed, &pull_row).await?;
     Ok(pull_from_rows(
+        ctx,
         issues::issue_from_row(row)?,
         pull_row,
         mergeability,

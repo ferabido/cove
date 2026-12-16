@@ -38,6 +38,7 @@ mod passwords;
 mod profile;
 mod projects;
 mod pulls;
+mod pulls_draft;
 mod pulls_merge;
 mod registration;
 mod repos;
