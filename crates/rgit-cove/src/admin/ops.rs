@@ -203,6 +203,30 @@ pub enum AdminOp {
         /// Off when true.
         disabled: bool,
     },
+    /// Write a backup of the instance to this file (an absolute path on the machine of the instance).
+    Backup {
+        /// The archive to write; it must not exist.
+        file: String,
+    },
+    /// Check the instance and, with `repair`, repair what is safe to repair.
+    Doctor {
+        /// Repair simple findings.
+        #[serde(default)]
+        repair: bool,
+    },
+    /// Run maintenance on one repository (`owner/name`) or, without one, on all.
+    Maintain {
+        /// `gc`, `commit_graph` or `sizes`.
+        task: String,
+        /// `owner/name`; all repositories when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<String>,
+    },
+    /// Verify the objects of a repository (`owner/name`).
+    CheckRepository {
+        /// `owner/name`.
+        repository: String,
+    },
 }
 
 impl AdminOp {
@@ -228,6 +252,10 @@ impl AdminOp {
             Self::AuthSync { .. } => "auth_sync",
             Self::AuthOrder { .. } => "auth_order",
             Self::AuthLocalPasswords { .. } => "auth_local_passwords",
+            Self::Backup { .. } => "backup",
+            Self::Doctor { .. } => "doctor",
+            Self::Maintain { .. } => "maintain",
+            Self::CheckRepository { .. } => "check_repository",
         }
     }
 }
@@ -299,6 +327,17 @@ pub enum AdminOutput {
     LocalPasswords {
         /// Whether local passwords are off.
         disabled: bool,
+    },
+    /// The result of an operation of the instance (backup, doctor, maintenance): text for people and
+    /// the same as data for scripts.
+    Report {
+        /// The text.
+        text: String,
+        /// The data.
+        data: Value,
+        /// Whether something needs attention (the command ends with a failure exit code).
+        #[serde(default)]
+        problems: bool,
     },
 }
 
@@ -577,6 +616,17 @@ impl From<Error> for ErrorBody {
     }
 }
 
+/// `owner/name` as a repository reference.
+fn repo_ref(text: &str) -> Result<cove_core::repos::RepoRef, ErrorBody> {
+    match text.split_once('/') {
+        Some((owner, name)) if !owner.is_empty() && !name.is_empty() => Ok(cove_core::repos::RepoRef::Name {
+            owner: owner.to_owned(),
+            name: name.to_owned(),
+        }),
+        _ => Err(Error::invalid("repository", cove_core::codes::INVALID).into()),
+    }
+}
+
 /// Runs one operation through the services as [`Actor::System`].
 // Service inputs are built with `..Default::default()` even when every field is set, so a new optional
 // field does not break this (docs/dev/services.md).
@@ -792,6 +842,133 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
                 .map(AuthSourceInfo::from)
                 .collect(),
         },
+        AdminOp::Backup { file } => {
+            let outcome = cove_core::backup::create_backup(
+                ctx,
+                system,
+                cove_core::backup::BackupTarget::File(file.into()),
+            )
+            .await?;
+            AdminOutput::Report {
+                text: format!(
+                    "backup written to {}\n  {} bytes, {} repositories, {} files{}\n",
+                    outcome.path.display(),
+                    outcome.bytes,
+                    outcome.repositories,
+                    outcome.files,
+                    if outcome.skipped > 0 {
+                        format!(", {} vanished while read and were skipped", outcome.skipped)
+                    } else {
+                        String::new()
+                    }
+                ),
+                data: serde_json::json!({
+                    "path": outcome.path.display().to_string(),
+                    "bytes": outcome.bytes,
+                    "repositories": outcome.repositories,
+                    "files": outcome.files,
+                    "skipped": outcome.skipped,
+                    "schema_version": outcome.schema_version,
+                }),
+                problems: false,
+            }
+        }
+        AdminOp::Doctor { repair } => {
+            let report = cove_core::doctor::run_doctor(ctx, system, repair).await?;
+            let mut text = String::new();
+            for finding in &report.findings {
+                text.push_str(&format!(
+                    "{:<7} {}  {}{}\n",
+                    finding.severity.as_str(),
+                    finding.code,
+                    finding.message,
+                    if finding.repaired { "  [repaired]" } else { "" }
+                ));
+            }
+            text.push_str(&format!(
+                "{} repositories checked, {}\n",
+                report.repositories_checked,
+                if report.has_problems() {
+                    "problems remain"
+                } else {
+                    "no problems"
+                }
+            ));
+            AdminOutput::Report {
+                problems: report.has_problems(),
+                data: serde_json::to_value(&report).unwrap_or_default(),
+                text,
+            }
+        }
+        AdminOp::Maintain { task, repository } => {
+            let Some(task) = cove_core::maintenance::Task::parse(&task) else {
+                return Err(Error::invalid("task", cove_core::codes::UNKNOWN).into());
+            };
+            match repository {
+                Some(name) => {
+                    let outcome =
+                        cove_core::maintenance::maintain_repository(ctx, system, repo_ref(&name)?, task)
+                            .await?;
+                    AdminOutput::Report {
+                        text: format!(
+                            "{} of {name}: {} -> {} bytes\n",
+                            task.as_str(),
+                            outcome.size_before,
+                            outcome.size_after
+                        ),
+                        data: serde_json::json!({
+                            "repository": name,
+                            "task": task.as_str(),
+                            "ran": outcome.ran,
+                            "size_before": outcome.size_before,
+                            "size_after": outcome.size_after,
+                        }),
+                        problems: false,
+                    }
+                }
+                None => {
+                    let summary = cove_core::maintenance::run_all(ctx, system, task).await?;
+                    AdminOutput::Report {
+                        text: format!(
+                            "{} on {} repositories ({} failed), {} bytes\n",
+                            task.as_str(),
+                            summary.repositories,
+                            summary.failed,
+                            summary.bytes
+                        ),
+                        data: serde_json::json!({
+                            "task": task.as_str(),
+                            "repositories": summary.repositories,
+                            "failed": summary.failed,
+                            "bytes": summary.bytes,
+                        }),
+                        problems: summary.failed > 0,
+                    }
+                }
+            }
+        }
+        AdminOp::CheckRepository { repository } => {
+            let outcome =
+                cove_core::maintenance::check_repository_integrity(ctx, system, repo_ref(&repository)?)
+                    .await?;
+            AdminOutput::Report {
+                text: format!(
+                    "{repository}: {} objects checked, {} errors, {} warnings: {}\n",
+                    outcome.objects,
+                    outcome.errors,
+                    outcome.warnings,
+                    if outcome.ok { "ok" } else { "DAMAGED" }
+                ),
+                data: serde_json::json!({
+                    "repository": repository,
+                    "objects": outcome.objects,
+                    "errors": outcome.errors,
+                    "warnings": outcome.warnings,
+                    "ok": outcome.ok,
+                }),
+                problems: !outcome.ok,
+            }
+        }
         AdminOp::AuthLocalPasswords { disabled } => {
             let settings = cove_core::instance::update_instance_settings(
                 ctx,

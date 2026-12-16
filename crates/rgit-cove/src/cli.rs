@@ -61,6 +61,52 @@ pub enum Command {
     /// Speak MCP on standard input and output: a bridge to an instance's MCP endpoint (--url), or an
     /// administrator session of the instance on this machine (--local).
     Mcp(McpArgs),
+    /// Write a consistent backup of the instance to FILE (`.tar.gz`), also while it runs.
+    Backup {
+        /// The archive to write; it must not exist.
+        file: PathBuf,
+    },
+    /// Rebuild a data directory from a backup. Into a new or empty directory only; the instance must not
+    /// run. Run `rgit-cove doctor` afterwards.
+    Restore {
+        /// The archive written by `rgit-cove backup`.
+        file: PathBuf,
+    },
+    /// Compare the database with the disk, check permissions and configuration; with `--repair` repair
+    /// simple findings. Exit code 1 when problems remain.
+    Doctor {
+        /// Repair what is safe to repair (orphan directories, file permissions).
+        #[arg(long)]
+        repair: bool,
+    },
+    /// Run repository maintenance (garbage collection, commit-graph, sizes) over all repositories or one.
+    Maintain {
+        /// `gc`, `commit-graph` or `sizes`.
+        #[arg(long, default_value = "gc")]
+        task: String,
+        /// Only this repository, `owner/name`.
+        repository: Option<String>,
+    },
+    /// Install the instance as a service.
+    Service {
+        /// What to do.
+        #[command(subcommand)]
+        command: ServiceCommand,
+    },
+    /// Ask a running instance whether it is healthy (for a container health check): exit code 0 when
+    /// `/healthz` answers.
+    Healthcheck {
+        /// The address to ask; default: the configured listen address on this machine.
+        #[arg(long)]
+        url: Option<String>,
+    },
+}
+
+/// `rgit-cove service ...`
+#[derive(Debug, Subcommand)]
+pub enum ServiceCommand {
+    /// Write a hardened systemd unit (and a timer for daily backups), or print it.
+    Install(crate::service::InstallArgs),
 }
 
 /// `rgit-cove config ...`

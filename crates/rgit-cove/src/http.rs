@@ -149,16 +149,32 @@ async fn healthz() -> ([(HeaderName, &'static str); 2], &'static str) {
 pub struct Server {
     listener: TcpListener,
     grace: Duration,
+    tls: Option<std::sync::Arc<crate::tls::Certificates>>,
+    tls_reload: Duration,
 }
 
 impl Server {
     /// Binds `settings.listen`. Port 0 picks a free port; see [`Server::local_addr`].
     pub async fn bind(settings: &HttpSettings) -> io::Result<Self> {
+        // Certificates first: a pair that does not load must not leave a listener behind.
+        let tls = match (&settings.tls_cert_file, &settings.tls_key_file) {
+            (Some(cert), Some(key)) => {
+                Some(crate::tls::Certificates::load(cert, key).map_err(io::Error::other)?)
+            }
+            _ => None,
+        };
         let listener = TcpListener::bind(settings.listen).await?;
         Ok(Self {
             listener,
             grace: Duration::from_secs(settings.shutdown_grace_secs),
+            tls,
+            tls_reload: Duration::from_secs(settings.tls_reload_secs.max(1)),
         })
+    }
+
+    /// Whether this server speaks HTTPS.
+    pub fn is_tls(&self) -> bool {
+        self.tls.is_some()
     }
 
     /// The address actually bound.
@@ -173,9 +189,34 @@ impl Server {
         router: Router,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
-        let Server { listener, grace } = self;
+        let Server {
+            listener,
+            grace,
+            tls,
+            tls_reload,
+        } = self;
         let graceful = GracefulShutdown::new();
         let mut tasks: JoinSet<()> = JoinSet::new();
+        let acceptor = tls.as_ref().map(crate::tls::Certificates::acceptor_of);
+        // Renewal: look at the certificate files now and then (E14.6).
+        let reloader = tls.map(|certs| {
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(tls_reload);
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let certs = certs.clone();
+                    match tokio::task::spawn_blocking(move || certs.reload_if_changed()).await {
+                        Ok(Ok(true)) => tracing::info!("the TLS certificate was renewed and is in use"),
+                        Ok(Ok(false)) => {}
+                        Ok(Err(error)) => {
+                            tracing::error!(%error, "the TLS certificate files changed but cannot be used; the old certificate stays");
+                        }
+                        Err(_) => {}
+                    }
+                }
+            })
+        });
         tokio::pin!(shutdown);
         loop {
             tokio::select! {
@@ -197,12 +238,34 @@ impl Server {
                             request
                         },
                     ));
-                    let builder = auto::Builder::new(TokioExecutor::new());
-                    let conn = builder
-                        .serve_connection_with_upgrades(TokioIo::new(stream), service);
-                    let conn = graceful.watch(conn.into_owned());
+                    let watcher = graceful.watcher();
+                    let acceptor = acceptor.clone();
                     tasks.spawn(async move {
-                        if let Err(e) = conn.await {
+                        let builder = auto::Builder::new(TokioExecutor::new());
+                        let result = match acceptor {
+                            Some(acceptor) => {
+                                // A client that does not finish the handshake must not hold a task.
+                                let shaken = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(stream)).await;
+                                let tls = match shaken {
+                                    Ok(Ok(tls)) => tls,
+                                    Ok(Err(e)) => {
+                                        tracing::debug!(%peer, error = %e, "TLS handshake failed");
+                                        return;
+                                    }
+                                    Err(_) => {
+                                        tracing::debug!(%peer, "TLS handshake timed out");
+                                        return;
+                                    }
+                                };
+                                let conn = builder.serve_connection_with_upgrades(TokioIo::new(tls), service);
+                                watcher.watch(conn.into_owned()).await
+                            }
+                            None => {
+                                let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), service);
+                                watcher.watch(conn.into_owned()).await
+                            }
+                        };
+                        if let Err(e) = result {
                             tracing::debug!(%peer, error = %e, "connection ended with error");
                         }
                     });
@@ -211,6 +274,9 @@ impl Server {
             }
         }
         drop(listener);
+        if let Some(reloader) = reloader {
+            reloader.abort();
+        }
         tracing::info!("shutting down, draining requests in flight");
         if tokio::time::timeout(grace, graceful.shutdown()).await.is_err() {
             tracing::warn!(?grace, "grace period over, closing remaining connections");

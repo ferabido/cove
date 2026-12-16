@@ -54,6 +54,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 thiserror.workspace = true
 fs4.workspace = true
+subtle.workspace = true
 getrandom.workspace = true
 # The HTTP client of the stdio bridge (`rgit-cove mcp --url`): rustls with ring and the system's roots, the
 # TLS stack rgit's HTTP transport uses as well.

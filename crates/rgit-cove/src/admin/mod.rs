@@ -75,6 +75,30 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: AuthCommand,
     },
+    /// Write a consistent backup of the instance (also while it runs). Same as `rgit-cove backup`.
+    Backup {
+        /// The archive to write (`.tar.gz`); it must not exist.
+        file: PathBuf,
+    },
+    /// Compare the database with the disk, check permissions and configuration. Same as `rgit-cove doctor`.
+    Doctor {
+        /// Repair what is safe to repair (orphan directories, file permissions).
+        #[arg(long)]
+        repair: bool,
+    },
+    /// Repository maintenance: garbage collection, commit-graph, sizes.
+    Maintain {
+        /// `gc` (default), `commit-graph` or `sizes`.
+        #[arg(long, default_value = "gc")]
+        task: String,
+        /// Only this repository (`owner/name`); all repositories when absent.
+        repository: Option<String>,
+    },
+    /// Verify the objects of a repository (`owner/name`).
+    Check {
+        /// The repository, `owner/name`.
+        repository: String,
+    },
 }
 
 /// `rgit-cove admin auth ...` (E04.15)
@@ -849,9 +873,13 @@ pub async fn run(
     let mut target = Target::open(settings).await?;
     let result = execute(&mut target, op, generated, json).await;
     target.close().await;
-    let output = result?;
+    let (output, problems) = result?;
     out.write_all(output.as_bytes())
-        .map_err(|e| CliError::other(format!("cannot write the output: {e}")))
+        .map_err(|e| CliError::other(format!("cannot write the output: {e}")))?;
+    if problems {
+        return Err(CliError::other("problems were found (see above)"));
+    }
+    Ok(())
 }
 
 /// What a command does: the first operation and how to show its result.
@@ -944,6 +972,22 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
         AdminCommand::Mail { command } => match command {
             MailCommand::Test { to } => single(AdminOp::MailTest { to }),
         },
+        AdminCommand::Backup { file } => {
+            // The server writes the file: it needs an absolute path, which is relative to this process.
+            let file = std::path::absolute(&file)
+                .map_err(|e| CliError::other(format!("{}: {e}", file.display())))?;
+            let file = file
+                .to_str()
+                .ok_or_else(|| CliError::other("the path is not valid UTF-8"))?
+                .to_owned();
+            single(AdminOp::Backup { file })
+        }
+        AdminCommand::Doctor { repair } => single(AdminOp::Doctor { repair }),
+        AdminCommand::Maintain { task, repository } => single(AdminOp::Maintain {
+            task: task.replace('-', "_"),
+            repository,
+        }),
+        AdminCommand::Check { repository } => single(AdminOp::CheckRepository { repository }),
         AdminCommand::Auth { command } => match command {
             AuthCommand::List => single(AdminOp::AuthList),
             AuthCommand::Show { id } => single(AdminOp::AuthShow { id }),
@@ -1184,11 +1228,12 @@ async fn execute(
     planned: Planned,
     generated: Option<Secret>,
     json: bool,
-) -> Result<String, CliError> {
+) -> Result<(String, bool), CliError> {
     match planned {
         Planned::Single(op) => {
             let output = call(target, op.clone()).await?;
-            Ok(render(&op, output, generated.as_ref(), json))
+            let problems = matches!(output, AdminOutput::Report { problems: true, .. });
+            Ok((render(&op, output, generated.as_ref(), json), problems))
         }
         Planned::List { op, all } => {
             let mut output = call(target, op.clone()).await?;
@@ -1198,7 +1243,7 @@ async fn execute(
                     output = append_page(output, page);
                 }
             }
-            Ok(render(&op, output, None, json))
+            Ok((render(&op, output, None, json), false))
         }
     }
 }
@@ -1292,6 +1337,7 @@ fn json_output(output: AdminOutput) -> Value {
         AdminOutput::AuthSynced { id, ok, message } => json!({ "id": id, "ok": ok, "message": message }),
         AdminOutput::AuthRemoved { id } => json!({ "removed": id }),
         AdminOutput::LocalPasswords { disabled } => json!({ "local_passwords_disabled": disabled }),
+        AdminOutput::Report { data, .. } => data,
     }
 }
 
@@ -1452,6 +1498,7 @@ fn text_output(op: &AdminOp, output: AdminOutput) -> String {
             )
         }
         (_, AdminOutput::AuthRemoved { id }) => format!("authentication source {id} deleted\n"),
+        (_, AdminOutput::Report { text, .. }) => text,
         (_, AdminOutput::LocalPasswords { disabled }) => {
             if disabled {
                 "local passwords are off (site administrators keep theirs as a fallback)\n".to_owned()

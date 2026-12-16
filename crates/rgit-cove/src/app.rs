@@ -118,6 +118,12 @@ pub struct Instance {
     setup_token: Option<SetupToken>,
     // The background job workers and the scheduler (E01.11), stopped at shutdown.
     jobs: Option<cove_jobs::Runner<Ctx>>,
+    // Set when the shutdown begins: `/readyz` answers 503 from then on.
+    draining: Arc<std::sync::atomic::AtomicBool>,
+    // Whether the HTTP server speaks TLS.
+    tls: bool,
+    // The plain-HTTP listener that redirects to HTTPS (`http.redirect_listen`).
+    redirect: Option<(oneshot::Sender<()>, JoinHandle<io::Result<()>>)>,
     stop: Option<oneshot::Sender<()>>,
     serve: Option<JoinHandle<io::Result<()>>>,
     // Dropping it removes the socket file, before the lock is released.
@@ -319,6 +325,34 @@ impl Instance {
         if settings.interfaces.web || settings.interfaces.mcp {
             routes = routes.merge(auth.router());
         }
+        // Health and metrics (E14.7).
+        let draining = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let requests = Arc::new(crate::observe::Requests::default());
+        let metrics_token = match &settings.metrics.token_file {
+            Some(path) if settings.metrics.enabled => match std::fs::read_to_string(path) {
+                Ok(text) => Some(text.trim().to_owned()),
+                Err(source) => {
+                    store.close().await;
+                    return Err(StartError::Config(ConfigError::InvalidValue {
+                        key: "metrics.token_file".to_owned(),
+                        origin: crate::config::Source::Default,
+                        message: format!("cannot read {}: {source}", path.display()),
+                    }));
+                }
+            },
+            _ => None,
+        };
+        routes = routes.merge(crate::observe::router(crate::observe::Observe::new(
+            ctx.clone(),
+            requests.clone(),
+            draining.clone(),
+            settings.metrics.enabled,
+            metrics_token,
+        )));
+        routes = routes.layer(axum::middleware::from_fn_with_state(
+            requests,
+            crate::observe::count,
+        ));
         let proxies = match TrustedProxies::parse(&settings.http.trusted_proxies) {
             Ok(proxies) => proxies,
             Err(message) => {
@@ -337,6 +371,29 @@ impl Instance {
             Some(guard),
             Some(Arc::new(crate::headers::SecurityHeaders::new(settings))),
         );
+        let tls = server.is_tls();
+        let redirect = match settings.http.redirect_listen {
+            Some(addr) if tls => match tokio::net::TcpListener::bind(addr).await {
+                Ok(listener) => {
+                    let (stop, stopped) = oneshot::channel::<()>();
+                    let base_url = settings.base_url.clone();
+                    let task = tokio::spawn(crate::tls::serve_redirect(
+                        listener,
+                        base_url,
+                        local_addr.port(),
+                        async move {
+                            let _ = stopped.await;
+                        },
+                    ));
+                    Some((stop, task))
+                }
+                Err(source) => {
+                    store.close().await;
+                    return Err(StartError::Bind { addr, source });
+                }
+            },
+            _ => None,
+        };
         let (stop, stopped) = oneshot::channel::<()>();
         // The shutdown future completes on `shutdown` and also when the handle is dropped.
         let serve = tokio::spawn(server.serve(router, async move {
@@ -364,6 +421,9 @@ impl Instance {
             ssh,
             setup_token,
             jobs: Some(jobs),
+            draining,
+            tls,
+            redirect,
             stop: Some(stop),
             serve: Some(serve),
             control: Some(control),
@@ -397,7 +457,11 @@ impl Instance {
 
     /// `http://<local address>`, the URL the HTTP server answers on.
     pub fn http_url(&self) -> String {
-        format!("http://{}", self.local_addr)
+        format!(
+            "{}://{}",
+            if self.tls { "https" } else { "http" },
+            self.local_addr
+        )
     }
 
     /// The store of this instance.
@@ -435,6 +499,11 @@ impl Instance {
     /// event subscribers, closes the store, removes the control socket and releases the data directory
     /// lock.
     pub async fn shutdown(mut self) -> io::Result<()> {
+        self.draining.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some((stop, task)) = self.redirect.take() {
+            let _ = stop.send(());
+            let _ = task.await;
+        }
         self.mcp.shutdown();
         if let Some(ssh) = self.ssh.take() {
             ssh.shutdown().await;

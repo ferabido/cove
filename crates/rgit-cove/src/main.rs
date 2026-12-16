@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use clap::Parser;
 use cove_core::Actor;
 use cove_core::users;
-use rgit_cove::cli::{Cli, Command, ConfigCommand};
+use rgit_cove::admin::{AdminArgs, AdminCommand};
+use rgit_cove::cli::{Cli, Command, ConfigCommand, ServiceCommand};
 use rgit_cove::config::Settings;
 use rgit_cove::{Instance, StartError, http, logging};
 
@@ -31,6 +32,95 @@ fn main() -> ExitCode {
         }
         Command::Admin(args) => rgit_cove::admin::main(&loaded, args),
         Command::Mcp(args) => rgit_cove::mcp::main(&loaded, args),
+        Command::Backup { file } => admin(&loaded, AdminCommand::Backup { file }),
+        Command::Doctor { repair } => admin(&loaded, AdminCommand::Doctor { repair }),
+        Command::Maintain { task, repository } => admin(&loaded, AdminCommand::Maintain { task, repository }),
+        Command::Restore { file } => restore(&loaded, &file),
+        Command::Service {
+            command: ServiceCommand::Install(args),
+        } => match rgit_cove::service::install(&args, &loaded.settings.data_dir) {
+            Ok(text) => {
+                let _ = write!(std::io::stdout(), "{text}");
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                let _ = writeln!(std::io::stderr(), "error: {message}");
+                ExitCode::FAILURE
+            }
+        },
+        Command::Healthcheck { url } => healthcheck(&loaded, url),
+    }
+}
+
+/// An administration command of the same name as a top-level one.
+fn admin(loaded: &rgit_cove::config::Loaded, command: AdminCommand) -> ExitCode {
+    rgit_cove::admin::main(loaded, AdminArgs { json: false, command })
+}
+
+/// `rgit-cove restore FILE`: into the configured data directory, which must be new or empty.
+fn restore(loaded: &rgit_cove::config::Loaded, file: &std::path::Path) -> ExitCode {
+    let dest = &loaded.settings.data_dir;
+    match cove_core::backup::restore_archive(file, dest) {
+        Ok(done) => {
+            let _ = write!(
+                std::io::stdout(),
+                "restored {} files into {} (backup of {}, rgit-cove {}, schema version {})\nnext: rgit-cove doctor, then start the server\n",
+                done.files,
+                dest.display(),
+                cove_core::Timestamp::from_unix_millis(done.manifest.created_at_ms),
+                done.manifest.program_version,
+                done.manifest.schema_version
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            print_error(&error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `rgit-cove healthcheck`: 0 when `/healthz` of the running instance answers `200`.
+fn healthcheck(loaded: &rgit_cove::config::Loaded, url: Option<String>) -> ExitCode {
+    let http = &loaded.settings.http;
+    let url = url.unwrap_or_else(|| {
+        let ip = if http.listen.ip().is_unspecified() {
+            "127.0.0.1".to_owned()
+        } else if let std::net::IpAddr::V6(v6) = http.listen.ip() {
+            format!("[{v6}]")
+        } else {
+            http.listen.ip().to_string()
+        };
+        let scheme = if http.tls_enabled() { "https" } else { "http" };
+        format!("{scheme}://{ip}:{}/healthz", http.listen.port())
+    });
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = runtime.block_on(async {
+        // A health check of the machine itself: the certificate need not match `127.0.0.1`.
+        let client = reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let response = client.get(&url).send().await.map_err(|e| e.to_string())?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("{url} answered {}", response.status()))
+        }
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            let _ = writeln!(std::io::stderr(), "unhealthy: {message}");
+            ExitCode::FAILURE
+        }
     }
 }
 

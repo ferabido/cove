@@ -19,8 +19,11 @@ pub mod logging;
 pub mod mail;
 pub mod maintenance;
 pub mod mcp;
+pub mod observe;
 pub mod proxy;
 pub mod reverse_proxy;
+pub mod service;
+pub mod tls;
 pub mod webhook_sender;
 
 pub use app::{EventObserver, Instance, StartError, StartOptions};
