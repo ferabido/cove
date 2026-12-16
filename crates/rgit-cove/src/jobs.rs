@@ -22,6 +22,22 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         let _ = report;
         Ok::<(), JobError>(())
     });
+    registry.register(cove_core::maintenance::JOB, |ctx: Ctx, _job: Job| async move {
+        // One repository after the other; a failing one is logged and counted by the service.
+        match cove_core::maintenance::run_all(
+            &ctx,
+            &cove_core::Actor::System,
+            cove_core::maintenance::Task::Gc,
+        )
+        .await
+        {
+            Ok(summary) => {
+                tracing::info!(?summary, "repository maintenance finished");
+                Ok(())
+            }
+            Err(error) => Err(JobError::retryable(error.to_string())),
+        }
+    });
     registry.register(
         cove_core::auth_sources::SYNC_JOB,
         |ctx: Ctx, _job: Job| async move {
@@ -106,13 +122,20 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
     registry
 }
 
-/// The periodic tasks: the purges every `maintenance.interval_secs` (0: none).
+/// The periodic tasks: the purges every `maintenance.interval_secs` and the repository maintenance every
+/// `maintenance.repository_interval_secs` (0: none).
 pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     let mut schedules = Vec::new();
     if settings.maintenance.interval_secs > 0 {
         schedules.push(Schedule::every(
             NewJob::new(maintenance::JOB_NAME).max_attempts(1),
             Duration::from_secs(settings.maintenance.interval_secs),
+        ));
+    }
+    if settings.maintenance.repository_interval_secs > 0 {
+        schedules.push(Schedule::every(
+            NewJob::new(cove_core::maintenance::JOB).max_attempts(1),
+            Duration::from_secs(settings.maintenance.repository_interval_secs),
         ));
     }
     // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.

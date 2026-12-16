@@ -55,6 +55,8 @@ pub struct Settings {
     pub ui: UiSettings,
     /// The first administrator, created at start (for containers).
     pub bootstrap: BootstrapSettings,
+    /// The metrics endpoint (E14.7).
+    pub metrics: MetricsSettings,
 }
 
 impl Default for Settings {
@@ -78,6 +80,7 @@ impl Default for Settings {
             auth: AuthSettings::default(),
             ui: UiSettings::default(),
             bootstrap: BootstrapSettings::default(),
+            metrics: MetricsSettings::default(),
         }
     }
 }
@@ -127,6 +130,14 @@ pub struct HttpSettings {
     /// Reverse proxies whose `X-Forwarded-For` / `Forwarded` headers are believed, as addresses or CIDR
     /// ranges (`10.0.0.0/8`, `192.0.2.7`, `fd00::/8`). Empty: the socket address is the client.
     pub trusted_proxies: Vec<String>,
+    /// The certificate chain (PEM) for built-in HTTPS; with `tls_key_file`.
+    pub tls_cert_file: Option<PathBuf>,
+    /// The private key (PEM) for built-in HTTPS; with `tls_cert_file`.
+    pub tls_key_file: Option<PathBuf>,
+    /// Seconds between two looks at the certificate files; a changed pair is used for new connections.
+    pub tls_reload_secs: u64,
+    /// With HTTPS: a plain-HTTP address that redirects every request to HTTPS.
+    pub redirect_listen: Option<SocketAddr>,
 }
 
 impl Default for HttpSettings {
@@ -136,8 +147,49 @@ impl Default for HttpSettings {
             request_timeout_secs: 60,
             shutdown_grace_secs: 30,
             trusted_proxies: Vec::new(),
+            tls_cert_file: None,
+            tls_key_file: None,
+            tls_reload_secs: 300,
+            redirect_listen: None,
         }
     }
+}
+
+impl HttpSettings {
+    /// Whether the server speaks HTTPS itself.
+    pub fn tls_enabled(&self) -> bool {
+        self.tls_cert_file.is_some() && self.tls_key_file.is_some()
+    }
+
+    /// `(key, message)` of the first inconsistent TLS setting.
+    pub fn validate_tls(&self) -> Result<(), (&'static str, String)> {
+        match (&self.tls_cert_file, &self.tls_key_file) {
+            (Some(_), None) => Err((
+                "http.tls_key_file",
+                "needed together with http.tls_cert_file".to_owned(),
+            )),
+            (None, Some(_)) => Err((
+                "http.tls_cert_file",
+                "needed together with http.tls_key_file".to_owned(),
+            )),
+            (None, None) if self.redirect_listen.is_some() => Err((
+                "http.redirect_listen",
+                "redirects to HTTPS, which is off: set http.tls_cert_file and http.tls_key_file".to_owned(),
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The metrics endpoint (E14.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetricsSettings {
+    /// Serve Prometheus metrics at `/metrics`.
+    pub enabled: bool,
+    /// A file holding the bearer token (one line) a scraper sends. Without it only requests from the
+    /// machine itself (loopback) are answered.
+    pub token_file: Option<PathBuf>,
 }
 
 /// Defaults of the user interface (E08.11).
@@ -248,11 +300,17 @@ impl Default for GitSettings {
 pub struct MaintenanceSettings {
     /// Seconds between two runs; the first run is one interval after the start. 0 switches it off.
     pub interval_secs: u64,
+    /// Seconds between two runs of repository maintenance (garbage collection, commit-graph, sizes) over
+    /// all repositories; the first run is one interval after the start. 0 switches it off.
+    pub repository_interval_secs: u64,
 }
 
 impl Default for MaintenanceSettings {
     fn default() -> Self {
-        Self { interval_secs: 3600 }
+        Self {
+            interval_secs: 3600,
+            repository_interval_secs: 7 * 24 * 3600,
+        }
     }
 }
 
@@ -795,6 +853,30 @@ pub const KEYS: &[KeyInfo] = &[
         "Reverse proxies whose `Forwarded` and `X-Forwarded-For` headers are believed, like `10.0.0.0/8` or `fd00::/8`. A request from any other peer is attributed to its socket address. Empty: no proxy is trusted."
     ),
     key!(
+        "http.tls_cert_file",
+        None,
+        "path",
+        "Built-in HTTPS: the certificate chain in PEM form, leaf first. Needs `http.tls_key_file`. Without both the server speaks plain HTTP (behind a reverse proxy that ends TLS, or on a trusted network). HTTP/2 is offered through ALPN."
+    ),
+    key!(
+        "http.tls_key_file",
+        None,
+        "path",
+        "Built-in HTTPS: the private key in PEM form (PKCS#8, PKCS#1 or SEC1). Needs `http.tls_cert_file`."
+    ),
+    key!(
+        "http.tls_reload_secs",
+        None,
+        "integer (seconds)",
+        "How often the certificate files are looked at; a changed pair (a renewed certificate) is used for new connections without a restart. A pair that does not load is logged and the old one stays in use."
+    ),
+    key!(
+        "http.redirect_listen",
+        None,
+        "socket address",
+        "With built-in HTTPS: a second address (for example `0.0.0.0:80`) that answers every plain-HTTP request with a redirect to HTTPS."
+    ),
+    key!(
         "interfaces.mcp",
         None,
         "boolean",
@@ -1040,6 +1122,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "Seconds between runs of the periodic purges: ended sessions, accounts whose deletion grace period is over, tool calls and security log entries past `audit_retention_days`, unused dynamically registered OAuth clients, the repository trash. The first run is one interval after the start. 0 switches the purges off."
+    ),
+    key!(
+        "maintenance.repository_interval_secs",
+        None,
+        "integer (seconds)",
+        "Seconds between runs of repository maintenance over all repositories: garbage collection, the commit-graph and the measurement of the sizes, one repository after the other, never blocking pushes. The first run is one interval after the start (default one week). 0 switches it off. `rgit-cove maintain` and the MCP tool `run_repository_maintenance` run it by hand."
     ),
     key!(
         "last_commits.cache_bytes",
@@ -1293,6 +1381,18 @@ pub const KEYS: &[KeyInfo] = &[
         "path",
         "Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with `bootstrap.admin_name`."
     ),
+    key!(
+        "metrics.enabled",
+        None,
+        "boolean",
+        "Serve Prometheus metrics at `/metrics`: requests, git calls, database queries, background jobs, tool calls, sizes. Off by default."
+    ),
+    key!(
+        "metrics.token_file",
+        None,
+        "path",
+        "A file holding the bearer token (one line) a scraper sends as `Authorization: Bearer <token>`. Without it `/metrics` answers requests from the machine itself (loopback) only."
+    ),
 ];
 
 /// Environment variables with these prefixes (and `COVE_CONFIG` itself) are not settings.
@@ -1468,6 +1568,16 @@ fn sample_table() -> Table {
             password_file: Some(PathBuf::new()),
             log_dir: Some(PathBuf::new()),
             ..MailSettings::default()
+        },
+        http: HttpSettings {
+            tls_cert_file: Some(PathBuf::new()),
+            tls_key_file: Some(PathBuf::new()),
+            redirect_listen: Some(SocketAddr::from(([0, 0, 0, 0], 80))),
+            ..HttpSettings::default()
+        },
+        metrics: MetricsSettings {
+            token_file: Some(PathBuf::new()),
+            ..MetricsSettings::default()
         },
         bootstrap: BootstrapSettings {
             admin_name: Some(String::new()),
@@ -1660,6 +1770,13 @@ impl Settings {
                     .get("http.trusted_proxies")
                     .cloned()
                     .unwrap_or(Source::Default),
+                message,
+            });
+        }
+        if let Err((key, message)) = settings.http.validate_tls() {
+            return Err(ConfigError::InvalidValue {
+                origin: b.sources.get(key).cloned().unwrap_or(Source::Default),
+                key: key.to_owned(),
                 message,
             });
         }
