@@ -1,0 +1,46 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("features.title") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box box-body" id="features-box">
+<h2>{{ crate::i18n::t("features.heading") }}</h2>
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/features" id="features-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<fieldset class="field">
+<legend class="label">{{ crate::i18n::t("features.units") }}</legend>
+<label class="checkbox"><input type="checkbox" name="issues" value="1"{% if issues %} checked{% endif %}> {{ crate::i18n::t("features.issues") }}</label>
+<label class="checkbox"><input type="checkbox" name="pulls" value="1"{% if pulls %} checked{% endif %}> {{ crate::i18n::t("features.pulls") }}</label>
+<label class="checkbox"><input type="checkbox" name="releases" value="1"{% if releases %} checked{% endif %}> {{ crate::i18n::t("features.releases") }}</label>
+<label class="checkbox"><input type="checkbox" name="wiki" value="1"{% if wiki %} checked{% endif %}> {{ crate::i18n::t("features.wiki") }}</label>
+<p class="muted">{{ crate::i18n::t("features.units_hint") }}</p>
+</fieldset>
+<fieldset class="field" id="merge-styles">
+<legend class="label">{{ crate::i18n::t("features.merge_styles") }}</legend>
+{%- for style in styles %}
+<label class="checkbox"><input type="checkbox" name="style" value="{{ style.name }}"{% if style.allowed %} checked{% endif %}> {{ style.label }}</label>
+{%- endfor %}
+<label class="label" for="default-style">{{ crate::i18n::t("features.default_style") }}</label>
+<select class="select" id="default-style" name="default_style">
+{%- for style in styles %}
+<option value="{{ style.name }}"{% if style.default %} selected{% endif %}>{{ style.label }}</option>
+{%- endfor %}
+</select>
+{%- if let Some(error) = errors.get("allowed") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+{%- if let Some(error) = errors.get("default_style") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+{%- if let Some(error) = errors.get("merge_styles") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<div class="field">
+<label class="checkbox"><input type="checkbox" name="template" value="1"{% if template %} checked{% endif %}> {{ crate::i18n::t("features.template") }}</label>
+</div>
+<p class="muted" id="size-limit">{% if size_limit_mb == 0 %}{{ crate::i18n::t("features.size_none") }}{% else %}{{ crate::i18n::tf("features.size_limit", "mb", &size_limit_mb.to_string()) }}{% endif %}</p>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</form>
+</section>
+{% endblock %}

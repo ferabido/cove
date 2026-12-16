@@ -48,6 +48,7 @@
 //! id moves it to the trash before it is created (`RepoStorage::init`).
 
 pub(crate) mod access;
+mod features;
 pub(crate) mod rules;
 mod settings;
 mod transfer;
@@ -64,6 +65,9 @@ use serde::{Deserialize, Serialize};
 
 use self::access::{Authorized, Db, NewOwner, Wanted};
 pub use self::access::{RepoAccess, Role, Unit, Visibility};
+pub use self::features::{
+    RepositoryFeatures, UpdateRepositoryFeatures, get_repository_features, update_repository_features,
+};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
@@ -182,6 +186,17 @@ pub struct Repository {
     /// output: the unit switch has its own tools.
     #[serde(skip)]
     pub pull_requests_enabled: bool,
+    /// The issues, releases and wiki units are on (pages and tools of a unit that is off are absent).
+    #[serde(skip)]
+    pub issues_enabled: bool,
+    /// See `issues_enabled`.
+    #[serde(skip)]
+    pub releases_enabled: bool,
+    /// See `issues_enabled`.
+    #[serde(skip)]
+    pub wiki_enabled: bool,
+    /// The repository is a template (E05.22).
+    pub is_template: bool,
 }
 
 /// The owner of a repository: a user or an organization.
@@ -360,8 +375,9 @@ pub struct TrashPurge {
 /// `owner` (`required` for `System`, `unknown`: also an organization the actor may not see), `name`
 /// (`required`, `too_long`, `invalid`, `reserved`), `description` (`too_long`,
 /// `invalid`), `default_branch` (`required`, `too_long`, `invalid`); `Conflict` with
-/// [`codes::NAME_TAKEN`] when the owner has a repository of that name. Publishes
-/// [`Event::RepositoryCreated`].
+/// [`codes::NAME_TAKEN`] when the owner has a repository of that name, or [`codes::LIMIT_REACHED`] when a
+/// user (not an administrator) already owns the instance's maximum of repositories
+/// ([`crate::limits`]). Publishes [`Event::RepositoryCreated`].
 pub async fn create_repository(
     ctx: &Ctx,
     actor: &Actor,
@@ -395,6 +411,9 @@ pub async fn create_repository(
     };
     if store::name_taken(uow.tx(), owner, &lower_name, None).await? {
         return Err(Error::conflict(codes::NAME_TAKEN));
+    }
+    if matches!(new_owner, NewOwner::User(_)) {
+        crate::limits::check_repository_count(ctx, actor, uow.tx(), owner).await?;
     }
     // The name is taken back from a renamed repository that left it behind. Ported from Gitea (MIT),
     // models/repo/redirect.go (`DeleteRedirect` on creation), see THIRD-PARTY-NOTICES.md.
@@ -872,5 +891,9 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         created_at: row.created_at,
         updated_at: row.updated_at,
         pull_requests_enabled: row.pull_requests_enabled,
+        issues_enabled: row.issues_enabled,
+        releases_enabled: row.releases_enabled,
+        wiki_enabled: row.wiki_enabled,
+        is_template: row.is_template,
     })
 }

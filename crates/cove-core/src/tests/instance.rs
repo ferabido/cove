@@ -136,7 +136,10 @@ async fn the_default_toolsets_are_a_setting_with_checked_names() {
         settings.mcp_default_toolsets,
         ["instance", "repositories", "code", "pulls"]
     );
-    assert_eq!(instance::mcp_default_toolsets(&t.ctx), settings.mcp_default_toolsets);
+    assert_eq!(
+        instance::mcp_default_toolsets(&t.ctx),
+        settings.mcp_default_toolsets
+    );
 
     // Names are checked, ordered like the toolsets and kept once; nothing changes on an error.
     let bad = UpdateInstanceSettings {

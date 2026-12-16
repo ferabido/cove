@@ -16,7 +16,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
-| `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
+| `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
 | `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
@@ -1837,6 +1837,74 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/delete_deploy_key.json`](../../crates/cove-mcp/snapshots/delete_deploy_key.json)
+
+### `get_repository_features`: Get a repository's features
+
+Show which units of a repository are switched on (issues, pull requests, releases, wiki), whether it is a template, its size limit in megabytes (0: none) and the merge styles its pull requests allow. A unit that is switched off does not exist on any interface.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `is_template` | boolean | yes | The repository is a template. |
+| `issues_enabled` | boolean | yes | The issues unit is on. |
+| `pull_requests_enabled` | boolean | yes | The pull requests unit is on. |
+| `releases_enabled` | boolean | yes | The releases unit is on. |
+| `repository_id` | integer | yes | The repository's id. |
+| `size_limit_mb` | integer | yes | Megabytes the repository may grow to; 0: no limit of its own. |
+| `wiki_enabled` | boolean | yes | The wiki unit is on. |
+| `default_merge_style` | string | no | The merge style used when none is named; absent while the pull requests unit is off. |
+| `merge_styles` | array of string | no | The merge styles pull requests may use; absent while the pull requests unit is off. |
+
+Schemas: [`snapshots/get_repository_features.json`](../../crates/cove-mcp/snapshots/get_repository_features.json)
+
+### `update_repository_features`: Change a repository's features
+
+Switch the units of a repository on or off (issues, pull requests, releases, wiki; what a switched-off unit stored stays and comes back), make it a template or not, and set the merge styles of its pull requests (merge_styles: a list of merge, squash, rebase, fast_forward_only; default_merge_style: one of them). size_limit_mb (0: none) needs an administrator of the instance. Arguments left out stay as they are. Needs admin access to the repository. Returns the features now in force.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `default_merge_style` | string | no | The merge style used when none is named; one of `merge_styles`. |
+| `is_template` | boolean | no | Make the repository a template, or not. |
+| `issues_enabled` | boolean | no | Switch the issues unit. |
+| `merge_styles` | array of string | no | The merge styles pull requests may use: `merge`, `squash`, `rebase`, `fast_forward_only`. |
+| `pull_requests_enabled` | boolean | no | Switch the pull requests unit. |
+| `releases_enabled` | boolean | no | Switch the releases unit. |
+| `size_limit_mb` | integer | no | Megabytes the repository may grow to; 0 for no limit of its own. Administrators of the instance only. |
+| `wiki_enabled` | boolean | no | Switch the wiki unit. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `is_template` | boolean | yes | The repository is a template. |
+| `issues_enabled` | boolean | yes | The issues unit is on. |
+| `pull_requests_enabled` | boolean | yes | The pull requests unit is on. |
+| `releases_enabled` | boolean | yes | The releases unit is on. |
+| `repository_id` | integer | yes | The repository's id. |
+| `size_limit_mb` | integer | yes | Megabytes the repository may grow to; 0: no limit of its own. |
+| `wiki_enabled` | boolean | yes | The wiki unit is on. |
+| `default_merge_style` | string | no | The merge style used when none is named; absent while the pull requests unit is off. |
+| `merge_styles` | array of string | no | The merge styles pull requests may use; absent while the pull requests unit is off. |
+
+Schemas: [`snapshots/update_repository_features.json`](../../crates/cove-mcp/snapshots/update_repository_features.json)
 
 ### `preview_visibility_change`: Preview a visibility change
 

@@ -288,6 +288,44 @@ async fn an_avatar_is_scaled_re_encoded_and_free_of_metadata() {
     );
 }
 
+/// E14.14: the instance's upload limit also limits the avatar.
+#[tokio::test]
+async fn the_upload_limit_of_the_instance_limits_the_avatar() {
+    let t = TestCtx::new().await;
+    let (alice, me) = user(&t, "alice").await;
+    crate::instance::update_instance_settings(
+        &t.ctx,
+        &Actor::System,
+        crate::instance::UpdateInstanceSettings {
+            max_upload_size_mb: Some(1),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // The avatar's own cap is also 1 MiB: a picture of 600 KiB passes a limit of 1 MB, and the limit
+    // applies below the cap too once it is smaller than that (not expressible in whole megabytes, so the
+    // function is checked directly).
+    assert_eq!(crate::limits::upload_limit_bytes(&t.ctx), Some(1024 * 1024));
+    assert_eq!(
+        users::set_avatar(&t.ctx, &me, alice.id.into(), vec![0; 1024 * 1024 + 1])
+            .await
+            .unwrap_err(),
+        Error::invalid("avatar", codes::TOO_LONG)
+    );
+    crate::instance::update_instance_settings(
+        &t.ctx,
+        &Actor::System,
+        crate::instance::UpdateInstanceSettings {
+            max_upload_size_mb: Some(0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(crate::limits::upload_limit_bytes(&t.ctx), None);
+}
+
 #[tokio::test]
 async fn bad_avatar_uploads_are_refused() {
     let t = TestCtx::new().await;

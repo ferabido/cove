@@ -299,7 +299,10 @@ impl RepoStorage {
                         options.advertise_refs = true;
                         output.write_all(crate::serve::RECEIVE_SERVICE_HEADER)?;
                     }
-                    let adapter = crate::receive::Adapter(hooks);
+                    let adapter = crate::receive::Adapter {
+                        hooks,
+                        repo: Arc::clone(&repo),
+                    };
                     rgit::serve::receive_pack(&repo, &options, &adapter, input, output, cancel)?;
                     Ok(())
                 },

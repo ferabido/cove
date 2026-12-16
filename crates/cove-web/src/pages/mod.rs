@@ -29,6 +29,7 @@ mod pull_page;
 mod pull_review;
 pub(crate) mod repo_header;
 mod repo_new;
+mod repo_settings;
 mod sample;
 mod security;
 mod security_log;
@@ -71,6 +72,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(org_labels::routes())
         .merge(projects::routes())
         .merge(repo_new::routes())
+        .merge(repo_settings::routes())
         .merge(sample::routes())
         .merge(sessions::routes())
         .merge(security::routes())

@@ -303,7 +303,13 @@ pub async fn set_avatar(ctx: &Ctx, actor: &Actor, user: UserRef, upload: Vec<u8>
     if upload.is_empty() {
         return Err(Error::invalid("avatar", codes::REQUIRED));
     }
-    if upload.len() > AVATAR_MAX_UPLOAD_BYTES {
+    // The instance's upload limit (E14.14) may be lower than the avatar's own.
+    let limit = crate::limits::upload_limit_bytes(ctx).map_or(AVATAR_MAX_UPLOAD_BYTES, |bytes| {
+        usize::try_from(bytes)
+            .unwrap_or(usize::MAX)
+            .min(AVATAR_MAX_UPLOAD_BYTES)
+    });
+    if upload.len() > limit {
         return Err(Error::invalid("avatar", codes::TOO_LONG));
     }
     // Decoding and scaling take a moment of CPU: not on the async threads.

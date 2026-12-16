@@ -598,3 +598,146 @@ async fn concurrent_pushes_to_one_reference_have_one_winner() {
     s.server.assert_no_child_processes();
     s.server.shutdown().await;
 }
+
+/// The same incompressible bytes as a file of the working tree.
+fn write_noise(work: &Path, name: &str, size: usize) {
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let noise: Vec<u8> = (0..size)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect();
+    std::fs::write(work.join(name), noise).unwrap();
+}
+
+async fn set_limits(s: &Served, update: cove_core::instance::UpdateInstanceSettings) {
+    cove_core::instance::update_instance_settings(s.server.services(), &Actor::System, update)
+        .await
+        .unwrap();
+}
+
+/// E14.14: a file over the limit refuses the whole push, in the pre-receive hook, naming the size.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_over_the_limit_refuses_the_push() {
+    let Some(s) = serve("demo", |_| {}).await else {
+        return;
+    };
+    let work = s.local("work", "main");
+    write_noise(&work, "big.bin", 1_500_000);
+    s.git.run(&work, ["add", "-A"]);
+    s.git.run(&work, ["commit", "-q", "-m", "big"]);
+    set_limits(
+        &s,
+        cove_core::instance::UpdateInstanceSettings {
+            max_push_file_size_mb: Some(1),
+            ..Default::default()
+        },
+    )
+    .await;
+    let out = s.push(&work, &s.url("demo"), ["main"]);
+    out.assert_failure();
+    assert!(
+        out.stderr().contains("over the limit of 1 MB per file"),
+        "{}",
+        out.stderr()
+    );
+    assert!(s.ls_remote("demo").is_empty(), "nothing was stored");
+    assert!(s.pushed().is_empty());
+    // A smaller file passes, and so does the same file once the limit is higher or gone.
+    let small = s.local("small", "main");
+    s.push(&small, &s.url("demo"), ["main"]).assert_success();
+    set_limits(
+        &s,
+        cove_core::instance::UpdateInstanceSettings {
+            max_push_file_size_mb: Some(2),
+            ..Default::default()
+        },
+    )
+    .await;
+    s.push(&work, &s.url("demo"), ["+main"]).assert_success();
+    // A file that is in the repository already does not block pushes that build on it.
+    set_limits(
+        &s,
+        cove_core::instance::UpdateInstanceSettings {
+            max_push_file_size_mb: Some(1),
+            ..Default::default()
+        },
+    )
+    .await;
+    s.commit(&work, "next");
+    s.push(&work, &s.url("demo"), ["main"]).assert_success();
+    s.server.shutdown().await;
+}
+
+/// E14.14: over its size limit a repository takes no more pushes, but still lets references be deleted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_repository_over_its_size_limit_takes_no_more_pushes() {
+    let Some(s) = serve("demo", |_| {}).await else {
+        return;
+    };
+    let work = s.local("work", "main");
+    write_noise(&work, "big.bin", 1_500_000);
+    s.git.run(&work, ["add", "-A"]);
+    s.git.run(&work, ["commit", "-q", "-m", "big"]);
+    s.push(&work, &s.url("demo"), ["main"]).assert_success();
+    s.push(&work, &s.url("demo"), ["main:extra"]).assert_success();
+    assert!(s.repository("demo").await.git_size > 1_000_000);
+
+    // The limit of the instance, and the smaller limit of the repository itself.
+    for (instance_mb, repository_mb) in [(1, 0), (0, 1), (5, 1)] {
+        set_limits(
+            &s,
+            cove_core::instance::UpdateInstanceSettings {
+                max_repository_size_mb: Some(instance_mb),
+                ..Default::default()
+            },
+        )
+        .await;
+        repos::update_repository_features(
+            s.server.services(),
+            &Actor::System,
+            RepoRef::name("alice", "demo"),
+            repos::UpdateRepositoryFeatures {
+                size_limit_mb: Some(repository_mb),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        s.commit(&work, &format!("more-{instance_mb}-{repository_mb}"));
+        let out = s.push(&work, &s.url("demo"), ["main"]);
+        out.assert_failure();
+        assert!(
+            out.stderr().contains("the repository is over its size limit"),
+            "{instance_mb}/{repository_mb}: {}",
+            out.stderr()
+        );
+    }
+    // Deleting a branch is always allowed.
+    s.push(&work, &s.url("demo"), [":extra"]).assert_success();
+    // Without limits pushes work again.
+    set_limits(
+        &s,
+        cove_core::instance::UpdateInstanceSettings {
+            max_repository_size_mb: Some(0),
+            ..Default::default()
+        },
+    )
+    .await;
+    repos::update_repository_features(
+        s.server.services(),
+        &Actor::System,
+        RepoRef::name("alice", "demo"),
+        repos::UpdateRepositoryFeatures {
+            size_limit_mb: Some(0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    s.push(&work, &s.url("demo"), ["main"]).assert_success();
+    s.server.shutdown().await;
+}

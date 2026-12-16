@@ -111,7 +111,8 @@ impl MergeStyle {
         }
     }
 
-    fn parse(text: &str) -> Option<Self> {
+    /// The style named `text` (`merge`, `squash`, `rebase`, `fast_forward_only`).
+    pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.as_str() == text)
     }
 
