@@ -224,6 +224,8 @@ pub enum Event {
     DeployKeyAdded(DeployKeyChange),
     /// A deploy key was deleted.
     DeployKeyDeleted(DeployKeyChange),
+    /// A check reported a state for a commit (E12.3): a new context, or a new state of one.
+    CommitStatusChanged(CommitStatusChange),
 }
 
 impl Event {
@@ -315,6 +317,7 @@ impl Event {
             Self::SshKeyDeleted(_) => "ssh_key.deleted",
             Self::DeployKeyAdded(_) => "deploy_key.added",
             Self::DeployKeyDeleted(_) => "deploy_key.deleted",
+            Self::CommitStatusChanged(_) => "commit_status.changed",
         }
     }
 }
@@ -1425,6 +1428,53 @@ pub struct UserMentioned {
 impl UserMentioned {
     pub(crate) fn new(issue: IssueChange, comment: Option<CommentId>, user: UserId) -> Self {
         Self { issue, comment, user }
+    }
+}
+
+/// A check reported a state for a commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CommitStatusChange {
+    /// The repository.
+    pub repository: RepoId,
+    /// The status.
+    pub status: cove_store::ids::CommitStatusId,
+    /// The commit (hexadecimal).
+    pub sha: String,
+    /// The context.
+    pub context: String,
+    /// The state now.
+    pub state: String,
+    /// The link to the details; empty: none.
+    pub target_url: String,
+    /// The description; empty: none.
+    pub description: String,
+    /// The context was reported for the first time for this commit.
+    pub created: bool,
+}
+
+impl CommitStatusChange {
+    #[allow(clippy::too_many_arguments, reason = "the fields of one record")]
+    pub(crate) fn new(
+        repository: RepoId,
+        status: cove_store::ids::CommitStatusId,
+        sha: String,
+        context: String,
+        state: String,
+        target_url: String,
+        description: String,
+        created: bool,
+    ) -> Self {
+        Self {
+            repository,
+            status,
+            sha,
+            context,
+            state,
+            target_url,
+            description,
+            created,
+        }
     }
 }
 

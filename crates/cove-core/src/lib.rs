@@ -58,6 +58,7 @@ pub mod ssh_keys;
 pub mod ssh_url;
 pub mod stars;
 pub mod system;
+pub mod statuses;
 pub mod teams;
 #[cfg(feature = "test-support")]
 pub mod testing;
