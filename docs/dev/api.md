@@ -17,7 +17,7 @@ in the services; the API maps their errors to HTTP.
 | `paging.rs` | `PageCx`: page and limit, Link and `X-Total-Count` |
 | `model.rs` | Gitea's JSON shapes (`User`, `Repository`, time rules) |
 | `openapi.rs` | The generated description and the viewer |
-| `routes/` | One module per area (misc, users, keys, tokens, repos, git_data, contents) |
+| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching) |
 | `gitea/` | The vendored description (MIT, pinned) |
 
 To add an operation: register it in a module of `routes/` with the path template of Gitea's description
@@ -54,7 +54,7 @@ Invalid credentials give 401; they are never treated as anonymous. Scopes are en
 
 ## Differences from Gitea
 
-Deliberate, and listed in `DIFFERENT` of `tests/contract.rs`:
+Deliberate, and listed in `DIFFERENT` of `tests/contract.rs` (the longer ones are explained here):
 
 - `POST /user/repos` without `private` creates a private repository (Gitea: public).
 - `POST .../tags` answers 201, as Gitea's code does (its description says 200). The directory form of
@@ -67,6 +67,35 @@ Deliberate, and listed in `DIFFERENT` of `tests/contract.rs`:
   (no service reads a blob by object id yet).
 - `/user/tokens` is not in Gitea's description; the tokens are under `/users/{username}/tokens`
   (basic authentication), as in Gitea.
+
+### Issues, pull requests, organizations (M28)
+
+- An issue is created, then its labels, assignees, milestone and deadline, then closed when asked: one
+  service call each, not one transaction. A failure of a later step leaves the issue as far as it got.
+- Comments of an issue are read from its timeline. The repository-wide comment routes
+  (`/issues/comments`, `/issues/comments/{id}`) are missing: no service finds a comment without its issue.
+  Reactions, attachments, stopwatches, tracked times, dependencies and the pinned lists are missing too.
+- A pull request is built from the pull service and the issue behind it. `additions`, `deletions` and
+  `changed_files` are 0 (the files route has the numbers per file); `merged_by` is `null`.
+  `/pulls/{index}.diff` and `.patch` are routed through `/pulls/{index}` (the router cannot name two
+  parameters in one segment); both are the unified diff against the merge base, cut after 20 pages of 300
+  files. `head` of a create request may be `owner:branch` for a fork of the repository.
+- Merging: `Do` is `merge`, `squash`, `rebase`, `rebase-merge` (a rebase) or `fast-forward-only`. A merge
+  the protection rules or the state forbid answers 405 like Gitea, a conflict or a moved head 409.
+- Reviews: `POST .../reviews` starts a review, adds its line comments (`new_position` is a line of the new
+  side, `old_position` of the old side) and submits it unless the event is `PENDING` or absent.
+  `undismissals` is not implemented.
+- Organizations: `name` is changed by `POST /orgs/{org}/rename`; `/users/{username}/orgs`, the team
+  search and the organization labels and avatars are missing. A team's `permission` `owner` shows the
+  owners team and cannot be given.
+- Hooks: one handler set serves the repository, organization and system routes (`HookScope` reads the path).
+  The secret and the authorization header are never shown. `hooks/git` (server side git hooks) is missing.
+- Branch protection: Gitea's fields are mapped onto the rules of `cove_core::protection`
+  (`enable_push` false is "pull request required", `enable_push_whitelist` is "restrict push" with the
+  names in `push_whitelist_*`). What has no counterpart is refused with 422 when switched on, so that no
+  client believes in a protection that does not exist.
+- Notifications are read per user; `PUT` can only mark as read. `/notifications/threads/{id}` finds the
+  thread in the first 5,000 of the user's notifications.
 
 ## The contract check
 

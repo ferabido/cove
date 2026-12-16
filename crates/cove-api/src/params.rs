@@ -54,7 +54,18 @@ impl Params {
     }
 }
 
-/// Parses a JSON body; an empty body is the `Default` of the type (every field optional).
+/// Parses a JSON body; an empty body is the `Default` of the type (every field optional). A `null` field is
+/// as good as an absent one: Go clients (`tea`, the Gitea SDK) write `null` for every empty list and
+/// optional value.
 pub(crate) fn json_body<T: DeserializeOwned>(body: &[u8]) -> ApiResult<T> {
-    serde_json::from_slice(body).map_err(|error| ApiError::bad_request(format!("invalid body: {error}")))
+    let invalid = |error: serde_json::Error| ApiError::bad_request(format!("invalid body: {error}"));
+    let mut value: serde_json::Value = if body.iter().all(u8::is_ascii_whitespace) {
+        serde_json::Value::Object(serde_json::Map::new())
+    } else {
+        serde_json::from_slice(body).map_err(invalid)?
+    };
+    if let serde_json::Value::Object(fields) = &mut value {
+        fields.retain(|_, field| !field.is_null());
+    }
+    serde_json::from_value(value).map_err(invalid)
 }

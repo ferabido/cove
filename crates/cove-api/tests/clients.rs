@@ -76,3 +76,94 @@ async fn a_tea_session_creates_lists_and_clones_a_repository() {
     assert_eq!(body(&r)[0]["commit"]["message"], "Add a note");
     w.server.shutdown().await;
 }
+
+/// What `tea issues create`, `tea comment`, `tea pulls create` and `tea pulls merge` send: Go clients write
+/// `null` for every empty list and optional value.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
+    let Some(git) = GitClient::find() else {
+        return;
+    };
+    let w = World::start().await;
+    let c = &w.client;
+    let call = |method: &str, path: &str, payload: Option<serde_json::Value>| {
+        let mut request = c
+            .reqwest()
+            .request(method.parse().unwrap(), c.url(&format!("/api/v1{path}")))
+            .header("user-agent", "tea/0.9.2")
+            .header("authorization", format!("token {}", w.alice));
+        if let Some(payload) = payload {
+            request = request.json(&payload);
+        }
+        c.send(request)
+    };
+    let r = call(
+        "POST",
+        "/user/repos",
+        Some(json!({"name": "work", "private": false, "auto_init": true, "default_branch": "main"})),
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    let clone_url = body(&r)["clone_url"]
+        .as_str()
+        .unwrap()
+        .replacen("http://", &format!("http://alice:{}@", w.alice), 1);
+
+    // `tea issues create`.
+    let r = call(
+        "POST",
+        "/repos/alice/work/issues",
+        Some(json!({"title": "Something is wrong", "body": "details", "assignees": null, "labels": null,
+            "milestone": 0, "due_date": null, "closed": false, "ref": ""})),
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    assert_eq!(body(&r)["number"], 1);
+    // `tea comment`.
+    let r = call(
+        "POST",
+        "/repos/alice/work/issues/1/comments",
+        Some(json!({"body": "I am on it"})),
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    // `tea issues list`.
+    let r = call("GET", "/repos/alice/work/issues?state=open&type=issues&page=1&limit=30", None).await;
+    assert_eq!(body(&r).as_array().unwrap().len(), 1);
+    // `tea issues close`.
+    let r = call("PATCH", "/repos/alice/work/issues/1", Some(json!({"state": "closed"}))).await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+
+    // A branch pushed with git, then `tea pulls create` and `tea pulls merge`.
+    let work = git.env().work_dir().to_owned();
+    git.run(&work, ["clone", "-q", clone_url.as_str(), "clone"]);
+    let clone = work.join("clone");
+    git.run(&clone, ["switch", "-q", "-c", "topic"]);
+    std::fs::write(clone.join("topic.txt"), "topic\n").unwrap();
+    git.run(&clone, ["add", "-A"]);
+    git.run(&clone, ["commit", "-q", "-m", "Add a topic"]);
+    git.run(&clone, ["push", "-q", "origin", "topic"]);
+    let r = call(
+        "POST",
+        "/repos/alice/work/pulls",
+        Some(json!({"title": "Add a topic", "head": "topic", "base": "main", "body": "",
+            "assignees": null, "labels": null, "milestone": 0, "due_date": null})),
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    let number = body(&r)["number"].as_i64().unwrap();
+    let r = call(
+        "POST",
+        &format!("/repos/alice/work/pulls/{number}/merge"),
+        Some(json!({"Do": "squash", "MergeMessageField": "", "MergeTitleField": "",
+            "delete_branch_after_merge": false, "force_merge": false, "head_commit_id": "",
+            "merge_when_checks_succeed": false})),
+    )
+    .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    let r = call("GET", &format!("/repos/alice/work/pulls/{number}"), None).await;
+    assert_eq!(body(&r)["merged"], true);
+    let r = call("GET", "/repos/alice/work/raw/topic.txt", None).await;
+    assert_eq!(r.text(), "topic\n");
+    w.server.shutdown().await;
+}

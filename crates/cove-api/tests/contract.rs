@@ -5,6 +5,8 @@
 //! The README block between the markers is written with `COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-api
 //! --test contract progress`.
 
+#[path = "contract/activity.rs"]
+mod activity;
 #[path = "contract/ci.rs"]
 mod ci;
 #[path = "contract/issues.rs"]
@@ -57,6 +59,63 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "post",
         "/user/repos",
         "without `private` the repository is private (Gitea: public)",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/collaborators/{collaborator}/permission",
+        "knows the owner and the direct collaborators only; access through teams shows as `none`",
+    ),
+    (
+        "patch",
+        "/orgs/{org}",
+        "e-mail, location and `repo_admin_change_team_access` are ignored",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/issues",
+        "labels, assignees, milestone and deadline are applied after the issue, step by step, not in one transaction",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/pulls/{index}",
+        "`additions`, `deletions`, `changed_files` and `review_comments` are 0, `merged_by` is null",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/pulls/{index}.{diffType}",
+        "`.patch` is the same text as `.diff` (no mail headers); answers text, the description says string",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/pulls/{index}/merge",
+        "`rebase-merge` is a plain rebase; `merge_when_checks_succeed` and `manually-merged` are refused; \
+         a merge that is not allowed answers 405, a conflict or a moved head 409",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/hooks",
+        "`type` is `gitea`, `forgejo` or `gogs`; Slack, Discord and the other kinds are refused",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/branch_protections",
+        "signed commits, file patterns, approval whitelists, official review requests and allow-lists of \
+         deploy keys are refused (no counterpart); `priority` is always 0",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/forks",
+        "the fork is complete when the answer is written",
+    ),
+    (
+        "put",
+        "/notifications",
+        "marks everything unread before `last_read_at` and answers an empty list; `to-status` can only be `read`",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/commits/{ref}/status",
+        "`ref` is one path segment (a branch with a slash must be percent-encoded); `statuses` is not paged",
     ),
 ];
 
@@ -757,6 +816,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     issues::run(&mut w).await;
     pulls::run(&mut w).await;
     ci::run(&mut w).await;
+    activity::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
