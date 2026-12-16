@@ -25,7 +25,7 @@ mod diff;
 mod grep;
 mod history;
 mod refs;
-mod rev;
+pub(crate) mod rev;
 #[cfg(any(test, feature = "test-support"))]
 mod testing;
 #[cfg(test)]

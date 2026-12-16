@@ -87,7 +87,11 @@ impl ReceiveHooks {
     }
 
     /// Records the push and returns the repository's clone URL; `None` when the repository is gone.
-    async fn record(&self, updates: &[RefUpdate], push_options: &[String]) -> Result<Option<String>, Error> {
+    pub(crate) async fn record(
+        &self,
+        updates: &[RefUpdate],
+        push_options: &[String],
+    ) -> Result<Option<String>, Error> {
         let id = self.repository;
         let Some(row) = store::get(self.ctx.store().reader(), id).await? else {
             return Ok(None);

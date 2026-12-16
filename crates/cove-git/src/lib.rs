@@ -25,6 +25,7 @@ mod storage;
 mod testing;
 #[cfg(test)]
 mod tests;
+pub mod write;
 
 use std::path::{Path, PathBuf};
 

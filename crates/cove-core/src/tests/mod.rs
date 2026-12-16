@@ -8,6 +8,7 @@ mod code;
 mod code_diff;
 mod code_history;
 mod code_search;
+mod code_write;
 mod collaborators;
 mod deploy_keys;
 mod discovery;
