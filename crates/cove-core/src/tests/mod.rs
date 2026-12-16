@@ -55,6 +55,7 @@ mod setup;
 mod ssh_keys;
 mod ssh_throttle;
 mod stars;
+mod system;
 mod teams;
 mod tokens;
 mod transfers;

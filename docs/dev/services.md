@@ -124,6 +124,21 @@ handlers the actor and the token, and `AuthWeb::router()` serves the built-in pa
 a `ConsentHandler` what to show and where to go after the decision; the built-in one is the OAuth server
 below. The cookie rules for plain HTTP are in the crate documentation.
 
+## Repository features, limits and the system (E05.22, E14.11 to E14.14)
+
+- **Features** (`repos::features`): `get_repository_features` / `update_repository_features` switch the units
+  (issues, pull requests, releases, wiki), the template flag and (instance administrators only) the size limit.
+  The unit switches are part of the access decision (`repos::access`, `Subject`): a unit that is off answers
+  `NotFound` to everyone from every service; its pages and tools are absent. Migration 0089.
+- **Limits** (`limits`, instance settings `max_repositories_per_user`, `max_repository_size_mb`,
+  `max_push_file_size_mb`, `max_upload_size_mb`; 0 = none): `create_repository` refuses with
+  `conflict(limit_reached)` for ordinary users at their limit (administrators and `System` are exempt), the push
+  hook enforces sizes (`docs/dev/git.md`), uploads (the avatar) use `limits::upload_limit_bytes`.
+- **System** (`system`): `get_system_overview` (version, uptime, counts, storage), `list_scheduled_tasks` and
+  `run_scheduled_task` (makes the task due; the scheduler queues it), `recent_log_entries` (a ring of 500 entries
+  filled by the binary's `tracing` layer, `LogBuffer::global`), `list_fixed_settings` (the configuration with its
+  source, given to the context with `CtxBuilder::fixed_settings`). Administrators and `System` only.
+
 ## Two-factor authentication
 
 `cove_core::twofa` (E04.8, E04.9, migrations 0028 and 0029) adds a second step to signing in. A user has a

@@ -7,7 +7,7 @@
 //! | Limit | Where it is decided |
 //! |---|---|
 //! | repositories per user | [`create_repository`](crate::repos::create_repository) for repositories owned by a user: `Conflict` with [`codes::LIMIT_REACHED`]. Administrators and `System` are not limited; organizations are not either |
-//! | repository size | the pre-receive hook of a push ([`check_push`]): a push is refused while the repository's measured size (the objects at the last push) is over the limit, of the instance or of the repository ([`repository_limit_bytes`], the smaller wins). Deleting references is always allowed, so a repository can be brought under the limit again. A push that crosses the limit is accepted; the next one is refused |
+//! | repository size | the pre-receive hook of a push (the hook `check_limits` of `git_receive`): a push is refused while the repository's measured size (the objects at the last push) is over the limit, of the instance or of the repository ([`repository_limit_bytes`], the smaller wins). Deleting references is always allowed, so a repository can be brought under the limit again. A push that crosses the limit is accepted; the next one is refused |
 //! | file size in a push | the same hook: a blob larger than the limit that the push brings (objects the repository did not have) refuses the whole push, naming the object |
 //! | uploads | [`upload_limit_bytes`]: the avatar upload checks it; every later upload (attachments, release files) asks the same function |
 

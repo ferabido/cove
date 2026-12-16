@@ -57,7 +57,7 @@ impl PushContext<'_> {
     /// earlier, higher limit does not block pushes that only build on it. At most `most` are returned.
     ///
     /// # Errors
-    /// [`GitError::Library`] when the objects cannot be listed.
+    /// `GitError::Library` when the objects cannot be listed.
     pub fn new_blobs_larger_than(
         &self,
         limit: u64,

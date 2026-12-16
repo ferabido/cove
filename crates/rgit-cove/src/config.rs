@@ -1681,6 +1681,56 @@ impl Loaded {
     }
 }
 
+/// The settings as the administration pages show them (E14.12): every key with its value and source. A
+/// secret is shown as `***`. Without `sources` a value that differs from the default counts as set by
+/// `configuration`.
+pub fn fixed_settings(
+    settings: &Settings,
+    sources: Option<&Sources>,
+) -> Vec<cove_core::system::FixedSetting> {
+    let mut flat = Vec::new();
+    if let Ok(toml::Value::Table(t)) = toml::Value::try_from(settings) {
+        flatten("", &t, &mut flat);
+    }
+    let mut defaults = Vec::new();
+    if let Ok(toml::Value::Table(t)) = toml::Value::try_from(Settings::default()) {
+        flatten("", &t, &mut defaults);
+    }
+    KEYS.iter()
+        .map(|info| {
+            let value = flat.iter().find(|(k, _)| k == info.key).map(|(_, v)| v);
+            let default = defaults.iter().find(|(k, _)| k == info.key).map(|(_, v)| v);
+            let text = match value {
+                None => "(unset)".to_owned(),
+                Some(_) if info.key == "mail.password" => "***".to_owned(),
+                Some(v) => v.to_string(),
+            };
+            let source = match sources {
+                Some(sources) => sources
+                    .get(info.key)
+                    .cloned()
+                    .unwrap_or(Source::Default)
+                    .to_string(),
+                None if value == default => "default".to_owned(),
+                None => "configuration".to_owned(),
+            };
+            cove_core::system::FixedSetting {
+                key: info.key.to_owned(),
+                value: text,
+                source,
+                description: info.description.to_owned(),
+            }
+        })
+        .collect()
+}
+
+impl Loaded {
+    /// [`fixed_settings`] with the recorded sources.
+    pub fn fixed_settings(&self) -> Vec<cove_core::system::FixedSetting> {
+        fixed_settings(&self.settings, Some(&self.sources))
+    }
+}
+
 /// The page `docs/config.md`, generated from [`KEYS`] and the defaults.
 pub fn docs_markdown() -> String {
     let mut flat = Vec::new();

@@ -143,6 +143,9 @@ pub struct StartOptions {
     pub ldap_connector: Option<Arc<dyn cove_core::auth_sources::LdapConnector>>,
     /// The SMTP client of the authentication sources. Default: [`crate::directory_client::LettreSmtpAuth`].
     pub smtp_authenticator: Option<Arc<dyn cove_core::auth_sources::SmtpAuthenticator>>,
+    /// The settings with their sources for the administration pages. Default: derived from the settings
+    /// (a value that differs from the default is shown as `configuration`).
+    pub fixed_settings: Option<Vec<cove_core::system::FixedSetting>>,
 }
 
 /// A function that is called with every event, inline after the commit; it must not block.
@@ -158,6 +161,7 @@ impl std::fmt::Debug for StartOptions {
             .field("external_http", &self.external_http.is_some())
             .field("ldap_connector", &self.ldap_connector.is_some())
             .field("smtp_authenticator", &self.smtp_authenticator.is_some())
+            .field("fixed_settings", &self.fixed_settings.is_some())
             .finish()
     }
 }
@@ -209,6 +213,7 @@ impl Instance {
                 http: options.external_http,
                 ldap: options.ldap_connector,
                 smtp: options.smtp_authenticator,
+                fixed: options.fixed_settings,
             },
         )
         .await
@@ -469,6 +474,7 @@ pub(crate) struct Connectors {
     pub(crate) http: Option<Arc<dyn cove_core::auth_sources::ExternalHttp>>,
     pub(crate) ldap: Option<Arc<dyn cove_core::auth_sources::LdapConnector>>,
     pub(crate) smtp: Option<Arc<dyn cove_core::auth_sources::SmtpAuthenticator>>,
+    pub(crate) fixed: Option<Vec<cove_core::system::FixedSetting>>,
 }
 
 /// Builds the service context of an instance on its opened data directory and store, with the git executor
@@ -496,7 +502,13 @@ pub(crate) async fn build_ctx(
         .sign_in_limits(sign_in_limits(settings))
         .mail(crate::mail::policy(settings))
         .ui(settings.ui.policy())
-        .last_commits(settings.last_commits.policy());
+        .last_commits(settings.last_commits.policy())
+        .fixed_settings(
+            connectors
+                .fixed
+                .clone()
+                .unwrap_or_else(|| crate::config::fixed_settings(settings, None)),
+        );
     if settings
         .base_url
         .as_deref()

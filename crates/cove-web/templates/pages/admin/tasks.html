@@ -1,0 +1,26 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.tasks_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if !requested.is_empty() %}
+<div class="alert alert-success" role="status" id="requested">{{ m::icon("circle-check") }}<div>{{ crate::i18n::tf("admin.task_requested", "task", requested) }}</div></div>
+{%- endif %}
+<section class="box box-body">
+<h2>{{ crate::i18n::t("admin.tasks_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.tasks_text") }}</p>
+{%- if tasks.is_empty() %}
+<p class="muted" id="tasks-empty">{{ crate::i18n::t("admin.tasks_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table" id="tasks">
+<thead><tr><th>{{ crate::i18n::t("admin.task") }}</th><th>{{ crate::i18n::t("admin.last_run") }}</th><th>{{ crate::i18n::t("admin.next_run") }}</th><th></th></tr></thead>
+<tbody>
+{%- for task in tasks %}
+<tr class="task-row" data-task="{{ task.name }}"><td><code>{{ task.name }}</code></td><td>{{ task.last }}</td><td>{{ task.next }}</td>
+<td><form method="post" action="/-/admin/tasks/run" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="task" value="{{ task.name }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("admin.run_now") }}</button></form></td></tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+{% endblock %}

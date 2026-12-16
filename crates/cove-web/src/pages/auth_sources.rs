@@ -764,6 +764,10 @@ fn form_error(error: &Error) -> String {
 }
 
 async fn create(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {
+    // Whoever may not administer gets the same 404 whatever the form holds.
+    if let Err(error) = cove_core::system::ensure_administrator(user.actor()) {
+        return failure(&error);
+    }
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }

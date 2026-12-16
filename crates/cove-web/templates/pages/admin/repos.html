@@ -1,0 +1,53 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.repos_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if done > 0 || failed > 0 %}
+<div class="alert alert-success" role="status" id="batch-result">{{ m::icon("circle-check") }}<div>{{ crate::i18n::tf2("admin.batch_result", "done", &done.to_string(), "failed", &failed.to_string()) }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="form" method="get" action="/-/admin/repos" id="repo-search" role="search">
+<label class="label" for="q">{{ crate::i18n::t("admin.search_name") }}</label>
+<input class="input" id="q" name="q" value="{{ q }}" autocomplete="off">
+<label class="label" for="owner">{{ crate::i18n::t("admin.owner") }}</label>
+<input class="input" id="owner" name="owner" value="{{ owner }}" autocomplete="off">
+<button class="btn" type="submit">{{ crate::i18n::t("admin.search") }}</button>
+</form>
+{%- if rows.is_empty() %}
+<p class="muted" id="repos-empty">{{ crate::i18n::t("admin.repos_empty") }}</p>
+{%- else %}
+<form method="post" action="/-/admin/repos/batch" id="repos-batch">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="table-wrap"><table class="table" id="repos">
+<thead><tr><th></th><th>{{ crate::i18n::t("admin.repository") }}</th><th>{{ crate::i18n::t("admin.owner") }}</th><th>{{ crate::i18n::t("admin.visibility") }}</th><th>{{ crate::i18n::t("admin.size") }}</th><th>{{ crate::i18n::t("admin.size_limit") }}</th></tr></thead>
+<tbody>
+{%- for row in rows %}
+<tr class="repo-row" data-repo="{{ row.full_name }}">
+<td><input type="checkbox" name="id" value="{{ row.id }}" aria-label="{{ row.full_name }}"></td>
+<td><a href="/-/admin/repos/{{ row.id }}"><strong>{{ row.full_name }}</strong></a>{% if row.archived %} <span class="badge">{{ crate::i18n::t("repo.archived") }}</span>{% endif %}</td>
+<td><a href="/{{ row.owner }}">{{ row.owner }}</a></td>
+<td>{{ row.visibility }}</td>
+<td>{{ row.size }}</td>
+<td>{{ row.limit }}</td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+<div class="form-actions">
+<label class="label" for="batch-action">{{ crate::i18n::t("admin.batch_action") }}</label>
+<select class="select" id="batch-action" name="action">
+<option value="">-</option>
+<option value="delete">{{ crate::i18n::t("admin.delete") }}</option>
+</select>
+<label class="checkbox"><input type="checkbox" name="confirm" value="1"> {{ crate::i18n::t("admin.batch_confirm") }}</label>
+<button class="btn" type="submit">{{ crate::i18n::t("admin.batch_run") }}</button>
+</div>
+</form>
+{%- endif %}
+{%- if let Some(next_url) = next %}
+<p><a class="btn" id="next-page" href="{{ next_url }}">{{ crate::i18n::t("admin.next") }}</a></p>
+{%- endif %}
+{% endblock %}

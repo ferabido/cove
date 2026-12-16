@@ -3,6 +3,8 @@
 
 mod account_data;
 mod account_mail;
+mod admin;
+mod admin_system;
 mod auth_sources;
 pub(crate) mod avatar;
 mod dashboard;
@@ -50,6 +52,8 @@ pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .merge(account_data::routes())
         .merge(account_mail::routes())
+        .merge(admin::routes())
+        .merge(admin_system::routes())
         .merge(auth_sources::routes())
         .merge(crate::code_pages::routes())
         .merge(dashboard::routes())
