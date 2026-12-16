@@ -5,7 +5,7 @@
 //! - **Never blocks pushes.** `gc` keeps unreachable objects younger than the prune date, so an object a
 //!   concurrent push has written is not removed; the library calls run on the git executor with a deadline
 //!   and one repository at a time, so a run holds at most one of the pool's permits.
-//! - **Excludes backups.** A backup and a maintenance run hold [`Ctx::operations_gate`] in turn
+//! - **Excludes backups.** A backup and a maintenance run hold `Ctx::operations_gate` in turn
 //!   ([`crate::backup`]).
 //! - **Sizes.** Every run measures the object storage afterwards and records it (`git_size`, which the
 //!   dashboard and the size limit read).
