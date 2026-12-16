@@ -27,7 +27,7 @@
 //!
 //! The limits live in `budgets.toml` next to this crate's manifest, one table per profile: `ci` (the medium
 //! repository, generous limits) and `local` (the large repository, the real limits). The profile comes from
-//! `COVE_BUDGET_PROFILE` (`ci`, the default, or `local`). Set `COVE_BUDGET_REPORT=<file>` to append every
+//! `COVE_TEST_BUDGET_PROFILE` (`ci`, the default, or `local`). Set `COVE_TEST_BUDGET_REPORT=<file>` to append every
 //! measurement as one JSON line, which is how limits are calibrated.
 
 use std::collections::BTreeMap;
@@ -46,9 +46,9 @@ use crate::reference::{self, RefSize, ReferenceRepo};
 use crate::server::TestServer;
 
 /// Environment variable selecting the profile.
-pub const PROFILE_VAR: &str = "COVE_BUDGET_PROFILE";
+pub const PROFILE_VAR: &str = "COVE_TEST_BUDGET_PROFILE";
 /// Environment variable naming a file that receives one JSON line per measurement.
-pub const REPORT_VAR: &str = "COVE_BUDGET_REPORT";
+pub const REPORT_VAR: &str = "COVE_TEST_BUDGET_REPORT";
 
 const TABLE: &str = include_str!("../budgets.toml");
 
@@ -62,7 +62,7 @@ pub enum Profile {
 }
 
 impl Profile {
-    /// From `COVE_BUDGET_PROFILE`; `ci` when unset. Panics on an unknown value.
+    /// From `COVE_TEST_BUDGET_PROFILE`; `ci` when unset. Panics on an unknown value.
     pub fn from_env() -> Profile {
         match std::env::var(PROFILE_VAR).as_deref() {
             Err(_) | Ok("") | Ok("ci") => Profile::Ci,

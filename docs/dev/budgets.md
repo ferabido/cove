@@ -8,7 +8,7 @@ tests (`tests/budgets.rs`).
 ## Reference repositories
 
 `scripts/reference-repos.sh [small|medium|large|all]... [--dir <dir>]` (default: small and medium) prepares
-bare repositories in `$COVE_REFERENCE_DIR`, else `target/reference-repos`. It runs the Rust binary
+bare repositories in `$COVE_TEST_REFERENCE_DIR`, else `target/reference-repos`. It runs the Rust binary
 `cargo run -p cove-test --bin reference-repos`, which writes a `git fast-import` stream through the isolated
 `GitClient` (the git CLI is a client here; the server never starts it).
 
@@ -37,7 +37,7 @@ of `main`; the alpha branch's files are not merged into it (the merge commit kee
 
 ## Profiles and limits
 
-`COVE_BUDGET_PROFILE` selects the profile: `ci` (default; medium repository, generous limits, runs in CI) or
+`COVE_TEST_BUDGET_PROFILE` selects the profile: `ci` (default; medium repository, generous limits, runs in CI) or
 `local` (large repository, the real limits). `crates/cove-test/budgets.toml` is the only place for limits:
 
 ```toml
@@ -49,8 +49,8 @@ bytes = 200000   # result size, as the test reports it
 
 Every name must exist in both profiles (a unit test checks it); a limit left out is not checked. The `local`
 limits of the existing budgets are first estimates; calibrate them on the workstation with a release build
-(`cargo test --release -p cove-test --test budgets` with `COVE_BUDGET_PROFILE=local`) and tighten them.
-`COVE_BUDGET_REPORT=<file>` appends every measurement as a JSON line (name, ms, queries, bytes and the
+(`cargo test --release -p cove-test --test budgets` with `COVE_TEST_BUDGET_PROFILE=local`) and tighten them.
+`COVE_TEST_BUDGET_REPORT=<file>` appends every measurement as a JSON line (name, ms, queries, bytes and the
 limits) for that purpose; every check also prints the line.
 
 ## Writing a budget test
@@ -127,5 +127,5 @@ the budget `mcp.code_exploration` caps the whole script at **48,000 bytes of res
 ## CI
 
 The `test` job caches `~/reference-repos` (key: hash of `reference.rs`), runs `scripts/reference-repos.sh
-medium`, and the ordinary test step then runs `tests/budgets.rs` with `COVE_BUDGET_PROFILE=ci`. The large
+medium`, and the ordinary test step then runs `tests/budgets.rs` with `COVE_TEST_BUDGET_PROFILE=ci`. The large
 repository is never built in CI. Benchmarks against Gitea (E24.4) reuse the same repositories.

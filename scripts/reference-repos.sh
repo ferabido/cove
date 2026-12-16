@@ -4,7 +4,7 @@
 #
 #   scripts/reference-repos.sh [small|medium|large|all]... [--dir <directory>]
 #
-# Default: small and medium, in $COVE_REFERENCE_DIR or target/reference-repos. Needs the git client (only as
+# Default: small and medium, in $COVE_TEST_REFERENCE_DIR or target/reference-repos. Needs the git client (only as
 # the client that imports the generated stream; the server never starts it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
