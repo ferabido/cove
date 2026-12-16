@@ -29,7 +29,7 @@ use super::registration::{RegistrationPolicy, domain_allowed, load_settings};
 use super::{CreateUser, UserState, insert_user, prepare_user, rules};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
-use crate::error::Error;
+use crate::error::{Error, codes};
 use crate::security_log::{self, NewEntry, Outcome, kinds};
 use crate::sessions::{self, SignedIn};
 
@@ -167,15 +167,42 @@ pub async fn sign_in(
 
 async fn start(ctx: &Ctx, user: UserId, request: &ProxyRequest) -> Result<SignedIn, Error> {
     let authenticated = super::authenticated_for(ctx, user).await?;
-    sessions::start_session_by(
+    match sessions::external_step(
         ctx,
         authenticated,
+        sessions::SignInKind::ReverseProxy,
         request.previous.as_deref(),
         request.client,
         request.user_agent.as_deref(),
         Some("reverse_proxy"),
     )
-    .await
+    .await?
+    {
+        sessions::SignInStep::Done(signed) => Ok(*signed),
+        // The pending sign-in made here is dropped; `pending_second_factor` makes the one the browser keeps.
+        sessions::SignInStep::SecondFactor(_) => Err(Error::conflict(codes::SECOND_FACTOR_REQUIRED)),
+    }
+}
+
+/// The pending sign-in for a person the proxy vouched for when [`sign_in`] answered `Conflict` with
+/// [`codes::SECOND_FACTOR_REQUIRED`] (E04.17: `two_factor_external` is `all` and the user has a second
+/// factor): the interface keeps its secret value in a cookie and sends the browser to the second-factor
+/// page.
+///
+/// Errors: `Unauthenticated` (no such user), `Forbidden` (disabled).
+pub async fn pending_second_factor(
+    ctx: &Ctx,
+    identity: &ProxyIdentity,
+    client: Option<std::net::IpAddr>,
+) -> Result<crate::twofa::PendingSignIn, Error> {
+    let lower = rules::lower_name(&identity.name);
+    let Some(user) = store::get_by_lower_name(ctx.store().reader(), &lower).await? else {
+        return Err(Error::Unauthenticated);
+    };
+    if UserState::from_db(&user.state)? == UserState::Disabled {
+        return Err(Error::Forbidden);
+    }
+    crate::twofa::create_challenge(ctx, user.id, client).await
 }
 
 /// Creates the account for an unknown name, under the registration policy; returns its id when it may sign

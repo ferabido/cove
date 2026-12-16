@@ -127,10 +127,51 @@ impl fmt::Debug for CsrfSeed {
     }
 }
 
+/// How a session was started (E04.17). The instance setting `two_factor_external`
+/// ([`TwoFactorExternal`](crate::instance::TwoFactorExternal)) decides per kind whether the second factor and
+/// `require_two_factor` apply.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInKind {
+    /// A local password or a passkey: the second factor always applies.
+    #[default]
+    Local,
+    /// A password checked by an authentication source (LDAP, SMTP).
+    PasswordSource,
+    /// An OpenID Connect or OAuth2 provider vouched for the person.
+    Provider,
+    /// The trusted reverse proxy vouched for the person.
+    ReverseProxy,
+}
+
+impl SignInKind {
+    /// The stored name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::PasswordSource => "password_source",
+            Self::Provider => "provider",
+            Self::ReverseProxy => "reverse_proxy",
+        }
+    }
+
+    /// Parses the stored name; an unknown one is a local sign-in (the strictest).
+    pub fn from_stored(text: &str) -> Self {
+        match text {
+            "password_source" => Self::PasswordSource,
+            "provider" => Self::Provider,
+            "reverse_proxy" => Self::ReverseProxy,
+            _ => Self::Local,
+        }
+    }
+}
+
 /// A session, without its value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct Session {
+    /// How the user signed in.
+    pub sign_in_kind: SignInKind,
     /// The id (not the value).
     pub id: SessionId,
     /// The signed-in user.
@@ -157,6 +198,7 @@ impl Session {
             expires_at: row.expires_at,
             device: row.device,
             address: (!row.address.is_empty()).then_some(row.address),
+            sign_in_kind: SignInKind::from_stored(&row.sign_in_kind),
         }
     }
 }
@@ -282,15 +324,16 @@ pub async fn begin_sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<Si
                 crate::auth_sources::password_sign_in(ctx, &login_text, &password_text).await?
             {
                 throttle.succeeded(&account);
-                return start_session(
+                return external_step(
                     ctx,
                     authenticated,
+                    SignInKind::PasswordSource,
                     input.previous.as_deref(),
                     input.client,
                     input.user_agent.as_deref(),
+                    None,
                 )
-                .await
-                .map(|signed| SignInStep::Done(Box::new(signed)));
+                .await;
             }
             throttle.failed(&account, input.client, ctx.now());
             record_failed_sign_in(ctx, &account, "wrong_credentials").await;
@@ -318,6 +361,27 @@ pub async fn begin_sign_in(ctx: &Ctx, actor: &Actor, input: SignIn) -> Result<Si
     )
     .await
     .map(|signed| SignInStep::Done(Box::new(signed)))
+}
+
+/// The step after a sign-in that an authentication source or the reverse proxy vouched for (E04.17): when
+/// the setting `two_factor_external` applies to `kind` and the user has a second factor, a pending sign-in
+/// that [`complete_second_factor`] finishes; otherwise the session starts at once.
+pub(crate) async fn external_step(
+    ctx: &Ctx,
+    authenticated: users::Authenticated,
+    kind: SignInKind,
+    previous: Option<&str>,
+    client: Option<IpAddr>,
+    user_agent: Option<&str>,
+    method: Option<&str>,
+) -> Result<SignInStep, Error> {
+    if twofa::applies_to(ctx, kind) && twofa::has_second_factor(ctx, authenticated.user.id).await? {
+        let pending = twofa::create_challenge(ctx, authenticated.user.id, client).await?;
+        return Ok(SignInStep::SecondFactor(pending));
+    }
+    start_session_by(ctx, authenticated, previous, client, user_agent, method, kind)
+        .await
+        .map(|signed| SignInStep::Done(Box::new(signed)))
 }
 
 /// Answers a pending sign-in with the second factor and signs in. `token` is the secret value of the
@@ -439,7 +503,16 @@ pub(crate) async fn start_session(
     client: Option<IpAddr>,
     user_agent: Option<&str>,
 ) -> Result<SignedIn, Error> {
-    start_session_by(ctx, authenticated, previous, client, user_agent, None).await
+    start_session_by(
+        ctx,
+        authenticated,
+        previous,
+        client,
+        user_agent,
+        None,
+        SignInKind::Local,
+    )
+    .await
 }
 
 /// [`start_session`] for a sign-in that is not a password sign-in; `method` goes into the security log.
@@ -450,6 +523,7 @@ pub(crate) async fn start_session_by(
     client: Option<IpAddr>,
     user_agent: Option<&str>,
     method: Option<&str>,
+    kind: SignInKind,
 ) -> Result<SignedIn, Error> {
     let secret = SessionSecret(random_value()?);
     let hash = hash_value(secret.expose());
@@ -481,6 +555,7 @@ pub(crate) async fn start_session_by(
             expires_at,
             device: &device,
             address: &address,
+            sign_in_kind: kind.as_str(),
         },
     )
     .await?;
@@ -503,6 +578,7 @@ pub(crate) async fn start_session_by(
             expires_at,
             device,
             address: (!address.is_empty()).then_some(address),
+            sign_in_kind: kind,
         },
         secret,
         user: authenticated.user,

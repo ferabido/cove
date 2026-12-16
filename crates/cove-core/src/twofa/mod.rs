@@ -34,7 +34,8 @@
 //!
 //! The instance setting `require_two_factor` ([`InstanceSettings`](crate::instance::InstanceSettings)) makes
 //! users without a second factor enrol one: [`enrolment_required`] tells the web interface, which sends them
-//! to their security settings after sign-in.
+//! to their security settings after sign-in. Whether both the user's own second factor and that policy also
+//! apply to sign-ins through authentication sources is the setting `two_factor_external` ([`applies_to`]).
 
 mod cbor;
 mod policy;
@@ -57,6 +58,8 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, TwoFactorChange};
+use crate::instance::TwoFactorExternal;
+use crate::sessions::SignInKind;
 use crate::users::{self, Password, UserRef};
 
 /// A pending second-factor sign-in ends this long after the password was checked.
@@ -413,12 +416,25 @@ pub async fn password_allowed_for_git(ctx: &Ctx, actor: &Actor, user: UserRef) -
     Ok(!has_second_factor(ctx, id).await?)
 }
 
+/// Whether the second factor (the user's own, and `require_two_factor`) applies to a sign-in of `kind`
+/// (E04.17): always to local sign-ins; to those through authentication sources as the instance setting
+/// `two_factor_external` says (`password`: password sources only; `all`; `none`).
+pub fn applies_to(ctx: &Ctx, kind: SignInKind) -> bool {
+    match kind {
+        SignInKind::Local => true,
+        SignInKind::PasswordSource => ctx.instance().two_factor_external != TwoFactorExternal::None,
+        SignInKind::Provider | SignInKind::ReverseProxy => {
+            ctx.instance().two_factor_external == TwoFactorExternal::All
+        }
+    }
+}
+
 /// Whether the instance requires a second factor and the user has none: the web interface then sends the
 /// user to the security settings after signing in.
 ///
 /// Errors: only internal ones.
-pub async fn enrolment_required(ctx: &Ctx, user: UserId) -> Result<bool, Error> {
-    if !ctx.instance().require_two_factor {
+pub async fn enrolment_required(ctx: &Ctx, user: UserId, kind: SignInKind) -> Result<bool, Error> {
+    if !ctx.instance().require_two_factor || !applies_to(ctx, kind) {
         return Ok(false);
     }
     Ok(!has_second_factor(ctx, user).await?)

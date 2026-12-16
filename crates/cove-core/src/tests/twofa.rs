@@ -5,8 +5,9 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use super::TestCtx;
+use crate::instance::TwoFactorExternal;
 use crate::instance::{self, UpdateInstanceSettings};
-use crate::sessions::{self, SignIn, SignInStep};
+use crate::sessions::{self, SignIn, SignInKind, SignInStep};
 use crate::twofa::testing::Authenticator;
 use crate::twofa::{self, CredentialKind, DisableTotp, SecondFactorAnswer, totp};
 use crate::users::{self, CreateUser, Credentials, User, UserRef};
@@ -494,7 +495,11 @@ async fn passwords_do_not_open_git_with_a_second_factor() {
 async fn the_policy_sends_users_without_a_second_factor_to_enrol() {
     let t = TestCtx::new().await;
     let (alice, actor) = user(&t, "alice").await;
-    assert!(!twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    assert!(
+        !twofa::enrolment_required(&t.ctx, alice.id, SignInKind::Local)
+            .await
+            .unwrap()
+    );
     // Only administrators set it.
     let on = UpdateInstanceSettings {
         require_two_factor: Some(true),
@@ -510,15 +515,107 @@ async fn the_policy_sends_users_without_a_second_factor_to_enrol() {
         .await
         .unwrap();
     assert!(settings.require_two_factor);
-    assert!(twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    assert!(
+        twofa::enrolment_required(&t.ctx, alice.id, SignInKind::Local)
+            .await
+            .unwrap()
+    );
     assert!(twofa::status(&t.ctx, &actor).await.unwrap().required);
     enrol(&t, &alice, &actor).await;
-    assert!(!twofa::enrolment_required(&t.ctx, alice.id).await.unwrap());
+    assert!(
+        !twofa::enrolment_required(&t.ctx, alice.id, SignInKind::Local)
+            .await
+            .unwrap()
+    );
     // It survives a restart of the settings: read back from the database.
     let loaded = instance::get_instance_settings(&t.ctx, &Actor::System)
         .await
         .unwrap();
     assert!(loaded.require_two_factor);
+}
+
+/// E04.17: the setting `two_factor_external` decides per kind of sign-in whether the policy applies.
+#[tokio::test]
+async fn the_policy_follows_the_kind_of_sign_in() {
+    let t = TestCtx::new().await;
+    let (alice, _actor) = user(&t, "alice").await;
+    let required = UpdateInstanceSettings {
+        require_two_factor: Some(true),
+        ..Default::default()
+    };
+    instance::update_instance_settings(&t.ctx, &Actor::System, required)
+        .await
+        .unwrap();
+    // The default is `password`.
+    assert_eq!(
+        instance::get_instance_settings(&t.ctx, &Actor::System)
+            .await
+            .unwrap()
+            .two_factor_external,
+        TwoFactorExternal::Password
+    );
+    let table = [
+        (
+            TwoFactorExternal::Password,
+            [
+                (SignInKind::Local, true),
+                (SignInKind::PasswordSource, true),
+                (SignInKind::Provider, false),
+                (SignInKind::ReverseProxy, false),
+            ],
+        ),
+        (
+            TwoFactorExternal::All,
+            [
+                (SignInKind::Local, true),
+                (SignInKind::PasswordSource, true),
+                (SignInKind::Provider, true),
+                (SignInKind::ReverseProxy, true),
+            ],
+        ),
+        (
+            TwoFactorExternal::None,
+            [
+                (SignInKind::Local, true),
+                (SignInKind::PasswordSource, false),
+                (SignInKind::Provider, false),
+                (SignInKind::ReverseProxy, false),
+            ],
+        ),
+    ];
+    for (mode, kinds) in table {
+        let change = UpdateInstanceSettings {
+            two_factor_external: Some(mode),
+            ..Default::default()
+        };
+        instance::update_instance_settings(&t.ctx, &Actor::System, change)
+            .await
+            .unwrap();
+        for (kind, applies) in kinds {
+            assert_eq!(twofa::applies_to(&t.ctx, kind), applies, "{mode:?} {kind:?}");
+            // `alice` has no second factor and the instance requires one: only where it applies.
+            assert_eq!(
+                twofa::enrolment_required(&t.ctx, alice.id, kind).await.unwrap(),
+                applies,
+                "{mode:?} {kind:?}"
+            );
+        }
+    }
+    // The value survives a restart of the settings and is changed by administrators only.
+    let loaded = instance::get_instance_settings(&t.ctx, &Actor::System)
+        .await
+        .unwrap();
+    assert_eq!(loaded.two_factor_external, TwoFactorExternal::None);
+    let denied = instance::update_instance_settings(
+        &t.ctx,
+        &user(&t, "bob").await.1,
+        UpdateInstanceSettings {
+            two_factor_external: Some(TwoFactorExternal::All),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(denied.unwrap_err(), Error::Forbidden);
 }
 
 #[tokio::test]

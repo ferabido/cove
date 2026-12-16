@@ -120,6 +120,46 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
                 return (StatusCode::FORBIDDEN, "this account may not sign in\n").into_response();
             }
             Err(Error::Unauthenticated) => {}
+            // The instance asks for the second factor of people the proxy vouches for (`two_factor_external`):
+            // the browser answers it on the second-factor page; the pending sign-in is made once.
+            Err(Error::Conflict { .. }) if !parts.uri.path().starts_with("/assets/") => {
+                if parts.uri.path().starts_with(SIGN_IN_PATH) {
+                    // The page and its answers are served to the visitor who is not yet signed in.
+                } else {
+                    let pending_cookie = cookies::get(&parts.headers, mode.second_factor_cookie());
+                    let secret = match pending_cookie {
+                        Some(_) => None,
+                        None => match reverse_proxy::pending_second_factor(
+                            auth.ctx(),
+                            &identity,
+                            client_address(),
+                        )
+                        .await
+                        {
+                            Ok(pending) => Some(pending.secret.expose().to_owned()),
+                            Err(_) => return StatusCode::FORBIDDEN.into_response(),
+                        },
+                    };
+                    let query = serde_urlencoded::to_string([(
+                        crate::REDIRECT_PARAMETER,
+                        parts.uri.path_and_query().map_or("/", |p| p.as_str()),
+                    )])
+                    .unwrap_or_default();
+                    let mut response =
+                        Redirect::to(&format!("{}?{query}", crate::SECOND_FACTOR_PATH)).into_response();
+                    if let Some(secret) = secret {
+                        append_cookie(
+                            &mut response,
+                            mode.set_cookie(
+                                mode.second_factor_cookie(),
+                                &secret,
+                                Some(cove_core::twofa::CHALLENGE_LIFETIME),
+                            ),
+                        );
+                    }
+                    return response;
+                }
+            }
             Err(error) => {
                 tracing::error!(%error, "reverse-proxy sign-in failed");
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -176,7 +216,13 @@ pub(crate) async fn session_layer(State(auth): State<AuthWeb>, request: Request,
     if let Actor::User(user) = &actor
         && !two_factor_exempt(parts.uri.path())
     {
-        match twofa::enrolment_required(auth.ctx(), user.id()).await {
+        match twofa::enrolment_required(
+            auth.ctx(),
+            user.id(),
+            session.as_ref().map(|s| s.sign_in_kind).unwrap_or_default(),
+        )
+        .await
+        {
             Ok(false) => {}
             Ok(true) => {
                 if matches!(parts.method, Method::GET | Method::HEAD) {

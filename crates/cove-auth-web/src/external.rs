@@ -164,6 +164,25 @@ pub(crate) async fn callback(
             append_cookie(&mut response, mode.delete_cookie(mode.external_cookie()));
             response
         }
+        Ok(ExternalLoginOutcome::SecondFactor { pending, redirect_to }) => {
+            // The provider vouched for the person, and the instance asks for the second factor of such
+            // sign-ins (`two_factor_external`): the same page as after a password.
+            let query =
+                serde_urlencoded::to_string([(REDIRECT_PARAMETER, safe_redirect(Some(&redirect_to)))])
+                    .unwrap_or_default();
+            let mut response =
+                Redirect::to(&format!("{}?{query}", crate::SECOND_FACTOR_PATH)).into_response();
+            append_cookie(
+                &mut response,
+                mode.set_cookie(
+                    mode.second_factor_cookie(),
+                    pending.secret.expose(),
+                    Some(cove_core::twofa::CHALLENGE_LIFETIME),
+                ),
+            );
+            append_cookie(&mut response, mode.delete_cookie(mode.external_cookie()));
+            response
+        }
         Ok(ExternalLoginOutcome::Linked { redirect_to, .. }) => {
             let mut response = Redirect::to(&safe_redirect(Some(&redirect_to))).into_response();
             append_cookie(&mut response, mode.delete_cookie(mode.external_cookie()));
