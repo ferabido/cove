@@ -1,4 +1,4 @@
-# Pull requests (E11.1 to E11.3, E11.6)
+# Pull requests (E11.1 to E11.7)
 
 Code: `cove_core::pulls` (`crates/cove-core/src/pulls/`), the table part in `cove_store::pulls`, the git side in
 `cove_git::pulls` (`RepoStorage::{sync_pull, check_merge, set_pull_head, is_ancestor_of, pull_contains}`).
@@ -146,7 +146,61 @@ condition in `cove_store::pulls::push_pull_filter` (EXISTS over the reviews tabl
 the code unit too. The timeline (pushes, force pushes: old head not an ancestor of the new one, head deleted
 and restored, base changes, draft changes) is `issues::list_timeline`.
 
+## Merge styles (E11.4)
+
+`pulls::merge_pull_request` merges an open, non-draft pull request into its base. The repository allows a
+set of styles and names a default (`repositories.pull_merge_styles`, `pull_default_merge_style`, migration
+0071; read with `get_merge_settings`, changed with `set_merge_settings` by a repository admin). The styles:
+
+- `merge`: a merge commit with parents `[base, head]`, author and committer the merger.
+- `squash`: one commit on the base; author is the pull request's author (the merger when the account is
+  gone), committer the merger; co-authors of the squashed commits become `Co-authored-by:` trailers.
+- `rebase`: the commits of `base..head` replayed on the base (rgit `replay`, same ids as `git rebase` with the
+  same identities and dates); committer the merger. Merge commits among them, or more than 1000 commits,
+  refuse the style.
+- `fast_forward_only`: moves the base to the head; refused unless the base is an ancestor of the head.
+
+Messages follow Gitea's defaults: `Merge pull request '<title>' (#n) from <head> into <base>` and
+`<title> (#n)` followed by `* <summary>` lines for a squash. `title`/`message` replace them for merge and
+squash and are ignored for rebase and fast-forward. The `Reviewed-on` trailer is left to E11.34.
+
+Atomicity: `cove_git::RepoStorage::merge_branches` writes the new base tip and, with `delete_branch`, the
+deletion of the head branch in ONE reference transaction with expected old values. A lost race gives
+conflict `branch_changed` (base) or `head_changed` (head) and nothing changes. The mergeability cache is
+not trusted: the merge recomputes the trees; conflicts return `MergeOutcome::Conflicts` (sorted files).
+The `RefProtection` hook is asked for the base (`Update`) and, with `delete_branch`, for the head
+(`Delete`) before anything is written. After the write the service records `set_merged`, a `pull_merged`
+timeline entry, the event `pull_request.merged` (notifications: closed) and the push event.
+
+## Close, reopen, retarget, auto-close (E11.5)
+
+- `close_pull_request`: a merged pull request cannot be closed (conflict `merged`); otherwise the issue rules.
+- `reopen_pull_request` is refused when the pull request is merged (`merged`), the head branch (`head_deleted`)
+  or base branch (`base_missing`) is gone, the head is already in the base (`head_in_base`) or another open
+  pull request has the same pair (`pull_request_exists`).
+- Closing keywords (`fixes #n`, E10.8 parser) in the title and body, and in the squash commit messages, close
+  issues when the base is the default branch. The merger's permissions decide; a refusal is skipped.
+- Manual merge: a push that makes the head of an open pull request reachable from its base marks it merged
+  (style `manual`, merge commit found by bisecting the first-parent chain of the base, pusher as merger).
+- Retarget (decision): when the head branch is deleted by a merge, other open pull requests that used it as
+  their base move to the merged pull request's base. Deleting a base branch otherwise leaves the pull
+  request open; merging it reports `base_missing`.
+
+## MCP toolset `pulls` (E11.7)
+
+Non-default toolset `pulls` (`crates/cove-mcp/src/tools/pulls.rs`): `list_pull_requests`,
+`get_pull_request` (includes mergeability, allowed styles, first timeline page, and `checks`, which is
+`{"state":"none","items":[]}` until commit statuses exist in M16), `get_pull_request_diff` (stats first, patch
+on request, cursors, like `get_diff`), `list_pull_request_commits`, `create_pull_request`,
+`update_pull_request`, `merge_pull_request` (destructive: `confirm` must be `owner/name#number`; conflicts
+come back as `status: conflict`), `close_pull_request`, `reopen_pull_request`. Comments and labels use the
+`issues` tools. There is no tool for the merge settings.
+
 ## Tests
 
 `cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,
 a push and a force push of a head): `cargo test -p cove-test --test pulls_push`.
+
+E11.4 to E11.7: `crates/cove-git/tests/write_merge.rs` (differential tests against git for every style, SHA-1
+and SHA-256, stale tips, conflicts), `crates/cove-core/src/tests/pulls_merge.rs` (service rules),
+`crates/cove-mcp/tests/pulls_tools.rs` (a pull request opened, inspected and merged through MCP only).

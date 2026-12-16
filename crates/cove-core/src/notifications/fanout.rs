@@ -166,6 +166,8 @@ fn cause_of(event: &Event) -> Option<(Cause, &IssueChange, Option<CommentId>)> {
     match event {
         Event::IssueOpened(change) => Some((Cause::Opened, change, None)),
         Event::IssueClosed(closed) => Some((Cause::Closed, &closed.issue, None)),
+        // A merge ends the thread like a close does (the mail layer of M26 can tell them apart).
+        Event::PullRequestMerged(merged) => Some((Cause::Closed, &merged.issue, None)),
         Event::IssueReopened(change) => Some((Cause::Reopened, change, None)),
         Event::IssueCommentCreated(comment) => {
             Some((Cause::Commented, &comment.issue, Some(comment.comment)))

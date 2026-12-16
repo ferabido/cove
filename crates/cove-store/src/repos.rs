@@ -461,6 +461,43 @@ pub async fn set_pull_requests_enabled(
     Ok(())
 }
 
+/// The merge settings of the pull requests unit: the allowed styles (comma separated) and the default.
+pub async fn get_pull_merge_settings<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: RepoId,
+) -> Result<Option<(String, String)>, StoreError> {
+    Ok(sqlx::query_as::<_, (String, String)>(
+        "SELECT pull_merge_styles, pull_default_merge_style FROM repositories WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Stores the merge settings of the pull requests unit, as a change at `now`.
+/// [`StoreError::NotFound`] when there is no such repository.
+pub async fn set_pull_merge_settings(
+    tx: &mut WriteTx,
+    id: RepoId,
+    styles: &str,
+    default_style: &str,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE repositories SET pull_merge_styles = $2, pull_default_merge_style = $3, updated_at = $4 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(styles)
+    .bind(default_style)
+    .bind(now)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
 /// Archives a repository at `archived_at` (`Some`) or takes it out of the archive (`None`), as a change
 /// at `now`. [`StoreError::NotFound`] when there is no such repository.
 pub async fn set_archived(

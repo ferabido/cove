@@ -35,8 +35,10 @@
 
 mod create;
 mod hint;
+mod merge;
 pub mod mergeability;
 mod query;
+mod state;
 mod track;
 mod update;
 
@@ -44,12 +46,17 @@ pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
 };
 pub(crate) use hint::push_hints;
+pub use merge::{
+    MergeOutcome, MergePullRequest, MergeResult, MergeSettings, MergeStyle, get_merge_settings,
+    merge_pull_request, set_merge_settings,
+};
 pub use mergeability::{Mergeability, MergeabilityFailure};
 pub use query::{
     CountPullRequests, DiffScope, ListPullCommits, ListPullRequests, ListedPullRequest, PullDiff,
     PullDiffRequest, PullStateFilter, count_pull_requests, get_pull_diff, list_pull_commits,
     list_pull_requests,
 };
+pub use state::{close_pull_request, reopen_pull_request};
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
 pub use update::{UpdatePullRequest, update_pull_request};
@@ -79,6 +86,28 @@ pub mod codes {
     pub const PULL_REQUEST_EXISTS: &str = "pull_request_exists";
     /// The pull request is merged or closed and cannot be changed this way.
     pub const NOT_OPEN: &str = "not_open";
+    /// The pull request is merged (it cannot be closed, reopened or merged again).
+    pub const MERGED: &str = "merged";
+    /// The pull request is a draft and cannot be merged.
+    pub const DRAFT: &str = "draft";
+    /// The head branch does not exist.
+    pub const HEAD_DELETED: &str = "head_deleted";
+    /// The base branch does not exist.
+    pub const BASE_MISSING: &str = "base_missing";
+    /// The head is reachable from the base: nothing is left to merge or to propose.
+    pub const HEAD_IN_BASE: &str = "head_in_base";
+    /// The head moved since the caller looked (`expected_head`).
+    pub const HEAD_CHANGED: &str = "head_changed";
+    /// The merge style is not allowed in this repository.
+    pub const STYLE_NOT_ALLOWED: &str = "style_not_allowed";
+    /// The base is not a fast-forward of the head (style `fast_forward_only`).
+    pub const NOT_FAST_FORWARD: &str = "not_fast_forward";
+    /// The commits include a merge commit (style `rebase`).
+    pub const REBASE_NOT_POSSIBLE: &str = "rebase_not_possible";
+    /// More commits than a rebase replays.
+    pub const TOO_MANY_COMMITS: &str = "too_many_commits";
+    /// The two branches have no common history.
+    pub const UNRELATED: &str = "unrelated";
 }
 
 /// The state of a pull request.

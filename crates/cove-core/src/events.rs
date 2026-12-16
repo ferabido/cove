@@ -115,6 +115,8 @@ pub enum Event {
     IssueEdited(IssueEdited),
     /// The head branch of an open pull request moved (a push, a force push, or the branch was made again).
     PullRequestHeadMoved(PullRequestHeadMoved),
+    /// A pull request was merged (by a merge service, or found merged after a push to its base).
+    PullRequestMerged(PullRequestMerged),
     /// An issue was closed.
     IssueClosed(IssueClosed),
     /// A closed issue was reopened.
@@ -246,6 +248,7 @@ impl Event {
             Self::IssueOpened(_) => "issue.opened",
             Self::IssueEdited(_) => "issue.edited",
             Self::PullRequestHeadMoved(_) => "pull_request.head_moved",
+            Self::PullRequestMerged(_) => "pull_request.merged",
             Self::IssueClosed(_) => "issue.closed",
             Self::IssueReopened(_) => "issue.reopened",
             Self::IssueCommentCreated(_) => "issue.comment_created",
@@ -977,6 +980,30 @@ impl PullRequestHeadMoved {
             new_head,
             force_pushed,
             new_commits,
+        }
+    }
+}
+
+/// A pull request was merged (E11.4, E11.5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PullRequestMerged {
+    /// The pull request (an issue of kind pull request).
+    #[serde(flatten)]
+    pub issue: IssueChange,
+    /// The commit that holds the work on the base branch (hexadecimal).
+    pub merge_commit: String,
+    /// The style (`merge`, `squash`, `rebase`, `fast_forward_only`), or `manual` for a merge found after a
+    /// push to the base branch.
+    pub style: String,
+}
+
+impl PullRequestMerged {
+    pub(crate) fn new(issue: IssueChange, merge_commit: String, style: String) -> Self {
+        Self {
+            issue,
+            merge_commit,
+            style,
         }
     }
 }

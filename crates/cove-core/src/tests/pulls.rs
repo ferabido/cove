@@ -776,6 +776,8 @@ async fn conflicts_are_listed_by_file() {
 
 #[tokio::test]
 async fn a_head_reachable_from_the_base_is_already_merged() {
+    // Since E11.5 the tracking marks such a pull request merged (a manual merge); the mergeability state
+    // `already_merged` is what the job computes for a pair that is looked at directly.
     let w = World::new().await;
     code_write::create_branch(
         w.ctx(),
@@ -816,7 +818,13 @@ async fn a_head_reachable_from_the_base_is_already_merged() {
     .unwrap();
     let now = w.get(1).await;
     assert_eq!(now.base_commit, now.head_commit);
-    assert_eq!(w.check(1).await, pulls::Mergeability::AlreadyMerged);
+    assert_eq!(now.pull_state, PullState::Merged);
+    assert_eq!(now.merge_commit.as_deref(), Some(now.head_commit.as_str()));
+    let (base, head) = (now.base_commit.clone(), now.head_commit.clone());
+    let computed = pulls::mergeability::compute(w.ctx(), w.repo_id, &base, &head)
+        .await
+        .unwrap();
+    assert_eq!(computed, pulls::Mergeability::AlreadyMerged);
 }
 
 // ---------------------------------------------------------------------------------------------------

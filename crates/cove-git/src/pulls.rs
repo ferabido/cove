@@ -11,6 +11,10 @@ use crate::{GitError, ObjectId, RepoKey, RepoStorage};
 /// The most conflicting paths a [`MergeCheck`] lists.
 pub const MAX_CONFLICT_PATHS: usize = 1_000;
 
+/// The most commits of the base's first-parent history [`RepoStorage::sync_pull`] looks at to find the commit
+/// that merged a head.
+pub const MAX_CONTAINING_WALK: usize = 5_000;
+
 /// The reference of a pull request's head, `refs/pull/<number>/head`.
 #[must_use]
 pub fn pull_head_ref(number: i64) -> String {
@@ -43,6 +47,10 @@ pub struct PullSync {
     pub merge_base: Option<ObjectId>,
     /// The head is reachable from the base (everything of the pull request is in the base).
     pub head_in_base: bool,
+    /// When `head_in_base`: the oldest commit of the base's first-parent history that contains the head (the
+    /// merge commit of a merge, the head itself after a fast-forward). `None`: not merged, or the history
+    /// is longer than [`MAX_CONTAINING_WALK`] commits and the answer would be a guess.
+    pub merged_in: Option<ObjectId>,
     /// The head moved and the tracked head is not an ancestor of the new one (or is not known any more).
     pub force_pushed: bool,
     /// How many commits the new head has that the tracked one did not (for a force push: the commits of
@@ -77,6 +85,44 @@ fn parse(repo: &rgit::Repository, hex: &str) -> Option<rgit::ObjectId> {
 
 fn has_commit(repo: &rgit::Repository, id: &rgit::ObjectId) -> bool {
     repo.find_commit(id).is_ok()
+}
+
+/// The oldest commit on the first-parent history of `base` that contains `head`. Containing is monotone
+/// along that chain (a commit that contains the head is contained in every later one), so a bisection finds it.
+fn containing_commit(
+    repo: &rgit::Repository,
+    cancel: &rgit::Cancel,
+    head: &rgit::ObjectId,
+    base: &rgit::ObjectId,
+) -> Result<Option<ObjectId>, GitError> {
+    let mut chain = Vec::new();
+    let log = repo.log(
+        rgit::LogOptions::new()
+            .rev(base.to_hex())
+            .first_parent(true)
+            .max_count(MAX_CONTAINING_WALK)
+            .cancel(cancel.clone()),
+    )?;
+    for commit in log {
+        chain.push(commit?.id);
+    }
+    if chain.is_empty() {
+        return Ok(None);
+    }
+    let (mut lo, mut hi) = (0, chain.len() - 1);
+    while lo < hi {
+        check_cancel(cancel)?;
+        let mid = (lo + hi).div_ceil(2);
+        if repo.is_ancestor(head, &chain[mid])? {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if chain.len() == MAX_CONTAINING_WALK && lo == chain.len() - 1 {
+        return Ok(None);
+    }
+    Ok(Some(ObjectId::from_rgit(chain[lo])))
 }
 
 impl RepoStorage {
@@ -140,11 +186,18 @@ impl RepoStorage {
                     ),
                     _ => (None, false),
                 };
+                let merged_in = match (head, base) {
+                    (Some(head), Some(base)) if head_in_base => {
+                        containing_commit(repo, cancel, &head, &base)?
+                    }
+                    _ => None,
+                };
                 Ok(PullSync {
                     head: head.map(ObjectId::from_rgit),
                     base: base.map(ObjectId::from_rgit),
                     merge_base,
                     head_in_base,
+                    merged_in,
                     force_pushed,
                     new_commits,
                 })

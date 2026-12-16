@@ -26,7 +26,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    fn to_rgit(&self) -> rgit::Signature {
+    pub(super) fn to_rgit(&self) -> rgit::Signature {
         rgit::Signature::new(&self.name, &self.email).with_time(rgit::Time {
             seconds: self.seconds,
             offset_minutes: self.offset_minutes,
