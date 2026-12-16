@@ -23,7 +23,7 @@
 //!   that becomes a draft counts as deleted.
 //! - **Tags without a release** are listed by [`list_unreleased_tags`], so a releases page can show them.
 //! - **Notes.** [`generate_release_notes`] drafts the notes from the merged pull requests and commits since
-//!   the previous tag ([`notes`]).
+//!   the previous tag (`notes`).
 //! - **Archive links**: [`Release::zipball_path`] and [`Release::tarball_path`] use the archive route
 //!   ([`crate::archives`]) of the release's tag.
 
@@ -500,7 +500,7 @@ fn change_of(row: &ReleaseRow) -> ReleaseChange {
 
 /// Creates a release.
 ///
-/// Errors: the access check of [`authorize_write`] (`NotFound`, `Unauthenticated`, `Forbidden`, `Conflict`
+/// Errors: the access check of `authorize_write` (`NotFound`, `Unauthenticated`, `Forbidden`, `Conflict`
 /// [`codes::REPOSITORY_ARCHIVED`]); `Invalid` on `tag_name`, `target` (`unknown`), `title`, `body`;
 /// `Conflict` [`codes::RELEASE_EXISTS`]. Publishes [`Event::ReleasePublished`] unless it is a draft.
 pub async fn create_release(ctx: &Ctx, actor: &Actor, input: CreateRelease) -> Result<Release, Error> {

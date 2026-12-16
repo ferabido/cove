@@ -379,7 +379,7 @@ fn new_uuid() -> Result<String, Error> {
     ))
 }
 
-/// Whether `text` looks like the UUID of [`new_uuid`] (lowercase, with hyphens).
+/// Whether `text` looks like the UUID of `new_uuid` (lowercase, with hyphens).
 pub fn is_uuid(text: &str) -> bool {
     text.len() == 36
         && text.bytes().enumerate().all(|(at, b)| match at {
