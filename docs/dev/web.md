@@ -127,7 +127,7 @@ target) the runtime falls back to what the browser would have done.
 
 The base layout puts `data-boost data-prefetch` on `<main>`, so every ordinary link there is prefetched on
 hover or touch and then swapped in place. A page is boosted only when it has `#app-header` and a boosted
-`#main` and loads no stylesheet or script that the current page lacks (otherwise the browser navigates, so
+`#main` and loads no script that the current page lacks; missing stylesheets are added first (otherwise the browser navigates, so
 module-specific pages like the editor keep working). Modified clicks (Ctrl, Shift, Meta, Alt), other mouse
 buttons, other origins, `target`, `download` and links on the current URL are left alone. The interaction
 budget (click to new content under 1.5 s on a local server, same document kept) is checked by
@@ -795,3 +795,22 @@ pages share `layout/repo_settings.html` (header and section list); a settings pa
 Not covered: webhooks of organizations and of the whole instance (the services exist, `hooks::HookTarget`),
 the repositories a team has by an `includes_all_repositories` flag are shown as that flag only, and team,
 member and rule lists show the first page of 50 to 100 entries.
+
+## Command palette and keyboard shortcuts (E08.6)
+
+`assets/js/palette.js` (loaded by `cove.js`) drives two native `<dialog>`s that the app layout renders
+(`#palette`, `#shortcuts`, texts in the `[palette]` catalogue section):
+
+- **Palette** (Ctrl+K or Cmd+K): the fixed actions (search, dashboard, issues, pull requests, notifications,
+  new repository, settings, theme toggle, shortcut list) filtered as you type, plus the answer of
+  `GET /-/palette?q=&repo=` (`pages/palette.rs`): repositories, issues, pull requests, users and
+  organizations through `search::overview`, and for the repository on the page (`#repo-header[data-repo]`)
+  its files (`code::find_files`, fuzzy) and branches. The endpoint only calls services, so it shows what
+  the viewer may read. The input is a combobox over a listbox (`aria-activedescendant`); Up/Down choose,
+  Enter opens, Esc closes. The theme toggle sets `data-theme` and keeps the choice in `localStorage`
+  (`cove-theme`), on this browser only; the account setting stays the server default.
+- **Shortcuts** (not while typing, not with modifiers): `/` focuses the search field, `?` lists them,
+  `g` then `d`/`i`/`p`/`n` goes to dashboard, issues, pull requests, notifications.
+
+Tests: `crates/cove-web/tests/search.rs` (endpoint and layout), `e2e/tests/smoke2-palette.spec.js` (palette
+and three shortcuts in Chromium).

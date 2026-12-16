@@ -673,3 +673,19 @@ span.reaction {
 .code-hit-text code { white-space: pre-wrap; word-break: break-all; }
 .code-hit-lines .is-context { color: var(--color-text-muted); }
 .code-hit mark { background: var(--color-warning-soft); color: inherit; border-radius: 2px; }
+
+/* Command palette and shortcut list (E08.6) */
+.palette { width: min(40rem, calc(100vw - 2rem)); margin: 10vh auto auto; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-md); }
+.palette::backdrop { background: rgba(0, 0, 0, 0.4); }
+.palette-input { width: 100%; }
+.palette-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.palette-item { display: flex; gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
+.palette-item.is-active { background: var(--color-hover); }
+.palette-title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.palette-detail, .palette-none { font-size: var(--text-sm); }
+.palette-none { padding: var(--space-3); }
+.palette-hint { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.shortcuts-table { width: 100%; border-collapse: collapse; margin: var(--space-3) 0; }
+.shortcuts-table td { padding: var(--space-1) var(--space-2); }
+.shortcuts-table td:first-child { white-space: nowrap; width: 1%; }
+kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1); border: 1px solid var(--color-border); border-radius: 3px; background: var(--color-code-bg); }
