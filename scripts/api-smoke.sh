@@ -19,6 +19,7 @@ work="$(mktemp -d)"
 server_pid=""
 cleanup() {
     [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null && wait "$server_pid" 2>/dev/null || true
+    chmod -R u+w "$work" 2>/dev/null || true
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -64,7 +65,7 @@ done
 token="$(cat "$work/token")"
 
 echo "== tea"
-tea login add --name cove --url "$url" --token "$token" --no-version-check
+tea login add --name cove --url "$url" --token "$token"
 tea repos create --login cove --name tea-smoke --private=false
 tea repos list --login cove --output simple | tee "$work/repos.txt"
 grep -q "tea-smoke" "$work/repos.txt" || { echo "tea does not list the repository it created" >&2; exit 1; }
