@@ -1,0 +1,6 @@
+{#- The tabs of the branch and tag pages; the page struct has `repo` and `active_tab` ("branches" or "tags"). -#}
+{% import "layout/macros.html" as m %}
+<nav class="ref-tabs-bar cluster" id="ref-tabs-bar" aria-label="{{ crate::i18n::t("branches.heading") }}">
+<a class="btn btn-sm{% if active_tab == "branches" %} is-active{% endif %}" id="tab-branches" href="/{{ repo.owner }}/{{ repo.name }}/branches"{% if active_tab == "branches" %} aria-current="page"{% endif %}>{{ m::icon_sm("git-branch") }}{{ crate::i18n::t("branches.tab_branches") }}</a>
+<a class="btn btn-sm{% if active_tab == "tags" %} is-active{% endif %}" id="tab-tags" href="/{{ repo.owner }}/{{ repo.name }}/tags"{% if active_tab == "tags" %} aria-current="page"{% endif %}>{{ m::icon_sm("tag") }}{{ crate::i18n::t("branches.tab_tags") }}</a>
+</nav>

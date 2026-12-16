@@ -50,7 +50,9 @@ pub use history::{
     CommitCount, CommitDetails, CommitHead, CommitInfo, CommitLog, ContainingRef, CountCommits, GetCommit,
     LogQuery, LogResume, Person,
 };
-pub use refs::{Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList};
+pub use refs::{
+    Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList, TAG_MESSAGE_BYTES, TagAnnotation,
+};
 pub use rev::{Revision, RevisionKind};
 pub use scan::{FileScan, LinguistAttributes, ScanFiles, ScannedFile};
 #[cfg(any(test, feature = "test-support"))]

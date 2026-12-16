@@ -8,6 +8,7 @@
 //! | `tree` | `/{owner}/{repo}/src/{branch,tag,commit}/{ref}/{path}` for directories, and the deferred fragment `/{owner}/{repo}/-/last-commits` |
 //! | `refs` | `/{owner}/{repo}/-/refs`: the branch and tag list of the switcher (a plain GET form) |
 //! | `file` | the file view; **`file::file_page` is the contract of the file-view issue** (see below) |
+//! | `branches` | `/{owner}/{repo}/branches` and `/tags`: the lists, create and delete (E07.25) |
 //! | `commits` | `/{owner}/{repo}/commits/{kind}/{ref}/{path}`: the history (E07.20) |
 //!
 //! # URLs
@@ -78,6 +79,7 @@ use crate::pages::shell::Shell;
 mod commit;
 mod compare;
 pub(crate) mod diff;
+mod branches;
 mod commits;
 pub(crate) mod file;
 mod home;
@@ -99,6 +101,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(commit::routes())
         .merge(compare::routes())
         .merge(commits::routes())
+        .merge(branches::routes())
 }
 
 /// What a reference in a URL is.

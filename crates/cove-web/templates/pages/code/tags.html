@@ -1,0 +1,81 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("tags.title", "repo", repo.name) }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/history.css") }}">
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+{% include "code/ref_tabs.html" %}
+<section class="box ref-lists" id="tags" aria-label="{{ crate::i18n::t("tags.heading") }}">
+<div class="box-header"><h2>{{ m::icon("tag") }}{{ crate::i18n::t("tags.heading") }}</h2></div>
+<form class="history-search" id="tag-search" method="get" action="/{{ repo.owner }}/{{ repo.name }}/tags" role="search">
+<input class="input input-sm" type="search" name="q" id="tag-q" value="{{ query }}" placeholder="{{ crate::i18n::t("tags.search") }}" aria-label="{{ crate::i18n::t("tags.search") }}" maxlength="128">
+<button class="btn btn-sm" type="submit">{{ m::icon_sm("search") }}{{ crate::i18n::t("branches.search_button") }}</button>
+{%- if filtered %}<a class="btn btn-sm" id="tag-reset" href="{{ reset_url }}">{{ m::icon_sm("x") }}{{ crate::i18n::t("branches.reset") }}</a>{% endif %}
+</form>
+{%- if let Some(text) = error %}
+<div class="box-body history-error" id="tags-error" role="alert">{{ text }}</div>
+{%- endif %}
+{%- if tags.is_empty() && error.is_none() %}
+<div class="box-body muted" id="tags-empty">{% if filtered %}{{ crate::i18n::t("tags.no_match") }}{% else %}{{ crate::i18n::t("tags.empty") }}{% endif %}</div>
+{%- else %}
+<ul class="ref-list-rows" id="tag-list">
+{%- for t in tags %}
+<li class="ref-row" data-name="{{ t.name }}">
+<div class="ref-row-main">
+<a class="ref-row-name" href="{{ t.url }}">{{ m::icon_sm("tag") }}<span>{{ t.name }}</span></a>{% if t.annotated %} <span class="badge">{{ crate::i18n::t("tags.annotated") }}</span>{% endif %}
+<div class="ref-row-meta muted">
+<a class="commit-id" href="{{ t.commit_url }}">{{ t.commit }}</a> · {{ t.summary }}
+{%- if let Some(who) = t.tagger %} · {{ crate::i18n::tf("tags.tagged_by", "name", who) }}{% endif %}
+ · <time title="{{ t.when_title }}">{{ t.when }}</time>
+</div>
+{%- if let Some(message) = t.message %}<pre class="tag-message">{{ message }}</pre>{% if t.truncated %}<p class="muted">{{ crate::i18n::t("tags.message_cut") }}</p>{% endif %}{% endif %}
+</div>
+<div class="ref-row-actions cluster">
+<a class="btn btn-sm" href="{{ t.tree_url }}" title="{{ crate::i18n::t("tags.browse") }}" aria-label="{{ crate::i18n::t("tags.browse") }}">{{ m::icon_sm("code") }}</a>
+<a class="btn btn-sm" href="{{ t.history_url }}" title="{{ crate::i18n::t("tags.history") }}" aria-label="{{ crate::i18n::t("tags.history") }}">{{ m::icon_sm("history") }}</a>
+{%- if let Some(url) = t.delete_url %}<a class="btn btn-sm btn-danger" href="{{ url }}" title="{{ crate::i18n::t("tags.delete") }}">{{ m::icon_sm("trash-2") }}<span class="visually-hidden">{{ crate::i18n::t("tags.delete") }}</span></a>{% endif %}
+</div>
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("tags.more") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+</section>
+{%- if can_write %}
+<section class="box box-body" id="new-tag">
+<h2>{{ crate::i18n::t("tags.new") }}</h2>
+{%- if let Some(error) = form.errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="form" method="post" action="{{ form.action }}" id="new-tag-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="new-tag-name">{{ crate::i18n::t("tags.new_name") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input" id="new-tag-name" name="name" value="{{ form.name }}" required maxlength="255" autocomplete="off"{% if form.errors.get("name").is_some() %} aria-invalid="true"{% endif %}>
+{%- if let Some(error) = form.errors.get("name") %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="new-tag-from">{{ crate::i18n::t("tags.new_target") }}</label>
+<input class="input" id="new-tag-from" name="from" value="{{ form.from }}" maxlength="255" autocomplete="off">
+<p class="hint">{{ crate::i18n::t("tags.new_target_hint") }}</p>
+{%- if let Some(error) = form.errors.get("from") %}<p class="field-error" id="from-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="new-tag-message">{{ crate::i18n::t("tags.new_message") }}</label>
+<textarea class="input" id="new-tag-message" name="message" rows="3" maxlength="65536">{{ form.message }}</textarea>
+<p class="hint">{{ crate::i18n::t("tags.new_message_hint") }}</p>
+{%- if let Some(error) = form.errors.get("message") %}<p class="field-error" id="message-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("tags.create") }}</button></div>
+</form>
+</section>
+{%- endif %}
+{% endblock %}

@@ -157,6 +157,13 @@ async fn references_list_in_pages_with_divergence() {
     assert_eq!(names, ["release/v2", "v1"]);
     assert!(tags.items[0].tag_object.is_some(), "annotated");
     assert!(tags.items[1].tag_object.is_none(), "lightweight");
+    let note = tags.items[0]
+        .annotation
+        .as_ref()
+        .expect("an annotated tag has its message");
+    assert_eq!(note.message, "release two");
+    assert!(!note.truncated);
+    assert!(tags.items[1].annotation.is_none());
     let _ = c1;
 }
 

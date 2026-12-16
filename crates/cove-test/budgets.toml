@@ -103,6 +103,11 @@ ms = 5000
 queries = 24
 bytes = 80000
 
+[ci.limits."pages.branches"]
+ms = 5000
+queries = 24
+bytes = 120000
+
 [local]
 repository = "large"
 
@@ -197,3 +202,8 @@ bytes = 1
 ms = 600
 queries = 18
 bytes = 80000
+
+[local.limits."pages.branches"]
+ms = 500
+queries = 18
+bytes = 120000

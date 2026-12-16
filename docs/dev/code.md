@@ -50,6 +50,8 @@ parse_lfs_pointer(&[u8]) -> Option<LfsPointer>
 ```
 
 - `Revision { spec, kind: RevisionKind, ref_name, commit: ObjectId, tree: ObjectId }`.
+- An annotated tag's list entry also has `annotation: Option<TagAnnotation { message, truncated, tagger, tagger_time }>`
+  (E07.25: read from the tag object, message cut at 2 KiB, a PGP or SSH signature block removed).
 - `ListReferences { kind: RefKind, after, contains, limit, divergence, base }`; items carry the peeled
   commit, tag object, commit time, summary, author and, on request, `Divergence { ahead, behind }` against
   the base (one shared `ahead_behind_many` walk per page). Tags that lead to a tree or blob are left out.

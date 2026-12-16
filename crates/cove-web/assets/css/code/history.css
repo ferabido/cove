@@ -61,3 +61,60 @@
 .history .pager {
   padding: var(--space-4) var(--space-5);
 }
+
+.ref-tabs-bar {
+  margin-bottom: var(--space-5);
+}
+
+.ref-tabs-bar .btn.is-active {
+  background: var(--color-hover);
+  font-weight: var(--weight-semibold);
+}
+
+.ref-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ref-row.is-stale .ref-row-name {
+  color: var(--color-text-muted);
+}
+
+.ref-row-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ref-row-name {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.ref-row-meta {
+  font-size: var(--text-sm, 0.875rem);
+  overflow-wrap: anywhere;
+}
+
+.ref-row-divergence {
+  white-space: nowrap;
+}
+
+.tag-message {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-hover);
+  border-radius: var(--radius-md, 6px);
+  font: inherit;
+}

@@ -119,6 +119,20 @@ pub struct Branch {
     pub divergence: Option<Divergence>,
 }
 
+/// What an annotated tag says: its message and who tagged when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct TagAnnotation {
+    /// The message, without a trailing signature block, cut at 2 KiB.
+    pub message: String,
+    /// The message was cut.
+    pub truncated: bool,
+    /// The tagger's name.
+    pub tagger: Option<String>,
+    /// When the tag was made, Unix seconds.
+    pub tagger_time: Option<i64>,
+}
+
 /// A tag.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
@@ -129,6 +143,8 @@ pub struct Tag {
     pub commit: String,
     /// An annotated tag: the id of the tag object (hex).
     pub tag_object: Option<String>,
+    /// An annotated tag: its message and tagger.
+    pub annotation: Option<TagAnnotation>,
     /// The committer time of the commit, Unix seconds.
     pub commit_time: Option<i64>,
     /// The first line of the commit's message.
@@ -255,6 +271,12 @@ pub async fn list_tags(ctx: &Ctx, actor: &Actor, input: ListTags) -> Result<Page
             name: t.name,
             commit: t.commit.to_hex(),
             tag_object: t.tag_object.map(|id| id.to_hex()),
+            annotation: t.annotation.map(|a| TagAnnotation {
+                message: a.message,
+                truncated: a.truncated,
+                tagger: a.tagger,
+                tagger_time: a.tagger_time,
+            }),
             commit_time: t.commit_time,
             summary: t.summary,
             author: t.author,

@@ -65,8 +65,8 @@ pub use history::{
     Person, Total, count_commits, get_commit, list_commits,
 };
 pub use refs::{
-    Branch, Divergence, ListBranches, ListTags, ResolvedRevision, RevisionKind, Tag, list_branches,
-    list_tags, resolve_revision,
+    Branch, Divergence, ListBranches, ListTags, ResolvedRevision, RevisionKind, Tag, TagAnnotation,
+    list_branches, list_tags, resolve_revision,
 };
 pub use resource::{
     RESOURCE_BLOB_BYTES, RESOURCE_TEMPLATE, RESOURCE_TEXT_BYTES, RepositoryResource, ResourceBody,
