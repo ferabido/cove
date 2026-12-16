@@ -1,0 +1,22 @@
+{#- Building blocks of the code pages. `{% import "code/macros.html" as c %}` -#}
+{% macro copy_row(id, label, value) -%}
+<div class="clone-row">
+<label class="clone-label" for="{{ id }}">{{ label }}</label>
+<div class="input-group">
+<input class="input input-mono" id="{{ id }}" type="text" readonly value="{{ value }}" aria-label="{{ label }}">
+<button class="btn btn-sm" type="button" hidden data-copy="{{ id }}" data-copied="{{ crate::i18n::t("code.copied") }}" aria-label="{{ crate::i18n::t("code.copy") }}"><svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-copy"></use></svg></button>
+</div>
+</div>
+{%- endmacro %}
+
+{% macro clone_widget(http, ssh) -%}
+<details class="menu clone-widget" id="clone-widget">
+<summary class="btn btn-primary btn-sm"><svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-download"></use></svg>{{ crate::i18n::t("code.clone") }}<svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-chevron-down"></use></svg></summary>
+<div class="menu-panel clone-panel">
+{{ copy_row("clone-http", crate::i18n::t("code.clone_http"), http) }}
+{%- if !ssh.is_empty() %}
+{{ copy_row("clone-ssh", crate::i18n::t("code.clone_ssh"), ssh) }}
+{%- endif %}
+</div>
+</details>
+{%- endmacro %}

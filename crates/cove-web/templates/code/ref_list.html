@@ -1,0 +1,33 @@
+{#- The list of the ref switcher; reads `code.refs` (a RefList). Inside the code bar it is a deferred
+    fragment (`#ref-list`), on the refs page it is the page's content. -#}
+{% import "layout/macros.html" as m %}
+<div class="ref-list" id="ref-list"{% if !code.refs.loaded %} data-defer="{{ code.refs.list_url }}" data-defer-on="visible" data-keep-title{% endif %}>
+<div class="ref-tabs cluster" role="group" aria-label="{{ crate::i18n::t("code.ref_kind") }}">
+<a class="btn btn-sm{% if code.refs.is_branch %} is-active{% endif %}" id="ref-tab-branches" href="{{ code.refs.branches_url }}"{% if code.refs.swap %} data-swap="ref-list"{% endif %}{% if code.refs.is_branch %} aria-current="true"{% endif %}>{{ m::icon_sm("git-branch") }}{{ crate::i18n::t("code.branches") }}</a>
+<a class="btn btn-sm{% if !code.refs.is_branch %} is-active{% endif %}" id="ref-tab-tags" href="{{ code.refs.tags_url }}"{% if code.refs.swap %} data-swap="ref-list"{% endif %}{% if !code.refs.is_branch %} aria-current="true"{% endif %}>{{ m::icon_sm("tag") }}{{ crate::i18n::t("code.tags") }}</a>
+</div>
+<form class="ref-filter" id="ref-filter" method="get" action="{{ code.refs.action }}"{% if code.refs.swap %} data-swap="ref-list"{% endif %}>
+<input type="hidden" name="kind" value="{{ code.refs.kind }}">
+<input type="hidden" name="rk" value="{{ code.refs.rk }}">
+<input type="hidden" name="ref" value="{{ code.refs.current }}">
+{%- if !code.refs.path.is_empty() %}<input type="hidden" name="path" value="{{ code.refs.path }}">{% endif %}
+<div class="input-group">
+<input class="input input-sm" type="search" name="q" id="ref-query" value="{{ code.refs.query }}" placeholder="{{ crate::i18n::t("code.filter_placeholder") }}" aria-label="{{ crate::i18n::t("code.filter") }}" autocomplete="off" maxlength="128">
+<button class="btn btn-sm" type="submit">{{ m::icon_sm("list-filter") }}{{ crate::i18n::t("code.filter") }}</button>
+</div>
+</form>
+{%- if code.refs.loaded %}
+{%- if code.refs.items.is_empty() %}
+<p class="muted ref-empty" id="ref-empty">{% if code.refs.is_branch %}{{ crate::i18n::t("code.no_branches") }}{% else %}{{ crate::i18n::t("code.no_tags") }}{% endif %}</p>
+{%- else %}
+<ul class="ref-items" id="ref-items">
+{%- for item in code.refs.items %}
+<li><a class="menu-item" href="{{ item.url }}"{% if item.current %} aria-current="true"{% endif %}>{{ m::icon_sm(code.refs.kind_icon()) }}<span class="ref-name">{{ item.name }}</span>{% if item.is_default %} <span class="badge">{{ crate::i18n::t("code.default") }}</span>{% endif %}{% if item.current %}{{ m::icon_sm("check") }}{% endif %}</a></li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = code.refs.next_url %}
+<a class="btn btn-sm" id="ref-more" href="{{ url }}"{% if code.refs.swap %} data-swap="ref-list"{% endif %}>{{ crate::i18n::t("code.more") }}{{ m::icon_sm("arrow-right") }}</a>
+{%- endif %}
+{%- endif %}
+{%- endif %}
+</div>

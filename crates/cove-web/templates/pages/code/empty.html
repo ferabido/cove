@@ -1,0 +1,44 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% import "code/macros.html" as c %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if !repo.description.is_empty() %}
+<p class="repo-description" id="repo-description">{{ repo.description }}</p>
+{%- endif %}
+<section class="box empty-repo" id="empty-repo">
+<div class="box-body stack">
+<div class="empty"><div class="empty-icon">{{ m::icon("code") }}</div><h3>{{ crate::i18n::t("code.empty_title") }}</h3></div>
+{%- if can_push %}
+<p>{{ crate::i18n::t("code.empty_intro") }}</p>
+<div class="clone-rows" id="empty-clone">
+{{ c::copy_row("clone-http", crate::i18n::t("code.clone_http"), clone_http) }}
+{%- if !clone_ssh.is_empty() %}
+{{ c::copy_row("clone-ssh", crate::i18n::t("code.clone_ssh"), clone_ssh) }}
+{%- endif %}
+</div>
+<h3>{{ crate::i18n::t("code.push_new") }}</h3>
+<pre class="push-instructions" id="push-new"><code>git clone {{ push_url }}
+cd {{ name }}
+git switch -c {{ branch }}
+echo "# {{ name }}" &gt; README.md
+git add README.md
+git commit -m "first commit"
+git push -u origin {{ branch }}</code></pre>
+<h3>{{ crate::i18n::t("code.push_existing") }}</h3>
+<pre class="push-instructions" id="push-existing"><code>git remote add origin {{ push_url }}
+git push -u origin {{ branch }}</code></pre>
+{%- else %}
+<p class="muted">{{ crate::i18n::t("code.empty_readonly") }}</p>
+<div class="clone-rows" id="empty-clone">
+{{ c::copy_row("clone-http", crate::i18n::t("code.clone_http"), clone_http) }}
+{%- if !clone_ssh.is_empty() %}
+{{ c::copy_row("clone-ssh", crate::i18n::t("code.clone_ssh"), clone_ssh) }}
+{%- endif %}
+</div>
+{%- endif %}
+</div>
+</section>
+{% endblock %}

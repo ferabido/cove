@@ -1,0 +1,174 @@
+/* The code pages: repository home, tree view, ref switcher, clone widget, empty repository (E07.15, E07.16). */
+.repo-description {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-5);
+}
+
+.code-bar-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ref-panel {
+  width: 20rem;
+  max-width: 90vw;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ref-tabs .btn.is-active {
+  background: var(--color-hover);
+  font-weight: var(--weight-semibold);
+}
+
+.ref-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ref-items .menu-item {
+  text-decoration: none;
+}
+
+.ref-name {
+  overflow-wrap: anywhere;
+}
+
+.refs-page .ref-items {
+  margin-top: var(--space-4);
+}
+
+.clone-panel {
+  right: 0;
+  width: 26rem;
+  max-width: 90vw;
+}
+
+.clone-row {
+  margin-bottom: var(--space-4);
+}
+
+.clone-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.clone-rows {
+  max-width: 36rem;
+}
+
+.commit-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-inset);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.commit-author {
+  font-weight: var(--weight-semibold);
+}
+
+.commit-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.tree-box {
+  overflow: hidden;
+  margin-bottom: var(--space-6);
+}
+
+.tree-table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.tree-table td {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.tree-name {
+  white-space: nowrap;
+}
+
+.tree-name .icon {
+  margin-right: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.tree-dir .tree-name .icon {
+  color: var(--color-accent-text);
+}
+
+.tree-commit {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-commit a {
+  color: inherit;
+}
+
+.tree-when,
+.tree-size {
+  white-space: nowrap;
+}
+
+.readme {
+  margin-bottom: var(--space-6);
+}
+
+.readme-plain,
+.push-instructions {
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.push-instructions {
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-inset);
+}

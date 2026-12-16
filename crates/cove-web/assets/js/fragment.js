@@ -14,8 +14,9 @@ export async function fetchPage(url, init = {}) {
   return { doc: parser.parseFromString(await response.text(), "text/html"), url: response.url };
 }
 
-/** Replaces each element with one of `ids` by its namesake in `doc`; false when one is missing. */
-export function replaceFrom(doc, ids) {
+/** Replaces each element with one of `ids` by its namesake in `doc`; false when one is missing. `keepTitle`
+ * leaves the title of the current page alone (a fragment of a page that is not this one). */
+export function replaceFrom(doc, ids, keepTitle = false) {
   const pairs = ids.map((id) => [document.getElementById(id), doc.getElementById(id)]);
   if (pairs.some(([here, there]) => !here || !there)) return false;
   const apply = () => {
@@ -24,7 +25,7 @@ export function replaceFrom(doc, ids) {
       here.replaceWith(node);
       node.dispatchEvent(new CustomEvent("cove:swapped", { bubbles: true }));
     }
-    if (doc.title) document.title = doc.title;
+    if (doc.title && !keepTitle) document.title = doc.title;
   };
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (document.startViewTransition && !reduced) document.startViewTransition(apply);

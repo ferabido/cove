@@ -1,5 +1,5 @@
-//! The header every repository page shows: owner and name, the visibility badge and the tabs. M20 adds the
-//! repository home and its tabs; until then only the issue pages exist. Loading goes through
+//! The header every repository page shows: owner and name, the visibility badge and the tabs (code, issues,
+//! labels, milestones, projects). Loading goes through
 //! `repos::get_repository`, so a repository the viewer may not see is "not found".
 
 use axum::http::StatusCode;
@@ -24,7 +24,7 @@ pub(crate) struct RepoHeader {
     pub(crate) archived: bool,
     /// The viewer writes the issues (labels, milestones, triage).
     pub(crate) can_write: bool,
-    /// The tab to mark: `issues`, `labels` or `milestones`.
+    /// The tab to mark: `code`, `issues`, `labels`, `milestones` or `projects`.
     pub(crate) active: &'static str,
     /// How many users starred the repository.
     pub(crate) star_count: i64,
@@ -38,6 +38,16 @@ pub(crate) struct RepoHeader {
     pub(crate) return_to: String,
     /// The watch control (E13.7): `None` for anonymous viewers.
     pub(crate) watch: Option<WatchControl>,
+    /// The description; empty when there is none.
+    pub(crate) description: String,
+    /// The branch `HEAD` points at.
+    pub(crate) default_branch: String,
+    /// Nothing was pushed yet (as the repository record says; the code pages look at the references).
+    pub(crate) empty: bool,
+    /// The HTTP clone URL.
+    pub(crate) clone_http: String,
+    /// The SSH clone URL; empty when SSH is switched off.
+    pub(crate) clone_ssh: String,
 }
 
 /// The watch menu of the repository header: the viewer's level and what the forms post.
@@ -108,6 +118,11 @@ pub(crate) async fn load(
         csrf: viewer.csrf().as_str().to_owned(),
         return_to: path.to_owned(),
         watch,
+        description: repo.description,
+        default_branch: repo.default_branch,
+        empty: repo.empty,
+        clone_http: repo.clone_urls.http,
+        clone_ssh: repo.clone_urls.ssh,
     })
 }
 
