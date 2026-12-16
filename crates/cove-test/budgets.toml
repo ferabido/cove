@@ -5,7 +5,7 @@
 #   local the large reference repository (100,000 commits, 50,000 files), the real limits
 # `ms` is wall-clock time, `queries` the queries the store ran, `bytes` the size of the result as the
 # test reports it. A limit that is absent is not checked. Add a budget with the same name to BOTH profiles
-# (a unit test in budget.rs enforces it); calibrate with COVE_BUDGET_REPORT=<file>.
+# (a unit test in budget.rs enforces it); calibrate with COVE_TEST_BUDGET_REPORT=<file>.
 
 [ci]
 repository = "medium"

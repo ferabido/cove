@@ -1,5 +1,5 @@
 //! Service budgets (E24.3, docs/dev/budgets.md) for what exists today: repository services and the git
-//! transports, on the reference repository of the selected profile (`COVE_BUDGET_PROFILE`: `ci` = medium,
+//! transports, on the reference repository of the selected profile (`COVE_TEST_BUDGET_PROFILE`: `ci` = medium,
 //! `local` = large). Limits live in `crates/cove-test/budgets.toml`.
 //!
 //! ADD ONE TEST PER CODE SERVICE OR TOOL HERE, as the services of `cove_core::code` land:

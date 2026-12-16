@@ -104,8 +104,8 @@ jobs:
       - name: Tests (unit, integration, benches as tests)
         run: cargo test --workspace --all-targets --no-fail-fast
         env:
-          COVE_REFERENCE_DIR: /home/runner/reference-repos
-          COVE_BUDGET_PROFILE: ci
+          COVE_TEST_REFERENCE_DIR: /home/runner/reference-repos
+          COVE_TEST_BUDGET_PROFILE: ci
           COVE_TEST_RGIT: /home/runner/rgit-client/bin/rgit
           # A missing client must fail the run, never skip a cell.
           COVE_TEST_REQUIRE_CLIENTS: "1"

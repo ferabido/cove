@@ -14,7 +14,7 @@
 //! [`GitClient`] (a client, never the server).
 //!
 //! Prepared repositories are cached: [`ensure`] builds one only when `<dir>/<name>.git` does not carry the
-//! current version stamp. The directory is `COVE_REFERENCE_DIR` or `target/reference-repos`. The same code
+//! current version stamp. The directory is `COVE_TEST_REFERENCE_DIR` or `target/reference-repos`. The same code
 //! runs as `cargo run -p cove-test --bin reference-repos` (see `scripts/reference-repos.sh`).
 
 use std::fmt::Write as _;
@@ -30,7 +30,7 @@ use crate::clients::{AUTHOR_EMAIL, FIXED_TIME, GitClient};
 pub const GENERATOR_VERSION: u32 = 1;
 
 /// Environment variable naming the directory of the prepared repositories.
-pub const DIR_VAR: &str = "COVE_REFERENCE_DIR";
+pub const DIR_VAR: &str = "COVE_TEST_REFERENCE_DIR";
 
 /// File inside a prepared repository with its [`Manifest`].
 pub const MANIFEST_FILE: &str = "cove-reference.json";
@@ -153,7 +153,7 @@ pub struct ReferenceRepo {
     pub manifest: Manifest,
 }
 
-/// The directory of prepared repositories: `COVE_REFERENCE_DIR`, else `target/reference-repos` of the
+/// The directory of prepared repositories: `COVE_TEST_REFERENCE_DIR`, else `target/reference-repos` of the
 /// workspace (below `CARGO_TARGET_DIR` when that is set).
 pub fn default_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os(DIR_VAR) {
