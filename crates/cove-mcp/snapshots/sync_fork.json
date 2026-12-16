@@ -1,0 +1,108 @@
+{
+  "input": {
+    "$defs": {
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "branch": {
+        "description": "The branch to bring up to date; the fork's default branch when omitted.",
+        "type": "string"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The fork: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      }
+    },
+    "required": [
+      "repository"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "SyncStateView": {
+        "description": "What happened to the branch.",
+        "enum": [
+          "up_to_date",
+          "fast_forwarded",
+          "diverged"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "ahead": {
+        "description": "When diverged: the commits only the fork has.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "behind": {
+        "description": "When diverged: the commits only the parent has.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "branch": {
+        "description": "The fork's branch.",
+        "type": "string"
+      },
+      "commits": {
+        "description": "The commits the branch gained.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "previous": {
+        "description": "The tip before; absent when the branch was created.",
+        "type": "string"
+      },
+      "state": {
+        "$ref": "#/$defs/SyncStateView",
+        "description": "`up_to_date`, `fast_forwarded` or `diverged` (nothing changed)."
+      },
+      "tip": {
+        "description": "The tip of the branch now.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "branch",
+      "state",
+      "tip",
+      "commits",
+      "ahead",
+      "behind"
+    ],
+    "type": "object"
+  }
+}

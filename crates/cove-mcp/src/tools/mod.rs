@@ -10,6 +10,7 @@ pub mod collaborators;
 pub mod deploy_keys;
 pub mod discovery;
 pub mod hooks;
+pub mod forks;
 pub mod instance;
 pub mod issue_extras;
 pub mod issue_history;
@@ -204,6 +205,7 @@ pub fn registry() -> Registry {
     sessions::register(&mut registry);
     ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
+    forks::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
     collaborators::register(&mut registry);

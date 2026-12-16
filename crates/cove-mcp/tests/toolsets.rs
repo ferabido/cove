@@ -271,7 +271,11 @@ async fn the_discovery_tools_count_only_what_the_token_may_use() {
         entry(&list, "instance")["tool_count"],
         tools_of(&["instance"]).len()
     );
-    assert_eq!(entry(&list, "repositories")["tool_count"], 2, "list and get only");
+    assert_eq!(
+        entry(&list, "repositories")["tool_count"],
+        3,
+        "list, get and list_forks only"
+    );
     assert_eq!(entry(&list, "users")["tool_count"], 0);
     assert_eq!(entry(&list, "admin")["tool_count"], 0);
 
@@ -279,10 +283,17 @@ async fn the_discovery_tools_count_only_what_the_token_may_use() {
         .call("enable_toolset", json!({ "name": "repositories" }))
         .await
         .unwrap();
-    assert_eq!(enabled["tools"], json!(["list_repositories", "get_repository"]));
+    assert_eq!(
+        enabled["tools"],
+        json!(["list_repositories", "get_repository", "list_forks"])
+    );
     client.wait_tool_list_changed(1).await;
     let mut expected = tools_of(&["instance"]);
-    expected.extend(["list_repositories".to_owned(), "get_repository".to_owned()]);
+    expected.extend([
+        "list_repositories".to_owned(),
+        "get_repository".to_owned(),
+        "list_forks".to_owned(),
+    ]);
     assert_eq!(client.tool_names().await, expected);
     let users = client.enable_toolset("users").await.unwrap();
     assert_eq!(users["tools"], json!([]), "no users tool for this token");
