@@ -1,0 +1,141 @@
+{
+  "input": {
+    "$defs": {
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "period": {
+        "description": "`day`, `week`, `month`, `quarter`, `half_year` or `year`; `week` when omitted.",
+        "type": "string"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      }
+    },
+    "required": [
+      "repository"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "ActiveUserView": {
+        "description": "A user and how active they were.",
+        "properties": {
+          "actions": {
+            "description": "Their actions in the period.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "user": {
+            "description": "The user's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "actions"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "active_users": {
+        "description": "The most active users, most active first.",
+        "items": {
+          "$ref": "#/$defs/ActiveUserView"
+        },
+        "type": "array"
+      },
+      "issues_closed": {
+        "description": "Issues closed.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "issues_opened": {
+        "description": "Issues opened.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "period": {
+        "description": "The period asked for.",
+        "type": "string"
+      },
+      "pulls_closed": {
+        "description": "Pull requests closed without being merged.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pulls_merged": {
+        "description": "Pull requests merged.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pulls_opened": {
+        "description": "Pull requests opened.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pushes": {
+        "description": "Pushes and new branches and tags.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "since": {
+        "description": "The start of the period (RFC 3339, UTC).",
+        "type": "string"
+      },
+      "total": {
+        "description": "All recorded actions.",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "period",
+      "since",
+      "issues_opened",
+      "issues_closed",
+      "pulls_opened",
+      "pulls_merged",
+      "pulls_closed",
+      "pushes",
+      "total",
+      "active_users"
+    ],
+    "type": "object"
+  }
+}

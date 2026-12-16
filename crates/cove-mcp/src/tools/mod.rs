@@ -1,6 +1,7 @@
 //! The built-in tools, by toolset. Each toolset module has a `register` function that adds its tools to
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
+pub mod activity;
 pub mod admin;
 pub mod applications;
 pub mod attachments;
@@ -101,6 +102,13 @@ pub const STARS: Toolset = Toolset {
     name: "stars",
     title: "Stars",
     description: "Star and unstar repositories, list who starred one and which repositories a user starred.",
+};
+
+/// `social`: the activity of people and repositories, following, topics and insights (E17).
+pub const SOCIAL: Toolset = Toolset {
+    name: "social",
+    title: "Activity and social",
+    description: "What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights.",
 };
 
 /// `access`: who may do what with a repository, and its settings that change that (E05.9).
@@ -243,7 +251,8 @@ pub fn registry() -> Registry {
         .toolset(HOOKS)
         .toolset(PROTECTION)
         .toolset(MIRRORS)
-        .toolset(WIKI);
+        .toolset(WIKI)
+        .toolset(SOCIAL);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -277,6 +286,7 @@ pub fn registry() -> Registry {
     pulls::register(&mut registry);
     reviews::register(&mut registry);
     hooks::register(&mut registry);
+    activity::register(&mut registry);
     protection::register(&mut registry);
     wiki::register(&mut registry);
     security_log::register(&mut registry);

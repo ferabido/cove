@@ -1,0 +1,20 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("activity.title") }}{% endblock %}
+{% block page %}
+<div class="page-header">
+<h1>{{ m::icon("activity") }} {{ crate::i18n::t("activity.heading") }}</h1>
+<div class="cluster"><a class="btn" href="/" id="repositories-link">{{ m::icon("book-marked") }}{{ crate::i18n::t("activity.view_repositories") }}</a></div>
+</div>
+<p class="muted">{{ crate::i18n::t("activity.dashboard_hint") }}</p>
+<section class="box" id="activity-feed" aria-label="{{ crate::i18n::t("activity.heading") }}">
+{%- if activities.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("activity") }}</div><h3>{{ crate::i18n::t("activity.empty") }}</h3></div>
+{%- else %}
+{% include "partials/activity_list.html" %}
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("activity.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

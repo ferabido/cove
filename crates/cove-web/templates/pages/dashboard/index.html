@@ -26,6 +26,7 @@
 </details>
 {%- endif %}
 <a class="btn" href="/org/new" id="new-organization">{{ m::icon("building-2") }}{{ crate::i18n::t("org.new_button") }}</a>
+{%- if signed_in %}<a class="btn" href="/-/activity" id="activity-link">{{ m::icon("activity") }}{{ crate::i18n::t("activity.title") }}</a>{%- endif %}
 {%- if let Some(user) = shell.user %}<a class="btn" href="/{{ user.name }}/-/stars" id="starred-link">{{ m::icon("star") }}{{ crate::i18n::t("stars.starred_own") }}</a>{%- endif %}
 <a class="btn btn-primary" href="/repo/new" id="new-repository">{{ m::icon("plus") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
 </div>

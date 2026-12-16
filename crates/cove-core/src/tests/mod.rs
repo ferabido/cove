@@ -1,6 +1,7 @@
 //! Tests of the services against temporary databases.
 
 mod account_deletion;
+mod activity;
 mod archives;
 mod attachments;
 mod audit;

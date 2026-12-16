@@ -3,6 +3,7 @@
 
 mod account_data;
 mod account_mail;
+mod activity;
 mod admin;
 mod admin_system;
 pub(crate) mod attachments;
@@ -126,5 +127,6 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(settings::routes())
         .merge(setup::routes())
         .merge(stars::routes())
+        .merge(activity::routes())
         .merge(sign_up::routes())
 }

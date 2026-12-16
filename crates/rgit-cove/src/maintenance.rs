@@ -16,6 +16,7 @@
 //! | [`cove_core::twofa::purge_expired`] | expired pending sign-ins and ceremonies |
 //! | [`cove_core::auth_sources::purge_login_states`] | started external sign-ins nobody finished |
 //! | [`cove_core::feed::purge`] | event feed entries older than their retention (30 days) |
+//! | [`cove_core::activity::purge`] | activity stream entries older than their retention (400 days) |
 //! | [`cove_core::repos::purge_trash`] | deleted repositories whose trash period is over |
 //!
 //! A failing purge is logged and does not stop the others.
@@ -98,6 +99,8 @@ pub async fn run_once(ctx: &Ctx) -> Report {
     );
     // Old entries of the event feed (E03.13); the count is not reported.
     let _ = counted("event_feed", cove_core::feed::purge(ctx).await, f);
+    // Old actions of the activity stream (E17.5); the count is not reported.
+    let _ = counted("activity", cove_core::activity::purge(ctx).await, f);
     report.sessions = sessions.unwrap_or(0);
     report.accounts = accounts.map_or(0, |r| r.purged.len() as u64);
     report.tool_calls = tool_calls.unwrap_or(0);
