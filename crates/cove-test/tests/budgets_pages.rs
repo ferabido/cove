@@ -162,3 +162,33 @@ async fn commit_page() {
         .assert_exists("#diff");
     h.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn compare_page() {
+    let Some(h) = BudgetHarness::start().await else {
+        return;
+    };
+    let ctx = h.server.services();
+    users::bootstrap_admin(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "root".into(),
+            email: "root@example.org".into(),
+            password: Some(users::Password::new("a long setup passphrase")),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("bootstrap an administrator");
+    let client = h.server.client();
+    let path = format!("/{}/reference/compare/main...feature/alpha/one", h.owner);
+    let page = h
+        .check("pages.compare", async { get(&client, &path).await })
+        .await;
+    page.assert_status(200);
+    page.page()
+        .assert_exists("#compare-summary")
+        .assert_exists("#diff");
+    h.server.shutdown().await;
+}

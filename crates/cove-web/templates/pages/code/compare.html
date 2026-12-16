@@ -1,0 +1,64 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/code/diff.css") }}">
+<script type="module" src="{{ crate::assets::url("js/diff.js") }}"></script>
+{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<form class="box box-body compare-form" id="compare-form" action="{{ action }}" method="get">
+<h1 class="compare-title">{{ crate::i18n::t("compare.heading") }}</h1>
+<div class="compare-fields cluster">
+<label>{{ crate::i18n::t("compare.base") }} <input class="input input-mono" id="compare-base" name="base" list="compare-refs" value="{{ base }}" required autocomplete="off"></label>
+<span class="muted">{{ m::icon("arrow-right") }}</span>
+<label>{{ crate::i18n::t("compare.head") }} <input class="input input-mono" id="compare-head" name="head" list="compare-refs" value="{{ head }}" required autocomplete="off"></label>
+<label>{{ crate::i18n::t("compare.mode") }}
+<select class="input" id="compare-mode" name="mode">
+<option value="three"{% if three %} selected{% endif %}>{{ crate::i18n::t("compare.mode_three") }}</option>
+<option value="two"{% if !three %} selected{% endif %}>{{ crate::i18n::t("compare.mode_two") }}</option>
+</select></label>
+<button class="btn btn-primary" type="submit">{{ crate::i18n::t("compare.submit") }}</button>
+</div>
+<datalist id="compare-refs">
+{%- for option in options %}<option value="{{ option }}">{% endfor %}
+</datalist>
+</form>
+{%- if notice == "same" %}
+<p class="box box-body muted" id="compare-same">{{ crate::i18n::t("compare.same") }}</p>
+{%- endif %}
+{%- if notice == "unrelated" %}
+<div class="box box-body" id="compare-unrelated">
+<p>{{ crate::i18n::t("compare.unrelated") }}</p>
+<p><a class="btn" id="compare-two-dot" href="{{ two_dot_url }}">{{ crate::i18n::t("compare.compare_trees") }}</a></p>
+</div>
+{%- endif %}
+{%- if let Some(s) = summary %}
+<section class="box compare-summary" id="compare-summary">
+<div class="box-header cluster">
+<span id="compare-counts">
+{%- if let Some(n) = s.ahead %}<strong id="compare-ahead">{{ crate::i18n::tn("compare.ahead", *n) }}</strong>{% endif %}
+{%- if let Some(n) = s.behind %} <span class="muted" id="compare-behind">{{ crate::i18n::tn("compare.behind", *n) }}</span>{% endif %}
+</span>
+{%- if let Some((short, url)) = s.merge_base %}<span class="muted">{{ crate::i18n::t("compare.merge_base") }} <a href="{{ url }}"><code>{{ short }}</code></a></span>{% endif %}
+<a class="btn btn-sm" id="compare-other-mode" href="{{ s.other_mode_url }}">{% if s.three %}{{ crate::i18n::t("compare.switch_two") }}{% else %}{{ crate::i18n::t("compare.switch_three") }}{% endif %}</a>
+</div>
+{%- if commits.is_empty() %}
+<p class="box-body muted" id="compare-no-commits">{{ crate::i18n::t("compare.no_commits") }}</p>
+{%- else %}
+<table class="table compare-commits" id="compare-commits">
+<tbody>
+{%- for c in commits %}
+<tr><td><a href="{{ c.url }}"><code>{{ c.short }}</code></a></td><td>{{ c.summary }}</td><td class="muted">{{ c.author }}</td><td class="muted num"><time title="{{ c.when_title }}">{{ c.when }}</time></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if commits_cut %}<p class="box-body muted" id="compare-commits-cut">{{ crate::i18n::tn("compare.commits_cut", commits_shown) }} <a href="{{ history_url }}">{{ crate::i18n::t("compare.history") }}</a></p>{% endif %}
+{%- endif %}
+</section>
+{%- endif %}
+{%- if let Some(diff) = diff %}
+{% include "code/diff.html" %}
+{%- endif %}
+{% endblock %}
