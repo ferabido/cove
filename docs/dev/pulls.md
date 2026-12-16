@@ -60,6 +60,43 @@ reference).
 Opening ([`create_pull_request`]) sets the reference after the transaction (no git work inside it) and looks
 at the branches once more, so a push between the look and the commit is not lost.
 
+## Create and update (E11.2)
+
+`create_pull_request(ctx, actor, CreatePullRequest { repo, head, base, title, body, draft })`: head and base are
+short branch names of the repository (`base` defaults to the default branch). Every signed-in actor who may read
+the pull requests unit may open one (Gitea's rule; `System` is nobody: `Forbidden`). Checks, in the errors:
+`Invalid head|base` (`invalid`, `unknown`, `same_branch`, `no_merge_base`), `Conflict no_changes` (the head has no
+commit the base lacks), `Conflict pull_request_exists` (an open one has the same pair). The row is written in one
+transaction with the issue, the mergeability job is queued, `Event::IssueOpened` is published; then
+`refs/pull/<n>/head` is set and the branches are looked at once more.
+
+`suggest_pull_request(ctx, actor, SuggestPullRequest { repo, head, base }) -> PullSuggestion` returns what creating
+would start with: with **one** commit its subject is the title and the rest of its message the body; with
+**several** the head branch name (`-`/`_` to spaces, first letter capitalized) is the title and the body lists
+`- subject` lines, oldest first (50 commits looked at, `more_commits`); plus the tips, the merge base and the
+number of an existing open pull request. Given `title`/`body` win (an empty body is a body).
+
+`update_pull_request(ctx, actor, UpdatePullRequest { pull, title, body, draft, base })`: title and body go through
+`issues::update_issue` (history of edits, `TitleChanged`); the draft flag (`PullConvertedToDraft` /
+`PullReadyForReview`) and the base branch (`PullBaseChanged`, re-tracked with the merge base of the tracked head
+and the new base tip, mergeability job queued) are the pull request's and need it to be open
+(`Conflict not_open`). Who: its author and writers of the unit. Everything is validated before anything is
+written; the title/body edit is a separate transaction that runs first. `Event::IssueEdited` lists `draft` and
+`base` when they changed.
+
+**The hint.** After a push `ReceiveHooks::post_receive` prints, next to `repository: <url>`, for at most 5 of the
+branches the push created or moved:
+
+```text
+remote: Create a pull request for 'feature':
+remote:   <base_url>/<owner>/<repo>/compare/<default>...<branch>
+```
+
+(`pulls/hint.rs`; Gitea's compare route, branch names percent-encoded, the page is E11.22). Not for the default
+branch, a branch reachable from it, a branch that is the head of an open pull request, an archived repository or
+when the unit is off. It is for both HTTP and SSH pushes.
+
 ## Tests
 
-`cargo test -p cove-core --lib tests::pulls`.
+`cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,
+a push and a force push of a head): `cargo test -p cove-test --test pulls_push`.

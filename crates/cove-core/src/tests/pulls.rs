@@ -129,6 +129,23 @@ impl World {
         .unwrap()
     }
 
+    pub(super) async fn open_pair(&self, head: &str, base: &str) -> pulls::PullRequest {
+        pulls::create_pull_request(
+            self.ctx(),
+            &self.alice,
+            pulls::CreatePullRequest {
+                repo: self.repo.clone(),
+                head: head.into(),
+                base: Some(base.into()),
+                title: None,
+                body: None,
+                draft: false,
+            },
+        )
+        .await
+        .unwrap()
+    }
+
     pub(super) async fn get(&self, number: i64) -> pulls::PullRequest {
         pulls::get_pull_request(self.ctx(), &self.alice, IssueRef::new(self.repo.clone(), number))
             .await
@@ -462,4 +479,175 @@ async fn creating_checks_access_and_the_branches() {
         make(w.alice.clone(), "same", None).await.err(),
         Some(Error::conflict(pulls::codes::NO_CHANGES))
     );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E11.2: create and update
+
+#[tokio::test]
+async fn title_and_body_come_from_the_commits() {
+    let w = World::new().await;
+    // One commit: its subject and the rest of its message.
+    w.branch(
+        "one",
+        "b.txt",
+        "b\n",
+        "Fix the thing\n\nIt was broken because of x.\nNow it is not.",
+    )
+    .await;
+    let one = w.open("one").await;
+    assert_eq!(one.issue.title, "Fix the thing");
+    assert_eq!(one.issue.body, "It was broken because of x.\nNow it is not.");
+
+    // Several: the branch name and the list of subjects, oldest first.
+    w.branch("add-more_things", "c.txt", "c\n", "First step").await;
+    w.push("add-more_things", "d.txt", "d\n", "Second step\n\nwith a body")
+        .await;
+    let suggestion = pulls::suggest_pull_request(
+        w.ctx(),
+        &w.alice,
+        pulls::SuggestPullRequest {
+            repo: w.repo.clone(),
+            head: "add-more_things".into(),
+            base: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(suggestion.title, "Add more things");
+    assert_eq!(suggestion.body, "- First step\n- Second step");
+    assert_eq!((suggestion.commits, suggestion.more_commits), (2, false));
+    assert_eq!(suggestion.existing, None);
+    let many = w.open("add-more_things").await;
+    assert_eq!(many.issue.title, "Add more things");
+    assert_eq!(many.issue.body, "- First step\n- Second step");
+
+    // Given values win, an empty body is a body.
+    w.branch("given", "e.txt", "e\n", "Subject\n\nBody").await;
+    let given = pulls::create_pull_request(
+        w.ctx(),
+        &w.alice,
+        pulls::CreatePullRequest {
+            repo: w.repo.clone(),
+            head: "given".into(),
+            base: Some("main".into()),
+            title: Some("  My title ".into()),
+            body: Some(String::new()),
+            draft: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (given.issue.title.as_str(), given.issue.body.as_str()),
+        ("My title", "")
+    );
+    assert!(given.draft);
+    // The suggestion reports an existing pull request.
+    let again = pulls::suggest_pull_request(
+        w.ctx(),
+        &w.alice,
+        pulls::SuggestPullRequest {
+            repo: w.repo.clone(),
+            head: "given".into(),
+            base: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.existing, Some(given.issue.number));
+}
+
+#[tokio::test]
+async fn a_pull_request_can_be_edited_and_retargeted() {
+    let w = World::new().await;
+    w.branch("feature", "b.txt", "b\n", "Add b").await;
+    let develop = w.branch("develop", "dev.txt", "d\n", "Develop").await;
+    let pull = w.open("feature").await;
+    let number = pull.issue.number;
+    let bob = user(w.f.bob, false);
+    let edit = |title: Option<&str>, body: Option<&str>, draft: Option<bool>, base: Option<&str>| {
+        pulls::UpdatePullRequest {
+            pull: IssueRef::new(w.repo.clone(), number),
+            title: title.map(str::to_owned),
+            body: body.map(str::to_owned),
+            draft,
+            base: base.map(str::to_owned),
+        }
+    };
+    // Others than the author and writers may not.
+    assert_eq!(
+        pulls::update_pull_request(w.ctx(), &bob, edit(Some("x"), None, None, None)).await,
+        Err(Error::Forbidden)
+    );
+    let edited = pulls::update_pull_request(
+        w.ctx(),
+        &w.alice,
+        edit(Some("New title"), Some("New body"), Some(true), None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (edited.issue.title.as_str(), edited.issue.body.as_str()),
+        ("New title", "New body")
+    );
+    assert!(edited.draft);
+    // The same values again change nothing.
+    w.f.take_events();
+    pulls::update_pull_request(w.ctx(), &w.alice, edit(Some("New title"), None, Some(true), None))
+        .await
+        .unwrap();
+    assert!(w.f.take_events().is_empty());
+    pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, Some(false), None))
+        .await
+        .unwrap();
+
+    // Another base: tracked again, with the merge base of the pair.
+    let retargeted = pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, None, Some("develop")))
+        .await
+        .unwrap();
+    assert_eq!(retargeted.base_branch, "develop");
+    assert_eq!(retargeted.base_commit, develop);
+    assert_eq!(retargeted.merge_base.as_deref(), Some(w.main.as_str()));
+    assert_eq!(retargeted.mergeability, pulls::Mergeability::Checking);
+    let timeline = w.timeline(number).await;
+    assert!(timeline.contains(&TimelineEvent::PullBaseChanged {
+        from: "main".into(),
+        to: "develop".into()
+    }));
+    assert!(timeline.contains(&TimelineEvent::PullConvertedToDraft));
+    assert!(timeline.contains(&TimelineEvent::PullReadyForReview));
+    // It follows the new base from now on.
+    let develop2 = w.push("develop", "dev2.txt", "d2\n", "Develop 2").await;
+    assert_eq!(w.get(number).await.base_commit, develop2);
+
+    // Refused: the head as base, an unknown branch, a pair that is taken.
+    assert_eq!(
+        pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, None, Some("feature"))).await,
+        Err(Error::invalid("base", pulls::codes::SAME_BRANCH))
+    );
+    assert_eq!(
+        pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, None, Some("nope"))).await,
+        Err(Error::invalid("base", crate::codes::UNKNOWN))
+    );
+    let other = w.open_pair("feature", "main").await;
+    assert_eq!(other.issue.number, number + 1);
+    assert_eq!(
+        pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, None, Some("main"))).await,
+        Err(Error::conflict(pulls::codes::PULL_REQUEST_EXISTS))
+    );
+    // A closed pull request keeps its flag and base.
+    issues::close_issue(
+        w.ctx(),
+        &w.alice,
+        IssueRef::new(w.repo.clone(), number),
+        issues::StateReason::NotPlanned,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        pulls::update_pull_request(w.ctx(), &w.alice, edit(None, None, Some(true), None)).await,
+        Err(Error::conflict(pulls::codes::NOT_OPEN))
+    );
+    assert_eq!(w.get(number).await.pull_state, PullState::Closed);
 }
