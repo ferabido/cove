@@ -94,6 +94,12 @@ Deliberate, and listed in `DIFFERENT` of `tests/contract.rs` (the longer ones ar
   (`enable_push` false is "pull request required", `enable_push_whitelist` is "restrict push" with the
   names in `push_whitelist_*`). What has no counterpart is refused with 422 when switched on, so that no
   client believes in a protection that does not exist.
+- OAuth2: a confidential client may leave PKCE and `scope` out of the authorization request (plain OAuth 2.0
+  clients such as Woodpecker and Drone send neither); its scope is then `read:user read:organization
+  write:repository`. `/user/applications/oauth2` registers applications; a new one is public unless
+  `confidential_client` is true.
+- Woodpecker's Gitea driver is replayed by `tests/woodpecker.rs` (`/repositories/{id}`,
+  `/users/{u}/orgs/{o}/permissions` and the other calls it makes).
 - Notifications are read per user; `PUT` can only mark as read. `/notifications/threads/{id}` finds the
   thread in the first 5,000 of the user's notifications.
 
