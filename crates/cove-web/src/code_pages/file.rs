@@ -125,6 +125,11 @@ pub(crate) async fn file_page(
         wrap,
         wrap_url: format!("{}{}", urls.src_self, if wrap { "" } else { "?wrap=1" }),
         permalink: urls.permalink.clone(),
+        change: super::edit::ChangeLinks::of(&target).map(|links| FileChange {
+            edit: links.edit(&target.path),
+            rename: links.rename(&target.path),
+            delete: links.delete(&target.path),
+        }),
         urls,
         body,
     };
@@ -284,6 +289,14 @@ struct FilePage {
     permalink: String,
     urls: Urls,
     body: Body,
+    /// The change buttons, for a viewer who may write to the branch.
+    change: Option<FileChange>,
+}
+
+struct FileChange {
+    edit: String,
+    rename: String,
+    delete: String,
 }
 
 // ---------------------------------------------------------------------------------------------------

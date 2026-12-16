@@ -394,3 +394,14 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 - Changes: the template placeholders are filled (version `1.24.5`, empty sub-URL) and the file is
   re-indented; the content is otherwise unchanged. The served document keeps only the operations
   rgit-cove implements, with their definitions and responses copied as they are.
+
+### CodeMirror 6 (web editor bundle)
+
+- Origin: the npm packages `codemirror` 6.0.2, `@codemirror/view` 6.44.3, `@codemirror/state` 6.7.6 and the
+  `@codemirror/*` language packages (https://codemirror.net), bundled with esbuild
+- License: MIT
+- Copyright: Copyright (C) 2018-2021 by Marijn Haverbeke and others
+- Used in: `crates/cove-web/assets/vendor/codemirror.js`, loaded lazily by the file editor only
+  (E07.28). The entry file and the build recipe are in `scripts/vendor/codemirror/` (`entry.js`,
+  `build.sh`); the bundle is committed, there is no build step in `cargo build`.
+- Changes: none to the packages; the entry file only wires the editor and the language modes together.

@@ -1,0 +1,20 @@
+{#- The commit part of the change forms (E07.28): message, description and where the commit goes. The page struct has
+    the fields `commit: CommitForm` and `shell`. -#}
+{% import "layout/macros.html" as m %}
+<fieldset class="fieldset commit-form" id="commit-form">
+<legend class="label">{{ crate::i18n::t("file_edit.commit_heading") }}</legend>
+<div class="field">
+<label class="label" for="message">{{ crate::i18n::t("file_edit.message") }}</label>
+<input class="input" id="message" name="message" value="{{ commit.message }}" maxlength="200" autocomplete="off">
+</div>
+<div class="field">
+<label class="label" for="description">{{ crate::i18n::t("file_edit.description") }}</label>
+<textarea class="textarea" id="description" name="description" rows="3" placeholder="{{ crate::i18n::t("file_edit.description_hint") }}">{{ commit.description }}</textarea>
+</div>
+<label class="check"><input type="radio" name="target" value="direct"{% if !commit.new_branch_chosen %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::tf("file_edit.to_branch", "branch", commit.branch) }}</span></span></label>
+<label class="check"><input type="radio" name="target" value="new"{% if commit.new_branch_chosen %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("file_edit.to_new_branch") }}</span><span class="hint">{{ crate::i18n::t("file_edit.to_new_branch_hint") }}</span></span></label>
+<div class="field">
+<label class="label" for="new_branch">{{ crate::i18n::t("file_edit.new_branch") }}</label>
+<input class="input input-mono" id="new_branch" name="new_branch" value="{{ commit.new_branch }}" autocomplete="off" spellcheck="false" maxlength="255">
+</div>
+</fieldset>

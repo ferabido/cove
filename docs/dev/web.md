@@ -96,7 +96,8 @@ and kept when smaller. Names are restricted to ASCII letters, digits, `.`, `_` a
   href="{{ crate::assets::url("icons/sprite.svg") }}#name"></use></svg>`.
 
 Budgets (concept 05): core style under 30 KB and scripts under 20 KB compressed; the script budget is a
-test (`the_scripts_stay_within_the_budget`).
+test (`the_scripts_stay_within_the_budget`). Vendored libraries live under `assets/vendor/` and are loaded on demand
+only (the CodeMirror editor bundle, see `docs/dev/code-write.md`); they do not count against the script budget.
 
 ## Scripts and the enhancement runtime
 

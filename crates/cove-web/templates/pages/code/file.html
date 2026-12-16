@@ -35,6 +35,15 @@
 <a class="btn btn-sm" id="blame-button" href="{{ urls.blame }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("blame.badge") }}</a>
 {%- else %}
 {%- endmatch %}
+{%- if let Some(change) = change %}
+{%- match body %}
+{%- when Body::Text with (text) %}
+<a class="btn btn-sm" id="edit-button" href="{{ change.edit }}">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("file_edit.edit") }}</a>
+{%- else %}
+{%- endmatch %}
+<a class="btn btn-sm" id="rename-button" href="{{ change.rename }}">{{ crate::i18n::t("file_edit.rename") }}</a>
+<a class="btn btn-sm" id="delete-button" href="{{ change.delete }}">{{ m::icon_sm("trash-2") }}{{ crate::i18n::t("file_edit.delete") }}</a>
+{%- endif %}
 <a class="btn btn-sm" id="history-button" href="{{ urls.history }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
 <a class="btn btn-sm" id="raw-button" href="{{ urls.raw }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
 <a class="btn btn-sm" id="download-button" href="{{ urls.download }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("code.download") }}</a>

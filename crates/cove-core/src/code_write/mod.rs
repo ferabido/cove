@@ -56,7 +56,7 @@ use std::time::{Duration, UNIX_EPOCH};
 pub use commit::{
     ChangeKind, ChangedFile, CommitFiles, CommitOutcome, CommitResult, ConflictReason, ExpectedFile,
     FileData, FileMode, FileOp, MAX_COMMIT_BYTES, MAX_COMMIT_FILES, MAX_FILE_BYTES, MAX_MESSAGE_BYTES,
-    PathConflict, commit_files,
+    PathConflict, commit_files, match_line_endings,
 };
 use cove_git::write::{Identity, WriteError};
 use cove_store::ids::{RepoId, UserId};

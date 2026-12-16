@@ -64,12 +64,15 @@ pub enum FileData {
     Text(String),
     /// Bytes, base64 encoded (standard alphabet, with padding).
     Base64(String),
+    /// Raw bytes, for an interface that has them already (the web upload).
+    Bytes(Vec<u8>),
 }
 
 impl FileData {
     fn decode(&self) -> Result<Vec<u8>, &'static str> {
         match self {
             FileData::Text(text) => Ok(text.as_bytes().to_vec()),
+            FileData::Bytes(bytes) => Ok(bytes.clone()),
             FileData::Base64(encoded) => {
                 let compact: String = encoded.chars().filter(|c| !c.is_whitespace()).collect();
                 Base64::decode_vec(&compact).map_err(|_| codes::INVALID)
@@ -80,6 +83,7 @@ impl FileData {
     fn len_hint(&self) -> usize {
         match self {
             FileData::Text(text) => text.len(),
+            FileData::Bytes(bytes) => bytes.len(),
             FileData::Base64(encoded) => encoded.len() / 4 * 3,
         }
     }
@@ -507,4 +511,38 @@ fn validate(input: &CommitFiles) -> Result<Vec<FileChange>, Error> {
 /// A full object id: 40 or 64 hexadecimal digits.
 pub(crate) fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The text of a file edited in a browser, given the line endings the file had before.
+///
+/// A browser submits the content of a text area with `\r\n` line breaks whatever the file used. A file
+/// that held no carriage return at all (LF endings) gets `\n` back; a file with `\r\n` endings (or one
+/// that mixes them) keeps what the editor sent, with a bare `\n` turned into `\r\n` when the original
+/// used `\r\n` throughout. A new file (`original` empty) is stored with `\n`.
+#[must_use]
+pub fn match_line_endings(original: &str, edited: &str) -> String {
+    let crlf_lines = original.matches("\r\n").count();
+    let lf_lines = original.matches('\n').count();
+    let all_crlf = crlf_lines > 0 && crlf_lines == lf_lines;
+    let unified = edited.replace("\r\n", "\n");
+    if all_crlf {
+        unified.replace('\n', "\r\n")
+    } else if original.contains('\r') {
+        edited.to_owned()
+    } else {
+        unified
+    }
+}
+
+#[cfg(test)]
+mod line_ending_tests {
+    use super::match_line_endings;
+
+    #[test]
+    fn line_endings_follow_the_original() {
+        assert_eq!(match_line_endings("a\nb\n", "a\r\nc\r\n"), "a\nc\n");
+        assert_eq!(match_line_endings("a\r\nb\r\n", "a\r\nc\nd"), "a\r\nc\r\nd");
+        assert_eq!(match_line_endings("", "x\r\ny"), "x\ny");
+        assert_eq!(match_line_endings("a\r\nb\n", "a\r\nb\n"), "a\r\nb\n");
+    }
 }
