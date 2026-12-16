@@ -98,7 +98,11 @@ async fn cancelling_a_call_stops_the_library_call() {
         .expect("send notifications/cancelled");
     eventually("the library call saw its Cancel token", || probe.cancelled()).await;
 
-    // Progress and the log message arrived while the call ran.
+    // Progress and the log message arrived while the call ran (notifications travel on their own, so wait).
+    eventually("the progress and the log message arrived", || {
+        !client.progress().is_empty() && !client.logs().is_empty()
+    })
+    .await;
     let progress = client.progress();
     assert_eq!(progress.len(), 1, "{progress:?}");
     assert_eq!(progress[0].message.as_deref(), Some("waiting"));
