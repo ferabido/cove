@@ -5,6 +5,8 @@
 //! The README block between the markers is written with `COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-api
 //! --test contract progress`.
 
+#[path = "contract/ci.rs"]
+mod ci;
 #[path = "contract/issues.rs"]
 mod issues;
 #[path = "contract/orgs.rs"]
@@ -754,6 +756,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     orgs::run(&mut w).await;
     issues::run(&mut w).await;
     pulls::run(&mut w).await;
+    ci::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
