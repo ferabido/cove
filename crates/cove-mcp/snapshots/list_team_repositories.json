@@ -148,6 +148,10 @@
             "description": "Nothing was pushed yet.",
             "type": "boolean"
           },
+          "fork": {
+            "description": "It is a fork (`list_forks` of its parent lists it; the parent may be deleted since).",
+            "type": "boolean"
+          },
           "full_name": {
             "description": "`owner/name`.",
             "type": "string"
@@ -219,6 +223,7 @@
           "empty",
           "size_bytes",
           "stars",
+          "fork",
           "clone_url_http",
           "clone_url_ssh",
           "permission",
