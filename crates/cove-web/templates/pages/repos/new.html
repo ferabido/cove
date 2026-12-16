@@ -42,7 +42,7 @@
 <fieldset class="fieldset" id="init-options">
 <legend class="label">{{ crate::i18n::t("repo_new.init") }}</legend>
 <p class="hint">{{ crate::i18n::t("repo_new.init_hint") }}</p>
-<label class="check"><input type="checkbox" name="readme" value="1"{% if readme %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo_new.readme") }}</span><span class="hint">{{ crate::i18n::t("repo_new.readme_hint") }}</span></span></label>
+<div class="check"><input type="checkbox" id="readme" name="readme" value="1" aria-describedby="readme-hint"{% if readme %} checked{% endif %}><span class="check-text"><label for="readme">{{ crate::i18n::t("repo_new.readme") }}</label><span class="hint" id="readme-hint">{{ crate::i18n::t("repo_new.readme_hint") }}</span></span></div>
 <div class="field">
 <label class="label" for="gitignore">{{ crate::i18n::t("repo_new.gitignore") }}</label>
 <select class="select" id="gitignore" name="gitignore" multiple size="6"{% if errors.gitignore.is_some() %} aria-invalid="true" aria-describedby="gitignore-error"{% endif %}>
