@@ -207,7 +207,7 @@ pub fn register(registry: &mut Registry) {
 
 /// Gives the errors of the code services a message that says what to do next, and the tools' own names
 /// for their arguments.
-fn explain(error: impl Into<ToolError>) -> ToolError {
+pub(crate) fn explain(error: impl Into<ToolError>) -> ToolError {
     let error: ToolError = error.into();
     let error = error.rename_field("revision", "rev");
     let Some(first) = error.fields().first() else {
@@ -232,7 +232,7 @@ fn explain(error: impl Into<ToolError>) -> ToolError {
 }
 
 /// A repository's `owner/name`: as given, or looked up for an id.
-async fn full_name(call: &ToolCall, repo: &RepoRef) -> Result<String, ToolError> {
+pub(crate) async fn full_name(call: &ToolCall, repo: &RepoRef) -> Result<String, ToolError> {
     match repo {
         RepoRef::Name { owner, name } => Ok(format!("{owner}/{name}")),
         RepoRef::Id(_) => repos::get_repository(call.ctx(), call.actor(), repo.clone())
@@ -243,7 +243,7 @@ async fn full_name(call: &ToolCall, repo: &RepoRef) -> Result<String, ToolError>
 }
 
 /// An RFC 3339 time from Unix seconds.
-fn time(seconds: Option<i64>) -> Option<String> {
+pub(crate) fn time(seconds: Option<i64>) -> Option<String> {
     seconds.map(|s| Timestamp::from_unix_millis(s.saturating_mul(1000)).to_string())
 }
 
@@ -254,7 +254,12 @@ fn is_false(value: &bool) -> bool {
 /// Runs `fetch(size)` and, when the serialized result is over the tool's output budget, again with a
 /// smaller `size` (a page size, a number of bytes), at most three more times. Returns the value and
 /// whether it was asked for again, so the caller can mark the result `truncated`.
-async fn fit<T, F, Fut>(call: &ToolCall, size: u32, floor: u32, fetch: F) -> Result<(T, bool), ToolError>
+pub(crate) async fn fit<T, F, Fut>(
+    call: &ToolCall,
+    size: u32,
+    floor: u32,
+    fetch: F,
+) -> Result<(T, bool), ToolError>
 where
     T: Serialize,
     F: Fn(u32) -> Fut,
@@ -277,7 +282,7 @@ where
     unreachable!("the loop returns on its last attempt")
 }
 
-fn truncated(shrunk: bool) -> Option<Truncation> {
+pub(crate) fn truncated(shrunk: bool) -> Option<Truncation> {
     shrunk.then(Truncation::page)
 }
 
@@ -1637,7 +1642,7 @@ pub struct DiffOutput {
 }
 
 impl DiffOutput {
-    fn links(&self, repository: &str) -> Vec<ResourceLink> {
+    pub(crate) fn links(&self, repository: &str) -> Vec<ResourceLink> {
         self.files
             .iter()
             .filter(|f| !matches!(f.status, StatusView::Deleted))
@@ -1701,7 +1706,7 @@ fn diff_file(file: DiffFile) -> DiffFileView {
     }
 }
 
-fn diff_output(diff: code::Diff) -> DiffOutput {
+pub(crate) fn diff_output(diff: code::Diff) -> DiffOutput {
     DiffOutput {
         old: diff.old,
         new: diff.new,
@@ -1726,19 +1731,19 @@ fn diff_output(diff: code::Diff) -> DiffOutput {
 }
 
 /// The options of a diff that both tools share.
-struct DiffOptions {
-    detail: DetailArg,
-    paths: Vec<String>,
-    ignore_whitespace: bool,
-    context: Option<u32>,
-    files: Option<u32>,
-    max_lines: Option<u32>,
-    cursor: Option<String>,
+pub(crate) struct DiffOptions {
+    pub(crate) detail: DetailArg,
+    pub(crate) paths: Vec<String>,
+    pub(crate) ignore_whitespace: bool,
+    pub(crate) context: Option<u32>,
+    pub(crate) files: Option<u32>,
+    pub(crate) max_lines: Option<u32>,
+    pub(crate) cursor: Option<String>,
 }
 
 impl DiffOptions {
     /// The files per page the caller starts with.
-    fn start_files(&self) -> u32 {
+    pub(crate) fn start_files(&self) -> u32 {
         self.files.unwrap_or(match self.detail {
             DetailArg::Stats => 30,
             DetailArg::Patch => 10,
@@ -1747,7 +1752,7 @@ impl DiffOptions {
 
     /// The service's view for a page of `files` files; the lines scale with the files so a smaller page
     /// is smaller in both.
-    fn view(&self, files: u32) -> DiffView {
+    pub(crate) fn view(&self, files: u32) -> DiffView {
         let start = self.start_files().max(1);
         let lines = self.max_lines.unwrap_or(400);
         DiffView {
@@ -1777,7 +1782,7 @@ impl DiffOptions {
     }
 
     /// The hint that goes with a page of a diff.
-    fn hint(&self, output: &DiffOutput) -> Option<String> {
+    pub(crate) fn hint(&self, output: &DiffOutput) -> Option<String> {
         match (&output.next_cursor, self.detail) {
             (Some(_), DetailArg::Stats) => Some(
                 "More files follow: pass next_cursor as cursor. For the patch of a file call again with detail patch and its path in `paths`.".to_owned(),

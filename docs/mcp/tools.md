@@ -25,6 +25,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
 | `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
+| `pulls` | no | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 
 ## Toolset `instance`: Instance
 
@@ -5845,3 +5846,385 @@ Result:
 | `tag_object` | string | no | The tag object of an annotated tag. |
 
 Schemas: [`snapshots/delete_tag.json`](../../crates/cove-mcp/snapshots/delete_tag.json)
+
+## Toolset `pulls`: Pull requests
+
+Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward.
+
+### `list_pull_requests`: List pull requests
+
+List pull requests of one repository, or of every repository you may read, newest change first, one page at a time. state is open (default), merged, closed (not merged), finished (merged or closed) or all; filter by draft, head or base branch, author, labels, assignee, milestone and text. Use get_pull_request for one.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `assignee` | string | no | Only pull requests assigned to this user name. |
+| `author` | string | no | Only pull requests opened by this user name. |
+| `base` | string | no | Only pull requests into this base branch. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. Keep the filters the same. |
+| `draft` | boolean | no | Only drafts (true) or only pull requests that are not drafts (false). |
+| `head` | string | no | Only pull requests from this head branch. |
+| `labels` | array of string | no | Only pull requests that carry all of these labels (names). |
+| `limit` | integer | no | The most pull requests on the page, 1 to 100; 50 when omitted. |
+| `milestone` | string | no | Only pull requests in the milestone with this title. |
+| `repository` | integer or RepositoryName | no | One repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit for every repository you may read. |
+| `state` | `"open"`, `"merged"`, `"closed"`, `"finished"`, `"all"` | no | `open` (default), `merged`, `closed` (closed without merging), `finished` (merged or closed) or `all`. |
+| `text` | string | no | Word-prefix search over titles, bodies and comments (at most 100 characters). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PullItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_pull_requests.json`](../../crates/cove-mcp/snapshots/list_pull_requests.json)
+
+### `get_pull_request`: Get a pull request
+
+Get one pull request by repository and number: state, branches and tips, mergeability (checking, mergeable, conflict with files, already_merged, unrelated, unavailable), the merge facts, checks (empty until CI exists), labels, assignees, the repository's allowed merge styles and the first page of its timeline (pushes, force pushes, comments, merge). Changes: get_pull_request_diff; commits: list_pull_request_commits.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `timeline_cursor` | string | no | The next_cursor of the timeline of the previous result; omit for its start. |
+| `timeline_limit` | integer | no | The most timeline entries, 1 to 10; 10 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `merge_styles` | MergeStylesView | yes | The merge styles the repository allows and its default. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `timeline` | Listing | yes | The timeline, oldest first; `next_cursor` continues it (pass it as timeline_cursor). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/get_pull_request.json`](../../crates/cove-mcp/snapshots/get_pull_request.json)
+
+### `get_pull_request_diff`: Get the diff of a pull request
+
+Read the changes of a pull request: scope whole (what the head did since the merge base), commit (one commit of it) or range (the commits after from up to to). Statistics first (detail stats, the default), then the patch of the files you need with detail patch and paths; pass next_cursor as cursor for more.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `commit` | string | no | For scope commit: the commit id (a commit of the pull request, see list_pull_request_commits). |
+| `context` | integer | no | Lines of context around each change, 0 to 25; 3 when omitted. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `detail` | `"stats"`, `"patch"` | no | `stats` (the default) or `patch`. Read statistics first, then ask for the patches of the files you need with `paths`. |
+| `files` | integer | no | The most files on the page, 1 to 100 (30 by default with `stats`, 10 with `patch`). |
+| `from` | string | no | For scope range: where to start (exclusive); omit for the start of the pull request. |
+| `ignore_whitespace` | boolean | no | Ignore white space changes. |
+| `max_lines` | integer | no | With `patch`: the most diff lines on the page, 1 to 1000; 400 when omitted. |
+| `paths` | array of string | no | Only these files or directories (at most 20). |
+| `scope` | `"whole"`, `"commit"`, `"range"` | no | `whole` (the default): what the head did since the merge base. `commit`: one commit (needs `commit`). `range`: the commits after `from` up to and including `to` (needs `to`). |
+| `to` | string | no | For scope range: where to end (inclusive). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `base_commit` | string | yes | The base tip. |
+| `files` | array of DiffFileView | yes | The files of this page. |
+| `head_commit` | string | yes | The head tip when the diff was read. |
+| `new` | string | yes | The state after (a commit id). |
+| `number` | integer | yes | The pull request's number. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `hint` | string | no | How to get more, or what to do next. |
+| `merge_base` | string | no | The common ancestor, in a three-dot comparison. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `old` | string | no | The state before (a commit id); absent when compared with the empty tree. |
+| `rename_limit_needed` | integer | no | Renames were not fully detected: the repository has more changed files than the limit; this many would be needed. |
+| `totals` | TotalsView | no | Totals over all files; on the first page. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/get_pull_request_diff.json`](../../crates/cove-mcp/snapshots/get_pull_request_diff.json)
+
+### `list_pull_request_commits`: List the commits of a pull request
+
+List the commits of a pull request, newest first: those of the head the base lacks. with_total adds their number. Read the changes with get_pull_request_diff (scope commit shows one).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most commits on the page, 1 to 100; 30 when omitted. |
+| `with_total` | boolean | no | Also return the number of commits. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commits` | array of CommitView | yes | The commits, newest first. |
+| `number` | integer | yes | The pull request's number. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `total` | integer | no | The number of commits, with `with_total` when it could be counted in time. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/list_pull_request_commits.json`](../../crates/cove-mcp/snapshots/list_pull_request_commits.json)
+
+### `create_pull_request`: Create a pull request
+
+Open a pull request from the head branch into the base branch (default: the default branch) of one repository. Title and body default to what the commits suggest. Fails when the head has no commit the base lacks (no_changes), the branches have no common history, or an open pull request has the same pair (pull_request_exists). Returns the pull request.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `head` | string | yes | The head branch: the one with the commits to merge (short name). |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `base` | string | no | The base branch to merge into (short name); the default branch when omitted. |
+| `body` | string | no | The body, at most 65,536 characters; suggested from the commits when omitted. |
+| `draft` | boolean | no | Open it as a draft, which cannot be merged until marked ready. |
+| `title` | string | no | The title, 1 to 255 characters on one line; suggested from the commits when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/create_pull_request.json`](../../crates/cove-mcp/snapshots/create_pull_request.json)
+
+### `update_pull_request`: Update a pull request
+
+Change an open pull request: title, body, draft (true: turn into a draft, false: ready for review) and the base branch. Only the given fields change; the base needs a common history with the head. A draft cannot be merged. Returns the pull request.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `base` | string | no | Another base branch (short name) of the same repository. |
+| `body` | string | no | A new body. |
+| `draft` | boolean | no | true: turn it into a draft; false: mark it ready for review. |
+| `title` | string | no | A new title. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/update_pull_request.json`](../../crates/cove-mcp/snapshots/update_pull_request.json)
+
+### `merge_pull_request`: Merge a pull request
+
+Merge an open pull request into its base with style merge (merge commit), squash (one commit, authored by the pull request's author), rebase (commits replayed on the base) or fast_forward_only; the repository decides which are allowed and the default. delete_branch removes the head branch in the same step. Needs write access. confirm must be owner/name#number. The base must not have moved (pin it with expected_base/expected_head): conflicts come back as status conflict with their files and nothing changes. Merging into the default branch closes issues named by closing keywords (fixes #1).
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | Must be `owner/name#number` of the pull request (the repository without regard to case). |
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `delete_branch` | boolean | no | Delete the head branch in the same step (not the default branch). |
+| `expected_base` | string | no | The base commit you looked at: refuse (conflict branch_changed) when the base moved. |
+| `expected_head` | string | no | The head commit you looked at: refuse (conflict head_changed) when the head moved. |
+| `message` | string | no | Replaces the body of a merge or squash commit (ignored by rebase and fast_forward_only). |
+| `style` | `"merge"`, `"squash"`, `"rebase"`, `"fast_forward_only"` | no | `merge`, `squash`, `rebase` or `fast_forward_only`; the repository's default when omitted. The repository may allow only some (get_pull_request lists them). |
+| `title` | string | no | Replaces the subject line of a merge or squash commit (ignored by rebase and fast_forward_only). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do next. |
+| `status` | string | yes | `merged`, or `conflict`: the merge conflicts, nothing was changed. |
+| `closed_issues` | array of integer | no | When merged: numbers of the issues closed by closing keywords. |
+| `commit` | string | no | When merged: the commit that is the tip of the base branch now. |
+| `conflict_total` | integer | no | When conflicting: how many files conflict. |
+| `conflicts` | array of string | no | When conflicting: the conflicting files (at most 30, sorted). |
+| `head_branch_deleted` | boolean | no | When merged: the head branch was deleted. |
+| `pull_request` | PullView | no | When merged: the pull request as it is now. |
+| `retargeted` | array of integer | no | When merged: numbers of pull requests that had the deleted head branch as base and now have this one's base. |
+| `style` | string | no | When merged: the style used. |
+
+Schemas: [`snapshots/merge_pull_request.json`](../../crates/cove-mcp/snapshots/merge_pull_request.json)
+
+### `close_pull_request`: Close a pull request
+
+Close an open pull request without merging it: its author or a writer may. A merged pull request cannot be closed (conflict merged). Closing a closed one changes nothing. Reopen with reopen_pull_request.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/close_pull_request.json`](../../crates/cove-mcp/snapshots/close_pull_request.json)
+
+### `reopen_pull_request`: Reopen a pull request
+
+Reopen a closed pull request. Refused (conflict) when it is merged (merged), its head branch (head_deleted) or base branch (base_missing) is gone, its head is already in the base (head_in_base) or another open pull request has the same branches (pull_request_exists).
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/reopen_pull_request.json`](../../crates/cove-mcp/snapshots/reopen_pull_request.json)

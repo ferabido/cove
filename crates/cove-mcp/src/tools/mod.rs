@@ -21,6 +21,7 @@ pub mod notifications;
 pub mod oidc;
 pub mod orgs;
 pub mod projects;
+pub mod pulls;
 pub mod repositories;
 pub mod search;
 pub mod security_log;
@@ -151,6 +152,14 @@ pub const CODE_WRITE: Toolset = Toolset {
     default: false,
 };
 
+/// `pulls`: pull requests (E11.7).
+pub const PULLS: Toolset = Toolset {
+    name: "pulls",
+    title: "Pull requests",
+    description: "Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward.",
+    default: false,
+};
+
 /// The budget of the default tool list, in estimated tokens (docs/concept/02-architecture.md): what
 /// `tools/list` of a new session without a toolset choice costs a client with every scope. A test
 /// measures it ([`estimated_tokens`]); a new tool in a default toolset that breaks it belongs in another
@@ -183,7 +192,8 @@ pub fn registry() -> Registry {
         .toolset(NOTIFICATIONS)
         .toolset(APPLICATIONS)
         .toolset(ADMIN)
-        .toolset(CODE_WRITE);
+        .toolset(CODE_WRITE)
+        .toolset(PULLS);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -210,6 +220,7 @@ pub fn registry() -> Registry {
     applications::register(&mut registry);
     admin::register(&mut registry);
     code_write::register(&mut registry);
+    pulls::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     mail::register(&mut registry);
