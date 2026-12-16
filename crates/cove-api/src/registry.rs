@@ -15,7 +15,7 @@ use crate::error::ApiError;
 use crate::{API_PREFIX, Api, auth, gitea, openapi, routes};
 
 /// Path parameters that take the rest of the path, slashes included (Gitea's `*` routes).
-const WILDCARDS: &[&str] = &["filepath", "branch", "ref"];
+const WILDCARDS: &[&str] = &["filepath", "branch", "ref", "head"];
 
 /// One implemented operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +39,12 @@ pub(crate) struct Routes {
 impl Routes {
     fn add(&mut self, method: &'static str, path: &'static str, route: MethodRouter<Api>) {
         self.operations.push((method, path));
-        let mut axum_path = format!("{API_PREFIX}{path}");
+        // The router names a parameter once per position: `/pulls/{base}/{head}` shares its first
+        // parameter with `/pulls/{index}/commits`.
+        let mut axum_path = format!(
+            "{API_PREFIX}{}",
+            path.replace("/pulls/{base}/", "/pulls/{index}/")
+        );
         for name in WILDCARDS {
             axum_path = axum_path.replace(&format!("{{{name}}}"), &format!("{{*{name}}}"));
         }
@@ -48,6 +53,12 @@ impl Routes {
             None => route,
         };
         self.by_path.insert(axum_path, merged);
+    }
+
+    /// Lists an operation that another route serves: `/pulls/{index}.{diffType}` is answered by the handler
+    /// of `/pulls/{index}`, which looks at the suffix (the router cannot name two parameters in a segment).
+    pub(crate) fn alias(&mut self, method: &'static str, path: &'static str) {
+        self.operations.push((method, path));
     }
 
     pub(crate) fn get<H, T>(&mut self, path: &'static str, handler: H)

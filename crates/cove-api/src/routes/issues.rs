@@ -229,7 +229,7 @@ pub(crate) fn number_of(text: &str) -> ApiResult<i64> {
         .ok_or_else(|| ApiError::bad_request("index: not a number"))
 }
 
-fn issue_ref(owner: String, repo: String, index: &str) -> ApiResult<IssueRef> {
+pub(crate) fn issue_ref(owner: String, repo: String, index: &str) -> ApiResult<IssueRef> {
     Ok(IssueRef::new(repo_ref(owner, repo), number_of(index)?))
 }
 
@@ -359,9 +359,7 @@ async fn create(
     )
     .await?;
     let target = IssueRef::new(RepoRef::Id(found.id), made.number);
-    for label in &input.labels {
-        issues::add_issue_label(&api.ctx, &actor, target.clone(), label_of(label)?).await?;
-    }
+    add_labels_by_value(&api.ctx, &actor, &target, &input.labels).await?;
     for name in input.assignees.iter().chain(input.assignee.iter()) {
         issues::add_assignee(
             &api.ctx,
@@ -442,6 +440,84 @@ struct EditIssueOption {
     unset_due_date: bool,
 }
 
+/// Makes `wanted` the assignees of the issue: the others are removed, the missing ones added.
+pub(crate) async fn replace_assignees(
+    ctx: &cove_core::Ctx,
+    actor: &Actor,
+    target: &IssueRef,
+    wanted: &[String],
+) -> ApiResult<()> {
+    let now = issues::list_assignees(ctx, actor, target.clone()).await?;
+    for user in &now {
+        if !wanted.iter().any(|w| w.eq_ignore_ascii_case(&user.name)) {
+            issues::remove_assignee(
+                ctx,
+                actor,
+                AssigneeChange {
+                    issue: target.clone(),
+                    user: UserRef::Id(user.id),
+                },
+            )
+            .await?;
+        }
+    }
+    for name in wanted {
+        if !now.iter().any(|u| u.name.eq_ignore_ascii_case(name)) {
+            issues::add_assignee(
+                ctx,
+                actor,
+                AssigneeChange {
+                    issue: target.clone(),
+                    user: UserRef::Name(name.clone()),
+                },
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The milestone of an edit option: `0` clears it.
+pub(crate) async fn set_milestone(
+    ctx: &cove_core::Ctx,
+    actor: &Actor,
+    target: &IssueRef,
+    id: i64,
+) -> ApiResult<()> {
+    let milestone = (id > 0).then(|| MilestoneRef::Id(MilestoneId::new(id)));
+    issues::set_issue_milestone(ctx, actor, target.clone(), milestone).await?;
+    Ok(())
+}
+
+/// The deadline of an edit option.
+pub(crate) async fn set_deadline(
+    ctx: &cove_core::Ctx,
+    actor: &Actor,
+    target: &IssueRef,
+    unset: bool,
+    due: Option<&str>,
+) -> ApiResult<()> {
+    if unset {
+        issues::set_due_date(ctx, actor, target.clone(), None).await?;
+    } else if let Some(due) = due.filter(|d| !d.is_empty()) {
+        issues::set_due_date(ctx, actor, target.clone(), Some(timestamp(due, "due_date")?)).await?;
+    }
+    Ok(())
+}
+
+/// The labels of a create or edit option, added by id or by name.
+pub(crate) async fn add_labels_by_value(
+    ctx: &cove_core::Ctx,
+    actor: &Actor,
+    target: &IssueRef,
+    labels: &[Value],
+) -> ApiResult<()> {
+    for label in labels {
+        issues::add_issue_label(ctx, actor, target.clone(), label_of(label)?).await?;
+    }
+    Ok(())
+}
+
 /// `PATCH /repos/{owner}/{repo}/issues/{index}`: answers `201` with the issue, as Gitea does.
 async fn edit(
     State(api): State<Api>,
@@ -469,43 +545,19 @@ async fn edit(
     if input.assignees.is_some() || input.assignee.is_some() {
         let mut wanted: Vec<String> = input.assignees.clone().unwrap_or_default();
         wanted.extend(input.assignee.clone());
-        let now = issues::list_assignees(ctx, &actor, target.clone()).await?;
-        for user in &now {
-            if !wanted.iter().any(|w| w.eq_ignore_ascii_case(&user.name)) {
-                issues::remove_assignee(
-                    ctx,
-                    &actor,
-                    AssigneeChange {
-                        issue: target.clone(),
-                        user: UserRef::Id(user.id),
-                    },
-                )
-                .await?;
-            }
-        }
-        for name in &wanted {
-            if !now.iter().any(|u| u.name.eq_ignore_ascii_case(name)) {
-                issues::add_assignee(
-                    ctx,
-                    &actor,
-                    AssigneeChange {
-                        issue: target.clone(),
-                        user: UserRef::Name(name.clone()),
-                    },
-                )
-                .await?;
-            }
-        }
+        replace_assignees(ctx, &actor, &target, &wanted).await?;
     }
     if let Some(id) = input.milestone {
-        let milestone = (id > 0).then(|| MilestoneRef::Id(MilestoneId::new(id)));
-        issues::set_issue_milestone(ctx, &actor, target.clone(), milestone).await?;
+        set_milestone(ctx, &actor, &target, id).await?;
     }
-    if input.unset_due_date {
-        issues::set_due_date(ctx, &actor, target.clone(), None).await?;
-    } else if let Some(due) = input.due_date.as_deref().filter(|d| !d.is_empty()) {
-        issues::set_due_date(ctx, &actor, target.clone(), Some(timestamp(due, "due_date")?)).await?;
-    }
+    set_deadline(
+        ctx,
+        &actor,
+        &target,
+        input.unset_due_date,
+        input.due_date.as_deref(),
+    )
+    .await?;
     match input.state.as_deref() {
         None | Some("") => {}
         Some("closed") => {

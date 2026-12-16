@@ -7,6 +7,7 @@ mod issues;
 mod keys;
 mod misc;
 mod orgs;
+mod pulls;
 mod repos;
 mod tokens;
 mod users;
@@ -29,6 +30,7 @@ pub(crate) fn register(routes: &mut Routes) {
     collaborators::register(routes);
     orgs::register(routes);
     issues::register(routes);
+    pulls::register(routes);
 }
 
 /// A JSON response with a status.

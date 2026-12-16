@@ -336,6 +336,121 @@ impl From<git::DiffTotals> for DiffTotals {
     }
 }
 
+impl DiffFile {
+    /// The unified diff text of one file of the model, the way `git diff` prints it (modes, renames, `---` and
+    /// `+++` lines and hunks); binary files get the `Binary files ... differ` line.
+    pub fn write_patch(&self, out: &mut String) {
+        use std::fmt::Write as _;
+        let old_path = self.old_path.as_deref().unwrap_or(&self.path);
+        let _ = writeln!(out, "diff --git a/{old_path} b/{}", self.path);
+        match self.status {
+            FileStatus::Added => {
+                let _ = writeln!(
+                    out,
+                    "new file mode {}",
+                    self.new_mode.as_deref().unwrap_or("100644")
+                );
+            }
+            FileStatus::Deleted => {
+                let _ = writeln!(
+                    out,
+                    "deleted file mode {}",
+                    self.old_mode.as_deref().unwrap_or("100644")
+                );
+            }
+            _ => {
+                if let (Some(old), Some(new)) = (&self.old_mode, &self.new_mode)
+                    && old != new
+                {
+                    let _ = writeln!(out, "old mode {old}");
+                    let _ = writeln!(out, "new mode {new}");
+                }
+            }
+        }
+        if matches!(self.status, FileStatus::Renamed | FileStatus::Copied) {
+            let verb = if self.status == FileStatus::Renamed {
+                "rename"
+            } else {
+                "copy"
+            };
+            let _ = writeln!(out, "similarity index {}%", self.similarity.unwrap_or(100));
+            let _ = writeln!(out, "{verb} from {old_path}");
+            let _ = writeln!(out, "{verb} to {}", self.path);
+        }
+        let abbrev = |id: &Option<String>| {
+            id.as_deref()
+                .map_or("0000000".to_owned(), |i| i[..7.min(i.len())].to_owned())
+        };
+        if self.old_id != self.new_id {
+            let mode = if self.status == FileStatus::Added || self.status == FileStatus::Deleted {
+                String::new()
+            } else {
+                format!(" {}", self.new_mode.as_deref().unwrap_or("100644"))
+            };
+            let _ = writeln!(
+                out,
+                "index {}..{}{mode}",
+                abbrev(&self.old_id),
+                abbrev(&self.new_id)
+            );
+        }
+        if self.binary {
+            let _ = writeln!(out, "Binary files a/{old_path} and b/{} differ", self.path);
+            return;
+        }
+        let Some(hunks) = &self.hunks else { return };
+        if hunks.is_empty() {
+            return;
+        }
+        if self.status == FileStatus::Added {
+            let _ = writeln!(out, "--- /dev/null");
+        } else {
+            let _ = writeln!(out, "--- a/{old_path}");
+        }
+        if self.status == FileStatus::Deleted {
+            let _ = writeln!(out, "+++ /dev/null");
+        } else {
+            let _ = writeln!(out, "+++ b/{}", self.path);
+        }
+        let range = |start: u32, lines: u32| {
+            if lines == 1 {
+                start.to_string()
+            } else {
+                format!("{start},{lines}")
+            }
+        };
+        for hunk in hunks {
+            let heading = if hunk.heading.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", hunk.heading)
+            };
+            let _ = writeln!(
+                out,
+                "@@ -{} +{} @@{heading}",
+                range(hunk.old_start, hunk.old_lines),
+                range(hunk.new_start, hunk.new_lines)
+            );
+            for line in &hunk.lines {
+                match line.kind {
+                    LineKind::Context => {
+                        let _ = writeln!(out, " {}", line.text);
+                    }
+                    LineKind::Addition => {
+                        let _ = writeln!(out, "+{}", line.text);
+                    }
+                    LineKind::Deletion => {
+                        let _ = writeln!(out, "-{}", line.text);
+                    }
+                    LineKind::NoNewline => {
+                        let _ = writeln!(out, "\\ No newline at end of file");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A page of a diff.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
