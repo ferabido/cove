@@ -103,6 +103,19 @@ Deliberate, and listed in `DIFFERENT` of `tests/contract.rs` (the longer ones ar
 - Notifications are read per user; `PUT` can only mark as read. `/notifications/threads/{id}` finds the
   thread in the first 5,000 of the user's notifications.
 
+### Releases, assets and archives (E09.11)
+
+`routes/releases.rs`: releases (list with `draft` / `pre-release`, create, get, edit, delete, `latest`,
+`tags/{tag}`), their assets (list, multipart upload in the field `attachment` with the query `name`, get,
+rename, delete), `GET /repos/{owner}/{repo}/archive/{ref}.zip|.tar.gz|.tar` and the files of issues and
+comments (`/issues/{index}/assets`, `/issues/comments/{id}/assets`). Tags were there before.
+
+- Drafts are visible to people who may write releases only; a draft gets its tag when published.
+- Uploads stream into the object store (flat memory); an over-long file is `413`. A release asset can only
+  be uploaded as a file (no `external_url`).
+- `DELETE /releases/tags/{tag}` removes the release and the tag, `DELETE /releases/{id}` only the release.
+- A duplicate tag or file name is `409`.
+
 ## The contract check
 
 `cargo test -p cove-api --test contract` calls every registered operation and validates request and

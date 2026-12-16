@@ -22,6 +22,7 @@ use crate::attachments::{
 };
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
+use crate::repos::RepoRef;
 use crate::repos::access::Resolver;
 
 /// What an upload for an issue is attached to.
@@ -252,4 +253,25 @@ pub async fn get_issue_attachment(
         .into_iter()
         .find(|a| a.id == id)
         .ok_or(Error::NotFound)
+}
+
+/// The target a comment id of `repo` names (for interfaces that get a comment's id only, like the REST
+/// API's `/issues/comments/{id}/assets`). `NotFound` when the comment is not in that repository; the
+/// access is checked by the calls that use the target.
+pub async fn comment_target(
+    ctx: &Ctx,
+    repo: cove_store::ids::RepoId,
+    comment: CommentId,
+) -> Result<AttachmentTarget, Error> {
+    let issue = store::issue_of_comment(ctx.store().reader(), comment)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let row = cove_store::issues::get_by_id(ctx.store().reader(), issue)
+        .await?
+        .filter(|row| row.repository_id == repo)
+        .ok_or(Error::NotFound)?;
+    Ok(AttachmentTarget {
+        issue: IssueRef::new(RepoRef::Id(repo), row.number),
+        comment: Some(comment),
+    })
 }

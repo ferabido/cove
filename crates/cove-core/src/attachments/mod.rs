@@ -840,6 +840,40 @@ pub(crate) async fn authorize_change(
     Ok(kind.unit())
 }
 
+/// Renames an attachment: who may delete it. A name that another file of the same parent has is a
+/// `Conflict` [`codes::ATTACHMENT_EXISTS`] (release files only; issue files may share names).
+///
+/// Errors: as [`delete_attachment`]; `Invalid` on `name`.
+pub async fn rename_attachment(
+    ctx: &Ctx,
+    actor: &Actor,
+    uuid: &str,
+    name: &str,
+) -> Result<Attachment, Error> {
+    if !is_uuid(uuid) {
+        return Err(Error::NotFound);
+    }
+    let row = store::get_by_uuid(ctx.store().reader(), uuid)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let granted = check_read(ctx, actor, &row).await?;
+    authorize_change(ctx, actor, &row, &granted).await?;
+    let name = clean_file_name(name).ok_or_else(|| Error::invalid("name", codes::INVALID))?;
+    if let Some(release) = row.release_id {
+        let files = store::list_for_release(ctx.store().reader(), release, MAX_FILES_PER_RELEASE).await?;
+        if files.iter().any(|f| f.name == name && f.id != row.id) {
+            return Err(Error::conflict(codes::ATTACHMENT_EXISTS));
+        }
+    }
+    let mut uow = ctx.write(actor).await?;
+    store::rename(uow.tx(), row.id, &name).await?;
+    uow.commit().await?;
+    let row = store::get(ctx.store().reader(), row.id)
+        .await?
+        .ok_or(Error::NotFound)?;
+    Ok(row.into())
+}
+
 /// What one run of [`cleanup_attachments`] removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct CleanupReport {
