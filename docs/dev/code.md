@@ -315,3 +315,37 @@ page with `next_uri`. `cove-mcp` (`resources.rs`) only maps these to `resources/
 `resources/templates/list` and `resources/read`; unknown things are `-32002`, bad URIs `-32602`.
 Tools add links through `ToolOutput::links` (`get_repository` links the default-branch root).
 `resources/directory/read` belongs to rmcp's skills extension and is not served.
+
+## MCP toolset `code` (E07.7)
+
+`crates/cove-mcp/src/tools/code.rs`: `list_branches`, `list_tags`, `list_directory`, `find_files`,
+`read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file`; the
+reference is generated ([tools.md](../mcp/tools.md)). The tools only map arguments and results; every rule
+stays in `cove_core::code`. The toolset is **not on by default** (design.md: the default list has a token
+budget; eleven tools would use most of it): clients connect with `?toolsets=code` or `enable_toolset`.
+`count_commits` has no tool: `list_commits` with `with_total` returns the number. `resolve_revision` and
+`stat_path` have none either (`list_*`, `get_commit`, and every result's `revision.commit` cover them).
+
+Sized for a model's context:
+
+- Small defaults: a file read is 12 KiB (16 KiB at most) with `start_line`/`end_line` and `next_line`; a
+  search returns 30 matches within 12 KiB; a page of commits is 20; blame covers 100 lines (300 at most).
+- `get_diff` and `compare_refs` return statistics first (`detail: stats`, 30 files per page); patches come
+  with `detail: patch`, best narrowed with `paths`, 10 files and 400 lines per page, continued by
+  `next_cursor` (the service pages by file and by hunk). Totals come on the first page.
+- `fit` (in `code.rs`): a result over the output budget is asked for again with a smaller page or byte
+  limit (at most three more times) and marked `truncated`; the cursor continues right after what is
+  returned. Blame drops hunks from the end itself and sets `next_line`. Lists that map one to one
+  (`list_branches`, `list_tags`) use `ToolCall::page`.
+- Every result that has more says how in `hint` (next cursor, line to continue at, narrower query).
+- Text blocks are one `Untrusted` value each, in familiar shapes: search `line:text` / `line-text`, diff
+  hunks as unified diff lines, blamed lines per hunk. Commit authors and summaries are `Untrusted`; paths,
+  branch and tag names are not.
+- Results link to the directory, file(s) or commit tree they are about (`cove://owner/repo/<commit>/path`,
+  pinned to the commit read, up to five links).
+- Errors keep the service's codes; `revision` is renamed `rev` (`lines` `start_line`), and unknown paths,
+  directories read as files and bad cursors get a message that names the tool to use instead.
+
+Tests: `cargo test -p cove-mcp --test code_tools` (each tool, errors, paging, private repositories) and the
+scripted exploration `cargo test -p cove-test --test mcp_code_exploration` (budget `mcp.code_exploration`,
+docs/dev/budgets.md).

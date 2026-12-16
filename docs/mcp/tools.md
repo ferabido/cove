@@ -14,6 +14,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | no | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository` | Repositories: list, look up, create, change and delete them. |
+| `code` | no | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
@@ -1061,6 +1062,409 @@ Result:
 | `message` | string | yes | What happened and how to undo it. |
 
 Schemas: [`snapshots/delete_repository.json`](../../crates/cove-mcp/snapshots/delete_repository.json)
+
+## Toolset `code`: Code
+
+Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context.
+
+### `list_branches`: List branches
+
+List the branches of a repository you may read, by name, with the tip commit. Filter by name with `query`; `divergence` adds how far each is ahead of and behind the default branch. Use list_commits for a branch's history.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `divergence` | boolean | no | Add how many commits each branch is ahead of and behind the default branch. |
+| `limit` | integer | no | The most branches on the page, 1 to 100; 50 when omitted. |
+| `query` | string | no | Only branches whose name contains this text. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of BranchView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_branches.json`](../../crates/cove-mcp/snapshots/list_branches.json)
+
+### `list_tags`: List tags
+
+List the tags of a repository you may read, by name, with the commit each leads to (annotated tags are peeled). Filter by name with `query`.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most tags on the page, 1 to 100; 50 when omitted. |
+| `query` | string | no | Only tags whose name contains this text. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TagView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_tags.json`](../../crates/cove-mcp/snapshots/list_tags.json)
+
+### `list_directory`: List a directory
+
+List one directory of a repository at a revision: directories first, then files, with sizes. Start at the root (empty `path`) and go down; `last_commits` adds the commit that last changed each entry. To find a file by name use find_files; to read one use read_file.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `last_commits` | boolean | no | Add the commit that last changed each entry (slower in large directories; entries it did not reach in time have none and `last_commits` says `incomplete`). |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `path` | string | no | The directory, `/`-separated from the root; empty or omitted for the root. |
+| `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `entries` | array of EntryView | yes | The entries of this page: directories first, then the rest, by name. |
+| `path` | string | yes | The directory's path; empty for the root. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `revision` | RevisionView | yes | The state read. |
+| `total_entries` | integer | yes | How many entries the directory has in all. |
+| `hint` | string | no | How to get more, when there is more. |
+| `last_commits` | `"complete"`, `"incomplete"` | no | Whether the last commits are all there; only with `last_commits`. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/list_directory.json`](../../crates/cove-mcp/snapshots/list_directory.json)
+
+### `find_files`: Find files by name
+
+Find files by a fuzzy match on their path (the characters of `query` in order, any case), best match first. Narrow with `under` in a large repository. To search file contents use search_code.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | What to look for: its characters must appear in order in the path, in any case (`rdme` finds `README.md`). |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `limit` | integer | no | The most results, 1 to 100; 20 when omitted. |
+| `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
+| `under` | string | no | Look only below this directory. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `matches` | array of FoundFileView | yes | The best matches, best first. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `revision` | RevisionView | yes | The state searched. |
+| `hint` | string | no | How to get better results, when the search was incomplete. |
+| `incomplete` | boolean | no | The search stopped before it saw every path, so better matches may exist. |
+
+Schemas: [`snapshots/find_files.json`](../../crates/cove-mcp/snapshots/find_files.json)
+
+### `read_file`: Read a file
+
+Read a text file at a revision, at most 12 KiB per call. Use `start_line` and `end_line` for a range; when the file goes on, the result has `next_line`. Binary files, links and submodules are described, not shown. The file is also linked as a resource.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | The file, `/`-separated from the root. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `end_line` | integer | no | The last line to read; as many as fit when omitted. |
+| `max_bytes` | integer | no | The most bytes of text to return, 1 to 16384; 12288 when omitted. |
+| `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
+| `start_line` | integer | no | The first line to read (1-based); the start of the file when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `kind` | `"text"`, `"binary"`, `"symlink"`, `"submodule"`, `"lfs_pointer"` | yes | `text` has `content`; the other kinds are described by the fields below. |
+| `path` | string | yes | The path read. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `revision` | RevisionView | yes | The state read. |
+| `size` | integer | yes | The size of the file in bytes. |
+| `content` | Untrusted | no | The text of the lines returned (user content). |
+| `end_line` | integer | no | The last line returned; with `content`. |
+| `hint` | string | no | How to get the rest, or what to do with a file that is not text. |
+| `lfs` | LfsView | no | The object id and size of the real file on the LFS server; for `lfs_pointer`. |
+| `next_line` | integer | no | The file continues after the lines returned: its first line is `next_line`. |
+| `start_line` | integer | no | The first line returned (1-based); with `content`. |
+| `submodule_commit` | string | no | The commit of a submodule (in the other repository); for `submodule`. |
+| `symlink_target` | Untrusted | no | Where a symbolic link points (user content); for `symlink`. |
+| `total_lines` | integer | no | The number of lines of the file, when known. |
+
+Schemas: [`snapshots/read_file.json`](../../crates/cove-mcp/snapshots/read_file.json)
+
+### `search_code`: Search code
+
+Search the file contents of a repository at a revision for a text or a regular expression. Matches come per file as `line:text` (context lines as `line-text`). Narrow with `under`, `include` and `exclude` globs; when more exists the result has `next_cursor`. To find files by name use find_files.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | What to search for: one line of at most 1,024 bytes. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `case_sensitive` | boolean | no | Match the case exactly; off by default. |
+| `context` | integer | no | Lines of context before and after each match, 0 to 10; none when omitted. |
+| `cursor` | string | no | The next_cursor of the previous result, to continue the search; omit to start. |
+| `exclude` | array of string | no | Skip files that match one of these globs. |
+| `include` | array of string | no | Only files that match one of these globs (`*.rs` at any depth, `src/**/*.rs` below `under`). |
+| `max_matches` | integer | no | The most matches, 1 to 100; 30 when omitted. |
+| `mode` | `"text"`, `"regex"` | no | Plain `text` (the default) or a `regex`. |
+| `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
+| `under` | string | no | Search only below this directory. |
+| `whole_word` | boolean | no | Match whole words only. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `files` | array of SearchFileView | yes | The files with matches. |
+| `matches` | integer | yes | Matches in all files of this result. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `revision` | RevisionView | yes | The state searched. |
+| `status` | `"complete"`, `"match_limit"`, `"file_limit"`, `"byte_limit"`, `"time_budget"` | yes | Why the search ended; anything but `complete` means more may exist. |
+| `binary_files` | array of string | no | Binary files that contain the query (not shown). |
+| `hint` | string | no | How to get more or better results. |
+| `next_cursor` | string | no | Pass this as `cursor` to continue the search. Absent when it is done. |
+| `truncated` | Truncation | no | Present when the result is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/search_code.json`](../../crates/cove-mcp/snapshots/search_code.json)
+
+### `list_commits`: List commits
+
+List the commits reachable from a revision, newest first, optionally only those that touched `path` (with `follow` across renames) or match `author` or `message`. `with_total` adds the number of commits. Read one commit with get_commit, its changes with get_diff.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `author` | string | no | Only commits whose author name or email contains this text (any case). |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `exclude` | array of string | no | Leave out the history of these revisions (`main` lists what a branch added to main). |
+| `first_parent` | boolean | no | Follow only the first parent of merges. |
+| `follow` | boolean | no | With a file `path`: follow it across renames. |
+| `limit` | integer | no | The most commits on the page, 1 to 100; 20 when omitted. |
+| `message` | string | no | Only commits whose message contains this text (any case). |
+| `path` | string | no | Only commits that changed this file or directory. |
+| `rev` | string | no | Where the history starts: a branch, tag, commit id or full ref name; the default branch when omitted. |
+| `with_total` | boolean | no | Also return the number of commits (not with `author` or `message`); the first count of a large history can take a few seconds, later ones are cached. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commits` | array of CommitView | yes | The commits, newest first. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `start` | string | yes | The commit the history starts at (full id). |
+| `hint` | string | no | How to get more, when there is more. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `path` | string | no | The path the page ended following, when `follow` went through a rename. |
+| `total` | integer | no | The number of commits in this history, with `with_total` when it could be counted in time. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/list_commits.json`](../../crates/cove-mcp/snapshots/list_commits.json)
+
+### `get_commit`: Get a commit
+
+Get one commit: message, author, parents and optionally the branches and tags that contain it. The changes are in get_diff.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `containing` | boolean | no | Also list the branches and tags that contain the commit (at most 20). |
+| `rev` | string | no | The commit: a commit id (4 or more hex digits), a branch, a tag or a full ref name; the tip of the default branch when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `author` | Untrusted | yes | The author's name. |
+| `committer` | Untrusted | yes | The committer's name. |
+| `hint` | string | yes | What to call next. |
+| `id` | string | yes | The commit id (full). |
+| `message` | Untrusted | yes | The whole message (cut at 8 KiB; `total_bytes` then says the size). |
+| `parents` | array of ParentView | yes | The parents; none for a root commit. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `tree` | string | yes | The id of the commit's root tree. |
+| `authored_at` | string | no | When it was authored (RFC 3339, UTC). |
+| `committed_at` | string | no | When it was committed (RFC 3339, UTC). |
+| `containing` | array of RefView | no | The branches and tags that contain the commit, when asked for. |
+| `containing_incomplete` | boolean | no | The list of `containing` stopped at a limit; more may exist. |
+
+Schemas: [`snapshots/get_commit.json`](../../crates/cove-mcp/snapshots/get_commit.json)
+
+### `get_diff`: Get the changes of a commit
+
+Show what a commit changed against its first parent. By default only statistics: totals and one entry per file with lines added and removed. Ask for `detail` patch with `paths` for the files you want to read; more files continue with `next_cursor`. To compare two refs use compare_refs.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `context` | integer | no | Lines of context around each change, 0 to 25; 3 when omitted. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `detail` | `"stats"`, `"patch"` | no | `stats` (the default) or `patch`. Read statistics first, then ask for the patches of the files you need with `paths`. |
+| `files` | integer | no | The most files on the page, 1 to 100 (30 by default with `stats`, 10 with `patch`). |
+| `ignore_whitespace` | boolean | no | Ignore white space changes. |
+| `max_lines` | integer | no | With `patch`: the most diff lines on the page, 1 to 1000; 400 when omitted. |
+| `parent` | integer | no | For a merge commit: which parent to compare with, 1 for the first (the default). |
+| `paths` | array of string | no | Only these files or directories (at most 20). |
+| `rev` | string | no | The commit: a commit id (4 or more hex digits), a branch, a tag or a full ref name; the tip of the default branch when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `files` | array of DiffFileView | yes | The files of this page. |
+| `new` | string | yes | The state after (a commit id). |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `hint` | string | no | How to get more, or what to do next. |
+| `merge_base` | string | no | The common ancestor, in a three-dot comparison. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `old` | string | no | The state before (a commit id); absent when compared with the empty tree. |
+| `rename_limit_needed` | integer | no | Renames were not fully detected: the repository has more changed files than the limit; this many would be needed. |
+| `totals` | TotalsView | no | Totals over all files; on the first page. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/get_diff.json`](../../crates/cove-mcp/snapshots/get_diff.json)
+
+### `compare_refs`: Compare two revisions
+
+Compare `base` with `head` (default: the default branch): how far apart they are, the commits of head that base lacks, and the changes (statistics by default, patches with `detail` patch and `paths`). Three-dot mode (the default) shows what head did since it left base.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `base` | string | yes | The base: a branch, tag, commit id or full ref name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `commits` | integer | no | How many commits of head that base lacks to list, 0 to 50; 10 when omitted. list_commits with `rev` head and `exclude` base pages through all of them. |
+| `context` | integer | no | Lines of context around each change, 0 to 25; 3 when omitted. |
+| `cursor` | string | no | The next_cursor of the previous page of the changes; omit for the first page. |
+| `detail` | `"stats"`, `"patch"` | no | `stats` (the default) or `patch`. |
+| `files` | integer | no | The most files on the page, 1 to 100 (30 by default with `stats`, 10 with `patch`). |
+| `head` | string | no | The head: a branch, tag, commit id or full ref name; the default branch when omitted. |
+| `ignore_whitespace` | boolean | no | Ignore white space changes. |
+| `max_lines` | integer | no | With `patch`: the most diff lines on the page, 1 to 1000; 400 when omitted. |
+| `mode` | `"three_dot"`, `"two_dot"` | no | `three_dot` (the default): what head did since it left base. `two_dot`: the difference between the two states. |
+| `paths` | array of string | no | Only these files or directories (at most 20). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `base` | RevisionView | yes | The base as resolved. |
+| `files` | array of DiffFileView | yes | The files of this page. |
+| `head` | RevisionView | yes | The head as resolved. |
+| `mode` | `"three_dot"`, `"two_dot"` | yes | How the two were compared. |
+| `new` | string | yes | The state after (a commit id). |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `ahead` | integer | no | Commits of head that base lacks, when counted. |
+| `behind` | integer | no | Commits of base that head lacks, when counted. |
+| `commits` | array of CommitView | no | The newest commits of head that base lacks (first page of the changes only). |
+| `hint` | string | no | How to get more, or what to do next. |
+| `merge_base` | string | no | The common ancestor, in a three-dot comparison. |
+| `more_commits` | boolean | no | There are more such commits than listed: use list_commits with `rev` head and `exclude` base. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `old` | string | no | The state before (a commit id); absent when compared with the empty tree. |
+| `rename_limit_needed` | integer | no | Renames were not fully detected: the repository has more changed files than the limit; this many would be needed. |
+| `totals` | TotalsView | no | Totals over all files; on the first page. |
+| `truncated` | Truncation | no | Present when the page is shorter than asked because of the output budget. |
+
+Schemas: [`snapshots/compare_refs.json`](../../crates/cove-mcp/snapshots/compare_refs.json)
+
+### `blame_file`: Blame a file
+
+Show which commit last changed each line of a file, for a range of at most 300 lines (100 by default). The lines come in hunks of one commit; `next_line` continues. Follows renames. To see the history of a whole file use list_commits with `path`.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | The file, `/`-separated from the root. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `end_line` | integer | no | The last line; 100 lines from the start when omitted, at most 300. |
+| `ignore_revs` | array of string | no | Commits to skip when blaming (formatting commits): up to 100 ids. |
+| `ignore_whitespace` | boolean | no | Ignore white space changes. |
+| `rev` | string | no | A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted. |
+| `start_line` | integer | no | The first line (1-based); 1 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commits` | array of BlameCommitView | yes | The commits the hunks name. |
+| `hunks` | array of BlameHunkView | yes | The runs of lines, in file order. |
+| `path` | string | yes | The path. |
+| `repository` | string | yes | The repository (`owner/name`). |
+| `revision` | RevisionView | yes | The state blamed. |
+| `total_lines` | integer | yes | The number of lines of the file. |
+| `hint` | string | no | How to get more, when there is more. |
+| `next_line` | integer | no | The first line not covered by this result; pass it as `start_line` to continue. |
+
+Schemas: [`snapshots/blame_file.json`](../../crates/cove-mcp/snapshots/blame_file.json)
 
 ## Toolset `stars`: Stars
 

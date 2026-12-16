@@ -4,6 +4,7 @@
 pub mod admin;
 pub mod applications;
 pub mod auth_sources;
+pub mod code;
 pub mod collaborators;
 pub mod deploy_keys;
 pub mod discovery;
@@ -57,6 +58,15 @@ pub const REPOSITORIES: Toolset = Toolset {
     name: "repositories",
     title: "Repositories",
     description: "Repositories: list, look up, create, change and delete them.",
+    default: false,
+};
+
+/// `code`: reading the code of repositories (E07.7). Not on by default: its eleven tools alone would
+/// use most of [`DEFAULT_TOOL_LIST_TOKENS`]; clients that read code ask for it (`?toolsets=code`).
+pub const CODE: Toolset = Toolset {
+    name: "code",
+    title: "Code",
+    description: "Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context.",
     default: false,
 };
 
@@ -154,6 +164,7 @@ pub fn registry() -> Registry {
         .toolset(INSTANCE)
         .toolset(USERS)
         .toolset(REPOSITORIES)
+        .toolset(CODE)
         .toolset(STARS)
         .toolset(ACCESS)
         .toolset(SEARCH)
@@ -170,6 +181,7 @@ pub fn registry() -> Registry {
     sessions::register(&mut registry);
     ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
+    code::register(&mut registry);
     stars::register(&mut registry);
     collaborators::register(&mut registry);
     deploy_keys::register(&mut registry);

@@ -100,17 +100,29 @@ ignored stubs exist):
 | `code.history` | first page and page 1,000 of the log, history of the hot file (follows renames) | E07 (done: `code_history`) |
 | `code.diff` | diff of a commit and between refs | E07 (done: `code_diff`) |
 | `code.search` | code search | E07 |
-| `mcp.*` | the MCP tools on top of them | E24.x per tool |
+| `mcp.code_exploration` | a scripted exploration of the reference repository through the `code` toolset (done, E07.7) | E07 |
+| `mcp.*` | other MCP tools on top of them | E24.x per tool |
 | `pages.*` | code pages, 304 on unchanged tip | E24.8 |
 
 ## What is budgeted today
 
 `repos.get`, `repos.list` (repository services); `git.ls_remote`, `git.clone`, `git.fetch_noop`,
 `git.clone_shallow` (smart HTTP of the imported reference repository); `code.tree`, `code.history`,
-`code.diff` (E07.3, E07.4, E07.6). The code budget tests also compare the services with the git client on
+`code.diff` (E07.3, E07.4, E07.6) and `mcp.code_exploration` (E07.7). The code budget tests also compare the services with the git client on
 the reference repository: the log (every page against `git rev-list`, also page 1,000 on the large
 repository), the history of the hot file, the diff of commits and comparisons in both forms against
 `git diff --numstat -M`, and the last commit per entry against `git log -1`.
+
+### MCP code exploration (E07.7)
+
+`crates/cove-test/tests/mcp_code_exploration.rs` plays an agent that knows the repository only through the
+`code` toolset (anonymous connection to the public reference repository): list branches and tags, list the
+root and a subdirectory, find the deep file, read lines 1-40 of the hot file, search for a line of it, page
+twice through the hot file's log, get a commit and its diff (statistics, then one patch), compare
+`feature/alpha/one` with `main`, and blame 50 lines. Every call is 24 KiB or less (the tool output budget);
+the budget `mcp.code_exploration` caps the whole script at **48,000 bytes of result text in all**
+(measured on the medium repository: about 21,000), 80 store queries and 20 s (`ci`). The `local` limits
+(large repository) are estimates: 60 queries, 8 s.
 
 ## CI
 
