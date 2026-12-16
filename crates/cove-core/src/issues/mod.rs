@@ -478,6 +478,44 @@ pub enum TimelineEvent {
         /// The column it was in.
         column: String,
     },
+    /// Commits were pushed to the head branch of a pull request (E11.1, E11.6).
+    PullPushed {
+        /// The head commit before the push.
+        from: String,
+        /// The head commit after the push.
+        to: String,
+        /// How many commits the push added.
+        commits: u64,
+    },
+    /// The head branch of a pull request was rewritten: the old head is not an ancestor of the new one
+    /// (E11.6).
+    PullForcePushed {
+        /// The head commit before.
+        from: String,
+        /// The head commit after.
+        to: String,
+    },
+    /// The head branch of a pull request was deleted; the pull request keeps its last head (E11.1).
+    PullHeadDeleted {
+        /// The branch.
+        branch: String,
+    },
+    /// The head branch of a pull request was made again (E11.1).
+    PullHeadRestored {
+        /// The branch.
+        branch: String,
+    },
+    /// The base branch of a pull request was changed (E11.2).
+    PullBaseChanged {
+        /// The base branch before.
+        from: String,
+        /// The base branch after.
+        to: String,
+    },
+    /// A pull request was turned into a draft (E11.2).
+    PullConvertedToDraft,
+    /// A draft pull request was marked ready for review (E11.2).
+    PullReadyForReview,
     /// Another issue or pull request mentions this one (`#123`, `owner/repo#123`; see `references.rs`).
     /// Only shown to actors who may read the source.
     Referenced {
@@ -555,6 +593,13 @@ pub(crate) mod kinds {
     pub(crate) const PROJECT_ADDED: &str = "project_added";
     pub(crate) const PROJECT_MOVED: &str = "project_moved";
     pub(crate) const PROJECT_REMOVED: &str = "project_removed";
+    pub(crate) const PULL_PUSHED: &str = "pull_pushed";
+    pub(crate) const PULL_FORCE_PUSHED: &str = "pull_force_pushed";
+    pub(crate) const PULL_HEAD_DELETED: &str = "pull_head_deleted";
+    pub(crate) const PULL_HEAD_RESTORED: &str = "pull_head_restored";
+    pub(crate) const PULL_BASE_CHANGED: &str = "pull_base_changed";
+    pub(crate) const PULL_CONVERTED_TO_DRAFT: &str = "pull_converted_to_draft";
+    pub(crate) const PULL_READY_FOR_REVIEW: &str = "pull_ready_for_review";
 }
 
 /// A version of an edited body or comment.
@@ -738,7 +783,7 @@ fn is_locked(row: &IssueRow) -> bool {
     row.is_locked
 }
 
-fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {
+pub(crate) fn issue_from_row(row: IssueRow) -> Result<Issue, Error> {
     Ok(Issue {
         id: row.id,
         repository: row.repository_id,
@@ -835,6 +880,27 @@ fn entry_from_row(row: TimelineRow) -> Result<TimelineEntry, Error> {
             from: flags::parse_time(row.old_value.as_deref()),
             to: flags::parse_time(row.new_value.as_deref()),
         },
+        kinds::PULL_PUSHED => TimelineEvent::PullPushed {
+            from: row.old_value.unwrap_or_default(),
+            to: row.new_value.unwrap_or_default(),
+            commits: row.commit_count.and_then(|n| u64::try_from(n).ok()).unwrap_or(0),
+        },
+        kinds::PULL_FORCE_PUSHED => TimelineEvent::PullForcePushed {
+            from: row.old_value.unwrap_or_default(),
+            to: row.new_value.unwrap_or_default(),
+        },
+        kinds::PULL_HEAD_DELETED => TimelineEvent::PullHeadDeleted {
+            branch: row.old_value.unwrap_or_default(),
+        },
+        kinds::PULL_HEAD_RESTORED => TimelineEvent::PullHeadRestored {
+            branch: row.new_value.unwrap_or_default(),
+        },
+        kinds::PULL_BASE_CHANGED => TimelineEvent::PullBaseChanged {
+            from: row.old_value.unwrap_or_default(),
+            to: row.new_value.unwrap_or_default(),
+        },
+        kinds::PULL_CONVERTED_TO_DRAFT => TimelineEvent::PullConvertedToDraft,
+        kinds::PULL_READY_FOR_REVIEW => TimelineEvent::PullReadyForReview,
         // Built by `list_timeline`, which knows the sources and who may see them.
         kinds::REFERENCED | kinds::COMMIT_REFERENCED => return Err(Error::Internal),
         other => {
@@ -975,6 +1041,66 @@ pub async fn create_issue(ctx: &Ctx, actor: &Actor, input: CreateIssue) -> Resul
     let issue = reload(&mut uow, repo, number).await?;
     uow.commit().await?;
     Ok(issue)
+}
+
+/// Opens a numbered item of `kind` (an issue or a pull request) inside a command: the number, the row,
+/// [`Event::IssueOpened`], mentions and references. The caller has authorized the repository for the
+/// unit of `kind` (`granted`) and made its own checks; title and body are validated here (`Invalid` on
+/// `title` and `body`), the permission to open ([`policy::participate`]) too. Used by pull requests
+/// (`crate::pulls`), which add their own row after it.
+pub(crate) async fn open_item(
+    uow: &mut UnitOfWork,
+    resolver: &mut Resolver<'_>,
+    actor: &Actor,
+    granted: &Authorized,
+    kind: IssueKind,
+    title: &str,
+    body: &str,
+) -> Result<IssueRow, Error> {
+    let author = policy::participate(actor, granted, kind.unit())?;
+    let title = title.trim();
+    let mut v = Validation::new();
+    v.check("title", check_title(title));
+    v.check("body", check_body(body));
+    v.finish()?;
+    let repo = granted.row().id;
+    let now = uow.now();
+    let number = store::next_number(uow.tx(), repo).await?;
+    let id = store::insert(
+        uow.tx(),
+        &NewIssue {
+            repository_id: repo,
+            number,
+            kind: kind.as_db(),
+            title,
+            body,
+            author_id: Some(author),
+            now,
+        },
+    )
+    .await?;
+    uow.publish(Event::IssueOpened(IssueChange::new(repo, id, number)));
+    mentions::record_mentions(
+        uow,
+        granted.row(),
+        &mentions::Text {
+            issue: id,
+            number,
+            unit: kind.unit(),
+            comment: None,
+            text: body,
+            author: Some(author),
+            replace: false,
+        },
+    )
+    .await?;
+    let row = store::get_by_number(uow.tx(), repo, number)
+        .await?
+        .ok_or(Error::Internal)?;
+    if body.contains('#') {
+        references::sync(uow, resolver, actor, &row, None, body).await?;
+    }
+    Ok(row)
 }
 
 /// The issue `issue` names.

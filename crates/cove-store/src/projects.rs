@@ -675,7 +675,7 @@ fn push_card_scope(query: &mut QueryBuilder<Sqlite>, scope: Where<'_>) {
         Where::Visible { visible, only } => {
             query.push(" AND ((i.kind = 'issue' AND r.issues_enabled = 1");
             push_visibility_for(query, visible, only, TeamUnit::Issues);
-            query.push(") OR (i.kind = 'pull_request'");
+            query.push(") OR (i.kind = 'pull_request' AND r.pull_requests_enabled = 1");
             push_visibility_for(query, visible, only, TeamUnit::PullRequests);
             query.push("))");
         }

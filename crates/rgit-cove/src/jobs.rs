@@ -67,6 +67,20 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                 })
         },
     );
+    registry.register(
+        cove_core::pulls::mergeability::JOB,
+        |ctx: Ctx, job: Job| async move {
+            cove_core::pulls::mergeability::run_job(&ctx, &job.payload)
+                .await
+                .map_err(|failure| {
+                    if failure.retryable {
+                        JobError::retryable(failure.message)
+                    } else {
+                        JobError::permanent(failure.message)
+                    }
+                })
+        },
+    );
     registry
 }
 

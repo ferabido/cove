@@ -18,6 +18,7 @@ mod cache;
 pub mod code;
 mod executor;
 mod last_commit;
+pub mod pulls;
 pub mod receive;
 pub mod serve;
 mod storage;

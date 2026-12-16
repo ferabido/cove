@@ -146,7 +146,7 @@ impl ReceiveHooks {
             },
         )
         .await?;
-        let refs = updates
+        let refs: Vec<PushedRef> = updates
             .iter()
             .map(|u| {
                 PushedRef::new(
@@ -156,6 +156,7 @@ impl ReceiveHooks {
                 )
             })
             .collect();
+        let changed = refs.clone();
         uow.publish(Event::RepositoryPushed(RepositoryPushed::new(
             id,
             row.owner_id,
@@ -165,6 +166,8 @@ impl ReceiveHooks {
             push_options.to_vec(),
         )));
         uow.commit().await?;
+        // Pull requests follow the branches that moved (E11.1). Failures are logged inside.
+        crate::pulls::track_push(&self.ctx, &self.actor, id, &changed).await;
         Ok(Some(format!(
             "{}/{}/{}.git",
             self.ctx.base_url(),

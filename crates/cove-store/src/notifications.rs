@@ -173,9 +173,11 @@ pub async fn list<'e>(
     );
     query.push_bind(filter.user);
     // The viewer's sight of the repository, as it is now; the units are the issues' (a team with
-    // pull-request access only is not asked here: pull requests arrive with M13).
+    // pull-request access only is not asked here).
     push_visibility_for(&mut query, filter.visible, filter.only, TeamUnit::Issues);
-    query.push(" AND (i.kind <> 'issue' OR r.issues_enabled = 1)");
+    query.push(
+        " AND ((i.kind = 'issue' AND r.issues_enabled = 1) OR (i.kind = 'pull_request' AND r.pull_requests_enabled = 1))",
+    );
     match filter.unread {
         Some(true) => {
             query.push(" AND n.unread = 1");

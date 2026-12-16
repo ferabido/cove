@@ -40,7 +40,7 @@
 //! read scope (or a read-only token) only its reading part (an admin's read token reads the settings,
 //! writes nothing; the level it shows is read), without either nothing.
 //!
-//! A **unit switched off** for the repository (so far only the issues unit, `repositories.issues_enabled`)
+//! A **unit switched off** for the repository (the issues unit, `repositories.issues_enabled`, and the pull requests unit, `pull_requests_enabled`)
 //! does not exist: every request for it, reading or writing, is `NotFound` for everyone, administrators and
 //! `System` included (Gitea answers 404 too). The settings switch it back on.
 //!
@@ -289,6 +289,8 @@ pub(crate) struct Subject {
     pub(crate) archived: bool,
     /// The issues unit is on (E10.1).
     pub(crate) issues_enabled: bool,
+    /// The pull requests unit is on (E11.1).
+    pub(crate) pull_requests_enabled: bool,
 }
 
 impl Subject {
@@ -300,14 +302,16 @@ impl Subject {
             visibility: Visibility::from_db(&row.visibility)?,
             archived: row.archived,
             issues_enabled: row.issues_enabled,
+            pull_requests_enabled: row.pull_requests_enabled,
         })
     }
 
-    /// Whether `unit` is switched on for the repository (only the issues unit can be switched off so
-    /// far; M13 adds pull requests).
+    /// Whether `unit` is switched on for the repository (the issues and the pull requests unit can be
+    /// switched off).
     pub(crate) fn unit_enabled(self, unit: Unit) -> bool {
         match unit {
             Unit::Issues => self.issues_enabled,
+            Unit::PullRequests => self.pull_requests_enabled,
             _ => true,
         }
     }
@@ -964,6 +968,7 @@ mod tests {
             visibility,
             archived: false,
             issues_enabled: true,
+            pull_requests_enabled: true,
         }
     }
 
@@ -1184,6 +1189,7 @@ mod tests {
     fn a_unit_switched_off_does_not_exist() {
         let off = Subject {
             issues_enabled: false,
+            pull_requests_enabled: true,
             ..subject(Visibility::Public)
         };
         for (name, actor) in actors() {
@@ -1322,6 +1328,7 @@ mod tests {
                             visibility,
                             archived: false,
                             issues_enabled: true,
+                            pull_requests_enabled: true,
                         })
                 })
             })

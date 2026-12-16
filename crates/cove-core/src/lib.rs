@@ -47,6 +47,7 @@ pub mod oauth;
 pub mod orgs;
 mod page;
 pub mod projects;
+pub mod pulls;
 pub mod ratelimit;
 pub mod repos;
 pub mod security_log;
