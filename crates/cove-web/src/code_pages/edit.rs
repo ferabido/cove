@@ -462,6 +462,7 @@ fn language_of(path: &str) -> &'static str {
     }
 }
 
+#[allow(clippy::too_many_arguments, reason = "the data of one template")]
 fn edit_page_data(
     shell: Shell,
     target: &CodeTarget,
