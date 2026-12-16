@@ -156,3 +156,23 @@ pub type PackageFileId = Id<PackageFileMarker>;
 pub enum PackageBlobMarker {}
 /// The id of a blob: the content a package file points to, shared by equal content.
 pub type PackageBlobId = Id<PackageBlobMarker>;
+/// Marker of the Actions runners (table `action_runners`, migration 0140).
+pub enum RunnerMarker {}
+/// The id of an Actions runner.
+pub type RunnerId = Id<RunnerMarker>;
+
+/// Marker of the Actions runs (table `action_runs`, migration 0141).
+pub enum ActionRunMarker {}
+/// The id of an Actions run (not its number inside the repository).
+pub type ActionRunId = Id<ActionRunMarker>;
+
+/// Marker of the Actions jobs (table `action_jobs`, migration 0141).
+pub enum ActionJobMarker {}
+/// The id of an Actions job.
+pub type ActionJobId = Id<ActionJobMarker>;
+
+/// Marker of the Actions tasks (table `action_tasks`, migration 0142). The id is the `task id` of the
+/// runner protocol.
+pub enum ActionTaskMarker {}
+/// The id of an Actions task.
+pub type ActionTaskId = Id<ActionTaskMarker>;

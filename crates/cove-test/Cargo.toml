@@ -35,3 +35,4 @@ rmcp = { workspace = true, features = ["client", "transport-streamable-http-clie
 
 [dev-dependencies]
 cove-mail.workspace = true
+flate2.workspace = true

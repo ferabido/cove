@@ -30,6 +30,7 @@
 //! | Time, query and size budgets on reference repositories | [`budget::BudgetHarness`], [`mod@reference`] |
 //! | Who may do what with a repository, over a transport | [`access_matrix`] |
 //! | SSH: the OpenSSH client, a key lookup, an echoing command handler | [`SshClient`], [`StaticKeys`], [`EchoExec`] |
+//! | A fake Actions runner (the `act_runner` protocol) | [`FakeRunner`] |
 //! | Processes of the server | [`TestServer::assert_no_child_processes`], [`processes`] |
 
 pub mod access_matrix;
@@ -45,6 +46,7 @@ pub mod mcp;
 pub mod oidc_provider;
 pub mod processes;
 pub mod reference;
+pub mod runner;
 pub mod server;
 pub mod smtp;
 pub mod ssh;
@@ -59,6 +61,7 @@ pub use http::{TestClient, TestResponse};
 pub use mcp::McpClient;
 pub use processes::ChildProcess;
 pub use rgit_cove::config::{MailSecurity, MailTransport};
+pub use runner::FakeRunner;
 pub use server::{EventLog, TestServer, TestServerBuilder};
 pub use ssh::{ClientKey, EchoExec, SshClient, SshOutput, StaticKeys};
 

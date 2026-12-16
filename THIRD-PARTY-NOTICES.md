@@ -414,3 +414,16 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 - Used in: `crates/cove-core/src/packages/` (the URL layout, the cleanup rule model, the supported type
   names and the webhook payload shape follow Gitea; the code is written anew, no source was copied).
 
+### Actions runner protocol (actions-proto-def)
+
+- Origin: `proto/runner/v1/messages.proto` and `services.proto` of https://gitea.com/gitea/actions-proto-def
+  (the protocol of Gitea's `act_runner`)
+- License: MIT
+- Copyright: Copyright (c) The Gitea Authors
+- Used in: `crates/cove-core/src/actions/proto.rs` (message and field numbers, method names) and
+  `crates/cove-transport/src/runner.rs`
+- Changes: the codec is written in Rust by hand (no protobuf compiler or crate); only the messages the
+  server needs are decoded, unknown fields are skipped. Error answers follow the Connect protocol.
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.

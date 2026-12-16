@@ -21,6 +21,7 @@
 #![recursion_limit = "512"]
 
 pub mod activity;
+pub mod actions;
 mod actor;
 pub mod archives;
 pub mod attachments;
