@@ -1,0 +1,46 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.collaborators") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="collaborators">
+<h2>{{ crate::i18n::t("rs.collaborators") }}</h2>
+<p class="muted">{{ crate::i18n::t("rs.collaborators_text") }}</p>
+{%- if rows.is_empty() %}
+<p class="muted" id="collaborators-empty">{{ crate::i18n::t("rs.collaborators_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("rs.user") }}</th><th>{{ crate::i18n::t("rs.role") }}</th><th></th></tr></thead>
+<tbody>
+{%- for row in rows %}
+<tr class="collaborator-row">
+<td><a href="/{{ row.name }}">{{ row.name }}</a>{% if !row.display_name.is_empty() %} <span class="muted">{{ row.display_name }}</span>{% endif %}</td>
+<td><form class="cluster" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators/{{ row.name }}/role">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<select class="select" name="role" aria-label="{{ crate::i18n::t("rs.role") }}">
+<option value="read"{% if row.role == "read" %} selected{% endif %}>{{ crate::i18n::t("rs.role_read") }}</option>
+<option value="write"{% if row.role == "write" %} selected{% endif %}>{{ crate::i18n::t("rs.role_write") }}</option>
+<option value="admin"{% if row.role == "admin" %} selected{% endif %}>{{ crate::i18n::t("rs.role_admin") }}</option>
+</select>
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("features.save") }}</button></form></td>
+<td><form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators/{{ row.name }}/remove"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("rs.remove_label", "name", row.name) }}">{{ crate::i18n::t("rs.remove") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators" id="collaborator-form">
+<h2>{{ crate::i18n::t("rs.collaborator_add") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="c-user">{{ crate::i18n::t("rs.user") }}</label>
+<input class="input" id="c-user" name="user" value="{{ new_user }}" maxlength="40" required autocomplete="off">
+{%- if let Some(error) = errors.get("user") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="c-role">{{ crate::i18n::t("rs.role") }}</label>
+<select class="select" id="c-role" name="role">
+<option value="read"{% if new_role == "read" %} selected{% endif %}>{{ crate::i18n::t("rs.role_read") }}</option>
+<option value="write"{% if new_role == "write" %} selected{% endif %}>{{ crate::i18n::t("rs.role_write") }}</option>
+<option value="admin"{% if new_role == "admin" %} selected{% endif %}>{{ crate::i18n::t("rs.role_admin") }}</option>
+</select></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("rs.collaborator_add_button") }}</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,28 @@
+{#- The layout of the settings pages of a repository: the repository header, a section list beside the
+    form. A page struct has `shell`, `repo` (the header), `section` (the marked entry), `saved` and
+    `errors` (the general error). It fills the block `section`. -#}
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="settings">
+<nav class="settings-nav" aria-label="{{ crate::i18n::t("rs.nav") }}">
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings"{% if section == "general" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("rs.general") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/features"{% if section == "features" %} aria-current="page"{% endif %}>{{ m::icon("code") }}{{ crate::i18n::t("rs.features") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators"{% if section == "collaborators" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("rs.collaborators") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/branches"{% if section == "branches" %} aria-current="page"{% endif %}>{{ m::icon("shield-check") }}{{ crate::i18n::t("rs.branches") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks"{% if section == "hooks" %} aria-current="page"{% endif %}>{{ m::icon("globe") }}{{ crate::i18n::t("rs.hooks") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/keys"{% if section == "keys" %} aria-current="page"{% endif %}>{{ m::icon("key-round") }}{{ crate::i18n::t("rs.keys") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/danger"{% if section == "danger" %} aria-current="page"{% endif %}>{{ m::icon("triangle-alert") }}{{ crate::i18n::t("rs.danger") }}</a>
+</nav>
+<div class="settings-body">
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{% block section %}{% endblock %}
+</div>
+</div>
+{% endblock %}

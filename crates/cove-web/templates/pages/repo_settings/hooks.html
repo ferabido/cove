@@ -1,0 +1,27 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.hooks") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="hooks">
+<h2>{{ crate::i18n::t("rs.hooks") }}</h2>
+<p class="muted">{{ crate::i18n::t("hooks.text") }}</p>
+{%- if rows.is_empty() %}
+<p class="muted" id="hooks-empty">{{ crate::i18n::t("hooks.empty") }}</p>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li class="hook-row"><div class="list-main"><a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ row.id }}">{% if row.name.is_empty() %}{{ row.url }}{% else %}{{ row.name }}{% endif %}</a>
+<div class="list-meta mono">{{ row.url }} · {{ row.events }}</div></div>
+<span class="badge{% if !row.active %} badge-warning{% endif %}">{% if row.active %}{{ crate::i18n::t("hooks.on") }}{% else %}{{ crate::i18n::t("hooks.off") }}{% endif %}</span></li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks" id="hook-form">
+<h2>{{ crate::i18n::t("hooks.new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/hook_form.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("hooks.create") }}</button></div>
+</form>
+{% endblock %}

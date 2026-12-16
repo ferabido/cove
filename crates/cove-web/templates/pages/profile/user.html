@@ -1,0 +1,27 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ name }}{% endblock %}
+{% block page %}
+<div class="profile" id="profile">
+<div class="profile-head cluster">
+<img class="avatar avatar-lg" src="/-/avatar/{{ name }}" alt="" width="96" height="96">
+<div>
+<h1>{{ name }}{% if !display_name.is_empty() %} <span class="muted">{{ display_name }}</span>{% endif %}</h1>
+{%- if !biography.is_empty() %}<p id="biography">{{ biography }}</p>{%- endif %}
+<p class="muted">{% if !website.is_empty() %}{{ m::icon_sm("globe") }} <a href="{{ website }}" rel="nofollow noopener" id="website">{{ website }}</a> · {% endif %}{{ crate::i18n::tf("profile.joined", "date", crate::i18n::date(joined).as_str()) }}</p>
+<div class="cluster">
+<a class="btn btn-sm" href="/{{ name }}/-/stars" id="starred-link">{{ m::icon_sm("star") }}{{ crate::i18n::t("profile.starred") }}</a>
+{%- if own %}<a class="btn btn-sm" href="/user/settings" id="edit-profile">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("profile.edit") }}</a>{%- endif %}
+</div>
+</div>
+</div>
+<section class="box" id="repo-list" aria-label="{{ crate::i18n::t("profile.repositories") }}">
+{%- if repos.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("book-marked") }}</div><h3>{{ crate::i18n::t("profile.no_repositories") }}</h3></div>
+{%- else %}
+{% include "partials/repo_list.html" %}
+{%- if let Some(url) = next_url %}<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("dashboard.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+</div>
+{% endblock %}

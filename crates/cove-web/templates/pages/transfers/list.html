@@ -1,0 +1,33 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("transfer.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("transfer.title") }}</h1></div>
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.get("name") %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<section class="box" id="transfers">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("git-fork") }}</div><h3>{{ crate::i18n::t("transfer.none") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li class="transfer-row"><span class="muted">{{ m::icon("book-marked") }}</span>
+<div class="list-main"><span class="list-title">{{ row.owner }}/{{ row.name }}</span>
+{%- if !row.description.is_empty() %}<div class="list-meta">{{ row.description }}</div>{%- endif %}
+<div class="list-meta">{{ crate::i18n::tf2("transfer.offered", "doer", row.doer, "recipient", row.recipient) }} · {{ row.when }}</div></div>
+<form class="cluster" method="post" action="/-/transfers/{{ row.owner }}/{{ row.name }}/accept"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-primary btn-sm" type="submit">{{ crate::i18n::t("transfer.accept") }}</button></form>
+<form class="cluster" method="post" action="/-/transfers/{{ row.owner }}/{{ row.name }}/decline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("transfer.decline") }}</button></form>
+</li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}<div class="box-body cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

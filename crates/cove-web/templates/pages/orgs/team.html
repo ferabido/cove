@@ -1,0 +1,72 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ team_name }}{% endblock %}
+{% block page %}
+{% include "org/header.html" %}
+<p><a href="/org/{{ org.name }}/teams">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("org.tab_teams") }}</a></p>
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<h2 id="team-title">{{ team_name }}{% if is_owners %} <span class="badge">{{ crate::i18n::t("org.owner") }}</span>{% endif %}</h2>
+<section class="box box-body" id="team-members">
+<h3>{{ crate::i18n::t("team.members") }}</h3>
+{%- if let Some(error) = side_error %}{% if error.0 == "member" %}<div class="alert alert-danger" role="alert" id="member-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+{%- if members.is_empty() %}<p class="muted" id="members-empty">{{ crate::i18n::t("team.no_members") }}</p>
+{%- else %}
+<ul class="list">
+{%- for member in members %}
+<li class="member-row"><img class="avatar avatar-sm" src="/-/avatar/{{ member.name }}" alt="" width="24" height="24" loading="lazy">
+<div class="list-main"><a class="list-title" href="/{{ member.name }}">{{ member.name }}</a>{% if !member.display_name.is_empty() %} <span class="muted">{{ member.display_name }}</span>{% endif %}</div>
+{%- if org.is_owner %}<form method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/members/{{ member.name }}/remove"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("rs.remove_label", "name", member.name) }}">{{ crate::i18n::t("rs.remove") }}</button></form>{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if org.is_owner %}
+<form class="cluster" method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/members" id="member-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="label" for="m-user">{{ crate::i18n::t("rs.user") }}</label>
+<input class="input" id="m-user" name="user" maxlength="40" required autocomplete="off">
+<button class="btn btn-primary btn-sm" type="submit">{{ crate::i18n::t("team.add_member") }}</button></form>
+{%- endif %}
+{%- if is_member %}
+<form method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/leave"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit" id="team-leave">{{ crate::i18n::t("team.leave") }}</button></form>
+{%- endif %}
+</section>
+<section class="box box-body" id="team-repos">
+<h3>{{ crate::i18n::t("team.repositories") }}</h3>
+{%- if includes_all %}<p class="muted" id="repos-all">{{ crate::i18n::t("team.all_repositories") }}</p>{%- endif %}
+{%- if let Some(error) = side_error %}{% if error.0 == "repo" %}<div class="alert alert-danger" role="alert" id="repo-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+{%- if repos.is_empty() %}<p class="muted" id="repos-empty">{{ crate::i18n::t("team.no_repositories") }}</p>
+{%- else %}
+<ul class="list">
+{%- for repo in repos %}
+<li class="repo-row"><span class="muted">{{ m::icon("book-marked") }}</span>
+<div class="list-main"><a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.owner }}/{{ repo.name }}</a></div>
+{%- if org.is_owner && !includes_all %}<form method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/repos/{{ repo.owner }}/{{ repo.name }}/remove"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("rs.remove_label", "name", repo.name) }}">{{ crate::i18n::t("rs.remove") }}</button></form>{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if org.is_owner && !includes_all %}
+<form class="cluster" method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/repos" id="repo-form"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="label" for="r-repo">{{ crate::i18n::t("team.repository") }}</label>
+<input class="input" id="r-repo" name="repo" maxlength="100" required autocomplete="off">
+<button class="btn btn-primary btn-sm" type="submit">{{ crate::i18n::t("team.add_repository") }}</button></form>
+{%- endif %}
+</section>
+{%- if org.is_owner %}
+<form class="box box-body form" method="post" action="/org/{{ org.name }}/teams/{{ team_name }}" id="team-form">
+<h3>{{ crate::i18n::t("team.edit") }}</h3>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/team_fields.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</form>
+{%- if !is_owners %}
+<form class="box box-body" method="post" action="/org/{{ org.name }}/teams/{{ team_name }}/delete" id="team-delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn btn-danger" type="submit">{{ crate::i18n::t("team.delete") }}</button></form>
+{%- endif %}
+{%- endif %}
+{% endblock %}

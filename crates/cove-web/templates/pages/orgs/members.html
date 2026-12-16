@@ -1,0 +1,38 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("org.tab_members") }}{% endblock %}
+{% block page %}
+{% include "org/header.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<section class="box" id="members">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty"><h3>{{ crate::i18n::t("org.no_members") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li class="member-row"><img class="avatar avatar-sm" src="/-/avatar/{{ row.name }}" alt="" width="24" height="24" loading="lazy">
+<div class="list-main"><a class="list-title" href="/{{ row.name }}">{{ row.name }}</a>{% if !row.display_name.is_empty() %} <span class="muted">{{ row.display_name }}</span>{% endif %}
+<div class="list-meta">{% if row.is_owner %}{{ crate::i18n::t("org.owner") }} · {% endif %}{% if row.is_public %}{{ crate::i18n::t("org.membership_public") }}{% else %}{{ crate::i18n::t("org.membership_hidden") }}{% endif %}</div></div>
+{%- if org.is_owner %}
+<form method="post" action="/org/{{ org.name }}/members/{{ row.name }}/remove"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("rs.remove_label", "name", row.name) }}">{{ crate::i18n::t("rs.remove") }}</button></form>
+{%- endif %}
+</li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}<div class="box-body cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+{%- if member %}
+<section class="box box-body cluster" id="own-membership">
+<form class="cluster" method="post" action="/org/{{ org.name }}/members/visibility"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="checkbox"><input type="checkbox" name="public" value="1"{% if own_public %} checked{% endif %}> {{ crate::i18n::t("org.membership_public_label") }}</label>
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("features.save") }}</button></form>
+<form method="post" action="/org/{{ org.name }}/leave"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" id="leave-button">{{ crate::i18n::t("org.leave") }}</button></form>
+</section>
+{%- endif %}
+{% endblock %}

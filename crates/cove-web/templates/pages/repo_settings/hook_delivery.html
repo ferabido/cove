@@ -1,0 +1,25 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("hooks.delivery") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="delivery">
+<h2>{{ crate::i18n::t("hooks.delivery") }} <code>{{ event }}</code></h2>
+<dl class="meta-list">
+<dt>{{ crate::i18n::t("hooks.state") }}</dt><dd id="delivery-state"><span class="badge{% if state == "failed" %} badge-warning{% endif %}">{{ state_label }}</span></dd>
+<dt>{{ crate::i18n::t("hooks.status") }}</dt><dd>{{ status }}</dd>
+<dt>{{ crate::i18n::t("hooks.duration") }}</dt><dd>{{ duration }}</dd>
+<dt>{{ crate::i18n::t("hooks.attempts") }}</dt><dd>{{ attempts }}</dd>
+<dt>UUID</dt><dd><code>{{ uuid }}</code></dd>
+<dt>URL</dt><dd><code>{{ request_url }}</code></dd>
+</dl>
+{%- if !error.is_empty() %}<div class="alert alert-danger" role="alert">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>{%- endif %}
+<h3>{{ crate::i18n::t("hooks.request_headers") }}</h3><pre class="code-block" id="request-headers">{{ request_headers }}</pre>
+<h3>{{ crate::i18n::t("hooks.payload") }}</h3><pre class="code-block" id="payload">{{ payload }}</pre>
+<h3>{{ crate::i18n::t("hooks.response_headers") }}</h3><pre class="code-block" id="response-headers">{{ response_headers }}</pre>
+<h3>{{ crate::i18n::t("hooks.response_body") }}</h3><pre class="code-block" id="response-body">{{ response_body }}</pre>
+<div class="cluster">
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ hook_id }}/deliveries/{{ id }}/redeliver"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit">{{ crate::i18n::t("hooks.redeliver") }}</button></form>
+<a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ hook_id }}">{{ crate::i18n::t("rs.back") }}</a>
+</div>
+</section>
+{% endblock %}

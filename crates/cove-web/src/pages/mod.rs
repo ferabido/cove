@@ -9,6 +9,7 @@ mod auth_sources;
 pub(crate) mod avatar;
 mod dashboard;
 mod editor;
+mod form;
 mod issue_extras;
 mod issue_history;
 mod issue_list;
@@ -24,13 +25,21 @@ mod milestones;
 mod my_issues;
 mod notifications;
 mod org_labels;
+mod orgs;
+mod profile;
 mod projects;
 mod pull_files;
 mod pull_list;
 mod pull_page;
 mod pull_review;
+mod repo_collaborators;
+mod repo_forks;
+mod repo_general;
 pub(crate) mod repo_header;
+mod repo_hooks;
+mod repo_keys;
 mod repo_new;
+mod repo_protection;
 mod repo_settings;
 mod sample;
 mod security;
@@ -41,11 +50,18 @@ mod setup;
 pub(crate) mod shell;
 mod sign_up;
 mod stars;
+mod teams;
+mod transfers;
 
 pub(crate) use setup::SETUP_PATH;
 
 use axum::Router;
 use cove_core::Ctx;
+
+/// The profile route `/{name}` on its own (see `profile::catch_routes`).
+pub(crate) fn profile_routes() -> Router<Ctx> {
+    profile::catch_routes()
+}
 
 /// The routes of all pages.
 pub(crate) fn routes() -> Router<Ctx> {
@@ -74,8 +90,18 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(my_issues::routes())
         .merge(notifications::routes())
         .merge(org_labels::routes())
+        .merge(orgs::routes())
+        .merge(profile::routes())
+        .merge(teams::routes())
+        .merge(transfers::routes())
         .merge(projects::routes())
+        .merge(repo_collaborators::routes())
+        .merge(repo_forks::routes())
+        .merge(repo_general::routes())
+        .merge(repo_hooks::routes())
+        .merge(repo_keys::routes())
         .merge(repo_new::routes())
+        .merge(repo_protection::routes())
         .merge(repo_settings::routes())
         .merge(sample::routes())
         .merge(sessions::routes())

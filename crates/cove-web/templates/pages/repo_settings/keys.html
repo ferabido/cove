@@ -1,0 +1,39 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.keys") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="deploy-keys">
+<h2>{{ crate::i18n::t("rs.keys") }}</h2>
+<p class="muted">{{ crate::i18n::t("rs.keys_text") }}</p>
+{%- if rows.is_empty() %}
+<p class="muted" id="keys-empty">{{ crate::i18n::t("rs.keys_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.key_title") }}</th><th>{{ crate::i18n::t("settings.key_type") }}</th><th>{{ crate::i18n::t("rs.key_access") }}</th><th>{{ crate::i18n::t("settings.key_last_used") }}</th><th></th></tr></thead>
+<tbody>
+{%- for key in rows %}
+<tr class="key-row">
+<td><strong>{{ key.title }}</strong><br><code>{{ key.fingerprint }}</code></td>
+<td><code>{{ key.key_type }}</code></td>
+<td>{% if key.read_only %}{{ crate::i18n::t("rs.key_read_only") }}{% else %}{{ crate::i18n::t("rs.key_write") }}{% endif %}</td>
+<td>{% if let Some(at) = key.last_used %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("settings.key_unused") }}{% endif %}</td>
+<td><form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/keys/{{ key.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.key_delete_label", "title", key.title) }}">{{ crate::i18n::t("settings.key_delete") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/keys" id="key-form">
+<h2>{{ crate::i18n::t("settings.key_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="k-public">{{ crate::i18n::t("settings.key_public") }}</label>
+<textarea class="textarea" id="k-public" name="key" rows="4" required maxlength="16384" autocomplete="off" spellcheck="false">{{ key_text }}</textarea>
+{%- if let Some(error) = errors.get("key") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="k-title">{{ crate::i18n::t("settings.key_title") }}</label>
+<input class="input" id="k-title" name="title" value="{{ title }}" maxlength="100" autocomplete="off">
+{%- if let Some(error) = errors.get("title") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="write" value="1"{% if write %} checked{% endif %}> {{ crate::i18n::t("rs.key_allow_write") }}</label></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.key_add") }}</button></div>
+</form>
+{% endblock %}

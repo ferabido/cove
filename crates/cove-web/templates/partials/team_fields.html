@@ -1,0 +1,30 @@
+{#- The fields of a team form: `form: TeamForm`, `units: Vec<UnitRow>`, `errors`. -#}
+{% import "layout/macros.html" as m %}
+<div class="field"><label class="label" for="t-name">{{ crate::i18n::t("team.name") }}</label>
+<input class="input" id="t-name" name="name" value="{{ form.name }}" maxlength="30" required autocomplete="off">
+{%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="t-description">{{ crate::i18n::t("team.description") }}</label>
+<input class="input" id="t-description" name="description" value="{{ form.description }}" maxlength="255">
+{%- if let Some(error) = errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="t-role">{{ crate::i18n::t("team.role") }}</label>
+<select class="select" id="t-role" name="role">
+<option value="read"{% if form.role == "read" %} selected{% endif %}>{{ crate::i18n::t("team.role_read") }}</option>
+<option value="write"{% if form.role == "write" %} selected{% endif %}>{{ crate::i18n::t("team.role_write") }}</option>
+<option value="admin"{% if form.role == "admin" %} selected{% endif %}>{{ crate::i18n::t("team.role_admin") }}</option>
+</select></div>
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("team.units") }}</legend>
+<p class="muted">{{ crate::i18n::t("team.units_hint") }}</p>
+{%- for unit in units %}
+<label class="label" for="t-unit-{{ unit.key }}">{{ unit.label }}</label>
+<select class="select" id="t-unit-{{ unit.key }}" name="unit_{{ unit.key }}">
+<option value="none"{% if unit.value == "none" %} selected{% endif %}>{{ crate::i18n::t("team.access_none") }}</option>
+<option value="read"{% if unit.value == "read" %} selected{% endif %}>{{ crate::i18n::t("team.access_read") }}</option>
+<option value="write"{% if unit.value == "write" %} selected{% endif %}>{{ crate::i18n::t("team.access_write") }}</option>
+</select>
+{%- endfor %}
+{%- if let Some(error) = errors.get("units") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<div class="field">
+<label class="checkbox"><input type="checkbox" name="includes_all_repositories" value="1"{% if form.includes_all %} checked{% endif %}> {{ crate::i18n::t("team.includes_all") }}</label>
+<label class="checkbox"><input type="checkbox" name="can_create_repositories" value="1"{% if form.can_create %} checked{% endif %}> {{ crate::i18n::t("team.can_create") }}</label>
+</div>

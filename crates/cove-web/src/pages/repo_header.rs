@@ -56,6 +56,8 @@ pub(crate) struct RepoHeader {
     pub(crate) issues_enabled: bool,
     /// The viewer administers the repository (the settings tab).
     pub(crate) can_admin: bool,
+    /// The parent of a fork the viewer may see: `owner/name`.
+    pub(crate) fork_parent: Option<String>,
 }
 
 /// The watch menu of the repository header: the viewer's level and what the forms post.
@@ -112,6 +114,14 @@ pub(crate) async fn load(
             }),
         false => None,
     };
+    let fork_parent = match repo.is_fork {
+        true => repos::get_fork_info(ctx, viewer.actor(), RepoRef::Id(repo.id))
+            .await
+            .ok()
+            .and_then(|info| info.parent)
+            .map(|parent| parent.full_name),
+        false => None,
+    };
     Ok(RepoHeader {
         owner: repo.owner.name,
         name: repo.name,
@@ -135,7 +145,28 @@ pub(crate) async fn load(
         pulls_enabled: repo.pull_requests_enabled,
         issues_enabled: repo.issues_enabled,
         can_admin: repo.permission >= RepoAccess::Admin && viewer.is_signed_in(),
+        fork_parent,
     })
+}
+
+/// The header of a settings page of `owner/name` (tab `settings`): the response to give instead when
+/// the viewer does not administer the repository (403, or what the load says).
+pub(crate) async fn settings_header(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    owner: &str,
+    name: &str,
+    path: &str,
+) -> Result<RepoHeader, Response> {
+    let header = load(ctx, viewer, owner, name, "settings", path).await?;
+    if !header.can_admin {
+        return Err(if viewer.is_signed_in() {
+            StatusCode::FORBIDDEN.into_response()
+        } else {
+            Redirect::to(&sign_in_url(path)).into_response()
+        });
+    }
+    Ok(header)
 }
 
 /// The response for a refused service call: 404 (also for what the viewer may not see), a sign-in redirect

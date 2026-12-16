@@ -65,12 +65,12 @@ async fn the_owner_switches_units_off_and_they_vanish_from_the_pages() {
     page.assert_exists("#features-form");
     page.assert_exists("input[name=issues][checked]");
     page.assert_exists("input[name=pulls][checked]");
-    page.assert_exists("a.tab[href=\"/alice/demo/settings/features\"]");
+    page.assert_exists("a.tab[href=\"/alice/demo/settings\"]");
     // Strangers do not get the page, and no tab.
     bob.get("/alice/demo/settings/features").await.assert_status(403);
     bob.get_page("/alice/demo/stargazers")
         .await
-        .assert_missing("a.tab[href=\"/alice/demo/settings/features\"]");
+        .assert_missing("a.tab[href=\"/alice/demo/settings\"]");
 
     // Everything but wiki and releases off (a box that is absent is off).
     let saved = alice

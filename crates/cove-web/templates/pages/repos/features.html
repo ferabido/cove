@@ -1,16 +1,9 @@
-{% extends "layout/app.html" %}
+{% extends "layout/repo_settings.html" %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("features.title") }}{% endblock %}
-{% block page %}
-{% include "repo/header.html" %}
+{% block section %}
 <section class="box box-body" id="features-box">
 <h2>{{ crate::i18n::t("features.heading") }}</h2>
-{%- if saved %}
-<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
-{%- endif %}
-{%- if let Some(error) = errors.general %}
-<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
-{%- endif %}
 <form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/features" id="features-form">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <fieldset class="field">

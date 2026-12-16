@@ -1,0 +1,36 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("org.tab_teams") }}{% endblock %}
+{% block page %}
+{% include "org/header.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<section class="box" id="teams">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty"><h3>{{ crate::i18n::t("team.none") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li class="team-row"><span class="muted">{{ m::icon("users") }}</span>
+<div class="list-main"><a class="list-title" href="/org/{{ org.name }}/teams/{{ row.name }}">{{ row.name }}</a>
+{%- if !row.description.is_empty() %}<div class="list-meta">{{ row.description }}</div>{%- endif %}</div>
+{%- if row.is_owners %}<span class="badge">{{ crate::i18n::t("org.owner") }}</span>{%- endif %}
+{%- if row.is_member %}<span class="badge">{{ crate::i18n::t("team.you_are_member") }}</span>{%- endif %}
+<span class="badge">{{ row.role }}</span></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{%- if org.is_owner %}
+<form class="box box-body form" method="post" action="/org/{{ org.name }}/teams" id="team-form">
+<h2>{{ crate::i18n::t("team.new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/team_fields.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("team.create") }}</button></div>
+</form>
+{%- endif %}
+{% endblock %}
