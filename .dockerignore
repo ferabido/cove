@@ -1,0 +1,7 @@
+target
+.git
+data
+docs/book
+node_modules
+e2e/node_modules
+**/*.db
