@@ -186,6 +186,17 @@ timeline entry, the event `pull_request.merged` (notifications: closed) and the 
   their base move to the merged pull request's base. Deleting a base branch otherwise leaves the pull
   request open; merging it reports `base_missing`.
 
+## Pull requests across forks (E11.14, E11.15)
+
+`CreatePullRequest::head_repo` names a repository of the same fork network (readable by the actor) that holds
+the head branch; `pull_requests.head_repository_id` (set to NULL when that repository is deleted) and
+`head_repository_label` (`owner/name`, non-NULL marks a cross-repository pull request; migration 0080) record it.
+The head objects live in the base repository under `refs/pull/<n>/head`; the head branch name is not a branch of
+the base. A push to the fork re-tracks the pull request; a deleted fork freezes it at its last head; `update_branch`
+is `Conflict cross_repository`; a merge never deletes the fork's branch. `PullRequest::head_repository` and
+`PullRequest::checkout` (`git fetch origin pull/<n>/head:pr-<n>`, `git switch pr-<n>`) carry the data. Details:
+`forks.md`.
+
 ## MCP toolset `pulls` (E11.7)
 
 Non-default toolset `pulls` (`crates/cove-mcp/src/tools/pulls.rs`): `list_pull_requests`,

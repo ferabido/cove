@@ -37,8 +37,12 @@ fn default_false() -> bool {
 /// Input of [`create_pull_request`].
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct CreatePullRequest {
-    /// The repository: head and base are branches of it.
+    /// The repository: the base branch is one of it.
     pub repo: RepoRef,
+    /// The repository the head branch is in when it is not `repo` (a fork, or the parent of `repo`, or
+    /// another fork of the same network); the actor must be able to read it.
+    #[serde(default)]
+    pub head_repo: Option<RepoRef>,
     /// The head branch (short name): the work to merge.
     pub head: String,
     /// The base branch (short name); the default branch when absent.
@@ -60,6 +64,9 @@ pub struct CreatePullRequest {
 pub struct SuggestPullRequest {
     /// The repository.
     pub repo: RepoRef,
+    /// The repository of the head branch when it is another one.
+    #[serde(default)]
+    pub head_repo: Option<RepoRef>,
     /// The head branch.
     pub head: String,
     /// The base branch; the default branch when absent.
@@ -91,11 +98,47 @@ pub struct PullSuggestion {
     pub merge_base: Option<String>,
     /// An open pull request from this head to this base exists already (its number).
     pub existing: Option<i64>,
+    /// `owner/name` of the repository of the head branch when it is not the base repository.
+    pub head_repo: Option<String>,
 }
 
 struct Prepared {
     repo: RepoId,
+    /// The head repository (id and `owner/name`) of a cross-repository pull request.
+    head_repo: Option<(RepoId, String)>,
     suggestion: PullSuggestion,
+}
+
+/// The repository of the head branch, when it is not the base: readable by the actor, in the base's fork
+/// network (so its objects can be brought over), and not the base itself.
+async fn head_repository(
+    ctx: &Ctx,
+    actor: &Actor,
+    base: &cove_store::repos::RepoRow,
+    head_repo: Option<&RepoRef>,
+) -> Result<Option<(RepoId, String)>, Error> {
+    let Some(head_ref) = head_repo else {
+        return Ok(None);
+    };
+    let mut resolver = Resolver::new(ctx, actor);
+    let unknown = || Error::invalid("head_repo", codes::UNKNOWN);
+    let row = resolver
+        .load(Db::Reader(ctx.store()), head_ref)
+        .await
+        .map_err(|_| unknown())?;
+    let head = resolver
+        .authorize(Db::Reader(ctx.store()), row, Wanted::REPOSITORY)
+        .await
+        .map_err(|_| unknown())?
+        .into_row();
+    if head.id == base.id {
+        return Ok(None);
+    }
+    match (head.fork_network_id, base.fork_network_id) {
+        (Some(a), Some(b)) if a == b => {}
+        _ => return Err(Error::invalid("head_repo", pull_codes::HEAD_REPOSITORY_UNRELATED)),
+    }
+    Ok(Some((head.id, format!("{}/{}", head.owner_name, head.name))))
 }
 
 /// `feature/new-thing_x` -> `Feature/new thing x` (Gitea's title for several commits).
@@ -131,10 +174,12 @@ async fn prepare(
     actor: &Actor,
     granted: &Authorized,
     repo_ref: &RepoRef,
+    head_repo: Option<&RepoRef>,
     head: &str,
     base: Option<&str>,
 ) -> Result<Prepared, Error> {
     let repo = granted.row().id;
+    let cross = head_repository(ctx, actor, granted.row(), head_repo).await?;
     let base = match base.map(str::trim).filter(|b| !b.is_empty()) {
         Some(base) => base.to_owned(),
         None => granted.row().default_branch.clone(),
@@ -144,10 +189,27 @@ async fn prepare(
     v.check("head", rules::check_branch(head));
     v.check("base", rules::check_branch(&base));
     v.finish()?;
-    if head == base {
+    if head == base && cross.is_none() {
         return Err(Error::invalid("head", pull_codes::SAME_BRANCH));
     }
-    let head_commit = tip(ctx, repo, "head", head).await?;
+    let head_commit = match &cross {
+        // The objects of the head come over in-process, only what this repository lacks.
+        Some((head_repo_id, _)) => match ctx
+            .repos()
+            .import_branch(
+                repo.get(),
+                head_repo_id.get(),
+                head,
+                library_deadline(GIT_TIMEOUT),
+            )
+            .await
+        {
+            Ok(Some(tip)) => tip.to_hex(),
+            Ok(None) => return Err(Error::invalid("head", codes::UNKNOWN)),
+            Err(e) => return Err(git_error(repo, "bring in the head branch", e)),
+        },
+        None => tip(ctx, repo, "head", head).await?,
+    };
     let base_commit = tip(ctx, repo, "base", &base).await?;
     let merge_base = ctx
         .repos()
@@ -160,7 +222,14 @@ async fn prepare(
         .await
         .map_err(|e| git_error(repo, "find the merge base", e))?
         .map(|id| id.to_hex());
-    let existing = store::find_open_pair(ctx.store().reader(), repo, head, &base).await?;
+    let existing = store::find_open_pair(
+        ctx.store().reader(),
+        repo,
+        cross.as_ref().map(|(id, _)| *id),
+        head,
+        &base,
+    )
+    .await?;
 
     let mut list = ListCommits::new(RepoRef::Id(repo), Some(head_commit.clone()));
     list.exclude = vec![base_commit.clone()];
@@ -196,7 +265,9 @@ async fn prepare(
     };
     Ok(Prepared {
         repo,
+        head_repo: cross.clone(),
         suggestion: PullSuggestion {
+            head_repo: cross.map(|(_, label)| label),
             head: head.to_owned(),
             base,
             title,
@@ -231,6 +302,7 @@ pub async fn suggest_pull_request(
         actor,
         &granted,
         &input.repo,
+        input.head_repo.as_ref(),
         &input.head,
         input.base.as_deref(),
     )
@@ -264,10 +336,12 @@ pub async fn create_pull_request(
         actor,
         &granted,
         &input.repo,
+        input.head_repo.as_ref(),
         &input.head,
         input.base.as_deref(),
     )
     .await?;
+    let head_repo = prepared.head_repo;
     let s = prepared.suggestion;
     if s.merge_base.is_none() {
         return Err(Error::invalid("base", pull_codes::NO_MERGE_BASE));
@@ -288,7 +362,8 @@ pub async fn create_pull_request(
     let granted = resolver
         .authorize(Db::Tx(uow.tx()), row, Wanted::read(super::UNIT))
         .await?;
-    if store::find_open_pair(uow.tx(), repo, &s.head, &s.base)
+    let head_repo_id = head_repo.as_ref().map(|(id, _)| *id);
+    if store::find_open_pair(uow.tx(), repo, head_repo_id, &s.head, &s.base)
         .await?
         .is_some()
     {
@@ -315,6 +390,7 @@ pub async fn create_pull_request(
             base_commit: &s.base_commit,
             merge_base: s.merge_base.as_deref(),
             is_draft: input.draft,
+            head_repository: head_repo.as_ref().map(|(id, label)| (*id, label.as_str())),
         },
     )
     .await?;

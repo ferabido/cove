@@ -193,6 +193,10 @@
         "$ref": "#/$defs/Untrusted",
         "description": "The body (user content), cut when long."
       },
+      "checkout": {
+        "description": "How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`.",
+        "type": "string"
+      },
       "checks": {
         "$ref": "#/$defs/ChecksView",
         "description": "The commit statuses of the head commit."
@@ -213,6 +217,14 @@
       "head": {
         "$ref": "#/$defs/BranchView",
         "description": "The head branch."
+      },
+      "head_repository": {
+        "description": "The fork the head branch is in as `owner/name`; absent when it is in this repository.",
+        "type": "string"
+      },
+      "head_repository_deleted": {
+        "description": "The head repository was deleted; the pull request stays at its last head.",
+        "type": "boolean"
       },
       "id": {
         "description": "The id (the issue's id).",
@@ -278,6 +290,8 @@
       "base",
       "mergeability",
       "reference",
+      "head_repository_deleted",
+      "checkout",
       "checks",
       "comment_count",
       "labels",

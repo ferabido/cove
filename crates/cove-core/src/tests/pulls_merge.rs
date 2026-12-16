@@ -585,6 +585,7 @@ async fn the_protection_hook_is_asked_for_the_base_and_the_deleted_head() {
         &actor,
         pulls::CreatePullRequest {
             repo: repo_ref.clone(),
+            head_repo: None,
             head: "feature".into(),
             base: None,
             title: None,
@@ -792,6 +793,7 @@ async fn manual_merge(w: &World, head: &str, style: MergeStyle) -> String {
             cove_git::write::MergeBranches {
                 base_branch: "main".into(),
                 head_branch: head.into(),
+                head_ref: None,
                 style: match style {
                     MergeStyle::Merge => cove_git::write::MergeStyle::Merge,
                     _ => cove_git::write::MergeStyle::FastForwardOnly,
@@ -874,6 +876,7 @@ async fn a_merge_closes_the_issues_the_title_and_body_name_but_only_into_the_def
         &w.alice,
         pulls::CreatePullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: "feature".into(),
             base: None,
             title: Some(format!("Fixes #{one}")),
@@ -912,6 +915,7 @@ async fn a_merge_closes_the_issues_the_title_and_body_name_but_only_into_the_def
         &w.alice,
         pulls::CreatePullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: "feature".into(),
             base: Some("release".into()),
             title: None,
@@ -953,6 +957,7 @@ async fn the_commit_messages_of_a_squash_close_issues_and_the_mergers_permission
         &w.alice,
         pulls::CreatePullRequest {
             repo: w.repo.clone(),
+            head_repo: None,
             head: {
                 w.branch("feature", "f1.txt", "one\n", "Add f1").await;
                 "feature".into()

@@ -170,13 +170,25 @@ pub(crate) fn head_view(header: &RepoHeader, pull: &PullRequest, tab: Tab, can_e
         state_label: i18n::t(label).into_owned(),
         state_icon: icon,
         state_class: class,
-        head_url: (!pull.head_deleted).then(|| {
-            header.path(&format!(
-                "/src/branch/{}",
+        head_url: match &pull.head_repository {
+            // Another repository: its branch page, unless the fork is gone.
+            Some(from) if from.deleted => None,
+            Some(from) => Some(format!(
+                "/{}/src/branch/{}",
+                from.full_name,
                 crate::code_pages::enc_path(&pull.head_branch)
-            ))
-        }),
-        head_branch: pull.head_branch.clone(),
+            )),
+            None => (!pull.head_deleted).then(|| {
+                header.path(&format!(
+                    "/src/branch/{}",
+                    crate::code_pages::enc_path(&pull.head_branch)
+                ))
+            }),
+        },
+        head_branch: match &pull.head_repository {
+            Some(from) => format!("{}:{}", from.full_name, pull.head_branch),
+            None => pull.head_branch.clone(),
+        },
         base_url: header.path(&format!(
             "/src/branch/{}",
             crate::code_pages::enc_path(&pull.base_branch)
@@ -233,7 +245,11 @@ pub(crate) async fn load(
         .await
         .ok();
     // A finished pull request keeps its stored head state, so ask for the branch itself.
-    let branch_exists = if pull.pull_state != PullState::Open && header.can_write && !header.archived {
+    let branch_exists = if pull.pull_state != PullState::Open
+        && header.can_write
+        && !header.archived
+        && pull.head_repository.is_none()
+    {
         let list = cove_core::code::list_branches(
             ctx,
             actor,

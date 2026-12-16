@@ -238,6 +238,7 @@ async fn pull_request_pages() {
             &alice,
             CreatePullRequest {
                 repo: RepoRef::name(&h.owner, "reference"),
+                head_repo: None,
                 head: (*head).to_owned(),
                 base: Some("main".to_owned()),
                 title: Some(format!("Pull request {i}")),

@@ -533,6 +533,7 @@ async fn pull_form(
         viewer.actor(),
         SuggestPullRequest {
             repo: header.repo_ref(),
+            head_repo: None,
             head: head.to_owned(),
             base: Some(base.to_owned()),
         },
@@ -587,6 +588,7 @@ async fn create_pull(
         user.actor(),
         CreatePullRequest {
             repo: RepoRef::name(owner.clone(), name.clone()),
+            head_repo: None,
             head: head.clone(),
             base: Some(base.clone()),
             title: Some(title.clone()),

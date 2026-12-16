@@ -339,6 +339,7 @@ async fn the_protection_hook_is_asked_for_the_head_branch() {
         &actor,
         pulls::CreatePullRequest {
             repo: repo_ref.clone(),
+            head_repo: None,
             head: "feature".into(),
             base: None,
             title: None,
