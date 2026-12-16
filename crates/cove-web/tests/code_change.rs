@@ -5,13 +5,11 @@ mod history_support;
 
 use cove_core::Actor;
 use cove_core::code::{self, ReadFile};
-use cove_core::protection::{CreateProtectionRule, RuleKind, create_protection_rule};
 use cove_core::repos::RepoRef;
 use cove_test::TestClient;
 use history_support::{sign_in, world};
 
 const NOTES: &str = "docs/notes.txt";
-const EDIT: &str = "/alice/hist/_edit/branch/main/docs/notes.txt";
 
 async fn read(w: &history_support::World, rev: &str, path: &str) -> Option<String> {
     code::read_file(
@@ -41,7 +39,7 @@ async fn blob_of(client: &TestClient, url: &str) -> String {
     page.attr("input[name=blob]", "value").expect("a blob field")
 }
 
-fn commit_fields<'a>(message: &'a str) -> Vec<(&'a str, &'a str)> {
+fn commit_fields(message: &str) -> Vec<(&str, &str)> {
     vec![
         ("message", message),
         ("description", ""),
@@ -184,4 +182,3 @@ async fn several_files_are_uploaded_in_one_commit() {
     assert_eq!(read(&w, "main", "evil/b.bin").await, None);
     w.server.shutdown().await;
 }
-

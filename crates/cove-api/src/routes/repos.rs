@@ -1,7 +1,7 @@
 //! Repositories: create, get, edit, delete and list.
 
 use axum::extract::{Path, State};
-use cove_core::code_write::{InitializeRepository, initialize_repository};
+use cove_core::code_write::{RepositoryInit, create_initialized_repository};
 use cove_core::orgs;
 use cove_core::repos::{
     self, CreateRepository, ObjectFormat, RepoRef, Repository, RepositoryQuery, UpdateRepository, Visibility,
@@ -68,7 +68,22 @@ async fn create(api: &Api, actor: &Actor, owner: Option<UserRef>, body: &[u8]) -
         Some(false) => Visibility::Public,
         _ => Visibility::Private,
     };
-    let made = repos::create_repository(
+    let init = RepositoryInit {
+        readme: input.auto_init,
+        gitignore: if input.auto_init {
+            input
+                .gitignores
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect()
+        } else {
+            Vec::new()
+        },
+        license: Some(input.license).filter(|l| input.auto_init && !l.is_empty()),
+    };
+    let result = create_initialized_repository(
         &api.ctx,
         actor,
         CreateRepository {
@@ -79,35 +94,9 @@ async fn create(api: &Api, actor: &Actor, owner: Option<UserRef>, body: &[u8]) -
             object_format,
             default_branch: Some(input.default_branch).filter(|b| !b.is_empty()),
         },
+        init,
     )
     .await?;
-    let mut result = made;
-    if input.auto_init {
-        let init = InitializeRepository {
-            repo: RepoRef::Id(result.id),
-            readme: true,
-            gitignore: input
-                .gitignores
-                .split(',')
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            license: Some(input.license).filter(|l| !l.is_empty()),
-            copyright_holder: None,
-            default_branch: None,
-            message: None,
-        };
-        if let Err(error) = initialize_repository(&api.ctx, actor, init).await {
-            // Gitea leaves nothing behind when the initial commit fails: the new (still empty) repository
-            // goes to the trash again.
-            if let Err(cleanup) = repos::delete_repository(&api.ctx, actor, RepoRef::Id(result.id)).await {
-                tracing::warn!(%cleanup, repo = %result.id, "cannot remove the repository whose initial commit failed");
-            }
-            return Err(error.into());
-        }
-        result = repos::get_repository(&api.ctx, actor, RepoRef::Id(result.id)).await?;
-    }
     Ok(created(&repository(&Urls::new(api), &result)))
 }
 

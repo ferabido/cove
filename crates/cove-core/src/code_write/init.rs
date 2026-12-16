@@ -262,6 +262,81 @@ pub async fn initialize_repository(
     }
 }
 
+/// What a new repository starts with (E07.30): the options of the "new repository" form and of
+/// `auto_init` in the REST API.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepositoryInit {
+    /// Write a `README.md`.
+    pub readme: bool,
+    /// `.gitignore` templates by name (see [`init_templates`]).
+    pub gitignore: Vec<String>,
+    /// A license template by SPDX id.
+    pub license: Option<String>,
+}
+
+impl RepositoryInit {
+    /// Nothing is asked for: the repository stays empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.readme && self.gitignore.is_empty() && self.license.is_none()
+    }
+}
+
+/// Creates a repository and, when `init` asks for something, its first commit (E07.30). The options are
+/// checked **before** the repository is created, so a mistake in them leaves nothing behind; when the
+/// commit still fails, the new (empty) repository is deleted again. The default branch of `input` is the
+/// branch of the first commit.
+///
+/// Errors: those of [`repos::create_repository`] and [`initialize_repository`] (`Invalid` on `gitignore[n]`
+/// and `license`: `unknown`).
+pub async fn create_initialized_repository(
+    ctx: &Ctx,
+    actor: &Actor,
+    input: repos::CreateRepository,
+    init: RepositoryInit,
+) -> Result<repos::Repository, Error> {
+    if init.is_empty() {
+        return repos::create_repository(ctx, actor, input).await;
+    }
+    let mut fields = Vec::new();
+    for (n, name) in init.gitignore.iter().enumerate() {
+        if !GITIGNORE
+            .iter()
+            .any(|(known, _)| known.eq_ignore_ascii_case(name))
+        {
+            fields.push(FieldError::new(format!("gitignore[{n}]"), base_codes::UNKNOWN));
+        }
+    }
+    if let Some(spdx) = &init.license
+        && !LICENSES
+            .iter()
+            .any(|(known, ..)| known.eq_ignore_ascii_case(spdx))
+    {
+        fields.push(FieldError::new("license", base_codes::UNKNOWN));
+    }
+    if !fields.is_empty() {
+        return Err(Error::Invalid { fields });
+    }
+    let made = repos::create_repository(ctx, actor, input).await?;
+    let request = InitializeRepository {
+        repo: RepoRef::Id(made.id),
+        readme: init.readme,
+        gitignore: init.gitignore,
+        license: init.license,
+        copyright_holder: None,
+        default_branch: None,
+        message: None,
+    };
+    if let Err(error) = initialize_repository(ctx, actor, request).await {
+        // Nothing is left behind when the initial commit fails (as Gitea does).
+        if let Err(cleanup) = repos::delete_repository(ctx, actor, RepoRef::Id(made.id)).await {
+            tracing::warn!(%cleanup, repo = %made.id, "cannot remove the repository whose initial commit failed");
+        }
+        return Err(error);
+    }
+    repos::get_repository(ctx, actor, RepoRef::Id(made.id)).await
+}
+
 fn readme(name: &str, description: &str) -> String {
     let description = description.trim();
     if description.is_empty() {

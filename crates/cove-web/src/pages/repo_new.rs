@@ -1,5 +1,6 @@
 //! The new repository form `/repo/new` (E08.5) on the repository service: owner (the user or an
-//! organization they own), name, description, visibility and default branch. Field errors come from the
+//! organization they own), name, description, visibility, default branch and the initialization options
+//! (README, `.gitignore` templates, license; E07.30), which make the first commit. Field errors come from the
 //! service's codes. A created repository leads back to the dashboard, which announces it.
 
 use askama::Template;
@@ -10,11 +11,11 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::SignedInUser;
+use cove_core::code_write::{self, RepositoryInit};
 use cove_core::orgs::{self, OrganizationQuery};
-use cove_core::repos::{self, CreateRepository, DEFAULT_BRANCH, Visibility};
+use cove_core::repos::{CreateRepository, DEFAULT_BRANCH, Visibility};
 use cove_core::users::UserRef;
 use cove_core::{Ctx, Error, PageRequest, codes};
-use serde::Deserialize;
 
 use super::shell::Shell;
 use crate::i18n;
@@ -39,6 +40,8 @@ struct Errors {
     name: Option<String>,
     description: Option<String>,
     default_branch: Option<String>,
+    gitignore: Option<String>,
+    license: Option<String>,
 }
 
 #[derive(Template)]
@@ -52,22 +55,47 @@ struct NewRepositoryPage {
     /// `private`, `internal` or `public`.
     visibility: &'static str,
     default_branch: String,
+    /// The initialization options (E07.30).
+    readme: bool,
+    templates: code_write::InitTemplates,
+    gitignore: Vec<String>,
+    license: String,
     errors: Errors,
     general_error: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+/// What the form posts. `gitignore` may repeat, so the body is read as pairs.
+#[derive(Default)]
 struct NewRepositoryForm {
-    #[serde(default)]
     owner: String,
-    #[serde(default)]
     name: String,
-    #[serde(default)]
     description: String,
-    #[serde(default)]
     visibility: String,
-    #[serde(default)]
     default_branch: String,
+    readme: bool,
+    gitignore: Vec<String>,
+    license: String,
+}
+
+impl NewRepositoryForm {
+    fn parse(body: &[u8]) -> Option<NewRepositoryForm> {
+        let pairs: Vec<(String, String)> = serde_urlencoded::from_bytes(body).ok()?;
+        let mut form = NewRepositoryForm::default();
+        for (key, value) in pairs {
+            match key.as_str() {
+                "owner" => form.owner = value,
+                "name" => form.name = value,
+                "description" => form.description = value,
+                "visibility" => form.visibility = value,
+                "default_branch" => form.default_branch = value,
+                "readme" => form.readme = !value.is_empty() && value != "0",
+                "gitignore" if !value.trim().is_empty() => form.gitignore.push(value.trim().to_owned()),
+                "license" => form.license = value.trim().to_owned(),
+                _ => {}
+            }
+        }
+        Some(form)
+    }
 }
 
 /// The owners the user may create repositories for: themself first, then the organizations they own.
@@ -120,6 +148,10 @@ async fn page(State(ctx): State<Ctx>, user: SignedInUser, OriginalUri(uri): Orig
         description: String::new(),
         visibility: "private",
         default_branch: DEFAULT_BRANCH.to_owned(),
+        readme: false,
+        templates: code_write::init_templates(),
+        gitignore: Vec::new(),
+        license: String::new(),
         errors: Errors::default(),
         general_error: None,
     })
@@ -129,7 +161,7 @@ async fn submit(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Resp
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let Ok(form) = serde_urlencoded::from_bytes::<NewRepositoryForm>(&body) else {
+    let Some(form) = NewRepositoryForm::parse(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let locale = crate::i18n::current();
@@ -149,7 +181,12 @@ async fn submit(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Resp
     };
     let mut errors = Errors::default();
     let mut general = None;
-    match repos::create_repository(&ctx, user.actor(), input).await {
+    let init = RepositoryInit {
+        readme: form.readme,
+        gitignore: form.gitignore.clone(),
+        license: Some(form.license.clone()).filter(|l| !l.is_empty()),
+    };
+    match code_write::create_initialized_repository(&ctx, user.actor(), input, init).await {
         Ok(repo) => {
             let query =
                 serde_urlencoded::to_string([("created", repo.full_name.as_str())]).unwrap_or_default();
@@ -163,6 +200,8 @@ async fn submit(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Resp
                     "name" => errors.name = text,
                     "description" => errors.description = text,
                     "default_branch" => errors.default_branch = text,
+                    "license" => errors.license = text,
+                    name if name.starts_with("gitignore") => errors.gitignore = text,
                     _ => general = text,
                 }
             }
@@ -186,6 +225,10 @@ async fn submit(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Resp
             Visibility::Private => "private",
         },
         default_branch: form.default_branch,
+        readme: form.readme,
+        templates: code_write::init_templates(),
+        gitignore: form.gitignore,
+        license: form.license,
         errors,
         general_error: general,
     });

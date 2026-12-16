@@ -39,6 +39,31 @@
 <input class="input input-mono" id="default_branch" name="default_branch" value="{{ default_branch }}" autocomplete="off" spellcheck="false" maxlength="255"{% if errors.default_branch.is_some() %} aria-invalid="true" aria-describedby="default_branch-error"{% endif %}>
 {%- if let Some(error) = errors.default_branch %}<p class="field-error" id="default_branch-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
 </div>
+<fieldset class="fieldset" id="init-options">
+<legend class="label">{{ crate::i18n::t("repo_new.init") }}</legend>
+<p class="hint">{{ crate::i18n::t("repo_new.init_hint") }}</p>
+<label class="check"><input type="checkbox" name="readme" value="1"{% if readme %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo_new.readme") }}</span><span class="hint">{{ crate::i18n::t("repo_new.readme_hint") }}</span></span></label>
+<div class="field">
+<label class="label" for="gitignore">{{ crate::i18n::t("repo_new.gitignore") }}</label>
+<select class="select" id="gitignore" name="gitignore" multiple size="6"{% if errors.gitignore.is_some() %} aria-invalid="true" aria-describedby="gitignore-error"{% endif %}>
+{%- for template in templates.gitignore %}
+<option value="{{ template }}"{% if gitignore.contains(&template.to_string()) %} selected{% endif %}>{{ template }}</option>
+{%- endfor %}
+</select>
+{%- if let Some(error) = errors.gitignore %}<p class="field-error" id="gitignore-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("repo_new.gitignore_hint") }}</p>
+</div>
+<div class="field">
+<label class="label" for="license">{{ crate::i18n::t("repo_new.license") }}</label>
+<select class="select" id="license" name="license"{% if errors.license.is_some() %} aria-invalid="true" aria-describedby="license-error"{% endif %}>
+<option value="">{{ crate::i18n::t("repo_new.no_license") }}</option>
+{%- for template in templates.licenses %}
+<option value="{{ template.spdx }}"{% if license == template.spdx %} selected{% endif %}>{{ template.name }}</option>
+{%- endfor %}
+</select>
+{%- if let Some(error) = errors.license %}<p class="field-error" id="license-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+</fieldset>
 <div class="form-actions">
 <button class="btn btn-primary" type="submit">{{ crate::i18n::t("repo_new.submit") }}</button>
 <a class="btn" href="/">{{ crate::i18n::t("repo_new.cancel") }}</a>

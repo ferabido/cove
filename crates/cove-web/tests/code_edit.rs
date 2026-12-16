@@ -41,7 +41,7 @@ async fn blob_of(client: &TestClient, url: &str) -> String {
     page.attr("input[name=blob]", "value").expect("a blob field")
 }
 
-fn commit_fields<'a>(message: &'a str) -> Vec<(&'a str, &'a str)> {
+fn commit_fields(message: &str) -> Vec<(&str, &str)> {
     vec![
         ("message", message),
         ("description", ""),
@@ -219,4 +219,3 @@ async fn only_writers_see_the_buttons_and_reach_the_pages() {
     );
     w.server.shutdown().await;
 }
-

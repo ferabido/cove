@@ -62,8 +62,8 @@ use cove_git::write::{Identity, WriteError};
 use cove_store::ids::{RepoId, UserId};
 use cove_store::users as user_store;
 pub use init::{
-    InitTemplates, InitializeRepository, InitializeResult, LicenseTemplate, init_templates,
-    initialize_repository,
+    InitTemplates, InitializeRepository, InitializeResult, LicenseTemplate, RepositoryInit,
+    create_initialized_repository, init_templates, initialize_repository,
 };
 pub use patch::{
     ApplyPatch, CheckPatch, HunkReject, PatchFileResult, PatchFileState, PatchOutcome, PatchReport,

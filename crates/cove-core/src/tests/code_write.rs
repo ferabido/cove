@@ -1163,3 +1163,100 @@ async fn a_patch_is_checked_applied_or_rejected_without_writing() {
         Error::Forbidden
     );
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Creating with initialization options (E07.30)
+
+#[tokio::test]
+async fn a_repository_is_created_with_its_first_commit_or_not_at_all() {
+    use crate::code_write::{RepositoryInit, create_initialized_repository};
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let new = |name: &str| CreateRepository {
+        name: name.into(),
+        default_branch: Some("trunk".into()),
+        ..Default::default()
+    };
+
+    // A mistake in the options leaves no repository behind.
+    let bad = RepositoryInit {
+        readme: true,
+        gitignore: vec!["NoSuchLanguage".into()],
+        license: Some("nope".into()),
+    };
+    let error = create_initialized_repository(f.ctx(), &alice, new("withinit"), bad)
+        .await
+        .unwrap_err();
+    let Error::Invalid { fields } = error else {
+        panic!("{error:?}")
+    };
+    assert_eq!(fields.len(), 2);
+    assert!(
+        repos::get_repository(f.ctx(), &alice, RepoRef::name("alice", "withinit"))
+            .await
+            .is_err()
+    );
+
+    let good = RepositoryInit {
+        readme: true,
+        gitignore: vec!["Rust".into()],
+        license: Some("MIT".into()),
+    };
+    let made = create_initialized_repository(f.ctx(), &alice, new("withinit"), good)
+        .await
+        .unwrap();
+    assert!(!made.empty);
+    assert_eq!(made.default_branch, "trunk");
+    let repo = RepoRef::Id(made.id);
+    assert!(
+        text(f.ctx(), &alice, &repo, "trunk", "LICENSE")
+            .await
+            .starts_with("MIT License")
+    );
+
+    // Without options the repository stays empty.
+    let plain = create_initialized_repository(f.ctx(), &alice, new("plain"), RepositoryInit::default())
+        .await
+        .unwrap();
+    assert!(plain.empty);
+}
+
+#[tokio::test]
+async fn raw_bytes_are_committed_as_they_are() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let created = repos::create_repository(
+        f.ctx(),
+        &alice,
+        CreateRepository {
+            name: "bytes".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let repo = RepoRef::Id(created.id);
+    let data = vec![0u8, 159, 146, 150, 255];
+    let op = FileOp::Write {
+        path: "blob.bin".into(),
+        content: FileData::Bytes(data.clone()),
+        mode: None,
+        expect: ExpectedFile::Absent,
+    };
+    let done = committed(f.ctx(), &alice, commit(&repo, "main", vec![op], "binary")).await;
+    assert_eq!(done.files.len(), 1);
+    let read = code::read_file(
+        f.ctx(),
+        &alice,
+        code::ReadFile {
+            repo,
+            rev: Some("main".into()),
+            path: "blob.bin".into(),
+            lines: None,
+            max_bytes: None,
+        },
+    )
+    .await;
+    // Binary content is not returned as text.
+    assert!(read.is_err() || read.unwrap().text.is_none());
+}
