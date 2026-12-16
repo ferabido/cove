@@ -27,6 +27,7 @@ mod my_issues;
 mod notifications;
 mod org_labels;
 mod orgs;
+mod palette;
 mod profile;
 mod projects;
 mod pull_files;
@@ -110,6 +111,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(repo_protection::routes())
         .merge(repo_settings::routes())
         .merge(sample::routes())
+        .merge(palette::routes())
         .merge(search::routes())
         .merge(search_code::routes())
         .merge(sessions::routes())

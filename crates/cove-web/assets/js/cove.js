@@ -4,6 +4,7 @@
 // - links inside [data-prefetch] are prefetched on hover or focus;
 // - links inside <main data-boost> swap the page in place (boost.js: instant navigation, view transition,
 //   history and scroll position);
+// - Ctrl+K opens the command palette and a few keys are shortcuts (palette.js);
 // - buttons with data-copy copy the value of an input (copy.js);
 // - buttons with data-webauthn run passkey and security key ceremonies (webauthn.js).
 // Modules are loaded through the import map of the base layout (bare specifiers "cove/<file>").
@@ -13,9 +14,11 @@ import { initPrefetch } from "cove/prefetch.js";
 import { initWebauthn } from "cove/webauthn.js";
 import { initCopy } from "cove/copy.js";
 import { initBoost } from "cove/boost.js";
+import { initPalette } from "cove/palette.js";
 
 initSwap(document);
 initBoost(document);
+initPalette(document);
 initPrefetch(document);
 initDefer(document);
 initWebauthn(document);

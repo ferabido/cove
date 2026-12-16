@@ -28,27 +28,28 @@ test("links inside the page swap it in place, with history and scroll restored",
   });
 
   const started = Date.now();
-  await page.locator("#main a.tab", { hasText: "Issues" }).first().click();
-  await expect(page).toHaveURL(new RegExp(`${repo}/issues`));
-  await expect(page.locator("#main")).toContainText("Issues");
+  await page.locator("#main a.tab", { hasText: "Milestones" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`${repo}/milestones`));
+  await expect(page.locator("#main")).toContainText("Milestones");
   expect(Date.now() - started, "click to new content").toBeLessThan(BUDGET_MS);
   expect(await page.evaluate(() => window.__marker)).toBe("same document");
-  await expect(page).toHaveTitle(/Issues/);
+  await expect(page).toHaveTitle(/Milestones/);
 
   // On to the labels, scrolled down a little first (the body is made tall enough to scroll).
   await page.evaluate(() => {
     document.body.style.minHeight = "4000px";
     window.scrollTo(0, 120);
   });
-  await page.locator("#main a.tab", { hasText: "Labels" }).first().click();
+  // dispatchEvent: a real click would scroll the link into view first.
+  await page.locator("#main a.tab", { hasText: "Labels" }).first().dispatchEvent("click");
   await expect(page).toHaveURL(new RegExp(`${repo}/labels`));
   await expect(page.locator("#new-label-form")).toBeVisible();
   expect(await page.evaluate(() => window.__marker)).toBe("same document");
   expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(0);
 
-  // Back to the issues with the scroll position of before, then to the code page and forward again.
+  // Back to the milestones with the scroll position of before, then to the code page and forward again.
   await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`${repo}/issues`));
+  await expect(page).toHaveURL(new RegExp(`${repo}/milestones`));
   await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(120);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${repo}$`));
@@ -61,9 +62,9 @@ test("links inside the page swap it in place, with history and scroll restored",
 test("a hover prefetches the link and a modified click is left to the browser", async ({ page, context }) => {
   await signIn(page);
   await page.goto(repo);
-  const tab = page.locator("#main a.tab", { hasText: "Issues" }).first();
+  const tab = page.locator("#main a.tab", { hasText: "Milestones" }).first();
   await tab.hover();
-  await expect(page.locator("head link[rel=prefetch][href$='/issues']")).toHaveCount(1);
+  await expect(page.locator("head link[rel=prefetch][href$='/milestones']")).toHaveCount(1);
 
   // Ctrl+click opens a tab (no in-place swap of this page).
   const opened = context.waitForEvent("page");

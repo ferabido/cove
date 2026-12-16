@@ -53,4 +53,50 @@
 <div class="container app-main{% if shell.narrow %} container-narrow{% endif %}">
 {% block page %}{% endblock %}
 </div>
+{%- if !shell.minimal %}
+<dialog id="palette" class="palette" aria-label="{{ crate::i18n::t("palette.title") }}" data-endpoint="/-/palette" data-none="{{ crate::i18n::t("palette.none") }}">
+<form method="dialog" class="palette-form" role="search">
+<input class="input palette-input" id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="{{ crate::i18n::t("palette.placeholder") }}" aria-label="{{ crate::i18n::t("palette.placeholder") }}" maxlength="100">
+</form>
+<ul class="palette-list" id="palette-list" role="listbox" aria-label="{{ crate::i18n::t("palette.results") }}"></ul>
+<p class="palette-hint muted">{{ crate::i18n::t("palette.hint") }}</p>
+<ul id="palette-actions" hidden>
+<li><a href="/search" data-kind="action">{{ crate::i18n::t("palette.action_search") }}</a></li>
+{%- if shell.user.is_some() %}
+<li><a href="/" data-kind="action">{{ crate::i18n::t("app.nav_dashboard") }}</a></li>
+<li><a href="/issues" data-kind="action">{{ crate::i18n::t("app.nav_issues") }}</a></li>
+<li><a href="/pulls" data-kind="action">{{ crate::i18n::t("app.nav_pulls") }}</a></li>
+<li><a href="/notifications" data-kind="action">{{ crate::i18n::t("app.nav_notifications") }}</a></li>
+<li><a href="/repo/new" data-kind="action">{{ crate::i18n::t("app.nav_new_repository") }}</a></li>
+<li><a href="/user/settings" data-kind="action">{{ crate::i18n::t("app.nav_settings") }}</a></li>
+{%- endif %}
+<li><a href="#" data-action="theme" data-kind="action">{{ crate::i18n::t("palette.action_theme") }}</a></li>
+<li><a href="#" data-action="shortcuts" data-kind="action">{{ crate::i18n::t("palette.action_shortcuts") }}</a></li>
+</ul>
+<ul id="palette-kinds" hidden>
+<li data-kind="repository">{{ crate::i18n::t("palette.kind_repository") }}</li>
+<li data-kind="issue">{{ crate::i18n::t("palette.kind_issue") }}</li>
+<li data-kind="pull_request">{{ crate::i18n::t("palette.kind_pull_request") }}</li>
+<li data-kind="user">{{ crate::i18n::t("palette.kind_user") }}</li>
+<li data-kind="organization">{{ crate::i18n::t("palette.kind_organization") }}</li>
+<li data-kind="file">{{ crate::i18n::t("palette.kind_file") }}</li>
+<li data-kind="branch">{{ crate::i18n::t("palette.kind_branch") }}</li>
+<li data-kind="action">{{ crate::i18n::t("palette.kind_action") }}</li>
+</ul>
+</dialog>
+<dialog id="shortcuts" class="palette" aria-labelledby="shortcuts-title">
+<h2 id="shortcuts-title">{{ crate::i18n::t("palette.shortcuts_title") }}</h2>
+<table class="shortcuts-table"><tbody>
+<tr><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td>{{ crate::i18n::t("palette.key_palette") }}</td></tr>
+<tr><td><kbd>/</kbd></td><td>{{ crate::i18n::t("palette.key_search") }}</td></tr>
+<tr><td><kbd>g</kbd> <kbd>d</kbd></td><td>{{ crate::i18n::t("palette.key_dashboard") }}</td></tr>
+<tr><td><kbd>g</kbd> <kbd>i</kbd></td><td>{{ crate::i18n::t("palette.key_issues") }}</td></tr>
+<tr><td><kbd>g</kbd> <kbd>p</kbd></td><td>{{ crate::i18n::t("palette.key_pulls") }}</td></tr>
+<tr><td><kbd>g</kbd> <kbd>n</kbd></td><td>{{ crate::i18n::t("palette.key_notifications") }}</td></tr>
+<tr><td><kbd>?</kbd></td><td>{{ crate::i18n::t("palette.key_help") }}</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>{{ crate::i18n::t("palette.key_close") }}</td></tr>
+</tbody></table>
+<form method="dialog"><button class="btn" type="submit" id="shortcuts-close">{{ crate::i18n::t("palette.close") }}</button></form>
+</dialog>
+{%- endif %}
 {% endblock %}

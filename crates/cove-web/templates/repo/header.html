@@ -1,6 +1,6 @@
 {#- The header of a repository page; the page struct has a field `repo: RepoHeader`. -#}
 {% import "layout/macros.html" as m %}
-<div class="repo-header" id="repo-header">
+<div class="repo-header" id="repo-header" data-repo="{{ repo.owner }}/{{ repo.name }}">
 <h1 class="repo-title">{{ m::icon("book-marked") }}<a href="/{{ repo.owner }}">{{ repo.owner }}</a><span class="muted">/</span><a href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.name }}</a>
 <span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
 {%- if repo.archived %}<span class="badge">{{ crate::i18n::t("repo.archived") }}</span>{%- endif %}

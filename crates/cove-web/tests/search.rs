@@ -301,3 +301,70 @@ async fn one_repository_is_searched_live_with_filters() {
         .await
         .assert_exists("#repo-search-q");
 }
+
+#[tokio::test]
+async fn the_palette_answers_with_what_the_viewer_may_read() {
+    let server = world().await;
+    let ctx = server.services();
+    write_code(ctx, "demo").await;
+    write_code(ctx, "secret").await;
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    let json = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+    let titles = |value: &serde_json::Value| -> Vec<String> {
+        value["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| format!("{}:{}", i["kind"].as_str().unwrap(), i["title"].as_str().unwrap()))
+            .collect()
+    };
+    let mine = json(alice.get("/-/palette?q=demo&repo=alice/demo").await.text());
+    assert!(
+        titles(&mine).contains(&"repository:alice/demo".to_owned()),
+        "{mine}"
+    );
+    let files = json(alice.get("/-/palette?q=a.rs&repo=alice/demo").await.text());
+    assert!(titles(&files).contains(&"file:src/a.rs".to_owned()), "{files}");
+    let branches = json(alice.get("/-/palette?q=mai&repo=alice/demo").await.text());
+    assert!(
+        titles(&branches).contains(&"branch:main".to_owned()),
+        "{branches}"
+    );
+    let issues = json(alice.get("/-/palette?q=crash").await.text());
+    assert_eq!(
+        titles(&issues).iter().filter(|t| t.starts_with("issue:")).count(),
+        2
+    );
+
+    // Outsiders get neither the private repository nor its files and issues; an empty query gives nothing.
+    let anonymous = server.client();
+    for url in [
+        "/-/palette?q=secret&repo=alice/secret",
+        "/-/palette?q=a.rs&repo=alice/secret",
+        "/-/palette?q=crash",
+    ] {
+        let value = json(anonymous.get(url).await.text());
+        assert!(
+            titles(&value)
+                .iter()
+                .all(|t| !t.contains("secret") && !t.contains("src/a.rs")),
+            "{url}: {value}"
+        );
+    }
+    assert!(
+        json(alice.get("/-/palette?q=").await.text())["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // Every page carries the dialogs for signed-in and anonymous visitors.
+    let page = alice.get_page("/").await;
+    page.assert_exists("dialog#palette #palette-input");
+    page.assert_exists("dialog#shortcuts");
+    anonymous
+        .get_page("/search")
+        .await
+        .assert_exists("dialog#palette");
+}
