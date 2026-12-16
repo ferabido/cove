@@ -23,6 +23,7 @@ mod issues_extras;
 mod issues_organize;
 mod issues_planning;
 mod jobs;
+mod languages;
 mod last_commits;
 mod mail_accounts;
 mod mail_notifications;

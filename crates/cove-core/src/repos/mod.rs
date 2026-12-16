@@ -171,6 +171,9 @@ pub struct Repository {
     pub clone_urls: CloneUrls,
     /// What the actor may do with it.
     pub permission: RepoAccess,
+    /// The languages of the default branch ([`crate::languages`]); `None` until the job has run (a new or
+    /// empty repository, or one pushed to a moment ago).
+    pub languages: Option<crate::languages::LanguageStats>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When its settings last changed.
@@ -861,6 +864,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
             ssh: ctx.ssh_clone_url(&row.owner_name, &row.name),
         },
         permission: granted.level(),
+        languages: crate::languages::parse(&row.languages),
         created_at: row.created_at,
         updated_at: row.updated_at,
     })

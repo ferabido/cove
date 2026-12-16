@@ -488,10 +488,11 @@ pub(crate) async fn build_ctx(
     let repos = RepoStorage::new(git.clone(), data_dir.repos_dir(), data_dir.trash_dir());
     // A configured base URL wins; else the one the web setup stored; else one derived from the address.
     let notifier = Notifier::new();
+    let languages = cove_core::languages::LanguageTracker::new();
     let mut builder = Ctx::builder(store.clone())
         .repositories(repos)
         .fallback_base_url(base_url(settings, addr))
-        .events(event_bus(observer, &notifier))
+        .events(event_bus(observer, &notifier, &languages))
         .sign_in_limits(sign_in_limits(settings))
         .mail(crate::mail::policy(settings))
         .ui(settings.ui.policy())
@@ -525,6 +526,7 @@ pub(crate) async fn build_ctx(
         );
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
+    languages.bind(&ctx);
     // Notification e-mails hang on the fan-out (E13.4); the sink does nothing while `mail.enabled` is off.
     cove_core::mail::attach(&notifier, &ctx);
     Ok((ctx, git))
@@ -648,7 +650,11 @@ fn mcp_config(settings: &Settings, base_url: String) -> McpConfig {
 
 /// The event bus with the subscribers of this instance, registered once at start (docs/dev/services.md).
 /// The notification fan-out registers here (E13.2); statistics, webhooks and the agent event feed follow.
-fn event_bus(observer: Option<EventObserver>, notifier: &Notifier) -> EventBus {
+fn event_bus(
+    observer: Option<EventObserver>,
+    notifier: &Notifier,
+    languages: &cove_core::languages::LanguageTracker,
+) -> EventBus {
     let mut builder = EventBus::builder().inline("log", |envelope| {
         tracing::debug!(
             event = envelope.event.kind(),
@@ -663,7 +669,7 @@ fn event_bus(observer: Option<EventObserver>, notifier: &Notifier) -> EventBus {
             Ok(())
         });
     }
-    notifier.subscribe(builder).build()
+    languages.subscribe(notifier.subscribe(builder)).build()
 }
 
 #[cfg(test)]

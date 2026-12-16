@@ -172,6 +172,8 @@ struct TreePage {
     reload_url: String,
     next_url: Option<String>,
     readme: Option<Readme>,
+    /// The language bar (home page only; empty when there is nothing to show).
+    language_bar: String,
 }
 
 struct LatestCommit {
@@ -335,6 +337,11 @@ async fn directory_page(
         reload_url: deferred_url,
         next_url,
         readme,
+        language_bar: if params.home {
+            super::languages::language_bar(target.header.languages.as_ref())
+        } else {
+            String::new()
+        },
     };
     // A page that still lacks the last commits is not final: it must not be revalidated into a 304.
     finish(render(&page), (!incomplete).then_some(tag))

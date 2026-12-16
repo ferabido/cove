@@ -46,6 +46,11 @@
 {%- endif %}
 </div>
 </section>
+{%- if !language_bar.is_empty() %}
+<section class="box languages" id="languages" aria-label="{{ crate::i18n::t("code.languages_title") }}">
+<div class="box-body">{{ language_bar|safe }}</div>
+</section>
+{%- endif %}
 {%- if let Some(readme) = readme %}
 <section class="box readme" id="readme" aria-label="{{ readme.name }}">
 <div class="box-header"><h2>{{ m::icon("file") }}<a href="{{ readme.url }}">{{ readme.name }}</a></h2></div>

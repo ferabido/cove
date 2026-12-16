@@ -30,7 +30,7 @@ macro_rules! repo_columns {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
          r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.created_at, r.updated_at, \
-         r.pushed_at, r.star_count"
+         r.pushed_at, r.star_count, r.languages"
     };
 }
 
@@ -108,6 +108,9 @@ pub struct RepoRow {
     pub pushed_at: Option<Timestamp>,
     /// How many users starred it (`0052_stars.sql`).
     pub star_count: i64,
+    /// The language statistics as JSON text, empty until computed (`0065_repository_languages.sql`; the
+    /// format is owned by `cove_core::languages`).
+    pub languages: String,
 }
 
 /// What one user (the viewer of a query) holds on a repository besides owning it.
@@ -205,6 +208,17 @@ pub async fn name_taken<'e>(
     .fetch_one(executor)
     .await?;
     Ok(taken)
+}
+
+/// Stores the language statistics of a repository (JSON text, or empty to forget them). The repository's
+/// `updated_at` stays as it is. Returns whether the repository exists.
+pub async fn set_languages(tx: &mut WriteTx, id: RepoId, languages: &str) -> Result<bool, StoreError> {
+    let done = sqlx::query("UPDATE repositories SET languages = $2 WHERE id = $1")
+        .bind(id)
+        .bind(languages)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() > 0)
 }
 
 /// The repository with this id.

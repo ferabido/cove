@@ -76,6 +76,7 @@ use crate::pages::shell::Shell;
 
 pub(crate) mod file;
 mod home;
+pub(crate) mod languages;
 pub(crate) mod raw;
 mod refs;
 mod tree;
@@ -418,6 +419,10 @@ pub(crate) fn page_key(shell: &Shell, repo: &RepoHeader, uri: &str) -> String {
         repo.description.clone(),
         repo.owner.clone(),
         repo.name.clone(),
+        // The language bar of the home page is not derived from the commit being shown.
+        repo.languages
+            .as_ref()
+            .map_or(String::new(), |l| l.commit.clone()),
     ]
     .join("|")
 }

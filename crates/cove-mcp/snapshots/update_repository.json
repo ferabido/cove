@@ -64,6 +64,31 @@
   },
   "output": {
     "$defs": {
+      "LanguageView": {
+        "description": "A language of a repository.",
+        "properties": {
+          "bytes": {
+            "description": "The size of its files in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The language's name.",
+            "type": "string"
+          },
+          "percent": {
+            "description": "Its share of the counted code, in percent.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "percent",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "ObjectFormatArg": {
         "description": "The hash algorithm of a repository's object names.",
         "enum": [
@@ -155,6 +180,13 @@
       "id": {
         "description": "The stable id.",
         "type": "integer"
+      },
+      "languages": {
+        "description": "The languages of the default branch, largest first (at most 8); absent until they are computed\n(after the first push, within seconds).",
+        "items": {
+          "$ref": "#/$defs/LanguageView"
+        },
+        "type": "array"
       },
       "name": {
         "description": "The repository's name.",

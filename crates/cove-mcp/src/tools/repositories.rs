@@ -300,11 +300,29 @@ pub struct RepositoryView {
     pub clone_url_ssh: String,
     /// What you may do with it.
     pub permission: Permission,
+    /// The languages of the default branch, largest first (at most 8); absent until they are computed
+    /// (after the first push, within seconds).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<LanguageView>,
     /// When it was created (RFC 3339, UTC).
     pub created_at: String,
     /// When its settings last changed (RFC 3339, UTC).
     pub updated_at: String,
 }
+
+/// A language of a repository.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LanguageView {
+    /// The language's name.
+    pub name: String,
+    /// Its share of the counted code, in percent.
+    pub percent: f64,
+    /// The size of its files in bytes.
+    pub bytes: u64,
+}
+
+/// The most languages a repository result lists.
+const LANGUAGES_SHOWN: usize = 8;
 
 impl ToolOutput for RepositoryView {
     /// The root of the repository's files at its default branch.
@@ -342,6 +360,21 @@ impl From<Repository> for RepositoryView {
             clone_url_http: repo.clone_urls.http,
             clone_url_ssh: repo.clone_urls.ssh,
             permission: repo.permission.into(),
+            languages: repo
+                .languages
+                .iter()
+                .flat_map(|stats| {
+                    stats
+                        .languages
+                        .iter()
+                        .take(LANGUAGES_SHOWN)
+                        .map(|l| LanguageView {
+                            name: l.name.clone(),
+                            percent: stats.percent(l.bytes),
+                            bytes: l.bytes,
+                        })
+                })
+                .collect(),
             created_at: repo.created_at.to_string(),
             updated_at: repo.updated_at.to_string(),
         }
