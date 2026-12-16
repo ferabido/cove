@@ -583,6 +583,7 @@ fn references_are_linked_after_sanitizing_and_outside_code() {
             Some(format!("<a class=\"mention\" href=\"/{name}\">@{name}</a>"))
         }
         cove_markup::Reference::Issue(number) => Some(format!("<a href=\"/issues/{number}\">#{number}</a>")),
+        _ => None,
     });
     assert!(
         linked.contains("<a class=\"mention\" href=\"/alice\">@alice</a>,"),
