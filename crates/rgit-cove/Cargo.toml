@@ -64,5 +64,6 @@ rustls-native-certs = "0.8"
 
 [dev-dependencies]
 tempfile.workspace = true
+ring.workspace = true
 # The admin tests run the binary against a server of the harness (a cycle cargo allows for tests).
 cove-test.workspace = true

@@ -28,6 +28,8 @@ pub struct SessionRow {
     pub device: String,
     /// The client address at sign-in; empty when unknown.
     pub address: String,
+    /// How the user signed in: `local`, `password_source`, `provider` or `reverse_proxy` (E04.17).
+    pub sign_in_kind: String,
 }
 
 /// A session to insert.
@@ -45,13 +47,15 @@ pub struct NewSession<'a> {
     pub device: &'a str,
     /// The client address as text; empty when unknown.
     pub address: &'a str,
+    /// How the user signed in (`local`, `password_source`, `provider`, `reverse_proxy`).
+    pub sign_in_kind: &'a str,
 }
 
 /// Inserts a session and returns its id.
 pub async fn insert(tx: &mut WriteTx, session: &NewSession<'_>) -> Result<SessionId, StoreError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO sessions (user_id, session_hash, created_at, last_seen_at, expires_at, device, address) \
-         VALUES ($1, $2, $3, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO sessions (user_id, session_hash, created_at, last_seen_at, expires_at, device, address, sign_in_kind) \
+         VALUES ($1, $2, $3, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(session.user_id)
     .bind(session.session_hash)
@@ -59,6 +63,7 @@ pub async fn insert(tx: &mut WriteTx, session: &NewSession<'_>) -> Result<Sessio
     .bind(session.expires_at)
     .bind(session.device)
     .bind(session.address)
+    .bind(session.sign_in_kind)
     .fetch_one(tx)
     .await?;
     Ok(id)
@@ -82,7 +87,7 @@ pub async fn find_by_hash<'e>(
     session_hash: &str,
 ) -> Result<Option<SessionCandidate>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.device, s.address, u.is_admin AS owner_is_admin, \
+        "SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.device, s.address, s.sign_in_kind, u.is_admin AS owner_is_admin, \
          u.state AS owner_state FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.session_hash = $1 AND u.kind = 'user'",
     )
     .bind(session_hash)
@@ -97,7 +102,7 @@ pub async fn get<'e>(
     id: SessionId,
 ) -> Result<Option<SessionRow>, StoreError> {
     let row = sqlx::query_as(
-        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address FROM sessions WHERE id = $1",
+        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address, sign_in_kind FROM sessions WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(executor)
@@ -182,7 +187,7 @@ pub async fn list_of_user<'e>(
     limit: u32,
 ) -> Result<Vec<SessionRow>, StoreError> {
     let rows = sqlx::query_as(
-        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address FROM sessions \
+        "SELECT id, user_id, created_at, last_seen_at, expires_at, device, address, sign_in_kind FROM sessions \
          WHERE user_id = $1 AND expires_at > $2 AND last_seen_at > $3 \
          ORDER BY last_seen_at DESC, id DESC LIMIT $4",
     )

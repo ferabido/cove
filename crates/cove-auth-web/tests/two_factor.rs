@@ -2,11 +2,14 @@
 //! OAuth authorization endpoint needs the second factor too), the instance policy, and the JSON endpoints
 //! of the passkey sign-in.
 
-use cove_core::instance::{self, UpdateInstanceSettings};
+use cove_core::auth_sources::{self, CreateAuthSource, LdapConfig, LdapSecurity, SourceConfig, SourceKind};
+use cove_core::instance::{self, TwoFactorExternal, UpdateInstanceSettings};
 use cove_core::oauth::{self, CreateApplication};
 use cove_core::twofa;
 use cove_core::users::{self, CreateUser, UserRef};
 use cove_core::{Actor, Ctx};
+use cove_test::ldap_server::{LdapOptions, TestLdapServer};
+use cove_test::oidc_provider::{Algorithm, TestOidcProvider};
 use cove_test::{TestClient, TestResponse, TestServer};
 use ring::hmac;
 use serde_json::json;
@@ -331,4 +334,276 @@ async fn the_passkey_endpoints_hand_out_challenges_and_refuse_nonsense() {
     post("/user/login/second-factor/webauthn/options", json!({}))
         .await
         .assert_status(401);
+}
+
+// ---- E04.17: the second factor of sign-ins through authentication sources --------------------------------
+
+const PEOPLE: &str = "ou=people,dc=example,dc=org";
+const SERVICE_DN: &str = "cn=service,dc=example,dc=org";
+
+/// A server with a directory (LDAP) and an OpenID provider; one account of each (`ann` through the
+/// directory, `olga` through the provider) that has signed in once and then set up a second factor.
+struct External {
+    server: TestServer,
+    _ldap: TestLdapServer,
+    provider: TestOidcProvider,
+    oidc_source: i64,
+    ldap_secret: Vec<u8>,
+    oidc_secret: Vec<u8>,
+}
+
+async fn external() -> External {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    users::bootstrap_admin(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "root".into(),
+            email: "root@example.com".into(),
+            password: Some(PASSWORD.into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    cove_core::users::update_registration_settings(
+        ctx,
+        &Actor::System,
+        cove_core::users::UpdateRegistrationSettings {
+            policy: Some(cove_core::users::RegistrationPolicy::Open),
+            email_domains: None,
+        },
+    )
+    .await
+    .unwrap();
+    let ldap = TestLdapServer::start(LdapOptions::default()).await;
+    ldap.add(
+        SERVICE_DN,
+        &[("objectClass", &["organizationalRole"]), ("cn", &["service"])],
+        Some("svc-secret"),
+    );
+    ldap.add(
+        &format!("uid=ann,{PEOPLE}"),
+        &[
+            ("objectClass", &["inetOrgPerson"]),
+            ("uid", &["ann"]),
+            ("cn", &["Ann Example"]),
+            ("mail", &["ann@example.org"]),
+            ("entryUUID", &["uuid-ann"]),
+        ],
+        Some("ann-secret"),
+    );
+    let mut config = LdapConfig::new("127.0.0.1", PEOPLE);
+    config.port = ldap.port();
+    config.security = LdapSecurity::None;
+    config.bind_dn = Some(SERVICE_DN.into());
+    config.bind_password = Some("svc-secret".into());
+    config.timeout_secs = 5;
+    auth_sources::create_auth_source(
+        ctx,
+        &Actor::System,
+        CreateAuthSource {
+            name: "Directory".into(),
+            config: SourceConfig::Ldap(config),
+            enabled: true,
+        },
+    )
+    .await
+    .unwrap();
+
+    let provider = TestOidcProvider::start(Algorithm::Es256).await;
+    provider.set_user(json!({
+        "sub": "ext-1", "email": "olga@example.org", "email_verified": true,
+        "preferred_username": "olga", "name": "Olga Example"
+    }));
+    let mut settings = serde_json::Map::new();
+    settings.insert("provider".into(), json!("generic"));
+    settings.insert("issuer_url".into(), json!(provider.issuer()));
+    settings.insert("client_id".into(), json!(provider.client_id()));
+    settings.insert("client_secret".into(), json!(provider.client_secret()));
+    let oidc = auth_sources::create_auth_source(
+        ctx,
+        &Actor::System,
+        CreateAuthSource {
+            name: "Provider".into(),
+            config: SourceConfig::from_settings(SourceKind::Oidc, settings).unwrap(),
+            enabled: true,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut external = External {
+        server,
+        _ldap: ldap,
+        provider,
+        oidc_source: oidc.id,
+        ldap_secret: Vec::new(),
+        oidc_secret: Vec::new(),
+    };
+    // Both sign in once (no second factor yet), then set one up.
+    assert_eq!(external.ldap_sign_in(&external.server.client()).await, "/");
+    assert_eq!(external.oidc_sign_in(&external.server.client()).await, "/");
+    for (name, field) in [("ann", true), ("olga", false)] {
+        let ctx = external.server.services();
+        let actor = users::user_actor(ctx, &Actor::System, UserRef::Name(name.into()))
+            .await
+            .unwrap();
+        let (secret, _) = enrol(ctx, &actor).await;
+        if field {
+            external.ldap_secret = secret;
+        } else {
+            external.oidc_secret = secret;
+        }
+    }
+    external
+}
+
+impl External {
+    async fn set(&self, mode: TwoFactorExternal) {
+        instance::update_instance_settings(
+            self.server.services(),
+            &Actor::System,
+            UpdateInstanceSettings {
+                two_factor_external: Some(mode),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    /// The sign-in with the directory password: where the browser goes next.
+    async fn ldap_sign_in(&self, client: &TestClient) -> String {
+        let token = client.csrf_token("/user/login").await;
+        let response = client
+            .post_form_csrf(
+                "/user/login",
+                &token,
+                &[("login", "ann"), ("password", "ann-secret")],
+            )
+            .await;
+        response.assert_status(303);
+        let pending = set_cookie(&response, PENDING).is_some_and(|c| !c.contains("Max-Age=0"));
+        let session = set_cookie(&response, SESSION).is_some();
+        assert_ne!(pending, session, "either a pending sign-in or a session");
+        response.location().unwrap().to_owned()
+    }
+
+    /// The sign-in through the provider: where the browser goes next.
+    async fn oidc_sign_in(&self, client: &TestClient) -> String {
+        let start = client.get(&format!("/user/oauth2/{}", self.oidc_source)).await;
+        start.assert_status(303);
+        let location = start.location().unwrap().to_owned();
+        let url = self.provider.authorize(&location).await;
+        let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
+        let path = rest.find('/').map_or("/".to_owned(), |i| rest[i..].to_owned());
+        let response = client.get(&path).await;
+        response.assert_status(303);
+        let pending = set_cookie(&response, PENDING).is_some_and(|c| !c.contains("Max-Age=0"));
+        let session = set_cookie(&response, SESSION).is_some();
+        assert_ne!(pending, session, "either a pending sign-in or a session");
+        response.location().unwrap().to_owned()
+    }
+}
+
+const SECOND_STEP: &str = "/user/login/second-factor";
+
+#[tokio::test]
+async fn external_sign_ins_ask_for_the_second_factor_as_the_setting_says() {
+    let w = external().await;
+    // The default: password sources ask, providers leave it to the provider.
+    assert_eq!(
+        instance::get_instance_settings(w.server.services(), &Actor::System)
+            .await
+            .unwrap()
+            .two_factor_external,
+        TwoFactorExternal::Password
+    );
+    for (mode, ldap_asks, oidc_asks) in [
+        (TwoFactorExternal::Password, true, false),
+        (TwoFactorExternal::All, true, true),
+        (TwoFactorExternal::None, false, false),
+    ] {
+        w.set(mode).await;
+        let ldap = w.ldap_sign_in(&w.server.client()).await;
+        assert_eq!(ldap.starts_with(SECOND_STEP), ldap_asks, "{mode:?} ldap: {ldap}");
+        let oidc = w.oidc_sign_in(&w.server.client()).await;
+        assert_eq!(oidc.starts_with(SECOND_STEP), oidc_asks, "{mode:?} oidc: {oidc}");
+    }
+
+    // Answering the second step after the provider finishes the sign-in.
+    w.set(TwoFactorExternal::All).await;
+    let client = w.server.client();
+    let next = w.oidc_sign_in(&client).await;
+    assert_eq!(next, format!("{SECOND_STEP}?redirect_to=%2F"));
+    let answered = client
+        .submit_form(
+            SECOND_STEP,
+            SECOND_STEP,
+            &[("code", &code(&w.oidc_secret, 1)), ("redirect_to", "/")],
+        )
+        .await;
+    answered.assert_status(303);
+    assert!(set_cookie(&answered, SESSION).is_some());
+    let linked = client.get("/user/settings/linked").await;
+    assert_eq!(linked.status(), 200, "{:?}", linked.location());
+    // The same through the directory.
+    let client = w.server.client();
+    assert!(w.ldap_sign_in(&client).await.starts_with(SECOND_STEP));
+    client.get("/user/settings/linked").await.assert_status(303);
+    w.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_policy_of_the_instance_follows_the_kind_of_sign_in() {
+    let w = external().await;
+    let ctx = w.server.services();
+    // Two new people without a second factor: one from each kind of source.
+    let ldap_user = users::create_user(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "plain".to_owned(),
+            email: "plain@example.com".to_owned(),
+            password: Some(PASSWORD.into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    drop(ldap_user);
+    instance::update_instance_settings(
+        ctx,
+        &Actor::System,
+        UpdateInstanceSettings {
+            require_two_factor: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // Remove olga's and ann's second factors so only the policy decides.
+    for name in ["olga", "ann"] {
+        twofa::reset_two_factor(ctx, &Actor::System, UserRef::Name(name.into()))
+            .await
+            .unwrap();
+    }
+    for (mode, ldap_enrols, oidc_enrols) in [
+        (TwoFactorExternal::Password, true, false),
+        (TwoFactorExternal::All, true, true),
+        (TwoFactorExternal::None, false, false),
+    ] {
+        w.set(mode).await;
+        let ldap = w.server.client();
+        assert_eq!(w.ldap_sign_in(&ldap).await, "/");
+        let page = ldap.get("/user/settings/linked").await;
+        assert_eq!(page.status() == 303, ldap_enrols, "{mode:?} ldap");
+        let oidc = w.server.client();
+        assert_eq!(w.oidc_sign_in(&oidc).await, "/");
+        let page = oidc.get("/user/settings/linked").await;
+        assert_eq!(page.status() == 303, oidc_enrols, "{mode:?} oidc");
+    }
+    w.server.shutdown().await;
 }

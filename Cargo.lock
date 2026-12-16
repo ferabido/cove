@@ -3639,6 +3639,7 @@ dependencies = [
  "hyper-util",
  "ldap3",
  "reqwest 0.12.28",
+ "ring",
  "rustls-native-certs",
  "serde",
  "serde_json",

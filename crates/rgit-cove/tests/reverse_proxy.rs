@@ -254,3 +254,102 @@ fn the_settings_come_from_the_environment_and_are_checked() {
     .to_string();
     assert!(error.contains("nonsense"), "{error}");
 }
+
+/// The code of a TOTP `secret` (base32) for the step `offset` steps from now.
+fn totp_code(secret: &str, offset: i64) -> String {
+    let mut bits = 0u32;
+    let mut count = 0;
+    let mut key = Vec::new();
+    for c in secret.bytes() {
+        let value = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'2'..=b'7' => c - b'2' + 26,
+            _ => panic!("not base32"),
+        };
+        bits = (bits << 5) | u32::from(value);
+        count += 5;
+        if count >= 8 {
+            key.push((bits >> (count - 8)) as u8);
+            count -= 8;
+        }
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let counter = ((now / 30) + offset) as u64;
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, &key);
+    let tag = ring::hmac::sign(&key, &counter.to_be_bytes());
+    let d = tag.as_ref();
+    let o = usize::from(d[19] & 15);
+    let n = u32::from_be_bytes([d[o] & 0x7f, d[o + 1], d[o + 2], d[o + 3]]) % 1_000_000;
+    format!("{n:06}")
+}
+
+/// E04.17: a proxied user with a second factor answers it only when `two_factor_external` is `all`.
+#[tokio::test]
+async fn the_second_factor_of_proxied_users_follows_the_setting() {
+    use cove_core::instance::{self, TwoFactorExternal, UpdateInstanceSettings};
+    let server = server(&["127.0.0.1"], false).await;
+    let ctx = server.instance().ctx().clone();
+    user(&ctx, "alice").await;
+    let actor = users::user_actor(&ctx, &Actor::System, users::UserRef::Name("alice".into()))
+        .await
+        .unwrap();
+    let enrolment = cove_core::twofa::begin_totp(&ctx, &actor).await.unwrap();
+    cove_core::twofa::confirm_totp(&ctx, &actor, &totp_code(&enrolment.secret, -1))
+        .await
+        .unwrap();
+    let set = |mode| {
+        let ctx = ctx.clone();
+        async move {
+            instance::update_instance_settings(
+                &ctx,
+                &Actor::System,
+                UpdateInstanceSettings {
+                    two_factor_external: Some(mode),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+    };
+    // The default leaves it to the proxy: a session at once.
+    let r = get_as(&server, PRIVATE_PAGE, &[("x-forwarded-user", "alice")]).await;
+    r.assert_status(200);
+    assert!(sets_session(&r));
+    // `all`: the browser is sent to the second step with a pending sign-in and no session.
+    set(TwoFactorExternal::All).await;
+    let r = get_as(&server, PRIVATE_PAGE, &[("x-forwarded-user", "alice")]).await;
+    r.assert_status(303);
+    assert!(
+        r.location()
+            .unwrap()
+            .starts_with("/user/login/second-factor?redirect_to="),
+        "{:?}",
+        r.location()
+    );
+    assert!(!sets_session(&r));
+    let pending: Vec<String> = r
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter(|v| v.starts_with("__Host-cove_2fa="))
+        .map(|v| v.split(';').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(pending.len(), 1, "a pending cookie");
+    // The second-step page is served to the visitor (no loop), and the right code signs in.
+    let page = get_as(
+        &server,
+        "/user/login/second-factor",
+        &[("x-forwarded-user", "alice"), ("cookie", &pending[0])],
+    )
+    .await;
+    page.assert_status(200);
+    set(TwoFactorExternal::None).await;
+    let r = get_as(&server, PRIVATE_PAGE, &[("x-forwarded-user", "alice")]).await;
+    r.assert_status(200);
+    server.shutdown().await;
+}

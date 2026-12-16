@@ -34,7 +34,8 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::security_log::{self, NewEntry, Outcome, kinds};
-use crate::sessions::{self, SignedIn};
+use crate::sessions::{self, SignInStep, SignedIn};
+use crate::twofa::PendingSignIn;
 use crate::users::{self, UserRef};
 
 /// A redirect to the provider stays valid this long.
@@ -277,6 +278,15 @@ pub enum ExternalLoginOutcome {
         /// The account was created by this sign-in.
         created: bool,
     },
+    /// The provider vouched for the person, who has a second factor and the instance asks for it for
+    /// sign-ins through sources (`two_factor_external`, E04.17): set the pending cookie and send them to the
+    /// second-factor page; [`sessions::complete_second_factor`] finishes the sign-in.
+    SecondFactor {
+        /// The pending sign-in (its secret value goes into a cookie).
+        pending: PendingSignIn,
+        /// Where to go afterwards (a local path).
+        redirect_to: String,
+    },
     /// The account was linked to the identity: go back to `redirect_to`.
     Linked {
         /// Where to go (a local path).
@@ -385,19 +395,27 @@ pub async fn complete_external_login(
                 }
             };
             let authenticated = users::authenticated_for(ctx, resolved.user).await?;
-            let signed_in = sessions::start_session(
+            let step = sessions::external_step(
                 ctx,
                 authenticated,
+                sessions::SignInKind::Provider,
                 input.previous.as_deref(),
                 input.client,
                 input.user_agent.as_deref(),
+                Some("provider"),
             )
             .await?;
-            Ok(ExternalLoginOutcome::SignedIn {
-                signed_in: Box::new(signed_in),
-                redirect_to: state.redirect_to,
-                created: resolved.created,
-            })
+            match step {
+                SignInStep::Done(signed_in) => Ok(ExternalLoginOutcome::SignedIn {
+                    signed_in,
+                    redirect_to: state.redirect_to,
+                    created: resolved.created,
+                }),
+                SignInStep::SecondFactor(pending) => Ok(ExternalLoginOutcome::SecondFactor {
+                    pending,
+                    redirect_to: state.redirect_to,
+                }),
+            }
         }
     }
 }

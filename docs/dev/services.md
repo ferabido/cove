@@ -152,7 +152,8 @@ guessing codes. `sessions::sign_in_with_passkey` signs in with a discoverable cr
   `twofa/cbor.rs`): clientDataJSON, relying-party hash, flags, signature counter and the signature (`ring`: ES256,
   EdDSA, RS256); attestation is not checked (`attestation: "none"`).
 - **Policy**: `InstanceSettings::require_two_factor` (MCP tool `set_two_factor_policy`, toolset `admin`);
-  `enrolment_required(ctx, user)`. The session layer of `cove-auth-web` then lets users without a second factor
+  `enrolment_required(ctx, user, kind)`; `two_factor_external` (E04.17, see
+  [auth-sources.md](auth-sources.md)) decides whether both apply to sign-ins through authentication sources. The session layer of `cove-auth-web` then lets users without a second factor
   reach only `/user/settings/security`, sign-out and the sign-in paths.
 - **Git over HTTP**: the transport asks `password_allowed_for_git(ctx, actor, user)`; with a second factor the
   password does not open git (an access token does).

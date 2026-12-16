@@ -88,8 +88,23 @@ flag** follows `admin_group` when one is set (never removes the last administrat
 `group -> organization/team` add and remove the person in the *mapped* teams only (other teams are left alone), and
 with `sync_avatar` the picture URL of the provider is fetched (1 MiB cap, best effort) at every sign-in.
 
-External sign-in skips the local second factor (the provider's job). The instance option `require_two_factor`
-(E04.8) is **not** waived for external users yet (open point).
+## Second factor for external sign-in (E04.17)
+
+The instance setting `two_factor_external` (`UpdateInstanceSettings::two_factor_external`, MCP
+`update_instance_settings`, admin settings page) decides whether a user's own second factor and
+`require_two_factor` also apply to sign-ins through sources:
+
+| Value | LDAP, SMTP (a password is checked) | OpenID Connect, OAuth2, reverse proxy |
+|---|---|---|
+| `password` (default) | asked | left to the provider |
+| `all` | asked | asked |
+| `none` | not asked | not asked |
+
+Local passwords and passkeys always ask. A session remembers how it was started (`sessions.sign_in_kind`:
+`local`, `password_source`, `provider`, `reverse_proxy`); `twofa::applies_to(ctx, kind)` is the one decision,
+used by `sessions::external_step` (a user with a second factor gets a pending sign-in, answered on
+`/user/login/second-factor`; the provider callback answers `ExternalLoginOutcome::SecondFactor`, the reverse-proxy
+layer redirects) and by `twofa::enrolment_required(ctx, user, kind)` (enrolment of users without one).
 
 ## Local passwords switched off
 
