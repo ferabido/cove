@@ -80,7 +80,7 @@ or a query parameter on the URL).
 `mcp_default_toolsets`; administrators change it through the `update_instance_settings` tool or the admin
 settings page, and it applies to sessions opened afterwards. The built-in default, decided by the owner, is
 `instance`, `repositories`, `code` and `pulls`: the default list then costs about 36,000 tokens and has to
-stay under 40,000 (`DEFAULT_TOOL_LIST_TOKENS`, checked by a test; an administrator who chooses more toolsets
+stay under 45,000 (`DEFAULT_TOOL_LIST_TOKENS`, checked by a test; an administrator who chooses more toolsets
 watches the size). `instance` holds the discovery tools and is always on. A client asks for its own choice
 when it connects, with the query parameter `toolsets` or the header `X-MCP-Toolsets` (both together add up):
 `/mcp?toolsets=repositories,users`. Names are separated by commas; `all` stands for every toolset and
