@@ -1,9 +1,11 @@
 //! The operations, by Gitea's tags: each module registers its routes.
 
+mod collaborators;
 mod contents;
 mod git_data;
 mod keys;
 mod misc;
+mod orgs;
 mod repos;
 mod tokens;
 mod users;
@@ -23,6 +25,8 @@ pub(crate) fn register(routes: &mut Routes) {
     repos::register(routes);
     git_data::register(routes);
     contents::register(routes);
+    collaborators::register(routes);
+    orgs::register(routes);
 }
 
 /// A JSON response with a status.

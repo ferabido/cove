@@ -133,6 +133,29 @@ impl World {
         response
     }
 
+    /// [`World::call`] with the default case and the status the caller expects (asserted).
+    pub async fn expect(
+        &mut self,
+        status: u16,
+        method: &str,
+        template: &str,
+        vars: &[(&str, &str)],
+        query: &str,
+        body: Option<Value>,
+        auth: Auth<'_>,
+    ) -> TestResponse {
+        let response = self
+            .call(method, template, vars, query, body, auth, Case::default())
+            .await;
+        assert_eq!(
+            response.status(),
+            status,
+            "{method} {template} {vars:?}: {}",
+            response.text()
+        );
+        response
+    }
+
     /// The same without the contract check (for requests that test the framework, not an operation).
     pub async fn send(
         &self,
