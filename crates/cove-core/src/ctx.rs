@@ -54,6 +54,7 @@ struct Inner {
     protection: Arc<dyn crate::code_write::RefProtection>,
     started_at: Timestamp,
     fixed_settings: Vec<crate::system::FixedSetting>,
+    operations_gate: tokio::sync::Mutex<()>,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -139,6 +140,22 @@ impl Ctx {
     /// The current time of the context's clock.
     pub fn now(&self) -> Timestamp {
         self.inner.clock.now()
+    }
+
+    /// The data directory: the folder of the database file.
+    pub fn data_dir(&self) -> std::path::PathBuf {
+        self.inner
+            .store
+            .db_path()
+            .parent()
+            .map(ToOwned::to_owned)
+            .unwrap_or_default()
+    }
+
+    /// Held by repository maintenance and by backups while they run: the two exclude each other (a backup
+    /// must not see a pack disappear), pushes are not affected.
+    pub(crate) fn operations_gate(&self) -> &tokio::sync::Mutex<()> {
+        &self.inner.operations_gate
     }
 
     /// The store. Only services use it; interfaces have no way to the database.
@@ -551,6 +568,7 @@ impl CtxBuilder {
                     .unwrap_or_else(|| Arc::new(crate::code_write::AllowAll)),
                 started_at: now,
                 fixed_settings: self.fixed_settings,
+                operations_gate: tokio::sync::Mutex::new(()),
             }),
         })
     }

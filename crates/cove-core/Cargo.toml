@@ -35,6 +35,8 @@ ring = { workspace = true, features = ["alloc"] }
 yaml-rust2.workspace = true
 toml.workspace = true
 futures-core.workspace = true
+tar.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

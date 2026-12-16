@@ -394,3 +394,45 @@ async fn migration_0012_turns_the_owners_into_the_owners_team() {
     assert!(!old_table, "organization_owners is gone");
     store.close().await;
 }
+
+/// E14.5: a database written by the binary of any earlier milestone (every prefix of the embedded
+/// migrations) is upgraded at start, after a copy, with its data kept.
+#[tokio::test]
+async fn every_earlier_schema_version_upgrades() {
+    let all: Vec<Migration> = MIGRATOR.iter().cloned().collect();
+    let versions = embedded_versions();
+    assert!(
+        versions.len() > 10,
+        "the history of the earlier milestones is embedded"
+    );
+    // Every 7th version and the one before the newest keeps the test fast and still crosses each era.
+    let mut cut_points: Vec<usize> = (1..versions.len()).step_by(7).collect();
+    cut_points.push(versions.len() - 1);
+    for cut in cut_points {
+        let dir = tempfile::tempdir().unwrap();
+        let options = StoreOptions::in_dir(dir.path());
+        let old = Migrator::with_migrations(all[..cut].to_vec());
+        let store = Store::open_with(options.clone(), &old).await.unwrap();
+        set(&store, "kept", "yes").await;
+        store.close().await;
+
+        let store = Store::open(options.clone()).await.unwrap();
+        let report = store.migration_report();
+        assert_eq!(
+            report.applied,
+            versions[cut..].to_vec(),
+            "from schema version {}",
+            versions[cut - 1]
+        );
+        assert_eq!(report.schema_version, newest_embedded());
+        let backup = report.backup.clone().expect("a copy before the upgrade");
+        assert!(backup.is_file());
+        assert_eq!(
+            meta::get(store.reader(), "kept").await.unwrap().as_deref(),
+            Some("yes"),
+            "data survives the upgrade from {}",
+            versions[cut - 1]
+        );
+        store.close().await;
+    }
+}

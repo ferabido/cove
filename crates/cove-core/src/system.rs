@@ -262,3 +262,63 @@ pub fn recent_log_entries(actor: &Actor, at_least: LogLevel, limit: usize) -> Re
 pub fn ensure_administrator(actor: &Actor) -> Result<(), Error> {
     administer(actor, Access::Read)
 }
+
+/// Whether the instance can serve: the database answers. For `/readyz`; no actor, it reveals nothing.
+///
+/// Errors: `Internal` when the database does not answer.
+pub async fn ping(ctx: &Ctx) -> Result<(), Error> {
+    cove_store::system::ping(ctx.store()).await.map_err(|error| {
+        tracing::error!(%error, "the database does not answer");
+        Error::Internal
+    })
+}
+
+/// The numbers of the metrics endpoint (E14.7).
+#[derive(Clone, Debug)]
+pub struct Metrics {
+    /// Seconds since the start.
+    pub uptime_secs: u64,
+    /// Queries the store has run since the start.
+    pub db_queries: u64,
+    /// The counters of the git executor.
+    pub git: cove_git::ExecutorStats,
+    /// Jobs by name and state.
+    pub jobs: Vec<crate::jobs::JobCount>,
+    /// Tool calls recorded.
+    pub tool_calls: u64,
+    /// Tool calls that did not end `ok`.
+    pub tool_calls_failed: u64,
+    /// Repositories.
+    pub repositories: u64,
+    /// Users.
+    pub users: u64,
+    /// Bytes of the object storage of all repositories, as last measured.
+    pub repositories_bytes: u64,
+    /// Bytes of the database.
+    pub database_bytes: u64,
+}
+
+/// Collects the numbers of the metrics endpoint. Administrators and `System`.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub async fn metrics(ctx: &Ctx, actor: &Actor) -> Result<Metrics, Error> {
+    administer(actor, Access::Read)?;
+    let counts = store::counts(ctx.store()).await?;
+    let (tool_calls, tool_calls_failed) = store::tool_call_counts(ctx.store()).await?;
+    let uptime_ms = ctx
+        .now()
+        .as_unix_millis()
+        .saturating_sub(ctx.started_at().as_unix_millis());
+    Ok(Metrics {
+        uptime_secs: u64::try_from(uptime_ms).unwrap_or(0) / 1000,
+        db_queries: ctx.store().query_total(),
+        git: ctx.git_stats(),
+        jobs: crate::jobs::job_counts(ctx, actor).await?,
+        tool_calls,
+        tool_calls_failed,
+        repositories: counts.repositories,
+        users: counts.users,
+        repositories_bytes: counts.repositories_bytes,
+        database_bytes: counts.database_bytes,
+    })
+}

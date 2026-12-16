@@ -80,3 +80,69 @@ pub async fn schedule_due_now(tx: &mut WriteTx, name: &str, now: Timestamp) -> R
         .await?;
     Ok(done.rows_affected() > 0)
 }
+
+/// The findings of SQLite's own consistency checks: `PRAGMA quick_check` and `PRAGMA foreign_key_check`.
+/// Empty when the database is sound. At most `limit` findings.
+pub async fn integrity_findings(store: &crate::Store, limit: usize) -> Result<Vec<String>, StoreError> {
+    let mut findings = Vec::new();
+    let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_all(store.reader())
+        .await?;
+    findings.extend(rows.into_iter().filter(|row| row != "ok"));
+    let violations: Vec<(String, Option<i64>, String)> =
+        sqlx::query_as("SELECT \"table\", rowid, \"parent\" FROM pragma_foreign_key_check")
+            .fetch_all(store.reader())
+            .await?;
+    for (table, rowid, parent) in violations {
+        let row = rowid.map(|r| format!(" row {r}")).unwrap_or_default();
+        findings.push(format!(
+            "foreign key violation in {table}{row}: no row in {parent}"
+        ));
+    }
+    findings.truncate(limit);
+    Ok(findings)
+}
+
+/// The ids and measured sizes of the repositories after `after` (0 for the first page), by id.
+pub async fn repository_sizes(
+    store: &crate::Store,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<(i64, i64)>, StoreError> {
+    Ok(
+        sqlx::query_as("SELECT id, git_size FROM repositories WHERE id > $1 ORDER BY id LIMIT $2")
+            .bind(after)
+            .bind(limit)
+            .fetch_all(store.reader())
+            .await?,
+    )
+}
+
+/// Records the measured size of a repository's object storage. A maintenance run is no change of the
+/// repository: `updated_at` stays.
+pub async fn set_repository_size(tx: &mut WriteTx, id: i64, bytes: i64) -> Result<(), StoreError> {
+    sqlx::query("UPDATE repositories SET git_size = $2 WHERE id = $1")
+        .bind(id)
+        .bind(bytes)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// How many tool calls were recorded, and how many of them did not end `ok`.
+pub async fn tool_call_counts(store: &crate::Store) -> Result<(u64, u64), StoreError> {
+    let total = count(store.reader(), "SELECT COUNT(*) FROM tool_calls").await?;
+    let failed = count(
+        store.reader(),
+        "SELECT COUNT(*) FROM tool_calls WHERE outcome <> 'ok'",
+    )
+    .await?;
+    Ok((total, failed))
+}
+
+/// Answers a trivial query: the database is reachable.
+pub async fn ping(store: &crate::Store) -> Result<(), StoreError> {
+    let one: i64 = sqlx::query_scalar("SELECT 1").fetch_one(store.reader()).await?;
+    debug_assert_eq!(one, 1);
+    Ok(())
+}
