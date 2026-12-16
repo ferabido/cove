@@ -1,0 +1,35 @@
+# Activity and social (M35)
+
+Code: `cove-core/src/activity/`, SQL `cove-store/src/activity.rs` (migration 0125), tools in
+`cove-mcp/src/tools/activity.rs` (toolset `social`), pages `cove-web/src/pages/activity.rs`.
+
+## The activity stream (E17.5)
+
+`activity::record` runs in the outbox (`hooks::outbox`, `UnitOfWork::commit`) next to the event feed
+(`event-feed.md`), inside the transaction of the command that caused the event. The feed is a 30-day log of
+every repository event for pollers; the activity stream keeps one row per *action of a person* for 400 days
+(`activity::RETENTION`, purged by the maintenance task), long enough for the year of the heatmap.
+
+| Event | Kind(s) |
+|---|---|
+| `repository.created`, `repository.forked`, `repository.starred` | `repository_created`, `repository_forked`, `repository_starred` |
+| `repository.pushed` | one per reference: `push`, `branch_created`, `branch_deleted`, `tag_created`, `tag_deleted` |
+| `issue.opened`, `issue.closed`, `issue.reopened`, `issue.comment_created` | `issue_*` or, when the thread is a pull request, `pull_*` (`*_commented`) |
+| `pull_request.merged`, `pull_request.review_submitted` | `pull_merged`, `pull_reviewed` |
+| `release.published` | `release_published` |
+
+Only actions of a user (or a token of a user) are recorded. Titles are not stored; a read joins the issue.
+
+**Who sees what.** Every read applies the repository visibility of the actor in SQL (the filter of the
+repository lists, `Visible`), hides issue, pull request and release actions of repositories whose unit is
+off, and hides the actions of users who keep their activity private (`set_activity_private`,
+table `user_activity_settings`) from everyone but themself and administrators. Because visibility is
+evaluated at read time, a repository that turns private hides its past activity at once and one that
+turns public shows it.
+
+Reads (all cursor-paginated by the stream position, newest first, three queries at most): `list_user_activity`,
+`list_organization_activity`, `list_repository_activity`, `list_dashboard_activity` (the user's own actions,
+what happened in their repositories and in those they watch at level `all`), `repository_activity_summary`
+(counts per kind and the most active users for a period), `contribution_heatmap` (E17.6).
+
+MCP tools: `list_activity`, `get_repository_activity`, `set_activity_privacy`. Web: `/-/activity`.

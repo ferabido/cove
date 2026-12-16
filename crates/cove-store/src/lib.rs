@@ -14,6 +14,7 @@
 mod grants;
 
 pub mod account;
+pub mod activity;
 pub mod attachments;
 pub mod audit;
 pub mod auth_sources;

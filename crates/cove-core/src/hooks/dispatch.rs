@@ -51,6 +51,7 @@ pub(crate) async fn outbox(
     events: &[Event],
 ) -> Result<(), StoreError> {
     for event in events {
+        crate::activity::record(tx, actor, now, event).await?;
         let Some(recorded) = crate::feed::record(tx, actor, now, event).await? else {
             continue;
         };

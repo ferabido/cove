@@ -1,0 +1,13 @@
+{#- A list of actions; the page struct has `activities: Vec<ActivityRow>` (pages/activity.rs). -#}
+{% import "layout/macros.html" as m %}
+<ul class="list activity-list">
+{%- for item in activities %}
+<li class="activity-item" data-kind="{{ item.kind }}">
+<span class="muted">{{ m::icon(item.icon) }}</span>
+<div class="list-main">
+<div><a href="/{{ item.actor }}">{{ item.actor }}</a> {{ item.verb }}{% if let Some(thread) = item.thread %} <a href="{{ thread.url }}">#{{ thread.number }}{% if !thread.title.is_empty() %} {{ thread.title }}{% endif %}</a>{% endif %}{% if let Some(name) = item.ref_name %} <span class="mono">{{ name }}</span>{% endif %}{% if item.in_repository %} {{ crate::i18n::t("activity.in") }}{% endif %} <a href="/{{ item.repository }}">{{ item.repository }}</a></div>
+<div class="list-meta">{{ item.when }}</div>
+</div>
+</li>
+{%- endfor %}
+</ul>

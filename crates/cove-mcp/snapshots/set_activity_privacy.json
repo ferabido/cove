@@ -1,0 +1,27 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "private": {
+        "description": "Keep your activity private (true) or public (false).",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "private"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "private": {
+        "description": "Your activity is private now.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "private"
+    ],
+    "type": "object"
+  }
+}
