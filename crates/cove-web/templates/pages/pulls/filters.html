@@ -1,0 +1,13 @@
+{#- The state select and the pull request filters of a list form (included inside the form). -#}
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("pulls.filter_state") }}</span>
+<select class="select" name="state" id="filter-state">
+{%- for c in states %}<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("pulls.filter_draft") }}</span>
+<select class="select" name="draft" id="filter-draft">
+{%- for c in drafts %}<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select></label>
+<label class="issue-field"><span class="hint">{{ crate::i18n::t("pulls.filter_review") }}</span>
+<select class="select" name="review" id="filter-review">
+{%- for c in reviews %}<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+</select></label>

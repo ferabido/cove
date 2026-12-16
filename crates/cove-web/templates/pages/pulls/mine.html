@@ -1,0 +1,46 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("pulls.mine_title") }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">{% endblock %}
+{% block page %}
+<div class="page-header"><h2>{{ crate::i18n::t("pulls.mine_heading") }}</h2></div>
+<div class="issue-bar">
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("pulls.mine_tabs") }}">
+<a class="tab" id="tab-created" href="{{ created_url }}"{% if tab == "created" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_created") }}</a>
+<a class="tab" id="tab-assigned" href="{{ assigned_url }}"{% if tab == "assigned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_assigned") }}</a>
+<a class="tab" id="tab-review" href="{{ review_url }}"{% if tab == "review" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_review") }}</a>
+</div>
+<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a class="tab" id="tab-open" href="{{ open_url }}"{% if p.state_value() == "open" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.filter_open") }} <span class="counter">{{ open_count }}</span></a>
+<a class="tab" id="tab-finished" href="{{ closed_url }}"{% if p.state_value() != "open" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.filter_finished") }} <span class="counter">{{ closed_count }}</span></a>
+</div>
+</div>
+<form class="issue-filter" method="get" action="/pulls" id="pull-filter" role="search">
+{%- if tab != "created" %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+<div class="cluster">
+<div class="input-search">
+{{ m::icon("search") }}
+<input class="input" type="search" name="q" value="{{ p.base.q }}" placeholder="{{ crate::i18n::t("issues.search") }}" aria-label="{{ crate::i18n::t("issues.search") }}" maxlength="100">
+</div>
+<button class="btn" type="submit">{{ crate::i18n::t("issues.apply") }}</button>
+</div>
+<div class="cluster issue-filter-fields">
+{% include "pages/pulls/filters.html" %}
+{%- if filtered %}<a class="btn btn-ghost btn-sm" id="clear-filters" href="{{ clear_url }}">{{ m::icon_sm("x") }} {{ crate::i18n::t("issues.clear") }}</a>{% endif %}
+</div>
+</form>
+<section id="pull-list" class="box" aria-label="{{ crate::i18n::t("pulls.list_heading") }}">
+{%- if rows.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("git-pull-request") }}</div>
+<h3>{% if filtered %}{{ crate::i18n::t("issues.no_match") }}{% else %}{{ crate::i18n::t("pulls.mine_empty") }}{% endif %}</h3></div>
+{%- else %}
+{% include "pages/pulls/rows.html" %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("issues.first_page") }}</a>{% endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{% endif %}
+</div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

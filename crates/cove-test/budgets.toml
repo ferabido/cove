@@ -113,6 +113,13 @@ ms = 5000
 queries = 24
 bytes = 400000
 
+# The pull request list (11 queries), the files tab (23) and the conversation page (47: every service the page
+# calls authorizes again; a candidate for a shared read) of the reference repository (E11.27).
+[ci.limits."pages.pulls"]
+ms = 5000
+queries = 60
+bytes = 200000
+
 [local]
 repository = "large"
 
@@ -217,3 +224,8 @@ bytes = 120000
 ms = 600
 queries = 18
 bytes = 400000
+
+[local.limits."pages.pulls"]
+ms = 600
+queries = 50
+bytes = 200000

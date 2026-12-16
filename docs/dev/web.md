@@ -713,3 +713,12 @@ file's blob id, so a file that changed shows `[data-viewed-stale]` and counts as
 the plain diff component (local storage) stay for pages without server marks. The scope form
 (`?scope=since-review|commit:<id>`, `?from=&to=`) chooses what the diff shows; "since my last review" needs a
 submitted review of the viewer whose commit is not the head. j/k (next/previous file) come from `diff.js`.
+
+### Pull request lists (E11.27)
+
+`pages/pull_list.rs`: `/{owner}/{repo}/pulls` and `/pulls` ("your pull requests": created by me, assigned to me,
+review requested from me; anonymous visitors are sent to sign in). Filters are the issue list's (text, labels,
+milestone, author, assignee, sort) plus `state` (open, merged, closed, all), `draft` (yes/no) and `review`
+(approved, changes_requested, required), all in the URL with open/finished counters. Rows show state, branches,
+comment count; label chips are not shown because `ListedPullRequest` carries no label details (the filter
+works). Budget `pages.pulls` (list 11 queries, files tab 23, conversation 47 in the CI profile).

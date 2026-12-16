@@ -192,3 +192,81 @@ async fn compare_page() {
         .assert_exists("#diff");
     h.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pull_request_pages() {
+    use cove_core::pulls::{self, CreatePullRequest};
+    let Some(h) = BudgetHarness::start().await else {
+        return;
+    };
+    let ctx = h.server.services();
+    users::bootstrap_admin(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "root".into(),
+            email: "root@example.org".into(),
+            password: Some(users::Password::new("a long setup passphrase")),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("bootstrap an administrator");
+    // Pull requests from the reference branches into main, opened by the owner.
+    let created = cove_core::tokens::create_token(
+        ctx,
+        &Actor::System,
+        cove_core::tokens::CreateToken {
+            user: Some(cove_core::users::UserRef::Name("alice".into())),
+            name: "budget".into(),
+            scopes: cove_core::Scopes::parse("all").unwrap(),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("create a token");
+    let alice = cove_core::tokens::authenticate_token(ctx, created.secret.expose())
+        .await
+        .expect("authenticate");
+    let mut first = 0;
+    for (i, head) in ["feature/alpha/one", "feature/beta", "release/1.0"]
+        .iter()
+        .enumerate()
+    {
+        let created = pulls::create_pull_request(
+            ctx,
+            &alice,
+            CreatePullRequest {
+                repo: RepoRef::name(&h.owner, "reference"),
+                head: (*head).to_owned(),
+                base: Some("main".to_owned()),
+                title: Some(format!("Pull request {i}")),
+                body: None,
+                draft: i == 1,
+            },
+        )
+        .await;
+        // A reference branch that is already in main has nothing to propose.
+        let Ok(pull) = created else { continue };
+        if first == 0 {
+            first = pull.issue.number;
+        }
+    }
+    let client = h.server.client();
+    let list = format!("/{}/reference/pulls?state=all", h.owner);
+    let page = h.check("pages.pulls", async { get(&client, &list).await }).await;
+    page.assert_status(200);
+    page.page().assert_exists("#pull-list");
+    assert!(first > 0, "at least one reference branch has changes");
+    {
+        let one = format!("/{}/reference/pulls/{first}", h.owner);
+        let page = h.check("pages.pulls", async { get(&client, &one).await }).await;
+        page.assert_status(200);
+        page.page().assert_exists("#merge-box");
+        let files = format!("/{}/reference/pulls/{first}/files", h.owner);
+        let page = h.check("pages.pulls", async { get(&client, &files).await }).await;
+        page.assert_status(200);
+        page.page().assert_exists("#pull-tabs");
+    }
+    h.server.shutdown().await;
+}
