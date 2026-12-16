@@ -8,5 +8,10 @@
 
 pub mod auth;
 pub mod packages;
+//! - [`runner`]: the runner protocol of Actions (E22.1), `/api/actions/runner.v1.RunnerService/*`.
+//! - [`ssh`]: the built-in SSH server (E06.7); git over SSH follows in E06.9.
+
+pub mod auth;
+pub mod runner;
 pub mod smart_http;
 pub mod ssh;

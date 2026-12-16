@@ -75,6 +75,10 @@ impl Class {
             |prefix: &str| path == prefix || path.strip_prefix(prefix).is_some_and(|r| r.starts_with('/'));
         if under("/mcp") {
             Some(Class::Mcp)
+        } else if under("/api/actions") {
+            // The runner protocol (E22.1): runners poll every few seconds and prove themselves with their
+            // secret, so the quota of the REST API is not theirs.
+            None
         } else if under("/api") {
             Some(Class::Api)
         } else if path == cove_core::oauth::AUTHORIZE_PATH
@@ -306,6 +310,7 @@ mod tests {
             ("/mcp/x", Some(Class::Mcp)),
             ("/mcpx", None),
             ("/api/v1/repos", Some(Class::Api)),
+            ("/api/actions/runner.v1.RunnerService/FetchTask", None),
             ("/user/login", Some(Class::Auth)),
             ("/user/sign_up", Some(Class::Auth)),
             ("/-/setup", Some(Class::Auth)),

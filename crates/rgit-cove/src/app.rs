@@ -279,6 +279,9 @@ impl Instance {
             // The package registry (generic packages, OCI container registry) shares the git interface switch.
             routes = routes.merge(cove_transport::packages::router(ctx.clone()));
         }
+        // The runner protocol of Actions (E22.1): runners authenticate themselves, it is no interface that
+        // can be switched off separately.
+        routes = routes.merge(cove_transport::runner::router(ctx.clone()));
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }

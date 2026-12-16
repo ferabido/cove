@@ -10,6 +10,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [ci.md](ci.md) | The CI workflow, its jobs, the no-process check and its allow-list |
 | [testing.md](testing.md) | The test harness `cove-test`: server in the test process, clients, fixtures |
 | [protection.md](protection.md) | Branch and tag protection rules, the one check for pushes and services, merge blockers, override |
+| [actions.md](actions.md) | Actions: runner protocol, workflow planning, runs, logs, checks, job tokens |
 | [hooks.md](hooks.md) | Webhooks, their delivery jobs, payloads, SSRF guard; commit statuses |
 | [mirrors.md](mirrors.md) | Import by URL, pull and push mirrors, adopting repositories: rules, jobs, secrets, SSRF guard |
 | [transport.md](transport.md) | The library's pluggable transport connector, the SSH client, what the transfers guarantee |
