@@ -8,7 +8,7 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::ids::{RepoId, UserId};
+use crate::ids::{IssueId, RepoId, UserId};
 use crate::repos::{Visible, push_visibility};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
@@ -49,8 +49,9 @@ pub struct NewEntry<'a> {
     pub repository: RepoId,
     /// The kind.
     pub kind: &'a str,
-    /// `issue` or `pull_request` with the number.
-    pub thread: Option<(&'a str, i64)>,
+    /// The issue or pull request the event is about, with its number; the kind (`issue` or
+    /// `pull_request`) is read from the issue.
+    pub thread: Option<(IssueId, i64)>,
     /// The actor kind.
     pub actor_kind: &'a str,
     /// The user behind the actor.
@@ -61,21 +62,27 @@ pub struct NewEntry<'a> {
     pub now: Timestamp,
 }
 
-/// Appends an entry; returns its `seq`. An unknown repository is [`StoreError::ForeignKey`].
-pub async fn insert(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<i64, StoreError> {
-    Ok(sqlx::query_scalar(
+/// Appends an entry; returns its `seq` and whether an active webhook could apply to the repository (the
+/// same statement answers it, so a commit pays one query per event), or `None` when the repository is gone
+/// already (an event about a deleted repository is not kept).
+pub async fn insert(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<Option<(i64, bool)>, StoreError> {
+    Ok(sqlx::query_as(
         "INSERT INTO event_feed (repository_id, kind, thread_kind, thread_number, actor_kind, actor_user_id, \
-         data, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING seq",
+         data, created_at) SELECT r.id, $2, (SELECT i.kind FROM issues i WHERE i.id = $3), $4, $5, $6, $7, $8 \
+         FROM repositories r WHERE r.id = $1 RETURNING seq, \
+         EXISTS (SELECT 1 FROM webhooks w WHERE w.active = 1 AND (w.scope = 'system' \
+         OR (w.scope = 'repository' AND w.repository_id = $1) \
+         OR (w.scope = 'owner' AND w.owner_id = (SELECT owner_id FROM repositories WHERE id = $1))))",
     )
     .bind(entry.repository)
     .bind(entry.kind)
-    .bind(entry.thread.map(|(kind, _)| kind))
+    .bind(entry.thread.map(|(issue, _)| issue))
     .bind(entry.thread.map(|(_, number)| number))
     .bind(entry.actor_kind)
     .bind(entry.actor_user)
     .bind(entry.data)
     .bind(entry.now)
-    .fetch_one(tx)
+    .fetch_optional(tx)
     .await?)
 }
 

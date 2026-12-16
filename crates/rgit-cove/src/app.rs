@@ -536,6 +536,11 @@ pub(crate) async fn build_ctx(
                 .smtp
                 .unwrap_or_else(|| Arc::new(crate::directory_client::LettreSmtpAuth::new(block_internal))),
         );
+    builder = builder
+        .webhook_sender(Arc::new(crate::webhook_sender::ReqwestWebhookSender::new(
+            &settings.webhooks.allowed_hosts,
+        )))
+        .hook_policy(settings.webhooks.policy());
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
     languages.bind(&ctx);

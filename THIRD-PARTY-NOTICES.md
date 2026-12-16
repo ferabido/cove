@@ -364,3 +364,22 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 - Used in: `crates/cove-core/src/code_write/templates/license/`
 - Changes: none to the four verbatim texts; the `.gitignore` templates beside them are written for this
   project and port nothing
+
+### Webhook events, headers, payload shapes and signatures (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea, branch main (December 2026): `modules/webhook/type.go`
+  (event names and the mapping to the `X-*-Event` header), `modules/structs/hook.go`, `repo.go`, `issue.go`,
+  `issue_comment.go`, `pull.go`, `pull_review.go`, `user.go`, `label.go`, `milestone.go`, `status.go`
+  (field names and nesting of the payloads), `services/webhook/deliver.go` (the headers of a delivery and the
+  signatures), `routers/api/v1/utils/hook.go` (event groups), `modules/structs/commit_status.go` and
+  `models/git/commit_status.go` (the states and the combination rule of commit statuses)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-core/src/hooks/` (`events.rs`, `signature.rs`, `payload.rs`, `dispatch.rs`) and
+  `crates/cove-core/src/statuses/mod.rs`
+- Changes: written in Rust, built as JSON values; e-mail addresses are never sent, `fork`, `wiki`, `release`
+  and `package` events do not exist, commits carry no file lists, `verification` is `null`
+  (`docs/dev/hooks.md`)
+
+The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
+(Gitea)" above, with the copyright line given here.

@@ -1587,6 +1587,7 @@ impl EventBusBuilder {
                 subscribers: self.subscribers,
                 running: AtomicUsize::new(0),
                 idle: Notify::new(),
+                tap: tokio::sync::broadcast::channel(TAP_CAPACITY).0,
             }),
         }
     }
@@ -1605,7 +1606,12 @@ struct Inner {
     running: AtomicUsize,
     /// Notified when `running` drops to zero.
     idle: Notify,
+    /// Every delivered event, for listeners that only watch (the MCP resource subscriptions).
+    tap: tokio::sync::broadcast::Sender<Arc<Envelope>>,
 }
+
+/// How many events a watcher may fall behind before it loses the oldest ones.
+const TAP_CAPACITY: usize = 1024;
 
 impl Default for EventBus {
     fn default() -> Self {
@@ -1633,6 +1639,14 @@ impl EventBus {
         self.inner.subscribers.iter().map(|s| s.name)
     }
 
+    /// A watcher of every event delivered from now on, in delivery order (the events of one commit
+    /// together). A watcher that falls more than 1,024 events behind misses the oldest
+    /// ([`tokio::sync::broadcast::error::RecvError::Lagged`]); the durable record is the event feed
+    /// ([`crate::feed`]).
+    pub fn watch(&self) -> tokio::sync::broadcast::Receiver<Arc<Envelope>> {
+        self.inner.tap.subscribe()
+    }
+
     /// The number of task subscribers still running.
     pub fn running_tasks(&self) -> usize {
         self.inner.running.load(Ordering::SeqCst)
@@ -1652,10 +1666,16 @@ impl EventBus {
 
     /// Delivers the events of one committed unit of work. Called only after the commit.
     pub(crate) fn deliver(&self, envelopes: Vec<Envelope>) {
-        if envelopes.is_empty() || self.inner.subscribers.is_empty() {
+        if envelopes.is_empty() {
             return;
         }
         let envelopes: Arc<[Arc<Envelope>]> = envelopes.into_iter().map(Arc::new).collect();
+        if self.inner.tap.receiver_count() > 0 {
+            for envelope in envelopes.iter() {
+                // A full channel drops the oldest event for a slow watcher; there is nobody to tell.
+                let _ = self.inner.tap.send(Arc::clone(envelope));
+            }
+        }
         for subscriber in &self.inner.subscribers {
             match &subscriber.handler {
                 Handler::Inline(handler) => {

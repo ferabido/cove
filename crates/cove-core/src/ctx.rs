@@ -44,6 +44,8 @@ struct Inner {
     mail: MailPolicy,
     ui: UiPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+    webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+    hook_policy: crate::hooks::HookPolicy,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
@@ -113,6 +115,8 @@ impl Ctx {
                 .map(|p| (*p).to_owned())
                 .collect(),
             external_http: None,
+            webhook_sender: None,
+            hook_policy: crate::hooks::HookPolicy::default(),
             ldap: None,
             smtp_auth: None,
             protection: None,
@@ -238,6 +242,16 @@ impl Ctx {
         self.inner.external_http.as_ref()
     }
 
+    /// The sender of webhook requests, when the wiring supplied one.
+    pub(crate) fn webhook_sender(&self) -> Option<&Arc<dyn crate::hooks::WebhookSender>> {
+        self.inner.webhook_sender.as_ref()
+    }
+
+    /// How webhooks are delivered (timeout, attempts).
+    pub(crate) fn hook_policy(&self) -> crate::hooks::HookPolicy {
+        self.inner.hook_policy
+    }
+
     /// The LDAP connector of the authentication sources, when the wiring supplied one.
     pub(crate) fn ldap(&self) -> Option<&Arc<dyn crate::auth_sources::LdapConnector>> {
         self.inner.ldap.as_ref()
@@ -328,6 +342,8 @@ pub struct CtxBuilder {
     last_commits: crate::last_commits::LastCommitPolicy,
     draft_prefixes: Vec<String>,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
+    webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+    hook_policy: crate::hooks::HookPolicy,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     protection: Option<Arc<dyn crate::code_write::RefProtection>>,
@@ -445,6 +461,19 @@ impl CtxBuilder {
         self
     }
 
+    /// The sender of webhook requests. Without one, hooks can be made but nothing is delivered (the jobs
+    /// fail as permanent errors).
+    pub fn webhook_sender(mut self, sender: Arc<dyn crate::hooks::WebhookSender>) -> Self {
+        self.webhook_sender = Some(sender);
+        self
+    }
+
+    /// The timeout and the number of attempts of webhook deliveries.
+    pub fn hook_policy(mut self, policy: crate::hooks::HookPolicy) -> Self {
+        self.hook_policy = policy;
+        self
+    }
+
     /// The connector of LDAP sources. Without one, testing an LDAP source fails with `no_directory_client` and
     /// signing in through one does not work.
     pub fn ldap_connector(mut self, connector: Arc<dyn crate::auth_sources::LdapConnector>) -> Self {
@@ -510,6 +539,8 @@ impl CtxBuilder {
                 mail: self.mail,
                 ui: self.ui,
                 external_http: self.external_http,
+                webhook_sender: self.webhook_sender,
+                hook_policy: self.hook_policy,
                 ldap: self.ldap,
                 smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),

@@ -63,10 +63,24 @@ impl Fixture {
         Self::build(Some(fetcher), None, false).await
     }
 
+    /// With a sender of webhook requests.
+    pub(super) async fn with_sender(sender: Arc<dyn crate::hooks::WebhookSender>) -> Self {
+        Self::build_full(None, None, false, Some(sender)).await
+    }
+
     async fn build(
         fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
         notifier: Option<&crate::notifications::Notifier>,
         mail: bool,
+    ) -> Self {
+        Self::build_full(fetcher, notifier, mail, None).await
+    }
+
+    async fn build_full(
+        fetcher: Option<Arc<dyn crate::oauth::ClientMetadataFetcher>>,
+        notifier: Option<&crate::notifications::Notifier>,
+        mail: bool,
+        sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
     ) -> Self {
         let events: Arc<Mutex<Vec<Envelope>>> = Arc::default();
         let sink = events.clone();
@@ -79,6 +93,7 @@ impl Fixture {
         }
         let bus = builder.build();
         let t = match fetcher {
+            None if sender.is_some() => TestCtx::with_webhook_sender(bus, sender.unwrap()).await,
             None if mail => TestCtx::with_events_and_mail(bus).await,
             None => TestCtx::with_events(bus).await,
             Some(fetcher) => TestCtx::with_fetcher_and_events(fetcher, bus).await,
@@ -235,7 +250,8 @@ async fn create_repository_writes_the_row_and_the_bare_repository() {
     let (created, queries) =
         count_queries(repos::create_repository(f.ctx(), &user(f.alice, false), input)).await;
     let repo = created.unwrap();
-    assert!(queries <= 4, "{queries} queries");
+    // Includes the event feed entry of the transaction (E03.13).
+    assert!(queries <= 5, "{queries} queries");
 
     assert_eq!(repo.name, "Demo");
     assert_eq!(repo.full_name, "alice/Demo");
@@ -804,8 +820,8 @@ async fn delete_repository_moves_the_directory_to_the_trash_and_frees_the_name()
     ))
     .await;
     deleted.unwrap();
-    // One of them writes the security log.
-    assert!(queries <= 4, "{queries} queries");
+    // One of them writes the security log, one the event feed (E03.13).
+    assert!(queries <= 5, "{queries} queries");
 
     assert_eq!(
         repos::get_repository(f.ctx(), &Actor::System, repo.id.into()).await,

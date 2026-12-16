@@ -187,7 +187,8 @@ async fn collaborators_get_the_level_of_their_role() {
         (updated.description.as_str(), updated.permission),
         ("by dave", RepoAccess::Admin)
     );
-    assert!(queries <= 2, "{queries} queries: load with grants, write");
+    // The write includes the event feed entry (E03.13).
+    assert!(queries <= 3, "{queries} queries: load with grants, write, feed");
     // The admin collaborator changes the visibility too; the others may not even preview it.
     for who in [f.bob, carol] {
         let result = repos::preview_visibility_change(

@@ -94,8 +94,9 @@ impl UnitOfWork {
         {
             security_log::insert(&mut tx, actor, now, entry).await?;
         }
-        // M06: durable (job) subscribers enqueue one job per event here, in `tx`, before the commit
-        // (transactional outbox). See the module documentation of `events`.
+        // The event feed and the webhook dispatch jobs: recorded in `tx` before the commit, so they exist
+        // exactly when the change committed (transactional outbox).
+        crate::hooks::outbox(&mut tx, actor, now, &events).await?;
         tx.commit().await?;
         bus.deliver(
             events
