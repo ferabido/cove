@@ -304,6 +304,18 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
         body(&r)["permissions"],
         json!({"admin": false, "push": false, "pull": true})
     );
+    let r = w
+        .call(
+            "GET",
+            "/repos/{owner}/{repo}/topics",
+            &[("owner", "alice"), ("repo", "demo")],
+            "",
+            None,
+            none,
+            c(),
+        )
+        .await;
+    assert_eq!(body(&r)["topics"], json!([]), "{}", r.text());
     // A private repository does not exist for others.
     let r = w
         .call(
