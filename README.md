@@ -6,7 +6,7 @@ interfaces are decoupled: everything the forge can do is a service function, the
 functions is an extensive **MCP server** for agents, the web UI comes second, a Gitea-compatible REST API
 third. It is meant to be very fast and to run from one binary with no configuration.
 
-Status: **M00, M02, M03, M04, M08, M10, M11, M12, M18, M19, M22, M31, M26, M33, M39, M41, M05, M06, M07, M13, M14, M20, M21, M23, M25, M16, M27, M15, M17 and M09 done.** Users, organizations, repositories and issues are managed through MCP (streamable HTTP with OAuth 2.1 sign-in, and stdio), an admin command line and a web interface (setup, sign-in, dashboard, settings, issues); repositories are cloned, fetched and pushed over smart HTTP and SSH, served in process by the rgit library. The plan has 50 milestones, 24 epics and 329 issues.
+Status: **M00, M02, M03, M04, M08, M10, M11, M12, M18, M19, M22, M31, M26, M33, M39, M41, M05, M06, M07, M13, M14, M20, M21, M23, M25, M16, M27, M15, M17, M09 and M24 done.** Users, organizations, repositories and issues are managed through MCP (streamable HTTP with OAuth 2.1 sign-in, and stdio), an admin command line and a web interface (setup, sign-in, dashboard, settings, issues); repositories are cloned, fetched and pushed over smart HTTP and SSH, served in process by the rgit library. The plan has 50 milestones, 24 epics and 329 issues.
 
 ## Directory
 
