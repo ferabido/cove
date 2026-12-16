@@ -34,6 +34,7 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/user/orgs", list_mine);
     routes.get("/orgs/{org}/members", members);
     routes.get("/orgs/{org}/members/{username}", is_member);
+    routes.get("/users/{username}/orgs/{org}/permissions", permissions);
     routes.delete("/orgs/{org}/members/{username}", remove_member);
     routes.get("/orgs/{org}/public_members", public_members);
     routes.get("/orgs/{org}/public_members/{username}", is_public_member);
@@ -292,6 +293,25 @@ async fn is_member(
         .await?
         .map(|_| no_content())
         .ok_or_else(ApiError::not_found)
+}
+
+/// `GET /users/{username}/orgs/{org}/permissions`: what a member may do in the organization. Owners may do
+/// everything; other members read (their team rights are per repository).
+async fn permissions(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((username, org)): Path<(String, String)>,
+) -> ApiResult {
+    let member = find_member(&api, &actor, &org, &username)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(json(&json!({
+        "can_create_repository": member.is_owner,
+        "can_read": true,
+        "can_write": member.is_owner,
+        "is_admin": member.is_owner,
+        "is_owner": member.is_owner,
+    })))
 }
 
 /// `GET /orgs/{org}/public_members/{username}`.

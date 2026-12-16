@@ -46,10 +46,10 @@ Gitea API 1.24.5 (`crates/cove-api/gitea/swagger.v1.json`), checked by `cargo te
 
 | Operations of Gitea's description | Count |
 |---|---|
-| Implemented and checked against the schemas | 174 |
+| Implemented and checked against the schemas | 181 |
 | of these, deliberately different (see `DIFFERENT` in the test) | 17 |
 | Not applicable on purpose | 2 |
-| Missing (not done yet) | 276 |
+| Missing (not done yet) | 269 |
 | Total | 452 |
 <!-- api-progress:end -->
 

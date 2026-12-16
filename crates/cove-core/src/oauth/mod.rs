@@ -19,7 +19,9 @@
 //!
 //! # Security properties (RFC 9700, OAuth 2.1)
 //!
-//! - **PKCE** with `S256` is required for every client; `plain` and a missing challenge are refused.
+//! - **PKCE** with `S256` is required of public clients; `plain` is refused. A confidential client (it authenticates
+//!   with its secret) may leave out PKCE and `scope`, as plain OAuth 2.0 clients such as Woodpecker do; its
+//!   scope is then `read:user read:organization write:repository`.
 //! - **Redirect URIs** are matched exactly against the registered ones (loopback IP literals may differ in
 //!   the port, RFC 8252). A request with an unknown client or redirect URI is never redirected; every
 //!   other error goes to the registered URI with the client's `state` and the issuer (RFC 9207).

@@ -375,6 +375,14 @@ pub async fn run(w: &mut World) {
         .await;
     assert_eq!(body(&r)["parent"]["full_name"], "alice/demo");
     let r = w.send("GET", "/repos/{owner}/{repo}", &demo, "", None, a).await;
+    let id = body(&r)["id"].as_i64().unwrap().to_string();
+    let r = w
+        .expect(200, "GET", "/repositories/{id}", &[("id", &id)], "", None, a)
+        .await;
+    assert_eq!(body(&r)["full_name"], "alice/demo");
+    w.expect(404, "GET", "/repositories/{id}", &[("id", "999999")], "", None, a)
+        .await;
+    let r = w.send("GET", "/repos/{owner}/{repo}", &demo, "", None, a).await;
     assert_eq!(body(&r)["forks_count"], 1);
     w.expect(
         204,
@@ -386,4 +394,57 @@ pub async fn run(w: &mut World) {
         b,
     )
     .await;
+
+    // OAuth2 applications of the user (what a CI server is registered as).
+    let r = w
+        .expect(
+            201,
+            "POST",
+            "/user/applications/oauth2",
+            &[],
+            "",
+            Some(
+                json!({"name": "Woodpecker", "redirect_uris": ["http://localhost:8000/authorize"],
+                "confidential_client": true}),
+            ),
+            a,
+        )
+        .await;
+    let app = body(&r);
+    assert!(!app["client_secret"].as_str().unwrap().is_empty());
+    let id = app["id"].as_i64().unwrap().to_string();
+    let one = [("id", id.as_str())];
+    let r = w
+        .expect(200, "GET", "/user/applications/oauth2", &[], "", None, a)
+        .await;
+    assert_eq!(body(&r).as_array().unwrap().len(), 1);
+    assert_eq!(body(&r)[0]["client_secret"], "");
+    let r = w
+        .expect(200, "GET", "/user/applications/oauth2/{id}", &one, "", None, a)
+        .await;
+    assert_eq!(body(&r)["confidential_client"], true);
+    w.expect(
+        200,
+        "PATCH",
+        "/user/applications/oauth2/{id}",
+        &one,
+        "",
+        Some(json!({"name": "Woodpecker CI"})),
+        a,
+    )
+    .await;
+    w.expect(404, "GET", "/user/applications/oauth2/{id}", &one, "", None, b)
+        .await;
+    w.expect(
+        422,
+        "POST",
+        "/user/applications/oauth2",
+        &[],
+        "",
+        Some(json!({"name": "Plain", "redirect_uris": ["http://example.org/cb"]})),
+        a,
+    )
+    .await;
+    w.expect(204, "DELETE", "/user/applications/oauth2/{id}", &one, "", None, a)
+        .await;
 }

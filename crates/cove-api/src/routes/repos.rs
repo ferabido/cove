@@ -26,6 +26,7 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/user/repos", list_own);
     routes.get("/repos/search", search);
     routes.get("/repos/{owner}/{repo}", get_one);
+    routes.get("/repositories/{id}", get_by_id);
     routes.patch("/repos/{owner}/{repo}", edit);
     routes.delete("/repos/{owner}/{repo}", delete_one);
     routes.get("/repos/{owner}/{repo}/topics", topics);
@@ -231,6 +232,12 @@ async fn get_one(
         out["parent"] = repository(&urls, parent);
     }
     Ok(json(&out))
+}
+
+/// `GET /repositories/{id}`: a repository by its number (CI servers keep the id, not the name).
+async fn get_by_id(State(api): State<Api>, Caller(actor): Caller, Path(id): Path<i64>) -> ApiResult {
+    let found = repos::get_repository(&api.ctx, &actor, RepoRef::Id(cove_core::RepoId::new(id))).await?;
+    Ok(json(&repository(&Urls::new(&api), &found)))
 }
 
 /// `GET /repos/{owner}/{repo}/forks`.
