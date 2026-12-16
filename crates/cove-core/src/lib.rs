@@ -80,9 +80,9 @@ pub use actor::{
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
-    ApplicationId, CommentId, GrantId, IssueId, LabelId, MilestoneId, NotificationId, ProjectCardId,
-    ProjectColumnId, ProjectId, RepoId, ReviewCommentId, ReviewId, ReviewThreadId, SessionId, SshKeyId,
-    TeamId, TimeEntryId, TimelineId, TokenId, UserId,
+    ApplicationId, CommentId, CommitStatusId, DeliveryId, GrantId, IssueId, LabelId, MilestoneId,
+    NotificationId, ProjectCardId, ProjectColumnId, ProjectId, RepoId, ReviewCommentId, ReviewId,
+    ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId, WebhookId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};

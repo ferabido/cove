@@ -1,7 +1,7 @@
 # Webhooks and commit statuses
 
 Milestone M16 (E12.1 to E12.4). Services: `cove-core/src/hooks/` and `cove-core/src/statuses/`; SQL:
-`cove-store/src/webhooks.rs` and `statuses.rs` (migrations 0084 and 0085); MCP tools: `cove-mcp/src/tools/hooks.rs`.
+`cove-store/src/webhooks.rs` and `statuses.rs` (migrations 0084 and 0085); MCP tools (toolset `hooks`): `cove-mcp/src/tools/hooks.rs`.
 
 ## Hooks
 
@@ -83,7 +83,9 @@ description per (repository, commit, context); reporting the same context again 
 `success` when there is at least one status and all are `success` or `skipped`; otherwise `pending`.
 `statuses::combined_status_of_commit` and `combined_states_of_commits` are the functions for the merge box
 (M23) and branch protection (M17); they do no permission check, the caller has authorized the repository.
-A change publishes `Event::CommitStatusChanged` (feed kind `commit_status.changed`, hook event `status`).
+The combined state is part of the data of a commit (`get_commit`, field `status`), of each branch
+(`list_branches`) and of a pull request (`get_pull_request`: `checks` with the state and up to 20 contexts):
+one extra query per page, absent while nothing was reported. A change publishes `Event::CommitStatusChanged` (feed kind `commit_status.changed`, hook event `status`).
 
 ## Tests
 

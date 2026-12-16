@@ -169,6 +169,10 @@
         "description": "The repository (`owner/name`).",
         "type": "string"
       },
+      "status": {
+        "description": "The combined commit status: `pending`, `success` or `failure`; absent when nothing was reported.",
+        "type": "string"
+      },
       "tree": {
         "description": "The id of the commit's root tree.",
         "type": "string"

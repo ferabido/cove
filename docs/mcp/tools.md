@@ -27,6 +27,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
 | `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
+| `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
 
 ## Toolset `instance`: Instance
 
@@ -1345,6 +1346,7 @@ Result:
 | `committed_at` | string | no | When it was committed (RFC 3339, UTC). |
 | `containing` | array of RefView | no | The branches and tags that contain the commit, when asked for. |
 | `containing_incomplete` | boolean | no | The list of `containing` stopped at a limit; more may exist. |
+| `status` | string | no | The combined commit status: `pending`, `success` or `failure`; absent when nothing was reported. |
 
 Schemas: [`snapshots/get_commit.json`](../../crates/cove-mcp/snapshots/get_commit.json)
 
@@ -6061,7 +6063,7 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
@@ -6187,7 +6189,7 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
@@ -6234,7 +6236,7 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
@@ -6316,7 +6318,7 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
@@ -6359,7 +6361,7 @@ Result:
 | `assignees` | array of string | yes | Assignee user names. |
 | `base` | BranchView | yes | The base branch. |
 | `body` | Untrusted | yes | The body (user content), cut when long. |
-| `checks` | ChecksView | yes | Commit statuses and CI; empty until M16. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
 | `comment_count` | integer | yes | The number of comments. |
 | `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
 | `draft` | boolean | yes | A draft: cannot be merged. |
@@ -6640,3 +6642,460 @@ Result:
 | `old_head` | string | no | The tip before (after `updated`). |
 
 Schemas: [`snapshots/update_pull_request_branch.json`](../../crates/cove-mcp/snapshots/update_pull_request_branch.json)
+
+## Toolset `hooks`: Webhooks and statuses
+
+Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories.
+
+### `create_hook`: Create a webhook
+
+Create a webhook that POSTs events to a URL in Gitea's payload format and headers, signed with an HMAC when a secret is set. Give exactly one of `repository` (needs admin access), `organization` (needs ownership) or `instance` true (needs an administrator). `events` lists names (`push`, `create`, `delete`, `issues`, `issue_comment`, `pull_request`, `repository`, `status`, ...; `issues` and `pull_request` include their sub-events) or `*`. Internal addresses are refused unless allowed by the administrator. The secret and Authorization value are never shown again.
+
+- Effect: writes
+- Token scopes: `write:repository` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `url` | string | yes | The URL to POST to (`http` or `https`, no credentials in it). |
+| `active` | boolean | no | Switched on; default true. |
+| `authorization_header` | string | no | The value of an `Authorization` header to send, for example `Bearer abc`. |
+| `branch_filter` | string | no | Only for branches matching this glob. |
+| `content_type` | string | no | `json` (default) or `form` (the JSON in the field `payload`). |
+| `events` | array of string | no | Event names, groups or `*`. |
+| `instance` | boolean | no | True for an instance hook. |
+| `name` | string | no | A name for people, at most 255 characters. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `secret` | string | no | The secret the body is signed with (HMAC-SHA256 in `X-Gitea-Signature` and `X-Hub-Signature-256`). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active` | boolean | yes | Switched on. |
+| `branch_filter` | Untrusted | yes | The branch filter; empty for all branches. |
+| `content_type` | string | yes | `json` or `form`. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `events` | array of string | yes | The events, `["*"]` for all. |
+| `has_authorization_header` | boolean | yes | An Authorization value is set. |
+| `has_secret` | boolean | yes | A secret is set. |
+| `id` | integer | yes | The stable id. |
+| `name` | Untrusted | yes | The name (user content). |
+| `scope` | string | yes | `repository`, `organization` or `system`. |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `url` | Untrusted | yes | The URL (user content). |
+| `organization_id` | integer | no | The organization's id of an organization hook. |
+| `repository_id` | integer | no | The repository's id of a repository hook. |
+
+Schemas: [`snapshots/create_hook.json`](../../crates/cove-mcp/snapshots/create_hook.json)
+
+### `update_hook`: Update a webhook
+
+Change a webhook: URL, name, content type (`json` or `form`), events, branch filter (a glob such as `release/*`, matched against the branch or, for pull requests, the base branch), active flag, secret and Authorization value (an empty text removes it). What is not given stays. Same targets and permissions as create_hook.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `hook` | integer | yes | The hook's id. |
+| `active` | boolean | no | Switch on or off. |
+| `authorization_header` | string | no | A new Authorization value; an empty text removes it. |
+| `branch_filter` | string | no | A new branch filter; an empty text removes it. |
+| `content_type` | string | no | `json` or `form`. |
+| `events` | array of string | no | New events; replaces the list. |
+| `instance` | boolean | no | True for an instance hook. |
+| `name` | string | no | A new name. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `secret` | string | no | A new secret; an empty text removes it. |
+| `url` | string | no | A new URL. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active` | boolean | yes | Switched on. |
+| `branch_filter` | Untrusted | yes | The branch filter; empty for all branches. |
+| `content_type` | string | yes | `json` or `form`. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `events` | array of string | yes | The events, `["*"]` for all. |
+| `has_authorization_header` | boolean | yes | An Authorization value is set. |
+| `has_secret` | boolean | yes | A secret is set. |
+| `id` | integer | yes | The stable id. |
+| `name` | Untrusted | yes | The name (user content). |
+| `scope` | string | yes | `repository`, `organization` or `system`. |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `url` | Untrusted | yes | The URL (user content). |
+| `organization_id` | integer | no | The organization's id of an organization hook. |
+| `repository_id` | integer | no | The repository's id of a repository hook. |
+
+Schemas: [`snapshots/update_hook.json`](../../crates/cove-mcp/snapshots/update_hook.json)
+
+### `list_hooks`: List webhooks
+
+List the webhooks of a repository, an organization or the instance (give exactly one of `repository`, `organization`, `instance`), oldest first, one page at a time. Secrets are never shown, only whether one is set.
+
+- Effect: read-only
+- Token scopes: `read:repository` or `read:organization` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `instance` | boolean | no | True for the instance's hooks. |
+| `limit` | integer | no | The most hooks on the page, 1 to 100; 50 when omitted. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of HookView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_hooks.json`](../../crates/cove-mcp/snapshots/list_hooks.json)
+
+### `get_hook`: Get a webhook
+
+Get one webhook by id: URL, events, branch filter, whether it is active and whether it has a secret and an Authorization value.
+
+- Effect: read-only
+- Token scopes: `read:repository` or `read:organization` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `hook` | integer | yes | The hook's id. |
+| `instance` | boolean | no | True for an instance hook. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active` | boolean | yes | Switched on. |
+| `branch_filter` | Untrusted | yes | The branch filter; empty for all branches. |
+| `content_type` | string | yes | `json` or `form`. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `events` | array of string | yes | The events, `["*"]` for all. |
+| `has_authorization_header` | boolean | yes | An Authorization value is set. |
+| `has_secret` | boolean | yes | A secret is set. |
+| `id` | integer | yes | The stable id. |
+| `name` | Untrusted | yes | The name (user content). |
+| `scope` | string | yes | `repository`, `organization` or `system`. |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `url` | Untrusted | yes | The URL (user content). |
+| `organization_id` | integer | no | The organization's id of an organization hook. |
+| `repository_id` | integer | no | The repository's id of a repository hook. |
+
+Schemas: [`snapshots/get_hook.json`](../../crates/cove-mcp/snapshots/get_hook.json)
+
+### `delete_hook`: Delete a webhook
+
+Delete a webhook with its delivery history; nothing is sent to it any more. Give confirm with the hook's URL. Same targets and permissions as create_hook.
+
+- Effect: destructive
+- Token scopes: `write:repository` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The hook's URL, to confirm which hook is deleted. A wrong value changes nothing. |
+| `hook` | integer | yes | The hook's id. |
+| `instance` | boolean | no | True for an instance hook. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted hook. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_hook.json`](../../crates/cove-mcp/snapshots/delete_hook.json)
+
+### `list_hook_deliveries`: List webhook deliveries
+
+List the deliveries of a webhook, newest first, one page at a time: event, state (pending, succeeded, failed), attempts, the status of the receiver's answer and the error. The last 200 are kept.
+
+- Effect: read-only
+- Token scopes: `read:repository` or `read:organization` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `hook` | integer | yes | The hook's id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `instance` | boolean | no | True for an instance hook. |
+| `limit` | integer | no | The most deliveries on the page, 1 to 100; 50 when omitted. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of DeliveryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_hook_deliveries.json`](../../crates/cove-mcp/snapshots/list_hook_deliveries.json)
+
+### `get_hook_delivery`: Get a webhook delivery
+
+Get one delivery with the request of its last attempt (URL, headers with the Authorization value masked), the JSON payload and the answer (status, headers, the first bytes of the body).
+
+- Effect: read-only
+- Token scopes: `read:repository` or `read:organization` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `delivery` | integer | yes | The delivery's id, from list_hook_deliveries. |
+| `hook` | integer | yes | The hook's id. |
+| `instance` | boolean | no | True for an instance hook. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `attempts` | integer | yes | The attempts made. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `error` | string | yes | Why the last attempt failed (empty after a success). |
+| `event` | string | yes | The event name. |
+| `hook_id` | integer | yes | The hook's id. |
+| `id` | integer | yes | The stable id. |
+| `is_test` | boolean | yes | A test delivery. |
+| `payload` | Untrusted | yes | The JSON payload (user content). |
+| `request_url` | Untrusted | yes | The URL of the last attempt (user content). |
+| `response_body` | Untrusted | yes | The first bytes of the answer's body (user content of the receiver). |
+| `state` | string | yes | `pending`, `succeeded` or `failed`. |
+| `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
+| `delivered_at` | string | no | When the last attempt ended. |
+| `duration_ms` | integer | no | How long the last attempt took. |
+| `redelivery_of` | integer | no | The delivery this one repeats. |
+| `request_headers` | any | no | The request headers of the last attempt; the Authorization value is masked. |
+| `response_headers` | any | no | The answer's headers. |
+| `response_status` | integer | no | The status of the receiver's answer. |
+
+Schemas: [`snapshots/get_hook_delivery.json`](../../crates/cove-mcp/snapshots/get_hook_delivery.json)
+
+### `redeliver_hook_delivery`: Send a delivery again
+
+Send a delivery again: a new delivery with the same event and payload is queued for the hook (it is sent in the background; read it with get_hook_delivery).
+
+- Effect: writes
+- Token scopes: `write:repository` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `delivery` | integer | yes | The delivery's id, from list_hook_deliveries. |
+| `hook` | integer | yes | The hook's id. |
+| `instance` | boolean | no | True for an instance hook. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `attempts` | integer | yes | The attempts made. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `error` | string | yes | Why the last attempt failed (empty after a success). |
+| `event` | string | yes | The event name. |
+| `hook_id` | integer | yes | The hook's id. |
+| `id` | integer | yes | The stable id. |
+| `is_test` | boolean | yes | A test delivery. |
+| `request_url` | Untrusted | yes | The URL of the last attempt (user content). |
+| `state` | string | yes | `pending`, `succeeded` or `failed`. |
+| `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
+| `delivered_at` | string | no | When the last attempt ended. |
+| `duration_ms` | integer | no | How long the last attempt took. |
+| `redelivery_of` | integer | no | The delivery this one repeats. |
+| `response_status` | integer | no | The status of the receiver's answer. |
+
+Schemas: [`snapshots/redeliver_hook_delivery.json`](../../crates/cove-mcp/snapshots/redeliver_hook_delivery.json)
+
+### `test_hook`: Try a webhook
+
+Queue a test delivery to a webhook: a `push` payload for the default branch without commits. It is sent in the background even when the hook is switched off; read the result with get_hook_delivery.
+
+- Effect: writes
+- Token scopes: `write:repository` or `write:organization` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `hook` | integer | yes | The hook's id. |
+| `instance` | boolean | no | True for an instance hook. |
+| `organization` | string | no | An organization's name. |
+| `repository` | integer or RepositoryName | no | A repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `attempts` | integer | yes | The attempts made. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `error` | string | yes | Why the last attempt failed (empty after a success). |
+| `event` | string | yes | The event name. |
+| `hook_id` | integer | yes | The hook's id. |
+| `id` | integer | yes | The stable id. |
+| `is_test` | boolean | yes | A test delivery. |
+| `request_url` | Untrusted | yes | The URL of the last attempt (user content). |
+| `state` | string | yes | `pending`, `succeeded` or `failed`. |
+| `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
+| `delivered_at` | string | no | When the last attempt ended. |
+| `duration_ms` | integer | no | How long the last attempt took. |
+| `redelivery_of` | integer | no | The delivery this one repeats. |
+| `response_status` | integer | no | The status of the receiver's answer. |
+
+Schemas: [`snapshots/test_hook.json`](../../crates/cove-mcp/snapshots/test_hook.json)
+
+### `create_commit_status`: Report a commit status
+
+Report the status of a commit for a context (for example `ci/build`): state pending, running, success, failure, error, warning or skipped, with an optional link and description. Reporting the same context again updates it. `revision` is a commit, branch or tag; it is stored as the commit it names. Needs write access to the code of the repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `revision` | string | yes | The commit, branch or tag. |
+| `state` | string | yes | `pending`, `running`, `success`, `failure`, `error`, `warning` or `skipped`. |
+| `context` | string | no | What reports, at most 255 characters; default `default`. |
+| `description` | string | no | A short description, at most 1024 characters. |
+| `target_url` | string | no | A link to the details (`http` or `https`). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `context` | Untrusted | yes | What reported (user content). |
+| `created_at` | string | yes | When it was first reported (RFC 3339, UTC). |
+| `description` | Untrusted | yes | The description (user content). |
+| `id` | integer | yes | The stable id. |
+| `sha` | string | yes | The commit (hex). |
+| `state` | string | yes | The state. |
+| `target_url` | Untrusted | yes | The link (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `creator` | string | no | The user who reported last; absent after that account was deleted. |
+
+Schemas: [`snapshots/create_commit_status.json`](../../crates/cove-mcp/snapshots/create_commit_status.json)
+
+### `list_commit_statuses`: List commit statuses
+
+List the statuses reported for a commit (a commit, branch or tag), by context, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page (`list_commit_statuses` only). |
+| `limit` | integer | no | The most statuses on the page, 1 to 100 (`list_commit_statuses` only). |
+| `revision` | string | no | The commit, branch or tag; the default branch's head when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of StatusView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_commit_statuses.json`](../../crates/cove-mcp/snapshots/list_commit_statuses.json)
+
+### `get_combined_status`: Get the combined commit status
+
+Get the combined status of a commit: `failure` when any context is failure, error or warning; `success` when there is at least one and all are success or skipped; otherwise `pending`. With the statuses it is made of.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page (`list_commit_statuses` only). |
+| `limit` | integer | no | The most statuses on the page, 1 to 100 (`list_commit_statuses` only). |
+| `revision` | string | no | The commit, branch or tag; the default branch's head when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sha` | string | yes | The commit (hex). |
+| `state` | string | yes | `pending`, `success` or `failure`. |
+| `statuses` | array of StatusView | yes | The statuses, by context. |
+| `total_count` | integer | yes | How many contexts reported. |
+
+Schemas: [`snapshots/get_combined_status.json`](../../crates/cove-mcp/snapshots/get_combined_status.json)
+
+### `get_event_feed`: Follow the event feed
+
+Read what happened in the repositories you can read, oldest first: pushes, issues, comments, pull requests, reviews and commit statuses. Pass the previous `next_cursor` to get only what came after; each event is returned once. Without a cursor it starts at the oldest entry kept (30 days); `from_now` starts after the newest. Filter by repository, thread number and kinds such as `issue.opened`. `has_more` means more is waiting.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous answer; omit to start. |
+| `from_now` | boolean | no | Start after the newest entry (no items, a cursor to poll from); only without a cursor. |
+| `kinds` | array of string | no | Only these kinds, for example `issue.opened`, `repository.pushed`, `issue.comment_created`, `commit_status.changed`; at most 20. |
+| `limit` | integer | no | The most entries, 1 to 100; 50 when omitted. |
+| `repository` | integer or RepositoryName | no | Only this repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `thread` | integer | no | Only this issue or pull request number of `repository`. |
+| `thread_kind` | string | no | `issue` or `pull_request` for `thread`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `has_more` | boolean | yes | More entries are waiting right now. |
+| `items` | array of FeedEntryView | yes | The entries, oldest first. |
+| `next_cursor` | string | yes | Pass this as `cursor` to get what comes after; always present. |
+
+Schemas: [`snapshots/get_event_feed.json`](../../crates/cove-mcp/snapshots/get_event_feed.json)

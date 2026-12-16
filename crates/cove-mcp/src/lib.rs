@@ -21,6 +21,7 @@ mod auth;
 mod call;
 mod config;
 mod error;
+pub mod feed_resources;
 mod http;
 mod output;
 mod prompts;

@@ -100,6 +100,10 @@
             "description": "The name (`feature/x`).",
             "type": "string"
           },
+          "status": {
+            "description": "The combined commit status of the tip: `pending`, `success` or `failure`; absent when nothing was\nreported for it.",
+            "type": "string"
+          },
           "summary": {
             "$ref": "#/$defs/Untrusted",
             "description": "The first line of the tip's message."

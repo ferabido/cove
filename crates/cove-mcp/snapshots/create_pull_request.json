@@ -92,18 +92,36 @@
         ],
         "type": "object"
       },
+      "CheckView": {
+        "description": "One check.",
+        "properties": {
+          "context": {
+            "$ref": "#/$defs/Untrusted",
+            "description": "What reported (user content)."
+          },
+          "state": {
+            "description": "`pending`, `running`, `success`, `failure`, `error`, `warning` or `skipped`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "state"
+        ],
+        "type": "object"
+      },
       "ChecksView": {
-        "description": "The checks (commit statuses, CI) of a pull request. Always empty until M16.",
+        "description": "The checks (commit statuses) of a pull request's head commit.",
         "properties": {
           "items": {
-            "description": "The individual checks.",
+            "description": "The individual checks, by context, at most 20.",
             "items": {
-              "type": "string"
+              "$ref": "#/$defs/CheckView"
             },
             "type": "array"
           },
           "state": {
-            "description": "`none` while no statuses exist (always, until CI is connected).",
+            "description": "`none` while no statuses exist, else the combined state: `pending`, `success` or `failure`.",
             "type": "string"
           }
         },
@@ -194,7 +212,7 @@
       },
       "checks": {
         "$ref": "#/$defs/ChecksView",
-        "description": "Commit statuses and CI; empty until M16."
+        "description": "The commit statuses of the head commit."
       },
       "comment_count": {
         "description": "The number of comments.",

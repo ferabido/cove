@@ -428,6 +428,39 @@ pub async fn combined_status_of_commit(
     })
 }
 
+/// The combined state of a commit as part of its data (commit, branch and pull request): absent when
+/// nothing was reported for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CommitStatusSummary {
+    /// The combined state.
+    pub state: CommitState,
+    /// How many contexts reported.
+    pub total_count: u64,
+}
+
+/// The summaries of `shas` of one repository, in one query, in the order given (`None`: no statuses).
+/// Without a permission check: the caller has authorized the repository.
+pub(crate) async fn summaries_of_commits(
+    ctx: &Ctx,
+    repository: RepoId,
+    shas: &[String],
+) -> Result<Vec<Option<CommitStatusSummary>>, Error> {
+    if shas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found = combined_states_of_commits(ctx, repository, shas).await?;
+    Ok(shas
+        .iter()
+        .map(|sha| {
+            found.get(sha).map(|(state, total_count)| CommitStatusSummary {
+                state: *state,
+                total_count: *total_count,
+            })
+        })
+        .collect())
+}
+
 /// The combined state of several commits of one repository in one query: `(commit, state, count)` for the
 /// commits that have statuses. Without a permission check, for pages of commits or pull requests the
 /// caller has authorized.

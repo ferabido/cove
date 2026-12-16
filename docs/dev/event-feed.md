@@ -27,10 +27,13 @@ repository); naming a repository the actor cannot read is `NotFound`. A token ne
 
 ## MCP
 
-- Tool `get_event_feed` (toolset `repositories`): the arguments of `ReadFeed`; answers `items`,
+- Tool `get_event_feed` (toolset `hooks`): the arguments of `ReadFeed`; answers `items`,
   `next_cursor`, `has_more`.
 - Resource subscriptions: a client subscribes to `cove-feed://{owner}/{repo}`, `.../issues/{n}` or
   `.../pulls/{n}` and receives `notifications/resources/updated` when an entry about it is committed.
   Permission is checked when subscribing. The server watches the event bus (`EventBus::watch`, a broadcast
   tap of every delivered envelope); a notification means "something changed", the content is read with the
-  resource or the feed tool.
+  resource (`cove-feed://owner/repo?cursor=...`, the same answer as the tool) or the feed tool. The tap is
+  in memory: a watcher that falls 1,024 events behind is told about all its subscriptions at once and
+  re-reads from its cursor; the durable record is the feed. Only the legacy `resources/subscribe` request
+  is implemented (the 2026-07-28 `subscriptions/listen` is not).
