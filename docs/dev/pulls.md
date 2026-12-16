@@ -129,6 +129,23 @@ tips are gone from the repository (rewritten and collected) ends quietly; time-o
 styles) re-checks right before merging and must not trust the cache alone; M17 adds its blockers (reviews,
 status checks) next to this state.
 
+## Queries (E11.6)
+
+`list_pull_requests(ctx, actor, ListPullRequests { filters: IssueQuery, state, draft, head, base }, page)` is
+`list_issues` for pull requests (same filters, sort, cursors, visibility) plus `PullStateFilter`
+(`open` default, `merged`, `closed` = closed unmerged, `finished`, `all`), draft, head and base branch. It costs
+the queries of `list_issues` plus one for the pull request columns of the page. `count_pull_requests` gives
+open/closed (merged count as closed). **Review state (M14)**: a further field of `ListPullRequests` and a
+condition in `cove_store::pulls::push_pull_filter` (EXISTS over the reviews table).
+
+`list_pull_commits` pages the commits (head tip minus merge base, newest first, `code::list_commits_for`);
+`get_pull_diff(PullDiffRequest { pull, scope, view })` answers with `code::Diff` for `DiffScope::Whole`
+(three-dot base tip...head tip), `Commit { commit }` (against its first parent) or `Range { from, to }`
+(tree of `from`, or the merge base, against the tree of `to`). Commits must belong to the pull request
+(`Invalid commit|from|to not_in_pull`), `from` must reach `to` (`Invalid range order`). Both need read access to
+the code unit too. The timeline (pushes, force pushes: old head not an ancestor of the new one, head deleted
+and restored, base changes, draft changes) is `issues::list_timeline`.
+
 ## Tests
 
 `cargo test -p cove-core --lib tests::pulls`; with the real git client (the hint in the output of `git push`,

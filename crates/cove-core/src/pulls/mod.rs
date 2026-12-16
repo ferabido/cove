@@ -10,6 +10,8 @@
 //! | Function | What |
 //! |---|---|
 //! | [`create_pull_request`], [`suggest_pull_request`] | open one from two branches; the title and body the commits suggest |
+//! | [`list_pull_requests`], [`count_pull_requests`] | the issue filters plus state, draft, head and base |
+//! | [`list_pull_commits`], [`get_pull_diff`] | the commits and the structured diff of a pull request |
 //! | [`get_pull_request`], [`update_pull_request`] | read; edit title, body, draft flag and base branch |
 //! | [`pull_requests_enabled`], [`set_pull_requests_enabled`] | the switch of the unit |
 //! | [`sync_pull_request`] | looks at the branches again (after a merge service moved them, or to repair) |
@@ -34,6 +36,7 @@
 mod create;
 mod hint;
 pub mod mergeability;
+mod query;
 mod track;
 mod update;
 
@@ -42,6 +45,11 @@ pub use create::{
 };
 pub(crate) use hint::push_hints;
 pub use mergeability::{Mergeability, MergeabilityFailure};
+pub use query::{
+    CountPullRequests, DiffScope, ListPullCommits, ListPullRequests, ListedPullRequest, PullDiff,
+    PullDiffRequest, PullStateFilter, count_pull_requests, get_pull_diff, list_pull_commits,
+    list_pull_requests,
+};
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
 pub use update::{UpdatePullRequest, update_pull_request};

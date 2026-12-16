@@ -66,6 +66,7 @@ mod template_parse;
 mod templates;
 mod time_tracking;
 
+pub(crate) use query::PullConditions;
 pub use query::{
     DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,
     StateFilter, TEXT_MAX_LEN, count_issues, list_issues, list_issues_detailed,
