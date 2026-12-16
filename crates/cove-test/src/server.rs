@@ -250,6 +250,12 @@ impl TestServer {
         self.instance().data_dir().root()
     }
 
+    /// The directory of the bare repository `id` on the server, for tests that put content into it (a
+    /// `git push --mirror` from a fixture).
+    pub fn repo_dir(&self, id: cove_core::RepoId) -> std::path::PathBuf {
+        cove_git::repo_path(self.data_dir().join("repos"), id.get())
+    }
+
     /// The temporary directory of the server (the data directory is below it); free for test files.
     pub fn root(&self) -> &Path {
         self.root.path()

@@ -10,6 +10,7 @@
 
 pub mod assets;
 mod auth_style;
+mod code_pages;
 pub mod error_pages;
 pub mod i18n;
 mod pages;

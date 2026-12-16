@@ -23,7 +23,7 @@ mod my_issues;
 mod notifications;
 mod org_labels;
 mod projects;
-mod repo_header;
+pub(crate) mod repo_header;
 mod repo_new;
 mod sample;
 mod security;
@@ -46,6 +46,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(account_data::routes())
         .merge(account_mail::routes())
         .merge(auth_sources::routes())
+        .merge(crate::code_pages::routes())
         .merge(dashboard::routes())
         .merge(editor::routes())
         .merge(issue_history::routes())

@@ -1,0 +1,59 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if home && !repo.description.is_empty() %}
+<p class="repo-description" id="repo-description">{{ repo.description }}</p>
+{%- endif %}
+{% include "code/header.html" %}
+<section class="box tree-box" id="tree-box" aria-label="{{ crate::i18n::t("code.files") }}">
+{%- if let Some(commit) = latest %}
+<div class="commit-bar" id="commit-bar">
+<span class="commit-author">{{ commit.author }}</span>
+<a class="commit-summary" href="{{ commit.url }}">{{ commit.summary }}</a>
+<span class="commit-meta muted"><a class="commit-id" href="{{ commit.url }}">{{ commit.short }}</a> · <time title="{{ commit.when_title }}">{{ commit.when }}</time></span>
+</div>
+{%- endif %}
+<div id="tree-list"{% if let Some(url) = deferred %} data-defer="{{ url }}"{% endif %}>
+{%- if entries.is_empty() %}
+<div class="box-body muted" id="tree-empty">{{ crate::i18n::t("code.empty_directory") }}</div>
+{%- else %}
+<div class="table-wrap tree-table-wrap">
+<table class="table tree-table" id="tree">
+<tbody>
+{%- for entry in entries %}
+<tr class="tree-row tree-{{ entry.class }}">
+<td class="tree-name">{{ m::icon(entry.icon) }}{% if let Some(url) = entry.url %}<a href="{{ url }}">{{ entry.name }}</a>{% else %}<span>{{ entry.name }}</span>{% endif %}{% if let Some(note) = entry.note %} <span class="badge tree-note">{{ note }}</span>{% endif %}</td>
+<td class="tree-commit muted">{% if let Some(commit) = entry.commit %}<a href="{{ commit.url }}">{{ commit.summary }}</a>{% endif %}</td>
+<td class="tree-size muted num">{% if let Some(size) = entry.size %}{{ size }}{% endif %}</td>
+<td class="tree-when muted num">{% if let Some(commit) = entry.commit %}<time title="{{ commit.when_title }}">{{ commit.when }}</time>{% endif %}</td>
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- if let Some(url) = deferred %}
+<p class="box-body muted tree-pending" id="tree-pending"><a href="{{ url }}">{{ crate::i18n::t("code.show_last_commits") }}</a></p>
+{%- endif %}
+{%- if gave_up %}
+<p class="box-body muted tree-pending" id="tree-gave-up">{{ crate::i18n::t("code.last_commits_pending") }} <a href="{{ reload_url }}">{{ crate::i18n::t("code.try_again") }}</a></p>
+{%- endif %}
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</div>
+</section>
+{%- if let Some(readme) = readme %}
+<section class="box readme" id="readme" aria-label="{{ readme.name }}">
+<div class="box-header"><h2>{{ m::icon("file") }}<a href="{{ readme.url }}">{{ readme.name }}</a></h2></div>
+<div class="box-body">
+{%- if let Some(html) = readme.html %}<div class="markdown">{{ html|safe }}</div>{% endif %}
+{%- if let Some(text) = readme.text %}<pre class="readme-plain">{{ text }}</pre>{% endif %}
+{%- if readme.truncated %}<p class="muted"><a href="{{ readme.url }}">{{ crate::i18n::t("code.readme_truncated") }}</a></p>{% endif %}
+</div>
+</section>
+{%- endif %}
+{% endblock %}

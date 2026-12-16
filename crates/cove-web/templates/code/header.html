@@ -1,0 +1,24 @@
+{#- The code bar: the ref switcher, the breadcrumb and the clone widget. The page struct has the fields
+    `repo: RepoHeader` and `code: CodeHeader` (see src/code_pages/mod.rs). -#}
+{% import "layout/macros.html" as m %}
+{% import "code/macros.html" as c %}
+<div class="code-bar" id="code-bar">
+<div class="code-bar-main">
+<details class="menu ref-switcher" id="ref-switcher" data-kind="{{ code.kind }}">
+<summary class="btn btn-sm" id="ref-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-{{ code.icon }}"></use></svg><span class="muted">{{ code.kind_label }}:</span> <strong>{{ code.ref_label }}</strong>{{ m::icon_sm("chevron-down") }}</summary>
+<div class="menu-panel menu-panel-left ref-panel">
+{%- if let Some(url) = code.default_url %}
+<a class="menu-item" id="ref-default" href="{{ url }}">{{ m::icon_sm("git-branch") }}{{ code.default_branch }} <span class="badge">{{ crate::i18n::t("code.default") }}</span></a>
+{%- endif %}
+{% include "code/ref_list.html" %}
+</div>
+</details>
+<nav class="breadcrumb" id="breadcrumb" aria-label="{{ crate::i18n::t("code.breadcrumb") }}">
+{%- if code.crumbs.is_empty() %}<strong>{{ code.root_name }}</strong>{% else %}<a href="{{ code.root_url }}">{{ code.root_name }}</a>{% endif %}
+{%- for crumb in code.crumbs %}<span class="muted">/</span>{% if let Some(url) = crumb.url %}<a href="{{ url }}">{{ crumb.name }}</a>{% else %}<strong>{{ crumb.name }}</strong>{% endif %}{% endfor %}
+</nav>
+</div>
+{%- if code.show_clone %}
+{{ c::clone_widget(code.clone_http, code.clone_ssh) }}
+{%- endif %}
+</div>

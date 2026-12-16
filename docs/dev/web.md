@@ -358,3 +358,46 @@ Service: `docs/dev/projects.md`.
   `POST /{owner}/{repo}/issues/{number}/subscribe` with `action` = `subscribe` | `unsubscribe`.
 - **Query budgets** of the page tests grew by these queries; tests that count queries wait for the event bus
   (`events().wait_idle()`) first, because the fan-out of earlier events runs in the background.
+
+## Code pages (E07.15, E07.16, E24.8)
+
+`crates/cove-web/src/code_pages/` (templates `templates/pages/code/`, partials `templates/code/`, styles
+`assets/css/code/code.css`, script `assets/js/copy.js`). The module documentation of `code_pages/mod.rs` is the
+contract for the pages that build on it (file view, raw, language bar).
+
+| Route | Page |
+|---|---|
+| `/{owner}/{repo}` | the root of the default branch (the tree view with `home`), or the empty-repository page when there is no branch |
+| `/{owner}/{repo}/src/{branch,tag,commit}/{ref}/{path}` | a directory; a path that is not a directory goes to `code_pages::file::file_page` |
+| `/{owner}/{repo}/-/last-commits?kind&ref&path&cursor&n` | the deferred fragment (a complete page; the runtime takes `#tree-list`) |
+| `/{owner}/{repo}/-/refs?kind&q&rk&ref&path&cursor` | the ref switcher's list (branches or tags), a plain `GET` page |
+
+- **Reference and path.** A reference may contain slashes, so the URL is split by asking
+  `code::resolve_revision` with `refs/heads/<name>` or `refs/tags/<name>` for the longest prefix of the segments
+  (at most 8) first. A commit is one segment (4+ hex digits, a full id in the links). Unknown reference, path or
+  a wrong kind is a plain 404.
+- **Listing.** `code::list_directory` with `last_commits`, 100 entries a page (`?cursor=`). Directories come first,
+  symbolic links and submodules are marked (`.tree-note`; a submodule has no link). The latest-commit bar is
+  `list_commits` with limit 1 (with the path for a subdirectory). The README is the first of `README.md`,
+  `.markdown`, `.mdown`, `.rst`, `.txt`, bare `README` on the first page of the listing, rendered by `cove-markup`
+  with the links of the reference.
+- **Last commits.** Complete from the cache: inline. Otherwise the entries are shown without them and
+  `#tree-list` has `data-defer` (and a link `#tree-pending` without JavaScript) to the fragment URL, which polls
+  the cache's job up to 3 x 400 ms and defers again at most 3 rounds (`n`) before it shows a note.
+- **Switcher.** `<details id="ref-switcher">` in the code bar: the default branch (when not on it), the tabs
+  Branches/Tags, the filter form (`GET /-/refs`) and `#ref-list`, a fragment loaded when the panel opens
+  (`data-defer-on="visible"`, `data-keep-title`: the page title stays). Without JavaScript the tabs and the form
+  lead to the refs page, which lists up to 50 names (default branch first when it matches the filter) with
+  `More` as a cursor link. The code pages never list references themselves (so their ETag does not depend on
+  them).
+- **Clone widget.** `code/macros.html` (`clone_widget`, `copy_row`): HTTP and SSH URLs from
+  `Repository::clone_urls` in read-only inputs; the copy buttons are `hidden` in the markup and shown by
+  `copy.js`. The empty-repository page shows them with the push instructions for people who may push.
+- **Conditional requests.** See the module documentation of `code_pages`: the ETag covers the commit, the URI,
+  the signed-in user, the CSRF token, theme, language and form, the repository header state and a 10-minute
+  bucket (relative times); a final page is `private, no-cache` with `ETag` and `Vary: Cookie, Accept-Language`;
+  the 304 is answered before any git work. Pages whose last commits are still missing have no ETag. A code
+  page that shows more state than the commit must add it to `page_key`.
+- **Tests.** `cargo test -p cove-web --test code_pages` (slashes, tags, commits, symbolic links, submodules,
+  README, deferred fragment with `last_commits.quick_budget_ms = 0`, the switcher without JavaScript, the empty
+  repository, 304) and the budgets `pages.*` (`cargo test -p cove-test --test budgets_pages`).

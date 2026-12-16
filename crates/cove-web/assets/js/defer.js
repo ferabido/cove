@@ -5,7 +5,7 @@ import { fetchPage, replaceFrom } from "cove/fragment.js";
 
 async function load(element) {
   const page = await fetchPage(element.dataset.defer).catch(() => null);
-  if (page) replaceFrom(page.doc, [element.id]);
+  if (page) replaceFrom(page.doc, [element.id], "keepTitle" in element.dataset);
 }
 
 export function initDefer(root) {

@@ -23,6 +23,7 @@
 </details>
 {%- endif %}
 <nav class="tabs" aria-label="{{ crate::i18n::t("repo.nav") }}">
+<a class="tab" href="/{{ repo.owner }}/{{ repo.name }}"{% if repo.active == "code" %} aria-current="page"{% endif %}>{{ m::icon("code") }}{{ crate::i18n::t("repo.tab_code") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/issues"{% if repo.active == "issues" %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("repo.tab_issues") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/labels"{% if repo.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/milestones"{% if repo.active == "milestones" %} aria-current="page"{% endif %}>{{ m::icon("clock") }}{{ crate::i18n::t("repo.tab_milestones") }}</a>

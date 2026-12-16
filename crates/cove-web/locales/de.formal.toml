@@ -148,3 +148,7 @@ verify_question = "Bestätigen Sie, dass diese Adresse Ihnen gehört:"
 [admin_auth]
 callback_hint = "Tragen Sie genau diese Adresse beim Anbieter als Redirect-(Callback-)URL der Anwendung ein."
 secret_kept = "Ein Secret ist gespeichert. Lassen Sie das Feld leer, um es zu behalten."
+
+[code]
+empty_intro = "Legen Sie auf Ihrem Rechner ein Repository an und übertragen Sie den ersten Commit hierher."
+empty_readonly = "In dieses Repository wurde noch nichts hochgeladen. Sie dürfen hier nichts hochladen."
