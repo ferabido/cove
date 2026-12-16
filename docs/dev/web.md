@@ -114,12 +114,25 @@ The runtime is driven by attributes:
 | `<form data-swap="id1 id2">` | Submits with `fetch`, replaces the elements with these ids by those of the response; `GET` forms push the URL | Normal submission, full page |
 | `<a data-swap="id" href>` | Loads the link and replaces the element | Normal navigation |
 | `<section id="x" data-defer="/url">` | Replaced by the element `#x` of `/url` (immediately, or with `data-defer-on="visible"` when scrolled into view) | Shows its content, usually a link to `/url` |
-| `data-prefetch` on a link or an ancestor | Same-origin links are prefetched after a short hover or on focus | Nothing |
+| `data-prefetch` on a link or an ancestor | Same-origin links are prefetched after a short hover, on touch or on focus (not `download`, `target`, `data-swap`, `data-no-prefetch`) | Nothing |
+| `<main data-boost>` (set by the base layout) | Instant navigation (`boost.js`): a plain click on a same-origin link in `<main>` loads the page and swaps `#app-header` and `#main` in a view transition; `pushState`, back/forward swap again, the scroll position is stored in the history state and restored | Normal navigation |
+| `data-no-boost` on a link | The link is always a full navigation | |
 
 The swap target is taken from a complete page: the server renders the same page either way, so every
 swapped URL also works as a normal page. Swaps use view transitions when the browser has them and the
 user does not prefer reduced motion. On any failure (network, a non-HTML or non-2xx response, a missing
 target) the runtime falls back to what the browser would have done.
+
+### Instant navigation (E08.7)
+
+The base layout puts `data-boost data-prefetch` on `<main>`, so every ordinary link there is prefetched on
+hover or touch and then swapped in place. A page is boosted only when it has `#app-header` and a boosted
+`#main` and loads no stylesheet or script that the current page lacks (otherwise the browser navigates, so
+module-specific pages like the editor keep working). Modified clicks (Ctrl, Shift, Meta, Alt), other mouse
+buttons, other origins, `target`, `download` and links on the current URL are left alone. The interaction
+budget (click to new content under 1.5 s on a local server, same document kept) is checked by
+`e2e/tests/smoke2-instant.spec.js`. Script budget: `boost.js` is part of the 20 KB compressed total
+(`tests/pipeline.rs`).
 
 ## Security headers
 
