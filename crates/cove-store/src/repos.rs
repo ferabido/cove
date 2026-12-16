@@ -29,7 +29,7 @@ macro_rules! repo_columns {
     () => {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
-         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.pull_requests_enabled, r.created_at, r.updated_at, \
+         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.pull_requests_enabled, r.releases_enabled, r.wiki_enabled, r.is_template, r.size_limit_mb, r.created_at, r.updated_at, \
          r.pushed_at, r.star_count, r.languages"
     };
 }
@@ -102,6 +102,14 @@ pub struct RepoRow {
     pub issues_enabled: bool,
     /// The pull requests unit is on (`0066_pull_requests.sql`).
     pub pull_requests_enabled: bool,
+    /// The releases unit is on (`0089_repository_features.sql`).
+    pub releases_enabled: bool,
+    /// The wiki unit is on.
+    pub wiki_enabled: bool,
+    /// The repository is a template.
+    pub is_template: bool,
+    /// Megabytes the repository may grow to; 0: no limit of its own.
+    pub size_limit_mb: i64,
     /// Creation time.
     pub created_at: Timestamp,
     /// Time of the last change.
@@ -455,6 +463,67 @@ pub async fn set_pull_requests_enabled(
             .bind(now)
             .execute(tx)
             .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// How many repositories `owner` owns.
+pub async fn count_owned<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    owner: UserId,
+) -> Result<i64, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT COUNT(*) FROM repositories WHERE owner_id = $1")
+            .bind(owner)
+            .fetch_one(executor)
+            .await?,
+    )
+}
+
+/// What [`update_features`] changes; `None` stays as it is.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FeatureUpdate {
+    /// The issues unit.
+    pub issues_enabled: Option<bool>,
+    /// The pull requests unit.
+    pub pull_requests_enabled: Option<bool>,
+    /// The releases unit.
+    pub releases_enabled: Option<bool>,
+    /// The wiki unit.
+    pub wiki_enabled: Option<bool>,
+    /// The template flag.
+    pub is_template: Option<bool>,
+    /// The size limit of the repository in megabytes.
+    pub size_limit_mb: Option<i64>,
+}
+
+/// Changes the features of a repository as a change at `now`. [`StoreError::NotFound`] when there is no
+/// such repository.
+pub async fn update_features(
+    tx: &mut WriteTx,
+    id: RepoId,
+    update: &FeatureUpdate,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE repositories SET issues_enabled = COALESCE($2, issues_enabled), \
+         pull_requests_enabled = COALESCE($3, pull_requests_enabled), \
+         releases_enabled = COALESCE($4, releases_enabled), wiki_enabled = COALESCE($5, wiki_enabled), \
+         is_template = COALESCE($6, is_template), size_limit_mb = COALESCE($7, size_limit_mb), \
+         updated_at = $8 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(update.issues_enabled)
+    .bind(update.pull_requests_enabled)
+    .bind(update.releases_enabled)
+    .bind(update.wiki_enabled)
+    .bind(update.is_template)
+    .bind(update.size_limit_mb)
+    .bind(now)
+    .execute(tx)
+    .await?;
     if done.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }

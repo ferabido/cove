@@ -41,6 +41,7 @@ pub mod issues;
 pub mod jobs;
 pub mod languages;
 pub mod last_commits;
+pub mod limits;
 pub mod mail;
 pub mod notifications;
 pub mod oauth;

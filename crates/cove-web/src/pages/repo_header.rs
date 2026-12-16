@@ -52,6 +52,10 @@ pub(crate) struct RepoHeader {
     pub(crate) languages: Option<cove_core::languages::LanguageStats>,
     /// The pull requests unit is on: the header shows its tab.
     pub(crate) pulls_enabled: bool,
+    /// The issues unit is on.
+    pub(crate) issues_enabled: bool,
+    /// The viewer administers the repository (the settings tab).
+    pub(crate) can_admin: bool,
 }
 
 /// The watch menu of the repository header: the viewer's level and what the forms post.
@@ -129,6 +133,8 @@ pub(crate) async fn load(
         clone_ssh: repo.clone_urls.ssh,
         languages: repo.languages,
         pulls_enabled: repo.pull_requests_enabled,
+        issues_enabled: repo.issues_enabled,
+        can_admin: repo.permission >= RepoAccess::Admin && viewer.is_signed_in(),
     })
 }
 

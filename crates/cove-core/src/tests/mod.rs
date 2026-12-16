@@ -46,6 +46,7 @@ mod pulls_update_branch;
 mod registration;
 mod repos;
 mod repos_access;
+mod repos_features;
 mod repos_settings;
 mod reverse_proxy;
 mod security_log;

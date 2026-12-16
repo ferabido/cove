@@ -40,7 +40,7 @@
 //! read scope (or a read-only token) only its reading part (an admin's read token reads the settings,
 //! writes nothing; the level it shows is read), without either nothing.
 //!
-//! A **unit switched off** for the repository (the issues unit, `repositories.issues_enabled`, and the pull requests unit, `pull_requests_enabled`)
+//! A **unit switched off** for the repository (the issues, pull requests, releases and wiki units, `repositories.*_enabled`; E05.22)
 //! does not exist: every request for it, reading or writing, is `NotFound` for everyone, administrators and
 //! `System` included (Gitea answers 404 too). The settings switch it back on.
 //!
@@ -291,6 +291,10 @@ pub(crate) struct Subject {
     pub(crate) issues_enabled: bool,
     /// The pull requests unit is on (E11.1).
     pub(crate) pull_requests_enabled: bool,
+    /// The releases unit is on (E05.22).
+    pub(crate) releases_enabled: bool,
+    /// The wiki unit is on (E05.22).
+    pub(crate) wiki_enabled: bool,
 }
 
 impl Subject {
@@ -303,15 +307,19 @@ impl Subject {
             archived: row.archived,
             issues_enabled: row.issues_enabled,
             pull_requests_enabled: row.pull_requests_enabled,
+            releases_enabled: row.releases_enabled,
+            wiki_enabled: row.wiki_enabled,
         })
     }
 
-    /// Whether `unit` is switched on for the repository (the issues and the pull requests unit can be
+    /// Whether `unit` is switched on for the repository (every unit but the code and the settings can be
     /// switched off).
     pub(crate) fn unit_enabled(self, unit: Unit) -> bool {
         match unit {
             Unit::Issues => self.issues_enabled,
             Unit::PullRequests => self.pull_requests_enabled,
+            Unit::Releases => self.releases_enabled,
+            Unit::Wiki => self.wiki_enabled,
             _ => true,
         }
     }
@@ -969,6 +977,8 @@ mod tests {
             archived: false,
             issues_enabled: true,
             pull_requests_enabled: true,
+            releases_enabled: true,
+            wiki_enabled: true,
         }
     }
 
@@ -1190,6 +1200,8 @@ mod tests {
         let off = Subject {
             issues_enabled: false,
             pull_requests_enabled: true,
+            releases_enabled: true,
+            wiki_enabled: true,
             ..subject(Visibility::Public)
         };
         for (name, actor) in actors() {
@@ -1202,6 +1214,39 @@ mod tests {
             assert_eq!(&got[4..], &on[4..], "{name}");
             if actor == Actor::Anonymous {
                 assert_eq!(row(&actor, true, off, &grants), "UUUUUUUUUUUU");
+            }
+        }
+    }
+
+    #[test]
+    fn the_releases_and_wiki_units_can_be_switched_off_too() {
+        // E05.22: the columns of `row` are read and write of code, issues, pull requests, releases, wiki and
+        // the settings.
+        for (name, off, at) in [
+            (
+                "releases",
+                Subject {
+                    releases_enabled: false,
+                    ..subject(Visibility::Public)
+                },
+                6..8,
+            ),
+            (
+                "wiki",
+                Subject {
+                    wiki_enabled: false,
+                    ..subject(Visibility::Public)
+                },
+                8..10,
+            ),
+        ] {
+            for (actor_name, actor) in actors() {
+                let grants = grants_of(actor.user_id());
+                let got = row(&actor, false, off, &grants);
+                let on = row(&actor, false, subject(Visibility::Public), &grants);
+                assert_eq!(&got[at.clone()], "NN", "{name} {actor_name}");
+                assert_eq!(&got[..at.start], &on[..at.start], "{name} {actor_name}");
+                assert_eq!(&got[at.end..], &on[at.end..], "{name} {actor_name}");
             }
         }
     }
@@ -1329,6 +1374,8 @@ mod tests {
                             archived: false,
                             issues_enabled: true,
                             pull_requests_enabled: true,
+                            releases_enabled: true,
+                            wiki_enabled: true,
                         })
                 })
             })

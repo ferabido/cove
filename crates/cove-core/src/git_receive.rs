@@ -6,7 +6,7 @@
 //!
 //! | Callback | What happens |
 //! |---|---|
-//! | `pre_receive` | the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. A refusal reaches the client as `remote: ...` and stores nothing. The place for the protected-branch rules of a later milestone is marked in the code. |
+//! | `pre_receive` | the limits of the instance and the repository ([`limits`](crate::limits): repository size, file size) are checked, and the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. A refusal reaches the client as `remote: ...` and stores nothing. The place for the protected-branch rules of a later milestone is marked in the code. |
 //! | `post_receive` | records the push: size, whether the repository is empty and the push time; sets `HEAD` on the first push; publishes [`Event::RepositoryPushed`] with the changed references; prints the repository URL to the client. |
 //!
 //! # First push and the default branch
@@ -87,6 +87,38 @@ impl ReceiveHooks {
                 Err("the server cannot check your access right now, try again".to_owned())
             }
         }
+    }
+
+    /// The limits of the instance and of the repository (E14.14): the size of the repository so far, and the
+    /// files the push brings. `Err` is the text for the client.
+    async fn check_limits(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) -> Result<(), String> {
+        let Some(row) = store::get(self.ctx.store().reader(), self.repository)
+            .await
+            .map_err(|_| "the server cannot check the limits right now, try again".to_owned())?
+        else {
+            return Ok(());
+        };
+        let limits = crate::limits::PushLimits::of(&self.ctx, row.size_limit_mb);
+        // Deleting references only is always fine: it is how a repository gets under its limit.
+        if updates.iter().all(|u| u.new.is_none()) {
+            return Ok(());
+        }
+        if let Some(limit) = limits.repository_bytes {
+            let size = u64::try_from(row.git_size).unwrap_or(0);
+            if size > limit {
+                return Err(crate::limits::repository_too_large(size, limit));
+            }
+        }
+        if let Some(limit) = limits.file_bytes {
+            // Listing the objects of the repository is work: only with a limit set.
+            let found = ctx
+                .new_blobs_larger_than(limit, 1)
+                .map_err(|_| "the server cannot check the file sizes right now, try again".to_owned())?;
+            if let Some((id, size)) = found.first() {
+                return Err(crate::limits::file_too_large(&id.to_string(), *size, limit));
+            }
+        }
+        Ok(())
     }
 
     /// Records the push and returns the repository's clone URL; `None` when the repository is gone.
@@ -203,14 +235,17 @@ impl ReceiveHooks {
 }
 
 impl PushHooks for ReceiveHooks {
-    fn pre_receive(&self, _ctx: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
+    fn pre_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
         if let Err(text) = self.handle.block_on(self.check_write()) {
+            return PushVerdict::Refuse(text);
+        }
+        if let Err(text) = self.handle.block_on(self.check_limits(ctx, updates)) {
             return PushVerdict::Refuse(text);
         }
         // EXTENSION POINT (protected branches, a later milestone): decide here, per update, whether the
         // actor may change the reference (`updates`: name, old and new id) and return
-        // `PushVerdict::Refuse(reason)` for the whole push. Checks that need the pushed objects (file
-        // size limits, E14.14) belong here too: the objects are still in quarantine.
+        // `PushVerdict::Refuse(reason)` for the whole push. The limits of E14.14 (`check_limits`) look at the
+        // pushed objects, which are still in quarantine.
         let _ = updates;
         PushVerdict::Accept
     }

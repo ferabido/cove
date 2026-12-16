@@ -48,9 +48,45 @@ pub struct PushContext<'a> {
     /// The push options the client sent (`git push -o`).
     pub push_options: &'a [String],
     hook: &'a HookContext<'a>,
+    repo: &'a rgit::Repository,
 }
 
 impl PushContext<'_> {
+    /// The blobs the push brings that are larger than `limit` bytes, with their sizes (E14.14): objects in
+    /// the quarantine that the repository did not have before, so a large file that was pushed under an
+    /// earlier, higher limit does not block pushes that only build on it. At most `most` are returned.
+    ///
+    /// # Errors
+    /// [`GitError::Library`] when the objects cannot be listed.
+    pub fn new_blobs_larger_than(
+        &self,
+        limit: u64,
+        most: usize,
+    ) -> Result<Vec<(ObjectId, u64)>, crate::GitError> {
+        let all = self
+            .hook
+            .objects
+            .all_objects_unordered()
+            .map_err(|e| crate::GitError::Library(e.to_string()))?;
+        let mut found = Vec::new();
+        for (id, header) in all {
+            let header = match header {
+                Some(header) => header,
+                None => match self.hook.objects.header(&id) {
+                    Ok(Some(header)) => header,
+                    _ => continue,
+                },
+            };
+            if header.size > limit && format!("{:?}", header.kind) == "Blob" && !self.repo.exists(&id) {
+                found.push((ObjectId::from_rgit(id), header.size));
+                if found.len() >= most {
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// Sends a line to the pushing user; git shows it as `remote: <text>`.
     pub fn message(&self, text: &str) {
         self.hook.message(text);
@@ -89,7 +125,10 @@ pub struct AcceptAll;
 impl PushHooks for AcceptAll {}
 
 /// Adapts [`PushHooks`] to the library's callbacks.
-pub(crate) struct Adapter(pub(crate) Arc<dyn PushHooks>);
+pub(crate) struct Adapter {
+    pub(crate) hooks: Arc<dyn PushHooks>,
+    pub(crate) repo: Arc<rgit::Repository>,
+}
 
 fn convert(updates: &[HookUpdate]) -> Vec<RefUpdate> {
     updates.iter().map(RefUpdate::from_hook).collect()
@@ -100,8 +139,9 @@ impl ReceiveHooks for Adapter {
         let context = PushContext {
             push_options: ctx.push_options,
             hook: ctx,
+            repo: &self.repo,
         };
-        match self.0.pre_receive(&context, &convert(updates)) {
+        match self.hooks.pre_receive(&context, &convert(updates)) {
             PushVerdict::Accept => HookVerdict::Accept,
             PushVerdict::Refuse(text) => {
                 ctx.message(&text);
@@ -114,7 +154,8 @@ impl ReceiveHooks for Adapter {
         let context = PushContext {
             push_options: ctx.push_options,
             hook: ctx,
+            repo: &self.repo,
         };
-        self.0.post_receive(&context, &convert(updates));
+        self.hooks.post_receive(&context, &convert(updates));
     }
 }
