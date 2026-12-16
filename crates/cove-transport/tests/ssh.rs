@@ -139,7 +139,8 @@ async fn other_commands_are_refused_with_a_message_by_default() {
     assert_eq!(out.status, 1, "{out:?}");
     assert!(out.stdout.is_empty(), "{out:?}");
     assert!(
-        out.stderr.contains("only git-upload-pack and git-receive-pack"),
+        out.stderr
+            .contains("only git-upload-pack, git-receive-pack and git-upload-archive"),
         "{out:?}"
     );
     f.server.shutdown().await;

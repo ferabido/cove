@@ -132,7 +132,7 @@ pub const GENERATE_RELEASE_NOTES: ToolSpec = ToolSpec {
     toolset: "releases",
     effect: Effect::Read,
     open_world: false,
-    scopes: WRITE_SCOPES,
+    scopes: READ_SCOPES,
     budget: Budget::DEFAULT,
 };
 
