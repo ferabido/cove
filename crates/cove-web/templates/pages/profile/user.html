@@ -10,11 +10,38 @@
 {%- if !biography.is_empty() %}<p id="biography">{{ biography }}</p>{%- endif %}
 <p class="muted">{% if !website.is_empty() %}{{ m::icon_sm("globe") }} <a href="{{ website }}" rel="nofollow noopener" id="website">{{ website }}</a> · {% endif %}{{ crate::i18n::tf("profile.joined", "date", crate::i18n::date(joined).as_str()) }}</p>
 <div class="cluster">
-<a class="btn btn-sm" href="/{{ name }}/-/stars" id="starred-link">{{ m::icon_sm("star") }}{{ crate::i18n::t("profile.starred") }}</a>
 {%- if own %}<a class="btn btn-sm" href="/user/settings" id="edit-profile">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("profile.edit") }}</a>{%- endif %}
 </div>
 </div>
 </div>
+<nav class="tabs" aria-label="{{ crate::i18n::t("profile.tabs") }}" id="profile-tabs">
+<a class="tab" id="tab-overview" href="/{{ name }}"{% if tab == "overview" %} aria-current="page"{% endif %}>{{ m::icon("book-marked") }}{{ crate::i18n::t("profile.tab_overview") }}</a>
+<a class="tab" id="tab-activity" href="/{{ name }}?tab=activity"{% if tab == "activity" %} aria-current="page"{% endif %}>{{ m::icon("activity") }}{{ crate::i18n::t("profile.tab_activity") }}</a>
+<a class="tab" id="tab-starred" href="/{{ name }}?tab=starred"{% if tab == "starred" %} aria-current="page"{% endif %}>{{ m::icon("star") }}{{ crate::i18n::t("profile.starred") }}</a>
+</nav>
+{%- if let Some(map) = heatmap %}
+<section class="box" id="heatmap-box" aria-label="{{ crate::i18n::t("profile.heatmap") }}">
+<div class="box-body">
+<svg class="heatmap" id="heatmap" viewBox="0 0 {{ map.width }} {{ map.height }}" width="{{ map.width }}" height="{{ map.height }}" role="img" aria-label="{{ map.summary }}">
+{%- for cell in map.cells %}<rect class="heat-{{ cell.level }}" x="{{ cell.x }}" y="{{ cell.y }}" width="11" height="11" rx="2"><title>{{ cell.title }}</title></rect>{%- endfor %}
+</svg>
+<p class="muted" id="heatmap-total">{{ map.summary }}</p>
+</div>
+</section>
+{%- endif %}
+{%- if let Some(html) = readme %}
+<section class="box" id="profile-readme" aria-label="README"><div class="box-body markdown">{{ html|safe }}</div></section>
+{%- endif %}
+{%- if tab == "activity" %}
+<section class="box" id="activity-feed" aria-label="{{ crate::i18n::t("activity.heading") }}">
+{%- if activities.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("activity") }}</div><h3>{{ crate::i18n::t("activity.empty") }}</h3></div>
+{%- else %}
+{% include "partials/activity_list.html" %}
+{%- if let Some(url) = next_url %}<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("activity.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+{%- else %}
 <section class="box" id="repo-list" aria-label="{{ crate::i18n::t("profile.repositories") }}">
 {%- if repos.is_empty() %}
 <div class="empty" id="empty"><div class="empty-icon">{{ m::icon("book-marked") }}</div><h3>{{ crate::i18n::t("profile.no_repositories") }}</h3></div>
@@ -23,5 +50,6 @@
 {%- if let Some(url) = next_url %}<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("dashboard.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
 {%- endif %}
 </section>
+{%- endif %}
 </div>
 {% endblock %}

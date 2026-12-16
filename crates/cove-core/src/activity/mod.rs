@@ -38,9 +38,11 @@ use crate::repos::access::{self, Db, Wanted};
 use crate::users::UserRef;
 
 mod heatmap;
+mod profile;
 mod summary;
 
 pub use heatmap::{HeatmapDay, contribution_heatmap};
+pub use profile::{PROFILE_REPOSITORY, ProfileReadme, get_profile_readme};
 pub use summary::{ActivitySummary, Period, repository_activity_summary};
 
 /// How long actions are kept: a year of heatmap and some margin. The maintenance task deletes older ones.

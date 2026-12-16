@@ -112,3 +112,32 @@ async fn the_feed_is_in_german_and_pages_with_a_cursor() {
         .await
         .assert_count("#activity-feed li.activity-item", 4);
 }
+
+#[tokio::test]
+async fn the_profile_has_a_heatmap_an_activity_tab_and_a_starred_tab() {
+    let server = world().await;
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+    // Bob sees alice's public action only: one repository and its issue.
+    let page = bob.get_page("/alice").await;
+    page.assert_exists("#heatmap");
+    assert!(
+        page.text("#heatmap-total").starts_with("2 contributions"),
+        "{}",
+        page.text("#heatmap-total")
+    );
+    page.assert_exists("#tab-overview[aria-current=page]");
+    let page = bob.get_page("/alice?tab=activity").await;
+    page.assert_exists("#tab-activity[aria-current=page]");
+    page.assert_count("#activity-feed li.activity-item", 2);
+    assert!(!page.text("#activity-feed").contains("secret"));
+    bob.get_page("/alice?tab=starred")
+        .await
+        .assert_exists("#repo-list");
+    // The links of the tabs lead to the tabs.
+    let page = bob.get_page("/alice").await;
+    assert_eq!(
+        page.attr("#tab-activity", "href").as_deref(),
+        Some("/alice?tab=activity")
+    );
+}

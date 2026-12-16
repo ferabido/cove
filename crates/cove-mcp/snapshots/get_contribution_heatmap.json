@@ -1,0 +1,77 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "HeatmapDayView": {
+        "description": "A day with actions.",
+        "properties": {
+          "contributions": {
+            "description": "How many actions.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "day": {
+            "description": "The day (`YYYY-MM-DD`, UTC).",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "The start of the day in Unix seconds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "timestamp",
+          "contributions"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "days": {
+        "description": "The days with actions, oldest first.",
+        "items": {
+          "$ref": "#/$defs/HeatmapDayView"
+        },
+        "type": "array"
+      },
+      "total": {
+        "description": "The sum of the contributions.",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "days",
+      "total"
+    ],
+    "type": "object"
+  }
+}

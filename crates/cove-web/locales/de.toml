@@ -1717,6 +1717,13 @@ starred = "Markierte Repositories"
 edit = "Profil bearbeiten"
 repositories = "Repositories"
 no_repositories = "Keine Repositories zum Anzeigen."
+tabs = "Profilbereiche"
+tab_overview = "Übersicht"
+tab_activity = "Aktivität"
+heatmap = "Beiträge im letzten Jahr"
+heat_count = { one = "{n} Beitrag", other = "{n} Beiträge" }
+heat_title = "{count} am {date}"
+heat_total = { one = "{n} Beitrag im letzten Jahr", other = "{n} Beiträge im letzten Jahr" }
 
 [org]
 nav = "Organisation"

@@ -30,6 +30,7 @@ mod org_labels;
 mod orgs;
 mod palette;
 mod profile;
+mod profile_tabs;
 mod projects;
 mod pull_files;
 mod pull_list;

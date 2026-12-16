@@ -1788,6 +1788,13 @@ starred = "Starred repositories"
 edit = "Edit profile"
 repositories = "Repositories"
 no_repositories = "No repositories to show."
+tabs = "Profile sections"
+tab_overview = "Overview"
+tab_activity = "Activity"
+heatmap = "Contributions in the last year"
+heat_count = { one = "{n} contribution", other = "{n} contributions" }
+heat_title = "{count} on {date}"
+heat_total = { one = "{n} contribution in the last year", other = "{n} contributions in the last year" }
 
 [org]
 nav = "Organization"

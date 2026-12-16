@@ -699,3 +699,29 @@ kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1
 .wiki-diff .diff-add { background: color-mix(in srgb, var(--color-success) 18%, transparent); }
 .wiki-diff .diff-del { background: color-mix(in srgb, var(--color-danger) 18%, transparent); }
 .wiki-diff .diff-hunk { color: var(--color-text-muted); }
+.heatmap {
+  max-width: 100%;
+  height: auto;
+}
+
+.heatmap rect {
+  fill: var(--color-inset);
+  stroke: var(--color-border);
+  stroke-width: 0.5;
+}
+
+.heatmap .heat-1 {
+  fill: color-mix(in srgb, var(--color-success) 30%, var(--color-inset));
+}
+
+.heatmap .heat-2 {
+  fill: color-mix(in srgb, var(--color-success) 55%, var(--color-inset));
+}
+
+.heatmap .heat-3 {
+  fill: color-mix(in srgb, var(--color-success) 80%, var(--color-inset));
+}
+
+.heatmap .heat-4 {
+  fill: var(--color-success);
+}

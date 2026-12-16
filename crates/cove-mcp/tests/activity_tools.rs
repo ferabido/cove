@@ -106,4 +106,22 @@ async fn activity_lists_summaries_and_privacy() {
     assert_eq!(state["private"], true);
     let hidden = bob.call("list_activity", json!({"user": "owner"})).await.unwrap();
     assert!(hidden["items"].as_array().unwrap().is_empty());
+
+    // The heatmap counts the actions of the day and respects private activity (switched on above).
+    let own = owner
+        .call("get_contribution_heatmap", json!({"user": "owner"}))
+        .await
+        .unwrap();
+    assert_eq!(own["total"], 3);
+    assert_eq!(own["days"].as_array().unwrap().len(), 1);
+    let theirs = bob
+        .call("get_contribution_heatmap", json!({"user": "owner"}))
+        .await
+        .unwrap();
+    assert_eq!(theirs["total"], 0);
+    let none = bob
+        .call("get_profile_readme", json!({"user": "owner"}))
+        .await
+        .unwrap();
+    assert_eq!(none["found"], false);
 }
