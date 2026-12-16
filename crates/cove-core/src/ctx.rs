@@ -48,6 +48,7 @@ struct Inner {
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
     last_commits: crate::last_commits::State,
+    protection: Arc<dyn crate::code_write::RefProtection>,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -107,6 +108,7 @@ impl Ctx {
             external_http: None,
             ldap: None,
             smtp_auth: None,
+            protection: None,
         }
     }
 
@@ -233,6 +235,10 @@ impl Ctx {
     }
 
     /// The caches of discovery documents and key sets.
+    pub(crate) fn protection(&self) -> &Arc<dyn crate::code_write::RefProtection> {
+        &self.inner.protection
+    }
+
     pub(crate) fn last_commits_state(&self) -> &crate::last_commits::State {
         &self.inner.last_commits
     }
@@ -293,6 +299,7 @@ pub struct CtxBuilder {
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
+    protection: Option<Arc<dyn crate::code_write::RefProtection>>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -402,6 +409,13 @@ impl CtxBuilder {
         self
     }
 
+    /// The protection rules the writing code services consult before they change a reference
+    /// ([`crate::code_write::RefProtection`]). Default: every change is allowed.
+    pub fn ref_protection(mut self, protection: Arc<dyn crate::code_write::RefProtection>) -> Self {
+        self.protection = Some(protection);
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -450,6 +464,9 @@ impl CtxBuilder {
                 smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),
                 last_commits: crate::last_commits::State::new(self.last_commits),
+                protection: self
+                    .protection
+                    .unwrap_or_else(|| Arc::new(crate::code_write::AllowAll)),
             }),
         })
     }

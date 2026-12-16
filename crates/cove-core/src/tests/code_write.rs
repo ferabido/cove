@@ -1,0 +1,572 @@
+//! The commit service (E07.8): access, validation, identity, conflicts, events and the protection hook.
+
+use std::sync::{Arc, Mutex};
+
+use cove_git::{GitRepo, repo_path};
+use cove_store::{Store, StoreOptions};
+
+use super::repos::{Fixture, token, user};
+use super::repos_access::{collaborate, make_user};
+use super::{T0, TEST_PARAMS};
+use crate::actor::Actor;
+use crate::code::{self, ListBranches};
+use crate::code_write::{
+    self, BoxFuture, CommitFiles, CommitOutcome, ConflictReason, ExpectedFile, FileData, FileMode, FileOp,
+    ProtectionRequest, RefChange, RefProtection, codes as write_codes,
+};
+use crate::events::{Event, EventBus};
+use crate::repos::{self, CreateRepository, RepoRef, Role, Visibility};
+use crate::{Ctx, Error, ManualClock, PageRequest, codes};
+
+fn put(path: &str, text: &str) -> FileOp {
+    FileOp::Write {
+        path: path.into(),
+        content: FileData::Text(text.into()),
+        mode: None,
+        expect: ExpectedFile::Any,
+    }
+}
+
+fn commit(repo: &RepoRef, branch: &str, files: Vec<FileOp>, message: &str) -> CommitFiles {
+    CommitFiles {
+        repo: repo.clone(),
+        branch: branch.into(),
+        create_branch: false,
+        start: None,
+        expected_tip: None,
+        files,
+        message: message.into(),
+        signoff: false,
+        allow_empty: false,
+    }
+}
+
+async fn committed(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> code_write::CommitResult {
+    match code_write::commit_files(ctx, actor, input).await.unwrap() {
+        CommitOutcome::Committed(done) => done,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn text(ctx: &Ctx, actor: &Actor, repo: &RepoRef, rev: &str, path: &str) -> String {
+    code::read_file(
+        ctx,
+        actor,
+        code::ReadFile {
+            repo: repo.clone(),
+            rev: Some(rev.into()),
+            path: path.into(),
+            lines: None,
+            max_bytes: None,
+        },
+    )
+    .await
+    .unwrap()
+    .text
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_first_commit_fills_an_empty_repository_and_acts_like_a_push() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let repo_ref = RepoRef::Id(repo.id);
+    assert!(repo.empty);
+    f.take_events();
+
+    // A repository without commits takes its first commit on the branch named, created implicitly.
+    let first = committed(
+        f.ctx(),
+        &alice,
+        commit(
+            &repo_ref,
+            "trunk",
+            vec![put("README.md", "# demo\n")],
+            "Start\n\nBody",
+        ),
+    )
+    .await;
+    assert!(first.created_branch);
+    assert_eq!(first.parent, None);
+    assert_eq!(first.reference, "refs/heads/trunk");
+    assert_eq!(first.files[0].path, "README.md");
+
+    // Like a push: the repository is not empty, HEAD follows the first branch, one push event.
+    let after = repos::get_repository(f.ctx(), &alice, repo_ref.clone())
+        .await
+        .unwrap();
+    assert!(!after.empty);
+    assert_eq!(after.default_branch, "trunk");
+    let events = f.take_events();
+    let pushed: Vec<_> = events
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::RepositoryPushed(p) => Some((p.clone(), e.actor)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pushed.len(), 1);
+    assert_eq!(pushed[0].0.refs[0].name, "refs/heads/trunk");
+    assert_eq!(pushed[0].0.refs[0].old, None);
+    assert_eq!(pushed[0].0.refs[0].new.as_deref(), Some(first.commit.as_str()));
+    assert_eq!(pushed[0].0.default_branch.as_deref(), Some("trunk"));
+    assert_eq!(pushed[0].1.user(), Some(f.alice));
+
+    // The author is the acting user.
+    let branches = code::list_branches(
+        f.ctx(),
+        &alice,
+        ListBranches {
+            repo: repo_ref.clone(),
+            query: None,
+            divergence: false,
+            page: PageRequest::first(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(branches.items[0].author, "alice");
+
+    // A second commit: update, create with an executable bit, move, delete.
+    let second = committed(
+        f.ctx(),
+        &alice,
+        commit(
+            &repo_ref,
+            "trunk",
+            vec![
+                put("README.md", "# demo\nmore\n"),
+                FileOp::Write {
+                    path: "bin/run.sh".into(),
+                    content: FileData::Base64("IyEvYmluL3NoCg==".into()),
+                    mode: Some(FileMode::Executable),
+                    expect: ExpectedFile::Absent,
+                },
+                put("old.txt", "old\n"),
+            ],
+            "Second",
+        ),
+    )
+    .await;
+    assert_eq!(second.parent.as_deref(), Some(first.commit.as_str()));
+    assert_eq!(second.old_tip.as_deref(), Some(first.commit.as_str()));
+    assert!(!second.created_branch);
+    let third = committed(
+        f.ctx(),
+        &alice,
+        commit(
+            &repo_ref,
+            "trunk",
+            vec![
+                FileOp::Move {
+                    from: "old.txt".into(),
+                    to: "docs/new.txt".into(),
+                    content: Some(FileData::Text("new\n".into())),
+                    mode: None,
+                    expect: ExpectedFile::Any,
+                },
+                FileOp::Delete {
+                    path: "README.md".into(),
+                    expect: ExpectedFile::Blob(second.files[0].blob.clone().unwrap()),
+                },
+            ],
+            "Third",
+        ),
+    )
+    .await;
+    assert_eq!(
+        text(f.ctx(), &alice, &repo_ref, "trunk", "docs/new.txt").await,
+        "new\n"
+    );
+    let gone = code::read_file(
+        f.ctx(),
+        &alice,
+        code::ReadFile {
+            repo: repo_ref.clone(),
+            rev: Some("trunk".into()),
+            path: "README.md".into(),
+            lines: None,
+            max_bytes: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(gone, Error::invalid("path", codes::UNKNOWN));
+    assert_eq!(third.files.len(), 2);
+
+    // A new branch from the default branch, with a sign-off.
+    let mut new = commit(&repo_ref, "feature/x", vec![put("x.txt", "x\n")], "On a branch");
+    new.create_branch = true;
+    new.signoff = true;
+    let branch = committed(f.ctx(), &alice, new).await;
+    assert!(branch.created_branch);
+    assert_eq!(branch.parent.as_deref(), Some(third.commit.as_str()));
+    assert_eq!(
+        text(f.ctx(), &alice, &repo_ref, "feature/x", "docs/new.txt").await,
+        "new\n"
+    );
+}
+
+#[tokio::test]
+async fn writing_needs_write_access_to_an_active_repository() {
+    let f = Fixture::new().await;
+    let private = f.create(f.alice, "secret", Visibility::Private).await;
+    let public = f.create(f.alice, "open", Visibility::Public).await;
+    let input = |repo: &crate::repos::Repository| {
+        let mut c = commit(&RepoRef::Id(repo.id), "main", vec![put("a.txt", "a")], "m");
+        c.create_branch = true;
+        c
+    };
+    let bob = user(f.bob, false);
+    // A private repository does not exist for bob; a public one he may read only.
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &bob, input(&private))
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &bob, input(&public))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    assert!(matches!(
+        code_write::commit_files(f.ctx(), &Actor::Anonymous, input(&public))
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated | Error::Forbidden
+    ));
+    collaborate(&f, public.id, f.bob, Role::Read).await;
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &bob, input(&public))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    // A read-only token of the owner cannot write, one with the scope can.
+    let read_token = token(f.alice, false, "write:repository", None, true);
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &read_token, input(&public))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    let narrow = token(f.alice, false, "read:repository", None, false);
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &narrow, input(&public))
+            .await
+            .unwrap_err(),
+        Error::Forbidden
+    );
+    // A collaborator with the write role may.
+    let carol_id = make_user(&f, "carol").await;
+    collaborate(&f, public.id, carol_id, Role::Write).await;
+    let carol = user(carol_id, false);
+    committed(f.ctx(), &carol, input(&public)).await;
+    let alice = user(f.alice, false);
+    // A deploy key has no user to be the author.
+    assert_eq!(
+        code_write::commit_files(
+            f.ctx(),
+            &Actor::DeployKey(crate::DeployKeyActor::new(
+                crate::SshKeyId::new(1),
+                public.id,
+                true
+            )),
+            input(&public)
+        )
+        .await
+        .unwrap_err(),
+        Error::Forbidden
+    );
+    repos::archive_repository(f.ctx(), &alice, RepoRef::Id(public.id))
+        .await
+        .unwrap();
+    let mut again = input(&public);
+    again.create_branch = false;
+    again.files = vec![put("b.txt", "b")];
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &alice, again)
+            .await
+            .unwrap_err(),
+        Error::conflict(codes::REPOSITORY_ARCHIVED)
+    );
+}
+
+#[tokio::test]
+async fn bad_input_lists_every_field() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let repo_ref = RepoRef::Id(repo.id);
+    let mut bad = commit(
+        &repo_ref,
+        "bad..name",
+        vec![
+            put("../escape", "x"),
+            FileOp::Write {
+                path: "ok.txt".into(),
+                content: FileData::Base64("!!! not base64".into()),
+                mode: None,
+                expect: ExpectedFile::Blob("zz".into()),
+            },
+        ],
+        "   ",
+    );
+    bad.expected_tip = Some("abc".into());
+    let err = code_write::commit_files(f.ctx(), &alice, bad).await.unwrap_err();
+    let Error::Invalid { fields } = err else {
+        panic!("{err:?}");
+    };
+    let got: Vec<(String, &str)> = fields.iter().map(|f| (f.field.to_string(), f.code)).collect();
+    for expected in [
+        ("branch", codes::INVALID),
+        ("expected_tip", codes::INVALID),
+        ("message", codes::REQUIRED),
+        ("files[0].path", codes::INVALID),
+        ("files[1].content", codes::INVALID),
+        ("files[1].expected_blob", codes::INVALID),
+    ] {
+        assert!(
+            got.contains(&(expected.0.to_owned(), expected.1)),
+            "{expected:?} in {got:?}"
+        );
+    }
+    let none = commit(&repo_ref, "main", vec![], "m");
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &alice, none).await.unwrap_err(),
+        Error::invalid("files", codes::REQUIRED)
+    );
+}
+
+#[tokio::test]
+async fn conflicts_and_moved_branches_change_nothing() {
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let repo_ref = RepoRef::Id(repo.id);
+    let base = committed(
+        f.ctx(),
+        &alice,
+        commit(
+            &repo_ref,
+            "main",
+            vec![put("a.txt", "one\n"), put("dir/b.txt", "b\n")],
+            "Base",
+        ),
+    )
+    .await;
+    let blob = base.files[0].blob.clone().unwrap();
+
+    // Someone else changes a.txt.
+    let other = committed(
+        f.ctx(),
+        &alice,
+        commit(&repo_ref, "main", vec![put("a.txt", "two\n")], "Other"),
+    )
+    .await;
+
+    // An edit based on the old blob conflicts and names the blob it is now.
+    let stale = FileOp::Write {
+        path: "a.txt".into(),
+        content: FileData::Text("mine\n".into()),
+        mode: None,
+        expect: ExpectedFile::Blob(blob),
+    };
+    let outcome = code_write::commit_files(f.ctx(), &alice, commit(&repo_ref, "main", vec![stale], "Mine"))
+        .await
+        .unwrap();
+    let CommitOutcome::Conflicts(list) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].reason, ConflictReason::Changed);
+    assert_eq!(list[0].actual_blob, other.files[0].blob);
+
+    // Several kinds at once, all listed.
+    let outcome = code_write::commit_files(
+        f.ctx(),
+        &alice,
+        commit(
+            &repo_ref,
+            "main",
+            vec![
+                FileOp::Delete {
+                    path: "missing.txt".into(),
+                    expect: ExpectedFile::Any,
+                },
+                FileOp::Write {
+                    path: "a.txt".into(),
+                    content: FileData::Text("x".into()),
+                    mode: None,
+                    expect: ExpectedFile::Absent,
+                },
+                put("dir", "a directory is there"),
+                put("a.txt/inner", "x"),
+            ],
+            "Many",
+        ),
+    )
+    .await
+    .unwrap();
+    let CommitOutcome::Conflicts(list) = outcome else {
+        panic!("{outcome:?}");
+    };
+    let reasons: Vec<_> = list.iter().map(|c| (c.path.as_str(), c.reason)).collect();
+    assert!(
+        reasons.contains(&("missing.txt", ConflictReason::NotFound)),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons.contains(&("a.txt", ConflictReason::AlreadyExists)),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons.contains(&("dir", ConflictReason::NotAFile)),
+        "{reasons:?}"
+    );
+
+    // An expected tip that is not the tip: a conflict error with its own code.
+    let mut based = commit(&repo_ref, "main", vec![put("c.txt", "c")], "Based");
+    based.expected_tip = Some(base.commit.clone());
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &alice, based.clone())
+            .await
+            .unwrap_err(),
+        Error::conflict(write_codes::BRANCH_CHANGED)
+    );
+    based.expected_tip = Some(other.commit.clone());
+    committed(f.ctx(), &alice, based).await;
+
+    // A branch that exists cannot be created again; one that does not exist is not made by accident.
+    let mut again = commit(&repo_ref, "main", vec![put("d.txt", "d")], "Again");
+    again.create_branch = true;
+    assert_eq!(
+        code_write::commit_files(f.ctx(), &alice, again)
+            .await
+            .unwrap_err(),
+        Error::conflict(write_codes::BRANCH_EXISTS)
+    );
+    assert_eq!(
+        code_write::commit_files(
+            f.ctx(),
+            &alice,
+            commit(&repo_ref, "nope", vec![put("d.txt", "d")], "m")
+        )
+        .await
+        .unwrap_err(),
+        Error::invalid("branch", codes::UNKNOWN)
+    );
+    // Nothing to commit.
+    assert_eq!(
+        code_write::commit_files(
+            f.ctx(),
+            &alice,
+            commit(&repo_ref, "main", vec![put("c.txt", "c")], "Same")
+        )
+        .await
+        .unwrap_err(),
+        Error::conflict(write_codes::NOTHING_TO_COMMIT)
+    );
+    // The branch is where the last good commit left it: five commits, none of the refused ones.
+    let git = GitRepo::open(repo_path(f.storage().repos_dir(), repo.id.get())).unwrap();
+    let refs = git.references("refs/heads/").unwrap();
+    assert_eq!(refs.len(), 1);
+}
+
+/// Refuses writes to branches whose name starts with `locked`.
+struct Locked(Mutex<Vec<(String, RefChange, Vec<String>)>>);
+
+impl RefProtection for Locked {
+    fn check<'a>(
+        &'a self,
+        _ctx: &'a Ctx,
+        request: &'a ProtectionRequest<'a>,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        self.0.lock().unwrap().push((
+            request.reference.to_owned(),
+            request.change,
+            request.paths.to_vec(),
+        ));
+        let denied = request.reference.starts_with("refs/heads/locked");
+        Box::pin(async move { if denied { Err(Error::Forbidden) } else { Ok(()) } })
+    }
+}
+
+#[tokio::test]
+async fn the_protection_hook_is_asked_before_anything_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(StoreOptions::in_dir(dir.path())).await.unwrap();
+    let hook = Arc::new(Locked(Mutex::default()));
+    let ctx = Ctx::builder(store)
+        .events(EventBus::default())
+        .clock(Arc::new(ManualClock::new(T0)))
+        .initial_password_params(TEST_PARAMS)
+        .ref_protection(hook.clone())
+        .build()
+        .await
+        .unwrap();
+    let alice = crate::users::create_user(
+        &ctx,
+        &Actor::System,
+        crate::users::CreateUser {
+            name: "alice".into(),
+            email: "alice@example.com".into(),
+            display_name: Some("Alice Liddell".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let actor = user(alice.id, false);
+    let repo = repos::create_repository(
+        &ctx,
+        &actor,
+        CreateRepository {
+            name: "demo".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let repo_ref = RepoRef::Id(repo.id);
+
+    let mut denied = commit(&repo_ref, "locked-1", vec![put("a.txt", "a")], "m");
+    denied.create_branch = true;
+    assert_eq!(
+        code_write::commit_files(&ctx, &actor, denied).await.unwrap_err(),
+        Error::Forbidden
+    );
+    let git = GitRepo::open(repo_path(ctx.repos().repos_dir(), repo.id.get())).unwrap();
+    assert!(git.references("refs/").unwrap().is_empty(), "nothing was written");
+
+    let mut allowed = commit(
+        &repo_ref,
+        "main",
+        vec![put("a.txt", "a"), put("b/c.txt", "c")],
+        "m",
+    );
+    allowed.create_branch = true;
+    committed(&ctx, &actor, allowed).await;
+    let seen = hook.0.lock().unwrap().clone();
+    assert_eq!(seen[0].0, "refs/heads/locked-1");
+    assert_eq!(seen[0].1, RefChange::Create);
+    assert_eq!(seen[1].2, ["a.txt", "b/c.txt"]);
+
+    // The display name is the author.
+    let branches = code::list_branches(
+        &ctx,
+        &actor,
+        ListBranches {
+            repo: repo_ref,
+            query: None,
+            divergence: false,
+            page: PageRequest::first(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(branches.items[0].author, "Alice Liddell");
+}

@@ -1,0 +1,69 @@
+//! Writing code: commits, references and patches (E07.8 to E07.11; docs/dev/code-write.md).
+//!
+//! Typed operations on [`RepoStorage`](crate::RepoStorage) that change a repository without a work tree or
+//! an index: the library's tree editor builds the new tree, `commit_tree` writes the commit and a
+//! reference transaction with an expected old value moves the branch. Every operation runs on the
+//! executor (bounded blocking pool, [`Deadline`](crate::Deadline), `Cancel`) and takes and returns types
+//! of this crate only.
+//!
+//! | Module | Operations |
+//! |---|---|
+//! | `commit` | [`commit_files`](crate::RepoStorage::commit_files): create, update, delete and move files in one commit |
+//!
+//! Failures that the caller can act on are a [`WriteError`] (a branch that moved, a file that changed, a
+//! name that is taken); infrastructure failures are its [`WriteError::Git`] variant.
+
+mod commit;
+
+pub use commit::{
+    ChangeKind, ChangedFile, CommitFiles, Committed, ConflictKind, Content, Expect, FileChange, FileMode,
+    Identity, NewBranch, PathConflict, finish_message,
+};
+
+use crate::{GitError, ObjectId};
+
+/// Why a write operation did not happen. Nothing was changed when one of these is returned.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum WriteError {
+    /// The git layer failed (deadline, closed executor, library failure).
+    #[error(transparent)]
+    Git(#[from] GitError),
+    /// The branch does not exist and no new one was asked for.
+    #[error("no such branch")]
+    BranchNotFound,
+    /// A new branch was asked for and a branch of that name exists.
+    #[error("the branch exists")]
+    BranchExists,
+    /// The start point of a new branch names no commit.
+    #[error("start point not found")]
+    StartNotFound,
+    /// The branch is not where the caller expected it, or it moved while the commit was made. `actual`
+    /// is its tip now (`None`: it does not exist).
+    #[error("the branch changed")]
+    TipChanged {
+        /// The tip of the branch now.
+        actual: Option<ObjectId>,
+    },
+    /// Some paths of the request do not fit the tree; no commit was made. All are listed.
+    #[error("{} path(s) conflict", .0.len())]
+    Conflicts(Vec<PathConflict>),
+    /// The change would not change the tree (and an empty commit was not asked for).
+    #[error("nothing to commit")]
+    NothingToCommit,
+    /// The name of an author or committer, or an expected object id, is not valid.
+    #[error("invalid identity or object id")]
+    InvalidInput,
+    /// The branch or tag name is not a valid reference name.
+    #[error("invalid reference name")]
+    InvalidName,
+}
+
+impl From<rgit::Error> for WriteError {
+    fn from(e: rgit::Error) -> WriteError {
+        match e {
+            rgit::Error::InvalidRefName { .. } => WriteError::InvalidName,
+            e => WriteError::Git(GitError::from(e)),
+        }
+    }
+}

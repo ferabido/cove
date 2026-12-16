@@ -24,6 +24,7 @@ pub mod auth_sources;
 pub mod client;
 mod clock;
 pub mod code;
+pub mod code_write;
 pub mod collaborators;
 mod ctx;
 pub mod deadline;
