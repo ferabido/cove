@@ -76,6 +76,7 @@ use crate::pages::shell::Shell;
 
 pub(crate) mod file;
 mod home;
+pub(crate) mod raw;
 mod refs;
 mod tree;
 
@@ -86,6 +87,7 @@ pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .merge(home::routes())
         .merge(tree::routes())
+        .merge(raw::routes())
         .merge(refs::routes())
 }
 
