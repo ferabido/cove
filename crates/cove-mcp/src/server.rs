@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use cove_core::{Actor, Ctx};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    InitializeRequestParams, InitializeResult, ListResourceTemplatesResult, ListResourcesResult,
-    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
-    ReadResourceResponse, Resource, ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
+    GetPromptResponse, Implementation, InitializeRequestParams, InitializeResult, ListPromptsResult,
+    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, Resource, ServerCapabilities,
+    ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, Peer, RoleServer, ServerHandler};
@@ -23,6 +24,7 @@ use crate::call::{CallParts, ToolCall};
 use crate::config::McpConfig;
 use crate::error::ToolError;
 use crate::http::ToolsetChoice;
+use crate::prompts;
 use crate::registry::{RegisteredTool, Registry};
 use crate::resources;
 use crate::session::{ClientIdent, LogLevel, RequestScope, Session, ToolFilter, ToolsetFilter};
@@ -392,6 +394,7 @@ impl ServerHandler for McpSession {
             .enable_tools()
             .enable_tool_list_changed()
             .enable_resources()
+            .enable_prompts()
             .build();
         let mut info = InitializeResult::new(capabilities).with_instructions(self.mcp.instructions());
         info.protocol_version = PROTOCOL_VERSION;
@@ -503,6 +506,22 @@ impl ServerHandler for McpSession {
         resources::read_contents(self.mcp.ctx(), &actor, self.mcp.config(), &request.uri)
             .await
             .map(ReadResourceResponse::from)
+    }
+
+    async fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, ErrorData> {
+        Ok(prompts::list())
+    }
+
+    async fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetPromptResponse, ErrorData> {
+        prompts::get(&request.name, request.arguments.as_ref()).map(GetPromptResponse::from)
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {

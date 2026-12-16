@@ -23,6 +23,7 @@ mod config;
 mod error;
 mod http;
 mod output;
+mod prompts;
 pub mod reference;
 mod registry;
 mod resources;
