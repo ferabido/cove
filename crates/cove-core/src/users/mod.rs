@@ -6,6 +6,7 @@
 //! addresses (Gitea's rules) are in `rules.rs`; passwords in `password.rs`.
 
 mod bootstrap;
+mod commit_authors;
 pub(crate) mod deletion;
 mod export;
 pub(crate) mod password;
@@ -23,6 +24,7 @@ use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
 pub use self::bootstrap::{BOOTSTRAP_TOKEN_NAME, CreatedAdmin, admin_exists, bootstrap_admin, create_admin};
+pub use self::commit_authors::{CommitAuthor, MAX_AUTHOR_LOOKUP, commit_authors};
 pub use self::deletion::{
     DEFAULT_GRACE_DAYS, DeletionBlockers, MAX_GRACE_DAYS, OwnedRepository, PurgeReport,
     RequestAccountDeletion, ScheduledDeletion, SoleOwnedOrganization, account_deletion_blockers,

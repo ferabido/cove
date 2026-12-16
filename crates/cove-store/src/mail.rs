@@ -259,6 +259,33 @@ pub async fn verified_owner<'e>(
     Ok(row)
 }
 
+/// The accounts that own the given addresses as **verified** addresses, in one query per 200 addresses:
+/// `(lower address, user name, display name)`. Disabled accounts and organizations are left out; an address
+/// that nobody owns (or has verified) has no row.
+pub async fn verified_names<'e, E>(
+    executor: E,
+    lower_emails: &[String],
+) -> Result<Vec<(String, String, String)>, StoreError>
+where
+    E: Executor<'e, Database = Sqlite> + Copy,
+{
+    let mut found = Vec::new();
+    for chunk in lower_emails.chunks(200) {
+        let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+            "SELECT e.lower_email, u.name, u.display_name FROM user_emails e JOIN users u ON u.id = e.user_id \
+             WHERE e.verified_at IS NOT NULL AND u.kind = 'user' AND u.state = 'active' AND e.lower_email IN (",
+        );
+        let mut separated = query.separated(", ");
+        for email in chunk {
+            separated.push_bind(email);
+        }
+        separated.push_unseparated(")");
+        let rows: Vec<(String, String, String)> = query.build_query_as().fetch_all(executor).await?;
+        found.extend(rows);
+    }
+    Ok(found)
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Tokens
 

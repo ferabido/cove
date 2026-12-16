@@ -1,0 +1,63 @@
+/* The history, branch and tag lists and the blame view (E07.20, E07.25, E07.26). */
+.history-search {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.history-search .input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.history-error {
+  color: var(--color-danger-text);
+}
+
+.history-day {
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  background: var(--color-hover);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.history-main {
+  min-width: 0;
+}
+
+.history-summary {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.history-meta {
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.history-id {
+  font-family: var(--font-mono, monospace);
+}
+
+.history .pager {
+  padding: var(--space-4) var(--space-5);
+}

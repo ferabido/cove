@@ -563,3 +563,33 @@ HTML to show with `white-space: pre-wrap`; the commit page uses it, the commit l
 - Tests: `cargo test -p cove-web --test code_compare` (three and two dots, slashes on both sides, tags and ids, identical
   tips, unrelated histories, the form redirect, unknown names, private repositories, 304, German).
   The push hint of the repository (M13) can link `/compare/{default}...{branch}`; the pull request form builds on this page.
+## Commit list (E07.20)
+
+`code_pages/commits.rs`, template `pages/code/commits.html`, style `css/code/history.css`.
+`/{owner}/{repo}/commits/{branch|tag|commit}/{ref}/{path}` (`/{owner}/{repo}/commits` redirects to the default
+branch) is `code::list_commits` on the resolved reference; the reference is split from the path like on the tree
+route (slashes allowed).
+
+- **Pagination** is the service's keyset cursor, never a count: "Older commits" links to `?cursor=..`, a page
+  costs what the first page costs. Every link keeps the filters (a cursor belongs to its filters; one used with
+  other filters answers 422 with a note). "Newer" is the browser's back button.
+- **Path history**: a file follows renames by default; `?follow=0` switches that off (a link, so it works
+  without script; the toggle `#follow-toggle` is shown only when the path is a file at the reference). When
+  the walk passed a rename the page says under which name the older commits were found (`#history-renamed`).
+  A directory, or a path deleted at the tip, has a history without the toggle.
+- **Search**: `q` (a line of the message) and `author` (`Name <email>`), case-insensitive substrings, as plain
+  GET fields of `#history-search`.
+- **Authors** are mapped from the e-mail address to an account by `users::commit_authors` (one batched query
+  per page: verified addresses of active accounts, `cove_store::mail::verified_names`); the author links to
+  `/{user}`, anyone else is a plain name. A failed lookup leaves plain names.
+- Rows are grouped by the committer's day (UTC), show the short id, a merge badge, "committed by" when the
+  committer is another person, and link to `/{owner}/{repo}/commit/{id}` and to the tree at that commit.
+  Error states: `422` for invalid filters or cursor, `504` when the service ran out of time, both with a note
+  and without an `ETag`.
+- **Conditional**: like the other code pages (`304` for an unchanged tip; the URI with filters and cursor is in
+  the tag).
+- The ref switcher on this page still leads to the `src` pages of the other reference.
+- Tests: `cargo test -p cove-web --test code_history` (history, renames, search, paging, slashes, 304),
+  `cargo test -p cove-core --lib commit_authors`, and the budget `pages.commits`
+  (`cargo test -p cove-test --test budgets_pages_history pages_commits`): the first and second page of
+  `main`, the hot file, a renamed file and a message search on the reference repository.
