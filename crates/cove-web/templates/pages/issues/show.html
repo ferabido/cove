@@ -2,15 +2,27 @@
 {% import "layout/macros.html" as m %}
 {% import "layout/editor.html" as e %}
 {% import "partials/reactions.html" as r %}
+{% import "pages/pulls/macros.html" as p %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
 {% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}
-<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>{% endblock %}
+<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>
+{%- if pull.is_some() %}
+<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">
+<script type="module" src="{{ crate::assets::url("js/pull.js") }}"></script>
+{%- endif %}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
 {%- if let Some(error) = general_error %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
+{%- if let Some(pv) = pull %}
+<div id="pull-main">
+{{ p::head(pv.head, shell.csrf) }}
+{%- if let Some(note) = lock_note %}
+<div class="alert alert-info" role="status" id="lock-note">{{ m::icon("lock") }}<div>{{ note }}</div></div>
+{%- endif %}
+{%- else %}
 <div class="page-header issue-title" id="issue-title">
 <h2><span id="issue-heading">{{ title }}</span> <span class="muted">#{{ number }}</span></h2>
 {%- if can_triage %}
@@ -34,6 +46,7 @@
 {%- if pinned %}<span class="badge" id="pinned-badge">{{ crate::i18n::t("issue.pinned") }}</span>{%- endif %}
 {%- if let Some(d) = due %}<span class="badge{% if d.overdue %} badge-danger{% endif %}" id="due-badge" title="{{ d.title }}">{{ m::icon_sm("clock") }}{% if d.overdue %}{{ crate::i18n::t("issue.due_overdue") }}: {% endif %}{{ d.text }}</span>{%- endif %}
 </div>
+{%- endif %}
 <div class="issue-layout">
 <div class="issue-main">
 <article class="box comment" id="issue-body">
@@ -73,6 +86,9 @@
 {{ r::bar(c.reactions, shell.csrf) }}</div>
 </article>
 {%- endif %}
+{%- if let Some(rc) = entry.review %}
+<div id="{{ entry.anchor }}">{{ p::review_card(rc) }}</div>
+{%- endif %}
 {%- if let Some(ev) = entry.event %}
 <div class="event" id="{{ entry.anchor }}">
 <span class="event-icon">{{ m::icon_sm(ev.icon) }}</span>
@@ -85,6 +101,9 @@
 {%- endfor %}
 {%- if let Some(url) = next_url %}<p class="pager"><a class="btn btn-sm" id="next-page" href="{{ url }}">{{ crate::i18n::t("issue.more") }}{{ m::icon_sm("arrow-right") }}</a></p>{%- endif %}
 </section>
+{%- if let Some(pv) = pull %}
+{{ p::merge_box(pv.merge, shell.csrf) }}
+{%- endif %}
 {%- if signed_in %}
 {%- if !repo.archived && !can_comment %}
 <p class="muted" id="comment-locked">{{ crate::i18n::t("issue.locked_readonly") }}</p>
@@ -239,4 +258,7 @@
 {%- endif %}
 </aside>
 </div>
+{%- if pull.is_some() %}
+</div>
+{%- endif %}
 {% endblock %}
