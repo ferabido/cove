@@ -118,7 +118,7 @@ pub const READ_FILE: ToolSpec = ToolSpec {
 pub const SEARCH_CODE: ToolSpec = ToolSpec {
     name: "search_code",
     title: "Search code",
-    description: "Search the file contents of a repository at a revision for a text or a regular expression. Matches come per file as `line:text` (context lines as `line-text`). Narrow with `under`, `include` and `exclude` globs; when more exists the result has `next_cursor`. To find files by name use find_files.",
+    description: "Search the file contents of a repository at a revision for a text or a regular expression. Matches come per file as `line:text` (context lines as `line-text`). Narrow with `under`, `include` and `exclude` globs; when more exists the result has `next_cursor`. Without `repository` it searches the code index of the default branches of every repository you may see (when the instance has it on): plain text of at least 3 characters, with `owner`, `language` and `path` filters. To find files by name use find_files.",
     toolset: "code",
     effect: Effect::Read,
     open_world: false,
@@ -935,10 +935,22 @@ pub enum SearchModeArg {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchCodeInput {
-    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
-    pub repository: RepositoryArg,
-    /// What to search for: one line of at most 1,024 bytes.
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`. Omit it to search the code
+    /// index of all repositories you may see (default branches only).
+    #[serde(default)]
+    pub repository: Option<RepositoryArg>,
+    /// What to search for: one line of at most 1,024 bytes (across repositories: 3 to 200 characters of
+    /// plain text).
     pub query: String,
+    /// Across repositories only: only repositories of this user or organization.
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Across repositories only: only files of this language (`rust`, `python`, ...).
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Across repositories only: only files whose path contains this text.
+    #[serde(default)]
+    pub path: Option<String>,
     #[doc = "A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted."]
     #[serde(default)]
     pub rev: Option<String>,
@@ -987,6 +999,9 @@ pub enum SearchStatusView {
 /// The matches in one file.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct SearchFileView {
+    /// `owner/name` of the repository; only in a search across repositories.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     /// The path.
     pub path: String,
     /// How many matches the file has in this result.
@@ -998,10 +1013,12 @@ pub struct SearchFileView {
 /// The result of `search_code`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct SearchOutput {
-    /// The repository (`owner/name`).
-    pub repository: String,
-    /// The state searched.
-    pub revision: RevisionView,
+    /// The repository (`owner/name`); absent in a search across repositories.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The state searched; absent in a search across repositories (the index holds default branches).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<RevisionView>,
     /// Matches in all files of this result.
     pub matches: usize,
     /// The files with matches.
@@ -1024,16 +1041,22 @@ pub struct SearchOutput {
 
 impl ToolOutput for SearchOutput {
     fn links(&self) -> Vec<ResourceLink> {
+        let (Some(repository), Some(revision)) = (&self.repository, &self.revision) else {
+            return Vec::new();
+        };
         self.files
             .iter()
             .take(MAX_LINKS)
-            .filter_map(|f| link(&self.repository, &self.revision.commit, &f.path, false))
+            .filter_map(|f| link(repository, &revision.commit, &f.path, false))
             .collect()
     }
 }
 
 async fn search_code(call: ToolCall, input: SearchCodeInput) -> Result<SearchOutput, ToolError> {
-    let repo = RepoRef::from(input.repository);
+    let Some(repository) = input.repository.clone() else {
+        return search_index(call, input).await;
+    };
+    let repo = RepoRef::from(repository);
     let mode = match input.mode {
         SearchModeArg::Text => code::SearchMode::Fixed,
         SearchModeArg::Regex => code::SearchMode::Regex,
@@ -1082,7 +1105,7 @@ async fn search_code(call: ToolCall, input: SearchCodeInput) -> Result<SearchOut
         ),
     };
     Ok(SearchOutput {
-        repository: full_name(&call, &repo).await?,
+        repository: Some(full_name(&call, &repo).await?),
         revision,
         matches,
         files,
@@ -1094,11 +1117,87 @@ async fn search_code(call: ToolCall, input: SearchCodeInput) -> Result<SearchOut
     })
 }
 
+/// `search_code` without a repository: the code index of all repositories the caller may read (E16.2).
+async fn search_index(call: ToolCall, input: SearchCodeInput) -> Result<SearchOutput, ToolError> {
+    use cove_core::search::index::{self, CodeHit, CodeIndexSearch};
+    // Options of the search in one repository that the index cannot honour are refused, not ignored.
+    let unsupported = [
+        ("rev", input.rev.is_some()),
+        ("mode", matches!(input.mode, SearchModeArg::Regex)),
+        ("case_sensitive", input.case_sensitive),
+        ("whole_word", input.whole_word),
+        ("under", input.under.is_some()),
+        ("include", !input.include.is_empty()),
+        ("exclude", !input.exclude.is_empty()),
+        ("context", input.context.is_some()),
+    ];
+    if let Some((field, _)) = unsupported.iter().find(|(_, set)| *set) {
+        return Err(cove_core::Error::invalid(*field, cove_core::codes::INVALID).into());
+    }
+    let search = CodeIndexSearch {
+        query: input.query.clone(),
+        repo: None,
+        owner: input.owner.clone(),
+        language: input.language.clone(),
+        path: input.path.clone(),
+    };
+    let view = |hit: CodeHit| {
+        let snippet = hit
+            .lines
+            .iter()
+            .map(|line| {
+                let cut = if line.truncated { " [line cut]" } else { "" };
+                format!("{}:{}{cut}", line.number, line.text)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        SearchFileView {
+            repository: Some(format!("{}/{}", hit.repository.owner, hit.repository.name)),
+            path: hit.path,
+            matches: hit.matching_lines,
+            snippet: Untrusted::new(snippet),
+        }
+    };
+    let limit = input
+        .max_matches
+        .map(|n| n.clamp(1, index::MAX_PAGE))
+        .or(Some(20));
+    let listing = call
+        .page(
+            input.cursor.clone(),
+            limit,
+            |page| index::search_code_index(call.ctx(), call.actor(), search.clone(), page),
+            view,
+        )
+        .await?;
+    let matches = listing.items.iter().map(|f| f.matches).sum();
+    let status = if listing.next_cursor.is_some() {
+        SearchStatusView::FileLimit
+    } else {
+        SearchStatusView::Complete
+    };
+    let hint = listing.next_cursor.as_ref().map(|_| {
+        "More files match: pass next_cursor as cursor to continue, or narrow the search with `owner`, `language` or `path`."
+            .to_owned()
+    });
+    Ok(SearchOutput {
+        repository: None,
+        revision: None,
+        matches,
+        files: listing.items,
+        binary_files: Vec::new(),
+        status,
+        next_cursor: listing.next_cursor,
+        truncated: listing.truncated,
+        hint,
+    })
+}
+
 /// The service's result as the tool's, without the repository name and the hints (added by the caller).
 fn search_output(results: code::SearchResults) -> SearchOutput {
     SearchOutput {
-        repository: String::new(),
-        revision: results.revision.into(),
+        repository: None,
+        revision: Some(results.revision.into()),
         matches: results.matches,
         files: results
             .files
@@ -1115,6 +1214,7 @@ fn search_output(results: code::SearchResults) -> SearchOutput {
                     .collect::<Vec<_>>()
                     .join("\n");
                 SearchFileView {
+                    repository: None,
                     path: file.path,
                     matches: file.matches,
                     snippet: Untrusted::new(snippet),

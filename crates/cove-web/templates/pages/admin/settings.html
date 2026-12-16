@@ -18,6 +18,7 @@
 <label class="checkbox"><input type="checkbox" name="require_sign_in" value="1"{% if form.require_sign_in %} checked{% endif %}> {{ crate::i18n::t("admin.require_sign_in") }}</label>
 <label class="checkbox"><input type="checkbox" name="discovery_requires_sign_in" value="1"{% if form.discovery_requires_sign_in %} checked{% endif %}> {{ crate::i18n::t("admin.discovery_requires_sign_in") }}</label>
 <label class="checkbox"><input type="checkbox" name="users_may_create_organizations" value="1"{% if form.users_may_create_organizations %} checked{% endif %}> {{ crate::i18n::t("admin.users_may_create_organizations") }}</label>
+<label class="checkbox"><input type="checkbox" name="code_search_enabled" value="1"{% if form.code_search_enabled %} checked{% endif %}> {{ crate::i18n::t("admin.code_search_enabled") }}</label>
 <label class="checkbox"><input type="checkbox" name="oauth_dynamic_registration" value="1"{% if form.oauth_dynamic_registration %} checked{% endif %}> {{ crate::i18n::t("admin.oauth_dynamic_registration") }}</label>
 </fieldset>
 <fieldset class="field"><legend class="label">{{ crate::i18n::t("admin.group_security") }}</legend>

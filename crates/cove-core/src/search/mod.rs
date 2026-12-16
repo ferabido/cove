@@ -10,6 +10,7 @@
 //! | [`SearchKind::Users`] | [`discovery::search_users`] | active users (administrators: also disabled ones) |
 //! | [`SearchKind::Organizations`] | [`discovery::search_organizations`] | the organizations the actor may see |
 //! | [`SearchKind::Issues`], [`SearchKind::PullRequests`] | [`issues::list_issues`] | those of the repositories the actor may read whose unit is on |
+//! | [`SearchKind::Code`] | [`index::search_code_index`] | files of the default branches the actor may read, when the instance indexes code (E16.2) |
 //!
 //! [`search`] answers one kind, one page at a time (the tabs of the search page, the `search` tool). The
 //! cursor is the cursor of the list underneath, so keep the query and the kind the same while paging.
@@ -20,9 +21,12 @@
 //! repository the actor may not see gives no hits, the same answer as for a repository that does not
 //! exist. The default state of issues is *all*; `is:open` and `is:closed` narrow it.
 
+pub mod index;
 pub mod query;
 
 use serde::Serialize;
+
+pub use self::index::{CodeHit, CodeIndexSearch, CodeLine};
 
 use self::query::{IsKind, IsState, ParsedQuery};
 use crate::actor::Actor;
@@ -50,6 +54,8 @@ pub enum SearchKind {
     Issues,
     /// Pull requests by title, body and comments.
     PullRequests,
+    /// Files of the default branches (the code index; only when the instance has it on).
+    Code,
 }
 
 impl SearchKind {
@@ -61,6 +67,7 @@ impl SearchKind {
             Self::Organizations => "organizations",
             Self::Issues => "issues",
             Self::PullRequests => "pull_requests",
+            Self::Code => "code",
         }
     }
 
@@ -72,15 +79,17 @@ impl SearchKind {
             "organizations" => Self::Organizations,
             "issues" => Self::Issues,
             "pull_requests" => Self::PullRequests,
+            "code" => Self::Code,
             _ => return None,
         })
     }
 
     /// Every kind, in the order of the tabs.
-    pub const ALL: [SearchKind; 5] = [
+    pub const ALL: [SearchKind; 6] = [
         Self::Repositories,
         Self::Issues,
         Self::PullRequests,
+        Self::Code,
         Self::Users,
         Self::Organizations,
     ];
@@ -99,6 +108,8 @@ pub enum Results {
     Organizations(Page<Organization>),
     /// Issues or pull requests (each hit says which, `issue.kind`).
     Issues(Page<ListedIssue>),
+    /// Files with matching lines.
+    Code(Page<CodeHit>),
 }
 
 fn empty<T>() -> Page<T> {
@@ -116,7 +127,8 @@ fn blank_error() -> Error {
 ///
 /// Errors: `Invalid` on `query` (`required` when it is empty, `too_long`), on `text` or `cursor`;
 /// `Unauthenticated` (an anonymous actor when the instance hides discovery or requires signing in);
-/// `Forbidden` (a token without the scope of the kind).
+/// `Forbidden` (a token without the scope of the kind); `Conflict` (`disabled`) for
+/// [`SearchKind::Code`] when the instance does not index code.
 pub async fn search(
     ctx: &Ctx,
     actor: &Actor,
@@ -154,6 +166,7 @@ async fn run(
         SearchKind::PullRequests => {
             Results::Issues(issues_of(ctx, actor, parsed, IssueKind::PullRequest, page).await?)
         }
+        SearchKind::Code => Results::Code(code(ctx, actor, parsed, page).await?),
     })
 }
 
@@ -296,6 +309,25 @@ async fn issues_of(
     }
 }
 
+async fn code(
+    ctx: &Ctx,
+    actor: &Actor,
+    parsed: &ParsedQuery,
+    page: PageRequest,
+) -> Result<Page<CodeHit>, Error> {
+    if parsed.has_issue_qualifiers() {
+        return Ok(empty());
+    }
+    let input = CodeIndexSearch {
+        query: parsed.text.clone(),
+        repo: parsed.repo.clone(),
+        owner: parsed.owner.clone(),
+        language: parsed.language.clone(),
+        path: parsed.path.clone(),
+    };
+    index::search_code_index(ctx, actor, input, page).await
+}
+
 /// A few hits of one kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Section<T> {
@@ -324,6 +356,8 @@ pub struct Overview {
     pub issues: Section<ListedIssue>,
     /// Pull requests.
     pub pull_requests: Section<ListedIssue>,
+    /// Files; `None` when the instance does not index code or the query has no text to find.
+    pub code: Option<Section<CodeHit>>,
     /// Users.
     pub users: Section<UserSummary>,
     /// Organizations.
@@ -352,11 +386,23 @@ pub async fn overview(ctx: &Ctx, actor: &Actor, input: &str, per_kind: u32) -> R
             Err(error) => Err(error),
         }
     }
+    // Code needs a text of three characters; a shorter one or a query of qualifiers alone shows no section.
+    let code = if ctx.instance().code_search_enabled && parsed.text.chars().count() >= index::MIN_QUERY_CHARS
+    {
+        match code(ctx, actor, &parsed, first.clone()).await {
+            Ok(page) => Some(Section::of(page)),
+            Err(Error::Forbidden | Error::Invalid { .. }) => None,
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
     Ok(Overview {
         repositories: lenient(repositories(ctx, actor, &parsed, first.clone()).await).await?,
         issues: lenient(issues_of(ctx, actor, &parsed, IssueKind::Issue, first.clone()).await).await?,
         pull_requests: lenient(issues_of(ctx, actor, &parsed, IssueKind::PullRequest, first.clone()).await)
             .await?,
+        code,
         users: lenient(users(ctx, actor, &parsed, first.clone()).await).await?,
         organizations: lenient(organizations(ctx, actor, &parsed, first).await).await?,
     })

@@ -18,6 +18,10 @@
         "minimum": 0,
         "type": "integer"
       },
+      "code_search_enabled": {
+        "description": "Index the default branches for code search across repositories (a job builds the index), or remove\nthe index.",
+        "type": "boolean"
+      },
       "discovery_requires_sign_in": {
         "description": "Anonymous visitors may not search.",
         "type": "boolean"
@@ -95,6 +99,10 @@
         "minimum": 0,
         "type": "integer"
       },
+      "code_search_enabled": {
+        "description": "The default branches are indexed for code search across repositories.",
+        "type": "boolean"
+      },
       "discovery_requires_sign_in": {
         "description": "Anonymous visitors may not search repositories and users.",
         "type": "boolean"
@@ -162,6 +170,7 @@
       "repository_trash_days",
       "audit_retention_days",
       "users_may_create_organizations",
+      "code_search_enabled",
       "oauth_dynamic_registration",
       "require_two_factor",
       "two_factor_external",

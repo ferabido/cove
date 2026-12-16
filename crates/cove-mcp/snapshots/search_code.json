@@ -75,6 +75,10 @@
         },
         "type": "array"
       },
+      "language": {
+        "description": "Across repositories only: only files of this language (`rust`, `python`, ...).",
+        "type": "string"
+      },
       "max_matches": {
         "description": "The most matches, 1 to 100; 30 when omitted.",
         "maximum": 100,
@@ -85,13 +89,21 @@
         "$ref": "#/$defs/SearchModeArg",
         "description": "Plain `text` (the default) or a `regex`."
       },
+      "owner": {
+        "description": "Across repositories only: only repositories of this user or organization.",
+        "type": "string"
+      },
+      "path": {
+        "description": "Across repositories only: only files whose path contains this text.",
+        "type": "string"
+      },
       "query": {
-        "description": "What to search for: one line of at most 1,024 bytes.",
+        "description": "What to search for: one line of at most 1,024 bytes (across repositories: 3 to 200 characters of\nplain text).",
         "type": "string"
       },
       "repository": {
         "$ref": "#/$defs/RepositoryArg",
-        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`. Omit it to search the code\nindex of all repositories you may see (default branches only)."
       },
       "rev": {
         "description": "A branch, tag, commit id (4 or more hex digits) or full ref name; the default branch when omitted.",
@@ -108,7 +120,6 @@
       }
     },
     "required": [
-      "repository",
       "query"
     ],
     "type": "object"
@@ -143,6 +154,10 @@
           },
           "path": {
             "description": "The path.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "`owner/name` of the repository; only in a search across repositories.",
             "type": "string"
           },
           "snippet": {
@@ -247,12 +262,12 @@
         "type": "string"
       },
       "repository": {
-        "description": "The repository (`owner/name`).",
+        "description": "The repository (`owner/name`); absent in a search across repositories.",
         "type": "string"
       },
       "revision": {
         "$ref": "#/$defs/RevisionView",
-        "description": "The state searched."
+        "description": "The state searched; absent in a search across repositories (the index holds default branches)."
       },
       "status": {
         "$ref": "#/$defs/SearchStatusView",
@@ -264,8 +279,6 @@
       }
     },
     "required": [
-      "repository",
-      "revision",
       "matches",
       "files",
       "status"

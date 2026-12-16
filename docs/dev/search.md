@@ -32,3 +32,29 @@ Interfaces: MCP tool `search` (toolset `search`; without `kind` the first hits o
 page), web page `/search` (`crates/cove-web/src/pages/search.rs`, tabs per kind, a search box in the header).
 Tests: `crates/cove-core/src/tests/search.rs`, `crates/cove-mcp/tests/search_tools.rs`,
 `crates/cove-web/tests/search.rs`.
+
+## Indexed code search across repositories (E16.2)
+
+Opt-in per instance: the instance setting `code_search_enabled` (MCP `update_instance_settings`, the
+administration page). Switching it on queues the job `code_index.sync`, which queues `code_index.update` for
+every repository; switching it off removes the index. The same sync runs once a day (a schedule in
+`rgit_cove::jobs`) so a missed push is made up for.
+
+| Part | Where |
+|---|---|
+| tables, FTS5 trigram index (migration 0117) | `cove-store` `code_index.rs` |
+| walk of the tree, text files only | `cove-git` `RepoStorage::index_files` (no child process; library walk) |
+| update job, search, limits | `cove-core` `search/index.rs` |
+| trigger | the subscriber of the language statistics (`languages::LanguageTracker`) also queues `code_index.update` after pushes to the default branch and repository updates, while the setting is on |
+
+Limits (constants in `search/index.rs`): 256 KiB per file, 20,000 files and 64 MiB of text per repository,
+200,000 tree entries; binary and non-UTF-8 files, vendored and generated files (by name, overridden by
+`linguist-vendored`/`linguist-generated`) are left out. A file whose blob did not change is not read again.
+Forks are indexed like any repository.
+
+Permissions: the visibility filter of the repository lists is part of the one search query, so hits of a
+repository the actor may not read never leave the database; making a repository private hides it at once.
+Search text: 3 to 200 characters, one line, any case, as a substring; filters `repo`, `owner`, `language`,
+`path`. The MCP tool `search_code` without `repository` and the query kind `code` of the global search use it.
+Tests: `crates/cove-core/src/tests/code_index.rs`, `crates/cove-mcp/tests/code_index_tools.rs` (end to end
+through the job runner).
