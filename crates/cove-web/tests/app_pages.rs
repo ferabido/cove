@@ -138,12 +138,13 @@ async fn pages_stay_within_the_query_budget() {
     let (_, anonymous) = server.count_queries(client.get("/")).await;
     assert!(anonymous <= 3, "anonymous dashboard: {anonymous} queries");
     sign_in(&client, "alice").await;
-    for (path, budget) in [("/", 6), ("/?q=a&sort=updated-desc", 6), ("/repo/new", 7)] {
+    for (path, budget) in [("/", 8), ("/?q=a&sort=updated-desc", 8), ("/repo/new", 7)] {
         let (response, queries) = server.count_queries(client.get(path)).await;
         response.assert_status(200);
         assert!(queries <= budget, "{path}: {queries} queries, budget {budget}");
     }
-    // More repositories do not mean more queries. (+1 since E13.7: the unread counter in the header.)
+    // More repositories do not mean more queries. (+1 since E13.7: the unread counter in the header; +2 since
+    // E05.21: the organizations of the context switcher and the transfers waiting.)
     for i in 0..10 {
         repo(
             server.services(),
@@ -155,7 +156,7 @@ async fn pages_stay_within_the_query_budget() {
     }
     server.services().events().wait_idle().await;
     let (_, queries) = server.count_queries(client.get("/")).await;
-    assert!(queries <= 6, "{queries}");
+    assert!(queries <= 8, "{queries}");
 }
 
 #[tokio::test]

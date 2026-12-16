@@ -1,0 +1,20 @@
+{#- The fields of an organization form: name, display_name, description, website, visibility. -#}
+{% import "layout/macros.html" as m %}
+<div class="field"><label class="label" for="o-name">{{ crate::i18n::t("org.name") }}</label>
+<input class="input" id="o-name" name="name" value="{{ name }}" maxlength="40" required autocomplete="off">
+{%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="o-display">{{ crate::i18n::t("org.display_name") }}</label>
+<input class="input" id="o-display" name="display_name" value="{{ display_name }}" maxlength="100">
+{%- if let Some(error) = errors.get("display_name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="o-description">{{ crate::i18n::t("org.description") }}</label>
+<textarea class="textarea" id="o-description" name="description" rows="3" maxlength="1000">{{ description }}</textarea>
+{%- if let Some(error) = errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="o-website">{{ crate::i18n::t("org.website") }}</label>
+<input class="input" id="o-website" name="website" value="{{ website }}" maxlength="255" inputmode="url">
+{%- if let Some(error) = errors.get("website") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="o-visibility">{{ crate::i18n::t("org.visibility") }}</label>
+<select class="select" id="o-visibility" name="visibility">
+<option value="public"{% if visibility == "public" %} selected{% endif %}>{{ crate::i18n::t("org.visibility_public") }}</option>
+<option value="limited"{% if visibility == "limited" %} selected{% endif %}>{{ crate::i18n::t("org.visibility_limited") }}</option>
+<option value="private"{% if visibility == "private" %} selected{% endif %}>{{ crate::i18n::t("org.visibility_private") }}</option>
+</select></div>

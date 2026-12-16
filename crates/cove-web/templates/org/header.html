@@ -1,0 +1,17 @@
+{#- The header of an organization page; the page struct has a field `org: OrgHeader`. -#}
+{% import "layout/macros.html" as m %}
+<div class="repo-header" id="org-header">
+<h1 class="repo-title"><img class="avatar avatar-sm avatar-org" src="/-/avatar/{{ org.name }}" alt="" width="24" height="24"><a href="/{{ org.name }}">{{ org.name }}</a>{% if !org.display_name.is_empty() %} <span class="muted">{{ org.display_name }}</span>{% endif %}
+<span class="badge">{{ org.visibility_label }}</span></h1>
+{%- if !org.description.is_empty() %}<p id="org-description">{{ org.description }}</p>{%- endif %}
+{%- if !org.website.is_empty() %}<p class="muted">{{ m::icon_sm("globe") }} <a href="{{ org.website }}" rel="nofollow noopener">{{ org.website }}</a></p>{%- endif %}
+<nav class="tabs" aria-label="{{ crate::i18n::t("org.nav") }}">
+<a class="tab" href="/{{ org.name }}"{% if org.active == "overview" %} aria-current="page"{% endif %}>{{ m::icon("book-marked") }}{{ crate::i18n::t("org.tab_overview") }}</a>
+<a class="tab" href="/org/{{ org.name }}/members"{% if org.active == "members" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("org.tab_members") }}</a>
+<a class="tab" href="/org/{{ org.name }}/teams"{% if org.active == "teams" %} aria-current="page"{% endif %}>{{ m::icon("user") }}{{ crate::i18n::t("org.tab_teams") }}</a>
+<a class="tab" href="/org/{{ org.name }}/labels"{% if org.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>
+{%- if org.is_owner %}
+<a class="tab" href="/org/{{ org.name }}/settings"{% if org.active == "settings" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("repo.tab_settings") }}</a>
+{%- endif %}
+</nav>
+</div>

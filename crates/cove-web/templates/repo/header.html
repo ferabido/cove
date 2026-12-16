@@ -9,7 +9,14 @@
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/{% if repo.starred %}unstar{% else %}star{% endif %}" data-swap="repo-header"><input type="hidden" name="_csrf" value="{{ repo.csrf }}"><input type="hidden" name="return_to" value="{{ repo.return_to }}"><button class="btn btn-sm" type="submit" id="star-button"{% if repo.starred %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m::icon_sm("star") }}{% if repo.starred %}{{ crate::i18n::t("stars.unstar") }}{% else %}{{ crate::i18n::t("stars.star") }}{% endif %}</button></form>
 {%- endif %}
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
+</span>
+<span class="repo-forks cluster" id="repo-forks">
+{%- if repo.signed_in %}<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-button">{{ m::icon_sm("git-fork") }}{{ crate::i18n::t("fork.button") }}</a>{%- endif %}
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/forks" id="forks-link">{% if !repo.signed_in %}{{ m::icon_sm("git-fork") }}{% endif %}{{ crate::i18n::t("fork.list_link") }}</a>
 </span></h1>
+{%- if let Some(parent) = repo.fork_parent %}
+<p class="muted" id="fork-of">{{ crate::i18n::t("fork.forked_from") }} <a href="/{{ parent }}">{{ parent }}</a></p>
+{%- endif %}
 {%- if let Some(watch) = repo.watch %}
 <details class="menu watch-menu" id="watch-menu">
 <summary class="btn btn-sm" id="watch-button">{{ m::icon_sm("eye") }}{{ crate::i18n::t("watch.button") }}: <span id="watch-level">{% if watch.level == "all" %}{{ crate::i18n::t("watch.all") }}{% else if watch.level == "ignoring" %}{{ crate::i18n::t("watch.ignoring") }}{% else %}{{ crate::i18n::t("watch.participating") }}{% endif %}</span>{{ m::icon_sm("chevron-down") }}</summary>
@@ -34,7 +41,7 @@
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/milestones"{% if repo.active == "milestones" %} aria-current="page"{% endif %}>{{ m::icon("clock") }}{{ crate::i18n::t("repo.tab_milestones") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/projects"{% if repo.active == "projects" %} aria-current="page"{% endif %}>{{ m::icon("kanban") }}{{ crate::i18n::t("repo.tab_projects") }}</a>
 {%- if repo.can_admin %}
-<a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/settings/features"{% if repo.active == "settings" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("repo.tab_settings") }}</a>
+<a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/settings"{% if repo.active == "settings" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("repo.tab_settings") }}</a>
 {%- endif %}
 </nav>
 </div>

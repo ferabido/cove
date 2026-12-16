@@ -1,0 +1,32 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("org.settings") }}{% endblock %}
+{% block page %}
+{% include "org/header.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/org/{{ org.name }}/settings" id="org-form">
+<h2>{{ crate::i18n::t("org.settings") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/org_fields.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</form>
+<section class="box box-body" id="org-links">
+<p><a href="/org/{{ org.name }}/settings/security-log">{{ crate::i18n::t("security_log.nav") }}</a></p>
+</section>
+<section class="box box-body" id="org-delete">
+<h2>{{ crate::i18n::t("org.delete") }}</h2>
+<p class="muted">{{ crate::i18n::t("org.delete_text") }}</p>
+{%- if let Some(error) = delete_error %}<div class="alert alert-danger" role="alert" id="delete-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>{%- endif %}
+<form class="form" method="post" action="/org/{{ org.name }}/settings/delete" id="delete-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="o-confirm">{{ crate::i18n::tf("org.delete_confirm", "name", org.name) }}</label>
+<input class="input" id="o-confirm" name="confirm" autocomplete="off" required></div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("org.delete_button") }}</button></div>
+</form>
+</section>
+{% endblock %}

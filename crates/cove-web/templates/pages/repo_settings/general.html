@@ -1,0 +1,27 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.general") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="general-box">
+<h2>{{ crate::i18n::t("rs.general") }}</h2>
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings" id="general-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="g-description">{{ crate::i18n::t("rs.description") }}</label>
+<input class="input" id="g-description" name="description" value="{{ description }}" maxlength="2048">
+{%- if let Some(error) = errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="g-website">{{ crate::i18n::t("rs.website") }}</label>
+<input class="input" id="g-website" name="website" value="{{ website }}" maxlength="255" inputmode="url">
+{%- if let Some(error) = errors.get("website") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="g-branch">{{ crate::i18n::t("rs.default_branch") }}</label>
+<input class="input mono" id="g-branch" name="default_branch" value="{{ default_branch }}" maxlength="255">
+{%- if let Some(error) = errors.get("default_branch") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</form>
+</section>
+{% endblock %}

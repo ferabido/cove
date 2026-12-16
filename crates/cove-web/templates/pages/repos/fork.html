@@ -1,0 +1,24 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("fork.title") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-form">
+<h2>{{ crate::i18n::t("fork.title") }}</h2>
+<p class="muted">{{ crate::i18n::t("fork.text") }}</p>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="f-owner">{{ crate::i18n::t("fork.owner") }}</label>
+<select class="select" id="f-owner" name="owner">
+{%- for option in owners %}<option value="{{ option.name }}"{% if option.selected %} selected{% endif %}>{{ option.name }}</option>{%- endfor %}
+</select>
+{%- if let Some(error) = errors.get("owner") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="f-name">{{ crate::i18n::t("fork.name") }}</label>
+<input class="input" id="f-name" name="name" value="{{ name }}" maxlength="100" required>
+{%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("fork.create") }}</button>
+<a class="btn" href="/{{ repo.owner }}/{{ repo.name }}">{{ crate::i18n::t("rs.cancel") }}</a></div>
+</form>
+{% endblock %}

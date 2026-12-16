@@ -1,0 +1,32 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.branches") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="rules">
+<h2>{{ crate::i18n::t("rs.branches") }}</h2>
+<p class="muted">{{ crate::i18n::t("prot.text") }}</p>
+{%- if rows.is_empty() %}
+<p class="muted" id="rules-empty">{{ crate::i18n::t("prot.empty") }}</p>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li class="rule-row"><div class="list-main"><a class="list-title mono" href="/{{ repo.owner }}/{{ repo.name }}/settings/branches/{{ row.id }}">{{ row.pattern }}</a>
+<div class="list-meta">{{ row.kind }}{% for part in row.summary %} · {{ part }}{% endfor %}</div></div>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/branches/{{ row.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("prot.delete_label", "pattern", row.pattern) }}">{{ crate::i18n::t("rs.remove") }}</button></form></li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/branches" id="rule-form">
+<h2>{{ crate::i18n::t("prot.new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="p-kind">{{ crate::i18n::t("prot.kind") }}</label>
+<select class="select" id="p-kind" name="kind">
+<option value="branch"{% if form.kind == "branch" %} selected{% endif %}>{{ crate::i18n::t("prot.kind_branch") }}</option>
+<option value="tag"{% if form.kind == "tag" %} selected{% endif %}>{{ crate::i18n::t("prot.kind_tag") }}</option>
+</select></div>
+{% include "partials/protection_form.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("prot.create") }}</button></div>
+</form>
+{% endblock %}

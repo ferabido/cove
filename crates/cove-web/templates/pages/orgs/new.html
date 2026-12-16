@@ -1,0 +1,14 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("org.new_title") }}{% endblock %}
+{% block page %}
+<form class="box box-body form" method="post" action="/org/new" id="org-form">
+<h1>{{ crate::i18n::t("org.new_title") }}</h1>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/org_fields.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("org.create") }}</button><a class="btn" href="/">{{ crate::i18n::t("rs.cancel") }}</a></div>
+</form>
+{% endblock %}

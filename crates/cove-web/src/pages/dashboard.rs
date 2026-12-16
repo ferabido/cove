@@ -8,7 +8,8 @@ use axum::response::Response;
 use axum::routing::get;
 use cove_auth_web::Viewer;
 use cove_core::discovery::{self, RepositorySearch, Sort, SortOrder};
-use cove_core::repos::{Repository, Visibility};
+use cove_core::orgs::{self, OrganizationQuery};
+use cove_core::repos::{self, Repository, Visibility};
 use cove_core::{Ctx, Cursor, PageRequest};
 use serde::Deserialize;
 
@@ -75,6 +76,12 @@ struct DashboardQuery {
     /// `owner/name` of a repository just created (the form redirects here).
     #[serde(default)]
     created: String,
+    /// The owner whose repositories to show: the user themself (empty) or one of their organizations.
+    #[serde(default)]
+    context: String,
+    /// `owner/name` of a repository just deleted (the danger zone redirects here).
+    #[serde(default)]
+    deleted: String,
 }
 
 struct SortOption {
@@ -83,17 +90,17 @@ struct SortOption {
     selected: bool,
 }
 
-struct RepoRow {
-    owner: String,
-    name: String,
-    description: String,
-    visibility_label: String,
+pub(super) struct RepoRow {
+    pub(super) owner: String,
+    pub(super) name: String,
+    pub(super) description: String,
+    pub(super) visibility_label: String,
     /// `private`, `internal` or `public`.
-    visibility_class: &'static str,
-    default_branch: String,
-    empty: bool,
-    updated: String,
-    stars: i64,
+    pub(super) visibility_class: &'static str,
+    pub(super) default_branch: String,
+    pub(super) empty: bool,
+    pub(super) updated: String,
+    pub(super) stars: i64,
 }
 
 #[derive(Template)]
@@ -110,9 +117,24 @@ struct DashboardPage {
     repos: Vec<RepoRow>,
     next_url: Option<String>,
     first_url: Option<String>,
+    /// The user and their organizations, to switch between.
+    contexts: Vec<ContextOption>,
+    /// The owner shown now.
+    context: String,
+    deleted: Option<String>,
+    /// How many repository transfers wait for the user.
+    transfers: i64,
 }
 
-fn row(repo: &Repository) -> RepoRow {
+struct ContextOption {
+    name: String,
+    /// The `context` query value: empty for the user themself.
+    value: String,
+    org: bool,
+    selected: bool,
+}
+
+pub(super) fn row(repo: &Repository) -> RepoRow {
     let (label, class) = match repo.visibility {
         Visibility::Public => ("repo.visibility_public", "public"),
         Visibility::Internal => ("repo.visibility_internal", "internal"),
@@ -131,8 +153,8 @@ fn row(repo: &Repository) -> RepoRow {
     }
 }
 
-fn url(q: &str, sort: &str, cursor: Option<&str>) -> String {
-    let mut pairs = vec![("q", q), ("sort", sort)];
+fn url(context: &str, q: &str, sort: &str, cursor: Option<&str>) -> String {
+    let mut pairs = vec![("context", context), ("q", q), ("sort", sort)];
     if let Some(cursor) = cursor {
         pairs.push(("cursor", cursor));
     }
@@ -168,9 +190,14 @@ async fn page(
         .take(discovery::TEXT_MAX_LEN)
         .collect::<String>();
     let signed_in = shell.user.is_some();
+    let (contexts, context, transfers) = contexts(&ctx, &viewer, &shell, query.context.trim()).await;
     let search = RepositorySearch {
         text: (!q.is_empty()).then(|| q.clone()),
-        owner: shell.user.as_ref().map(|user| user.name.clone()),
+        owner: if context.is_empty() {
+            shell.user.as_ref().map(|user| user.name.clone())
+        } else {
+            Some(context.clone())
+        },
         sort,
         order: Some(order),
     };
@@ -187,12 +214,13 @@ async fn page(
         let first = PageRequest::first().with_limit(PAGE_SIZE);
         found = discovery::search_repositories(&ctx, viewer.actor(), search, first).await;
     }
+    let context_for_urls = context.clone();
     let (show_list, repos, next_url) = match found {
         Ok(page) => (
             true,
             page.items.iter().map(row).collect(),
             page.next_cursor
-                .map(|cursor| url(&q, sort_value, Some(cursor.as_str()))),
+                .map(|cursor| url(&context, &q, sort_value, Some(cursor.as_str()))),
         ),
         Err(error) => {
             // An anonymous visitor of an instance that hides discovery sees the prompt only.
@@ -205,7 +233,14 @@ async fn page(
     let created = Some(query.created.trim())
         .filter(|name| !name.is_empty() && name.len() <= 200 && signed_in)
         .map(str::to_owned);
+    let deleted = Some(query.deleted.trim())
+        .filter(|name| !name.is_empty() && name.len() <= 200 && signed_in)
+        .map(str::to_owned);
     render(&DashboardPage {
+        contexts,
+        context,
+        deleted,
+        transfers,
         signed_in,
         show_list,
         created,
@@ -218,12 +253,58 @@ async fn page(
                 selected: *value == sort_value,
             })
             .collect(),
-        first_url: paged.then(|| url(&q, sort_value, None)),
+        first_url: paged.then(|| url(&context_for_urls, &q, sort_value, None)),
         q,
         repos,
         next_url,
         shell,
     })
+}
+
+/// The switcher of the dashboard: the user and the organizations they belong to; the chosen one (only
+/// when it is one of them) and the number of transfers waiting.
+async fn contexts(
+    ctx: &Ctx,
+    viewer: &Viewer,
+    shell: &Shell,
+    chosen: &str,
+) -> (Vec<ContextOption>, String, i64) {
+    let Some(me) = shell.user.as_ref() else {
+        return (Vec::new(), String::new(), 0);
+    };
+    let organizations = orgs::list_organizations(
+        ctx,
+        viewer.actor(),
+        OrganizationQuery {
+            name_prefix: None,
+            mine: true,
+        },
+        PageRequest::first().with_limit(100),
+    )
+    .await
+    .map(|page| page.items)
+    .unwrap_or_default();
+    let chosen = organizations
+        .iter()
+        .find(|org| org.name.eq_ignore_ascii_case(chosen))
+        .map(|org| org.name.clone())
+        .unwrap_or_default();
+    let mut options = vec![ContextOption {
+        name: me.name.clone(),
+        value: String::new(),
+        org: false,
+        selected: chosen.is_empty(),
+    }];
+    options.extend(organizations.into_iter().map(|org| ContextOption {
+        selected: org.name == chosen,
+        value: org.name.clone(),
+        name: org.name,
+        org: true,
+    }));
+    let waiting = repos::list_incoming_transfers(ctx, viewer.actor(), PageRequest::first().with_limit(100))
+        .await
+        .map_or(0, |page| i64::try_from(page.items.len()).unwrap_or(0));
+    (options, chosen, waiting)
 }
 
 trait IntoParts {

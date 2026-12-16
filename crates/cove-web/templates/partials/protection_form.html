@@ -1,0 +1,38 @@
+{#- The fields of a protection rule; `form: RuleForm`, `errors`. -#}
+{% import "layout/macros.html" as m %}
+<div class="field"><label class="label" for="p-pattern">{{ crate::i18n::t("prot.pattern") }}</label>
+<input class="input mono" id="p-pattern" name="pattern" value="{{ form.pattern }}" maxlength="255" required>
+<p class="muted">{{ crate::i18n::t("prot.pattern_hint") }}</p>
+{%- if let Some(error) = errors.get("pattern") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("prot.push") }}</legend>
+<label class="checkbox"><input type="checkbox" name="restrict_push" value="1"{% if form.restrict_push %} checked{% endif %}> {{ crate::i18n::t("prot.restrict_push") }}</label>
+<label class="checkbox"><input type="checkbox" name="require_pull_request" value="1"{% if form.require_pull_request %} checked{% endif %}> {{ crate::i18n::t("prot.require_pull_request") }}</label>
+<label class="checkbox"><input type="checkbox" name="allow_force_push" value="1"{% if form.allow_force_push %} checked{% endif %}> {{ crate::i18n::t("prot.allow_force_push") }}</label>
+<label class="checkbox"><input type="checkbox" name="allow_deletion" value="1"{% if form.allow_deletion %} checked{% endif %}> {{ crate::i18n::t("prot.allow_deletion") }}</label>
+<label class="label" for="p-push-users">{{ crate::i18n::t("prot.push_users") }}</label>
+<textarea class="textarea" id="p-push-users" name="push_users" rows="2" maxlength="2000" spellcheck="false">{{ form.push_users }}</textarea>
+<label class="label" for="p-push-teams">{{ crate::i18n::t("prot.push_teams") }}</label>
+<textarea class="textarea" id="p-push-teams" name="push_teams" rows="2" maxlength="2000" spellcheck="false">{{ form.push_teams }}</textarea>
+<label class="checkbox"><input type="checkbox" name="push_write" value="1"{% if form.push_write %} checked{% endif %}> {{ crate::i18n::t("prot.role_write") }}</label>
+<label class="checkbox"><input type="checkbox" name="push_admin" value="1"{% if form.push_admin %} checked{% endif %}> {{ crate::i18n::t("prot.role_admin") }}</label>
+{%- if let Some(error) = errors.get("push_allow") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<fieldset class="field"><legend class="label">{{ crate::i18n::t("prot.merge") }}</legend>
+<label class="label" for="p-approvals">{{ crate::i18n::t("prot.required_approvals") }}</label>
+<input class="input" id="p-approvals" name="required_approvals" type="number" min="0" max="100" value="{{ form.required_approvals }}">
+{%- if let Some(error) = errors.get("required_approvals") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<label class="checkbox"><input type="checkbox" name="dismiss_stale_approvals" value="1"{% if form.dismiss_stale_approvals %} checked{% endif %}> {{ crate::i18n::t("prot.dismiss_stale_approvals") }}</label>
+<label class="checkbox"><input type="checkbox" name="block_on_changes_requested" value="1"{% if form.block_on_changes_requested %} checked{% endif %}> {{ crate::i18n::t("prot.block_on_changes_requested") }}</label>
+<label class="checkbox"><input type="checkbox" name="require_up_to_date" value="1"{% if form.require_up_to_date %} checked{% endif %}> {{ crate::i18n::t("prot.require_up_to_date") }}</label>
+<label class="label" for="p-contexts">{{ crate::i18n::t("prot.required_contexts") }}</label>
+<textarea class="textarea mono" id="p-contexts" name="required_contexts" rows="2" maxlength="4000" spellcheck="false">{{ form.required_contexts }}</textarea>
+<label class="checkbox"><input type="checkbox" name="restrict_merge" value="1"{% if form.restrict_merge %} checked{% endif %}> {{ crate::i18n::t("prot.restrict_merge") }}</label>
+<label class="label" for="p-merge-users">{{ crate::i18n::t("prot.merge_users") }}</label>
+<textarea class="textarea" id="p-merge-users" name="merge_users" rows="2" maxlength="2000" spellcheck="false">{{ form.merge_users }}</textarea>
+<label class="label" for="p-merge-teams">{{ crate::i18n::t("prot.merge_teams") }}</label>
+<textarea class="textarea" id="p-merge-teams" name="merge_teams" rows="2" maxlength="2000" spellcheck="false">{{ form.merge_teams }}</textarea>
+<label class="checkbox"><input type="checkbox" name="merge_write" value="1"{% if form.merge_write %} checked{% endif %}> {{ crate::i18n::t("prot.role_write") }}</label>
+<label class="checkbox"><input type="checkbox" name="merge_admin" value="1"{% if form.merge_admin %} checked{% endif %}> {{ crate::i18n::t("prot.role_admin") }}</label>
+{%- if let Some(error) = errors.get("merge_allow") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</fieldset>
+<div class="field"><label class="checkbox"><input type="checkbox" name="enforce_admins" value="1"{% if form.enforce_admins %} checked{% endif %}> {{ crate::i18n::t("prot.enforce_admins") }}</label></div>

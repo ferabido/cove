@@ -1,0 +1,23 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("fork.list_title") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<section class="box" id="forks">
+{%- if rows.is_empty() %}
+<div class="empty" id="forks-empty"><div class="empty-icon">{{ m::icon("git-fork") }}</div><h3>{{ crate::i18n::t("fork.none") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for row in rows %}
+<li>
+<span class="muted">{% if row.private %}{{ m::icon("lock") }}{% else %}{{ m::icon("git-fork") }}{% endif %}</span>
+<div class="list-main"><a class="list-title" href="/{{ row.owner }}/{{ row.name }}">{{ row.owner }}/{{ row.name }}</a>
+{%- if !row.description.is_empty() %}<div class="list-meta">{{ row.description }}</div>{%- endif %}
+<div class="list-meta">{{ crate::i18n::tf("dashboard.updated", "when", row.updated.as_str()) }}</div></div>
+</li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}<div class="box-body cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

@@ -55,20 +55,25 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
         open: setup.is_some(),
         finished: Arc::new(AtomicBool::new(false)),
     };
+    // The layers of a page router: the web state, the user's language and theme behind the session layer.
+    let page_layers = |routes: Router<Ctx>| -> Router {
+        auth.protect(
+            routes
+                .layer(axum::Extension(WebState {
+                    auth: auth.clone(),
+                    setup: setup.clone(),
+                }))
+                .with_state(ctx.clone())
+                // Behind the session layer: it needs the viewer for the user's language and theme.
+                .layer(axum::middleware::from_fn_with_state(ctx.clone(), prefs::layer)),
+        )
+    };
     Router::new()
         .route("/assets/{*path}", get(assets::serve))
-        .merge(
-            auth.protect(
-                pages::routes()
-                    .layer(axum::Extension(WebState {
-                        auth: auth.clone(),
-                        setup,
-                    }))
-                    .with_state(ctx.clone())
-                    // Behind the session layer: it needs the viewer for the user's language and theme.
-                    .layer(axum::middleware::from_fn_with_state(ctx.clone(), prefs::layer)),
-            ),
-        )
+        .merge(page_layers(pages::routes()))
+        // `/{name}` (the profile of a user or organization) matches every one-segment path, so it only
+        // takes reads; any other request for such a path is not a page and answers 404 without a CSRF check.
+        .merge(page_layers(pages::profile_routes()).layer(axum::middleware::from_fn(reads_only)))
         .merge(pages::avatar::routes().with_state(ctx.clone()))
         .merge(pages::label_css::routes().with_state(ctx.clone()))
         .fallback(error_pages::not_found)
@@ -78,6 +83,17 @@ pub fn router(ctx: Ctx, auth: AuthWeb, setup: Option<SetupToken>) -> Router {
         .layer(axum::middleware::from_fn(error_pages::layer))
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), i18n::layer))
         .layer(axum::middleware::from_fn(security::headers))
+}
+
+/// Lets reads through; every other request gets the 404 of the fallback.
+async fn reads_only(request: Request, next: Next) -> Response {
+    if matches!(
+        *request.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD
+    ) {
+        return next.run(request).await;
+    }
+    error_pages::not_found().await.into_response()
 }
 
 #[derive(Clone)]

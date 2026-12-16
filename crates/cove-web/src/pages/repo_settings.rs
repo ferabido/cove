@@ -39,6 +39,7 @@ struct StyleRow {
 struct FeaturesPage {
     shell: Shell,
     repo: RepoHeader,
+    section: &'static str,
     saved: bool,
     errors: FormErrors,
     issues: bool,
@@ -163,6 +164,7 @@ async fn page(
         render(&FeaturesPage {
             shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
             repo: header,
+            section: "features",
             saved,
             errors,
             issues,

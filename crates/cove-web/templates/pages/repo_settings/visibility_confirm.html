@@ -1,0 +1,25 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.visibility_confirm_title") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="visibility-confirm">
+<h2>{{ crate::i18n::t("rs.visibility_confirm_title") }}</h2>
+<p>{{ crate::i18n::tf2("rs.visibility_change", "from", from, "to", to) }}</p>
+<ul>
+{%- if gains_anonymous %}<li id="gains-anonymous">{{ crate::i18n::t("rs.gains_anonymous") }}</li>{%- endif %}
+{%- if gains_signed_in %}<li id="gains-signed-in">{{ crate::i18n::t("rs.gains_signed_in") }}</li>{%- endif %}
+{%- if loses_anonymous %}<li id="loses-anonymous">{{ crate::i18n::t("rs.loses_anonymous") }}</li>{%- endif %}
+{%- if loses_signed_in %}<li id="loses-signed-in">{{ crate::i18n::t("rs.loses_signed_in") }}</li>{%- endif %}
+{%- if tokens > 0 %}<li id="tokens-lost">{{ crate::i18n::tn("rs.tokens_lost", tokens) }}</li>{%- endif %}
+</ul>
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/visibility" id="visibility-confirm-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="visibility" value="{{ to_value }}">
+<input type="hidden" name="confirm" value="{{ confirm }}">
+<div class="form-actions">
+<button class="btn btn-danger" type="submit">{{ crate::i18n::t("rs.visibility_confirm") }}</button>
+<a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/danger">{{ crate::i18n::t("rs.cancel") }}</a>
+</div>
+</form>
+</section>
+{% endblock %}

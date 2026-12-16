@@ -1,0 +1,72 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.danger") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="rename">
+<h2>{{ crate::i18n::t("rs.rename") }}</h2>
+<p class="muted">{{ crate::i18n::t("rs.rename_text") }}</p>
+{%- if let Some(error) = section_error %}{% if error.0 == "rename" %}<div class="alert alert-danger" role="alert" id="rename-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/rename">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="d-name">{{ crate::i18n::t("rs.new_name") }}</label>
+<input class="input" id="d-name" name="name" value="{% if new_name.is_empty() %}{{ repo.name }}{% else %}{{ new_name }}{% endif %}" maxlength="100" required></div>
+<div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("rs.rename_button") }}</button></div>
+</form>
+</section>
+<section class="box box-body" id="visibility">
+<h2>{{ crate::i18n::t("rs.visibility") }}</h2>
+<p class="muted">{{ crate::i18n::t("rs.visibility_text") }}</p>
+{%- if let Some(error) = section_error %}{% if error.0 == "visibility" %}<div class="alert alert-danger" role="alert" id="visibility-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/visibility">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="d-visibility">{{ crate::i18n::t("rs.visibility") }}</label>
+<select class="select" id="d-visibility" name="visibility">
+<option value="public"{% if visibility == "public" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_public") }}</option>
+<option value="internal"{% if visibility == "internal" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_internal") }}</option>
+<option value="private"{% if visibility == "private" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_private") }}</option>
+</select></div>
+<div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("rs.visibility_button") }}</button></div>
+</form>
+</section>
+<section class="box box-body" id="transfer">
+<h2>{{ crate::i18n::t("rs.transfer") }}</h2>
+{%- if let Some(error) = section_error %}{% if error.0 == "transfer" %}<div class="alert alert-danger" role="alert" id="transfer-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+{%- if let Some(pending) = pending %}
+<p id="transfer-pending">{{ crate::i18n::tf("rs.transfer_pending", "owner", pending.recipient) }}</p>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/transfer/cancel"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn" type="submit" id="transfer-cancel">{{ crate::i18n::t("rs.transfer_cancel") }}</button></form>
+{%- else %}
+<p class="muted">{{ crate::i18n::t("rs.transfer_text") }}</p>
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/transfer" id="transfer-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="d-owner">{{ crate::i18n::t("rs.new_owner") }}</label>
+<input class="input" id="d-owner" name="new_owner" value="{{ new_owner }}" maxlength="40" required autocomplete="off"></div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("rs.transfer_button") }}</button></div>
+</form>
+{%- endif %}
+</section>
+<section class="box box-body" id="archive">
+<h2>{{ crate::i18n::t("rs.archive") }}</h2>
+{%- if let Some(error) = section_error %}{% if error.0 == "archive" %}<div class="alert alert-danger" role="alert" id="archive-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+{%- if archived %}
+<p class="muted">{{ crate::i18n::t("rs.unarchive_text") }}</p>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/unarchive"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn" type="submit" id="unarchive-button">{{ crate::i18n::t("rs.unarchive_button") }}</button></form>
+{%- else %}
+<p class="muted">{{ crate::i18n::t("rs.archive_text") }}</p>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/archive"><input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<button class="btn" type="submit" id="archive-button">{{ crate::i18n::t("rs.archive_button") }}</button></form>
+{%- endif %}
+</section>
+<section class="box box-body" id="delete">
+<h2>{{ crate::i18n::t("rs.delete") }}</h2>
+<p class="muted">{{ crate::i18n::t("rs.delete_text") }}</p>
+{%- if let Some(error) = section_error %}{% if error.0 == "delete" %}<div class="alert alert-danger" role="alert" id="delete-error">{{ m::icon("circle-x") }}<div>{{ error.1 }}</div></div>{% endif %}{%- endif %}
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/danger/delete" id="delete-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="d-confirm">{{ crate::i18n::tf2("rs.delete_confirm", "owner", repo.owner, "name", repo.name) }}</label>
+<input class="input" id="d-confirm" name="confirm" autocomplete="off" required></div>
+<div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("rs.delete_button") }}</button></div>
+</form>
+</section>
+{% endblock %}

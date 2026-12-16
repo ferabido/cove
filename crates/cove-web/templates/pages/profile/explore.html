@@ -1,0 +1,45 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("explore.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("explore.title") }}</h1></div>
+<nav class="tabs" aria-label="{{ crate::i18n::t("explore.title") }}">
+<a class="tab" href="/explore/repos"{% if kind == "repos" %} aria-current="page"{% endif %}>{{ m::icon("book-marked") }}{{ crate::i18n::t("explore.repos") }}</a>
+<a class="tab" href="/explore/users"{% if kind == "users" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("explore.users") }}</a>
+<a class="tab" href="/explore/orgs"{% if kind == "orgs" %} aria-current="page"{% endif %}>{{ m::icon("building-2") }}{{ crate::i18n::t("explore.orgs") }}</a>
+</nav>
+<form class="cluster dashboard-filter" method="get" action="/explore/{{ kind }}" data-swap="explore-list" id="explore-filter" role="search">
+<div class="input-search">{{ m::icon("search") }}
+<input class="input" type="search" name="q" value="{{ q }}" placeholder="{{ crate::i18n::t("dashboard.filter") }}" aria-label="{{ crate::i18n::t("dashboard.filter") }}" maxlength="100"></div>
+<select class="select" name="sort" aria-label="{{ crate::i18n::t("dashboard.sort") }}">
+{%- for option in sorts %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{%- endfor %}
+</select>
+<button class="btn" type="submit">{{ crate::i18n::t("dashboard.apply") }}</button>
+</form>
+<section class="box" id="explore-list">
+{%- if kind == "repos" %}
+{%- if repos.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
+{%- else %}{% include "partials/repo_list.html" %}{%- endif %}
+{%- else if kind == "users" %}
+{%- if people.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for p in people %}<li><img class="avatar avatar-sm" src="/-/avatar/{{ p.name }}" alt="" width="24" height="24" loading="lazy"><div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div></li>{%- endfor %}
+</ul>
+{%- endif %}
+{%- else %}
+{%- if orgs.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for o in orgs %}<li><span class="muted">{{ m::icon("building-2") }}</span><div class="list-main"><a class="list-title" href="/{{ o.name }}">{{ o.name }}</a>{% if !o.display_name.is_empty() %} <span class="muted">{{ o.display_name }}</span>{% endif %}{% if !o.description.is_empty() %}<div class="list-meta">{{ o.description }}</div>{% endif %}</div></li>{%- endfor %}
+</ul>
+{%- endif %}
+{%- endif %}
+{%- if next_url.is_some() || first_url.is_some() %}
+<div class="box-body cluster pager" id="pager">
+{%- if let Some(url) = first_url %}<a class="btn btn-sm" href="{{ url }}" data-swap="explore-list">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("dashboard.first_page") }}</a>{%- endif %}
+{%- if let Some(url) = next_url %}<a class="btn btn-sm" href="{{ url }}" data-swap="explore-list" id="next-page">{{ crate::i18n::t("dashboard.next_page") }}{{ m::icon_sm("arrow-right") }}</a>{%- endif %}
+</div>
+{%- endif %}
+</section>
+{% endblock %}

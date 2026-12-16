@@ -745,3 +745,39 @@ The authorization matrix of these routes is `crates/cove-web/tests/admin.rs`: a 
 expected answers for anonymous visitors, users and administrators, and a test that fails when a route the
 source declares is missing from the table. A repository's features page (`/{owner}/{repo}/settings/features`,
 `pages/repo_settings.rs`) is for the repository's administrators.
+
+## Profiles, organizations and repository settings (M24: E05.18 to E05.21)
+
+All pages are thin adapters: they call the services of `cove-core` with the request's `Actor` and show what
+those answer. Forms are plain `POST`s that redirect with `?saved=1`; a refused form is re-rendered with
+status 422 and the texts of the service's error codes under the fields (`repo_header::FormErrors`).
+Tests: `crates/cove-web/tests/profiles_orgs_settings.rs`.
+
+| Path | Page | Services |
+|---|---|---|
+| `/{name}` | Profile of a user (avatar, biography, website, visible repositories) or, when the name is an organization, its profile | `users::get_user`, `get_profile`, `orgs::get_organization`, `discovery::search_repositories` |
+| `/explore/repos`, `/explore/users`, `/explore/orgs` | Discovery with text filter, sort and cursor pages | `discovery::*` |
+| `/org/new` | Create an organization | `orgs::create_organization` |
+| `/org/{name}/members` | Members; owners remove, a member leaves or sets the visibility of the membership | `teams::list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility` |
+| `/org/{name}/teams`, `/org/{name}/teams/{team}` | Teams, and a team with its members and repositories (owners change, add, remove, delete) | `teams::*` |
+| `/org/{name}/settings` | Change and delete the organization (the name is typed to confirm) | `orgs::update_organization`, `delete_organization` |
+| `/{owner}/{repo}/settings` | General: description, website, default branch | `repos::update_repository` |
+| `/{owner}/{repo}/settings/features` | Units and merge styles (E05.22) | `repos::update_repository_features`, `pulls::set_merge_settings` |
+| `/{owner}/{repo}/settings/collaborators` | Collaborators and roles | `collaborators::*` |
+| `/{owner}/{repo}/settings/branches[/{id}]` | Protection rules of branches and tags (M17) | `protection::*` |
+| `/{owner}/{repo}/settings/hooks[/{id}[/deliveries/{id}]]` | Webhooks, test delivery, deliveries with request and response, redelivery (M16). Secrets are never shown: an empty field keeps the stored one | `hooks::*` |
+| `/{owner}/{repo}/settings/keys` | Deploy keys | `ssh_keys::*_deploy_key` |
+| `/{owner}/{repo}/settings/danger` | Rename, visibility (a confirmation page names who gains or loses access), transfer (start, cancel), archive, delete (the full name is typed to confirm) | `repos::update_repository`, `preview_visibility_change`, `change_visibility`, `start_transfer`, `cancel_transfer`, `archive_repository`, `delete_repository` |
+| `/{owner}/{repo}/fork`, `/{owner}/{repo}/forks` | Fork form (owner: the user or one of their organizations) and the list of forks; the repository header has the button, the link and "forked from" (M15) | `repos::fork_repository`, `list_forks`, `get_fork_info` |
+| `/-/transfers` | Transfers waiting for the user: accept or decline | `repos::list_incoming_transfers`, `accept_transfer`, `decline_transfer` |
+| `/?context={org}` | The dashboard switches between the user and the organizations they belong to; a banner links to the transfers | `orgs::list_organizations` (`mine`), `discovery::search_repositories` |
+
+`/{name}` matches every one-segment path, so its route lives in its own router behind a gate
+(`reads_only` in `lib.rs`): reads reach the profile, every other method gets the 404 of the fallback, so a
+`POST` to a switched-off `/mcp` still fails with 404 and not with a CSRF error. The repository settings
+pages share `layout/repo_settings.html` (header and section list); a settings page needs `repo`, `section`,
+`saved` and `errors` in its struct.
+
+Not covered: webhooks of organizations and of the whole instance (the services exist, `hooks::HookTarget`),
+the repositories a team has by an `includes_all_repositories` flag are shown as that flag only, and team,
+member and rule lists show the first page of 50 to 100 entries.

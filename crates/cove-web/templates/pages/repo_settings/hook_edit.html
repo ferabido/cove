@@ -1,0 +1,39 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("hooks.edit") }}{% endblock %}
+{% block section %}
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}" id="hook-form">
+<h2>{{ crate::i18n::t("hooks.edit") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+{% include "partials/hook_form.html" %}
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button>
+<a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks">{{ crate::i18n::t("rs.back") }}</a></div>
+</form>
+<section class="box box-body" id="hook-actions">
+<div class="cluster">
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/test"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="hook-test">{{ crate::i18n::t("hooks.test") }}</button></form>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="hook-delete">{{ crate::i18n::t("hooks.delete") }}</button></form>
+</div>
+</section>
+<section class="box box-body" id="deliveries">
+<h2>{{ crate::i18n::t("hooks.deliveries") }}</h2>
+{%- if deliveries.is_empty() %}
+<p class="muted" id="deliveries-empty">{{ crate::i18n::t("hooks.deliveries_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("hooks.event") }}</th><th>{{ crate::i18n::t("hooks.state") }}</th><th>{{ crate::i18n::t("hooks.status") }}</th><th>{{ crate::i18n::t("hooks.when") }}</th><th></th></tr></thead>
+<tbody>
+{%- for d in deliveries %}
+<tr class="delivery-row">
+<td><a href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/deliveries/{{ d.id }}"><code>{{ d.event }}</code></a>{% if d.is_test %} <span class="badge">{{ crate::i18n::t("hooks.test_badge") }}</span>{% endif %}</td>
+<td><span class="badge{% if d.state == "failed" %} badge-warning{% endif %}">{{ d.state_label }}</span></td>
+<td>{{ d.status }}</td>
+<td>{{ d.when }}</td>
+<td><form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/deliveries/{{ d.id }}/redeliver"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("hooks.redeliver") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}
