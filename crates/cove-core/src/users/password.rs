@@ -316,6 +316,19 @@ impl Passwords {
             let state = self.state.read().unwrap_or_else(|e| e.into_inner());
             (state.params, Arc::clone(&state.dummy))
         };
+        // A hash imported from a Gitea instance (E18.9): verified here, replaced by the next sign-in's rehash.
+        if let Some(text) = stored.filter(|t| t.starts_with(crate::migrate::gitea_hash::PREFIX)) {
+            let (text, password) = (text.to_owned(), password.clone());
+            let matched = self
+                .blocking(move || crate::migrate::gitea_hash::verify(&text, password.expose()))
+                .await?;
+            self.verifications.fetch_add(1, Ordering::SeqCst);
+            return Ok(if matched {
+                Verified::Match { rehash: true }
+            } else {
+                Verified::Mismatch
+            });
+        }
         let parsed = stored.and_then(|text| match parse(text) {
             Some(parsed) => Some(parsed),
             None => {

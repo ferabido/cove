@@ -29,15 +29,9 @@ pub(crate) struct GitlabSource {
 
 impl GitlabSource {
     pub(crate) fn new(client: ApiClient, base: &str, path: &str, page_size: usize) -> Self {
-        let encoded: String =
-            url::form_urlencoded::byte_serialize(path.trim_matches('/').as_bytes()).collect();
         Self {
             client,
-            project: format!(
-                "{}/api/v4/projects/{}",
-                base.trim_end_matches('/'),
-                encoded.replace('+', "%20")
-            ),
+            project: project_url(base, path),
             page_size,
         }
     }
