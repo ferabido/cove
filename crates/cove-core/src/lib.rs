@@ -50,6 +50,7 @@ pub mod hooks;
 pub mod idempotency;
 pub mod insights;
 pub mod instance;
+pub mod invalidation;
 pub mod issues;
 pub mod jobs;
 pub mod languages;

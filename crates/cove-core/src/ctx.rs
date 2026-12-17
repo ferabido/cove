@@ -59,6 +59,9 @@ struct Inner {
     fixed_settings: Vec<crate::system::FixedSetting>,
     operations_gate: tokio::sync::Mutex<()>,
     files: crate::attachments::Files,
+    relay: Option<Arc<dyn crate::invalidation::InvalidationRelay>>,
+    /// The public URL was given by the wiring (the configuration): the stored one does not replace it.
+    base_url_pinned: bool,
 }
 
 /// A context that does not keep the instance alive: what the event subscribers hold, because the
@@ -133,6 +136,7 @@ impl Ctx {
             attachment_policy: crate::attachments::AttachmentPolicy::default(),
             archive_policy: crate::archives::ArchivePolicy::default(),
             lfs_policy: crate::lfs::LfsPolicy::default(),
+            relay: None,
         }
     }
 
@@ -244,6 +248,37 @@ impl Ctx {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Tells the other processes that `kind` of the shared state changed (after the change is committed).
+    /// Best effort: a failure is logged, the others catch up at their next reload. Without a relay this
+    /// does nothing.
+    pub(crate) async fn announce(&self, kind: &str) {
+        if let Some(relay) = &self.inner.relay
+            && let Err(error) = relay.publish(kind).await
+        {
+            tracing::warn!(%error, kind, "cannot announce a change to the other processes");
+        }
+    }
+
+    /// Reloads what is cached from the database after another process changed it.
+    pub(crate) async fn reload(&self, kind: &str) -> Result<(), CtxError> {
+        use crate::invalidation::{ALL, IDENTITY, SETTINGS};
+        if kind == SETTINGS || kind == ALL {
+            self.inner
+                .settings
+                .set_all(instance::load(&self.inner.store).await?);
+        }
+        if kind == IDENTITY || kind == ALL {
+            let name = meta::get(self.inner.store.reader(), crate::setup::NAME_KEY).await?;
+            let url = if self.inner.base_url_pinned {
+                None
+            } else {
+                meta::get(self.inner.store.reader(), crate::setup::BASE_URL_KEY).await?
+            };
+            self.set_identity(name.as_deref(), url.as_deref());
+        }
+        Ok(())
     }
 
     /// Replaces the identity after the setup stored it.
@@ -408,6 +443,7 @@ pub struct CtxBuilder {
     attachment_policy: crate::attachments::AttachmentPolicy,
     archive_policy: crate::archives::ArchivePolicy,
     lfs_policy: crate::lfs::LfsPolicy,
+    relay: Option<Arc<dyn crate::invalidation::InvalidationRelay>>,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -600,6 +636,13 @@ impl CtxBuilder {
         self
     }
 
+    /// The relay that tells the other processes on this database what changed, and this process what they
+    /// changed (docs/dev/multi-process.md). Without one the context assumes it is the only process.
+    pub fn invalidation_relay(mut self, relay: Arc<dyn crate::invalidation::InvalidationRelay>) -> Self {
+        self.relay = Some(relay);
+        self
+    }
+
     /// Builds the context. Reads the instance parameters the services need from the database, storing
     /// the initial ones on a new instance.
     pub async fn build(self) -> Result<Ctx, CtxError> {
@@ -641,6 +684,7 @@ impl CtxBuilder {
         let instance_name = meta::get(self.store.reader(), crate::setup::NAME_KEY)
             .await?
             .unwrap_or_else(|| DEFAULT_INSTANCE_NAME.to_owned());
+        let base_url_pinned = self.base_url.is_some();
         let base_url = self
             .base_url
             .or(stored_url)
@@ -648,7 +692,8 @@ impl CtxBuilder {
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_owned())
             .trim_end_matches('/')
             .to_owned();
-        Ok(Ctx {
+        let relay = self.relay.clone();
+        let ctx = Ctx {
             inner: Arc::new(Inner {
                 store: self.store,
                 repos,
@@ -683,8 +728,14 @@ impl CtxBuilder {
                 fixed_settings: self.fixed_settings,
                 operations_gate: tokio::sync::Mutex::new(()),
                 files,
+                relay: self.relay,
+                base_url_pinned,
             }),
-        })
+        };
+        if let Some(relay) = relay {
+            crate::invalidation::listen(&ctx, relay);
+        }
+        Ok(ctx)
     }
 }
 
