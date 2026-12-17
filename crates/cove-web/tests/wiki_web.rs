@@ -221,3 +221,94 @@ async fn a_wiki_that_is_switched_off_is_absent() {
         .await
         .assert_missing("a.tab[href=\"/alice/site/wiki\"]");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_history_of_a_page_is_shown_compared_and_restored() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    admin(ctx).await;
+    user(ctx, "alice").await;
+    user(ctx, "bob").await;
+    create_repo(ctx, "alice", "site", Visibility::Public).await;
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+
+    let token = alice.csrf_token("/alice/site/wiki/_new").await;
+    alice
+        .post_form_csrf(
+            "/alice/site/wiki/_new",
+            &token,
+            &[("name", "Notes"), ("content", "one\n")],
+        )
+        .await
+        .assert_status(303);
+    let edit = alice.get_page("/alice/site/wiki/_edit/Notes").await;
+    let blob = edit
+        .source()
+        .split("name=\"sha\" value=\"")
+        .nth(1)
+        .and_then(|r| r.split('"').next())
+        .unwrap()
+        .to_owned();
+    alice
+        .post_form_csrf(
+            "/alice/site/wiki/_edit/Notes",
+            &token,
+            &[("content", "one\ntwo\n"), ("sha", &blob)],
+        )
+        .await
+        .assert_status(303);
+
+    // The history lists both revisions, for everybody; the page links to it.
+    alice
+        .get_page("/alice/site/wiki/Notes")
+        .await
+        .assert_exists("#wiki-history");
+    let history = bob.get_page("/alice/site/wiki/_history/Notes").await;
+    history.assert_count("#wiki-revisions li", 2);
+    bob.get("/alice/site/wiki/_history/Nope").await.assert_status(404);
+
+    // The first revision: old text, no restore button for readers, a button for writers.
+    let source = history.source().to_owned();
+    let marker = "/wiki/_revision/";
+    let mut revisions: Vec<String> = source
+        .match_indices(marker)
+        .map(|(i, _)| source[i + marker.len()..].split('/').next().unwrap().to_owned())
+        .collect();
+    revisions.dedup();
+    assert_eq!(revisions.len(), 2);
+    let oldest = revisions[1].clone();
+    let old = bob
+        .get_page(&format!("/alice/site/wiki/_revision/{oldest}/Notes"))
+        .await;
+    old.assert_exists("#wiki-old");
+    old.assert_missing("#revert");
+    alice
+        .get_page(&format!("/alice/site/wiki/_revision/{oldest}/Notes"))
+        .await
+        .assert_exists("#revert");
+
+    // The comparison.
+    let diff = bob
+        .get_page(&format!("/alice/site/wiki/_compare/Notes?from={oldest}"))
+        .await;
+    diff.assert_exists("#wiki-diff");
+    assert!(diff.source().contains("diff-add"));
+    assert!(diff.source().contains("two"));
+
+    // Restoring: writers only, makes a new revision.
+    bob.post_form_csrf("/alice/site/wiki/_revert/Notes", &token, &[("revision", &oldest)])
+        .await
+        .assert_status(403);
+    alice
+        .post_form_csrf("/alice/site/wiki/_revert/Notes", &token, &[("revision", &oldest)])
+        .await
+        .assert_status(303);
+    bob.get_page("/alice/site/wiki/_history/Notes")
+        .await
+        .assert_count("#wiki-revisions li", 3);
+    let now = bob.get("/alice/site/wiki/Notes").await;
+    assert!(!now.text().contains("two"));
+}

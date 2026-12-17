@@ -4,8 +4,8 @@
 
 use cove_core::repos::RepoRef;
 use cove_core::wiki::{
-    self, DeletePage, GetPage, ListPages, RenamePage, WikiPage, WikiPageSummary, WikiRevision, WriteMode,
-    WritePage, WriteResult,
+    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RenamePage, RevertPage, WikiPage,
+    WikiPageSummary, WikiRevision, WriteMode, WritePage, WriteResult,
 };
 use cove_core::{Access, PageRequest, Scope, ScopeCategory};
 use schemars::JsonSchema;
@@ -83,6 +83,42 @@ pub const DELETE_WIKI_PAGE: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `list_wiki_revisions`.
+pub const LIST_WIKI_REVISIONS: ToolSpec = ToolSpec {
+    name: "list_wiki_revisions",
+    title: "List the revisions of a wiki page",
+    description: "List the commits that changed a wiki page, newest first, one page at a time (renames are followed; a deleted page still has its revisions). Pass a commit as revision to get_wiki_page for its text, compare two with compare_wiki_revisions, restore one with revert_wiki_page.",
+    toolset: "wiki",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `compare_wiki_revisions`.
+pub const COMPARE_WIKI_REVISIONS: ToolSpec = ToolSpec {
+    name: "compare_wiki_revisions",
+    title: "Compare two revisions of a wiki page",
+    description: "Show what changed in a wiki page between two commits as unified diff text. from defaults to the parent of to (a page's first revision compares with nothing), to to the current wiki. Commits come from list_wiki_revisions.",
+    toolset: "wiki",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
+/// `revert_wiki_page`.
+pub const REVERT_WIKI_PAGE: ToolSpec = ToolSpec {
+    name: "revert_wiki_page",
+    title: "Revert a wiki page",
+    description: "Restore the text a wiki page had at an older commit, as a new commit by you (nothing is rewritten). A page deleted since is created again. Pass expected_sha (from get_wiki_page) to refuse when the page changed meanwhile. The same text commits nothing.",
+    toolset: "wiki",
+    effect: Effect::Write { idempotent: true },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
@@ -90,7 +126,10 @@ pub fn register(registry: &mut Registry) {
         .add(GET_WIKI_PAGE, get_wiki_page)
         .add(WRITE_WIKI_PAGE, write_wiki_page)
         .add(RENAME_WIKI_PAGE, rename_wiki_page)
-        .add(DELETE_WIKI_PAGE, delete_wiki_page);
+        .add(DELETE_WIKI_PAGE, delete_wiki_page)
+        .add(LIST_WIKI_REVISIONS, list_wiki_revisions)
+        .add(COMPARE_WIKI_REVISIONS, compare_wiki_revisions)
+        .add(REVERT_WIKI_PAGE, revert_wiki_page);
 }
 
 /// A page in a list.
@@ -389,4 +428,165 @@ async fn delete_wiki_page(call: ToolCall, input: DeleteWikiPageInput) -> Result<
     )
     .await?;
     Ok(write_output(done, &full))
+}
+
+/// A revision in a list.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RevisionItem {
+    /// The commit of the wiki (hexadecimal).
+    pub commit: String,
+    /// The first line of the commit message (user content).
+    pub summary: Untrusted,
+    /// The author's name (user content).
+    pub author: Untrusted,
+    /// When it was made (RFC 3339, UTC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+}
+
+impl From<WikiRevision> for RevisionItem {
+    fn from(r: WikiRevision) -> Self {
+        RevisionItem {
+            commit: r.commit,
+            summary: Untrusted::new(r.summary),
+            author: Untrusted::new(r.author_name),
+            time: r.time.map(|t| t.to_string()),
+        }
+    }
+}
+
+/// Input of `list_wiki_revisions`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListWikiRevisionsInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The page name.
+    pub name: String,
+    /// The next_cursor of the previous page; omit for the first page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// The most revisions on the page, 1 to 100; 50 when omitted.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+async fn list_wiki_revisions(
+    call: ToolCall,
+    input: ListWikiRevisionsInput,
+) -> Result<Listing<RevisionItem>, ToolError> {
+    let repo = RepoRef::from(input.repository);
+    let name = input.name;
+    call.page(
+        input.cursor,
+        input.limit,
+        |page: PageRequest| {
+            let repo = repo.clone();
+            let name = name.clone();
+            async { wiki::history(call.ctx(), call.actor(), ListRevisions { repo, name, page }).await }
+        },
+        RevisionItem::from,
+    )
+    .await
+}
+
+/// Input of `compare_wiki_revisions`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompareWikiRevisionsInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The page name.
+    pub name: String,
+    /// The older commit; the parent of `to` when omitted.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// The newer commit; the current wiki (HEAD) when omitted.
+    #[serde(default)]
+    pub to: Option<String>,
+}
+
+/// What changed in a page.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WikiComparisonView {
+    /// The page name.
+    pub name: String,
+    /// The older commit; absent when the page is compared with nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The newer commit.
+    pub to: String,
+    /// Lines added.
+    pub insertions: usize,
+    /// Lines removed.
+    pub deletions: usize,
+    /// The change as unified diff text (user content); empty when the page is the same in both.
+    pub diff: Untrusted,
+}
+
+impl ToolOutput for WikiComparisonView {}
+
+async fn compare_wiki_revisions(
+    call: ToolCall,
+    input: CompareWikiRevisionsInput,
+) -> Result<WikiComparisonView, ToolError> {
+    let compared = wiki::compare_revisions(
+        call.ctx(),
+        call.actor(),
+        CompareRevisions {
+            repo: RepoRef::from(input.repository),
+            name: input.name,
+            from: input.from,
+            to: input.to,
+        },
+    )
+    .await?;
+    let (insertions, deletions) = compared
+        .file
+        .as_ref()
+        .map_or((0, 0), |f| (f.insertions.unwrap_or(0), f.deletions.unwrap_or(0)));
+    Ok(WikiComparisonView {
+        diff: Untrusted::bounded(&compared.unified(), CONTENT_BYTES),
+        name: compared.name,
+        from: compared.from,
+        to: compared.to,
+        insertions,
+        deletions,
+    })
+}
+
+/// Input of `revert_wiki_page`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RevertWikiPageInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The page name.
+    pub name: String,
+    /// The commit (from list_wiki_revisions) whose text of the page is restored.
+    pub revision: String,
+    /// The commit message; a default is used when omitted.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// The sha from get_wiki_page; the revert is refused when the page changed since.
+    #[serde(default)]
+    pub expected_sha: Option<String>,
+}
+
+async fn revert_wiki_page(call: ToolCall, input: RevertWikiPageInput) -> Result<WikiWriteOutput, ToolError> {
+    let repo = RepoRef::from(input.repository);
+    let done = wiki::revert_page(
+        call.ctx(),
+        call.actor(),
+        RevertPage {
+            repo: repo.clone(),
+            name: input.name,
+            revision: input.revision,
+            message: input.message,
+            expected_sha: input.expected_sha,
+        },
+    )
+    .await?;
+    Ok(write_output(done, &full_name(&call, &repo).await?))
 }

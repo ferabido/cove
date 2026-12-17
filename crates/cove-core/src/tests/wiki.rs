@@ -570,3 +570,176 @@ async fn the_wiki_goes_to_the_trash_with_its_repository() {
         "{trash:?}"
     );
 }
+
+#[tokio::test]
+async fn a_page_has_revisions_that_can_be_compared_and_reverted() {
+    use crate::wiki::{CompareRevisions, ListRevisions, RevertPage};
+
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let r = RepoRef::Id(repo.id);
+    let mut commits = Vec::new();
+    for text in ["one\n", "one\ntwo\n", "one\ntwo\nthree\n"] {
+        let done = wiki::write_page(f.ctx(), &alice, write(repo.id, "Notes", text))
+            .await
+            .unwrap();
+        commits.push(done.commit.unwrap());
+    }
+    wiki::write_page(f.ctx(), &alice, write(repo.id, "Other", "x\n"))
+        .await
+        .unwrap();
+    let revisions = |actor: Actor, page: PageRequest| {
+        let (f, r) = (&f, r.clone());
+        async move {
+            wiki::history(
+                f.ctx(),
+                &actor,
+                ListRevisions {
+                    repo: r,
+                    name: "Notes".into(),
+                    page,
+                },
+            )
+            .await
+        }
+    };
+
+    // Newest first, only the commits of this page, paged.
+    let all = revisions(bob.clone(), PageRequest::first()).await.unwrap();
+    let listed: Vec<&str> = all.items.iter().map(|v| v.commit.as_str()).collect();
+    assert_eq!(
+        listed,
+        vec![commits[2].as_str(), commits[1].as_str(), commits[0].as_str()]
+    );
+    assert_eq!(all.items[0].summary, "Edit page 'Notes'");
+    let first = revisions(bob.clone(), PageRequest::first().with_limit(2))
+        .await
+        .unwrap();
+    assert_eq!(first.items.len(), 2);
+    let second = revisions(
+        bob.clone(),
+        PageRequest::after(first.next_cursor.clone().unwrap()).with_limit(2),
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.items.len(), 1);
+    assert_eq!(second.items[0].commit, commits[0]);
+    assert!(second.next_cursor.is_none());
+    // A cursor of another page is refused; a page that never existed is not found.
+    let other = wiki::history(
+        f.ctx(),
+        &bob,
+        ListRevisions {
+            repo: r.clone(),
+            name: "Other".into(),
+            page: PageRequest::after(first.next_cursor.unwrap()),
+        },
+    )
+    .await;
+    assert!(matches!(other, Err(Error::Invalid { .. })));
+    let missing = wiki::history(
+        f.ctx(),
+        &bob,
+        ListRevisions {
+            repo: r.clone(),
+            name: "Nope".into(),
+            page: PageRequest::first(),
+        },
+    )
+    .await;
+    assert_eq!(missing, Err(Error::NotFound));
+
+    // The comparison of two revisions, and of a revision with its parent.
+    let compare = |from: Option<&str>, to: Option<&str>| {
+        wiki::compare_revisions(
+            f.ctx(),
+            &bob,
+            CompareRevisions {
+                repo: r.clone(),
+                name: "Notes".into(),
+                from: from.map(str::to_owned),
+                to: to.map(str::to_owned),
+            },
+        )
+    };
+    let wide = compare(Some(&commits[0]), Some(&commits[2])).await.unwrap();
+    let file = wide.file.unwrap();
+    assert_eq!(file.path, "Notes.md");
+    assert_eq!(file.insertions, Some(2));
+    assert_eq!(wide.from.as_deref(), Some(commits[0].as_str()));
+    let step = compare(None, Some(&commits[1])).await.unwrap();
+    assert_eq!(step.file.unwrap().insertions, Some(1));
+    let created = compare(None, Some(&commits[0])).await.unwrap();
+    assert_eq!(created.from, None);
+    assert_eq!(created.file.unwrap().insertions, Some(1));
+    let same = compare(Some(&commits[2]), None).await.unwrap();
+    assert!(same.file.is_none());
+    assert!(matches!(
+        compare(Some("main"), None).await,
+        Err(Error::Invalid { .. })
+    ));
+
+    // Revert: a new commit with the old text; writers only; the event says where it came from.
+    let revert = |actor: Actor, revision: &str, sha: Option<String>| {
+        let (f, r, revision) = (&f, r.clone(), revision.to_owned());
+        async move {
+            wiki::revert_page(
+                f.ctx(),
+                &actor,
+                RevertPage {
+                    repo: r,
+                    name: "Notes".into(),
+                    revision,
+                    message: None,
+                    expected_sha: sha,
+                },
+            )
+            .await
+        }
+    };
+    f.take_events();
+    assert_eq!(
+        revert(bob.clone(), &commits[0], None).await,
+        Err(Error::Forbidden)
+    );
+    let stale = wiki::get_page(f.ctx(), &alice, get(repo.id, "Notes"))
+        .await
+        .unwrap()
+        .sha;
+    let done = revert(alice.clone(), &commits[0], Some(stale)).await.unwrap();
+    assert_eq!(done.page.content, "one\n");
+    assert!(done.commit.is_some());
+    assert_eq!(kinds(&f), vec!["wiki.changed"]);
+    let after = revisions(alice.clone(), PageRequest::first()).await.unwrap();
+    assert_eq!(after.items.len(), 4);
+    assert!(after.items[0].summary.starts_with("Revert page 'Notes' to "));
+    // The same text again commits nothing; a stale blob is refused; bad input is refused.
+    let again = revert(alice.clone(), &commits[0], None).await.unwrap();
+    assert_eq!(again.commit, None);
+    assert_eq!(
+        revert(alice.clone(), &commits[2], Some("0".repeat(40))).await,
+        Err(Error::conflict(codes::PAGE_CHANGED))
+    );
+    assert!(matches!(
+        revert(alice.clone(), "HEAD", None).await,
+        Err(Error::Invalid { .. })
+    ));
+    // A deleted page comes back.
+    wiki::delete_page(
+        f.ctx(),
+        &alice,
+        DeletePage {
+            repo: r.clone(),
+            name: "Notes".into(),
+            message: None,
+            expected_sha: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(revisions(bob.clone(), PageRequest::first()).await.is_ok());
+    let back = revert(alice.clone(), &commits[1], None).await.unwrap();
+    assert_eq!(back.page.content, "one\ntwo\n");
+}

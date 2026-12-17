@@ -10,7 +10,8 @@
 //! |---|---|
 //! | [`list_pages`], [`get_page`], [`get_layout`], [`read_asset`] | whoever may read the wiki unit (anonymous actors on public repositories); nothing when the unit is off |
 //! | [`write_page`], [`rename_page`], [`delete_page`], [`upload_asset`] | whoever may write the wiki unit (writers and above; a token needs `write:repository`); refused on archived repositories; the commit has the actor as author |
-//! | `history`, `compare_revisions`, `revert_page` (E17.3) | read, read, write |
+//! | [`history`], [`compare_revisions`] | whoever may read the wiki unit |
+//! | [`revert_page`] | whoever may write the wiki unit |
 //! | `search` (E17.4) | read |
 //!
 //! # Pages
@@ -31,6 +32,7 @@
 //! `NotFound`, and only the first write (or push) creates it.
 
 mod git;
+mod history;
 pub mod links;
 pub mod names;
 mod read;
@@ -43,6 +45,9 @@ use serde::Serialize;
 
 pub(crate) use git::WikiReceiveHooks;
 pub use git::{access as git_access, wiki_repo_name};
+pub use history::{
+    CompareRevisions, ListRevisions, RevertPage, WikiComparison, compare_revisions, history, revert_page,
+};
 pub use links::{LinkTarget, WikiLink, expand_links, page_links, parse_link};
 pub use names::{FOOTER, HOME, SIDEBAR, canonical_name, display_name, title_of};
 pub use read::{

@@ -112,7 +112,7 @@ fn check_sha(sha: &Option<String>) -> Result<(), Error> {
     }
 }
 
-fn expect_of(sha: &Option<String>) -> Expect {
+pub(crate) fn expect_of(sha: &Option<String>) -> Expect {
     sha.as_ref()
         .map_or(Expect::Any, |s| Expect::Blob(s.to_ascii_lowercase()))
 }

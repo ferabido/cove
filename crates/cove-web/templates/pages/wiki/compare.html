@@ -1,0 +1,17 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf2("wiki.compare_title", "page", title, "repo", repo.name) }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ crate::i18n::tf("wiki.compare_heading", "page", title) }}</h2>
+<a class="btn btn-sm" href="{{ history_url }}">{{ crate::i18n::t("wiki.history") }}</a></div>
+<p class="list-meta" id="wiki-compare-range">{% if let Some(from) = from %}<code>{{ from }}</code>{% else %}{{ crate::i18n::t("wiki.nothing") }}{% endif %} &rarr; <code>{{ to }}</code> · +{{ insertions }} −{{ deletions }}</p>
+{%- if rows.is_empty() %}
+<div class="empty" id="wiki-same"><h3>{{ crate::i18n::t("wiki.no_difference") }}</h3></div>
+{%- else %}
+<pre class="box box-body wiki-diff" id="wiki-diff">
+{%- for row in rows %}<span class="diff-{{ row.class }}">{{ row.sign }}{{ row.text }}</span>
+{% endfor -%}
+</pre>
+{%- endif %}
+{% endblock %}

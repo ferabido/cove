@@ -1,4 +1,4 @@
-//! The wiki tools of E17.1 through an MCP client, and the wiki as a git repository over HTTP.
+//! The wiki tools (E17.1, E17.3) through an MCP client, and the wiki as a git repository over HTTP.
 
 mod support;
 
@@ -247,4 +247,102 @@ async fn the_wiki_is_a_git_repository_with_the_permissions_of_the_wiki_unit() {
         .args(["clone", "-q", &server.url("/bob/blank.wiki.git"), "blank"])
         .output();
     assert!(!missing.success());
+}
+
+#[tokio::test]
+async fn revisions_are_listed_compared_and_reverted_through_the_tools() {
+    let (_server, owner, bob, repo) = start().await;
+    let mut commits = Vec::new();
+    for text in ["one\n", "one\ntwo\n"] {
+        let made = owner
+            .call(
+                "write_wiki_page",
+                json!({"repository": repo, "name": "Notes", "content": text}),
+            )
+            .await
+            .unwrap();
+        commits.push(made["commit"].as_str().unwrap().to_owned());
+    }
+
+    // Everybody reads the history of a public wiki; newest first, paged.
+    let listed = bob
+        .call(
+            "list_wiki_revisions",
+            json!({"repository": repo, "name": "Notes"}),
+        )
+        .await
+        .unwrap();
+    let items = listed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["commit"], commits[1]);
+    assert_eq!(items[0]["summary"]["untrusted"], true);
+    let first = bob
+        .call(
+            "list_wiki_revisions",
+            json!({"repository": repo, "name": "Notes", "limit": 1}),
+        )
+        .await
+        .unwrap();
+    let next = first["next_cursor"].as_str().unwrap();
+    let second = bob
+        .call(
+            "list_wiki_revisions",
+            json!({"repository": repo, "name": "Notes", "limit": 1, "cursor": next}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second["items"][0]["commit"], commits[0]);
+    assert_eq!(
+        bob.call("list_wiki_revisions", json!({"repository": repo, "name": "Nope"}))
+            .await
+            .unwrap_err()["code"],
+        "not_found"
+    );
+
+    // The old text, and the comparison.
+    let old = bob
+        .call(
+            "get_wiki_page",
+            json!({"repository": repo, "name": "Notes", "revision": commits[0]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(old["content"]["text"], "one\n");
+    let diff = bob
+        .call(
+            "compare_wiki_revisions",
+            json!({"repository": repo, "name": "Notes", "from": commits[0], "to": commits[1]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(diff["insertions"], 1);
+    assert!(diff["diff"]["text"].as_str().unwrap().contains("+two"));
+
+    // Reverting needs write access and makes a new commit.
+    assert_eq!(
+        bob.call(
+            "revert_wiki_page",
+            json!({"repository": repo, "name": "Notes", "revision": commits[0]})
+        )
+        .await
+        .unwrap_err()["code"],
+        "forbidden"
+    );
+    let reverted = owner
+        .call(
+            "revert_wiki_page",
+            json!({"repository": repo, "name": "Notes", "revision": commits[0]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reverted["page"]["content"]["text"], "one\n");
+    assert!(reverted["commit"].is_string());
+    let again = owner
+        .call(
+            "revert_wiki_page",
+            json!({"repository": repo, "name": "Notes", "revision": commits[0]}),
+        )
+        .await
+        .unwrap();
+    assert!(again.get("commit").is_none());
 }
