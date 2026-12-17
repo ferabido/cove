@@ -5,7 +5,7 @@
 //! Gitea lets administrators put shell scripts into a repository's `hooks/` directory. This server never
 //! starts a program (`scripts/check-no-processes.sh`), so there is **no script hook**, and no setting that
 //! would turn it on. What administrators get instead are *rules*: data evaluated in-process inside the
-//! `pre_receive` callback ([`git_receive`](crate::git_receive)), after the built-in checks (write access,
+//! `pre_receive` callback (`git_receive.rs`), after the built-in checks (write access,
 //! limits, branch and tag protection).
 //!
 //! A rule names a reference glob (against the full name, `refs/heads/release/*`; `*` any text, `?` one
