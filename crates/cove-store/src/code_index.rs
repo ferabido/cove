@@ -242,8 +242,15 @@ pub struct FoundFile {
 
 /// The FTS5 match expression for the literal text: a phrase, so the trigram index finds the text as a
 /// substring (quotes doubled).
+#[cfg(not(feature = "pg-store"))]
 pub fn phrase(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "\"\""))
+}
+
+/// On PostgreSQL: the `LIKE` pattern that finds the text as a substring (served by the trigram index).
+#[cfg(feature = "pg-store")]
+pub fn phrase(text: &str) -> String {
+    crate::users::like_contains(text)
 }
 
 /// Files of the index that contain the text of `filter.matching` and that the filter lets through, in the
@@ -252,18 +259,26 @@ pub async fn search<'e>(
     executor: impl Executor<'e, Database = Db>,
     filter: &SearchFiles<'_>,
 ) -> Result<Vec<FoundFile>, StoreError> {
-    let mut query = QueryBuilder::<Db>::new(
-        "SELECT r.id AS repository_id, u.name AS owner_name, u.lower_name AS owner_lower_name, \
+    const COLUMNS: &str = "SELECT r.id AS repository_id, u.name AS owner_name, u.lower_name AS owner_lower_name, \
          r.name AS repository_name, r.lower_name AS repository_lower_name, \
-         f.path, f.language, f.size, f.content, s.branch AS branch \
-         FROM code_index_fts \
-         JOIN code_index_files f ON f.id = code_index_fts.rowid \
-         JOIN code_index_repos s ON s.repository_id = f.repository_id \
+         f.path, f.language, f.size, f.content, s.branch AS branch ";
+    const JOINS: &str = "JOIN code_index_repos s ON s.repository_id = f.repository_id \
          JOIN repositories r ON r.id = f.repository_id \
-         JOIN users u ON u.id = r.owner_id \
-         WHERE code_index_fts MATCH ",
-    );
+         JOIN users u ON u.id = r.owner_id ";
+    let mut query = QueryBuilder::<Db>::new(COLUMNS);
+    // SQLite: the FTS5 trigram table, joined by rowid. PostgreSQL: `LIKE` on the content (trigram index).
+    #[cfg(not(feature = "pg-store"))]
+    query.push("FROM code_index_fts JOIN code_index_files f ON f.id = code_index_fts.rowid ");
+    #[cfg(feature = "pg-store")]
+    query.push("FROM code_index_files f ");
+    query.push(JOINS);
+    #[cfg(not(feature = "pg-store"))]
+    query.push("WHERE code_index_fts MATCH ");
+    #[cfg(feature = "pg-store")]
+    query.push("WHERE f.content LIKE ");
     query.push_bind(filter.matching.to_owned());
+    #[cfg(feature = "pg-store")]
+    query.push(" ESCAPE '\\'");
     push_visibility(&mut query, filter.visible, filter.only);
     if let Some(owner) = filter.owner_lower_name {
         query.push(" AND u.lower_name = ").push_bind(owner.to_owned());

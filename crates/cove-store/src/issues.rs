@@ -715,12 +715,19 @@ pub fn search_expression(text: &str) -> Option<String> {
     let terms: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .map(|word| format!("\"{word}\"*"))
+        .map(|word| {
+            if cfg!(feature = "pg-store") {
+                // tsquery: a quoted word as a prefix; the words are alphanumeric, so nothing can be injected.
+                format!("'{word}':*")
+            } else {
+                format!("\"{word}\"*")
+            }
+        })
         .collect();
     if terms.is_empty() {
         None
     } else {
-        Some(terms.join(" "))
+        Some(terms.join(if cfg!(feature = "pg-store") { " & " } else { " " }))
     }
 }
 
@@ -799,6 +806,7 @@ fn push_filter(query: &mut QueryBuilder<Db>, filter: &IssueFilter<'_>, with_stat
     if let Some(text) = filter.text {
         match search_expression(text) {
             Some(expression) => {
+                #[cfg(not(feature = "pg-store"))]
                 query
                     .push(" AND i.id IN (SELECT rowid FROM issue_search WHERE issue_search MATCH ")
                     .push_bind(expression.clone())
@@ -808,6 +816,17 @@ fn push_filter(query: &mut QueryBuilder<Db>, filter: &IssueFilter<'_>, with_stat
                     )
                     .push_bind(expression)
                     .push(")");
+                // The generated `search` columns of migration 19 (pg/dialect.rs).
+                #[cfg(feature = "pg-store")]
+                query
+                    .push(" AND i.id IN (SELECT id FROM issues WHERE search @@ to_tsquery('simple', ")
+                    .push_bind(expression.clone())
+                    .push(
+                        ") UNION SELECT t.issue_id FROM issue_timeline t \
+                         WHERE t.kind = 'comment' AND t.search @@ to_tsquery('simple', ",
+                    )
+                    .push_bind(expression)
+                    .push("))");
             }
             // Nothing a search could look for (only punctuation): nothing matches.
             None => {

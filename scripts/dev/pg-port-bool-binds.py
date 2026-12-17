@@ -15,9 +15,9 @@ decl = re.compile(r"\b([a-z_][a-z_0-9]*): (&?)(Option<bool>|bool)\b")
 for p in files:
     for m in decl.finditer(p.read_text()):
         (option if m.group(3).startswith("Option") else plain).add(m.group(1))
-both = plain & option
-plain -= both
-option -= both
+# `flag` is generic over bool / &bool / Option<bool>; names that are both are handled the same way.
+plain |= option
+option = set()
 bind = re.compile(r"\.(push_bind|bind)\((&|\*)?((?:[a-z_][a-z_0-9]*\.)*)([a-z_][a-z_0-9]*)\)")
 expr_bind = re.compile(r"\.(push_bind|bind)\(((?:[a-z_][a-z_0-9]*\.)*[a-z_][a-z_0-9]*\.(?:is_some|is_none|is_empty)\(\))\)")
 changed = 0
@@ -68,7 +68,7 @@ for _ in range(8):
         if msg.get("reason") != "compiler-message" or msg["message"]["level"] != "error":
             continue
         for span in msg["message"]["spans"]:
-            if span["is_primary"] and "expected `bool`" in (span.get("label") or ""):
+            if span["is_primary"] and ("AsFlag" in msg["message"]["message"] or "expected `bool`" in (span.get("label") or "")):
                 todo.setdefault(span["file_name"], []).append((span["line_start"], span["column_start"], span["column_end"]))
     if not todo:
         break

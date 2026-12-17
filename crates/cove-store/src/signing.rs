@@ -138,7 +138,8 @@ pub async fn add_email(
     verified: bool,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT OR REPLACE INTO signing_key_emails (signing_key_id, email, verified) VALUES ($1, $2, $3)",
+        "INSERT INTO signing_key_emails (signing_key_id, email, verified) VALUES ($1, $2, $3) \
+         ON CONFLICT (signing_key_id, email) DO UPDATE SET verified = excluded.verified",
     )
     .bind(id)
     .bind(email)

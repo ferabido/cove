@@ -151,6 +151,7 @@ impl From<StoreError> for Error {
             StoreError::ForeignKey { .. } => Self::conflict(codes::REFERENCE_CONFLICT),
             error => {
                 tracing::error!(error = %error, "store error in a service call");
+                eprintln!("TMPDEBUG store error: {error:?}");
                 Self::Internal
             }
         }
