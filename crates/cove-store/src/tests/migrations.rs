@@ -436,3 +436,83 @@ async fn every_earlier_schema_version_upgrades() {
         store.close().await;
     }
 }
+
+/// The newest migration each milestone tag contained (`scripts/upgrade-check.sh --update` writes the table).
+const MILESTONE_SCHEMAS: &str = include_str!("../../tests/milestone-schemas.txt");
+
+/// E24.11: the database of every tagged milestone upgrades to the current schema. A database with exactly the
+/// migrations of the tag is made with the migrator's own machinery, closed, and opened with the current one:
+/// it must copy the file first, apply the rest, keep the data, and leave a consistent database.
+#[tokio::test]
+async fn upgrades_from_every_tagged_milestone() {
+    let rows: Vec<(&str, i64)> = MILESTONE_SCHEMAS
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let (tag, version) = l.split_once(' ').expect("tag and version");
+            (tag, version.trim().parse().expect("a number"))
+        })
+        .collect();
+    assert!(rows.len() >= 40, "the table lists the tagged milestones");
+    let all = embedded_versions();
+    for (tag, version) in rows {
+        assert!(
+            all.contains(&version),
+            "{tag}: migration {version} is not embedded any more"
+        );
+        let old: Vec<Migration> = MIGRATOR
+            .iter()
+            .filter(|m| m.version <= version)
+            .cloned()
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let options = StoreOptions::in_dir(dir.path());
+        let store = Store::open_with(options.clone(), &Migrator::with_migrations(old))
+            .await
+            .unwrap_or_else(|e| panic!("{tag}: the old schema does not build: {e}"));
+        assert_eq!(store.migration_report().schema_version, version, "{tag}");
+        set(&store, "kept", tag).await;
+        store.close().await;
+
+        let store = Store::open(options.clone())
+            .await
+            .unwrap_or_else(|e| panic!("{tag}: the upgrade fails: {e}"));
+        let report = store.migration_report().clone();
+        let expected: Vec<i64> = all.iter().copied().filter(|v| *v > version).collect();
+        assert_eq!(report.applied, expected, "{tag}");
+        assert_eq!(report.schema_version, newest_embedded(), "{tag}");
+        if expected.is_empty() {
+            assert!(
+                report.backup.is_none(),
+                "{tag}: nothing to apply, nothing to copy"
+            );
+        } else {
+            assert_eq!(
+                backups(&options.backup_dir).len(),
+                1,
+                "{tag}: one copy before migrating"
+            );
+        }
+        assert_eq!(
+            meta::get(store.reader(), "kept").await.unwrap().as_deref(),
+            Some(tag),
+            "{tag}"
+        );
+        let mut tx = store.read().await.unwrap();
+        let broken: Vec<(String,)> = sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check")
+            .fetch_all(&mut tx)
+            .await
+            .unwrap();
+        assert!(
+            broken.is_empty(),
+            "{tag}: foreign keys broken after the upgrade: {broken:?}"
+        );
+        let integrity: String = sqlx::query_scalar("SELECT integrity_check FROM pragma_integrity_check")
+            .fetch_one(&mut tx)
+            .await
+            .unwrap();
+        assert_eq!(integrity, "ok", "{tag}");
+        tx.finish().await.unwrap();
+        store.close().await;
+    }
+}
