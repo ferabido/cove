@@ -39,6 +39,9 @@
 //! - `title` replaces the subject entirely, `message` the body; both are ignored by `rebase` and
 //!   `fast_forward_only`, which write no message of their own.
 //!
+//! A repository can set its own default messages in a template file on its default branch
+//! ([`merge_template`](super::merge_template), E11.34).
+//!
 //! # Atomicity
 //!
 //! The base moves (and the head branch is deleted, with `delete_branch`) in **one** reference transaction
@@ -53,6 +56,7 @@
 //! of other pull requests), linked issues are closed and pull requests that had the deleted head branch as
 //! their base are retargeted (see `state.rs`).
 
+use super::merge_template::{self, Rendered, co_author_lines};
 use cove_git::GitError;
 use cove_git::code::LogQuery;
 use cove_git::write::{self as git, WriteError};
@@ -77,7 +81,7 @@ use crate::repos::{RepoRef, Repository};
 /// The most commits listed in a squash message.
 const MAX_LISTED_COMMITS: usize = 100;
 /// The most `Co-authored-by` trailers of a squash message.
-const MAX_CO_AUTHORS: usize = 50;
+pub(super) const MAX_CO_AUTHORS: usize = 50;
 /// The longest subject line (title).
 const MAX_TITLE: usize = 255;
 /// The longest message body, in bytes.
@@ -348,11 +352,12 @@ pub(super) fn check_title_message(v: &mut Validation, title: Option<&str>, messa
 }
 
 /// One commit of the pull request, for the message.
-struct Listed {
-    summary: String,
-    author_name: String,
-    author_email: String,
-    message: String,
+pub(super) struct Listed {
+    pub(super) summary: String,
+    pub(super) author_name: String,
+    pub(super) author_email: String,
+    #[allow(dead_code, reason = "the full message is kept for the closing keywords")]
+    pub(super) message: String,
 }
 
 /// The commit message of a merge or squash (see the module documentation). Pure, so the templates are
@@ -365,10 +370,13 @@ fn compose_message(
     commits: &[Listed],
     author_email: &str,
     merger_email: &str,
+    template: Option<&Rendered>,
 ) -> String {
     let number = pull.issue.number;
+    let templated_subject = template.and_then(|t| t.subject.clone());
     let subject = match (custom_title, style) {
         (Some(title), _) => title.trim().to_owned(),
+        (None, _) if templated_subject.is_some() => templated_subject.unwrap_or_default(),
         (None, MergeStyle::Squash) => format!("{} (#{number})", pull.issue.title.trim()),
         (None, _) => format!(
             "Merge pull request '{}' (#{number}) from {} into {}",
@@ -380,8 +388,11 @@ fn compose_message(
             pull.base_branch
         ),
     };
+    // A template writes its trailers itself: nothing is appended to its body.
+    let from_template = custom_body.is_none() && template.is_some();
     let mut body = match custom_body {
         Some(body) => body.trim().to_owned(),
+        None if from_template => template.and_then(|t| t.body.clone()).unwrap_or_default(),
         None if style == MergeStyle::Squash => commits
             .iter()
             .map(|c| format!("* {}", c.summary))
@@ -389,20 +400,8 @@ fn compose_message(
             .join("\n"),
         None => String::new(),
     };
-    if style == MergeStyle::Squash {
-        let mut seen: Vec<String> = vec![author_email.to_lowercase(), merger_email.to_lowercase()];
-        let mut trailers = Vec::new();
-        for commit in commits {
-            let email = commit.author_email.to_lowercase();
-            if commit.author_email.is_empty() || seen.contains(&email) || trailers.len() >= MAX_CO_AUTHORS {
-                continue;
-            }
-            seen.push(email);
-            trailers.push(format!(
-                "Co-authored-by: {} <{}>",
-                commit.author_name, commit.author_email
-            ));
-        }
+    if style == MergeStyle::Squash && !from_template {
+        let trailers = co_author_lines(commits, author_email, merger_email);
         if !trailers.is_empty() {
             if !body.is_empty() {
                 body.push_str("\n\n");
@@ -609,6 +608,21 @@ pub async fn merge_pull_request(
         }
         _ => committer.clone(),
     };
+    let template = match merge_template::load(ctx, actor, repo_id, &repository.default_branch, style).await {
+        Some(text) => {
+            let vars = merge_template::variables(
+                ctx,
+                &pull,
+                &repository.full_name,
+                &commits,
+                &author.email,
+                &committer.email,
+            )
+            .await?;
+            Some(merge_template::render(&text, &vars))
+        }
+        None => None,
+    };
     let message = match style {
         MergeStyle::Merge | MergeStyle::Squash => compose_message(
             style,
@@ -618,6 +632,7 @@ pub async fn merge_pull_request(
             &commits,
             &author.email,
             &committer.email,
+            template.as_ref(),
         ),
         _ => String::new(),
     };

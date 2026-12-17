@@ -42,6 +42,7 @@ mod create;
 mod hint;
 mod maintainer;
 mod merge;
+mod merge_template;
 pub mod mergeability;
 mod pick;
 mod propose;
@@ -82,6 +83,7 @@ pub use merge::{
     MergeOutcome, MergePullRequest, MergeResult, MergeSettings, MergeStyle, get_merge_settings,
     merge_pull_request, set_merge_settings,
 };
+pub use merge_template::template_path;
 pub use mergeability::{Mergeability, MergeabilityFailure};
 pub use pick::{
     PickCommit, PickKind, PickOutcome, PickedBranch, RevertPullRequest, pick_commit, revert_pull_request,

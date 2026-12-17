@@ -360,6 +360,19 @@ commit (mainline 1 for a merge-style merge, none for squash and rebase results) 
 and the body `Reverts #<n>.`. Tools `cherry_pick_commit`, `revert_commit`, `revert_pull_request`; the web has a
 Revert button on a merged pull request and a "Cherry-pick or revert" form on the commit page (writers only).
 
+## Merge message templates (E11.34)
+
+`pulls/merge_template.rs`. The merger reads `.gitea/default_merge_message/MERGE_TEMPLATE.md` (merge style) or
+`SQUASH_TEMPLATE.md` (squash) from the **default branch** (up to 16 KiB; the other names Gitea knows belong to styles that
+write no message and are ignored). The first line is the subject, the rest the body; `${Name}` variables are
+replaced (`PullRequestTitle`, `PullRequestDescription`, `PullRequestPosterName`, `PullRequestIndex`,
+`PullRequestReference`, `BaseRepoOwnerName`, `BaseRepoName`, `BaseBranch`, `HeadRepoOwnerName`, `HeadRepoName`,
+`HeadBranch`, `ReviewedOn`, `ReviewedBy`, `CommitTitle`, `Description`, `CoAuthors`; the module documentation has the
+table), unknown names stay. A `title` or `message` given to the merge replaces the subject or body; with a template
+nothing is appended (no automatic `Co-authored-by:`: use `${CoAuthors}`). Without a template the Gitea default
+messages apply as before. The merge preview and the tools did not change; the template is read at merge time
+under the merger's rights.
+
 ## Maintainer edits and edit-by-fork (E11.32)
 
 `pulls/maintainer.rs` and `pulls/propose.rs`, migration 0138 (`pull_requests.allow_maintainer_edits`, default on).
