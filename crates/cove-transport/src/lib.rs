@@ -10,6 +10,7 @@
 //! - [`ssh`]: the built-in SSH server (E06.7); git over SSH follows in E06.9.
 
 pub mod auth;
+pub mod formats;
 pub mod lfs;
 pub mod packages;
 pub mod results;
