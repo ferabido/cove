@@ -7,7 +7,7 @@
 //! users they point at (`None` when the account is gone).
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -254,7 +254,7 @@ pub async fn set_state(
          updated_at = $6 WHERE id = $1",
     )
     .bind(id)
-    .bind(closed)
+    .bind(flag(closed))
     .bind(closed.then_some(now))
     .bind(by)
     .bind(reason)
@@ -788,7 +788,7 @@ fn push_filter(query: &mut QueryBuilder<Db>, filter: &IssueFilter<'_>, with_stat
         }
     }
     if let (true, Some(closed)) = (with_state, filter.closed) {
-        query.push(" AND i.is_closed = ").push_bind(closed);
+        query.push(" AND i.is_closed = ").push_bind(flag(closed));
     }
     if let Some(author) = filter.author_lower_name {
         query

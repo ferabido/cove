@@ -5,7 +5,7 @@
 //! `cove_core::actions::runs` and `cove_core::actions::tasks`; this module stores and finds rows.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -122,9 +122,9 @@ pub async fn insert_run(tx: &mut WriteTx, run: &NewRun<'_>) -> Result<(ActionRun
     .bind(run.commit_sha)
     .bind(run.trigger_user)
     .bind(run.status)
-    .bind(run.need_approval)
+    .bind(flag(run.need_approval))
     .bind(run.concurrency_group)
-    .bind(run.cancel_in_progress)
+    .bind(flag(run.cancel_in_progress))
     .bind(run.now)
     .fetch_one(tx)
     .await?;
@@ -394,7 +394,7 @@ pub async fn insert_job(tx: &mut WriteTx, job: &NewJob<'_>) -> Result<ActionJobI
     .bind(job.needs)
     .bind(job.runs_on)
     .bind(job.workflow_payload)
-    .bind(job.has_condition)
+    .bind(flag(job.has_condition))
     .bind(job.status)
     .bind(job.timeout_minutes)
     .bind(job.now)

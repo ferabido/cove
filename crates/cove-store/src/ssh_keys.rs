@@ -5,7 +5,7 @@
 //! finds rows. The unique index on the fingerprint makes a key unique across the whole instance.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -267,7 +267,7 @@ pub async fn insert_deploy_key(tx: &mut WriteTx, key: &NewDeployKey<'_>) -> Resu
     )
     .bind(key.repository_id)
     .bind(key.created_by)
-    .bind(key.read_only)
+    .bind(flag(key.read_only))
     .bind(key.title)
     .bind(key.key_type)
     .bind(key.bits)

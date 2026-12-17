@@ -1,10 +1,14 @@
 //! Connection settings, error mapping, typed ids and timestamps in SQL.
 
+#[cfg(not(feature = "pg-store"))]
 use std::time::Duration;
 
 use super::{open_temp, set};
-use crate::{Id, Store, StoreError, StoreOptions, Timestamp, meta};
+use crate::{Id, StoreError, Timestamp, meta};
+#[cfg(not(feature = "pg-store"))]
+use crate::{Store, StoreOptions};
 
+#[cfg(not(feature = "pg-store"))]
 #[tokio::test]
 async fn connections_are_configured() {
     let dir = tempfile::tempdir().unwrap();
@@ -112,7 +116,7 @@ async fn errors_are_typed() {
 /// The documented shape of a query function that runs several queries on one connection.
 async fn two_values<C>(conn: &mut C) -> (Option<String>, Option<String>)
 where
-    for<'c> &'c mut C: sqlx::Executor<'c, Database = sqlx::Sqlite>,
+    for<'c> &'c mut C: sqlx::Executor<'c, Database = crate::db::Db>,
 {
     let a = meta::get(&mut *conn, "a").await.unwrap();
     let b = meta::get(&mut *conn, "b").await.unwrap();
@@ -155,7 +159,11 @@ async fn ids_and_timestamps_are_integers_in_sql() {
             .fetch_one(store.reader())
             .await
             .unwrap();
-        let kind = sqlx::query_scalar("SELECT typeof($1) || ',' || typeof($2)")
+        #[cfg(not(feature = "pg-store"))]
+        const KIND: &str = "SELECT typeof($1) || ',' || typeof($2)";
+        #[cfg(feature = "pg-store")]
+        const KIND: &str = "SELECT pg_typeof($1)::text || ',' || pg_typeof($2)::text";
+        let kind = sqlx::query_scalar(KIND)
             .bind(id)
             .bind(at)
             .fetch_one(store.reader())
@@ -164,7 +172,10 @@ async fn ids_and_timestamps_are_integers_in_sql() {
         (row, kind)
     };
     assert_eq!(row, Row { id, at });
+    #[cfg(not(feature = "pg-store"))]
     assert_eq!(kind, "integer,integer");
+    #[cfg(feature = "pg-store")]
+    assert_eq!(kind, "bigint,bigint");
     let millis: i64 = sqlx::query_scalar("SELECT $1")
         .bind(at)
         .fetch_one(store.reader())

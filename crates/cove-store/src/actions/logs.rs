@@ -1,6 +1,7 @@
 //! The table `action_task_logs` (migration `0143`): the lines of a task's log.
 
 use crate::db::Db;
+use crate::flag::flag;
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -55,7 +56,7 @@ pub async fn set_length(
     )
     .bind(task)
     .bind(length)
-    .bind(complete)
+    .bind(flag(complete))
     .bind(now)
     .execute(tx)
     .await?;

@@ -7,7 +7,7 @@
 //! SHA-256 of the content. Lists are keyset-paginated.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -480,7 +480,7 @@ pub async fn insert_version(
     .bind(version.version)
     .bind(version.lower_version)
     .bind(version.creator)
-    .bind(version.internal)
+    .bind(flag(version.internal))
     .bind(version.metadata)
     .bind(version.now)
     .fetch_one(tx)
@@ -812,7 +812,7 @@ pub async fn insert_file(tx: &mut WriteTx, file: &NewFile<'_>) -> Result<Package
     .bind(file.lower_name)
     .bind(file.composite_key)
     .bind(file.content_type)
-    .bind(file.is_lead)
+    .bind(flag(file.is_lead))
     .bind(file.now)
     .fetch_one(tx)
     .await?;
@@ -1211,12 +1211,12 @@ pub async fn upsert_rule(
     )
     .bind(owner)
     .bind(kind)
-    .bind(rule.enabled)
+    .bind(flag(rule.enabled))
     .bind(rule.keep_count)
     .bind(rule.keep_pattern)
     .bind(rule.remove_days)
     .bind(rule.remove_pattern)
-    .bind(rule.match_full_name)
+    .bind(flag(rule.match_full_name))
     .bind(now)
     .execute(tx)
     .await?;

@@ -7,7 +7,7 @@
 //! joins `issues` and `repositories` and checks it.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -89,7 +89,7 @@ pub async fn insert(tx: &mut WriteTx, label: &NewOrgLabel<'_>) -> Result<LabelId
     .bind(label.lower_name)
     .bind(label.color)
     .bind(label.description)
-    .bind(label.is_exclusive)
+    .bind(flag(label.is_exclusive))
     .bind(label.now)
     .fetch_one(tx)
     .await?;
@@ -160,7 +160,7 @@ pub async fn update(tx: &mut WriteTx, id: LabelId, label: &OrgLabelUpdate<'_>) -
     .bind(label.lower_name)
     .bind(label.color)
     .bind(label.description)
-    .bind(label.is_exclusive)
+    .bind(flag(label.is_exclusive))
     .bind(label.now)
     .execute(tx)
     .await?;

@@ -4,7 +4,7 @@
 //! stores and finds rows. Lists are keyset-paginated and bounded.
 
 use crate::db::Db;
-use crate::flag::{Flag, OptFlag};
+use crate::flag::{Flag, OptFlag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -272,7 +272,7 @@ pub async fn set_subscription(
     )
     .bind(issue)
     .bind(user)
-    .bind(subscribed)
+    .bind(flag(subscribed))
     .bind(source)
     .bind(now)
     .execute(tx)

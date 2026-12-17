@@ -5,7 +5,7 @@
 //! stores and finds rows. Rows come with the number of open and closed issues in the milestone.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -173,7 +173,7 @@ pub async fn set_closed(
     let done =
         sqlx::query("UPDATE milestones SET is_closed = $2, closed_at = $3, updated_at = $4 WHERE id = $1")
             .bind(id)
-            .bind(closed)
+            .bind(flag(closed))
             .bind(closed.then_some(now))
             .bind(now)
             .execute(tx)
@@ -222,7 +222,7 @@ pub async fn list<'e>(
     ));
     query.push_bind(filter.repository_id);
     if let Some(closed) = filter.closed {
-        query.push(" AND m.is_closed = ").push_bind(closed);
+        query.push(" AND m.is_closed = ").push_bind(flag(closed));
     }
     if let Some(after) = filter.after {
         query.push(" AND m.id > ").push_bind(after);

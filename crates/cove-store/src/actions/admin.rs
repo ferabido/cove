@@ -2,6 +2,7 @@
 //! switched off, old runs and the usage numbers.
 
 use crate::db::Db;
+use crate::flag::flag;
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -18,7 +19,7 @@ pub async fn set_enabled(
 ) -> Result<(), StoreError> {
     let done = sqlx::query("UPDATE repositories SET actions_enabled = $2, updated_at = $3 WHERE id = $1")
         .bind(repository)
-        .bind(enabled)
+        .bind(flag(enabled))
         .bind(now)
         .execute(tx)
         .await?;

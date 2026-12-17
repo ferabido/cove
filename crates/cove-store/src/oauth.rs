@@ -6,7 +6,7 @@
 //! only their hashes.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -531,7 +531,7 @@ pub async fn insert_grant(tx: &mut WriteTx, grant: &NewGrant<'_>) -> Result<Gran
     .bind(grant.user_id)
     .bind(grant.application_id)
     .bind(grant.scopes)
-    .bind(grant.restricted)
+    .bind(flag(grant.restricted))
     .bind(grant.now)
     .bind(grant.identity_scopes)
     .bind(grant.auth_time)
@@ -790,7 +790,7 @@ pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Resul
     .bind(request.user_id)
     .bind(request.application_id)
     .bind(request.redirect_uri)
-    .bind(request.redirect_given)
+    .bind(flag(request.redirect_given))
     .bind(request.state)
     .bind(request.code_challenge)
     .bind(request.scopes)
@@ -932,7 +932,7 @@ pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), Sto
     .bind(code.user_id)
     .bind(code.application_id)
     .bind(code.redirect_uri)
-    .bind(code.redirect_given)
+    .bind(flag(code.redirect_given))
     .bind(code.code_challenge)
     .bind(code.scopes)
     .bind(code.repositories)

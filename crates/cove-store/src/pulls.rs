@@ -7,7 +7,7 @@
 //! rows mean (states, permissions, which timeline kinds exist) is decided in `cove_core::pulls`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -115,7 +115,7 @@ pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreErr
     .bind(pull.head_commit)
     .bind(pull.base_commit)
     .bind(pull.merge_base)
-    .bind(pull.is_draft)
+    .bind(flag(pull.is_draft))
     .bind(pull.head_repository.map(|(id, _)| id))
     .bind(pull.head_repository.map(|(_, label)| label))
     .execute(tx)
@@ -292,7 +292,7 @@ pub async fn set_tracking(
     .bind(tracking.head_commit)
     .bind(tracking.base_commit)
     .bind(tracking.merge_base)
-    .bind(tracking.head_deleted)
+    .bind(flag(tracking.head_deleted))
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
@@ -329,7 +329,7 @@ pub async fn set_draft(
 ) -> Result<(), StoreError> {
     let done = sqlx::query("UPDATE pull_requests SET is_draft = $2 WHERE issue_id = $1")
         .bind(issue)
-        .bind(draft)
+        .bind(flag(draft))
         .execute(&mut *tx)
         .await?;
     if done.rows_affected() == 0 {
@@ -347,7 +347,7 @@ pub async fn set_allow_maintainer_edits(
 ) -> Result<(), StoreError> {
     let done = sqlx::query("UPDATE pull_requests SET allow_maintainer_edits = $2 WHERE issue_id = $1")
         .bind(issue)
-        .bind(allow)
+        .bind(flag(allow))
         .execute(&mut *tx)
         .await?;
     if done.rows_affected() == 0 {

@@ -1,7 +1,7 @@
 //! The `action_runners` and `action_registration_tokens` tables (migration `0140_action_runners.sql`).
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use super::Scope;
@@ -99,7 +99,7 @@ pub async fn insert(tx: &mut WriteTx, runner: &NewRunner<'_>) -> Result<RunnerId
     .bind(runner.version)
     .bind(runner.labels)
     .bind(runner.capabilities)
-    .bind(runner.ephemeral)
+    .bind(flag(runner.ephemeral))
     .bind(runner.now)
     .fetch_one(tx)
     .await?)
@@ -230,7 +230,7 @@ pub async fn set_disabled(
     Ok(
         sqlx::query("UPDATE action_runners SET disabled = $2, updated_at = $3 WHERE id = $1")
             .bind(id)
-            .bind(disabled)
+            .bind(flag(disabled))
             .bind(now)
             .execute(tx)
             .await?

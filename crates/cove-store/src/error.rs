@@ -21,6 +21,14 @@ pub enum StoreError {
         source: sqlx::Error,
     },
 
+    /// PostgreSQL could not be opened or configured (feature `pg-store`).
+    #[error("cannot open the PostgreSQL database")]
+    OpenPostgres {
+        /// What went wrong.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
+
     /// The copy of the database before a migration could not be written. No migration was applied.
     #[error("cannot copy the database to {} before migrating", path.display())]
     Backup {
@@ -120,6 +128,10 @@ impl From<sqlx::Error> for StoreError {
                     ErrorKind::NotNullViolation | ErrorKind::CheckViolation => Self::Constraint { message },
                     _ => {
                         // SQLite reports extended result codes; the low byte is the primary code.
+                        // PostgreSQL: serialization failure and deadlock are the retryable "busy".
+                        if matches!(db.code().as_deref(), Some("40001" | "40P01")) {
+                            return Self::Busy(sqlx::Error::Database(db));
+                        }
                         let primary = db
                             .code()
                             .and_then(|code| code.parse::<i32>().ok())

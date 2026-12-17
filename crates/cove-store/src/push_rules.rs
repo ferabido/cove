@@ -2,7 +2,7 @@
 //! `cove_core::push_rules`; this module stores and finds rows.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -73,7 +73,7 @@ pub async fn insert(tx: &mut WriteTx, rule: &NewPushRule<'_>) -> Result<i64, Sto
     .bind(rule.actions)
     .bind(rule.require_push_option)
     .bind(rule.message)
-    .bind(rule.active)
+    .bind(flag(rule.active))
     .bind(rule.created_by)
     .bind(rule.now)
     .fetch_one(tx)
@@ -93,7 +93,7 @@ pub async fn delete(tx: &mut WriteTx, id: i64) -> Result<bool, StoreError> {
 pub async fn set_active(tx: &mut WriteTx, id: i64, active: bool) -> Result<bool, StoreError> {
     let done = sqlx::query("UPDATE push_rules SET active = $2 WHERE id = $1")
         .bind(id)
-        .bind(active)
+        .bind(flag(active))
         .execute(tx)
         .await?;
     Ok(done.rows_affected() > 0)

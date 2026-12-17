@@ -3,6 +3,7 @@
 //! the reasons) live in `cove-core`.
 
 use crate::db::Db;
+use crate::flag::flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -47,7 +48,7 @@ pub async fn set_lock(
 ) -> Result<(), StoreError> {
     let done = sqlx::query("UPDATE issues SET is_locked = $2, lock_reason = $3 WHERE id = $1")
         .bind(issue)
-        .bind(locked)
+        .bind(flag(locked))
         .bind(reason.filter(|_| locked))
         .execute(tx)
         .await?;

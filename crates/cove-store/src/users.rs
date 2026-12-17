@@ -9,7 +9,7 @@
 //! [`get_owner`] and [`get_owner_by_lower_name`] find owners of either kind.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -83,7 +83,7 @@ pub async fn insert(tx: &mut WriteTx, user: &NewUser<'_>) -> Result<UserId, Stor
     .bind(user.email)
     .bind(user.lower_email)
     .bind(user.display_name)
-    .bind(user.is_admin)
+    .bind(flag(user.is_admin))
     .bind(user.state)
     .bind(user.password_hash)
     .bind(user.now)
@@ -251,7 +251,7 @@ pub async fn update(tx: &mut WriteTx, id: UserId, user: &UserUpdate<'_>) -> Resu
     .bind(user.email)
     .bind(user.lower_email)
     .bind(user.display_name)
-    .bind(user.is_admin)
+    .bind(flag(user.is_admin))
     .bind(user.state)
     .bind(user.now)
     .execute(tx)

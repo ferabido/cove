@@ -7,6 +7,7 @@
 //! but themself and administrators.
 
 use crate::db::Db;
+use crate::flag::flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -321,7 +322,7 @@ pub async fn set_private(
          ON CONFLICT (user_id) DO UPDATE SET private = excluded.private, updated_at = excluded.updated_at",
     )
     .bind(user)
-    .bind(private)
+    .bind(flag(private))
     .bind(now)
     .execute(tx)
     .await?;

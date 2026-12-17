@@ -4,7 +4,7 @@
 //! rows. Lists are keyset-paginated, newest first by `(created_at, id)`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -89,8 +89,8 @@ pub async fn insert(tx: &mut WriteTx, release: &NewRelease<'_>) -> Result<Releas
     .bind(release.target)
     .bind(release.title)
     .bind(release.body)
-    .bind(release.is_draft)
-    .bind(release.is_prerelease)
+    .bind(flag(release.is_draft))
+    .bind(flag(release.is_prerelease))
     .bind(release.author_id)
     .bind(release.now)
     .bind((!release.is_draft).then_some(release.now))
@@ -273,8 +273,8 @@ pub async fn update(tx: &mut WriteTx, id: ReleaseId, values: &Update<'_>) -> Res
     .bind(values.target)
     .bind(values.title)
     .bind(values.body)
-    .bind(values.is_draft)
-    .bind(values.is_prerelease)
+    .bind(flag(values.is_draft))
+    .bind(flag(values.is_prerelease))
     .bind(values.now)
     .execute(tx)
     .await?;

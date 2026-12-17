@@ -3,7 +3,7 @@
 //! `cove-core`; this module stores and finds rows.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -229,9 +229,9 @@ pub async fn set_settings(
          time_tracking_writers_only = excluded.time_tracking_writers_only, updated_at = excluded.updated_at",
     )
     .bind(repo)
-    .bind(settings.block_close_with_open_blockers)
-    .bind(settings.time_tracking_enabled)
-    .bind(settings.time_tracking_writers_only)
+    .bind(flag(settings.block_close_with_open_blockers))
+    .bind(flag(settings.time_tracking_enabled))
+    .bind(flag(settings.time_tracking_writers_only))
     .bind(now)
     .execute(tx)
     .await?;

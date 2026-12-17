@@ -5,7 +5,7 @@
 //! stores and finds rows. Rows of a label come with the number of open and closed issues that carry it.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -81,7 +81,7 @@ pub async fn insert(tx: &mut WriteTx, label: &NewLabel<'_>) -> Result<LabelId, S
     .bind(label.lower_name)
     .bind(label.color)
     .bind(label.description)
-    .bind(label.is_exclusive)
+    .bind(flag(label.is_exclusive))
     .bind(label.now)
     .fetch_one(tx)
     .await?;
@@ -152,7 +152,7 @@ pub async fn update(tx: &mut WriteTx, id: LabelId, label: &LabelUpdate<'_>) -> R
     .bind(label.lower_name)
     .bind(label.color)
     .bind(label.description)
-    .bind(label.is_exclusive)
+    .bind(flag(label.is_exclusive))
     .bind(label.now)
     .execute(tx)
     .await?;

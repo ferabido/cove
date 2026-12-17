@@ -8,7 +8,7 @@
 //! what one user (the viewer) holds on the organization: owning it, being a member.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -474,7 +474,7 @@ pub async fn set_member_public(
     )
     .bind(org)
     .bind(user)
-    .bind(is_public)
+    .bind(flag(is_public))
     .execute(tx)
     .await?;
     if done.rows_affected() == 0 {

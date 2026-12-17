@@ -4,6 +4,8 @@
 //! to PostgreSQL by [`migrate`]) and the copy tool between the two databases ([`copy`]). The query layer of
 //! the services still runs on SQLite only; see the list of what is open in the document above.
 
+/// The copy tool reads the instance's SQLite database, so it exists in SQLite builds only.
+#[cfg(not(feature = "pg-store"))]
 pub mod copy;
 pub mod dialect;
 pub mod relay;
@@ -77,6 +79,21 @@ pub async fn connect_in_schema(url: &str, schema: &str, max_connections: u32) ->
 /// Applies the migrations that are not applied yet, each translated and in its own transaction; returns
 /// the versions applied now. The bookkeeping is the table `_cove_migrations`.
 pub async fn migrate(pool: &PgPool) -> Result<Vec<i64>, PgError> {
+    // The trigram extension of the code search (migration 117) lives in `public`; creating it is done once
+    // here, under a lock, because several instances (tests) may start at the same time.
+    {
+        let mut conn = pool.acquire().await?;
+        sqlx::query("SELECT pg_advisory_lock(7002)")
+            .execute(&mut *conn)
+            .await?;
+        let created = sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public")
+            .execute(&mut *conn)
+            .await;
+        sqlx::query("SELECT pg_advisory_unlock(7002)")
+            .execute(&mut *conn)
+            .await?;
+        created?;
+    }
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS _cove_migrations (\
          version BIGINT NOT NULL PRIMARY KEY, description TEXT NOT NULL, applied_at BIGINT NOT NULL)",
@@ -163,4 +180,23 @@ pub async fn tables(pool: &PgPool) -> Result<Vec<String>, PgError> {
     .fetch_all(pool)
     .await?;
     rows.iter().map(|r| Ok(r.try_get::<String, _>(0)?)).collect()
+}
+
+/// A new schema name for a test instance: `<prefix><pid>_<counter>_<random>`, the prefix from
+/// `COVE_TEST_POSTGRES_SCHEMA_PREFIX` (default `cove_test_`). `scripts/test-postgres.sh` drops them.
+pub fn test_schema_name() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let prefix = std::env::var("COVE_TEST_POSTGRES_SCHEMA_PREFIX")
+        .ok()
+        .filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .unwrap_or_else(|| "cove_test_".to_owned());
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    format!(
+        "{prefix}{}_{}_{nanos:x}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    )
 }

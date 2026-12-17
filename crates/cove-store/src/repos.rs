@@ -14,7 +14,7 @@
 //! [`list`] read both in one query, for the user passed as `viewer` (the SQL is in `crate::grants`).
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -465,7 +465,7 @@ pub async fn set_issues_enabled(
 ) -> Result<(), StoreError> {
     let done = sqlx::query("UPDATE repositories SET issues_enabled = $2, updated_at = $3 WHERE id = $1")
         .bind(id)
-        .bind(enabled)
+        .bind(flag(enabled))
         .bind(now)
         .execute(tx)
         .await?;
@@ -486,7 +486,7 @@ pub async fn set_pull_requests_enabled(
     let done =
         sqlx::query("UPDATE repositories SET pull_requests_enabled = $2, updated_at = $3 WHERE id = $1")
             .bind(id)
-            .bind(enabled)
+            .bind(flag(enabled))
             .bind(now)
             .execute(tx)
             .await?;
@@ -640,7 +640,7 @@ pub async fn record_push(tx: &mut WriteTx, id: RepoId, push: &PushRecord<'_>) ->
     )
     .bind(id)
     .bind(push.now)
-    .bind(push.is_empty)
+    .bind(flag(push.is_empty))
     .bind(push.git_size)
     .bind(push.default_branch)
     .execute(tx)

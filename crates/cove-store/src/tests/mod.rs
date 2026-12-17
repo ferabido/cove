@@ -3,9 +3,10 @@
 mod basics;
 mod concurrency;
 mod counter;
+#[cfg(not(feature = "pg-store"))]
 mod migrations;
 mod orgs;
-#[cfg(feature = "postgres")]
+#[cfg(all(feature = "postgres", not(feature = "pg-store")))]
 mod postgres;
 mod repos;
 mod ssh_keys;

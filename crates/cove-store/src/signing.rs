@@ -3,7 +3,7 @@
 //! stores and finds rows.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -142,7 +142,7 @@ pub async fn add_email(
     )
     .bind(id)
     .bind(email)
-    .bind(verified)
+    .bind(flag(verified))
     .execute(tx)
     .await?;
     Ok(())

@@ -5,7 +5,7 @@
 //! Tokens arrive and leave sealed: the store never sees a plain token.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -326,7 +326,7 @@ pub async fn put_mapped_user(
     .bind(migration)
     .bind(source_key)
     .bind(user)
-    .bind(placeholder)
+    .bind(flag(placeholder))
     .execute(tx)
     .await?;
     Ok(())
@@ -498,7 +498,7 @@ pub async fn set_milestone_closed(
         "UPDATE milestones SET is_closed = $2, closed_at = $3, created_at = $4, updated_at = $5 WHERE id = $1",
     )
     .bind(id)
-    .bind(closed)
+    .bind(flag(closed))
     .bind(closed_at)
     .bind(created_at)
     .bind(updated_at)
@@ -545,7 +545,7 @@ pub async fn set_pull_merged(
 pub async fn set_head_deleted(tx: &mut WriteTx, issue: IssueId, deleted: bool) -> Result<(), StoreError> {
     sqlx::query("UPDATE pull_requests SET head_deleted = $2 WHERE issue_id = $1")
         .bind(issue)
-        .bind(deleted)
+        .bind(flag(deleted))
         .execute(tx)
         .await?;
     Ok(())

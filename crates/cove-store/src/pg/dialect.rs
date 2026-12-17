@@ -53,10 +53,9 @@ fn replacement(version: i64) -> Option<&'static str> {
              CREATE INDEX issue_timeline_search ON issue_timeline USING GIN (search) WHERE kind = 'comment';\n",
         ),
         // Code search: substring search over trigrams.
-        117 => Some(
-            "CREATE EXTENSION IF NOT EXISTS pg_trgm;\n\
-             CREATE INDEX code_index_files_trgm ON code_index_files USING GIN (content gin_trgm_ops);\n",
-        ),
+        117 => {
+            Some("CREATE INDEX code_index_files_trgm ON code_index_files USING GIN (content gin_trgm_ops);\n")
+        }
         _ => None,
     }
 }
@@ -141,6 +140,125 @@ pub fn translate_migration(version: i64, sql: &str) -> Result<String, DialectErr
         text.push_str(extra);
     }
     Ok(text)
+}
+
+/// Translates the SQL of a query from the SQLite spelling the sources use to PostgreSQL (the services run
+/// one source of SQL on both databases, docs/dev/postgres.md). Literals are left alone. Everything the
+/// sources can say portably they say portably (`ON CONFLICT`, `COALESCE`, `CAST (... AS BIGINT)`); what is
+/// left here is the spelling that differs and is not worth a second query:
+///
+/// | SQLite | PostgreSQL |
+/// |---|---|
+/// | `INSERT OR IGNORE INTO ...` | `INSERT INTO ... ON CONFLICT DO NOTHING` (before `RETURNING`) |
+/// | `LIKE` (ASCII case-insensitive) | `ILIKE` |
+/// | `instr(a, b)` | `strpos(a, b)` |
+/// | `ifnull(` | `coalesce(` |
+/// | `group_concat(` | `string_agg(` (explicit separator required) |
+/// | `AS INTEGER`, `AS REAL` | `AS BIGINT`, `AS DOUBLE PRECISION` |
+/// | `TRUE`/`FALSE` as numbers | `1`/`0` is written in the sources already |
+pub fn translate_query(sql: &str) -> String {
+    static IGNORE: OnceLock<Regex> = OnceLock::new();
+    static LIKE: OnceLock<Regex> = OnceLock::new();
+    static INSTR: OnceLock<Regex> = OnceLock::new();
+    static IFNULL: OnceLock<Regex> = OnceLock::new();
+    static CAST_INT: OnceLock<Regex> = OnceLock::new();
+    static CAST_REAL: OnceLock<Regex> = OnceLock::new();
+    static RETURNING: OnceLock<Regex> = OnceLock::new();
+
+    // Split into code and literals ('...' with '' as an escaped quote, "..." identifiers).
+    let mut parts: Vec<(bool, String)> = Vec::new();
+    let bytes = sql.as_bytes();
+    let (mut start, mut i) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] == b'\'' || bytes[i] == b'"' {
+            let quote = bytes[i];
+            if start < i {
+                parts.push((true, sql[start..i].to_owned()));
+            }
+            let literal_start = i;
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == quote {
+                    if i + 1 < bytes.len() && bytes[i + 1] == quote {
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            i = (i + 1).min(bytes.len());
+            parts.push((false, sql[literal_start..i].to_owned()));
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+    if start < bytes.len() {
+        parts.push((true, sql[start..].to_owned()));
+    }
+
+    let mut ignore_conflict = false;
+    let mut out = String::with_capacity(sql.len() + 16);
+    for (code, text) in parts {
+        if !code {
+            out.push_str(&text);
+            continue;
+        }
+        let mut text = text;
+        if re(&IGNORE, r"(?i)\bINSERT\s+OR\s+IGNORE\s+INTO\b").is_match(&text) {
+            ignore_conflict = true;
+            text = re(&IGNORE, r"(?i)\bINSERT\s+OR\s+IGNORE\s+INTO\b")
+                .replace_all(&text, "INSERT INTO")
+                .into_owned();
+        }
+        text = re(&LIKE, r"(?i)\bLIKE\b")
+            .replace_all(&text, "ILIKE")
+            .into_owned();
+        text = re(&INSTR, r"(?i)\binstr\s*\(")
+            .replace_all(&text, "strpos(")
+            .into_owned();
+        text = re(&IFNULL, r"(?i)\bifnull\s*\(")
+            .replace_all(&text, "coalesce(")
+            .into_owned();
+        text = re(&CAST_INT, r"(?i)\bAS\s+INTEGER\b")
+            .replace_all(&text, "AS BIGINT")
+            .into_owned();
+        text = re(&CAST_REAL, r"(?i)\bAS\s+REAL\b")
+            .replace_all(&text, "AS DOUBLE PRECISION")
+            .into_owned();
+        out.push_str(&text);
+    }
+    if ignore_conflict {
+        match re(&RETURNING, r"(?i)\sRETURNING\s").find(&out) {
+            Some(found) => out.insert_str(found.start(), " ON CONFLICT DO NOTHING"),
+            None => out.push_str(" ON CONFLICT DO NOTHING"),
+        }
+    }
+    out
+}
+
+/// [`translate_query`] with a cache keyed by the statement text (the sources have a few hundred statements;
+/// the dynamic ones repeat their shapes). The cache is emptied when it grows past 8192 entries.
+#[cfg(feature = "pg-store")]
+pub(crate) fn translate_query_cached(sql: sqlx::SqlStr) -> sqlx::SqlStr {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+
+    use sqlx::SqlSafeStr;
+
+    static CACHE: LazyLock<Mutex<HashMap<String, std::sync::Arc<str>>>> = LazyLock::new(Mutex::default);
+    let text = sql.as_str();
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(hit) = cache.get(text) {
+        return sqlx::AssertSqlSafe(std::sync::Arc::clone(hit)).into_sql_str();
+    }
+    let translated: std::sync::Arc<str> = translate_query(text).into();
+    if cache.len() > 8192 {
+        cache.clear();
+    }
+    cache.insert(text.to_owned(), std::sync::Arc::clone(&translated));
+    sqlx::AssertSqlSafe(translated).into_sql_str()
 }
 
 #[cfg(test)]

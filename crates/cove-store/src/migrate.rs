@@ -1,15 +1,24 @@
 //! Forward-only migrations at start, with a copy of the database first (docs/dev/database.md).
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+#[cfg(not(feature = "pg-store"))]
+use std::collections::BTreeSet;
+#[cfg(not(feature = "pg-store"))]
+use std::path::Path;
+
+#[cfg(not(feature = "pg-store"))]
 use sqlx::migrate::Migrator;
+#[cfg(not(feature = "pg-store"))]
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool, SqliteSynchronous,
 };
+#[cfg(not(feature = "pg-store"))]
 use sqlx::{AssertSqlSafe, Connection};
 
+#[cfg(not(feature = "pg-store"))]
 use crate::error::StoreError;
+#[cfg(not(feature = "pg-store"))]
 use crate::time::Timestamp;
 
 /// What [`Store::open`](crate::Store::open) did to the schema.
@@ -25,6 +34,7 @@ pub struct MigrationReport {
     pub schema_version: i64,
 }
 
+#[cfg(not(feature = "pg-store"))]
 /// Creates the database file of a first start with all migrations already applied, or does nothing when the
 /// file exists and is not empty. Returns the versions applied.
 ///
@@ -97,6 +107,7 @@ pub(crate) async fn create_fresh(db_path: &Path, migrator: &Migrator) -> Result<
         .collect())
 }
 
+#[cfg(not(feature = "pg-store"))]
 /// Brings the database to the newest embedded migration.
 pub(crate) async fn run(
     writer: &SqlitePool,
@@ -145,6 +156,7 @@ pub(crate) async fn run(
     })
 }
 
+#[cfg(not(feature = "pg-store"))]
 /// The versions recorded in sqlx's migration table, or none if the table does not exist yet.
 async fn applied_versions(
     conn: &mut SqliteConnection,
@@ -166,6 +178,7 @@ async fn applied_versions(
     Ok(versions.into_iter().collect())
 }
 
+#[cfg(not(feature = "pg-store"))]
 /// Whether the database holds anything at all. A new or empty file is not copied.
 async fn has_schema(conn: &mut SqliteConnection) -> Result<bool, StoreError> {
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sqlite_schema)")
@@ -174,6 +187,7 @@ async fn has_schema(conn: &mut SqliteConnection) -> Result<bool, StoreError> {
     Ok(exists)
 }
 
+#[cfg(not(feature = "pg-store"))]
 /// Writes a consistent copy of the database to
 /// `<backup_dir>/rgit-cove-<UTC time>-before-<version>.db` with `VACUUM INTO` and syncs it to disk.
 async fn copy_database(

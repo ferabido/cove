@@ -7,7 +7,7 @@
 //! it (neighbours, renumbering) work on both.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{AssertSqlSafe, Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -174,7 +174,7 @@ fn push_project_filter(
     before: Option<ProjectId>,
 ) {
     if let Some(closed) = closed {
-        query.push(" AND p.is_closed = ").push_bind(closed);
+        query.push(" AND p.is_closed = ").push_bind(flag(closed));
     }
     if let Some(text) = text {
         query
@@ -244,7 +244,7 @@ pub async fn set_closed(
          version = version + 1, updated_at = $3 WHERE id = $1",
     )
     .bind(id)
-    .bind(closed)
+    .bind(flag(closed))
     .bind(now)
     .execute(tx)
     .await?;
@@ -327,7 +327,7 @@ pub async fn insert_column(tx: &mut WriteTx, column: &NewColumn<'_>) -> Result<P
     .bind(column.title)
     .bind(column.color)
     .bind(column.position)
-    .bind(column.is_default)
+    .bind(flag(column.is_default))
     .bind(column.now)
     .fetch_one(tx)
     .await?;

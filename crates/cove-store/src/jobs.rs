@@ -488,7 +488,7 @@ pub async fn schedule_retain(tx: &mut WriteTx, keep: &[&str]) -> Result<(), Stor
     let mut query = QueryBuilder::<Db>::new("DELETE FROM job_schedules WHERE name NOT IN (");
     let mut list = query.separated(", ");
     for name in keep {
-        list.push_bind(*name);
+        list.push_bind(name);
     }
     list.push_unseparated(")");
     // `NOT IN ()` is not valid in every SQL dialect: with nothing to keep, delete everything.

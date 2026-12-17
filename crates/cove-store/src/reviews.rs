@@ -8,7 +8,7 @@
 //! review is pending is seen by the reviewer only (`visible_to`).
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -282,7 +282,7 @@ pub async fn set_dismiss_stale(
         "UPDATE repositories SET pull_dismiss_stale_approvals = $2, updated_at = $3 WHERE id = $1",
     )
     .bind(repo)
-    .bind(on)
+    .bind(flag(on))
     .bind(now)
     .execute(tx)
     .await?;
@@ -437,7 +437,7 @@ pub async fn insert_thread(tx: &mut WriteTx, t: &NewThread<'_>) -> Result<Review
     .bind(t.anchor_commit)
     .bind(i64::from(t.start_line))
     .bind(i64::from(t.end_line))
-    .bind(t.outdated)
+    .bind(flag(t.outdated))
     .bind(i64::from(t.context_first_line))
     .bind(t.context)
     .bind(t.now)
@@ -582,7 +582,7 @@ pub async fn move_anchor(
     .bind(anchor_commit)
     .bind(i64::from(start))
     .bind(i64::from(end))
-    .bind(outdated)
+    .bind(flag(outdated))
     .execute(tx)
     .await?;
     Ok(done.rows_affected() > 0)
