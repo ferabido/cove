@@ -20,7 +20,7 @@
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use cove_core::oauth::{ClientMetadataFetcher, FetchFailure, FetchedDocument, METADATA_DOCUMENT_MAX_BYTES};
@@ -110,7 +110,10 @@ impl Resolve for PublicOnly {
 /// The fetcher of the server: see the module documentation.
 #[derive(Clone, Debug)]
 pub struct SafeFetcher {
-    client: reqwest::Client,
+    /// Built on first use: making a client loads the system's trust roots (hundreds of small files), which
+    /// cost start-up time and resident memory in instances that never fetch a client metadata document.
+    client: Arc<OnceLock<reqwest::Client>>,
+    timeout: Duration,
     allow_loopback: bool,
 }
 
@@ -137,25 +140,32 @@ impl SafeFetcher {
     }
 
     fn build(timeout: Duration, allow_loopback: bool) -> Self {
-        let mut builder = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .no_proxy()
-            .timeout(timeout)
-            .connect_timeout(timeout)
-            .user_agent(concat!(
-                "rgit-cove/",
-                env!("CARGO_PKG_VERSION"),
-                " (client metadata)"
-            ));
-        if !allow_loopback {
-            builder = builder.https_only(true).dns_resolver(Arc::new(PublicOnly));
-        }
         Self {
-            client: builder
-                .build()
-                .expect("an HTTP client for client metadata documents"),
+            client: Arc::new(OnceLock::new()),
+            timeout,
             allow_loopback,
         }
+    }
+
+    fn client(&self) -> &reqwest::Client {
+        self.client.get_or_init(|| {
+            let mut builder = reqwest::Client::builder()
+                .redirect(Policy::none())
+                .no_proxy()
+                .timeout(self.timeout)
+                .connect_timeout(self.timeout)
+                .user_agent(concat!(
+                    "rgit-cove/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (client metadata)"
+                ));
+            if !self.allow_loopback {
+                builder = builder.https_only(true).dns_resolver(Arc::new(PublicOnly));
+            }
+            builder
+                .build()
+                .expect("an HTTP client for client metadata documents")
+        })
     }
 
     /// Whether the URL may be requested at all, before anything is sent.
@@ -184,7 +194,7 @@ impl SafeFetcher {
     async fn get(&self, url: &str) -> Result<FetchedDocument, FetchFailure> {
         let url = self.permitted(url)?;
         let mut response = self
-            .client
+            .client()
             .get(url)
             .header(reqwest::header::ACCEPT, "application/json")
             .send()

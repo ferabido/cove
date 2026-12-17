@@ -7,7 +7,7 @@
 //! provider that moved needs its new address in the settings). Never used: proxies from the environment.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use cove_core::auth_sources::{BoxFuture, ExternalHttp, HttpError, HttpRequest, HttpResponse, Method};
@@ -35,34 +35,44 @@ impl Resolve for PublicOnly {
 /// The server's [`ExternalHttp`].
 #[derive(Clone, Debug)]
 pub struct ReqwestHttp {
-    client: reqwest::Client,
+    /// Built on first use: making a client loads the system's trust roots (hundreds of small files), which
+    /// cost start-up time and resident memory in instances that never reach an authentication source.
+    client: Arc<OnceLock<reqwest::Client>>,
     block_internal: bool,
 }
 
 impl ReqwestHttp {
     /// A client; `block_internal` is the setting `auth.block_internal_addresses`.
     ///
+    /// The TLS stack is initialised at the first request.
+    ///
     /// # Panics
-    /// When the TLS stack cannot be initialised.
+    /// At the first request, when the TLS stack cannot be initialised.
     pub fn new(block_internal: bool) -> Self {
-        let mut builder = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5))
-            .user_agent(concat!(
-                "rgit-cove/",
-                env!("CARGO_PKG_VERSION"),
-                " (authentication source)"
-            ));
-        if block_internal {
-            builder = builder.https_only(true).dns_resolver(Arc::new(PublicOnly));
-        }
         Self {
-            client: builder
-                .build()
-                .expect("an HTTP client for authentication sources"),
+            client: Arc::new(OnceLock::new()),
             block_internal,
         }
+    }
+
+    fn client(&self) -> &reqwest::Client {
+        self.client.get_or_init(|| {
+            let mut builder = reqwest::Client::builder()
+                .redirect(Policy::none())
+                .no_proxy()
+                .connect_timeout(Duration::from_secs(5))
+                .user_agent(concat!(
+                    "rgit-cove/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (authentication source)"
+                ));
+            if self.block_internal {
+                builder = builder.https_only(true).dns_resolver(Arc::new(PublicOnly));
+            }
+            builder
+                .build()
+                .expect("an HTTP client for authentication sources")
+        })
     }
 
     async fn run(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
@@ -87,8 +97,8 @@ impl ReqwestHttp {
             }
         }
         let mut builder = match request.method {
-            Method::Get => self.client.get(url),
-            Method::Post => self.client.post(url).form(&request.form),
+            Method::Get => self.client().get(url),
+            Method::Post => self.client().post(url).form(&request.form),
         }
         .timeout(request.timeout);
         for (name, value) in &request.headers {
