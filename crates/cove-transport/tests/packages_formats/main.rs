@@ -5,6 +5,7 @@
 mod formats;
 
 mod alpine;
+mod arch;
 mod cargo;
 mod chef;
 mod composer;
@@ -17,5 +18,9 @@ mod helm;
 mod maven;
 mod npm;
 mod nuget;
+mod pub_dart;
 mod pypi;
 mod rpm;
+mod rubygems;
+mod swift;
+mod vagrant;

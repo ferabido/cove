@@ -1,5 +1,6 @@
-//! HTTP of the package formats of E23.5 to E23.12 (npm, Cargo, PyPI, Maven, NuGet, Go, Composer, Helm,
-//! Debian, Alpine, RPM, Conan, Conda, CRAN, Chef): the URLs of Gitea's registries under `/api/packages/{owner}/{format}/...`.
+//! HTTP of the package formats of E23.5 to E23.13 (npm, Cargo, PyPI, Maven, NuGet, Go, Composer, Helm,
+//! Debian, Alpine, RPM, Conan, Conda, CRAN, Chef, RubyGems, Arch, Pub, Swift, Vagrant): the URLs of Gitea's
+//! registries under `/api/packages/{owner}/{format}/...`.
 //!
 //! This module only reads the request (path segments, query, body) and calls the functions of
 //! `cove_core::packages::formats`; it decides nothing. Bodies of `PUT` and `POST` are read into memory up to
@@ -21,6 +22,11 @@
 //! | Conda | `PUT /conda/[{channel}/]{file}`, `GET /conda/[{channel}/]{subdir}/{repodata.json,current_repodata.json,{file}}` |
 //! | CRAN | `PUT /cran/src`, `PUT /cran/bin?platform=&rversion=`, `GET /cran/src/contrib/{PACKAGES[.gz],file}`, `/cran/bin/{platform}/contrib/{rversion}/...` |
 //! | Chef | `/chef/api/v1/{universe,cookbooks,search}`, `POST /chef/api/v1/cookbooks`, `.../cookbooks/{name}[/versions/{version}[/download]]` |
+//! | RubyGems | `POST /rubygems/api/v1/gems`, `DELETE .../gems/yank`, `GET /rubygems/{specs,latest_specs,prerelease_specs}.4.8.gz`, `/quick/Marshal.4.8/{gem}.gemspec.rz`, `/gems/{gem}.gem` |
+//! | Arch | `PUT /arch/{repo}`, `GET /arch/{repo}/{arch}/{name}.db\|.files\|{package}`, `DELETE /arch/{repo}/{name}/{version}/{arch}` |
+//! | Pub | `GET /pub/api/packages/{name}[/{version}]`, `/pub/api/packages/versions/{new,newUpload,newUploadFinish}`, `/pub/api/archives/{file}` |
+//! | Swift | `/swift/{scope}/{name}[/{version}[.zip\|/Package.swift]]`, `PUT` publish, `/swift/identifiers`, `POST /swift/login` |
+//! | Vagrant | `GET\|HEAD /vagrant/{name}`, `PUT\|GET\|DELETE /vagrant/{name}/{version}/{provider}[.box]` |
 //! | Helm | `GET /helm/index.yaml`, `GET /helm/{chart}.tgz`, `POST /helm/api/charts`, `DELETE /helm/api/charts/{name}/{version}` |
 
 use std::collections::HashMap;
@@ -34,7 +40,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use cove_core::git_auth::GitCredentials;
 use cove_core::packages::formats::{
-    self, alpine, cargo, chef, composer, conan, conda, cran, debian, go, helm, maven, npm, nuget, pypi, rpm,
+    self, alpine, arch, cargo, chef, composer, conan, conda, cran, debian, go, helm, maven, npm, nuget,
+    pub_dart, pypi, rpm, rubygems, swift, vagrant,
 };
 use cove_core::packages::{self};
 use cove_core::users::Password;
@@ -44,9 +51,9 @@ use serde_json::{Value, json};
 use crate::auth;
 
 /// The formats this module serves.
-const FORMATS: [&str; 15] = [
+const FORMATS: [&str; 20] = [
     "npm", "cargo", "pypi", "maven", "nuget", "go", "composer", "helm", "debian", "alpine", "rpm", "conan",
-    "conda", "cran", "chef",
+    "conda", "cran", "chef", "rubygems", "arch", "pub", "swift", "vagrant",
 ];
 
 /// The routes of all formats, merged into the router of the package registry.
@@ -121,6 +128,16 @@ fn message(format: &str, status: StatusCode, text: &str) -> Response {
     match format {
         "npm" => json_reply(status, &json!({"error": text})),
         "cargo" => json_reply(status, &json!({"errors": [{"detail": text}]})),
+        "pub" => reply(
+            status,
+            "application/vnd.pub.v2+json",
+            json!({"error": {"code": status.as_u16().to_string(), "message": text}}).to_string(),
+        ),
+        "swift" => reply(
+            status,
+            "application/problem+json",
+            json!({"detail": text}).to_string(),
+        ),
         _ => text_reply(status, "text/plain; charset=utf-8", format!("{text}\n")),
     }
 }
@@ -233,7 +250,7 @@ async fn dispatch(
         Ok(actor) => actor,
         Err(error) => return fail(&ctx, &format, &error),
     };
-    let body = if matches!(method, Method::PUT | Method::POST) {
+    let body = if matches!(method, Method::PUT | Method::POST | Method::DELETE) {
         let limit = formats::body_limit(&ctx);
         match axum::body::to_bytes(body, limit).await {
             Ok(bytes) => bytes.to_vec(),
@@ -270,9 +287,20 @@ async fn dispatch(
         "conda" => conda_route(&req).await,
         "cran" => cran_route(&req).await,
         "chef" => chef_route(&req).await,
+        "rubygems" => rubygems_route(&req).await,
+        "arch" => arch_route(&req).await,
+        "pub" => pub_route(&req).await,
+        "swift" => swift_route(&req).await,
+        "vagrant" => vagrant_route(&req).await,
         _ => Ok(not_found(&format)),
     };
-    answer(&ctx, &format, result)
+    let mut response = answer(&ctx, &format, result);
+    if format == "swift" {
+        response
+            .headers_mut()
+            .insert("content-version", HeaderValue::from_static("1"));
+    }
+    response
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -929,6 +957,73 @@ async fn cran_read(r: &Req<'_>, kind: cran::Kind<'_>, name: &str) -> Result<Resp
 }
 
 // ---------------------------------------------------------------------------------------------------
+// RubyGems
+
+/// The value of a field of a form body (`a=b&c=d`) or of the query.
+fn form_field(r: &Req<'_>, name: &str) -> Option<String> {
+    if let Some(v) = r.query.get(name) {
+        return Some(v.clone());
+    }
+    let body = std::str::from_utf8(&r.body).ok()?;
+    body.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        (decode(&k.replace('+', " "))? == name).then(|| decode(&v.replace('+', " ")))?
+    })
+}
+
+async fn rubygems_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let get = r.is(Method::GET);
+    match (r.segs.as_slice(), r.method.clone()) {
+        (["api", "v1", "gems"], Method::POST | Method::PUT) => {
+            rubygems::upload(ctx, actor, owner, &r.body).await?;
+            Ok(text_reply(
+                StatusCode::OK,
+                "text/plain; charset=utf-8",
+                "Successfully registered gem\n".into(),
+            ))
+        }
+        (["api", "v1", "gems", "yank"], Method::DELETE) => {
+            let name = form_field(r, "gem_name").ok_or_else(|| Error::invalid("gem_name", codes::INVALID))?;
+            let version =
+                form_field(r, "version").ok_or_else(|| Error::invalid("version", codes::INVALID))?;
+            let platform = form_field(r, "platform");
+            rubygems::yank(ctx, actor, owner, &name, &version, platform.as_deref()).await?;
+            Ok(text_reply(
+                StatusCode::OK,
+                "text/plain; charset=utf-8",
+                "Successfully yanked\n".into(),
+            ))
+        }
+        ([file], _)
+            if get
+                && matches!(
+                    *file,
+                    "specs.4.8.gz" | "latest_specs.4.8.gz" | "prerelease_specs.4.8.gz"
+                ) =>
+        {
+            let which = match *file {
+                "specs.4.8.gz" => rubygems::Specs::All,
+                "latest_specs.4.8.gz" => rubygems::Specs::Latest,
+                _ => rubygems::Specs::Prerelease,
+            };
+            Ok(reply(
+                StatusCode::OK,
+                "application/octet-stream",
+                rubygems::specs(ctx, actor, owner, which).await?,
+            ))
+        }
+        (["quick", "Marshal.4.8", file], _) if get => Ok(reply(
+            StatusCode::OK,
+            "application/octet-stream",
+            rubygems::gemspec(ctx, actor, owner, file).await?,
+        )),
+        (["gems", gem], _) if get => file(rubygems::download(ctx, actor, owner, gem).await),
+        _ => Ok(not_found("rubygems")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Chef
 
 async fn chef_route(r: &Req<'_>) -> Result<Response, Error> {
@@ -965,5 +1060,183 @@ async fn chef_route(r: &Req<'_>) -> Result<Response, Error> {
             file(chef::download(ctx, actor, owner, name, version).await)
         }
         _ => Ok(not_found("chef")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Arch
+
+async fn arch_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    match (r.segs.as_slice(), r.method.clone()) {
+        ([repository], Method::PUT) => {
+            arch::upload(ctx, actor, owner, repository, &r.body).await?;
+            Ok(created())
+        }
+        ([repository, arch_name, filename], Method::GET | Method::HEAD) => {
+            match arch::database_kind(filename) {
+                Some(with_files) => {
+                    let bytes = arch::database(ctx, actor, owner, repository, arch_name, with_files).await?;
+                    Ok(reply(StatusCode::OK, "application/gzip", bytes))
+                }
+                None if filename.ends_with(".sig") => Ok(not_found("arch")),
+                None => file(arch::download(ctx, actor, owner, repository, arch_name, filename).await),
+            }
+        }
+        ([repository, name, version, arch_name], Method::DELETE) => {
+            arch::delete(ctx, actor, owner, repository, name, version, arch_name).await?;
+            Ok(no_content())
+        }
+        _ => Ok(not_found("arch")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Pub
+
+async fn pub_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let pub_json = |value: Value| reply(StatusCode::OK, "application/vnd.pub.v2+json", value.to_string());
+    match (r.segs.as_slice(), r.method.clone()) {
+        (["api", "packages", "versions", "new"], Method::GET | Method::HEAD) => {
+            Ok(pub_json(pub_dart::new_upload(ctx, actor, owner).await?))
+        }
+        (["api", "packages", "versions", "newUpload"], Method::POST) => {
+            pub_dart::upload(ctx, actor, owner, r.header(header::CONTENT_TYPE), &r.body).await?;
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            if let Ok(value) = HeaderValue::from_str(&pub_dart::finish_url(ctx, owner)) {
+                response.headers_mut().insert(header::LOCATION, value);
+            }
+            Ok(response)
+        }
+        (["api", "packages", "versions", "newUploadFinish"], Method::GET | Method::HEAD) => {
+            Ok(pub_json(pub_dart::finish()))
+        }
+        (["api", "packages", name], Method::GET | Method::HEAD) => {
+            Ok(pub_json(pub_dart::package(ctx, actor, owner, name).await?))
+        }
+        (["api", "packages", name, version], Method::GET | Method::HEAD) => Ok(pub_json(
+            pub_dart::version(ctx, actor, owner, name, version).await?,
+        )),
+        (["api", "archives", archive], Method::GET | Method::HEAD) => {
+            file(pub_dart::download(ctx, actor, owner, archive).await)
+        }
+        _ => Ok(not_found("pub")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Swift
+
+fn hex_to_base64(hex: &str) -> Option<String> {
+    use base64ct::{Base64, Encoding};
+    let bytes: Option<Vec<u8>> = (0..hex.len() / 2)
+        .map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+        .collect();
+    Some(Base64::encode_string(&bytes?))
+}
+
+async fn swift_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let json_ok = |value: Value| reply(StatusCode::OK, "application/json", value.to_string());
+    match (r.segs.as_slice(), r.method.clone()) {
+        (["login"], Method::POST) => {
+            swift::login(ctx, actor, owner).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["identifiers"], Method::GET | Method::HEAD) => {
+            let url = r
+                .query
+                .get("url")
+                .ok_or_else(|| Error::invalid("url", codes::INVALID))?;
+            Ok(json_ok(swift::identifiers(ctx, actor, owner, url).await?))
+        }
+        ([scope, name], Method::GET | Method::HEAD) => {
+            Ok(json_ok(swift::releases(ctx, actor, owner, scope, name).await?))
+        }
+        ([scope, name, version], Method::GET | Method::HEAD) => {
+            if let Some(version) = version.strip_suffix(".zip") {
+                let download = swift::archive(ctx, actor, owner, scope, name, version).await?;
+                let digest = hex_to_base64(&download.file.sha256);
+                let mut response = packages_file(download);
+                if let Some(value) = digest.and_then(|d| HeaderValue::from_str(&format!("sha-256={d}")).ok())
+                {
+                    response.headers_mut().insert("digest", value);
+                }
+                return Ok(response);
+            }
+            Ok(json_ok(
+                swift::release(ctx, actor, owner, scope, name, version).await?,
+            ))
+        }
+        ([scope, name, version], Method::PUT) => {
+            swift::publish(
+                ctx,
+                actor,
+                owner,
+                scope,
+                name,
+                version,
+                r.header(header::CONTENT_TYPE),
+                &r.body,
+            )
+            .await?;
+            let mut response = StatusCode::CREATED.into_response();
+            if let Ok(value) = HeaderValue::from_str(&swift::release_url(ctx, owner, scope, name, version)) {
+                response.headers_mut().insert(header::LOCATION, value);
+            }
+            Ok(response)
+        }
+        ([scope, name, version], Method::DELETE) => {
+            swift::delete(ctx, actor, owner, scope, name, version).await?;
+            Ok(no_content())
+        }
+        ([scope, name, version, "Package.swift"], Method::GET | Method::HEAD) => {
+            let wanted = r.query.get("swift-version").map(String::as_str);
+            let manifest = swift::manifest(ctx, actor, owner, scope, name, version, wanted).await?;
+            let mut response = reply(StatusCode::OK, "text/x-swift", manifest.text);
+            let base = format!(
+                "{}/{scope}/{name}/{version}/Package.swift",
+                formats::registry_url(ctx, owner, "swift")
+            );
+            for (file, swift_version, tools) in &manifest.alternates {
+                let mut link =
+                    format!("<{base}?swift-version={swift_version}>; rel=\"alternate\"; filename=\"{file}\"");
+                if let Some(tools) = tools {
+                    link.push_str(&format!("; swift-tools-version=\"{tools}\""));
+                }
+                if let Ok(value) = HeaderValue::from_str(&link) {
+                    response.headers_mut().append(header::LINK, value);
+                }
+            }
+            Ok(response)
+        }
+        _ => Ok(not_found("swift")),
+    }
+}
+
+fn packages_file(download: packages::FileDownload) -> Response {
+    crate::packages::file_response(download)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Vagrant
+
+async fn vagrant_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    match (r.segs.as_slice(), r.method.clone()) {
+        ([name], Method::GET | Method::HEAD) => ok_json(vagrant::metadata(ctx, actor, owner, name).await),
+        ([name, version, provider], Method::PUT) => {
+            vagrant::upload(ctx, actor, owner, name, version, provider, &r.body).await?;
+            Ok(created())
+        }
+        ([name, version, filename], Method::GET | Method::HEAD) => {
+            file(vagrant::download(ctx, actor, owner, name, version, filename).await)
+        }
+        ([name, version, provider], Method::DELETE) => {
+            vagrant::delete(ctx, actor, owner, name, version, provider).await?;
+            Ok(no_content())
+        }
+        _ => Ok(not_found("vagrant")),
     }
 }

@@ -61,7 +61,7 @@ and the hooks test `a_package_event_has_giteas_package_payload_shape`.
 
 ## Package formats (E23.5 to E23.12)
 
-Fifteen client protocols are served below `/api/packages/{owner}/{format}` by one dispatcher
+Twenty client protocols are served below `/api/packages/{owner}/{format}` by one dispatcher
 (`crates/cove-transport/src/formats.rs`). The protocol logic lives in `crates/cove-core/src/packages/formats/`,
 one module per format on top of a shared `Registry` helper (permission checks, put, download, delete,
 properties). The behaviour follows Gitea; only the paths and wire details clients check are copied, the
@@ -85,6 +85,11 @@ implementation is our own. Package blobs are stored like generic ones (shared co
 | Conda | package = name, version = version, file = build | `PUT [{channel}/]{file}`; `[{channel}/]{subdir}/repodata.json` (and `current_repodata.json`) generated from `info/index.json`; `.conda` and `.tar.bz2` |
 | CRAN | package = R package, version = `Version` | `PUT /src` (tar.gz), `PUT /bin?platform=&rversion=` (zip, tgz); `src/contrib/PACKAGES[.gz]`, `bin/{platform}/contrib/{rversion}/PACKAGES[.gz]` list the newest version of each package |
 | Chef | package = cookbook | Supermarket API under `/api/v1`: `universe`, `cookbooks`, `search`, versions, download; `POST /api/v1/cookbooks` (multipart `cookbook`, `tarball`) |
+| RubyGems | package = gem name, version = gem version, file key = platform | `POST /api/v1/gems` (`gem push`), `DELETE /api/v1/gems/yank`; `specs.4.8.gz`, `latest_specs.4.8.gz`, `prerelease_specs.4.8.gz` and `quick/Marshal.4.8/*.gemspec.rz` are Ruby Marshal data written by a small writer in the module; Bundler falls back to the full index (no compact index) |
+| Arch | package = pkgname, version = pkgver (with release), file key = `{repository}/{arch}` | `PUT arch/{repo}`; `{repo}/{arch}/{any name}.db` and `.files` (gzip tar, newest version per package, `any` packages in every architecture), packages next to them; `DELETE {repo}/{name}/{version}/{arch}` |
+| Pub | package = pubspec name | `dart pub publish` flow (`versions/new`, `versions/newUpload`, `versions/newUploadFinish`), `api/packages/{name}[/{version}]`, `api/archives/{name}-{version}.tar.gz` |
+| Swift | package = `{scope}.{name}` | SE-0292 routes: releases, release metadata, `.zip`, `Package.swift` (+ alternates via `Link`), `identifiers?url=`, `PUT` publish (multipart or bare zip), `POST login`; `Content-Version: 1` on every answer, errors as `application/problem+json` |
+| Vagrant | package = box name, file = `{provider}.box` | `PUT {name}/{version}/{provider}`, `GET\|HEAD {name}` metadata document with SHA-512 checksums, `GET {name}/{version}/{provider}.box` |
 
 Common rules:
 
@@ -97,14 +102,14 @@ Common rules:
 
 ### Limits and open points
 
-- Debian, Alpine and RPM indexes are not signed: `InRelease`, `Release.gpg` and `repository.key` answer 404.
-  Clients need `[trusted=yes]`, `apk --allow-untrusted` and `gpgcheck=0`. Signing needs OpenPGP or RSA
+- Debian, Alpine, RPM and Arch indexes are not signed: `InRelease`, `Release.gpg` and `repository.key` answer 404.
+  Clients need `[trusted=yes]`, `apk --allow-untrusted`, `gpgcheck=0` and pacman `SigLevel = Never` (`repository.key` and `*.sig` answer 404). Signing needs OpenPGP or RSA
   signatures with a server key; not done.
 - RPM: only the tags the repository metadata needs are read; the file list in `primary` is limited to
   `bin/` and `/etc/` paths, as in createrepo.
 - npm search is protocol-tested only; the npm client does not call it against this registry.
-- Formats of #332: Conan, Conda, CRAN and Chef are done (below); Arch, RubyGems, Pub, Swift and Vagrant are
-  in the branch of the other agent. #332 closes with both.
+- Formats of #332: Conan, Conda, CRAN, Chef, Arch, RubyGems, Pub, Swift and Vagrant are done (below); with
+  Debian, Alpine and RPM this completes the list of #332.
 - Conan: only the v2 API (Conan 2 clients); the Conan 1 `v1` routes are not served. `GET /v2/users/authenticate`
   answers a registry token (`cvr_...`, one hour) that clients send back as Bearer. Repeated uploads of the same
   revision file are accepted (the first content is kept).
@@ -120,6 +125,8 @@ Common rules:
   upload works with `curl -F cookbook='{"category":"Other"}' -F tarball=@x.tgz`). Downloads, `universe`
   (Berkshelf, Policyfile) and `knife supermarket download` need no signature. `knife` is not installed in the
   test environment; the tests replay the documented requests.
+- Pub, Swift and Vagrant clients (`dart`, `swift`, `vagrant`) are not installed on the development machine: their tests replay the documented protocol over HTTP (`crates/cove-transport/tests/packages_formats/{pub_dart,swift,vagrant}.rs`) and have no real-client round trip yet. Swift: only `GET`-side manifests are served from metadata; no signing, no `PUT` metadata signatures. Vagrant: boxes are stored as uploaded, only `info.json` of a gzip box is read.
+- RubyGems has no compact index (`/versions`, `/info/{gem}`) and no `/api/v1/dependencies`; Arch lists only the newest version per package in the database, as `repo-add` does.
 - No MCP, web or REST changes for formats: the shared package tools list and delete format packages.
 
 ### Client round trips
@@ -127,7 +134,8 @@ Common rules:
 `scripts/packages-clients.sh [path to rgit-cove]` starts a server on a temporary data directory and runs real
 clients against it (opt-in, never part of the normal test suite): npm, cargo, dotnet, go, conan (`CONAN=` or
 `conan` in PATH; `pip install conan`), conda (micromamba, `MICROMAMBA=` or in PATH; the conda packages are made by
-the script) and, from docker
+the script), gem/bundle (RubyGems), makepkg/pacman (Arch: the package is built with `makepkg`, pacman runs in a user
+namespace with `unshare -rm` on a temporary root, database and cache, so nothing touches the system) and, from docker
 images, pip/twine, Maven, Composer, Helm, apt, apk and dnf. A client that is not installed is skipped.
 `CLIENTS="npm go"` selects clients, `KEEP_WORK=1` keeps the work directory, `PACKAGES_CLIENTS_NO_DOCKER=1`
 skips the docker clients. The protocol tests in `crates/cove-transport/tests/packages_formats/` cover the same
