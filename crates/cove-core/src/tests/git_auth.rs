@@ -359,7 +359,8 @@ async fn the_password_of_a_user_with_a_second_factor_is_refused_but_tokens_work(
         .await
         .unwrap()
         .unwrap();
-    let code = totp::code_at(&row.secret, totp::step_of(f.t.ctx.now().as_unix_millis()));
+    let secret = crate::twofa::testing::totp_secret(&f.t.ctx, &row.secret).await;
+    let code = totp::code_at(&secret, totp::step_of(f.t.ctx.now().as_unix_millis()));
     twofa::confirm_totp(&f.t.ctx, &alice, &code).await.unwrap();
 
     assert_eq!(

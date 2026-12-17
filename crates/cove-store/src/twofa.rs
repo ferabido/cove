@@ -20,7 +20,7 @@ use crate::time::Timestamp;
 pub struct TotpRow {
     /// The user.
     pub user_id: UserId,
-    /// The secret, 20 bytes.
+    /// The secret as stored: sealed text (`enc:v1:...`), or 20 raw bytes in rows from before sealing.
     pub secret: Vec<u8>,
     /// When the enrolment was started.
     pub created_at: Timestamp,
@@ -72,6 +72,16 @@ pub async fn put_pending_totp(
     .bind(now)
     .execute(tx)
     .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Replaces the stored form of the secret of a confirmed or pending enrolment (sealing a legacy value).
+pub async fn replace_totp_secret(tx: &mut WriteTx, user: UserId, secret: &[u8]) -> Result<bool, StoreError> {
+    let done = sqlx::query("UPDATE user_totp SET secret = $2 WHERE user_id = $1")
+        .bind(user)
+        .bind(secret)
+        .execute(tx)
+        .await?;
     Ok(done.rows_affected() == 1)
 }
 
