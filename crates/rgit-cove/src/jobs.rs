@@ -78,6 +78,19 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         },
     );
     registry.register(
+        cove_core::actions::cleanup::CLEANUP_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Expired artifacts, unfinished uploads and unused cache entries.
+            match cove_core::actions::cleanup::run(&ctx).await {
+                Ok(removed) => {
+                    tracing::debug!(?removed, "actions cleanup finished");
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
+    registry.register(
         cove_core::auth_sources::SYNC_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Each source has its own interval; the job only looks which ones are due. Failures are recorded
@@ -273,6 +286,13 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
             .max_attempts(1),
         ACTIONS_REAP_TICK,
     ));
+    // Actions (E22.8, E22.9): expired artifacts, unfinished uploads, unused cache entries.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::actions::cleanup::CLEANUP_JOB)
+            .unique(cove_core::actions::cleanup::CLEANUP_JOB)
+            .max_attempts(1),
+        ACTIONS_CLEANUP_INTERVAL,
+    ));
     // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.
     schedules.push(Schedule::every(
         NewJob::new(cove_core::auth_sources::SYNC_JOB).max_attempts(1),
@@ -300,6 +320,9 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     ));
     schedules
 }
+
+/// How often expired artifacts and unused caches are removed.
+const ACTIONS_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
 
 /// How often the Actions reaper looks for abandoned tasks.
 const ACTIONS_REAP_TICK: Duration = Duration::from_secs(60);

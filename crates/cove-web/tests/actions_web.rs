@@ -277,3 +277,123 @@ async fn the_pages_of_a_private_repository_are_not_for_strangers() {
     alice.get("/alice/secret/actions/runs/1").await.assert_status(200);
     server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn artifacts_are_listed_downloaded_and_deleted_on_the_run_page() {
+    let Some(git) = GitClient::find() else { return };
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    admin(ctx).await;
+    user(ctx, "alice").await;
+    user(ctx, "bob").await;
+    let token = token(ctx, "alice").await;
+    create_repo(ctx, "alice", "ci", Visibility::Public).await;
+    let work = Work::new(&git, &server, &token, "alice", "ci");
+    work.commit("w", &[(".gitea/workflows/ci.yml", WORKFLOW.as_bytes())]);
+    work.push(&["main"]);
+    ctx.events().wait_idle().await;
+    let registration = runners::reset_registration_token(ctx, &Actor::System, RunnerScope::Instance)
+        .await
+        .unwrap()
+        .value;
+    let runner = FakeRunner::register(&server, &registration, "fake", &["ubuntu-latest"])
+        .await
+        .unwrap();
+    let task = runner.fetch_task(0).await.task.expect("a task");
+
+    // The job uploads an artifact through the toolkit's service.
+    let auth =
+        cove_core::actions::results::authenticate(ctx, task.context["gitea_runtime_token"].as_str().unwrap())
+            .await
+            .unwrap();
+    let ids = serde_json::json!({
+        "workflow_run_backend_id": auth.run.get().to_string(),
+        "workflow_job_run_backend_id": auth.job.get().to_string(),
+    });
+    let call = |method: &'static str, mut body: serde_json::Value| {
+        let ids = ids.clone();
+        async move {
+            body["workflow_run_backend_id"] = ids["workflow_run_backend_id"].clone();
+            let out =
+                cove_core::actions::results::artifact_call(ctx, &auth, method, body.to_string().as_bytes())
+                    .await
+                    .unwrap();
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap()
+        }
+    };
+    let created = call("CreateArtifact", serde_json::json!({"name": "report"})).await;
+    let url = created["signedUploadUrl"].as_str().unwrap();
+    let query = url.split_once('?').unwrap().1;
+    let pick = |name: &str| {
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix(&format!("{name}=")))
+            .unwrap()
+            .to_owned()
+    };
+    let signed = cove_core::actions::results::verify_signed(
+        ctx,
+        "UploadArtifact",
+        &cove_core::actions::results::SignedQuery {
+            sig: pick("sig"),
+            expires: pick("expires"),
+            artifact_name: pick("artifactName"),
+            task_id: pick("taskID"),
+        },
+    )
+    .await
+    .unwrap();
+    let mut writer = cove_core::actions::results::begin_chunk(ctx).await.unwrap();
+    writer.write(b"PK-zip-bytes").await.unwrap();
+    cove_core::actions::results::put_chunk(ctx, &signed, "block", None, writer)
+        .await
+        .unwrap();
+    call("FinalizeArtifact", serde_json::json!({"name": "report"})).await;
+
+    let anon = server.client();
+    let page = anon.get("/alice/ci/actions/runs/1").await;
+    page.page().assert_exists("#artifact-list");
+    assert!(page.text().contains("report"));
+    let download = anon.get("/alice/ci/actions/runs/1/artifacts/1").await;
+    download.assert_status(200);
+    assert_eq!(download.body(), b"PK-zip-bytes");
+    assert!(
+        download
+            .header("content-disposition")
+            .unwrap()
+            .contains("report.zip")
+    );
+    assert_eq!(
+        anon.get("/alice/ci/actions/runs/2/artifacts/1").await.status(),
+        404
+    );
+    // Only a writer sees and uses the delete button.
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+    assert!(
+        !bob.get("/alice/ci/actions/runs/1")
+            .await
+            .text()
+            .contains("/delete")
+    );
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    assert!(
+        alice
+            .get("/alice/ci/actions/runs/1")
+            .await
+            .text()
+            .contains("/artifacts/1/delete")
+    );
+    let csrf = alice.csrf_token("/alice/ci/actions/runs/1").await;
+    alice
+        .post_form_csrf("/alice/ci/actions/runs/1/artifacts/1/delete", &csrf, &[])
+        .await
+        .assert_status(303);
+    alice
+        .get("/alice/ci/actions/runs/1")
+        .await
+        .page()
+        .assert_exists("#no-artifacts");
+    server.shutdown().await;
+}

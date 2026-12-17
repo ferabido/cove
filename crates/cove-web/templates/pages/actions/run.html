@@ -52,6 +52,16 @@
 </section>
 {%- endif %}
 </div>
+<section class="run-artifacts" id="artifacts" aria-label="{{ crate::i18n::t("actions.artifacts") }}">
+<h3>{{ crate::i18n::t("actions.artifacts") }}</h3>
+{%- if artifacts.is_empty() %}<p class="muted" id="no-artifacts">{{ crate::i18n::t("actions.no_artifacts") }}</p>{%- endif %}
+<ul class="list" id="artifact-list">
+{%- for artifact in artifacts %}
+<li class="cluster"><a href="{{ artifact.download_url }}" download>{{ m::icon_sm("download") }}{{ artifact.name }}</a> <span class="muted">{{ artifact.size }} · {{ artifact.expires }}</span>
+{%- if can_write %}<form method="post" action="{{ artifact.delete_url }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("actions.artifact_delete") }}</button></form>{%- endif %}</li>
+{%- endfor %}
+</ul>
+</section>
 <p><a href="{{ list_url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("actions.back") }}</a>
 · <span class="muted">{{ crate::i18n::t("actions.badge_hint") }}</span> <code id="badge-path">{{ badge_path }}</code></p>
 {% endblock %}

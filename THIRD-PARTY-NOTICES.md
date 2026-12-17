@@ -442,3 +442,11 @@ The code is written independently.
 - Used in: `crates/cove-core/src/migrate/gitea_hash.rs` (the parameter sets of the named algorithms; the
   verification is written anew)
 - Changes: only the algorithm names and their default parameters are taken over.
+
+## Actions artifact service (Gitea)
+
+The calls of the artifact service (`CreateArtifact`, `FinalizeArtifact`, `ListArtifacts`,
+`GetSignedArtifactURL`, `DeleteArtifact`, the signed `UploadArtifact` and `DownloadArtifact` URLs, blocks and
+block lists) and the claims of the runtime token (`crates/cove-core/src/actions/results.rs`) follow the
+behaviour of Gitea's `routers/api/actions/artifactsv4.go` and `services/actions/auth.go` (MIT License,
+Copyright The Gitea Authors). The code is written independently.

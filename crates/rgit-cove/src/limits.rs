@@ -75,7 +75,7 @@ impl Class {
             |prefix: &str| path == prefix || path.strip_prefix(prefix).is_some_and(|r| r.starts_with('/'));
         if under("/mcp") {
             Some(Class::Mcp)
-        } else if under("/api/actions") {
+        } else if under("/api/actions") || under("/api/actions_pipeline") {
             // The runner protocol (E22.1): runners poll every few seconds and prove themselves with their
             // secret, so the quota of the REST API is not theirs.
             None

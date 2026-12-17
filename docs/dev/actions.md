@@ -9,6 +9,7 @@ starts a process; the runner executes everything. Code: `cove_core::actions` (ru
 | Issue | Part | Where |
 |---|---|---|
 | E22.1 | Runner registration and protocol | `actions/runners.rs`, `actions/proto.rs`, `cove-transport/src/runner.rs` |
+| E22.8 | Artifacts | `actions/results.rs`, `actions/artifacts.rs`, `cove-transport/src/results.rs` |
 | E22.7 | Secrets and variables | `actions/secrets.rs`, `cove-store/src/actions/config.rs` |
 
 ## Runner protocol (E22.1)
@@ -177,3 +178,35 @@ these statuses like any other; for a pull request the workflow files are read fr
 - Masking: `tasks::update_log` replaces every value of a secret the job can see (and each line of a
   multi-line secret, at least 3 bytes) with `***` before it stores a line. The runner masks too; this is the
   server's second guard. The job token itself is stored only as a hash, so only the runner masks it.
+
+## Artifacts (E22.8)
+
+What the toolkit's `actions/upload-artifact@v4` and `download-artifact@v4` speak. Provenance: Gitea's
+`artifactsv4.go` (MIT, THIRD-PARTY-NOTICES.md); the toolkit is the contract.
+
+- **Runtime token.** The task context carries `gitea_runtime_token`, which `act_runner` passes as
+  `ACTIONS_RUNTIME_TOKEN`: a JWT (HS256, key derived from the instance key) with `scp` =
+  `Actions.Results:<run id>:<job id>` (the toolkit reads the ids from it), `TaskID`, `RunID`, `JobID`, valid for
+  a day and only while the task runs. The job token (`cvjt_`) is accepted in its place. `act_runner` sets
+  `ACTIONS_RESULTS_URL` to the instance's address, so the service is at `/twirp/github.actions.results.api.v1.ArtifactService/<Method>`
+  (and again below `/api/actions_pipeline`).
+- **Calls** (`results::artifact_call`, JSON bodies in protobuf-JSON form, snake_case or camelCase names):
+  `CreateArtifact` makes (or, for a rerun, resets) the artifact `name` of the run and answers a signed upload
+  URL; blocks are `PUT <url>&comp=block&blockid=...` (bytes land in staging files, one per block, recorded in
+  `action_artifact_chunks`), `comp=blocklist` stores the order as XML (`<Latest>` entries), `FinalizeArtifact`
+  joins the blocks (block list order, else arrival order), checks `size` and `sha256:` hash when sent, stores
+  the file as an object and makes the artifact `available`. `ListArtifacts` (filters by name or id),
+  `GetSignedArtifactURL`, `DeleteArtifact`. A call whose `workflow_run_backend_id` is not the task's run is
+  `Invalid`.
+- **Signed URLs** carry `sig` (HMAC over endpoint, `expires`, name and task id), `expires` (Unix seconds,
+  one hour) and need no `Authorization`: the toolkit sends none to blob storage.
+- **Storage.** The content is one object of the store of the attachments (`blob_sha256`); the attachment
+  cleanup counts artifacts and caches as users of an object (`cove_store::attachments::blob_in_use`) and
+  the upload holds the gate of the object store while it stores an object and writes its row.
+- **Retention.** `actions.artifact_retention_days` (default 90, `actions::settings`); a job may ask for
+  less with `expires_at`. The job `actions.cleanup` (hourly) drops expired artifacts and uploads nobody
+  finished in a day. `artifact_max_mb` (default 4096) limits one artifact.
+- **People.** `actions::artifacts` lists, downloads and deletes (read access to the code to read, write
+  access to delete). The run page lists them with download and delete; `GET .../runs/{n}/artifacts/{id}` is the
+  zip.
+- Not supported: the older artifact protocol (v1 to v3, `actions/upload-artifact@v3`).
