@@ -24,8 +24,8 @@
 //! the repository access rules decide who manages them.
 
 mod deploy;
-mod parse;
-mod policy;
+pub(crate) mod parse;
+pub(crate) mod policy;
 
 pub use deploy::{
     AddDeployKey, DEPLOY_KEYS_PER_REPOSITORY_MAX, DeployKeyInfo, add_deploy_key,
@@ -420,7 +420,7 @@ fn info_from_row(row: SshKeyRow) -> Result<SshKeyInfo, Error> {
     })
 }
 
-async fn load_user(ctx: &Ctx, user: &UserRef) -> Result<cove_store::users::UserRow, Error> {
+pub(crate) async fn load_user(ctx: &Ctx, user: &UserRef) -> Result<cove_store::users::UserRow, Error> {
     let reader = ctx.store().reader();
     let row = match user {
         UserRef::Id(id) => user_store::get(reader, *id).await?,

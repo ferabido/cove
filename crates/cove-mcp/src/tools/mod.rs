@@ -40,6 +40,7 @@ pub mod sessions;
 pub mod settings;
 mod shared;
 pub mod social;
+pub mod signing;
 pub mod ssh_keys;
 pub mod stars;
 pub mod teams;
@@ -279,6 +280,7 @@ pub fn registry() -> Registry {
     tokens::register(&mut registry);
     sessions::register(&mut registry);
     ssh_keys::register(&mut registry);
+    signing::register(&mut registry);
     repositories::register(&mut registry);
     forks::register(&mut registry);
     mirrors::register(&mut registry);

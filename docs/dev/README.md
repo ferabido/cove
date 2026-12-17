@@ -30,6 +30,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [git.md](git.md) | git in the server: executor, deadlines and cancellation, repository cache, path layout, rules for services |
 | [operations.md](operations.md) | Backup, maintenance, doctor, HTTPS, metrics, service unit, administration tools |
 | [benchmarks.md](benchmarks.md) | The benchmark against Gitea: harness, rules, how to run |
+| [signing.md](signing.md) | Signed commits: signing keys, in-process verification (OpenPGP, SSH), trust models, instance signing, require-signed-commits |
 | [ssh-keys.md](ssh-keys.md) | SSH public keys: accepted types, fingerprints, one key per instance, the lookup for the SSH server |
 | [reverse-proxy-auth.md](reverse-proxy-auth.md) | Reverse-proxy authentication: the trusted header, who is believed, sessions, account creation, where it does not apply |
 | [../integrations.md](../integrations.md) | Connecting CI servers and bots (Woodpecker, Jenkins, Drone, Renovate): what was tested |

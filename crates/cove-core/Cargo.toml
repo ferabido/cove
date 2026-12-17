@@ -40,6 +40,9 @@ regex.workspace = true
 futures-core.workspace = true
 tar.workspace = true
 flate2.workspace = true
+ssh-key.workspace = true
+sha1.workspace = true
+signature.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -281,6 +281,44 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
         .await;
     assert_eq!(r.status(), 204);
 
+    // Signing keys: an SSH signing key registered through the GPG key endpoints.
+    let option = json!({"armored_public_key": ssh_key_line()});
+    let r = w
+        .call("POST", "/user/gpg_keys", &[], "", Some(option), a, c())
+        .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    let gpg_id = body(&r)["id"].as_i64().unwrap().to_string();
+    let r = w.call("GET", "/user/gpg_keys", &[], "", None, a, c()).await;
+    assert_eq!(r.header("x-total-count"), Some("1"));
+    let r = w
+        .call("GET", "/user/gpg_keys/{id}", &[("id", &gpg_id)], "", None, a, c())
+        .await;
+    assert_eq!(body(&r)["can_sign"], true);
+    let r = w
+        .call(
+            "GET",
+            "/users/{username}/gpg_keys",
+            &[("username", "alice")],
+            "",
+            None,
+            a,
+            c(),
+        )
+        .await;
+    assert_eq!(body(&r).as_array().unwrap().len(), 1);
+    let r = w
+        .call(
+            "DELETE",
+            "/user/gpg_keys/{id}",
+            &[("id", &gpg_id)],
+            "",
+            None,
+            a,
+            c(),
+        )
+        .await;
+    assert_eq!(r.status(), 204);
+
     // Tokens (Gitea takes basic authentication here).
     let basic = Auth::Basic("alice", support::PASSWORD);
     let option = json!({"name": "ci", "scopes": ["write:repository", "read:user"]});

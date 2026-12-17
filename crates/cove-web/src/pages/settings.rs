@@ -24,6 +24,7 @@ use cove_auth_web::{SessionCookieUpdate, SignedInUser};
 use cove_core::oauth::{
     self, ApplicationInfo, ApplicationQuery, CreateApplication, GrantInfo, GrantQuery, UpdateApplication,
 };
+use cove_core::signing::{self, AddSigningKey};
 use cove_core::ssh_keys::{self, AddSshKey, SshKeyQuery};
 use cove_core::tokens::{self, CreateToken, TokenQuery};
 use cove_core::users::{
@@ -61,6 +62,11 @@ pub(crate) fn routes() -> Router<Ctx> {
         )
         .route("/user/settings/keys", get(keys_page).post(key_add))
         .route("/user/settings/keys/{id}/delete", post(key_delete))
+        .route("/user/settings/signing-keys", post(signing_key_add))
+        .route(
+            "/user/settings/signing-keys/{id}/delete",
+            post(signing_key_delete),
+        )
         .route(
             "/user/settings/applications",
             get(applications_page).post(token_create),
@@ -574,6 +580,19 @@ struct KeyRow {
     fingerprint: String,
     created: i64,
     last_used: Option<i64>,
+    /// Already marked for signing.
+    signing: bool,
+}
+
+struct SigningRow {
+    id: i64,
+    title: String,
+    kind: String,
+    key_type: String,
+    bits: u32,
+    fingerprint: String,
+    created: i64,
+    addresses: Vec<(String, bool)>,
 }
 
 #[derive(Default)]
@@ -590,6 +609,8 @@ struct KeysPage {
     general_error: Option<String>,
     section: &'static str,
     keys: Vec<KeyRow>,
+    signing_keys: Vec<SigningRow>,
+    signing_error: Option<String>,
     key_text: String,
     title: String,
     errors: KeyErrors,
@@ -602,6 +623,17 @@ async fn keys_view(
     errors: KeyErrors,
     form: &KeyForm,
 ) -> Response {
+    keys_view_with(ctx, user, saved, errors, form, None).await
+}
+
+async fn keys_view_with(
+    ctx: &Ctx,
+    user: &SignedInUser,
+    saved: bool,
+    errors: KeyErrors,
+    form: &KeyForm,
+    signing_error: Option<String>,
+) -> Response {
     let listed = ssh_keys::list_keys(
         ctx,
         user.actor(),
@@ -612,7 +644,17 @@ async fn keys_view(
     let Ok(listed) = listed else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let failed = errors.key.is_some() || errors.title.is_some();
+    let Ok(signing_listed) =
+        signing::list_signing_keys(ctx, user.actor(), None, PageRequest::first().with_limit(MAX_KEYS)).await
+    else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let marked: std::collections::HashSet<i64> = signing_listed
+        .items
+        .iter()
+        .filter_map(|k| k.ssh_key.map(|s| s.get()))
+        .collect();
+    let failed = errors.key.is_some() || errors.title.is_some() || signing_error.is_some();
     let response = render(&KeysPage {
         shell: Shell::new(ctx, user.viewer(), "/user/settings/keys", "settings").await,
         saved,
@@ -629,8 +671,24 @@ async fn keys_view(
                 fingerprint: key.fingerprint,
                 created: key.created_at.as_unix_millis() / 1000,
                 last_used: key.last_used_at.map(|at| at.as_unix_millis() / 1000),
+                signing: marked.contains(&key.id.get()),
             })
             .collect(),
+        signing_keys: signing_listed
+            .items
+            .into_iter()
+            .map(|key| SigningRow {
+                id: key.id,
+                title: key.title,
+                kind: key.kind,
+                key_type: key.key_type,
+                bits: key.bits,
+                fingerprint: key.fingerprint,
+                created: key.created_at.as_unix_millis() / 1000,
+                addresses: key.addresses.into_iter().map(|a| (a.email, a.verified)).collect(),
+            })
+            .collect(),
+        signing_error,
         key_text: form.key.clone(),
         title: form.title.clone(),
         errors,
@@ -689,6 +747,53 @@ async fn key_add(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Res
         }
     }
     keys_view(&ctx, &user, false, errors, &form).await
+}
+
+#[derive(Default, Deserialize)]
+struct SigningForm {
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    ssh_key: String,
+}
+
+async fn signing_key_add(State(ctx): State<Ctx>, user: SignedInUser, body: Bytes) -> Response {
+    if body.len() > MAX_BODY_BYTES {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let Ok(form) = serde_urlencoded::from_bytes::<SigningForm>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let ssh_key = form.ssh_key.trim().parse::<i64>().ok();
+    let input = AddSigningKey {
+        key: Some(form.key.clone()).filter(|k| ssh_key.is_none() && !k.trim().is_empty()),
+        ssh_key,
+        ..Default::default()
+    };
+    let message = match signing::add_signing_key(&ctx, user.actor(), input).await {
+        Ok(_) => return Redirect::to("/user/settings/keys?saved=1").into_response(),
+        Err(Error::Conflict { code }) => text_for(code),
+        Err(Error::Invalid { fields }) => fields.into_iter().next().and_then(|f| text_for(f.code)),
+        Err(other) => {
+            tracing::warn!(error = %other, "the signing key could not be added");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let shown = KeyForm {
+        key: String::new(),
+        title: String::new(),
+    };
+    keys_view_with(&ctx, &user, false, KeyErrors::default(), &shown, message).await
+}
+
+async fn signing_key_delete(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {
+    match signing::delete_signing_key(&ctx, user.actor(), id).await {
+        Ok(()) | Err(Error::NotFound) => Redirect::to("/user/settings/keys?saved=1").into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "the signing key could not be deleted");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 async fn key_delete(State(ctx): State<Ctx>, user: SignedInUser, Path(id): Path<i64>) -> Response {

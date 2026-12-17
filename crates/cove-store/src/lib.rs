@@ -64,6 +64,7 @@ pub mod repos;
 pub mod reviews;
 pub mod security_log;
 pub mod sessions;
+pub mod signing;
 pub mod ssh_keys;
 pub mod stars;
 pub mod statuses;

@@ -292,6 +292,10 @@ pub mod codes {
     pub const KEY_TAKEN: &str = "key_taken";
     /// The limit of what one account may have is reached (SSH keys).
     pub const LIMIT_REACHED: &str = "limit_reached";
+    /// What was sent is a secret key, not a public key (E20.4).
+    pub const SECRET_KEY: &str = "secret_key";
+    /// A push is refused because a new commit carries no verified signature (E20.7).
+    pub const SIGNED_COMMITS_REQUIRED: &str = "signed_commits_required";
     /// The instance sends no e-mail (`mail.enabled` is off).
     pub const MAIL_DISABLED: &str = "mail_disabled";
     /// The primary e-mail address cannot be removed.
