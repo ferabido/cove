@@ -171,6 +171,9 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "put",
         "/user/following/{username}",
         "following oneself answers 403 with a message, as Gitea's code does",
+    ),
+    (
+        "get",
         "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip",
         "answers the file itself (200), not a redirect",
     ),
