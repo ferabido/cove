@@ -432,7 +432,7 @@ pub async fn list_organization_activity(
 
 /// What happened in the repositories of a team, newest first.
 ///
-/// Errors: as [`teams::get_team`] and [`list_user_activity`].
+/// Errors: as [`crate::teams::get_team`] and [`list_user_activity`].
 pub async fn list_team_activity(
     ctx: &Ctx,
     actor: &Actor,
