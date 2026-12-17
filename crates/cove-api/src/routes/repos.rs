@@ -25,7 +25,6 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.post("/user/repos", create_own);
     routes.get("/user/repos", list_own);
     routes.get("/repos/search", search);
-    routes.get("/topics/search", search_topics);
     routes.get("/repos/{owner}/{repo}", get_one);
     routes.get("/repositories/{id}", get_by_id);
     routes.patch("/repos/{owner}/{repo}", edit);
@@ -168,15 +167,6 @@ async fn list_of_org(
     cx: PageCx,
 ) -> ApiResult {
     list_owned_by(&api, &actor, &cx, org, true).await
-}
-
-/// `GET /topics/search`: repositories have no topics yet (E17), so the answer is always empty.
-async fn search_topics(Caller(_actor): Caller, params: Params) -> ApiResult {
-    // `q` is required by Gitea's description.
-    if params.get("q").is_none() {
-        return Err(ApiError::invalid("q", "required"));
-    }
-    Ok(json(&Vec::<serde_json::Value>::new()))
 }
 
 /// `GET /repos/search`: `q` matches the start of the name (Gitea matches anywhere); `private` and
