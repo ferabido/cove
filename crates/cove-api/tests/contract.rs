@@ -9,6 +9,8 @@
 mod activity;
 #[path = "contract/ci.rs"]
 mod ci;
+#[path = "contract/extras.rs"]
+mod extras;
 #[path = "contract/issues.rs"]
 mod issues;
 #[path = "contract/mirrors.rs"]
@@ -19,8 +21,6 @@ mod orgs;
 mod pulls;
 #[path = "contract/releases.rs"]
 mod releases;
-#[path = "contract/extras.rs"]
-mod extras;
 #[path = "contract/social.rs"]
 mod social;
 mod support;

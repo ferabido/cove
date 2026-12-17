@@ -65,6 +65,7 @@ struct GeneralPage {
     topics: String,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn general_page(
     ctx: &Ctx,
     user: &SignedInUser,

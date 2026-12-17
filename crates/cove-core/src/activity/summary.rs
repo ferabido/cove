@@ -106,7 +106,7 @@ pub struct ActivitySummary {
     pub pushes: u64,
     /// Every recorded action in the period.
     pub total: u64,
-    /// The most active users, most active first (at most [`ACTIVE_USERS`]).
+    /// The most active users, most active first (at most `ACTIVE_USERS`).
     pub active_users: Vec<ActiveUser>,
 }
 

@@ -180,7 +180,6 @@ struct InsightsPage {
     repo: RepoHeader,
     /// `current`, `stale`, `pending` or `empty`.
     state: &'static str,
-    commits: u64,
     truncated: bool,
     contributors: Vec<ContributorRow>,
     has_weeks: bool,
@@ -218,7 +217,6 @@ async fn page(
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         repo: header,
         state,
-        commits: data.as_ref().map_or(0, |d| d.commits),
         truncated: data.as_ref().is_some_and(|d| d.truncated),
         contributors: data
             .as_ref()

@@ -435,7 +435,7 @@ mod tests {
         let thursday = 1_797_508_800; // 2026-12-17 12:00:00 UTC
         let start = thursday - (thursday + MONDAY_SHIFT).rem_euclid(WEEK);
         assert_eq!(start, 1_797_206_400); // 2026-12-14 00:00:00 UTC
-        assert_eq!((start + 3 * 86_400 - 0) % 86_400, 0);
+        assert_eq!((start + 3 * 86_400) % 86_400, 0);
     }
 
     #[test]
