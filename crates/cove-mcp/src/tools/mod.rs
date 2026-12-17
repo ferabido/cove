@@ -1,8 +1,8 @@
 //! The built-in tools, by toolset. Each toolset module has a `register` function that adds its tools to
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
-pub mod activity;
 pub mod actions;
+pub mod activity;
 pub mod admin;
 pub mod applications;
 pub mod attachments;

@@ -4,8 +4,8 @@
 mod account_data;
 mod account_mail;
 mod actions;
-mod activity;
 mod actions_admin;
+mod activity;
 mod admin;
 mod admin_signing;
 mod admin_system;
