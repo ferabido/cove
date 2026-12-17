@@ -20,8 +20,9 @@ use cove_core::git_http::{self, UploadRequest, body_from_stream};
 use cove_core::git_ssh::{self, CommandError, GitCommand, GitService};
 use cove_core::{Actor, Ctx, Error};
 use futures_core::Stream;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use super::server::{
     BoxFuture, ExecChannel, ExecRequest, KeyOffer, SshAuthenticator, SshExecHandler, SshIdentity,
@@ -85,21 +86,75 @@ impl GitOverSsh {
     }
 }
 
+/// The three pipes of a command and the signal that its client is gone. The built-in SSH server provides them
+/// through [`ExecChannel`]; the external OpenSSH mode (E06.12) through the control socket.
+pub trait ExecIo: Send {
+    /// What the client sends (standard input).
+    fn stdin(&mut self) -> Box<dyn AsyncRead + Send + Unpin + '_>;
+    /// What goes to the client's standard output.
+    fn stdout(&self) -> Box<dyn AsyncWrite + Send + Unpin>;
+    /// What goes to the client's standard error.
+    fn stderr(&self) -> Box<dyn AsyncWrite + Send + Unpin>;
+    /// Cancelled when the client has gone or the server shuts down.
+    fn closed_token(&self) -> CancellationToken;
+}
+
+impl ExecIo for ExecChannel {
+    fn stdin(&mut self) -> Box<dyn AsyncRead + Send + Unpin + '_> {
+        Box::new(ExecChannel::stdin(self))
+    }
+    fn stdout(&self) -> Box<dyn AsyncWrite + Send + Unpin> {
+        Box::new(ExecChannel::stdout(self))
+    }
+    fn stderr(&self) -> Box<dyn AsyncWrite + Send + Unpin> {
+        Box::new(ExecChannel::stderr(self))
+    }
+    fn closed_token(&self) -> CancellationToken {
+        ExecChannel::closed_token(self)
+    }
+}
+
+/// A git command to run for an authenticated actor.
+#[derive(Clone, Debug)]
+pub struct ExecJob {
+    /// Who runs it.
+    pub actor: Actor,
+    /// The client's address, for logs.
+    pub remote: SocketAddr,
+    /// The command line as the client sent it (`git-receive-pack 'owner/repo'`).
+    pub command: String,
+    /// The `GIT_PROTOCOL` value (`version=2`).
+    pub git_protocol: Option<String>,
+}
+
+/// Runs one git command (`git-upload-pack`, `git-receive-pack`, `git-upload-archive`) for `job.actor` on the
+/// given pipes and returns its exit status. The decisions are those of [`cove_core::git_ssh`].
+pub async fn serve_exec(ctx: &Ctx, job: ExecJob, io: &mut dyn ExecIo) -> u32 {
+    cove_core::client::with_client_address(Some(job.remote.ip()), run(ctx, job, io)).await
+}
+
 impl SshExecHandler for GitOverSsh {
     fn exec<'a>(&'a self, request: ExecRequest, channel: &'a mut ExecChannel) -> BoxFuture<'a, u32> {
         Box::pin(async move {
-            // Events and log entries of this command carry the client's address.
-            let address = Some(request.remote.ip());
-            cove_core::client::with_client_address(address, run(&self.ctx, request, channel)).await
+            let job = ExecJob {
+                actor: request.identity.actor,
+                remote: request.remote,
+                command: request.command,
+                git_protocol: request.git_protocol,
+            };
+            serve_exec(&self.ctx, job, channel).await
         })
     }
 }
 
-async fn say(channel: &ExecChannel, text: &str) {
+fn say(channel: &dyn ExecIo, text: &str) -> impl std::future::Future<Output = ()> + Send + use<> {
     let mut stderr = channel.stderr();
-    let _ = stderr.write_all(text.as_bytes()).await;
-    let _ = stderr.write_all(b"\n").await;
-    let _ = stderr.flush().await;
+    let text = text.to_owned();
+    async move {
+        let _ = stderr.write_all(text.as_bytes()).await;
+        let _ = stderr.write_all(b"\n").await;
+        let _ = stderr.flush().await;
+    }
 }
 
 fn command_message(error: CommandError) -> &'static str {
@@ -129,25 +184,21 @@ fn access_message(error: &Error, service: GitService, actor: &Actor) -> &'static
     }
 }
 
-async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 {
+async fn run(ctx: &Ctx, request: ExecJob, channel: &mut dyn ExecIo) -> u32 {
     let command: GitCommand = match git_ssh::parse_command(&request.command) {
         Ok(command) => command,
         Err(error) => {
-            say(channel, command_message(error)).await;
+            say(&*channel, command_message(error)).await;
             return 1;
         }
     };
-    let access = match git_ssh::authorize(ctx, &request.identity.actor, &command).await {
+    let access = match git_ssh::authorize(ctx, &request.actor, &command).await {
         Ok(access) => access,
         Err(error) => {
             if matches!(error, Error::Internal) {
                 tracing::error!(remote = %request.remote, "SSH access decision failed");
             }
-            say(
-                channel,
-                access_message(&error, command.service, &request.identity.actor),
-            )
-            .await;
+            say(&*channel, access_message(&error, command.service, &request.actor)).await;
             return 1;
         }
     };
@@ -175,7 +226,7 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
             Err(error) => {
                 say(
                     channel,
-                    access_message(&error, command.service, &request.identity.actor),
+                    access_message(&error, command.service, &request.actor),
                 )
                 .await;
                 return 1;
@@ -290,12 +341,7 @@ const SIDEBAND_DATA: usize = 65_515;
 
 /// `git-upload-archive`: reads the `argument` lines, answers `ACK`, then sends the archive on sideband 1
 /// (a refusal goes to band 3, progress is not sent).
-async fn run_archive(
-    ctx: &Ctx,
-    request: &ExecRequest,
-    command: &GitCommand,
-    channel: &mut ExecChannel,
-) -> u32 {
+async fn run_archive(ctx: &Ctx, request: &ExecJob, command: &GitCommand, channel: &mut dyn ExecIo) -> u32 {
     let closed = channel.closed_token();
     let mut arguments = Vec::new();
     let mut malformed = false;
@@ -319,7 +365,7 @@ async fn run_archive(
         }
     }
     if malformed {
-        say(channel, "rgit-cove: malformed git-upload-archive request").await;
+        say(&*channel, "rgit-cove: malformed git-upload-archive request").await;
         return 1;
     }
     let mut stdout = channel.stdout();
@@ -339,7 +385,7 @@ async fn run_archive(
             return 1;
         }
     };
-    let download = match cove_core::archives::open_archive(ctx, &request.identity.actor, input).await {
+    let download = match cove_core::archives::open_archive(ctx, &request.actor, input).await {
         Ok(download) => download,
         Err(error) => {
             let text = match error {

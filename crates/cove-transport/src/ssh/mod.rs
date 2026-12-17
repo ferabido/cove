@@ -26,7 +26,7 @@ pub mod hostkeys;
 mod limits;
 mod server;
 
-pub use git::{GitOverSsh, KeyService};
+pub use git::{ExecIo, ExecJob, GitOverSsh, KeyService, serve_exec};
 pub use hostkeys::{HostKeyError, HostKeys};
 pub use server::{
     BoxFuture, ExecChannel, ExecRequest, KeyOffer, RefuseExec, SshAuthenticator, SshConfig, SshError,

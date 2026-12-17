@@ -93,6 +93,13 @@ pub enum Command {
         #[command(subcommand)]
         command: ServiceCommand,
     },
+    /// For the host's OpenSSH: print the `authorized_keys` line of a key (sshd `AuthorizedKeysCommand
+    /// rgit-cove authorized-keys %u %t %k`); a client of the running server, run as its operating system
+    /// user.
+    AuthorizedKeys(crate::external_ssh::AuthorizedKeysArgs),
+    /// For the host's OpenSSH: the forced command of a key; relays git over SSH to the running server
+    /// (reads `SSH_ORIGINAL_COMMAND`).
+    Serv(crate::external_ssh::ServArgs),
     /// Ask a running instance whether it is healthy (for a container health check): exit code 0 when
     /// `/healthz` answers.
     Healthcheck {

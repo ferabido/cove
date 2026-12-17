@@ -65,6 +65,7 @@ tokio-util = { workspace = true, features = ["io"] }
 url.workspace = true
 ldap3.workspace = true
 tokio-rustls.workspace = true
+tokio-util.workspace = true
 rustls-native-certs = "0.8"
 
 [dev-dependencies]

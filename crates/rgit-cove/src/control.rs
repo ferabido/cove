@@ -247,6 +247,24 @@ async fn serve(mut stream: UnixStream, ctx: Ctx, mcp: Mcp, owner: u32, mut stopp
             }
             Ok(Line::Complete) => match handle(&ctx, &line).await {
                 Handled::Answer(response) => *response,
+                Handled::SshKey(answer) => {
+                    if write_line(&mut write, &*answer).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                Handled::SshExec => {
+                    let shutdown = tokio_util::sync::CancellationToken::new();
+                    let watcher = shutdown.clone();
+                    let mut signal = stopped.clone();
+                    tokio::spawn(async move {
+                        let _ = signal.wait_for(|stop| *stop).await;
+                        watcher.cancel();
+                    });
+                    crate::external_ssh::serve_session(&ctx, &line, reader, write, shutdown.clone()).await;
+                    shutdown.cancel();
+                    return;
+                }
                 Handled::McpSession => {
                     let accepted = SessionAnswer {
                         v: PROTOCOL_VERSION,
@@ -274,6 +292,10 @@ enum Handled {
     Answer(Box<Response>),
     /// An MCP session on this connection.
     McpSession,
+    /// The answer to `ssh_key` (E06.12).
+    SshKey(Box<crate::external_ssh::Answer2>),
+    /// A git session of the external OpenSSH mode on this connection (E06.12).
+    SshExec,
 }
 
 /// Answers one request line, or recognizes the request for an MCP session.
@@ -298,6 +320,12 @@ async fn handle(ctx: &Ctx, line: &[u8]) -> Handled {
     }
     if op.as_deref() == Some(MCP_SESSION_OP) {
         return Handled::McpSession;
+    }
+    if op.as_deref() == Some(crate::external_ssh::SSH_KEY_OP) {
+        return Handled::SshKey(Box::new(crate::external_ssh::handle_key(ctx, line).await));
+    }
+    if op.as_deref() == Some(crate::external_ssh::SSH_EXEC_OP) {
+        return Handled::SshExec;
     }
     let request = match serde_json::from_slice::<Request>(line) {
         Ok(request) => request,

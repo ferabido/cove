@@ -48,6 +48,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::AuthorizedKeys(args) => rgit_cove::external_ssh::authorized_keys_main(&loaded, &args),
+        Command::Serv(args) => rgit_cove::external_ssh::serv_main(&loaded, &args),
         Command::Healthcheck { url } => healthcheck(&loaded, url),
     }
 }
