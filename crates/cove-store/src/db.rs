@@ -48,9 +48,7 @@ pub(crate) struct Translated<E>(E);
 impl<'q, E: sqlx::Execute<'q, Db>> sqlx::Execute<'q, Db> for Translated<E> {
     fn sql(self) -> sqlx::SqlStr {
         let sql = self.0.sql();
-        let out = crate::pg::dialect::translate_query_cached(sql);
-        *LAST_SQL.lock().unwrap() = out.as_str().to_owned(); // TMPDEBUG
-        out
+        crate::pg::dialect::translate_query_cached(sql)
     }
 
     fn statement(&self) -> Option<&<Db as sqlx::Database>::Statement> {
@@ -67,6 +65,3 @@ impl<'q, E: sqlx::Execute<'q, Db>> sqlx::Execute<'q, Db> for Translated<E> {
         self.0.persistent()
     }
 }
-
-#[cfg(feature = "pg-store")]
-pub static LAST_SQL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()); // TMPDEBUG

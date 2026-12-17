@@ -74,6 +74,10 @@ fn codes_of(report: &doctor::Report) -> Vec<&'static str> {
 
 #[tokio::test]
 async fn a_backup_restores_into_an_instance_that_passes_the_doctor() {
+    // The archive holds a SQLite snapshot; a PostgreSQL instance is backed up with pg_dump.
+    if cove_store::POSTGRES {
+        return;
+    }
     let f = Fixture::new().await;
     let (repo, tip) = repo_with_history(&f, "demo", 3).await;
     let out = tempfile::tempdir().unwrap();
@@ -124,6 +128,10 @@ async fn a_backup_restores_into_an_instance_that_passes_the_doctor() {
 
 #[tokio::test]
 async fn a_backup_under_concurrent_pushes_restores_consistently() {
+    // The archive holds a SQLite snapshot; a PostgreSQL instance is backed up with pg_dump.
+    if cove_store::POSTGRES {
+        return;
+    }
     let f = Fixture::new().await;
     let (repo, first) = repo_with_history(&f, "busy", 1).await;
     let storage = f.storage().clone();
