@@ -117,7 +117,7 @@ spec!(
     PROPOSE_CHANGE,
     "propose_change",
     "Propose a change as a pull request",
-    "Commit file changes (the shapes of commit_files) to a NEW branch patch-<n> and open a pull request for them. With write access the branch is made in the repository; without it, in your own fork (made when you have none, brought up to date with the repository first; fork_diverged when its branch has commits of its own the repository lacks) and the pull request comes from the fork with maintainer edits allowed. Stale expected_blob values are status conflict and change nothing. branch is the base branch (default: the default branch).",
+    "Commit file changes (the shapes of commit_files) to a NEW branch patch-<n> and open a pull request for them. With write access the branch is made in the repository; without it, in your own fork, which is made when you have none and brought up to date with the repository first (fork_diverged when its branch has commits of its own the repository lacks), and the pull request comes from the fork with maintainer edits allowed. Stale expected_blob values are status conflict and change nothing. branch is the base branch (default: the default branch).",
     Effect::Write { idempotent: false },
     WRITE_SCOPES
 );
@@ -691,7 +691,7 @@ pub struct ProposeChangeInput {
     /// The branch the change is based on and merged into; default the default branch.
     #[serde(default)]
     pub branch: Option<String>,
-    /// The name of the new branch; default patch-<n>.
+    /// The name of the new branch; default `patch-N`.
     #[serde(default)]
     pub new_branch: Option<String>,
     /// The commit message.
