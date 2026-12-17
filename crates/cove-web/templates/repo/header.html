@@ -47,6 +47,7 @@
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/labels"{% if repo.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/milestones"{% if repo.active == "milestones" %} aria-current="page"{% endif %}>{{ m::icon("clock") }}{{ crate::i18n::t("repo.tab_milestones") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/projects"{% if repo.active == "projects" %} aria-current="page"{% endif %}>{{ m::icon("kanban") }}{{ crate::i18n::t("repo.tab_projects") }}</a>
+<a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/insights"{% if repo.active == "insights" %} aria-current="page"{% endif %}>{{ m::icon("activity") }}{{ crate::i18n::t("repo.tab_insights") }}</a>
 {%- if repo.can_admin %}
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/settings"{% if repo.active == "settings" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("repo.tab_settings") }}</a>
 {%- endif %}

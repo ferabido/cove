@@ -73,4 +73,10 @@ async fn following_and_topics_work_through_the_tools() {
         .await
         .unwrap();
     assert_eq!(found["items"].as_array().unwrap().len(), 1);
+    let insights = bob
+        .call("get_repository_insights", json!({"repository": repo}))
+        .await
+        .unwrap();
+    assert_eq!(insights["state"], "empty");
+    assert_eq!(insights["contributors"], json!([]));
 }

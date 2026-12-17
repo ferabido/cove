@@ -3,6 +3,7 @@
 //! `search_topics`, over `cove_core::follows` and `cove_core::topics`. The rules are in the services.
 
 use cove_core::follows::{self, FollowState, Person};
+use cove_core::insights::{self, Insights, InsightsState};
 use cove_core::topics::{self, Topic};
 use cove_core::{Access, Scope, ScopeCategory};
 use schemars::JsonSchema;
@@ -93,6 +94,14 @@ spec!(
     WRITE_REPOSITORY
 );
 spec!(
+    GET_REPOSITORY_INSIGHTS,
+    "get_repository_insights",
+    "Get repository insights",
+    "Statistics of the default branch of a repository you may read: contributors with their commits and lines, commits and lines per week, and the newest commits with their graph lanes. Computed by a background job and cached: state 'pending' means nothing is ready yet (ask again shortly), 'stale' means the numbers are for an older tip and are being refreshed.",
+    Effect::Read,
+    READ_REPOSITORY
+);
+spec!(
     SEARCH_TOPICS,
     "search_topics",
     "Search topics",
@@ -111,6 +120,7 @@ pub fn register(registry: &mut Registry) {
         .add(LIST_FOLLOWING, list_following)
         .add(LIST_REPOSITORY_TOPICS, list_repository_topics)
         .add(SET_REPOSITORY_TOPICS, set_repository_topics)
+        .add(GET_REPOSITORY_INSIGHTS, get_repository_insights)
         .add(SEARCH_TOPICS, search_topics);
 }
 
@@ -318,4 +328,156 @@ async fn search_topics(call: ToolCall, input: SearchTopicsInput) -> Result<Listi
         TopicView::from,
     )
     .await
+}
+
+/// A contributor.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ContributorView {
+    /// The name (user content).
+    pub name: Untrusted,
+    /// The e-mail address.
+    pub email: String,
+    /// Commits.
+    pub commits: u64,
+    /// Lines added over the commits whose diff was counted.
+    pub insertions: u64,
+    /// Lines removed over the commits whose diff was counted.
+    pub deletions: u64,
+    /// The first commit (RFC 3339, UTC).
+    pub first: String,
+    /// The latest commit (RFC 3339, UTC).
+    pub last: String,
+}
+
+/// One week.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WeekView {
+    /// Monday of the week (RFC 3339, UTC).
+    pub start: String,
+    /// Commits.
+    pub commits: u64,
+    /// Lines added.
+    pub insertions: u64,
+    /// Lines removed.
+    pub deletions: u64,
+}
+
+/// A commit of the graph.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphCommitView {
+    /// The commit id.
+    pub id: String,
+    /// The first line of the message (user content).
+    pub summary: Untrusted,
+    /// The author's name (user content).
+    pub author: Untrusted,
+    /// The parents.
+    pub parents: Vec<String>,
+    /// The column of the commit in the graph.
+    pub lane: usize,
+    /// The columns the parents are reached in.
+    pub parent_lanes: Vec<usize>,
+}
+
+/// The insights of a repository.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct InsightsResult {
+    /// `current`, `stale`, `pending` or `empty`.
+    pub state: String,
+    /// The tip the numbers are for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// Commits counted.
+    pub commits: u64,
+    /// The history was longer than the bound; older commits are not counted.
+    pub truncated: bool,
+    /// Commits whose diff was counted for the line numbers.
+    pub diff_commits: u64,
+    /// The busiest contributors.
+    pub contributors: Vec<ContributorView>,
+    /// The weeks, oldest first.
+    pub weeks: Vec<WeekView>,
+    /// The newest commits with their lanes.
+    pub graph: Vec<GraphCommitView>,
+}
+
+impl ToolOutput for InsightsResult {}
+
+fn rfc3339(seconds: i64) -> String {
+    cove_core::Timestamp::from_unix_millis(seconds.saturating_mul(1000)).to_string()
+}
+
+fn state_name(state: InsightsState) -> &'static str {
+    match state {
+        InsightsState::Current => "current",
+        InsightsState::Stale => "stale",
+        InsightsState::Pending => "pending",
+        InsightsState::Empty => "empty",
+    }
+}
+
+fn insights_result(state: InsightsState, data: Option<Insights>) -> InsightsResult {
+    let state = state_name(state).to_owned();
+    let Some(data) = data else {
+        return InsightsResult {
+            state,
+            commit: None,
+            commits: 0,
+            truncated: false,
+            diff_commits: 0,
+            contributors: Vec::new(),
+            weeks: Vec::new(),
+            graph: Vec::new(),
+        };
+    };
+    InsightsResult {
+        state,
+        commit: Some(data.commit),
+        commits: data.commits,
+        truncated: data.truncated,
+        diff_commits: data.diff_commits,
+        contributors: data
+            .contributors
+            .into_iter()
+            .map(|c| ContributorView {
+                name: Untrusted::new(c.name),
+                email: c.email,
+                commits: c.commits,
+                insertions: c.insertions,
+                deletions: c.deletions,
+                first: rfc3339(c.first),
+                last: rfc3339(c.last),
+            })
+            .collect(),
+        weeks: data
+            .weeks
+            .into_iter()
+            .map(|w| WeekView {
+                start: rfc3339(w.start),
+                commits: w.commits,
+                insertions: w.insertions,
+                deletions: w.deletions,
+            })
+            .collect(),
+        graph: data
+            .graph
+            .into_iter()
+            .map(|g| GraphCommitView {
+                id: g.id,
+                summary: Untrusted::new(g.summary),
+                author: Untrusted::new(g.author),
+                parents: g.parents,
+                lane: g.lane,
+                parent_lanes: g.parent_lanes,
+            })
+            .collect(),
+    }
+}
+
+async fn get_repository_insights(
+    call: ToolCall,
+    input: RepositoryInput,
+) -> Result<InsightsResult, ToolError> {
+    let view = insights::get_repository_insights(call.ctx(), call.actor(), input.repository.into()).await?;
+    Ok(insights_result(view.state, view.insights))
 }

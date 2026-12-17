@@ -46,6 +46,7 @@ mod git_receive;
 pub mod git_ssh;
 pub mod hooks;
 pub mod idempotency;
+pub mod insights;
 pub mod instance;
 pub mod issues;
 pub mod jobs;
