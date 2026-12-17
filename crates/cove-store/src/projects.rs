@@ -707,7 +707,11 @@ pub async fn counts<'e>(
     query.push(")");
     push_card_scope(&mut query, scope);
     query.push(" GROUP BY k.project_id, i.is_closed");
-    Ok(query.build_query_as().fetch_all(executor).await?)
+    let rows: Vec<(ProjectId, Flag, i64)> = query.build_query_as().fetch_all(executor).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(project, closed, n)| (project, closed.0, n))
+        .collect())
 }
 
 /// Whether the repository of the issue is owned by `owner`.
