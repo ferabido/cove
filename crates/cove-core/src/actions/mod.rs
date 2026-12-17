@@ -24,6 +24,7 @@ pub mod checks;
 pub mod cleanup;
 pub mod contexts;
 pub mod discover;
+pub mod events;
 pub mod logs;
 pub mod proto;
 pub mod results;

@@ -138,6 +138,97 @@ impl EventTrigger {
         self.paths_match(event.changed)
     }
 
+    /// Whether this trigger (named `name`) fires for an activity of an event that has `types` and no
+    /// other filter: `issues`, `issue_comment`, `release`, `pull_request_review`, `fork`, `create`,
+    /// `delete`. Without `types` every activity fires.
+    pub fn matches_activity(&self, name: &str, action: &str) -> bool {
+        if self.name != name {
+            return false;
+        }
+        match self.filter("types") {
+            Some(types) => types.iter().any(|t| t == action),
+            None => true,
+        }
+    }
+
+    /// The cron entries of a `schedule` trigger.
+    pub fn cron_entries(&self) -> Vec<String> {
+        if self.name != "schedule" {
+            return Vec::new();
+        }
+        match &self.config {
+            Node::Seq(items) => items
+                .iter()
+                .filter_map(|item| item.get("cron").and_then(Node::scalar))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The `inputs` of a `workflow_dispatch` trigger, with `given` applied: defaults for the missing ones,
+    /// booleans and numbers typed. Returns the context value (strings stay strings).
+    ///
+    /// Errors: the name of the input and the code (`required`, `unknown`, `invalid`, `invalid_choice`).
+    pub fn resolve_inputs(
+        &self,
+        given: &std::collections::BTreeMap<String, String>,
+    ) -> Result<serde_json::Value, (String, &'static str)> {
+        use serde_json::Value;
+        let mut out = serde_json::Map::new();
+        let declared: Vec<(String, Node)> = self
+            .config
+            .get("inputs")
+            .and_then(Node::as_map)
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        for name in given.keys() {
+            if !declared.iter().any(|(n, _)| n == name) {
+                return Err((name.clone(), "unknown"));
+            }
+        }
+        for (name, spec) in &declared {
+            let kind = spec
+                .get("type")
+                .and_then(Node::scalar)
+                .unwrap_or_else(|| "string".to_owned());
+            let supplied = given
+                .get(name)
+                .cloned()
+                .or_else(|| spec.get("default").and_then(Node::scalar));
+            let required = matches!(spec.get("required"), Some(Node::Bool(true)));
+            let value = match supplied {
+                Some(text) => text,
+                None if required => return Err((name.clone(), "required")),
+                None if kind == "boolean" => "false".to_owned(),
+                None => String::new(),
+            };
+            let typed = match kind.as_str() {
+                "boolean" => match value.as_str() {
+                    "true" => Value::Bool(true),
+                    "false" => Value::Bool(false),
+                    _ => return Err((name.clone(), "invalid")),
+                },
+                "number" => value
+                    .parse::<f64>()
+                    .ok()
+                    .and_then(serde_json::Number::from_f64)
+                    .map(Value::Number)
+                    .or_else(|| value.is_empty().then_some(Value::Null))
+                    .ok_or((name.clone(), "invalid"))?,
+                "choice" => {
+                    let options = spec.get("options").map(Node::string_list).unwrap_or_default();
+                    if !value.is_empty() && !options.contains(&value) {
+                        return Err((name.clone(), "invalid_choice"));
+                    }
+                    Value::String(value)
+                }
+                _ => Value::String(value),
+            };
+            out.insert(name.clone(), typed);
+        }
+        Ok(Value::Object(out))
+    }
+
     fn paths_match(&self, changed: Option<&[String]>) -> bool {
         let Some(changed) = changed else {
             return true;

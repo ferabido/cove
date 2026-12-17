@@ -19,6 +19,7 @@
 //! reusable workflows (`uses:` at job level) and `workflow_call` are not expanded: the first stays one job
 //! with its matrix as written, the second is left out and reported as a problem of the file.
 
+pub mod cron;
 pub mod expr;
 pub mod node;
 pub mod plan;

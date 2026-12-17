@@ -199,6 +199,24 @@ impl Workflow {
         self.triggers.iter().any(|t| t.matches_pull_request(event))
     }
 
+    /// Whether an activity of `name` (`issues`, `release`, ...) starts the workflow.
+    pub fn is_triggered_by_activity(&self, name: &str, action: &str) -> bool {
+        self.triggers.iter().any(|t| t.matches_activity(name, action))
+    }
+
+    /// The `workflow_dispatch` trigger, when there is one.
+    pub fn dispatch_trigger(&self) -> Option<&EventTrigger> {
+        self.triggers.iter().find(|t| t.name == "workflow_dispatch")
+    }
+
+    /// The cron entries of the `schedule` triggers.
+    pub fn cron_entries(&self) -> Vec<String> {
+        self.triggers
+            .iter()
+            .flat_map(EventTrigger::cron_entries)
+            .collect()
+    }
+
     /// The jobs of the run this event makes.
     ///
     /// Errors: more than [`JOBS_MAX`] jobs, a malformed matrix.

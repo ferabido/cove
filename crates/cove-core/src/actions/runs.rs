@@ -700,6 +700,8 @@ pub(crate) struct Start {
     pub(crate) changed: Option<Vec<String>>,
     /// The base commit of the change, for the files of a pull request.
     pub(crate) compare_base: Option<(String, bool)>,
+    /// Plan only this workflow file (a dispatch or a schedule), or all of them.
+    pub(crate) only_file: Option<String>,
 }
 
 /// Plans and stores the runs a commit starts. Returns the numbers of the runs and the problems of the
@@ -708,7 +710,10 @@ pub(crate) async fn start_runs(ctx: &Ctx, start: Start) -> Result<(Vec<i64>, Vec
     if discover::skips_workflows(&start.event.commit_message) {
         return Ok((Vec::new(), Vec::new()));
     }
-    let files = discover::read_workflow_files(ctx, start.repository, &start.event.sha).await?;
+    let mut files = discover::read_workflow_files(ctx, start.repository, &start.event.sha).await?;
+    if let Some(only) = &start.only_file {
+        files.retain(|f| &f.path == only);
+    }
     if files.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -860,6 +865,8 @@ fn event_payload_of(start: &Start) -> serde_json::Value {
         "pull_title": start.event.pull_title,
         "actor": start.event.actor,
         "commit_message": start.event.commit_message,
+        "extra": start.event.extra,
+        "inputs": start.event.inputs,
     })
 }
 
@@ -876,7 +883,7 @@ pub(crate) async fn repo_facts(ctx: &Ctx, repository: RepoId) -> Result<RepoFact
     })
 }
 
-async fn actor_name(ctx: &Ctx, actor: ActorRef) -> (Option<UserId>, String) {
+pub(super) async fn actor_name(ctx: &Ctx, actor: ActorRef) -> (Option<UserId>, String) {
     let Some(user) = actor.user() else {
         return (None, "system".to_owned());
     };
@@ -888,7 +895,7 @@ async fn actor_name(ctx: &Ctx, actor: ActorRef) -> (Option<UserId>, String) {
     (Some(user), name)
 }
 
-async fn commit_message(ctx: &Ctx, repository: RepoId, commit: &str) -> String {
+pub(super) async fn commit_message(ctx: &Ctx, repository: RepoId, commit: &str) -> String {
     code::get_commit(
         ctx,
         &Actor::System,
@@ -926,6 +933,8 @@ pub async fn on_push(ctx: &Ctx, pushed: &RepositoryPushed, by: ActorRef) -> Resu
             pull_title: String::new(),
             actor: actor.clone(),
             commit_message: message,
+            extra: serde_json::Value::Null,
+            inputs: serde_json::Value::Null,
         };
         let compare_base = update.old.clone().map(|old| (old, false));
         let (_, problems) = start_runs(
@@ -938,6 +947,7 @@ pub async fn on_push(ctx: &Ctx, pushed: &RepositoryPushed, by: ActorRef) -> Resu
                 need_approval: false,
                 changed: None,
                 compare_base,
+                only_file: None,
             },
         )
         .await?;
@@ -982,6 +992,8 @@ pub async fn on_pull_request(
         pull_title: issue.title.clone(),
         actor,
         commit_message: message,
+        extra: serde_json::Value::Null,
+        inputs: serde_json::Value::Null,
     };
     start_runs(
         ctx,
@@ -993,6 +1005,7 @@ pub async fn on_pull_request(
             need_approval,
             changed: None,
             compare_base: Some((pull.base_commit.clone(), true)),
+            only_file: None,
         },
     )
     .await?;
@@ -1000,7 +1013,7 @@ pub async fn on_pull_request(
 }
 
 /// Whether `user` may write the code of the repository (by their own rights).
-async fn may_write(ctx: &Ctx, repository: RepoId, user: Option<UserId>) -> bool {
+pub(super) async fn may_write(ctx: &Ctx, repository: RepoId, user: Option<UserId>) -> bool {
     let Some(user) = user else { return false };
     let Ok(Some(row)) = cove_store::repos::get(ctx.store().reader(), repository).await else {
         return false;
@@ -1108,6 +1121,7 @@ impl RunTracker {
             Event::PullRequestHeadMoved(moved) => on_pull_head_moved(&ctx, moved, envelope.actor).await?,
             _ => {}
         }
+        super::events::on_event(&ctx, &envelope.event, envelope.actor).await?;
         Ok(())
     }
 }

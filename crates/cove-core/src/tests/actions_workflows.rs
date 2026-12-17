@@ -100,6 +100,8 @@ fn facts(event: &str, git_ref: &str) -> (RepoFacts, EventFacts) {
             pull_title: "A change".to_owned(),
             actor: "alice".to_owned(),
             commit_message: "msg".to_owned(),
+            extra: serde_json::Value::Null,
+            inputs: serde_json::Value::Null,
         },
     )
 }
