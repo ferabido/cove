@@ -70,7 +70,8 @@ async fn state(ctx: &Ctx, actor: &Actor, target: UserId) -> Result<FollowState, 
 /// Follows a user. Following again changes nothing.
 ///
 /// Errors: `Unauthenticated`, `Forbidden` (`System`, a deploy key, a token without `write:user`),
-/// `NotFound` (no such user, or not active); `Invalid` on `user` (`invalid`: oneself).
+/// `NotFound` (no such user, or not active), `Forbidden` (the user blocks the actor); `Invalid` on `user`
+/// (`invalid`: oneself).
 pub async fn follow_user(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<FollowState, Error> {
     change(ctx, actor, user, true).await
 }
@@ -87,6 +88,10 @@ async fn change(ctx: &Ctx, actor: &Actor, user: UserRef, follow: bool) -> Result
     let target = users::get_user(ctx, actor, user).await?;
     if target.id == me {
         return Err(Error::invalid("user", codes::INVALID));
+    }
+    if follow {
+        // A user who blocks somebody is not followed by them (E09.16).
+        users::ensure_not_blocked(ctx, target.id, me).await?;
     }
     let mut uow = ctx.write(actor).await?;
     let now = uow.now();

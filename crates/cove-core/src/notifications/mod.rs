@@ -28,7 +28,7 @@ pub use rules::{Cause, Interest, Reason, Recipient};
 pub use watch::{
     IssueSubscription, SubscriptionState, WatchStatus, WatchedRepository, get_issue_subscription,
     get_repository_watch, get_thread_subscription, get_watch_level, list_watched_repositories,
-    set_issue_subscription, set_repository_watch,
+    list_watched_repositories_of, set_issue_subscription, set_repository_watch,
 };
 
 use cove_store::ids::UserId;

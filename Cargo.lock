@@ -762,6 +762,7 @@ dependencies = [
  "bytes",
  "bzip2-rs",
  "cove-git",
+ "cove-markup",
  "cove-store",
  "flate2",
  "futures-core",

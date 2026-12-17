@@ -63,7 +63,8 @@ use cove_store::ids::{RepoId, UserId};
 use cove_store::users as user_store;
 pub use init::{
     InitTemplates, InitializeRepository, InitializeResult, LicenseTemplate, RepositoryInit,
-    create_initialized_repository, init_templates, initialize_repository,
+    create_initialized_repository, gitignore_template, init_templates, initialize_repository,
+    license_template,
 };
 pub use patch::{
     ApplyPatch, CheckPatch, HunkReject, PatchFileResult, PatchFileState, PatchOutcome, PatchReport,

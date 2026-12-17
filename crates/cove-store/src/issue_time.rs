@@ -219,3 +219,50 @@ pub async fn milestone_totals<'e>(
     .fetch_one(executor)
     .await?)
 }
+
+/// A tracked time with the place of its issue.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct UserTimeRow {
+    /// The id.
+    pub id: TimeEntryId,
+    /// The issue.
+    pub issue_id: IssueId,
+    /// The seconds.
+    pub seconds: i64,
+    /// When it was entered.
+    pub created_at: Timestamp,
+    /// The repository of the issue.
+    pub repository_id: crate::ids::RepoId,
+    /// The number of the issue in its repository.
+    pub number: i64,
+}
+
+/// The time `user` entered on any issue, newest first, after the entry `before` (the cursor), between
+/// `since` (inclusive) and `until` (exclusive); at most `limit`.
+pub async fn list_times_of_user<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    since: Option<Timestamp>,
+    until: Option<Timestamp>,
+    before: Option<TimeEntryId>,
+    limit: u32,
+) -> Result<Vec<UserTimeRow>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT t.id, t.issue_id, t.seconds, t.created_at, i.repository_id, i.number \
+         FROM issue_tracked_times t JOIN issues i ON i.id = t.issue_id WHERE t.user_id = ",
+    );
+    query.push_bind(user);
+    if let Some(since) = since {
+        query.push(" AND t.created_at >= ").push_bind(since);
+    }
+    if let Some(until) = until {
+        query.push(" AND t.created_at < ").push_bind(until);
+    }
+    if let Some(before) = before {
+        query.push(" AND t.id < ").push_bind(before);
+    }
+    query
+        .push(" ORDER BY t.id DESC LIMIT ")
+        .push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}

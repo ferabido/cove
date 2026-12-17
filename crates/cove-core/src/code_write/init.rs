@@ -105,6 +105,25 @@ pub fn init_templates() -> InitTemplates {
     }
 }
 
+/// The text of a `.gitignore` template by name (exact, case does not matter).
+#[must_use]
+pub fn gitignore_template(name: &str) -> Option<(&'static str, &'static str)> {
+    GITIGNORE
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        .map(|(known, text)| (*known, *text))
+}
+
+/// A license template by SPDX id (case does not matter): its id, name and text (`{year}` and `{holder}` are
+/// still in it).
+#[must_use]
+pub fn license_template(spdx: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    LICENSES
+        .iter()
+        .find(|(known, _, _)| known.eq_ignore_ascii_case(spdx))
+        .map(|(known, name, text)| (*known, *name, *text))
+}
+
 /// The first commit of a repository without commits.
 #[derive(Clone, Debug)]
 pub struct InitializeRepository {

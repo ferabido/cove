@@ -96,6 +96,8 @@ pub enum HookTarget {
     Repository(RepoRef),
     /// An organization's: sent for every repository the organization owns.
     Organization(OrgRef),
+    /// The acting user's: sent for every repository the user owns (E09.16).
+    User,
     /// The instance's: sent for every repository.
     System,
 }
@@ -497,6 +499,29 @@ async fn locate(ctx: &Ctx, actor: &Actor, target: &HookTarget, write: bool) -> R
                 scope: HookScope::Owner(row.id),
                 repository: None,
                 owner: Some(row.id),
+            })
+        }
+        HookTarget::User => {
+            // Only the signed-in user's own hooks; a token needs `write:user` to change them and
+            // `read:user` to read them.
+            let id = if write {
+                access::star(actor)?
+            } else {
+                match actor {
+                    crate::actor::Actor::Token(token) => {
+                        actor.require_scope(crate::actor::Scope::Category(
+                            Access::Read,
+                            crate::actor::ScopeCategory::User,
+                        ))?;
+                        token.user()
+                    }
+                    other => access::star(other)?,
+                }
+            };
+            Ok(Located {
+                scope: HookScope::Owner(id),
+                repository: None,
+                owner: Some(id),
             })
         }
         HookTarget::System => {

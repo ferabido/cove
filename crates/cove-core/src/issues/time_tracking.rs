@@ -423,6 +423,70 @@ pub async fn list_time(
     ))
 }
 
+/// An entry of the acting user's own time, with the place of its issue.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct MyTimeEntry {
+    /// The id.
+    pub id: TimeEntryId,
+    /// The issue.
+    pub issue: IssueId,
+    /// The repository of the issue.
+    pub repository: cove_store::ids::RepoId,
+    /// The number of the issue in its repository.
+    pub number: i64,
+    /// The seconds.
+    pub seconds: i64,
+    /// When it was entered.
+    pub created_at: Timestamp,
+}
+
+/// The time the acting user entered on any issue, newest first, between `since` (inclusive) and `until`
+/// (exclusive). Entries in repositories the user can no longer read are not filtered here: the caller
+/// reads the issue through the services, which refuse it.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (a token without `read:issue`); `Invalid` on `cursor`.
+pub async fn list_my_time(
+    ctx: &Ctx,
+    actor: &Actor,
+    since: Option<Timestamp>,
+    until: Option<Timestamp>,
+    page: PageRequest,
+) -> Result<Page<MyTimeEntry>, Error> {
+    let user = match actor {
+        Actor::Anonymous => return Err(Error::Unauthenticated),
+        Actor::System | Actor::DeployKey(_) => return Err(Error::Forbidden),
+        Actor::User(user) => user.id(),
+        Actor::Token(token) => {
+            actor.require_scope(crate::actor::Scope::Category(
+                Access::Read,
+                crate::actor::ScopeCategory::Issue,
+            ))?;
+            token.user()
+        }
+    };
+    let before: Option<TimeEntryId> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode("my_time"))
+        .transpose()?;
+    let limit = page.limit();
+    let rows = store::list_times_of_user(ctx.store().reader(), user, since, until, before, limit + 1).await?;
+    Ok(Page::from_probe(
+        rows,
+        limit,
+        |row| Cursor::encode("my_time", &row.id),
+        |row| MyTimeEntry {
+            id: row.id,
+            issue: row.issue_id,
+            repository: row.repository_id,
+            number: row.number,
+            seconds: row.seconds,
+            created_at: row.created_at,
+        },
+    ))
+}
+
 /// The estimate, the tracked time and who may track, for an issue. Whoever may read the issue.
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden`.

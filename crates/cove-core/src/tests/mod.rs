@@ -9,6 +9,7 @@ mod actions_runs;
 mod actions_secrets;
 mod actions_workflows;
 mod activity;
+mod admin_surface;
 mod archives;
 mod attachments;
 mod audit;

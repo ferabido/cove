@@ -430,6 +430,22 @@ pub async fn list_organization_activity(
     list(ctx, actor, Scope::Owner(org.id), &filter, page, listing).await
 }
 
+/// What happened in the repositories of a team, newest first.
+///
+/// Errors: as [`teams::get_team`] and [`list_user_activity`].
+pub async fn list_team_activity(
+    ctx: &Ctx,
+    actor: &Actor,
+    team: crate::teams::TeamRef,
+    filter: ActivityFilter,
+    page: PageRequest,
+) -> Result<Page<Activity>, Error> {
+    let resolver = access::Resolver::new(ctx, actor);
+    let listing = resolver.listing()?;
+    let team = crate::teams::get_team(ctx, actor, team).await?;
+    list(ctx, actor, Scope::Team(team.id), &filter, page, listing).await
+}
+
 /// What happened in a repository, newest first.
 ///
 /// Errors: `NotFound` (the repository is not readable), `Unauthenticated`, `Forbidden`; `Invalid` on

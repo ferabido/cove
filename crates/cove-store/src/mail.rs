@@ -384,3 +384,52 @@ pub async fn purge_tokens(tx: &mut WriteTx, before: Timestamp) -> Result<u64, St
         .await?;
     Ok(done.rows_affected())
 }
+
+/// An address with the name of its owner, for the administrators' list.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct OwnedEmailRow {
+    /// The id of the address.
+    pub id: i64,
+    /// The owner.
+    pub user_id: UserId,
+    /// The owner's name.
+    pub name: String,
+    /// The address as given.
+    pub email: String,
+    /// The primary address.
+    pub is_primary: bool,
+    /// When it was verified; `None` while it is not.
+    pub verified_at: Option<Timestamp>,
+}
+
+/// Every address of every active or disabled person, by id; `needle` (already lowercase, no wildcards)
+/// keeps those whose address or owner's name contains it. A page starts after the id `after`.
+pub async fn all_emails<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    needle: Option<&str>,
+    after: Option<i64>,
+    limit: u32,
+) -> Result<Vec<OwnedEmailRow>, StoreError> {
+    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+        "SELECT e.id, e.user_id, u.name, e.email, e.is_primary, e.verified_at \
+         FROM user_emails e JOIN users u ON u.id = e.user_id WHERE u.kind = 'user'",
+    );
+    if let Some(needle) = needle {
+        let escaped = needle
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        query
+            .push(" AND (e.lower_email LIKE ")
+            .push_bind(pattern.clone())
+            .push(" ESCAPE '\\' OR u.lower_name LIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '\\')");
+    }
+    if let Some(after) = after {
+        query.push(" AND e.id > ").push_bind(after);
+    }
+    query.push(" ORDER BY e.id LIMIT ").push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
