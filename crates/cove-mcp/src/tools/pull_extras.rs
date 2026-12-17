@@ -87,6 +87,31 @@ spec!(
     WRITE_SCOPES
 );
 
+spec!(
+    CHERRY_PICK_COMMIT,
+    "cherry_pick_commit",
+    "Cherry-pick a commit onto a branch",
+    "Apply the changes of a commit on the tip of a branch (onto, default: the default branch) and store the result as a NEW branch with one commit; by default a pull request is opened for it (open_pull_request). Nothing existing moves. A merge commit needs mainline (the parent, from 1, the changes are measured against). Conflicts come back as status conflict with the files and change nothing. Needs write access.",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+spec!(
+    REVERT_COMMIT,
+    "revert_commit",
+    "Revert a commit on a branch",
+    "Undo the changes of a commit on the tip of a branch (onto, default: the default branch) as a NEW branch with one commit and, by default, a pull request. A merge commit needs mainline. status conflict lists the files and changes nothing; nothing_to_commit means the branch does not have the change. Needs write access.",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+spec!(
+    REVERT_PULL_REQUEST,
+    "revert_pull_request",
+    "Revert a merged pull request",
+    "Undo a merged pull request (any merge style) on its base branch or on onto, as a new branch and a pull request that says what it reverts. status conflict lists the files. Needs write access.",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
@@ -94,6 +119,9 @@ pub fn register(registry: &mut Registry) {
         .add(CANCEL_AUTO_MERGE, cancel_auto_merge)
         .add(GET_AUTO_MERGE, get_auto_merge)
         .add(APPLY_SUGGESTIONS, apply_suggestions)
+        .add(CHERRY_PICK_COMMIT, cherry_pick_commit)
+        .add(REVERT_COMMIT, revert_commit)
+        .add(REVERT_PULL_REQUEST, revert_pull_request)
         .add(GET_CODE_OWNERS, get_code_owners)
         .add(REQUEST_CODE_OWNER_REVIEWS, request_code_owner_reviews);
 }
@@ -454,4 +482,161 @@ async fn apply_suggestions(
         applied: done.applied,
         files: done.files,
     })
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Revert and cherry-pick (E11.31)
+
+/// Input of `cherry_pick_commit` and `revert_commit`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PickInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The commit: a hexadecimal id or a name that resolves to a commit.
+    pub commit: String,
+    /// The branch the change is applied on; default: the default branch.
+    #[serde(default)]
+    pub onto: Option<String>,
+    /// The name of the new branch; default `cherry-pick-<7 hex>-<onto>` / `revert-<7 hex>-<onto>`.
+    #[serde(default)]
+    pub new_branch: Option<String>,
+    /// For a merge commit: the parent (from 1) the changes are measured against.
+    #[serde(default)]
+    pub mainline: Option<u32>,
+    /// Open a pull request for the new branch (default true).
+    #[serde(default = "pick_default_true")]
+    pub open_pull_request: bool,
+    /// The title of the commit and the pull request.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The body of the pull request.
+    #[serde(default)]
+    pub body: Option<String>,
+}
+
+fn pick_default_true() -> bool {
+    true
+}
+
+/// Input of `revert_pull_request`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RevertPullInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The merged pull request's number.
+    pub number: i64,
+    /// The branch the revert is applied on; default: the pull request's base branch.
+    #[serde(default)]
+    pub onto: Option<String>,
+    /// The name of the new branch.
+    #[serde(default)]
+    pub new_branch: Option<String>,
+}
+
+/// The result of a pick or revert.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PickOutput {
+    /// `picked` or `conflict` (nothing was made).
+    pub status: &'static str,
+    /// What happened and what to do.
+    pub message: String,
+    /// The new branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The branch the change is based on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub onto: Option<String>,
+    /// The new commit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The pull request that was opened.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullView>,
+    /// For `conflict`: the files that conflict (at most 30).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<String>,
+}
+
+impl ToolOutput for PickOutput {}
+
+async fn pick_output(call: &ToolCall, outcome: pulls::PickOutcome) -> Result<PickOutput, ToolError> {
+    Ok(match outcome {
+        pulls::PickOutcome::Picked(done) => {
+            let pull = match done.pull_request.clone() {
+                Some(pull) => Some(view(call, pull).await?),
+                None => None,
+            };
+            PickOutput {
+                status: "picked",
+                message: format!("Branch {} was made on top of {}.", done.branch, done.onto),
+                branch: Some(done.branch),
+                onto: Some(done.onto),
+                commit: Some(done.commit),
+                pull_request: pull,
+                conflicts: Vec::new(),
+            }
+        }
+        _ => {
+            let (files, _) = match outcome {
+                pulls::PickOutcome::Conflicts { files, total } => (files, total),
+                _ => (Vec::new(), 0),
+            };
+            PickOutput {
+                status: "conflict",
+                message: "The change conflicts with the branch; nothing was made. Apply it by hand on a branch (commit_files) instead.".to_owned(),
+                branch: None,
+                onto: None,
+                commit: None,
+                pull_request: None,
+                conflicts: files.into_iter().take(30).collect(),
+            }
+        }
+    })
+}
+
+fn pick_of(input: PickInput, kind: pulls::PickKind) -> pulls::PickCommit {
+    pulls::PickCommit {
+        repo: input.repository.into(),
+        commit: input.commit,
+        kind,
+        onto: input.onto,
+        new_branch: input.new_branch,
+        mainline: input.mainline,
+        open_pull_request: input.open_pull_request,
+        title: input.title,
+        body: input.body,
+    }
+}
+
+async fn cherry_pick_commit(call: ToolCall, input: PickInput) -> Result<PickOutput, ToolError> {
+    let outcome = pulls::pick_commit(
+        call.ctx(),
+        call.actor(),
+        pick_of(input, pulls::PickKind::CherryPick),
+    )
+    .await
+    .map_err(tool_error)?;
+    pick_output(&call, outcome).await
+}
+
+async fn revert_commit(call: ToolCall, input: PickInput) -> Result<PickOutput, ToolError> {
+    let outcome = pulls::pick_commit(call.ctx(), call.actor(), pick_of(input, pulls::PickKind::Revert))
+        .await
+        .map_err(tool_error)?;
+    pick_output(&call, outcome).await
+}
+
+async fn revert_pull_request(call: ToolCall, input: RevertPullInput) -> Result<PickOutput, ToolError> {
+    let outcome = pulls::revert_pull_request(
+        call.ctx(),
+        call.actor(),
+        pulls::RevertPullRequest {
+            pull: pull_ref(input.repository, input.number),
+            onto: input.onto,
+            new_branch: input.new_branch,
+        },
+    )
+    .await
+    .map_err(tool_error)?;
+    pick_output(&call, outcome).await
 }

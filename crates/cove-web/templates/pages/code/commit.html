@@ -45,6 +45,27 @@
 </dd>
 {%- endif %}
 </dl>
+{%- if let Some(notice) = pick_notice %}<p class="notice notice-error" id="pick-notice">{{ notice }}</p>{% endif %}
+{%- if let Some(p) = pick %}
+<details class="commit-pick" id="commit-pick">
+<summary>{{ crate::i18n::t("commit.pick_title") }}</summary>
+<form method="post" action="{{ p.action }}" class="form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="pick-action">{{ crate::i18n::t("commit.pick_action") }}</label>
+<select class="select" id="pick-action" name="action"><option value="cherry_pick">{{ crate::i18n::t("commit.pick_cherry") }}</option><option value="revert">{{ crate::i18n::t("commit.pick_revert") }}</option></select></div>
+<div class="field"><label class="label" for="pick-onto">{{ crate::i18n::t("commit.pick_onto") }}</label>
+<input class="input" id="pick-onto" name="onto" value="{{ p.default_branch }}" maxlength="255"></div>
+<div class="field"><label class="label" for="pick-new">{{ crate::i18n::t("commit.pick_new_branch") }}</label>
+<input class="input" id="pick-new" name="new_branch" maxlength="255" placeholder="{{ crate::i18n::t("commit.pick_new_hint") }}"></div>
+{%- if p.merge %}
+<div class="field"><label class="label" for="pick-mainline">{{ crate::i18n::t("commit.pick_mainline") }}</label>
+<input class="input" id="pick-mainline" name="mainline" type="number" min="1" max="{{ p.parents }}" value="1"></div>
+{%- endif %}
+<label class="check"><input name="open_pull_request" type="checkbox" value="1" checked> {{ crate::i18n::t("commit.pick_open_pull") }}</label>
+<div class="cluster"><button class="btn btn-sm btn-primary" type="submit" id="pick-submit">{{ crate::i18n::t("commit.pick_submit") }}</button></div>
+</form>
+</details>
+{%- endif %}
 <section class="commit-containing" id="containing" data-defer="{{ containing_url }}" data-defer-on="visible" data-keep-title>
 <a href="{{ containing_url }}">{{ crate::i18n::t("commit.containing_show") }}</a>
 </section>
