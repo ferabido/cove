@@ -6,7 +6,7 @@
 //! [`Visible`]) and applied here in SQL; a user who keeps their activity private is hidden from everyone
 //! but themself and administrators.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -128,7 +128,7 @@ const PULL_KINDS: &str =
     "'pull_opened', 'pull_closed', 'pull_reopened', 'pull_merged', 'pull_commented', 'pull_reviewed'";
 
 /// The conditions every read shares: visibility, units, private activity and the scope.
-fn push_filter(query: &mut QueryBuilder<Sqlite>, read: &Read<'_>) {
+fn push_filter(query: &mut QueryBuilder<Db>, read: &Read<'_>) {
     push_visibility(query, read.visible, read.only);
     query.push(format_args!(
         " AND (a.kind NOT IN ({ISSUE_KINDS}) OR r.issues_enabled = 1) \
@@ -207,10 +207,10 @@ const FROM: &str = " FROM activities a JOIN repositories r ON r.id = a.repositor
 
 /// Actions, newest first.
 pub async fn read<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<ActivityRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT a.id, a.repository_id, u.name AS owner_name, r.name AS repository_name, a.actor_user_id, \
          x.name AS actor_name, x.display_name AS actor_display_name, a.kind, a.thread_number, \
          (SELECT i.title FROM issues i WHERE i.repository_id = a.repository_id AND i.number = a.thread_number) \
@@ -238,10 +238,10 @@ pub struct DayRow {
 
 /// The days with actions since `read.since`, oldest first.
 pub async fn heatmap<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<DayRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT (a.created_at / 86400000) * 86400 AS day, COUNT(*) AS contributions",
     );
     query.push(FROM).push(" WHERE 1 = 1");
@@ -261,10 +261,10 @@ pub struct KindCount {
 
 /// The actions of the read grouped by kind.
 pub async fn count_by_kind<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<KindCount>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT a.kind AS kind, COUNT(*) AS count");
+    let mut query = QueryBuilder::<Db>::new("SELECT a.kind AS kind, COUNT(*) AS count");
     query.push(FROM).push(" WHERE 1 = 1");
     push_filter(&mut query, read);
     query.push(" GROUP BY a.kind ORDER BY a.kind");
@@ -284,11 +284,11 @@ pub struct ActorCount {
 
 /// The users with the most actions of the read, most active first.
 pub async fn top_actors<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<ActorCount>, StoreError> {
     let mut query =
-        QueryBuilder::<Sqlite>::new("SELECT a.actor_user_id AS user_id, x.name AS name, COUNT(*) AS count");
+        QueryBuilder::<Db>::new("SELECT a.actor_user_id AS user_id, x.name AS name, COUNT(*) AS count");
     query.push(FROM).push(" WHERE 1 = 1");
     push_filter(&mut query, read);
     query
@@ -299,7 +299,7 @@ pub async fn top_actors<'e>(
 
 /// Whether a user keeps their activity private.
 pub async fn is_private<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<bool, StoreError> {
     Ok(sqlx::query_scalar(

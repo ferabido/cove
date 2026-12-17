@@ -6,7 +6,7 @@
 //! [`crate::orgs::remove_member`] takes a user out of every team of an organization at once. What a
 //! team grants is read by the macros of `grants.rs`; the rules are in `cove_core::teams`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -182,7 +182,7 @@ pub async fn delete(tx: &mut WriteTx, team: &TeamRow) -> Result<Vec<UserId>, Sto
 
 /// The team with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: TeamId,
 ) -> Result<Option<TeamRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -198,7 +198,7 @@ pub async fn get<'e>(
 
 /// The team of `org` with this lowercase name.
 pub async fn get_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     lower_name: &str,
 ) -> Result<Option<TeamRow>, StoreError> {
@@ -216,7 +216,7 @@ pub async fn get_by_lower_name<'e>(
 
 /// The owners team of `org` (`None` for a user or no such organization).
 pub async fn owners_team<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
 ) -> Result<Option<TeamRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -233,13 +233,13 @@ pub async fn owners_team<'e>(
 /// The teams of `org` ordered by lowercase name, after the name `after`; only those `member` is in when
 /// given; at most `limit`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     member: Option<UserId>,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<TeamRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         team_columns!(),
         " FROM teams t WHERE t.organization_id = "
@@ -323,7 +323,7 @@ pub async fn list_of_member<'e>(
 
 /// Whether `user` is in the team `team`.
 pub async fn is_member<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     team: TeamId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -338,7 +338,7 @@ pub async fn is_member<'e>(
 
 /// Whether the team has a member other than `user` (the check that keeps the last owner).
 pub async fn has_other_member<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     team: TeamId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -449,12 +449,12 @@ pub struct TeamMemberRow {
 
 /// The members of `team` ordered by lowercase name, after the name `after`; at most `limit`.
 pub async fn list_members<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     team: TeamId,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<TeamMemberRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT u.id, u.name, u.lower_name, u.display_name, m.created_at FROM team_members m \
          JOIN users u ON u.id = m.user_id WHERE m.team_id = ",
     );

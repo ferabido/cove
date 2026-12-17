@@ -3,7 +3,7 @@
 //! Rules (who may write, who may read, what is redacted) live in `cove-core`; this module only stores and
 //! finds rows. Rows are never changed, only inserted and purged by age.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -99,10 +99,10 @@ pub struct ListToolCalls<'a> {
 
 /// Tool calls, newest first.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListToolCalls<'_>,
 ) -> Result<Vec<ToolCallRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT id, at, actor_kind, user_id, token_id, tool, target, outcome, duration_ms, arguments \
          FROM tool_calls WHERE 1 = 1",
     );

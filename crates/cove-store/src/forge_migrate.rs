@@ -5,7 +5,7 @@
 //! Tokens arrive and leave sealed: the store never sees a plain token.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{ForgeMigrationId, IssueId, RepoId, UserId};
@@ -125,7 +125,7 @@ pub async fn insert(tx: &mut WriteTx, new: &NewMigration<'_>) -> Result<ForgeMig
 
 /// The migration `id`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ForgeMigrationId,
 ) -> Result<Option<MigrationRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -140,7 +140,7 @@ pub async fn get<'e>(
 
 /// Migrations by id, newest first, after the cursor `before` (an id), of `owner` or of everybody.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: Option<UserId>,
     before: Option<i64>,
     limit: i64,
@@ -243,7 +243,7 @@ pub async fn requeue(tx: &mut WriteTx, id: ForgeMigrationId, now: Timestamp) -> 
 
 /// Whether a cancellation was asked for.
 pub async fn cancel_requested<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ForgeMigrationId,
 ) -> Result<bool, StoreError> {
     Ok(
@@ -257,7 +257,7 @@ pub async fn cancel_requested<'e>(
 
 /// The local id a source item was copied to.
 pub async fn item<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     migration: ForgeMigrationId,
     kind: &str,
     source_id: &str,
@@ -295,7 +295,7 @@ pub async fn put_item(
 
 /// The user a source user was mapped to, and whether that is a placeholder.
 pub async fn mapped_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     migration: ForgeMigrationId,
     source_key: &str,
 ) -> Result<Option<(UserId, bool)>, StoreError> {
@@ -331,7 +331,7 @@ pub async fn put_mapped_user(
 
 /// The number of placeholder users of a migration.
 pub async fn placeholder_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     migration: ForgeMigrationId,
 ) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar(
@@ -344,7 +344,7 @@ pub async fn placeholder_count<'e>(
 
 /// The active user whose verified e-mail address is `lower_email`.
 pub async fn user_by_verified_email<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_email: &str,
 ) -> Result<Option<UserId>, StoreError> {
     Ok(sqlx::query_scalar(
@@ -382,7 +382,7 @@ pub struct ImportedIssue<'a> {
 
 /// Whether `number` is used in the repository.
 pub async fn number_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     number: i64,
 ) -> Result<bool, StoreError> {
@@ -589,7 +589,7 @@ pub struct TableCounts {
 
 /// Counts the rows (`issues` counts issues only, not pull requests).
 pub async fn table_counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<TableCounts, StoreError> {
     let (users, repositories, issues, pulls, comments, labels, milestones, releases, attachments): (
         i64,
@@ -625,7 +625,7 @@ pub async fn table_counts<'e>(
 /// The migration of `service` into `target_owner` from `source_path`, if there is one (an import that ran
 /// before is found again and not repeated).
 pub async fn find<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     service: &str,
     target_owner: UserId,
     source_path: &str,

@@ -8,7 +8,7 @@
 //! ordered by `(key, id)`, ascending or descending, so it is stable while rows change.
 
 use sqlx::QueryBuilder;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -84,7 +84,7 @@ fn column(sort: Sort, name: &'static str, updated: &'static str, created: &'stat
 }
 
 fn push_order_and_position(
-    query: &mut QueryBuilder<Sqlite>,
+    query: &mut QueryBuilder<Db>,
     key_column: &str,
     id_column: &str,
     descending: bool,
@@ -114,7 +114,7 @@ fn push_order_and_position(
 /// Repositories whose name or description contains the text, in the asked order, each with the grants
 /// of `filter.viewer`. One query.
 pub async fn search_repos<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &SearchRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
     let mut query = select_with_grants(filter.viewer);
@@ -181,11 +181,11 @@ pub struct SearchUsers<'a> {
 /// Users whose name, display name or (when asked) e-mail address contains the text, in the asked order.
 /// One query.
 pub async fn search_users<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &SearchUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
     let mut query =
-        QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
+        QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if !filter.include_disabled {
         query.push(" AND state = 'active'");
     }
@@ -238,7 +238,7 @@ pub struct SearchOrgs<'a> {
 
 /// Organizations whose name or display name contains the text, in the asked order. One query.
 pub async fn search_orgs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &SearchOrgs<'_>,
 ) -> Result<Vec<OrgRow>, StoreError> {
     let mut query = select_orgs(filter.viewer);

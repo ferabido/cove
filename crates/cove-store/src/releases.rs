@@ -3,7 +3,7 @@
 //! Rules (who may publish, tag creation, notes, events) live in `cove-core`; this module stores and finds
 //! rows. Lists are keyset-paginated, newest first by `(created_at, id)`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -98,7 +98,7 @@ pub async fn insert(tx: &mut WriteTx, release: &NewRelease<'_>) -> Result<Releas
 
 /// The release `id` of `repo`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     id: ReleaseId,
 ) -> Result<Option<ReleaseRow>, StoreError> {
@@ -116,7 +116,7 @@ pub async fn get<'e>(
 
 /// The release of the tag `tag` in `repo`.
 pub async fn get_by_tag<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     tag: &str,
 ) -> Result<Option<ReleaseRow>, StoreError> {
@@ -134,7 +134,7 @@ pub async fn get_by_tag<'e>(
 
 /// The newest published release that is no pre-release: what "latest" means.
 pub async fn latest<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<ReleaseRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -151,7 +151,7 @@ pub async fn latest<'e>(
 
 /// The id of the newest published release that is no pre-release (see [`latest`]).
 pub async fn latest_id<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<ReleaseId>, StoreError> {
     let id = sqlx::query_scalar(
@@ -180,13 +180,13 @@ pub type After = (Timestamp, i64);
 
 /// The releases of `repo`, newest first, after `after`; at most `limit`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     filter: ListFilter,
     after: Option<After>,
     limit: u32,
 ) -> Result<Vec<ReleaseRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         columns!(),
         " FROM releases r WHERE r.repository_id = "
@@ -216,7 +216,7 @@ pub async fn list<'e>(
 
 /// The tags of `tags` that have a release in `repo` (drafts included only when `drafts`).
 pub async fn tags_with_release<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     tags: &[String],
     drafts: bool,
@@ -224,7 +224,7 @@ pub async fn tags_with_release<'e>(
     if tags.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT tag_name FROM releases WHERE repository_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT tag_name FROM releases WHERE repository_id = ");
     query.push_bind(repo).push(" AND tag_name IN (");
     let mut separated = query.separated(", ");
     for tag in tags {
@@ -289,7 +289,7 @@ pub async fn delete(tx: &mut WriteTx, id: ReleaseId) -> Result<bool, StoreError>
 
 /// How many releases `repo` has, drafts included, counted up to `cap`.
 pub async fn count_capped<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     cap: u32,
 ) -> Result<i64, StoreError> {
@@ -318,14 +318,14 @@ pub struct MergedPull {
 
 /// The merged pull requests of `repo` whose merge commit is one of `commits`.
 pub async fn merged_pulls_of_commits<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     commits: &[String],
 ) -> Result<Vec<MergedPull>, StoreError> {
     if commits.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT i.number, i.title, (SELECT u.name FROM users u WHERE u.id = i.author_id) AS author_name, \
          p.merge_commit FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
          WHERE i.repository_id = ",

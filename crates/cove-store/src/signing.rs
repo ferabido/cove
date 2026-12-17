@@ -3,7 +3,7 @@
 //! stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{SigningKeyId, SshKeyId, UserId};
@@ -149,7 +149,7 @@ pub async fn add_email(
 
 /// The key with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: SigningKeyId,
 ) -> Result<Option<SigningKeyRow>, StoreError> {
     Ok(sqlx::query_as(select!("WHERE id = $1"))
@@ -160,7 +160,7 @@ pub async fn get<'e>(
 
 /// The key with this fingerprint.
 pub async fn find_by_fingerprint<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     fingerprint: &str,
 ) -> Result<Option<SigningKeyRow>, StoreError> {
     Ok(sqlx::query_as(select!("WHERE fingerprint = $1"))
@@ -171,7 +171,7 @@ pub async fn find_by_fingerprint<'e>(
 
 /// The number of signing keys of a user.
 pub async fn count_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -184,7 +184,7 @@ pub async fn count_of_user<'e>(
 
 /// A user's keys after `after`, ordered by id.
 pub async fn list_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     after: Option<SigningKeyId>,
     limit: u32,
@@ -210,7 +210,7 @@ pub async fn delete(tx: &mut WriteTx, id: SigningKeyId) -> Result<bool, StoreErr
 
 /// The signing key made from an SSH key of the key store.
 pub async fn find_of_ssh_key<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ssh_key: SshKeyId,
 ) -> Result<Option<SigningKeyRow>, StoreError> {
     Ok(sqlx::query_as(select!("WHERE ssh_key_id = $1"))
@@ -230,7 +230,7 @@ pub struct KeyEmail {
 
 /// The addresses of a key.
 pub async fn emails_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: SigningKeyId,
 ) -> Result<Vec<KeyEmail>, StoreError> {
     Ok(sqlx::query_as(
@@ -255,7 +255,7 @@ pub struct Candidate {
 
 /// The keys that carry this key id, with their owners (at most 20).
 pub async fn candidates<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     key_id: &str,
 ) -> Result<Vec<Candidate>, StoreError> {
     Ok(sqlx::query_as(
@@ -271,7 +271,7 @@ pub async fn candidates<'e>(
 
 /// The verified addresses of a user (lower case).
 pub async fn verified_addresses<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<String>, StoreError> {
     Ok(sqlx::query_scalar(
@@ -283,7 +283,7 @@ pub async fn verified_addresses<'e>(
 }
 
 /// The current version of the key set (0 before the first change).
-pub async fn key_set_version<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn key_set_version<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     let value = crate::meta::get(executor, KEY_SET_VERSION).await?;
     Ok(value.and_then(|v| v.parse().ok()).unwrap_or(0))
 }
@@ -323,14 +323,14 @@ pub struct CachedResult {
 
 /// The cached results for these objects at this version.
 pub async fn cached<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[String],
     version: i64,
 ) -> Result<Vec<CachedResult>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT object_id, key_set_version, state, reason, format, signer_user_id, key_fingerprint, \
          signed_at, checked_at FROM signature_cache WHERE key_set_version = ",
     );

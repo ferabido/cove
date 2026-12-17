@@ -1,7 +1,7 @@
 //! Time tracking (migration `0043_time_tracking.sql`): stopwatches, tracked times, estimates and
 //! totals. Rules live in `cove-core`; this module stores and finds rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -22,7 +22,7 @@ pub struct StopwatchRow {
 
 /// The running stopwatch of a user, `None` when there is none.
 pub async fn stopwatch_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<StopwatchRow>, StoreError> {
     Ok(
@@ -107,7 +107,7 @@ pub async fn insert_time(
 
 /// One entry of an issue.
 pub async fn get_time<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     id: TimeEntryId,
 ) -> Result<Option<TimeRow>, StoreError> {
@@ -133,12 +133,12 @@ pub async fn delete_time(tx: &mut WriteTx, id: TimeEntryId) -> Result<(), StoreE
 
 /// The entries of an issue, newest first, after `before` (the cursor).
 pub async fn list_times<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     before: Option<TimeEntryId>,
     limit: u32,
 ) -> Result<Vec<TimeRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!("SELECT ", time_columns!(), " WHERE t.issue_id = "));
+    let mut query = QueryBuilder::<Db>::new(concat!("SELECT ", time_columns!(), " WHERE t.issue_id = "));
     query.push_bind(issue);
     if let Some(before) = before {
         query.push(" AND t.id < ").push_bind(before);
@@ -151,7 +151,7 @@ pub async fn list_times<'e>(
 
 /// The sum of the entries of an issue, their number and the estimate, in one query.
 pub async fn totals<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<(i64, i64, i64), StoreError> {
     Ok(sqlx::query_as(
@@ -166,7 +166,7 @@ pub async fn totals<'e>(
 
 /// What each user spent on an issue: `(user, name, display name, seconds)`, most first.
 pub async fn spent_by_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<(Option<UserId>, Option<String>, Option<String>, i64)>, StoreError> {
@@ -183,7 +183,7 @@ pub async fn spent_by_user<'e>(
 
 /// The estimate of an issue in seconds (0: none).
 pub async fn estimate<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -207,7 +207,7 @@ pub async fn set_estimate(tx: &mut WriteTx, issue: IssueId, seconds: i64) -> Res
 
 /// The estimates and the spent time of the issues in a milestone: `(estimate, spent)` in seconds.
 pub async fn milestone_totals<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     milestone: MilestoneId,
 ) -> Result<(i64, i64), StoreError> {
     Ok(sqlx::query_as(

@@ -10,7 +10,7 @@
 
 use sqlx::Executor;
 use sqlx::QueryBuilder;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -52,7 +52,7 @@ pub struct NewFile {
 
 /// The index state of a repository; `None` when it has none.
 pub async fn state<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<IndexState>, StoreError> {
     let state = sqlx::query_as(
@@ -67,7 +67,7 @@ pub async fn state<'e>(
 
 /// `(path, blob id)` of every file of the repository in the index.
 pub async fn blobs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Vec<(String, String)>, StoreError> {
     let rows = sqlx::query_as("SELECT path, blob_id FROM code_index_files WHERE repository_id = $1")
@@ -166,7 +166,7 @@ pub async fn clear_all(tx: &mut WriteTx) -> Result<u64, StoreError> {
 
 /// How many repositories and files the index holds, and their size in bytes.
 pub async fn totals<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<(i64, i64, i64), StoreError> {
     let totals = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(file_count), 0), COALESCE(SUM(byte_count), 0) FROM code_index_repos",
@@ -179,7 +179,7 @@ pub async fn totals<'e>(
 /// Up to `limit` ids of repositories after `after` that have a default branch (not empty), in id order:
 /// the work list of the job that builds the index for all of them.
 pub async fn repositories_after<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     after: i64,
     limit: u32,
 ) -> Result<Vec<RepoId>, StoreError> {
@@ -249,10 +249,10 @@ pub fn phrase(text: &str) -> String {
 /// Files of the index that contain the text of `filter.matching` and that the filter lets through, in the
 /// order `(owner, repository, path)`. One query.
 pub async fn search<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &SearchFiles<'_>,
 ) -> Result<Vec<FoundFile>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT r.id AS repository_id, u.name AS owner_name, u.lower_name AS owner_lower_name, \
          r.name AS repository_name, r.lower_name AS repository_lower_name, \
          f.path, f.language, f.size, f.content, s.branch AS branch \

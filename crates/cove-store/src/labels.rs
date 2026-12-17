@@ -4,7 +4,7 @@
 //! Rules (names, colours, exclusive scopes, who may do what) live in `cove-core`; this module only
 //! stores and finds rows. Rows of a label come with the number of open and closed issues that carry it.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -88,7 +88,7 @@ pub async fn insert(tx: &mut WriteTx, label: &NewLabel<'_>) -> Result<LabelId, S
 
 /// The label `id` of `repo`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     id: LabelId,
 ) -> Result<Option<LabelRow>, StoreError> {
@@ -106,7 +106,7 @@ pub async fn get<'e>(
 
 /// The label of `repo` with this lowercase name.
 pub async fn get_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     lower_name: &str,
 ) -> Result<Option<LabelRow>, StoreError> {
@@ -186,11 +186,11 @@ pub struct ListLabels {
 
 /// The labels of a repository ordered by lowercase name.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListLabels,
 ) -> Result<Vec<LabelRow>, StoreError> {
     let mut query =
-        QueryBuilder::<Sqlite>::new(concat!("SELECT ", label_columns!(), " WHERE l.repository_id = "));
+        QueryBuilder::<Db>::new(concat!("SELECT ", label_columns!(), " WHERE l.repository_id = "));
     query.push_bind(filter.repository_id);
     if let Some(after) = &filter.after {
         query.push(" AND l.lower_name > ").push_bind(after.clone());
@@ -203,7 +203,7 @@ pub async fn list<'e>(
 
 /// The labels on an issue ordered by lowercase name.
 pub async fn of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<LabelRow>, StoreError> {
     let rows = sqlx::query_as(concat!(
@@ -248,7 +248,7 @@ pub async fn detach(tx: &mut WriteTx, issue: IssueId, label: LabelId) -> Result<
 
 /// Pushes the condition "the issue carries `label`" for a query over `issues i` (list filters of E10.2):
 /// ` AND EXISTS (...)`. Call it once per label for "all of these labels".
-pub fn push_has_label(query: &mut QueryBuilder<Sqlite>, label: LabelId) {
+pub fn push_has_label(query: &mut QueryBuilder<Db>, label: LabelId) {
     query
         .push(" AND EXISTS (SELECT 1 FROM issue_labels fl WHERE fl.issue_id = i.id AND fl.label_id = ")
         .push_bind(label)
@@ -256,17 +256,17 @@ pub fn push_has_label(query: &mut QueryBuilder<Sqlite>, label: LabelId) {
 }
 
 /// Pushes the condition "the issue carries none of the labels" for a query over `issues i`.
-pub fn push_has_no_label(query: &mut QueryBuilder<Sqlite>) {
+pub fn push_has_no_label(query: &mut QueryBuilder<Db>) {
     query.push(" AND NOT EXISTS (SELECT 1 FROM issue_labels fl WHERE fl.issue_id = i.id)");
 }
 
 /// The ids of the issues of `repo` that carry `label`, in order (the filter [`push_has_label`] on its own).
 pub async fn issue_ids_with_label<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     label: LabelId,
 ) -> Result<Vec<IssueId>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
     query.push_bind(repo);
     push_has_label(&mut query, label);
     query.push(" ORDER BY i.id");
@@ -287,13 +287,13 @@ pub struct ChipRow {
 /// The labels on each of `issues` (one query), ordered by issue and lowercase name: the repository's and
 /// the organization's (E10.21; those whose organization still owns the issue's repository).
 pub async fn chips_of_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issues: &[IssueId],
 ) -> Result<Vec<ChipRow>, StoreError> {
     if issues.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT issue_id, name, color FROM ( \
            SELECT il.issue_id, l.name, l.color, l.lower_name, 0 AS origin FROM issue_labels il \
              JOIN labels l ON l.id = il.label_id WHERE il.issue_id IN (",

@@ -4,7 +4,7 @@
 //! Rules (titles, who may do what, progress, the overdue state) live in `cove-core`; this module only
 //! stores and finds rows. Rows come with the number of open and closed issues in the milestone.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -87,7 +87,7 @@ pub async fn insert(tx: &mut WriteTx, milestone: &NewMilestone<'_>) -> Result<Mi
 
 /// The milestone `id` of `repo`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     id: MilestoneId,
 ) -> Result<Option<MilestoneRow>, StoreError> {
@@ -105,7 +105,7 @@ pub async fn get<'e>(
 
 /// The milestone of `repo` with this lowercase title.
 pub async fn get_by_lower_title<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     lower_title: &str,
 ) -> Result<Option<MilestoneRow>, StoreError> {
@@ -210,10 +210,10 @@ pub struct ListMilestones {
 
 /// The milestones of a repository ordered by id.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListMilestones,
 ) -> Result<Vec<MilestoneRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         milestone_columns!(),
         " WHERE m.repository_id = "
@@ -233,7 +233,7 @@ pub async fn list<'e>(
 
 /// The milestone of an issue, `None` when it has none.
 pub async fn of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Option<MilestoneRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -267,7 +267,7 @@ pub async fn set_of_issue(
 
 /// The milestone id of an issue (`None`: none), read from the issue itself.
 pub async fn id_of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Option<MilestoneId>, StoreError> {
     let id: Option<Option<MilestoneId>> = sqlx::query_scalar("SELECT milestone_id FROM issues WHERE id = $1")
@@ -279,7 +279,7 @@ pub async fn id_of_issue<'e>(
 
 /// Pushes the condition "the issue is in `milestone`" for a query over `issues i` (list filters of E10.2);
 /// `None`: "the issue has no milestone".
-pub fn push_in_milestone(query: &mut QueryBuilder<Sqlite>, milestone: Option<MilestoneId>) {
+pub fn push_in_milestone(query: &mut QueryBuilder<Db>, milestone: Option<MilestoneId>) {
     match milestone {
         Some(milestone) => {
             query.push(" AND i.milestone_id = ").push_bind(milestone);
@@ -293,11 +293,11 @@ pub fn push_in_milestone(query: &mut QueryBuilder<Sqlite>, milestone: Option<Mil
 /// The ids of the issues of `repo` in `milestone` (`None`: in none), in order (the filter
 /// [`push_in_milestone`] on its own).
 pub async fn issue_ids_in_milestone<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     milestone: Option<MilestoneId>,
 ) -> Result<Vec<IssueId>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
     query.push_bind(repo);
     push_in_milestone(&mut query, milestone);
     query.push(" ORDER BY i.id");
@@ -306,13 +306,13 @@ pub async fn issue_ids_in_milestone<'e>(
 
 /// The title of the milestone of each of `issues` that has one (one query): `(issue, title)`.
 pub async fn titles_of_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issues: &[IssueId],
 ) -> Result<Vec<(IssueId, String)>, StoreError> {
     if issues.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT i.id, m.title FROM issues i JOIN milestones m ON m.id = i.milestone_id WHERE i.id IN (",
     );
     let mut separated = query.separated(", ");

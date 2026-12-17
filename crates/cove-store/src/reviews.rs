@@ -7,7 +7,7 @@
 //! **Visibility** of the content of a pending review is a condition of the queries: a comment whose
 //! review is pending is seen by the reviewer only (`visible_to`).
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -90,7 +90,7 @@ pub async fn insert_review(
 
 /// The review `id` of the pull request `issue`.
 pub async fn get_review<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     id: ReviewId,
 ) -> Result<Option<ReviewRow>, StoreError> {
@@ -104,7 +104,7 @@ pub async fn get_review<'e>(
 
 /// The pending review of `reviewer` on the pull request `issue`.
 pub async fn pending_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     reviewer: UserId,
 ) -> Result<Option<ReviewRow>, StoreError> {
@@ -205,7 +205,7 @@ pub async fn dismiss_review(
 /// The submitted reviews of a pull request, newest first (at most `limit`): all of them, dismissed ones
 /// included.
 pub async fn submitted_reviews<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<ReviewRow>, StoreError> {
@@ -223,7 +223,7 @@ pub async fn submitted_reviews<'e>(
 /// The reviews `viewer` may see (the submitted ones and their own pending one), oldest first after
 /// `after`.
 pub async fn list_reviews<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     viewer: Option<UserId>,
     after: Option<ReviewId>,
@@ -244,7 +244,7 @@ pub async fn list_reviews<'e>(
 
 /// The approvals of a pull request that are not dismissed.
 pub async fn live_approvals<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<ReviewRow>, StoreError> {
     let sql = format!(
@@ -258,7 +258,7 @@ pub async fn live_approvals<'e>(
 
 /// Whether stale approvals are dismissed on a push (the repository setting).
 pub async fn get_dismiss_stale<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<bool, StoreError> {
     Ok(
@@ -446,7 +446,7 @@ pub async fn insert_thread(tx: &mut WriteTx, t: &NewThread<'_>) -> Result<Review
 /// The thread `id` of the pull request `issue`, whatever `viewer` may see (the caller checks
 /// [`thread_visible`]).
 pub async fn get_thread<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     id: ReviewThreadId,
 ) -> Result<Option<ThreadRow>, StoreError> {
@@ -463,7 +463,7 @@ const VISIBLE: &str = "(c.review_id IS NULL OR rv.state <> 'pending' OR rv.revie
 
 /// Whether `viewer` sees at least one comment of the thread.
 pub async fn thread_visible<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     thread: ReviewThreadId,
     viewer: Option<UserId>,
 ) -> Result<bool, StoreError> {
@@ -494,7 +494,7 @@ pub enum ThreadFilter {
 
 /// The threads `viewer` sees, by id after `after`, at most `limit`.
 pub async fn list_threads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     viewer: Option<UserId>,
     filter: ThreadFilter,
@@ -502,7 +502,7 @@ pub async fn list_threads<'e>(
     after: Option<ReviewThreadId>,
     limit: u32,
 ) -> Result<Vec<ThreadRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(THREAD_SELECT);
+    let mut query = QueryBuilder::<Db>::new(THREAD_SELECT);
     query.push(" WHERE t.issue_id = ").push_bind(issue);
     match filter {
         ThreadFilter::All => {}
@@ -536,7 +536,7 @@ pub async fn list_threads<'e>(
 
 /// The threads of a pull request that are not outdated, to move their anchors (at most `limit`).
 pub async fn active_threads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<ThreadRow>, StoreError> {
@@ -550,7 +550,7 @@ pub async fn active_threads<'e>(
 
 /// Whether a pull request has any thread that is not outdated (the cheap check before work with git).
 pub async fn has_active_threads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<bool, StoreError> {
     Ok(sqlx::query_scalar(
@@ -692,14 +692,14 @@ pub async fn insert_comment(tx: &mut WriteTx, c: &NewComment<'_>) -> Result<Revi
 
 /// The comments of the threads `threads` that `viewer` sees, oldest first.
 pub async fn comments_of_threads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     threads: &[ReviewThreadId],
     viewer: Option<UserId>,
 ) -> Result<Vec<CommentRow>, StoreError> {
     if threads.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(COMMENT_SELECT);
+    let mut query = QueryBuilder::<Db>::new(COMMENT_SELECT);
     query.push(" WHERE c.thread_id IN (");
     let mut ids = query.separated(", ");
     for id in threads {
@@ -716,13 +716,13 @@ pub async fn comments_of_threads<'e>(
 /// The comments the reviews `reviews` collected, oldest first (the reviews are submitted: no viewer
 /// check).
 pub async fn comments_of_reviews<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     reviews: &[ReviewId],
 ) -> Result<Vec<CommentRow>, StoreError> {
     if reviews.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(COMMENT_SELECT);
+    let mut query = QueryBuilder::<Db>::new(COMMENT_SELECT);
     query.push(" WHERE c.review_id IN (");
     let mut ids = query.separated(", ");
     for id in reviews {
@@ -735,7 +735,7 @@ pub async fn comments_of_reviews<'e>(
 /// The comments of the threads `threads` that belong to no review (replies published at once), as far as
 /// `ids` names them: one comment by id.
 pub async fn get_comment<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     id: ReviewCommentId,
 ) -> Result<Option<CommentRow>, StoreError> {
@@ -749,13 +749,13 @@ pub async fn get_comment<'e>(
 
 /// The comments `ids` name, in one query.
 pub async fn comments_by_ids<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[ReviewCommentId],
 ) -> Result<Vec<CommentRow>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(COMMENT_SELECT);
+    let mut query = QueryBuilder::<Db>::new(COMMENT_SELECT);
     query.push(" WHERE c.id IN (");
     let mut list = query.separated(", ");
     for id in ids {
@@ -767,13 +767,13 @@ pub async fn comments_by_ids<'e>(
 
 /// The reviews `ids` name, in one query.
 pub async fn reviews_by_ids<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[ReviewId],
 ) -> Result<Vec<ReviewRow>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(REVIEW_SELECT);
+    let mut query = QueryBuilder::<Db>::new(REVIEW_SELECT);
     query.push(" WHERE r.id IN (");
     let mut list = query.separated(", ");
     for id in ids {
@@ -785,13 +785,13 @@ pub async fn reviews_by_ids<'e>(
 
 /// The threads of `ids`, in one query.
 pub async fn threads_by_ids<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[ReviewThreadId],
 ) -> Result<Vec<ThreadRow>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(THREAD_SELECT);
+    let mut query = QueryBuilder::<Db>::new(THREAD_SELECT);
     query.push(" WHERE t.id IN (");
     let mut list = query.separated(", ");
     for id in ids {
@@ -803,7 +803,7 @@ pub async fn threads_by_ids<'e>(
 
 /// The id of the first (root) comment of a thread and its author.
 pub async fn root_author<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     thread: ReviewThreadId,
 ) -> Result<Option<UserId>, StoreError> {
     Ok(sqlx::query_scalar::<_, Option<UserId>>(
@@ -923,7 +923,7 @@ pub async fn answer_requests(tx: &mut WriteTx, issue: IssueId, user: UserId) -> 
 
 /// The open requests of a pull request, oldest first.
 pub async fn list_requests<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<RequestRow>, StoreError> {
     let sql = format!("{REQUEST_SELECT} WHERE q.issue_id = $1 ORDER BY q.id");
@@ -936,7 +936,7 @@ pub async fn list_requests<'e>(
 /// Whether a team of `org` covers the repository `repo` with at least read access to the pull requests
 /// unit (the owners and admin teams always read it).
 pub async fn team_reads_pulls<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     team: TeamId,
     org: UserId,
     repo: RepoId,
@@ -970,7 +970,7 @@ pub enum ReviewStateFilter {
 
 /// `EXISTS (...)`: the pull request `i` has a live (latest of its reviewer, not dismissed) review in
 /// `state`.
-fn push_live_review(query: &mut QueryBuilder<Sqlite>, state: &str) {
+fn push_live_review(query: &mut QueryBuilder<Db>, state: &str) {
     query
         .push("EXISTS (SELECT 1 FROM pull_reviews lr WHERE lr.issue_id = i.id AND lr.state = '")
         .push(state)
@@ -983,7 +983,7 @@ fn push_live_review(query: &mut QueryBuilder<Sqlite>, state: &str) {
 }
 
 /// The condition for a [`ReviewStateFilter`], for a query over `issues i`.
-pub(crate) fn push_review_state(query: &mut QueryBuilder<Sqlite>, state: ReviewStateFilter) {
+pub(crate) fn push_review_state(query: &mut QueryBuilder<Db>, state: ReviewStateFilter) {
     query.push(" AND ");
     match state {
         ReviewStateFilter::ChangesRequested => push_live_review(query, "changes_requested"),
@@ -1003,7 +1003,7 @@ pub(crate) fn push_review_state(query: &mut QueryBuilder<Sqlite>, state: ReviewS
 
 /// The condition "a review is requested from `user` or from a team they are in", for a query over
 /// `issues i`.
-pub(crate) fn push_requested_from(query: &mut QueryBuilder<Sqlite>, user: UserId) {
+pub(crate) fn push_requested_from(query: &mut QueryBuilder<Db>, user: UserId) {
     query
         .push(
             " AND EXISTS (SELECT 1 FROM pull_review_requests rq WHERE rq.issue_id = i.id AND \

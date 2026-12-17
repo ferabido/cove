@@ -1,7 +1,7 @@
 //! The `action_caches` table (migration `0167_action_caches.sql`).
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -62,11 +62,11 @@ pub async fn reserve(
 
 /// One entry of a repository.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     id: i64,
 ) -> Result<Option<CacheRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE repository_id = ")
@@ -78,12 +78,12 @@ pub async fn get<'e>(
 
 /// The newest complete entry of the version with exactly this key.
 pub async fn find_exact<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     key: &str,
     version: &str,
 ) -> Result<Option<CacheRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE complete = 1 AND repository_id = ")
@@ -98,7 +98,7 @@ pub async fn find_exact<'e>(
 
 /// The newest complete entry of the version whose key starts with `prefix`.
 pub async fn find_prefix<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     prefix: &str,
     version: &str,
@@ -107,7 +107,7 @@ pub async fn find_prefix<'e>(
         .replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_");
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE complete = 1 AND repository_id = ")
@@ -167,11 +167,11 @@ pub async fn delete(tx: &mut WriteTx, id: i64) -> Result<Option<String>, StoreEr
 
 /// The entries of a repository, least recently used first.
 pub async fn list_by_use<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     limit: u32,
 ) -> Result<Vec<CacheRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE repository_id = ")
@@ -183,12 +183,12 @@ pub async fn list_by_use<'e>(
 
 /// The entries of a repository, newest first (by id, below `before`).
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     before: Option<i64>,
     limit: u32,
 ) -> Result<Vec<CacheRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE complete = 1 AND repository_id = ")
@@ -202,12 +202,12 @@ pub async fn list<'e>(
 
 /// Entries not used since `before` (complete ones) and reservations never committed since `stale_before`.
 pub async fn unused<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     stale_before: Timestamp,
     limit: u32,
 ) -> Result<Vec<CacheRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_caches WHERE (complete = 1 AND used_at < ")
@@ -221,10 +221,10 @@ pub async fn unused<'e>(
 
 /// The number and size of the complete entries of a repository (all repositories when `None`).
 pub async fn usage<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: Option<RepoId>,
 ) -> Result<(i64, i64), StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT count(*), COALESCE(sum(size), 0) FROM action_caches WHERE complete = 1",
     );
     if let Some(repository) = repository {
@@ -235,7 +235,7 @@ pub async fn usage<'e>(
 
 /// The repositories that have entries, for the size limit's cleanup.
 pub async fn repositories_with_caches<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     after: RepoId,
     limit: u32,
 ) -> Result<Vec<RepoId>, StoreError> {

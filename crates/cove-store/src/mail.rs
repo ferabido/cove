@@ -3,7 +3,7 @@
 //! The rules are in `cove-core`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -12,7 +12,7 @@ use crate::time::Timestamp;
 
 /// The explicit choices of a user as `(class, enabled)`.
 pub async fn preferences<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<(String, bool)>, StoreError> {
     let rows =
@@ -70,7 +70,7 @@ pub struct EmailRow {
 
 /// The addresses of a user, the primary one first.
 pub async fn emails<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<EmailRow>, StoreError> {
     let rows = sqlx::query_as(
@@ -85,7 +85,7 @@ pub async fn emails<'e>(
 
 /// One address by id.
 pub async fn email<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<EmailRow>, StoreError> {
     let row = sqlx::query_as(
@@ -100,7 +100,7 @@ pub async fn email<'e>(
 
 /// The address with this lowercase text, whoever has it.
 pub async fn email_by_lower<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_email: &str,
 ) -> Result<Option<EmailRow>, StoreError> {
     let row = sqlx::query_as(
@@ -233,7 +233,7 @@ pub async fn unverify_primary(tx: &mut WriteTx, user: UserId) -> Result<(), Stor
 
 /// How many addresses a user has.
 pub async fn email_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT COUNT(*) FROM user_emails WHERE user_id = $1")
@@ -246,7 +246,7 @@ pub async fn email_count<'e>(
 /// The verified address a message to `lower_email` may go to, with the account state: `(user, address id,
 /// address as given, state)`. `None` when no user has this address verified.
 pub async fn verified_owner<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_email: &str,
 ) -> Result<Option<(UserId, i64, String, String)>, StoreError> {
     let row = sqlx::query_as(
@@ -267,11 +267,11 @@ pub async fn verified_names<'e, E>(
     lower_emails: &[String],
 ) -> Result<Vec<(String, String, String)>, StoreError>
 where
-    E: Executor<'e, Database = Sqlite> + Copy,
+    E: Executor<'e, Database = Db> + Copy,
 {
     let mut found = Vec::new();
     for chunk in lower_emails.chunks(200) {
-        let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+        let mut query = sqlx::QueryBuilder::<Db>::new(
             "SELECT e.lower_email, u.name, u.display_name FROM user_emails e JOIN users u ON u.id = e.user_id \
              WHERE e.verified_at IS NOT NULL AND u.kind = 'user' AND u.state = 'active' AND e.lower_email IN (",
         );
@@ -333,7 +333,7 @@ pub async fn insert_token(
 
 /// The token with this hash, used or expired too.
 pub async fn token<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     token_hash: &str,
 ) -> Result<Option<TokenRow>, StoreError> {
     let row = sqlx::query_as(

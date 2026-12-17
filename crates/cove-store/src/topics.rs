@@ -1,6 +1,6 @@
 //! The `repository_topics` table (migration `0127_topics.sql`).
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -11,7 +11,7 @@ use crate::time::Timestamp;
 
 /// The topics of a repository, by name.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Vec<String>, StoreError> {
     Ok(
@@ -70,10 +70,10 @@ pub struct Search<'a> {
 
 /// Topics of the repositories the reader may see, by name.
 pub async fn search<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     search: &Search<'_>,
 ) -> Result<Vec<TopicRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT t.topic AS topic, COUNT(*) AS repositories FROM repository_topics t \
          JOIN repositories r ON r.id = t.repository_id JOIN users u ON u.id = r.owner_id WHERE 1 = 1",
     );

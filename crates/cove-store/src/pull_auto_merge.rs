@@ -3,7 +3,7 @@
 //! The rows only. When a schedule is due and what a merge needs is decided in `cove_core::pulls`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};
@@ -86,7 +86,7 @@ pub async fn upsert(tx: &mut WriteTx, new: &NewAutoMerge<'_>) -> Result<(), Stor
 
 /// The schedule of a pull request.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Option<AutoMergeRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -125,7 +125,7 @@ pub async fn note_attempt(
 
 /// The scheduled pull requests of `repo` whose tracked head is `commit` (open ones only).
 pub async fn scheduled_with_head<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     commit: &str,
 ) -> Result<Vec<IssueId>, StoreError> {
@@ -141,14 +141,14 @@ pub async fn scheduled_with_head<'e>(
 
 /// The scheduled pull requests among `issues`.
 pub async fn scheduled_among<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issues: &[IssueId],
 ) -> Result<Vec<IssueId>, StoreError> {
     if issues.is_empty() {
         return Ok(Vec::new());
     }
     let mut query =
-        sqlx::QueryBuilder::<Sqlite>::new("SELECT issue_id FROM pull_auto_merges WHERE issue_id IN (");
+        sqlx::QueryBuilder::<Db>::new("SELECT issue_id FROM pull_auto_merges WHERE issue_id IN (");
     let mut list = query.separated(", ");
     for id in issues {
         list.push_bind(*id);

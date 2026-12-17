@@ -5,7 +5,7 @@
 //! `cove_core::actions::runs` and `cove_core::actions::tasks`; this module stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{ActionJobId, ActionRunId, ActionTaskId, RepoId, RunnerId, UserId};
@@ -130,10 +130,10 @@ pub async fn insert_run(tx: &mut WriteTx, run: &NewRun<'_>) -> Result<(ActionRun
 
 /// The run with this id.
 pub async fn get_run<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ActionRunId,
 ) -> Result<Option<RunRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(RUN_COLUMNS)
         .push(" FROM action_runs WHERE id = ")
@@ -143,11 +143,11 @@ pub async fn get_run<'e>(
 
 /// The run of a repository by its number.
 pub async fn get_run_by_number<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     number: i64,
 ) -> Result<Option<RunRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(RUN_COLUMNS)
         .push(" FROM action_runs WHERE repository_id = ")
@@ -176,13 +176,13 @@ pub struct RunFilter {
 
 /// The runs of a repository, newest first (by id), after `after`.
 pub async fn list_runs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     filter: &RunFilter,
     after: Option<ActionRunId>,
     limit: u32,
 ) -> Result<Vec<RunRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(RUN_COLUMNS)
         .push(" FROM action_runs WHERE repository_id = ")
@@ -214,12 +214,12 @@ pub async fn list_runs<'e>(
 
 /// The most recent run of a workflow (for the badge), optionally for one reference.
 pub async fn latest_run_of_workflow<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     workflow_file: &str,
     git_ref: Option<&str>,
 ) -> Result<Option<RunRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(RUN_COLUMNS)
         .push(" FROM action_runs WHERE repository_id = ")
@@ -292,11 +292,11 @@ pub async fn approve_run(
 
 /// The runs of a concurrency group of a repository that are not done, newest first.
 pub async fn open_runs_of_group<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     group: &str,
 ) -> Result<Vec<RunRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(RUN_COLUMNS)
         .push(" FROM action_runs WHERE repository_id = ")
@@ -400,10 +400,10 @@ pub async fn insert_job(tx: &mut WriteTx, job: &NewJob<'_>) -> Result<ActionJobI
 
 /// The job with this id.
 pub async fn get_job<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ActionJobId,
 ) -> Result<Option<JobRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(JOB_COLUMNS)
         .push(" FROM action_jobs WHERE id = ")
@@ -413,10 +413,10 @@ pub async fn get_job<'e>(
 
 /// The jobs of a run, in the order they were planned.
 pub async fn jobs_of_run<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     run: ActionRunId,
 ) -> Result<Vec<JobRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(JOB_COLUMNS)
         .push(" FROM action_jobs WHERE run_id = ")
@@ -427,13 +427,13 @@ pub async fn jobs_of_run<'e>(
 
 /// The jobs of several runs, for a page of runs.
 pub async fn jobs_of_runs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     runs: &[ActionRunId],
 ) -> Result<Vec<JobRow>, StoreError> {
     if runs.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(JOB_COLUMNS)
         .push(" FROM action_jobs WHERE run_id IN (");
@@ -502,7 +502,7 @@ pub struct WaitingJob {
 
 /// The jobs waiting for a runner, oldest first.
 pub async fn waiting_jobs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     limit: u32,
 ) -> Result<Vec<WaitingJob>, StoreError> {
     Ok(sqlx::query_as(
@@ -611,10 +611,10 @@ pub async fn insert_task(tx: &mut WriteTx, task: &NewTask<'_>) -> Result<ActionT
 
 /// The task with this id.
 pub async fn get_task<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ActionTaskId,
 ) -> Result<Option<TaskRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TASK_COLUMNS)
         .push(" FROM action_tasks WHERE id = ")
@@ -624,10 +624,10 @@ pub async fn get_task<'e>(
 
 /// The task whose job token has this hash.
 pub async fn get_task_by_token<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     hash: &str,
 ) -> Result<Option<TaskRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TASK_COLUMNS)
         .push(" FROM action_tasks WHERE token_hash = ")
@@ -668,13 +668,13 @@ pub async fn touch_task(tx: &mut WriteTx, id: ActionTaskId, now: Timestamp) -> R
 
 /// The runners among `ids` that run a task.
 pub async fn busy_runners<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[RunnerId],
 ) -> Result<Vec<RunnerId>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT DISTINCT runner_id FROM action_tasks WHERE status = 'running' AND runner_id IN (",
     );
     let mut list = query.separated(", ");
@@ -687,11 +687,11 @@ pub async fn busy_runners<'e>(
 
 /// Running tasks whose runner has not reported since `before`, oldest first.
 pub async fn stale_tasks<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<TaskRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TASK_COLUMNS)
         .push(" FROM action_tasks WHERE status = 'running' AND last_seen_at < ")
@@ -703,11 +703,11 @@ pub async fn stale_tasks<'e>(
 
 /// Running tasks that started before `before`, oldest first.
 pub async fn endless_tasks<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<TaskRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TASK_COLUMNS)
         .push(" FROM action_tasks WHERE status = 'running' AND started_at < ")
@@ -719,11 +719,11 @@ pub async fn endless_tasks<'e>(
 
 /// Jobs that have waited for a runner since before `before`.
 pub async fn abandoned_jobs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<JobRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(JOB_COLUMNS)
         .push(" FROM action_jobs WHERE status = 'waiting' AND created_at < ")
@@ -822,7 +822,7 @@ pub async fn delete_steps_from(
 
 /// The steps of a task in display order.
 pub async fn steps_of_task<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     task: ActionTaskId,
 ) -> Result<Vec<StepRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -875,7 +875,7 @@ pub async fn set_outputs(
 
 /// The names of the outputs a task has.
 pub async fn output_names<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     task: ActionTaskId,
 ) -> Result<Vec<String>, StoreError> {
     Ok(
@@ -888,7 +888,7 @@ pub async fn output_names<'e>(
 
 /// The outputs of the current task of every job of a run: `(job key, name, value)`.
 pub async fn outputs_of_run<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     run: ActionRunId,
 ) -> Result<Vec<(String, String, String)>, StoreError> {
     Ok(sqlx::query_as(

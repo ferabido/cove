@@ -13,7 +13,7 @@
 //! organization that owns it, their teams' levels per unit). The `*_with_grants` functions and
 //! [`list`] read both in one query, for the user passed as `viewer` (the SQL is in `crate::grants`).
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -216,7 +216,7 @@ pub async fn insert(tx: &mut WriteTx, repo: &NewRepo<'_>) -> Result<RepoId, Stor
 
 /// Whether `owner` has a repository named `lower_name` other than `except`.
 pub async fn name_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
     lower_name: &str,
     except: Option<RepoId>,
@@ -246,7 +246,7 @@ pub async fn set_languages(tx: &mut WriteTx, id: RepoId, languages: &str) -> Res
 
 /// The repository with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: RepoId,
 ) -> Result<Option<RepoRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -265,7 +265,7 @@ pub async fn get<'e>(
 /// redirects to ([`add_redirect`]). The row has the current names; the caller sees a redirect by comparing
 /// them with what it asked for. One query.
 pub async fn get_by_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner_lower_name: &str,
     lower_name: &str,
 ) -> Result<Option<RepoRow>, StoreError> {
@@ -284,7 +284,7 @@ pub async fn get_by_name<'e>(
 
 /// [`get`] with the grants of `viewer` on the repository, in one query.
 pub async fn get_with_grants<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: RepoId,
     viewer: Option<UserId>,
 ) -> Result<Option<RepoWithGrants>, StoreError> {
@@ -304,7 +304,7 @@ pub async fn get_with_grants<'e>(
 
 /// [`get_by_name`] (redirects included) with the grants of `viewer` on the repository, in one query.
 pub async fn get_by_name_with_grants<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner_lower_name: &str,
     lower_name: &str,
     viewer: Option<UserId>,
@@ -365,7 +365,7 @@ pub async fn delete_redirect(tx: &mut WriteTx, owner: UserId, lower_name: &str) 
 /// The old names that lead to `repository`, as `(owner's lowercase name, lowercase name)`, ordered; at
 /// most `limit`.
 pub async fn redirects_to<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     limit: u32,
 ) -> Result<Vec<(String, String)>, StoreError> {
@@ -484,7 +484,7 @@ pub async fn set_pull_requests_enabled(
 
 /// How many repositories `owner` owns.
 pub async fn count_owned<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -545,7 +545,7 @@ pub async fn update_features(
 
 /// The merge settings of the pull requests unit: the allowed styles (comma separated) and the default.
 pub async fn get_pull_merge_settings<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: RepoId,
 ) -> Result<Option<(String, String)>, StoreError> {
     Ok(sqlx::query_as::<_, (String, String)>(
@@ -693,7 +693,7 @@ pub struct ListRepos<'a> {
 
 /// Repositories ordered by lowercase name, then id, each with the grants of `filter.viewer`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
     list_in(executor, filter, None, None).await
@@ -701,7 +701,7 @@ pub async fn list<'e>(
 
 /// [`list`] restricted to the direct forks of `parent`.
 pub async fn list_forks<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     parent: RepoId,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
@@ -711,7 +711,7 @@ pub async fn list_forks<'e>(
 /// [`list`] restricted to the repositories the team `team` covers (all of its organization's, or those
 /// in its list).
 pub async fn list_of_team<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     team: TeamId,
     filter: &ListRepos<'_>,
 ) -> Result<Vec<RepoWithGrants>, StoreError> {
@@ -719,7 +719,7 @@ pub async fn list_of_team<'e>(
 }
 
 async fn list_in<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListRepos<'_>,
     team: Option<TeamId>,
     fork_of: Option<RepoId>,
@@ -768,9 +768,9 @@ async fn list_in<'e>(
 /// The start of a query for [`RepoWithGrants`] rows: `SELECT` of the columns and of the grants of
 /// `viewer`, `FROM repositories r JOIN users u`, and `WHERE 1 = 1` for the conditions to follow. Shared by
 /// [`list`] and the discovery searches.
-pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite> {
+pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Db> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT {REPO_COLUMNS}, "));
+    let mut query = QueryBuilder::<Db>::new(format!("SELECT {REPO_COLUMNS}, "));
     push_grant_columns(&mut query, viewer);
     query.push(" FROM repositories r JOIN users u ON u.id = r.owner_id WHERE 1 = 1");
     query
@@ -779,9 +779,9 @@ pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Sqlite>
 /// [`select_with_grants`] over the repositories `starred_by` starred, with the time of the star as
 /// `starred_at` (`FROM repository_stars s JOIN repositories r JOIN users u`); conditions and the order
 /// follow.
-pub(crate) fn select_starred(viewer: Option<UserId>, starred_by: UserId) -> QueryBuilder<Sqlite> {
+pub(crate) fn select_starred(viewer: Option<UserId>, starred_by: UserId) -> QueryBuilder<Db> {
     let mut query =
-        QueryBuilder::<Sqlite>::new(format!("SELECT {REPO_COLUMNS}, s.created_at AS starred_at, "));
+        QueryBuilder::<Db>::new(format!("SELECT {REPO_COLUMNS}, s.created_at AS starred_at, "));
     push_grant_columns(&mut query, viewer);
     query
         .push(
@@ -802,14 +802,14 @@ pub(crate) fn select_starred(viewer: Option<UserId>, starred_by: UserId) -> Quer
 /// public repositories of public owners.
 // Owner visibility ported from Gitea (MIT), models/organization/org.go (`HasOrgOrUserVisible`), see
 // THIRD-PARTY-NOTICES.md.
-pub(crate) fn push_visibility(query: &mut QueryBuilder<Sqlite>, visible: Visible, only: Option<&[RepoId]>) {
+pub(crate) fn push_visibility(query: &mut QueryBuilder<Db>, visible: Visible, only: Option<&[RepoId]>) {
     push_visibility_for(query, visible, only, TeamUnit::Code);
 }
 
 /// [`push_visibility`] where a team grants sight through its access to `team_unit` (the issue lists: a
 /// team with issues access sees the issues of a private repository even without access to its code).
 pub(crate) fn push_visibility_for(
-    query: &mut QueryBuilder<Sqlite>,
+    query: &mut QueryBuilder<Db>,
     visible: Visible,
     only: Option<&[RepoId]>,
     team_unit: TeamUnit,
@@ -857,7 +857,7 @@ pub(crate) fn push_visibility_for(
 /// The grants of `viewer` on the repository `id` (all false when there is no such repository or no
 /// viewer), for a row read without them.
 pub async fn grants<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: RepoId,
     viewer: Option<UserId>,
 ) -> Result<RepoGrants, StoreError> {

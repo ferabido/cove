@@ -1,7 +1,7 @@
 //! The table `action_task_logs` (migration `0143`): the lines of a task's log.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::ActionTaskId;
@@ -64,7 +64,7 @@ pub async fn set_length(
 
 /// Up to `limit` lines from index `from` on.
 pub async fn range<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     task: ActionTaskId,
     from: i64,
     limit: u32,
@@ -82,7 +82,7 @@ pub async fn range<'e>(
 
 /// The last `limit` lines, in order.
 pub async fn tail<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     task: ActionTaskId,
     limit: u32,
 ) -> Result<Vec<LogLine>, StoreError> {
@@ -99,7 +99,7 @@ pub async fn tail<'e>(
 
 /// Lines that contain `needle` (case-insensitive for ASCII), from index `from` on, in order.
 pub async fn search<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     task: ActionTaskId,
     needle: &str,
     from: i64,

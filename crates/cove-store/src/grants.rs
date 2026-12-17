@@ -10,7 +10,7 @@
 //! `{org}` (a column) and `{user}` (bound once per use), so every definition exists once.
 
 use sqlx::QueryBuilder;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::ids::UserId;
 
@@ -127,7 +127,7 @@ macro_rules! team_reads_unit_sql {
 
 /// Appends `template` with `{org}` replaced by `org` and each `{user}` bound to `user`. Only constants
 /// reach the SQL text; the user is always bound.
-fn push_template(query: &mut QueryBuilder<Sqlite>, template: &str, org: &str, user: Option<UserId>) {
+fn push_template(query: &mut QueryBuilder<Db>, template: &str, org: &str, user: Option<UserId>) {
     let text = template.replace("{org}", org);
     let mut parts = text.split("{user}");
     if let Some(first) = parts.next() {
@@ -140,7 +140,7 @@ fn push_template(query: &mut QueryBuilder<Sqlite>, template: &str, org: &str, us
 
 /// Appends [`grant_columns!`] for repositories `r` and the bound user `viewer`, for queries built at run
 /// time.
-pub(crate) fn push_grant_columns(query: &mut QueryBuilder<Sqlite>, viewer: Option<UserId>) {
+pub(crate) fn push_grant_columns(query: &mut QueryBuilder<Db>, viewer: Option<UserId>) {
     push_template(
         query,
         grant_columns!("r.id", "{org}", "{user}"),
@@ -150,20 +150,20 @@ pub(crate) fn push_grant_columns(query: &mut QueryBuilder<Sqlite>, viewer: Optio
 }
 
 /// Appends `org_owner_sql!` for the organization `org_column` and the bound user.
-pub(crate) fn push_org_owner(query: &mut QueryBuilder<Sqlite>, org_column: &'static str, user: UserId) {
+pub(crate) fn push_org_owner(query: &mut QueryBuilder<Db>, org_column: &'static str, user: UserId) {
     query.push(" ");
     push_template(query, org_owner_sql!("{org}", "{user}"), org_column, Some(user));
 }
 
 /// Appends `org_member_sql!` for the organization `org_column` and the bound user.
-pub(crate) fn push_org_member(query: &mut QueryBuilder<Sqlite>, org_column: &'static str, user: UserId) {
+pub(crate) fn push_org_member(query: &mut QueryBuilder<Db>, org_column: &'static str, user: UserId) {
     query.push(" ");
     push_template(query, org_member_sql!("{org}", "{user}"), org_column, Some(user));
 }
 
 /// Appends `team_reads_unit_sql!` for repositories `r` and the bound user. `unit` is the team's unit
 /// (`code`, `issues`, `pull_requests`).
-pub(crate) fn push_team_reads_unit(query: &mut QueryBuilder<Sqlite>, user: UserId, unit: TeamUnit) {
+pub(crate) fn push_team_reads_unit(query: &mut QueryBuilder<Db>, user: UserId, unit: TeamUnit) {
     query.push(" ");
     let template = match unit {
         TeamUnit::Code => team_reads_unit_sql!("unit_code", "r.id", "{org}", "{user}"),
@@ -186,7 +186,7 @@ pub enum TeamUnit {
 
 /// Appends `<owner> AS viewer_owner, <member> AS viewer_member` for organizations `u` and the bound
 /// viewer (the columns of `crate::orgs::OrgRow`).
-pub(crate) fn push_org_viewer_columns(query: &mut QueryBuilder<Sqlite>, viewer: Option<UserId>) {
+pub(crate) fn push_org_viewer_columns(query: &mut QueryBuilder<Db>, viewer: Option<UserId>) {
     query.push(" ");
     push_template(
         query,

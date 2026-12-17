@@ -4,7 +4,7 @@
 //! Rules (parsing, validation, who may do what) live in `cove_core::ssh_keys`; this module only stores and
 //! finds rows. The unique index on the fingerprint makes a key unique across the whole instance.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -89,7 +89,7 @@ pub async fn insert_user_key(tx: &mut WriteTx, key: &NewUserKey<'_>) -> Result<S
 
 /// The keys of a user that come from an authentication source: id, fingerprint and canonical text.
 pub async fn list_of_user_and_source<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     source: i64,
 ) -> Result<Vec<(SshKeyId, String, String)>, StoreError> {
@@ -105,7 +105,7 @@ pub async fn list_of_user_and_source<'e>(
 
 /// Whether any key (of a user or a repository) has this fingerprint.
 pub async fn fingerprint_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     fingerprint: &str,
 ) -> Result<bool, StoreError> {
     let taken = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ssh_keys WHERE fingerprint = $1)")
@@ -117,7 +117,7 @@ pub async fn fingerprint_taken<'e>(
 
 /// The key with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: SshKeyId,
 ) -> Result<Option<SshKeyRow>, StoreError> {
     let row = sqlx::query_as(
@@ -132,7 +132,7 @@ pub async fn get<'e>(
 
 /// The number of keys of a user.
 pub async fn count_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<i64, StoreError> {
     let count = sqlx::query_scalar("SELECT COUNT(*) FROM ssh_keys WHERE kind = 'user' AND user_id = $1")
@@ -164,11 +164,11 @@ pub struct ListKeys {
 
 /// A user's keys ordered by id.
 pub async fn list_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListKeys,
 ) -> Result<Vec<SshKeyRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
+    let mut query = QueryBuilder::<Db>::new(format!(
         "SELECT {COLUMNS} FROM ssh_keys WHERE kind = 'user' AND user_id = "
     ));
     query.push_bind(filter.user);
@@ -195,7 +195,7 @@ pub struct UserKeyCandidate {
 
 /// The user key with this fingerprint, with its owner. Deploy keys are not found here.
 pub async fn find_user_key<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     fingerprint: &str,
 ) -> Result<Option<UserKeyCandidate>, StoreError> {
     let row = sqlx::query_as(
@@ -278,7 +278,7 @@ pub async fn insert_deploy_key(tx: &mut WriteTx, key: &NewDeployKey<'_>) -> Resu
 
 /// The number of deploy keys of a repository.
 pub async fn count_of_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<i64, StoreError> {
     let count =
@@ -302,11 +302,11 @@ pub struct ListDeployKeys {
 
 /// A repository's deploy keys ordered by id.
 pub async fn list_of_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListDeployKeys,
 ) -> Result<Vec<SshKeyRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
+    let mut query = QueryBuilder::<Db>::new(format!(
         "SELECT {COLUMNS} FROM ssh_keys WHERE kind = 'deploy' AND repository_id = "
     ));
     query.push_bind(filter.repository);
@@ -321,7 +321,7 @@ pub async fn list_of_repository<'e>(
 
 /// The deploy key with this fingerprint.
 pub async fn find_deploy_key<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     fingerprint: &str,
 ) -> Result<Option<SshKeyRow>, StoreError> {
     let row = sqlx::query_as(

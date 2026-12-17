@@ -3,7 +3,7 @@
 //! The bytes are not here: an object is named by its SHA-256 (the LFS "oid") and lives in the object store.
 //! Who may read or write is decided in `cove-core`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -48,7 +48,7 @@ pub async fn insert(
 
 /// The object `oid` of a repository.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     oid: &str,
 ) -> Result<Option<LfsObjectRow>, StoreError> {
@@ -63,14 +63,14 @@ pub async fn get<'e>(
 
 /// Which of `oids` the repository holds, with their sizes.
 pub async fn get_many<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     oids: &[String],
 ) -> Result<Vec<LfsObjectRow>, StoreError> {
     if oids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT repository_id, oid, size, created_at FROM lfs_objects WHERE repository_id = ",
     );
     query.push_bind(repo).push(" AND oid IN (");
@@ -84,7 +84,7 @@ pub async fn get_many<'e>(
 
 /// The objects of a repository by oid after `after` (exclusive), at most `limit`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     after: Option<&str>,
     limit: u32,
@@ -102,7 +102,7 @@ pub async fn list<'e>(
 
 /// The number of objects and their total size in bytes, for the quota and the settings page.
 pub async fn totals<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<(i64, i64), StoreError> {
     Ok(
@@ -125,7 +125,7 @@ pub async fn delete(tx: &mut WriteTx, repo: RepoId, oid: &str) -> Result<bool, S
 
 /// Whether any repository holds the object `oid`.
 pub async fn oid_in_use<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     oid: &str,
 ) -> Result<bool, StoreError> {
     Ok(
@@ -196,7 +196,7 @@ pub async fn lock(
 
 /// The lock on `path`.
 pub async fn lock_by_path<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     path: &str,
 ) -> Result<Option<LfsLockRow>, StoreError> {
@@ -213,7 +213,7 @@ pub async fn lock_by_path<'e>(
 
 /// The lock `id` of a repository.
 pub async fn lock_by_id<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     id: i64,
 ) -> Result<Option<LfsLockRow>, StoreError> {
@@ -230,13 +230,13 @@ pub async fn lock_by_id<'e>(
 
 /// The locks of a repository by id after `after` (exclusive), at most `limit`; `path` narrows to one path.
 pub async fn locks<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     path: Option<&str>,
     after: i64,
     limit: u32,
 ) -> Result<Vec<LfsLockRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         lock_columns!(),
         " FROM lfs_locks WHERE repository_id = "
@@ -261,7 +261,7 @@ pub async fn unlock(tx: &mut WriteTx, repo: RepoId, id: i64) -> Result<bool, Sto
 
 /// The locks that hold one of `paths` (for the check of a push), at most `limit`.
 pub async fn locks_on_paths<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     paths: &[String],
     limit: u32,
@@ -269,7 +269,7 @@ pub async fn locks_on_paths<'e>(
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         lock_columns!(),
         " FROM lfs_locks WHERE repository_id = "
@@ -285,7 +285,7 @@ pub async fn locks_on_paths<'e>(
 
 /// How many locks a repository has.
 pub async fn lock_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -298,7 +298,7 @@ pub async fn lock_count<'e>(
 
 /// The repositories that hold at least one object.
 pub async fn repositories<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<Vec<RepoId>, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT DISTINCT repository_id FROM lfs_objects ORDER BY repository_id")

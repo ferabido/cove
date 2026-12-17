@@ -7,7 +7,7 @@
 //! `users.lower_name` holds for both kinds (check with [`crate::users::name_taken`]). Rows are read with
 //! what one user (the viewer) holds on the organization: owning it, being a member.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -100,7 +100,7 @@ pub async fn insert(tx: &mut WriteTx, org: &NewOrg<'_>) -> Result<UserId, StoreE
 
 /// The organization with this id, read for `viewer`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: UserId,
     viewer: Option<UserId>,
 ) -> Result<Option<OrgRow>, StoreError> {
@@ -119,7 +119,7 @@ pub async fn get<'e>(
 /// The organization with this lowercase name, read for `viewer`. Old names of a renamed organization lead
 /// to it ([`add_owner_redirect`]); the row has the current name.
 pub async fn get_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
     viewer: Option<UserId>,
 ) -> Result<Option<OrgRow>, StoreError> {
@@ -195,7 +195,7 @@ pub async fn delete(tx: &mut WriteTx, id: UserId) -> Result<(), StoreError> {
 
 /// Whether the owner `id` owns at least one repository.
 pub async fn has_repositories<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: UserId,
 ) -> Result<bool, StoreError> {
     let has = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM repositories WHERE owner_id = $1)")
@@ -221,7 +221,7 @@ pub async fn add_owner(
 
 /// Whether `user` owns the organization `org`.
 pub async fn is_owner<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -246,7 +246,7 @@ pub struct Membership {
 
 /// What `user` holds on the organization `org` (all false for a user as `org`). One query.
 pub async fn membership<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<Membership, StoreError> {
@@ -310,7 +310,7 @@ pub enum OrgsVisible {
 
 /// Appends the conditions that restrict a query over `users u` (organizations) to what an actor may
 /// see: the SQL twin of `cove_core::orgs::policy::sees`.
-pub(crate) fn push_org_visibility(query: &mut QueryBuilder<Sqlite>, visible: OrgsVisible) {
+pub(crate) fn push_org_visibility(query: &mut QueryBuilder<Db>, visible: OrgsVisible) {
     match visible {
         OrgsVisible::All => {}
         OrgsVisible::Public => {
@@ -326,8 +326,8 @@ pub(crate) fn push_org_visibility(query: &mut QueryBuilder<Sqlite>, visible: Org
 
 /// The start of a query for [`OrgRow`] rows of organizations read for `viewer`, with `WHERE` and the
 /// kind for the conditions to follow. Shared by [`list`] and the discovery search.
-pub(crate) fn select_orgs(viewer: Option<UserId>) -> QueryBuilder<Sqlite> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+pub(crate) fn select_orgs(viewer: Option<UserId>) -> QueryBuilder<Db> {
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT u.id, u.name, u.lower_name, u.display_name, u.description, u.website, u.visibility, \
          u.created_at, u.updated_at,",
     );
@@ -357,7 +357,7 @@ pub struct ListOrgs<'a> {
 
 /// Organizations ordered by lowercase name.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListOrgs<'_>,
 ) -> Result<Vec<OrgRow>, StoreError> {
     let mut query = select_orgs(filter.viewer);
@@ -412,13 +412,13 @@ pub struct OrgMemberRow {
 /// The members of `org` ordered by lowercase name, after the name `after`; only public memberships when
 /// `public_only`; at most `limit`.
 pub async fn list_members<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     public_only: bool,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<OrgMemberRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT u.id, u.name, u.lower_name, u.display_name, m.is_public, ",
         org_owner_sql!("m.organization_id", "m.user_id"),
         " AS is_owner, m.created_at FROM organization_members m JOIN users u ON u.id = m.user_id \
@@ -439,7 +439,7 @@ pub async fn list_members<'e>(
 
 /// Whether the membership of `user` in `org` is public (`None`: no member).
 pub async fn member_is_public<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<Option<bool>, StoreError> {

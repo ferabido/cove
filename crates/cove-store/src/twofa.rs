@@ -5,7 +5,7 @@
 //! finds rows. Secret values (challenge tokens, recovery codes) are seen here as hashes only.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -41,7 +41,7 @@ impl std::fmt::Debug for TotpRow {
 
 /// The TOTP row of a user.
 pub async fn get_totp<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<TotpRow>, StoreError> {
     let row = sqlx::query_as(
@@ -164,7 +164,7 @@ pub async fn use_recovery_code(
 
 /// How many recovery codes of a user are unused.
 pub async fn count_unused_recovery_codes<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<i64, StoreError> {
     let count =
@@ -225,7 +225,7 @@ pub async fn insert_challenge(
 
 /// The pending sign-in whose token hashes to `token_hash`.
 pub async fn find_challenge<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     token_hash: &str,
 ) -> Result<Option<ChallengeRow>, StoreError> {
     let row = sqlx::query_as(
@@ -354,7 +354,7 @@ pub async fn insert_credential(tx: &mut WriteTx, credential: &NewCredential<'_>)
 
 /// The credentials of a user, oldest first.
 pub async fn list_credentials<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<CredentialRow>, StoreError> {
     let rows = sqlx::query_as(credential_select!("WHERE user_id = $1 ORDER BY id"))
@@ -366,7 +366,7 @@ pub async fn list_credentials<'e>(
 
 /// The credential an authenticator knows by this credential id.
 pub async fn find_credential<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     credential_id: &[u8],
 ) -> Result<Option<CredentialRow>, StoreError> {
     let row = sqlx::query_as(credential_select!("WHERE credential_id = $1"))
@@ -378,7 +378,7 @@ pub async fn find_credential<'e>(
 
 /// The credential with this id.
 pub async fn get_credential<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<CredentialRow>, StoreError> {
     let row = sqlx::query_as(credential_select!("WHERE id = $1"))
@@ -495,7 +495,7 @@ pub async fn take_ceremony(tx: &mut WriteTx, token_hash: &str) -> Result<Option<
 
 /// Whether the user has a second factor: a confirmed TOTP secret or a registered credential.
 pub async fn has_second_factor<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<bool, StoreError> {
     let has = sqlx::query_scalar(

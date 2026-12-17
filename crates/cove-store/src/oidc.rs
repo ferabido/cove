@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, Row};
 
 use crate::error::StoreError;
@@ -68,7 +68,7 @@ macro_rules! key_columns {
 
 /// The active key of `algorithm`, if there is one.
 pub async fn active_key<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     algorithm: &str,
 ) -> Result<Option<KeyRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -83,7 +83,7 @@ pub async fn active_key<'e>(
 
 /// Every key, the active one first, then the retired ones, the most recently retired first.
 pub async fn list_keys<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<Vec<KeyRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
         "SELECT ",
@@ -136,7 +136,7 @@ pub async fn delete_retired_keys(tx: &mut WriteTx, cutoff: Timestamp) -> Result<
 
 /// Active key and retired keys retired after `cutoff`: what the key set publishes. The active key first.
 pub async fn published_keys<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     cutoff: Timestamp,
 ) -> Result<Vec<KeyRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -153,7 +153,7 @@ pub async fn published_keys<'e>(
 /// The organization and team names of a user's memberships: one `(organization, team)` pair per team the
 /// user is in, ordered by organization and team name.
 pub async fn memberships<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<(String, String)>, StoreError> {
     let rows = sqlx::query(

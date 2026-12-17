@@ -3,7 +3,7 @@
 //! Both have the same shape; `Kind` picks the table. A secret's `value` is sealed by the caller.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use super::Scope;
 use crate::error::StoreError;
@@ -61,7 +61,7 @@ impl ConfigRow {
     }
 }
 
-fn scope_filter(query: &mut sqlx::QueryBuilder<Sqlite>, scope: Scope) {
+fn scope_filter(query: &mut sqlx::QueryBuilder<Db>, scope: Scope) {
     let (kind, owner, repository) = scope.columns();
     query.push(" WHERE scope = ").push_bind(kind);
     if let Some(owner) = owner {
@@ -74,13 +74,13 @@ fn scope_filter(query: &mut sqlx::QueryBuilder<Sqlite>, scope: Scope) {
 
 /// The entries of exactly `scope`, by name, after `after`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kind: Kind,
     scope: Scope,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<ConfigRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query.push(COLUMNS).push(" FROM ").push(kind.table());
     scope_filter(&mut query, scope);
     if let Some(after) = after {
@@ -92,12 +92,12 @@ pub async fn list<'e>(
 
 /// One entry of exactly `scope`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kind: Kind,
     scope: Scope,
     name: &str,
 ) -> Result<Option<ConfigRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query.push(COLUMNS).push(" FROM ").push(kind.table());
     scope_filter(&mut query, scope);
     query.push(" AND name = ").push_bind(name.to_owned());
@@ -116,7 +116,7 @@ pub async fn upsert(
 ) -> Result<bool, StoreError> {
     let existing = get(&mut *tx, kind, scope, name).await?;
     if let Some(row) = existing {
-        let mut query = sqlx::QueryBuilder::<Sqlite>::new("UPDATE ");
+        let mut query = sqlx::QueryBuilder::<Db>::new("UPDATE ");
         query
             .push(kind.table())
             .push(" SET value = ")
@@ -131,7 +131,7 @@ pub async fn upsert(
         return Ok(false);
     }
     let (scope_name, owner, repository) = scope.columns();
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("INSERT INTO ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("INSERT INTO ");
     query
         .push(kind.table())
         .push(" (scope, owner_id, repository_id, name, value, description, created_at, updated_at) VALUES (")
@@ -157,7 +157,7 @@ pub async fn upsert(
 
 /// Deletes an entry; returns whether there was one.
 pub async fn delete(tx: &mut WriteTx, kind: Kind, scope: Scope, name: &str) -> Result<bool, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("DELETE FROM ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("DELETE FROM ");
     query.push(kind.table());
     scope_filter(&mut query, scope);
     query.push(" AND name = ").push_bind(name.to_owned());
@@ -167,12 +167,12 @@ pub async fn delete(tx: &mut WriteTx, kind: Kind, scope: Scope, name: &str) -> R
 /// Every entry that applies to a repository (its own, its owner's and the instance's), the widest scope
 /// first: a caller that inserts them in order lets the narrowest win.
 pub async fn effective<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kind: Kind,
     repository: RepoId,
     owner: UserId,
 ) -> Result<Vec<ConfigRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM ")

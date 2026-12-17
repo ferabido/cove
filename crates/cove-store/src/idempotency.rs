@@ -2,7 +2,7 @@
 //! reference to what they created. The rules live in `cove-core`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;
@@ -27,7 +27,7 @@ pub struct NewKey<'a> {
 
 /// The id a still valid key refers to.
 pub async fn find<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     actor: &str,
     tool: &str,
     key: &str,

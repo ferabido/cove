@@ -6,7 +6,7 @@
 //! labels and timeline are the issue's (`issues.rs`); this module stores only what is specific. What the
 //! rows mean (states, permissions, which timeline kinds exist) is decided in `cove_core::pulls`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -121,7 +121,7 @@ pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreErr
 
 /// The pull request part of an issue; `None` for an issue that is none.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Option<PullRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -137,13 +137,13 @@ pub async fn get<'e>(
 
 /// The pull request parts of these issues, in one query.
 pub async fn get_many<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issues: &[IssueId],
 ) -> Result<Vec<PullRow>, StoreError> {
     if issues.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(PULL_COLUMNS)
         .push(" FROM pull_requests p WHERE p.issue_id IN (");
@@ -159,7 +159,7 @@ pub async fn get_many<'e>(
 /// branch is when the head lives in `repo` too (the head of a cross-repository pull request moves with
 /// pushes to its own repository: [`open_with_head_in`]).
 pub async fn open_touching<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     branches: &[String],
     limit: u32,
@@ -167,7 +167,7 @@ pub async fn open_touching<'e>(
     if branches.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(PULL_COLUMNS)
         .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.repository_id = ")
@@ -191,7 +191,7 @@ pub async fn open_touching<'e>(
 /// The open cross-repository pull requests (of any base repository) whose head branch lives in
 /// `head_repo` and is one of `branches`.
 pub async fn open_with_head_in<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     head_repo: RepoId,
     branches: &[String],
     limit: u32,
@@ -199,7 +199,7 @@ pub async fn open_with_head_in<'e>(
     if branches.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(PULL_COLUMNS)
         .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.head_repository_id = ")
@@ -216,7 +216,7 @@ pub async fn open_with_head_in<'e>(
 /// The number of the open pull request of `repo` from `head` (a branch of `head_repo`, `None`: of `repo`
 /// itself) into `base`, if there is one.
 pub async fn find_open_pair<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     head_repo: Option<RepoId>,
     head: &str,
@@ -238,14 +238,14 @@ pub async fn find_open_pair<'e>(
 
 /// Which of `heads` are the head branch of an open pull request of `repo`.
 pub async fn heads_with_open<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     heads: &[String],
 ) -> Result<Vec<String>, StoreError> {
     if heads.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT DISTINCT p.head_branch FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
          WHERE p.head_repository_label IS NULL AND p.repository_id = ",
     );
@@ -355,7 +355,7 @@ pub async fn set_allow_maintainer_edits(
 /// The open pull requests from `head_repo` that allow maintainer edits: `(base repository, head branch)`
 /// of each, for the check who may write to which branch of a fork.
 pub async fn maintainer_edit_targets<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     head_repo: RepoId,
 ) -> Result<Vec<(RepoId, String)>, StoreError> {
     Ok(sqlx::query_as(
@@ -448,7 +448,7 @@ pub struct PullFilter<'a> {
 }
 
 /// The conditions of a [`PullFilter`], for a query over `issues i`.
-pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Sqlite>, filter: &PullFilter<'_>) {
+pub(crate) fn push_pull_filter(query: &mut QueryBuilder<Db>, filter: &PullFilter<'_>) {
     let PullFilter {
         merged,
         draft,
@@ -526,7 +526,7 @@ pub struct MergeabilityRow {
 
 /// The result for `(base, head)` in `repo`, if it was computed.
 pub async fn get_mergeability<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     base: &str,
     head: &str,

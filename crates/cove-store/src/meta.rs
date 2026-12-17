@@ -4,7 +4,7 @@
 //! ([`Reader`](crate::Reader), `&mut ReadTx`, `&mut WriteTx`), writes take `&mut WriteTx`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;
@@ -12,7 +12,7 @@ use crate::time::Timestamp;
 
 /// The value stored under `key`, if any.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     key: &str,
 ) -> Result<Option<String>, StoreError> {
     let value = sqlx::query_scalar("SELECT value FROM meta WHERE key = $1")

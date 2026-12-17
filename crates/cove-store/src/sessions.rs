@@ -4,7 +4,7 @@
 //! stores and finds rows. The secret value of a session is never seen here: only its hash.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{SessionId, UserId};
@@ -83,7 +83,7 @@ pub struct SessionCandidate {
 
 /// The session whose secret value hashes to `session_hash`, with its user.
 pub async fn find_by_hash<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     session_hash: &str,
 ) -> Result<Option<SessionCandidate>, StoreError> {
     let row = sqlx::query_as(
@@ -98,7 +98,7 @@ pub async fn find_by_hash<'e>(
 
 /// The session with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: SessionId,
 ) -> Result<Option<SessionRow>, StoreError> {
     let row = sqlx::query_as(
@@ -180,7 +180,7 @@ pub async fn delete_ended(
 /// The sessions of a user that have not ended at `now` (not expired, not idle since `idle_before`), most
 /// recently used first, at most `limit`.
 pub async fn list_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     now: Timestamp,
     idle_before: Timestamp,
@@ -202,7 +202,7 @@ pub async fn list_of_user<'e>(
 
 /// Whether the user has a session with this device summary.
 pub async fn has_device<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     device: &str,
 ) -> Result<bool, StoreError> {
