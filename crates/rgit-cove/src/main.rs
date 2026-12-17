@@ -7,7 +7,7 @@ use clap::Parser;
 use cove_core::Actor;
 use cove_core::users;
 use rgit_cove::admin::{AdminArgs, AdminCommand};
-use rgit_cove::cli::{Cli, Command, ConfigCommand, ServiceCommand};
+use rgit_cove::cli::{Cli, Command, ConfigCommand, ServiceCommand, StorageCommand};
 use rgit_cove::config::Settings;
 use rgit_cove::{Instance, StartError, http, logging};
 
@@ -36,6 +36,15 @@ fn main() -> ExitCode {
         Command::Doctor { repair } => admin(&loaded, AdminCommand::Doctor { repair }),
         Command::Maintain { task, repository } => admin(&loaded, AdminCommand::Maintain { task, repository }),
         Command::Restore { file } => restore(&loaded, &file),
+        Command::Storage {
+            command:
+                StorageCommand::Migrate {
+                    from,
+                    to,
+                    dry_run,
+                    delete_source,
+                },
+        } => storage_migrate(&loaded, &from, &to, dry_run, delete_source),
         Command::Service {
             command: ServiceCommand::Install(args),
         } => match rgit_cove::service::install(&args, &loaded.settings.data_dir) {
@@ -77,6 +86,78 @@ fn restore(loaded: &rgit_cove::config::Loaded, file: &std::path::Path) -> ExitCo
         }
         Err(error) => {
             print_error(&error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `rgit-cove storage migrate`.
+fn storage_migrate(
+    loaded: &rgit_cove::config::Loaded,
+    from: &str,
+    to: &str,
+    dry_run: bool,
+    delete_source: bool,
+) -> ExitCode {
+    use rgit_cove::config::StorageBackend;
+    use rgit_cove::storage_migrate::{MigrateOptions, migrate, store_for};
+    let backend = |name: &str| match name {
+        "local" => Ok(StorageBackend::Local),
+        "s3" => Ok(StorageBackend::S3),
+        other => Err(format!("unknown back end `{other}` (local or s3)")),
+    };
+    let run = || -> Result<_, String> {
+        let (from, to) = (backend(from)?, backend(to)?);
+        if from == to {
+            return Err("--from and --to are the same back end".to_owned());
+        }
+        let (source, destination) = (
+            store_for(&loaded.settings, from)?,
+            store_for(&loaded.settings, to)?,
+        );
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        runtime.block_on(migrate(
+            source.as_ref(),
+            destination.as_ref(),
+            MigrateOptions {
+                dry_run,
+                delete_source,
+            },
+            |line| {
+                let _ = writeln!(std::io::stderr(), "{line}");
+            },
+        ))
+    };
+    match run() {
+        Ok(report) => {
+            let _ = writeln!(
+                std::io::stdout(),
+                "{}{} objects seen, {} copied ({} bytes), {} already there, {} deleted from the source, {} corrupt",
+                if dry_run { "dry run: " } else { "" },
+                report.seen,
+                report.copied,
+                report.bytes,
+                report.skipped,
+                report.deleted,
+                report.corrupt.len()
+            );
+            for key in &report.corrupt {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "corrupt object (content does not match its key): {key}"
+                );
+            }
+            if report.corrupt.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(message) => {
+            let _ = writeln!(std::io::stderr(), "error: {message}");
             ExitCode::FAILURE
         }
     }

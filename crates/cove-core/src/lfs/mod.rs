@@ -35,7 +35,7 @@ pub use locks::{
 pub(crate) use locks::{has_locks, refused_paths};
 pub use objects::{
     LfsObject, LfsSummary, ObjectDownload, ObjectUpload, begin_upload, list_objects, open_object,
-    remove_object, summary, verify_object,
+    presigned_download, remove_object, summary, verify_object,
 };
 pub(crate) use objects::{holds, open_in_repository, open_range, read_object_prefix};
 pub use pointer::{Pointer, parse_pointer, pointer_text};

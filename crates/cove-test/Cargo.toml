@@ -36,5 +36,6 @@ futures-util.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 
 [dev-dependencies]
+cove-s3.workspace = true
 cove-mail.workspace = true
 flate2.workspace = true

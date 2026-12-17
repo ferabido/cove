@@ -18,6 +18,7 @@ cove-store = { path = "crates/cove-store" }
 cove-git = { path = "crates/cove-git" }
 cove-jobs = { path = "crates/cove-jobs" }
 cove-mail = { path = "crates/cove-mail" }
+cove-s3 = { path = "crates/cove-s3" }
 cove-transport = { path = "crates/cove-transport" }
 cove-mcp = { path = "crates/cove-mcp" }
 cove-web = { path = "crates/cove-web" }

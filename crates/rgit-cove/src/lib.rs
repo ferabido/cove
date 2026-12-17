@@ -25,6 +25,7 @@ pub mod proxy;
 pub mod reverse_proxy;
 pub mod service;
 pub mod ssh_client;
+pub mod storage_migrate;
 pub mod tls;
 pub mod webhook_sender;
 

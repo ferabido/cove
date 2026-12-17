@@ -276,6 +276,26 @@ pub async fn open_object(ctx: &Ctx, access: &GitAccess, oid: &str) -> Result<Obj
         .ok_or(Error::NotFound)
 }
 
+/// A pre-signed URL the client can download the object from directly, when the object store offers
+/// that (S3 with `storage.s3.presign_downloads`) and the repository holds the object; `None`: serve the
+/// bytes with [`open_object`]. The URL is valid for the LFS token lifetime.
+///
+/// Errors: `Conflict` [`lfs_codes::DISABLED`].
+pub async fn presigned_download(ctx: &Ctx, access: &GitAccess, oid: &str) -> Result<Option<String>, Error> {
+    require_enabled(ctx)?;
+    if !is_oid(oid)
+        || store::get(ctx.store().reader(), access.repository.id, oid)
+            .await?
+            .is_none()
+    {
+        return Ok(None);
+    }
+    Ok(ctx
+        .files()
+        .object_store()
+        .presigned_url(oid, policy(ctx).token_ttl, None))
+}
+
 /// Confirms that the repository holds the object with this size: the verify step after an upload.
 ///
 /// Errors: `NotFound` (not there), `Invalid` on `size` (`incorrect`).
