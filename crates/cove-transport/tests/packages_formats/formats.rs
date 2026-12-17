@@ -235,7 +235,7 @@ pub fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
-fn plain_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
+pub fn plain_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut tar = tar::Builder::new(Vec::new());
     for (name, data) in entries {
         let mut header = tar::Header::new_gnu();

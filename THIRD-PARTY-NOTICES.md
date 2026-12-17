@@ -461,5 +461,7 @@ License, Copyright (c) 2022 The Gitea Authors and nektos). The code is written i
 
 - Origin: Gitea, https://github.com/go-gitea/gitea (MIT): `routers/api/packages/*` and `modules/packages/*`.
 - Use: request paths, response shapes and status codes of the npm, Cargo, PyPI, Maven, NuGet, Go, Composer,
-  Helm, Debian, Alpine and RPM registries were followed; the code is our own Rust.
+  Helm, Debian, Alpine and RPM registries were followed; the code is our own Rust. The Conan, Conda, CRAN and
+  Chef registries (`routers/api/packages/{conan,conda,cran,chef}`) were followed the same way (paths, answers,
+  status codes); the code is our own.
 - Used in: `crates/cove-core/src/packages/formats/`, `crates/cove-transport/src/formats.rs`.

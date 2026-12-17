@@ -654,6 +654,8 @@ pub(crate) fn decompress(name: &str, data: &[u8], limit: usize) -> Option<Vec<u8
         std::io::copy(&mut flate2::read::MultiGzDecoder::new(data), &mut out).ok()?;
     } else if name.ends_with(".xz") {
         lzma_rs::xz_decompress(&mut std::io::BufReader::new(data), &mut out).ok()?;
+    } else if name.ends_with(".bz2") {
+        std::io::copy(&mut bzip2_rs::DecoderReader::new(data), &mut out).ok()?;
     } else if name.ends_with(".zst") {
         std::io::copy(&mut zstd::stream::read::Decoder::new(data).ok()?, &mut out).ok()?;
     } else {

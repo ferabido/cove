@@ -61,7 +61,7 @@ and the hooks test `a_package_event_has_giteas_package_payload_shape`.
 
 ## Package formats (E23.5 to E23.12)
 
-Eleven client protocols are served below `/api/packages/{owner}/{format}` by one dispatcher
+Fifteen client protocols are served below `/api/packages/{owner}/{format}` by one dispatcher
 (`crates/cove-transport/src/formats.rs`). The protocol logic lives in `crates/cove-core/src/packages/formats/`,
 one module per format on top of a shared `Registry` helper (permission checks, put, download, delete,
 properties). The behaviour follows Gitea; only the paths and wire details clients check are copied, the
@@ -81,6 +81,10 @@ implementation is our own. Package blobs are stored like generic ones (shared co
 | Debian | package = name, file per distribution and component | `PUT pool/{dist}/{comp}/upload`; `Release` and `Packages(.gz)` are generated |
 | Alpine | package = pkgname | `PUT {branch}/{repo}`; `APKINDEX.tar.gz` generated per architecture, `noarch` in all |
 | RPM | package = name, version = `{ver}-{rel}` | `PUT [{group}/]upload`; `repodata/repomd.xml`, primary, filelists, other generated; `/rpm.repo` and `/{group}.repo` give client files |
+| Conan 2 | package = recipe name, version = `{version}` or `{version}@{user}@{channel}` | `/v1/ping`, `/v2/users/{authenticate,check_credentials}`, `/v2/conans/...` with revisions; files are kept per revision (composite key `{rrev}` or `{rrev}:{package_id}:{prev}`); `conaninfo.txt` is parsed for package search |
+| Conda | package = name, version = version, file = build | `PUT [{channel}/]{file}`; `[{channel}/]{subdir}/repodata.json` (and `current_repodata.json`) generated from `info/index.json`; `.conda` and `.tar.bz2` |
+| CRAN | package = R package, version = `Version` | `PUT /src` (tar.gz), `PUT /bin?platform=&rversion=` (zip, tgz); `src/contrib/PACKAGES[.gz]`, `bin/{platform}/contrib/{rversion}/PACKAGES[.gz]` list the newest version of each package |
+| Chef | package = cookbook | Supermarket API under `/api/v1`: `universe`, `cookbooks`, `search`, versions, download; `POST /api/v1/cookbooks` (multipart `cookbook`, `tarball`) |
 
 Common rules:
 
@@ -99,13 +103,31 @@ Common rules:
 - RPM: only the tags the repository metadata needs are read; the file list in `primary` is limited to
   `bin/` and `/etc/` paths, as in createrepo.
 - npm search is protocol-tested only; the npm client does not call it against this registry.
-- Formats of #332 not done: Conan, Chef, Conda, CRAN, Pub, RubyGems, Swift, Vagrant. #332 stays open.
+- Formats of #332: Conan, Conda, CRAN and Chef are done (below); Arch, RubyGems, Pub, Swift and Vagrant are
+  in the branch of the other agent. #332 closes with both.
+- Conan: only the v2 API (Conan 2 clients); the Conan 1 `v1` routes are not served. `GET /v2/users/authenticate`
+  answers a registry token (`cvr_...`, one hour) that clients send back as Bearer. Repeated uploads of the same
+  revision file are accepted (the first content is kept).
+- Conda: `repodata.json.zst`/`.bz2`, pruned `current_repodata.json` and `channeldata.json` are not served
+  (micromamba and conda fall back to `repodata.json`); a repodata answer reads one property per build, so
+  channels with many thousands of builds are slow. `DELETE` of an archive is an addition to Gitea.
+- CRAN: the binary layout of Gitea (`bin/{platform}/contrib/{rversion}`, platforms `windows` and `macosx`);
+  directories of recent macOS releases (`bin/macosx/big-sur-arm64/contrib/...`) are not served. Only the
+  newest version of a package is in `PACKAGES`; older ones stay downloadable. R is not installed in the test
+  environment: the tests replay the requests of `install.packages()`/`available.packages()`.
+- Chef: Gitea verifies the signed `X-Ops-*` headers of the Chef client against a public key of the user. This
+  server does not: it takes Basic or Bearer credentials, so `knife supermarket share` cannot publish yet (the
+  upload works with `curl -F cookbook='{"category":"Other"}' -F tarball=@x.tgz`). Downloads, `universe`
+  (Berkshelf, Policyfile) and `knife supermarket download` need no signature. `knife` is not installed in the
+  test environment; the tests replay the documented requests.
 - No MCP, web or REST changes for formats: the shared package tools list and delete format packages.
 
 ### Client round trips
 
 `scripts/packages-clients.sh [path to rgit-cove]` starts a server on a temporary data directory and runs real
-clients against it (opt-in, never part of the normal test suite): npm, cargo, dotnet, go, and, from docker
+clients against it (opt-in, never part of the normal test suite): npm, cargo, dotnet, go, conan (`CONAN=` or
+`conan` in PATH; `pip install conan`), conda (micromamba, `MICROMAMBA=` or in PATH; the conda packages are made by
+the script) and, from docker
 images, pip/twine, Maven, Composer, Helm, apt, apk and dnf. A client that is not installed is skipped.
 `CLIENTS="npm go"` selects clients, `KEEP_WORK=1` keeps the work directory, `PACKAGES_CLIENTS_NO_DOCKER=1`
 skips the docker clients. The protocol tests in `crates/cove-transport/tests/packages_formats/` cover the same
