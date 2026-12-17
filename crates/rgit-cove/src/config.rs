@@ -43,6 +43,8 @@ pub struct Settings {
     pub webhooks: WebhookSettings,
     /// Mirrors and imports (M36).
     pub mirrors: MirrorSettings,
+    /// Git LFS (M38).
+    pub lfs: LfsSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -76,6 +78,7 @@ impl Default for Settings {
             mail: MailSettings::default(),
             webhooks: WebhookSettings::default(),
             mirrors: MirrorSettings::default(),
+            lfs: LfsSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -415,6 +418,44 @@ impl MirrorSettings {
             min_interval: std::time::Duration::from_secs(min),
             default_interval: std::time::Duration::from_secs(self.default_interval_secs.max(min)),
             timeout: std::time::Duration::from_secs(self.timeout_secs.clamp(10, 24 * 3600)),
+        }
+    }
+}
+
+/// Git LFS (E19; docs/dev/lfs.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LfsSettings {
+    /// Serve Git LFS (the batch API at `/{owner}/{repo}.git/info/lfs` and `git-lfs-authenticate`).
+    pub enabled: bool,
+    /// The largest LFS object in megabytes; 0: no limit.
+    pub max_object_mb: u64,
+    /// The most megabytes of LFS objects one repository may hold; 0: no limit.
+    pub repository_quota_mb: u64,
+    /// How long the bearer tokens of LFS actions live, in seconds.
+    pub token_ttl_secs: u64,
+}
+
+impl Default for LfsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_object_mb: 0,
+            repository_quota_mb: 0,
+            token_ttl_secs: 900,
+        }
+    }
+}
+
+impl LfsSettings {
+    /// The policy the services use.
+    pub fn policy(&self) -> cove_core::lfs::LfsPolicy {
+        const MEGABYTE: u64 = 1024 * 1024;
+        cove_core::lfs::LfsPolicy {
+            enabled: self.enabled,
+            max_object_bytes: self.max_object_mb.saturating_mul(MEGABYTE),
+            repository_quota_bytes: self.repository_quota_mb.saturating_mul(MEGABYTE),
+            token_ttl: std::time::Duration::from_secs(self.token_ttl_secs.clamp(30, 24 * 3600)),
         }
     }
 }
@@ -973,6 +1014,30 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "How long an import by URL or one synchronisation of a mirror may take (10 to 86400). A transfer that is not finished by then is cancelled."
+    ),
+    key!(
+        "lfs.enabled",
+        None,
+        "boolean",
+        "Serve Git LFS: the batch API and the basic transfer at `/{owner}/{repo}.git/info/lfs`, the locks API and `git-lfs-authenticate` over SSH. Off: every LFS request is answered with 501."
+    ),
+    key!(
+        "lfs.max_object_mb",
+        None,
+        "integer (megabytes)",
+        "The largest LFS object accepted (0: no limit). A larger object is refused per object in the batch response (413)."
+    ),
+    key!(
+        "lfs.repository_quota_mb",
+        None,
+        "integer (megabytes)",
+        "The most LFS data one repository may hold (0: no limit). An object that does not fit is refused (413)."
+    ),
+    key!(
+        "lfs.token_ttl_secs",
+        None,
+        "integer (seconds)",
+        "How long the bearer tokens in the actions of a batch response and from `git-lfs-authenticate` stay valid (30 to 86400)."
     ),
     key!(
         "mail.enabled",

@@ -157,6 +157,7 @@ pub(crate) struct Files {
     gate: tokio::sync::RwLock<()>,
     policy: AttachmentPolicy,
     archives: ArchiveState,
+    lfs: crate::lfs::LfsState,
 }
 
 impl Files {
@@ -164,12 +165,14 @@ impl Files {
         store: Arc<dyn ObjectStore>,
         policy: AttachmentPolicy,
         archives: ArchivePolicy,
+        lfs: crate::lfs::LfsPolicy,
     ) -> Self {
         Self {
             store,
             gate: tokio::sync::RwLock::new(()),
             policy,
             archives: ArchiveState::new(archives),
+            lfs: crate::lfs::LfsState::new(lfs),
         }
     }
 
@@ -181,6 +184,10 @@ impl Files {
     /// The gate between writers of objects (shared) and the cleanup (exclusive).
     pub(crate) fn gate(&self) -> &tokio::sync::RwLock<()> {
         &self.gate
+    }
+
+    pub(crate) fn lfs(&self) -> &crate::lfs::LfsState {
+        &self.lfs
     }
 
     pub(crate) fn archives(&self) -> &ArchiveState {

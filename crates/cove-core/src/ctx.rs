@@ -130,6 +130,7 @@ impl Ctx {
             object_store: None,
             attachment_policy: crate::attachments::AttachmentPolicy::default(),
             archive_policy: crate::archives::ArchivePolicy::default(),
+            lfs_policy: crate::lfs::LfsPolicy::default(),
         }
     }
 
@@ -393,6 +394,7 @@ pub struct CtxBuilder {
     object_store: Option<Arc<dyn crate::attachments::ObjectStore>>,
     attachment_policy: crate::attachments::AttachmentPolicy,
     archive_policy: crate::archives::ArchivePolicy,
+    lfs_policy: crate::lfs::LfsPolicy,
 }
 
 impl fmt::Debug for CtxBuilder {
@@ -502,6 +504,12 @@ impl CtxBuilder {
         self
     }
 
+    /// The limits of Git LFS (default: on, no object limit, no quota, tokens live 15 minutes).
+    pub fn lfs_policy(mut self, policy: crate::lfs::LfsPolicy) -> Self {
+        self.lfs_policy = policy;
+        self
+    }
+
     /// The settings fixed at start, for the read-only part of the administration pages (default: none).
     pub fn fixed_settings(mut self, settings: Vec<crate::system::FixedSetting>) -> Self {
         self.fixed_settings = settings;
@@ -603,7 +611,12 @@ impl CtxBuilder {
         if archive_policy.directory.as_os_str().is_empty() {
             archive_policy.directory = data_dir.join("cache").join("archives");
         }
-        let files = crate::attachments::Files::new(object_store, self.attachment_policy, archive_policy);
+        let files = crate::attachments::Files::new(
+            object_store,
+            self.attachment_policy,
+            archive_policy,
+            self.lfs_policy,
+        );
         let stored_url = meta::get(self.store.reader(), crate::setup::BASE_URL_KEY).await?;
         let instance_name = meta::get(self.store.reader(), crate::setup::NAME_KEY)
             .await?

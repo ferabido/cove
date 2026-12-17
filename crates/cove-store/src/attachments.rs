@@ -332,10 +332,11 @@ pub async fn blob_in_use<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     sha256: &str,
 ) -> Result<bool, StoreError> {
-    // The object store is shared with the package blobs (cove_store::packages).
+    // The object store is shared with the package blobs (cove_store::packages) and Git LFS.
     let found = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM attachments WHERE blob_sha256 = $1) \
-         OR EXISTS (SELECT 1 FROM package_blobs WHERE sha256 = $1)",
+         OR EXISTS (SELECT 1 FROM package_blobs WHERE sha256 = $1) \
+         OR EXISTS (SELECT 1 FROM lfs_objects WHERE oid = $1)",
     )
     .bind(sha256)
     .fetch_one(executor)
