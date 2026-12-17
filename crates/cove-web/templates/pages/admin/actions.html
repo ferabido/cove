@@ -1,0 +1,31 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("actions_admin.admin_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+{%- if let Some(error) = general_error %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/actions" id="actions-settings">
+<h2>{{ crate::i18n::t("actions_admin.limits") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label>{{ crate::i18n::t("actions_admin.artifact_retention") }}<input class="input" type="number" name="artifact_retention_days" value="{{ settings.artifact_retention_days }}" min="1"></label>
+<label>{{ crate::i18n::t("actions_admin.artifact_max") }}<input class="input" type="number" name="artifact_max_mb" value="{{ settings.artifact_max_mb }}" min="1"></label>
+<label>{{ crate::i18n::t("actions_admin.cache_retention") }}<input class="input" type="number" name="cache_retention_days" value="{{ settings.cache_retention_days }}" min="1"></label>
+<label>{{ crate::i18n::t("actions_admin.cache_limit") }}<input class="input" type="number" name="cache_limit_mb" value="{{ settings.cache_limit_mb }}" min="1"></label>
+<label>{{ crate::i18n::t("actions_admin.run_retention") }}<input class="input" type="number" name="run_retention_days" value="{{ settings.run_retention_days }}" min="1"></label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("actions_admin.save") }}</button></div>
+</form>
+<section class="box box-body" id="action-usage">
+<h2>{{ crate::i18n::t("actions_admin.usage") }}</h2>
+<p id="usage-text">{{ usage }}</p>
+<ul class="list">
+{%- for row in top %}<li><code>{{ row.name }}</code> <span class="muted">{{ row.size }}</span></li>{%- endfor %}
+</ul>
+</section>
+{% include "partials/actions_scope.html" %}
+{% endblock %}

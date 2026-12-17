@@ -1,0 +1,36 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.actions") }}{% endblock %}
+{% block section %}
+<form class="box box-body form" method="post" action="{{ scope.base }}" id="actions-switch">
+<h2>{{ crate::i18n::t("rs.actions") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label class="check"><input type="checkbox" name="enabled" value="1"{% if enabled %} checked{% endif %}> {{ crate::i18n::t("actions_admin.enabled") }}</label>
+<p class="muted">{{ crate::i18n::t("actions_admin.enabled_text") }}</p>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("actions_admin.save") }}</button></div>
+</form>
+<section class="box box-body" id="action-usage">
+<h2>{{ crate::i18n::t("actions_admin.usage") }}</h2>
+<p id="usage-text">{{ usage }}</p>
+</section>
+<section class="box box-body" id="action-workflows">
+<h2>{{ crate::i18n::t("actions_admin.workflows") }}</h2>
+{%- if workflows.is_empty() %}<p class="muted" id="workflows-none">{{ crate::i18n::t("actions_admin.no_workflows") }}</p>{%- endif %}
+<ul class="list">
+{%- for w in workflows %}
+<li class="workflow-row" data-file="{{ w.file }}"><div class="cluster"><strong>{{ w.name }}</strong> <code>{{ w.file }}</code>
+{%- if w.disabled %} <span class="badge badge-warning">{{ crate::i18n::t("actions_admin.off") }}</span>{%- endif %}
+{%- if let Some(problem) = w.problem %} <span class="muted">{{ problem }}</span>{%- endif %}
+<span class="muted">{{ w.events }}</span>
+<form method="post" action="{{ scope.base }}/workflows"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="file" value="{{ w.file }}"><input type="hidden" name="disabled" value="{% if w.disabled %}0{% else %}1{% endif %}"><button class="btn btn-sm" type="submit">{% if w.disabled %}{{ crate::i18n::t("actions_admin.enable") }}{% else %}{{ crate::i18n::t("actions_admin.disable") }}{% endif %}</button></form></div>
+{%- if w.dispatchable && !w.disabled %}
+<form class="form cluster" method="post" action="{{ scope.base }}/dispatch"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="file" value="{{ w.file }}">
+<input class="input" name="ref" placeholder="{{ crate::i18n::t("actions_admin.ref") }}" maxlength="255">
+<textarea class="input" name="inputs" rows="2" placeholder="{{ crate::i18n::t("actions_admin.inputs") }}"></textarea>
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("actions_admin.run") }}</button></form>
+{%- endif %}</li>
+{%- endfor %}
+</ul>
+</section>
+{% include "partials/actions_scope.html" %}
+{% endblock %}

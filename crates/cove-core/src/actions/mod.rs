@@ -18,6 +18,7 @@
 //! the field numbers are the contract with the runner. The codec is written here. See
 //! `THIRD-PARTY-NOTICES.md`.
 
+pub mod admin;
 pub mod artifacts;
 pub mod cache;
 pub mod checks;

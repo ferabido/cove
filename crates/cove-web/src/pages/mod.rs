@@ -5,6 +5,7 @@ mod account_data;
 mod account_mail;
 mod actions;
 mod activity;
+mod actions_admin;
 mod admin;
 mod admin_signing;
 mod admin_system;
@@ -124,6 +125,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(repo_template::routes())
         .merge(repo_general::routes())
         .merge(repo_hooks::routes())
+        .merge(actions_admin::routes())
         .merge(repo_keys::routes())
         .merge(repo_mirrors::routes())
         .merge(repo_lfs::routes())

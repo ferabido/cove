@@ -379,7 +379,7 @@ pub struct DispatchWorkflow {
 ///
 /// Errors: `NotFound`, `Unauthenticated`, `Forbidden` (write access to the code is needed); `Invalid` on
 /// `workflow` (`not_found`, `not_dispatchable`, `invalid`), `ref` (`unknown`, `invalid`) and `inputs.<name>`
-/// (`required`, `unknown`, `invalid`, `invalid_choice`); `Conflict` `disabled` when Actions are off.
+/// (`required`, `unknown`, `invalid`, `invalid_choice`); `Conflict` `disabled` when Actions are off, `Invalid` `workflow` `disabled` for a workflow that is switched off.
 pub async fn dispatch_workflow(
     ctx: &Ctx,
     actor: &Actor,
@@ -387,6 +387,9 @@ pub async fn dispatch_workflow(
     request: DispatchWorkflow,
 ) -> Result<i64, Error> {
     let repository = runs::authorize_write(ctx, actor, &repo).await?;
+    if !super::admin::is_enabled(ctx, repository).await? {
+        return Err(Error::conflict(crate::error::codes::DISABLED));
+    }
     let facts = runs::repo_facts(ctx, repository).await?;
     let wanted = request
         .git_ref
@@ -407,6 +410,12 @@ pub async fn dispatch_workflow(
         .iter()
         .find(|f| f.path == request.workflow || f.path.rsplit('/').next() == Some(request.workflow.as_str()))
         .ok_or_else(|| Error::invalid("workflow", "not_found"))?;
+    if super::admin::disabled_files(ctx, repository)
+        .await?
+        .contains(&file.path)
+    {
+        return Err(Error::invalid("workflow", crate::error::codes::DISABLED));
+    }
     let workflow =
         Workflow::parse(&file.path, &file.content).map_err(|_| Error::invalid("workflow", "invalid"))?;
     let trigger = workflow

@@ -210,6 +210,9 @@ pub struct Repository {
     /// See `issues_enabled`.
     #[serde(skip)]
     pub wiki_enabled: bool,
+    /// Actions are on for the repository (the Actions tab and the start of runs).
+    #[serde(skip)]
+    pub actions_enabled: bool,
     /// The repository is a template (E05.22).
     pub is_template: bool,
     /// The repository is a pull mirror (E18.2): its content follows a remote and cannot be changed here;
@@ -964,6 +967,7 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         issues_enabled: row.issues_enabled,
         releases_enabled: row.releases_enabled,
         wiki_enabled: row.wiki_enabled,
+        actions_enabled: row.actions_enabled,
         is_template: row.is_template,
         is_mirror: row.mirror,
     })

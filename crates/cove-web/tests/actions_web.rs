@@ -397,3 +397,127 @@ async fn artifacts_are_listed_downloaded_and_deleted_on_the_run_page() {
         .assert_exists("#no-artifacts");
     server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_actions_settings_switch_the_tab_manage_secrets_and_runners() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    admin(ctx).await;
+    user(ctx, "alice").await;
+    user(ctx, "bob").await;
+    create_repo(ctx, "alice", "ci", Visibility::Public).await;
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+
+    let page = alice.get("/alice/ci/settings/actions").await;
+    page.assert_status(200);
+    page.page().assert_exists("#actions-switch");
+    page.page().assert_exists("a.tab[href='/alice/ci/actions']");
+    assert_eq!(bob.get("/alice/ci/settings/actions").await.status(), 403);
+
+    // A secret is saved, listed by name and never shown with its value.
+    let csrf = alice.csrf_token("/alice/ci/settings/actions").await;
+    alice
+        .post_form_csrf(
+            "/alice/ci/settings/actions/secrets",
+            &csrf,
+            &[("name", "deploy_key"), ("value", "hunter2-secret")],
+        )
+        .await
+        .assert_status(303);
+    let page = alice.get("/alice/ci/settings/actions").await;
+    assert!(page.text().contains("DEPLOY_KEY"));
+    assert!(!page.text().contains("hunter2-secret"));
+    alice
+        .post_form_csrf(
+            "/alice/ci/settings/actions/variables",
+            &csrf,
+            &[("name", "mode"), ("value", "fast")],
+        )
+        .await
+        .assert_status(303);
+    assert!(
+        alice
+            .get("/alice/ci/settings/actions")
+            .await
+            .text()
+            .contains("fast")
+    );
+    // A bad name is refused with the form.
+    alice
+        .post_form_csrf(
+            "/alice/ci/settings/actions/secrets",
+            &csrf,
+            &[("name", "GITHUB_X"), ("value", "v")],
+        )
+        .await
+        .assert_status(422);
+
+    // The registration token is shown once, on the answer.
+    let reset = alice
+        .post_form_csrf("/alice/ci/settings/actions/runners/token", &csrf, &[])
+        .await;
+    reset.assert_status(200);
+    reset.page().assert_exists("#registration-token");
+    assert!(
+        !alice
+            .get("/alice/ci/settings/actions")
+            .await
+            .page()
+            .exists("#registration-token")
+    );
+
+    // Switching Actions off removes the tab and the pages.
+    alice
+        .post_form_csrf("/alice/ci/settings/actions", &csrf, &[])
+        .await
+        .assert_status(303);
+    assert_eq!(alice.get("/alice/ci/actions").await.status(), 404);
+    let code = alice.get("/alice/ci").await;
+    assert!(!code.page().exists("a.tab[href='/alice/ci/actions']"));
+    // Back on.
+    alice
+        .post_form_csrf("/alice/ci/settings/actions", &csrf, &[("enabled", "1")])
+        .await
+        .assert_status(303);
+    alice.get("/alice/ci/actions").await.assert_status(200);
+
+    // The instance page is for administrators.
+    assert_eq!(bob.get("/-/admin/actions").await.status(), 404);
+    let root = server.client();
+    sign_in(&root, "root").await;
+    let admin_page = root.get("/-/admin/actions").await;
+    admin_page.assert_status(200);
+    admin_page.page().assert_exists("#actions-settings");
+    let csrf = root.csrf_token("/-/admin/actions").await;
+    root.post_form_csrf(
+        "/-/admin/actions",
+        &csrf,
+        &[
+            ("artifact_retention_days", "30"),
+            ("artifact_max_mb", "100"),
+            ("cache_retention_days", "3"),
+            ("cache_limit_mb", "50"),
+            ("run_retention_days", "60"),
+        ],
+    )
+    .await
+    .assert_status(303);
+    assert!(root.get("/-/admin/actions").await.text().contains("value=\"30\""));
+    root.post_form_csrf(
+        "/-/admin/actions",
+        &csrf,
+        &[
+            ("artifact_retention_days", "0"),
+            ("artifact_max_mb", "100"),
+            ("cache_retention_days", "3"),
+            ("cache_limit_mb", "50"),
+            ("run_retention_days", "60"),
+        ],
+    )
+    .await
+    .assert_status(422);
+    server.shutdown().await;
+}

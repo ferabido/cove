@@ -651,6 +651,9 @@ pub async fn rerun(ctx: &Ctx, actor: &Actor, repo: RepoRef, number: i64) -> Resu
     if !status_of(&row.status)?.is_done() {
         return Err(Error::conflict(codes::NOT_DONE));
     }
+    if !super::admin::is_enabled(ctx, repository).await? {
+        return Err(Error::conflict(codes::DISABLED));
+    }
     let mut changed = Changed::default();
     store::reset_run(&mut tx, row.id, Status::Blocked.as_str(), now).await?;
     for job in store::jobs_of_run(&mut tx, row.id).await? {
@@ -710,7 +713,12 @@ pub(crate) async fn start_runs(ctx: &Ctx, start: Start) -> Result<(Vec<i64>, Vec
     if discover::skips_workflows(&start.event.commit_message) {
         return Ok((Vec::new(), Vec::new()));
     }
+    if !super::admin::is_enabled(ctx, start.repository).await? {
+        return Ok((Vec::new(), Vec::new()));
+    }
     let mut files = discover::read_workflow_files(ctx, start.repository, &start.event.sha).await?;
+    let off = super::admin::disabled_files(ctx, start.repository).await?;
+    files.retain(|f| !off.contains(&f.path));
     if let Some(only) = &start.only_file {
         files.retain(|f| &f.path == only);
     }
