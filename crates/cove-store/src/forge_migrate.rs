@@ -248,13 +248,12 @@ pub async fn cancel_requested<'e>(
     executor: impl Executor<'e, Database = Db>,
     id: ForgeMigrationId,
 ) -> Result<bool, StoreError> {
-    Ok(
+    let flag: Option<Flag> =
         sqlx::query_scalar("SELECT cancel_requested FROM forge_migrations WHERE id = $1")
             .bind(id)
             .fetch_optional(executor)
-            .await?
-            .unwrap_or(true),
-    )
+            .await?;
+    Ok(flag.is_none_or(|flag| flag.0))
 }
 
 /// The local id a source item was copied to.

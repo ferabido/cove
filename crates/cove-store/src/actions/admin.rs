@@ -80,7 +80,7 @@ pub async fn run_counts<'e>(
     repository: Option<RepoId>,
 ) -> Result<(i64, i64), StoreError> {
     let mut query = sqlx::QueryBuilder::<Db>::new(
-        "SELECT count(*), COALESCE(sum(status IN ('blocked', 'waiting', 'running')), 0) FROM action_runs WHERE 1 = 1",
+        "SELECT count(*), COALESCE(sum(CASE WHEN status IN ('blocked', 'waiting', 'running') THEN 1 ELSE 0 END), 0) FROM action_runs WHERE 1 = 1",
     );
     if let Some(repository) = repository {
         query.push(" AND repository_id = ").push_bind(repository);

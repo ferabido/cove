@@ -63,6 +63,8 @@ pub struct Settings {
     pub bootstrap: BootstrapSettings,
     /// The metrics endpoint (E14.7).
     pub metrics: MetricsSettings,
+    /// Which database the instance runs on (E14.15).
+    pub database: DatabaseSettings,
 }
 
 impl Default for Settings {
@@ -90,6 +92,7 @@ impl Default for Settings {
             ui: UiSettings::default(),
             bootstrap: BootstrapSettings::default(),
             metrics: MetricsSettings::default(),
+            database: DatabaseSettings::default(),
         }
     }
 }
@@ -188,6 +191,21 @@ impl HttpSettings {
             _ => Ok(()),
         }
     }
+}
+
+/// The database (E14.15, docs/dev/postgres.md). SQLite (`<data_dir>/rgit-cove.db`) unless the binary was
+/// built with the cargo feature `pg-store`; that build runs on PostgreSQL and needs `url` or `url_file`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct DatabaseSettings {
+    /// `postgres://user:password@host/database` (PostgreSQL builds). Prefer `url_file`: the password is
+    /// not in the process environment then.
+    pub url: Option<String>,
+    /// A file holding the URL (one line).
+    pub url_file: Option<PathBuf>,
+    /// The schema of the instance inside the database; created when missing. The connection's default
+    /// schema (`public`) when absent.
+    pub schema: Option<String>,
 }
 
 /// The metrics endpoint (E14.7).
@@ -1708,6 +1726,24 @@ pub const KEYS: &[KeyInfo] = &[
         "Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with `bootstrap.admin_name`."
     ),
     key!(
+        "database.url",
+        None,
+        "string",
+        "PostgreSQL builds only (cargo feature `pg-store`): the connection URL `postgres://user:password@host/database`. SQLite builds refuse a value. Prefer `database.url_file`."
+    ),
+    key!(
+        "database.url_file",
+        None,
+        "path",
+        "PostgreSQL builds only: a file holding the connection URL (one line)."
+    ),
+    key!(
+        "database.schema",
+        None,
+        "string",
+        "PostgreSQL builds only: the schema of the instance inside the database (created when missing). Default: the connection's default schema."
+    ),
+    key!(
         "metrics.enabled",
         None,
         "boolean",
@@ -1910,6 +1946,11 @@ fn sample_table() -> Table {
         metrics: MetricsSettings {
             token_file: Some(PathBuf::new()),
             ..MetricsSettings::default()
+        },
+        database: DatabaseSettings {
+            url: Some(String::new()),
+            url_file: Some(PathBuf::new()),
+            schema: Some(String::new()),
         },
         bootstrap: BootstrapSettings {
             admin_name: Some(String::new()),

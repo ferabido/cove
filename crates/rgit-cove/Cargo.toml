@@ -27,6 +27,9 @@ web = ["dep:cove-web"]
 # The copy tool between SQLite and PostgreSQL (`rgit-cove database ...`, M47). The services still run on
 # SQLite only (docs/dev/postgres.md).
 postgres = ["cove-store/postgres"]
+# The services run on PostgreSQL instead of SQLite (E14.15, docs/dev/postgres.md): `database.url` is required
+# and the copy tool is not part of that build.
+pg-store = ["cove-store/pg-store"]
 
 [dependencies]
 socket2.workspace = true

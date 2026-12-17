@@ -55,7 +55,7 @@ pub async fn connect(url: &str, max_connections: u32) -> Result<PgPool, PgError>
 /// Index builds of the migrations run without parallel workers: those need shared memory that a small
 /// `/dev/shm` (a container's 64 MB) does not have when many instances migrate at once.
 async fn no_parallel_index_builds(conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
-    sqlx::raw_sql("SET max_parallel_maintenance_workers = 0")
+    sqlx::raw_sql("SET max_parallel_maintenance_workers = 0; SET max_parallel_workers_per_gather = 0")
         .execute(conn)
         .await?;
     Ok(())
@@ -72,7 +72,9 @@ pub async fn connect_in_schema(url: &str, schema: &str, max_connections: u32) ->
         .execute(&admin)
         .await?;
     admin.close().await;
-    let search = format!("SET search_path TO {schema}, public; SET max_parallel_maintenance_workers = 0");
+    let search = format!(
+        "SET search_path TO {schema}, public; SET max_parallel_maintenance_workers = 0; SET max_parallel_workers_per_gather = 0"
+    );
     Ok(PgPoolOptions::new()
         .max_connections(max_connections.max(1))
         .after_connect(move |conn, _| {
