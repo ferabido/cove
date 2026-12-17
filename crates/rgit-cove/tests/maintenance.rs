@@ -64,7 +64,11 @@ fn an_interval_of_zero_schedules_no_maintenance() {
     let mut settings = rgit_cove::config::Settings::default();
     let all = rgit_cove::jobs::schedules(&settings).len();
     settings.maintenance.interval_secs = 0;
-    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), all - 1, "the session purge is gone");
+    assert_eq!(
+        rgit_cove::jobs::schedules(&settings).len(),
+        all - 1,
+        "the session purge is gone"
+    );
     settings.maintenance.repository_interval_secs = 0;
     assert_eq!(
         rgit_cove::jobs::schedules(&settings).len(),

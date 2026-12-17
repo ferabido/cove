@@ -58,6 +58,13 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
             match cove_core::packages::cleanup_packages(&ctx, &cove_core::Actor::System).await {
                 Ok(report) => {
                     tracing::info!(?report, "package cleanup finished");
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
+    registry.register(
         cove_core::actions::runs::REAP_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Tasks whose runner went silent, endless tasks, jobs nobody takes.
@@ -241,6 +248,7 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     schedules.push(Schedule::every(
         NewJob::new(cove_core::packages::CLEANUP_JOB).max_attempts(1),
         PACKAGE_CLEANUP_INTERVAL,
+    ));
     // Actions (E22.3): tasks whose runner went silent fail, jobs nobody takes are cancelled.
     schedules.push(Schedule::every(
         NewJob::new(cove_core::actions::runs::REAP_JOB)
