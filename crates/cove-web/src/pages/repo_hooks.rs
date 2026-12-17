@@ -318,6 +318,7 @@ async fn create(
         events: form.event_names(),
         branch_filter: Some(form.branch_filter.clone()),
         active: Some(form.active),
+        format: cove_core::hooks::HookFormat::parse(fields.get("format")),
     };
     match hooks::create_hook(&ctx, user.actor(), input).await {
         Ok(hook) => Redirect::to(&format!(
@@ -423,6 +424,7 @@ async fn edit(
         events: Some(form.event_names()),
         branch_filter: Some(form.branch_filter.clone()),
         active: Some(form.active),
+        format: cove_core::hooks::HookFormat::parse(fields.get("format")),
     };
     match hooks::update_hook(&ctx, user.actor(), input).await {
         Ok(_) => Redirect::to(&format!("/{owner}/{name}/settings/hooks/{id}?saved=1")).into_response(),

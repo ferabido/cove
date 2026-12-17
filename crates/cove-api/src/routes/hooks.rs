@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use axum::extract::{FromRequestParts, Path, State};
 use cove_core::WebhookId;
-use cove_core::hooks::{self, ContentType, CreateHook, Hook, HookTarget, UpdateHook};
+use cove_core::hooks::{self, ContentType, CreateHook, Hook, HookFormat, HookTarget, UpdateHook};
 use cove_core::orgs::OrgRef;
 use http::request::Parts;
 use serde::Deserialize;
@@ -84,7 +84,7 @@ fn hook_json(hook: &Hook) -> Value {
     config.insert("content_type".to_owned(), json!(hook.content_type.as_str()));
     json!({
         "id": hook.id.get(),
-        "type": "gitea",
+        "type": hook.format.as_str(),
         "config": config,
         "events": hook.events,
         "active": hook.active,
@@ -132,9 +132,9 @@ struct CreateHookOption {
     authorization_header: Option<String>,
 }
 
-/// `POST .../hooks`: `type` is `gitea`, `forgejo` or `gogs` (the payload is Gitea's); the other kinds of
-/// Gitea (Slack, Discord, ...) are not supported. `config.url` is required; `content_type` and `secret` are
-/// read from the config.
+/// `POST .../hooks`: `type` is `gitea`, `forgejo` or `gogs` (the payload is Gitea's) or one of the chat and
+/// service formats (`slack`, `discord`, `msteams`, `telegram`, `matrix`, `feishu`, `dingtalk`, `wechatwork`,
+/// `packagist`, E12.8). `config.url` is required; `content_type` and `secret` are read from the config.
 async fn create(
     State(api): State<Api>,
     Caller(actor): Caller,
@@ -142,9 +142,11 @@ async fn create(
     body: bytes::Bytes,
 ) -> ApiResult {
     let input: CreateHookOption = json_body(&body)?;
-    if !matches!(input.r#type.as_str(), "gitea" | "forgejo" | "gogs") {
-        return Err(ApiError::invalid("type", "unsupported"));
-    }
+    let format = if input.r#type == "forgejo" {
+        HookFormat::Gitea
+    } else {
+        HookFormat::parse(&input.r#type).ok_or_else(|| ApiError::invalid("type", "unsupported"))?
+    };
     let made = hooks::create_hook(
         &api.ctx,
         &actor,
@@ -158,6 +160,7 @@ async fn create(
             events: input.events,
             branch_filter: input.branch_filter.filter(|s| !s.is_empty()),
             active: input.active,
+            format: Some(format),
         },
     )
     .await?;
@@ -210,6 +213,7 @@ async fn edit(
             events: input.events,
             branch_filter: input.branch_filter,
             active: input.active,
+            format: None,
         },
     )
     .await?;

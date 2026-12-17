@@ -110,6 +110,10 @@
         },
         "type": "array"
       },
+      "format": {
+        "description": "The body format (`gitea`, `slack`, ...).",
+        "type": "string"
+      },
       "has_authorization_header": {
         "description": "An Authorization value is set.",
         "type": "boolean"
@@ -153,6 +157,7 @@
       "name",
       "url",
       "content_type",
+      "format",
       "has_secret",
       "has_authorization_header",
       "events",

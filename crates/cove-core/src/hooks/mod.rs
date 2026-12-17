@@ -23,6 +23,7 @@
 
 pub(crate) mod dispatch;
 pub mod events;
+pub mod formats;
 pub(crate) mod payload;
 pub mod sender;
 pub mod signature;
@@ -49,6 +50,7 @@ pub use cove_store::webhooks::DELIVERIES_KEPT;
 pub(crate) use dispatch::outbox;
 pub use dispatch::{DELIVER_JOB, DISPATCH_JOB, run_deliver_job, run_dispatch_job};
 pub use events::{EventSelection, HookEvent, branch_matches};
+pub use formats::HookFormat;
 pub use sender::{BoxFuture, WebhookError, WebhookRequest, WebhookResponse, WebhookSender};
 
 /// The most hooks one repository, organization or the instance can have.
@@ -165,6 +167,8 @@ pub struct Hook {
     pub events: Vec<String>,
     /// The branch filter; empty: all branches.
     pub branch_filter: String,
+    /// The body format (E12.8).
+    pub format: HookFormat,
     /// Switched on.
     pub active: bool,
     /// Who made it; `None` after that account was deleted.
@@ -196,6 +200,7 @@ impl Hook {
             has_authorization_header: !row.authorization_header.is_empty(),
             events: selection.names(),
             branch_filter: row.branch_filter,
+            format: HookFormat::parse(&row.format).ok_or(Error::Internal)?,
             active: row.active,
             created_by: row.created_by,
             created_at: row.created_at,
@@ -331,6 +336,8 @@ pub struct CreateHook {
     pub branch_filter: Option<String>,
     /// Switched on; default yes.
     pub active: Option<bool>,
+    /// The body format; Gitea's JSON when absent.
+    pub format: Option<HookFormat>,
 }
 
 /// Input of [`update_hook`]: what is absent stays.
@@ -356,6 +363,8 @@ pub struct UpdateHook {
     pub branch_filter: Option<String>,
     /// Switch on or off.
     pub active: Option<bool>,
+    /// A new body format.
+    pub format: Option<HookFormat>,
 }
 
 fn no_control(text: &str) -> bool {
@@ -571,6 +580,7 @@ pub async fn create_hook(ctx: &Ctx, actor: &Actor, input: CreateHook) -> Result<
             active: input.active.unwrap_or(true),
             created_by: actor.user_id(),
             now,
+            format: input.format.unwrap_or(HookFormat::Gitea).as_str(),
         },
     )
     .await?;
@@ -694,6 +704,9 @@ pub async fn update_hook(ctx: &Ctx, actor: &Actor, input: UpdateHook) -> Result<
     }
     if let Some(active) = input.active {
         row.active = active;
+    }
+    if let Some(format) = input.format {
+        row.format = format.as_str().to_owned();
     }
     let now = uow.now();
     store::update(uow.tx(), &row, now).await?;

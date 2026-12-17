@@ -19,7 +19,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub struct WebhookRequest {
     /// The absolute URL (`http` or `https`).
     pub url: String,
-    /// The method: `POST`, or `GET` with the payload in the query.
+    /// The method: `POST`, or `PUT` (Matrix).
     pub method: &'static str,
     /// The headers, name and value (the content type and the signatures among them).
     pub headers: Vec<(String, String)>,
