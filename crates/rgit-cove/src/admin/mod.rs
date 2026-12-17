@@ -99,6 +99,38 @@ pub enum AdminCommand {
         /// The repository, `owner/name`.
         repository: String,
     },
+    /// Repositories.
+    Repo {
+        /// What to do.
+        #[command(subcommand)]
+        command: RepoCommand,
+    },
+}
+
+/// `rgit-cove admin repo ...` (E18.4)
+#[derive(Debug, Subcommand)]
+pub enum RepoCommand {
+    /// Adopt bare repositories that already lie on this server: one repository, or a tree of
+    /// `<owner>/<name>.git` directories.
+    Adopt {
+        /// The directory: a bare repository, or with `--tree` the root of a tree of them.
+        source: PathBuf,
+        /// Read the directory as a tree (`<owner>/<name>.git`, or `<name>.git` with `--owner`).
+        #[arg(long)]
+        tree: bool,
+        /// The owner (a user or organization); for a single repository the default is no one (required).
+        #[arg(long)]
+        owner: Option<String>,
+        /// The name of a single repository; the directory's name without `.git` by default.
+        #[arg(long)]
+        name: Option<String>,
+        /// `move` (default; the source is gone), `copy` or `hardlink` (same file system).
+        #[arg(long, default_value = "move")]
+        mode: String,
+        /// `public`, `internal` or `private` (default).
+        #[arg(long, default_value = "private")]
+        visibility: String,
+    },
 }
 
 /// `rgit-cove admin auth ...` (E04.15)
@@ -988,6 +1020,31 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
             repository,
         }),
         AdminCommand::Check { repository } => single(AdminOp::CheckRepository { repository }),
+        AdminCommand::Repo {
+            command:
+                RepoCommand::Adopt {
+                    source,
+                    tree,
+                    owner,
+                    name,
+                    mode,
+                    visibility,
+                },
+        } => {
+            let source = std::fs::canonicalize(&source)
+                .map_err(|e| CliError::other(format!("cannot read {}: {e}", source.display())))?
+                .to_str()
+                .ok_or_else(|| CliError::other("the path is not valid UTF-8"))?
+                .to_owned();
+            single(AdminOp::RepoAdopt {
+                source,
+                tree,
+                owner,
+                name,
+                mode,
+                visibility,
+            })
+        }
         AdminCommand::Auth { command } => match command {
             AuthCommand::List => single(AdminOp::AuthList),
             AuthCommand::Show { id } => single(AdminOp::AuthShow { id }),

@@ -46,6 +46,18 @@ pub const SET_TWO_FACTOR_POLICY: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `adopt_repositories`.
+pub const ADOPT_REPOSITORIES: ToolSpec = ToolSpec {
+    name: "adopt_repositories",
+    title: "Adopt existing repositories",
+    description: "Take bare git repositories that already lie on the server into the forge (administrators only): one repository, or with tree true a tree of owner/name.git directories. Modes: move (default, the source is gone), copy, hardlink (same file system). Sources with symbolic links or inside the data directory are refused; a taken name is skipped and its source left alone. Adopted repositories are private unless visibility says otherwise. Returns what was adopted and skipped.",
+    toolset: "admin",
+    effect: Effect::Write { idempotent: false },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// `get_instance_settings`.
 pub const GET_INSTANCE_SETTINGS: ToolSpec = ToolSpec {
     name: "get_instance_settings",
@@ -75,6 +87,7 @@ pub fn register(registry: &mut Registry) {
     registry
         .add(LIST_TOOL_CALLS, list_tool_calls)
         .add(SET_TWO_FACTOR_POLICY, set_two_factor_policy)
+        .add(ADOPT_REPOSITORIES, adopt_repositories)
         .add(GET_INSTANCE_SETTINGS, get_instance_settings)
         .add(UPDATE_INSTANCE_SETTINGS, update_instance_settings);
 }
@@ -405,4 +418,89 @@ async fn list_tool_calls(
         ToolCallItem::from,
     )
     .await
+}
+
+/// Input of `adopt_repositories`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdoptRepositoriesInput {
+    /// The absolute directory on the server: one bare repository, or the root of a tree.
+    pub source: String,
+    /// Read the directory as a tree of `owner/name.git`; default false.
+    #[serde(default)]
+    pub tree: Option<bool>,
+    /// The owner (user or organization name) of a single repository or of flat entries.
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// The name of a single repository; the directory's name without `.git` when omitted.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// `move` (default), `copy` or `hardlink`.
+    #[serde(default)]
+    pub mode: Option<AdoptModeArg>,
+    /// `public`, `internal` or `private` (default).
+    #[serde(default)]
+    pub visibility: Option<crate::tools::repositories::VisibilityArg>,
+}
+
+/// How the files come over.
+// No doc comments on the variants: the schema stays a plain `enum`.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AdoptModeArg {
+    Move,
+    Copy,
+    Hardlink,
+}
+
+/// A skipped directory.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AdoptSkippedView {
+    /// The directory.
+    pub path: String,
+    /// Why it was left alone.
+    pub reason: String,
+}
+
+/// The result of `adopt_repositories`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AdoptResult {
+    /// The adopted repositories as `owner/name`.
+    pub adopted: Vec<String>,
+    /// What was left alone.
+    pub skipped: Vec<AdoptSkippedView>,
+}
+
+impl crate::output::ToolOutput for AdoptResult {}
+
+async fn adopt_repositories(call: ToolCall, input: AdoptRepositoriesInput) -> Result<AdoptResult, ToolError> {
+    use cove_core::repos::{self, AdoptMode, AdoptRepositories};
+    let report = repos::adopt_repositories(
+        call.ctx(),
+        call.actor(),
+        AdoptRepositories {
+            source: input.source,
+            tree: input.tree.unwrap_or(false),
+            owner: input.owner.map(cove_core::users::UserRef::Name),
+            name: input.name,
+            mode: match input.mode {
+                None | Some(AdoptModeArg::Move) => AdoptMode::Move,
+                Some(AdoptModeArg::Copy) => AdoptMode::Copy,
+                Some(AdoptModeArg::Hardlink) => AdoptMode::Hardlink,
+            },
+            visibility: input.visibility.map(Into::into).unwrap_or_default(),
+        },
+    )
+    .await?;
+    Ok(AdoptResult {
+        adopted: report.adopted.into_iter().map(|r| r.full_name).collect(),
+        skipped: report
+            .skipped
+            .into_iter()
+            .map(|s| AdoptSkippedView {
+                path: s.path,
+                reason: s.reason,
+            })
+            .collect(),
+    })
 }

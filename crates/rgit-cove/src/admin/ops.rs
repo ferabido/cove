@@ -227,6 +227,24 @@ pub enum AdminOp {
         /// `owner/name`.
         repository: String,
     },
+    /// Adopt existing bare repositories from the server's disk (E18.4).
+    RepoAdopt {
+        /// An absolute directory on the server.
+        source: String,
+        /// Read `source` as a tree of `<owner>/<name>.git`.
+        #[serde(default)]
+        tree: bool,
+        /// The owner (user or organization name).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<String>,
+        /// The name of a single repository.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// `move`, `copy` or `hardlink`.
+        mode: String,
+        /// `public`, `internal` or `private`.
+        visibility: String,
+    },
 }
 
 impl AdminOp {
@@ -256,6 +274,7 @@ impl AdminOp {
             Self::Doctor { .. } => "doctor",
             Self::Maintain { .. } => "maintain",
             Self::CheckRepository { .. } => "check_repository",
+            Self::RepoAdopt { .. } => "repo_adopt",
         }
     }
 }
@@ -945,6 +964,70 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
                         problems: summary.failed > 0,
                     }
                 }
+            }
+        }
+        AdminOp::RepoAdopt {
+            source,
+            tree,
+            owner,
+            name,
+            mode,
+            visibility,
+        } => {
+            let mode = match mode.as_str() {
+                "move" => cove_core::repos::AdoptMode::Move,
+                "copy" => cove_core::repos::AdoptMode::Copy,
+                "hardlink" => cove_core::repos::AdoptMode::Hardlink,
+                _ => {
+                    return Err(ErrorBody::protocol(
+                        "invalid",
+                        "mode must be move, copy or hardlink",
+                    ));
+                }
+            };
+            let visibility = match visibility.as_str() {
+                "public" => cove_core::repos::Visibility::Public,
+                "internal" => cove_core::repos::Visibility::Internal,
+                "private" => cove_core::repos::Visibility::Private,
+                _ => {
+                    return Err(ErrorBody::protocol(
+                        "invalid",
+                        "visibility must be public, internal or private",
+                    ));
+                }
+            };
+            let report = cove_core::repos::adopt_repositories(
+                ctx,
+                system,
+                cove_core::repos::AdoptRepositories {
+                    source,
+                    tree,
+                    owner: owner.map(cove_core::users::UserRef::Name),
+                    name,
+                    mode,
+                    visibility,
+                },
+            )
+            .await?;
+            let mut text = String::new();
+            for repo in &report.adopted {
+                text.push_str(&format!("adopted {}\n", repo.full_name));
+            }
+            for skipped in &report.skipped {
+                text.push_str(&format!("skipped {}: {}\n", skipped.path, skipped.reason));
+            }
+            text.push_str(&format!(
+                "{} adopted, {} skipped\n",
+                report.adopted.len(),
+                report.skipped.len()
+            ));
+            AdminOutput::Report {
+                text,
+                data: serde_json::json!({
+                    "adopted": report.adopted.iter().map(|r| r.full_name.clone()).collect::<Vec<_>>(),
+                    "skipped": report.skipped.iter().map(|s| serde_json::json!({"path": s.path, "reason": s.reason})).collect::<Vec<_>>(),
+                }),
+                problems: false,
             }
         }
         AdminOp::CheckRepository { repository } => {
