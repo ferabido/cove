@@ -48,7 +48,7 @@
 
 /* The empty anchor link after a heading shows a link mark when the heading is hovered or focused. */
 .markdown .anchor {
-  margin-left: var(--space-4);
+  margin-inline-start: var(--space-4);
   color: var(--color-text-subtle);
   text-decoration: none;
   opacity: 0;
@@ -69,7 +69,7 @@
 
 .markdown ul,
 .markdown ol {
-  padding-left: var(--space-9);
+  padding-inline-start: var(--space-9);
 }
 
 .markdown li + li {
@@ -83,7 +83,7 @@
 
 .markdown blockquote {
   padding: 0 var(--space-6);
-  border-left: 3px solid var(--color-border-strong);
+  border-inline-start: 3px solid var(--color-border-strong);
   color: var(--color-text-muted);
 }
 
@@ -151,7 +151,7 @@
 .markdown .markdown-alert {
   margin: 0 0 var(--space-6);
   padding: var(--space-4) var(--space-6);
-  border-left: 3px solid var(--color-accent);
+  border-inline-start: 3px solid var(--color-accent);
   border-radius: var(--radius-sm);
   background: var(--color-accent-soft);
 }
@@ -166,22 +166,22 @@
 }
 
 .markdown .markdown-alert-tip {
-  border-left-color: var(--color-success);
+  border-inline-start-color: var(--color-success);
   background: var(--color-success-soft);
 }
 
 .markdown .markdown-alert-important {
-  border-left-color: var(--color-done);
+  border-inline-start-color: var(--color-done);
   background: var(--color-done-soft);
 }
 
 .markdown .markdown-alert-warning {
-  border-left-color: var(--color-warning);
+  border-inline-start-color: var(--color-warning);
   background: var(--color-warning-soft);
 }
 
 .markdown .markdown-alert-caution {
-  border-left-color: var(--color-danger);
+  border-inline-start-color: var(--color-danger);
   background: var(--color-danger-soft);
 }
 
@@ -201,13 +201,13 @@
 }
 
 .md-toc .md-toc-level-2 {
-  padding-left: var(--space-6);
+  padding-inline-start: var(--space-6);
 }
 
 .md-toc .md-toc-level-3 {
-  padding-left: var(--space-9);
+  padding-inline-start: var(--space-9);
 }
 
 .md-toc :is(.md-toc-level-4, .md-toc-level-5, .md-toc-level-6) {
-  padding-left: var(--space-10);
+  padding-inline-start: var(--space-10);
 }

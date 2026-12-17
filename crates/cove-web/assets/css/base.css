@@ -66,6 +66,14 @@ a:hover {
   text-decoration: underline;
 }
 
+/* Links inside running text are underlined: colour alone does not set them apart from the text around
+   them (WCAG 1.4.1, checked by axe as link-in-text-block). */
+p a:not(.btn),
+.list-meta a,
+.list-main > div a:not(.list-title):not(.btn):not(.label-chip) {
+  text-decoration: underline;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -117,7 +125,7 @@ textarea {
 
 .skip-link {
   position: absolute;
-  left: var(--space-4);
+  inset-inline-start: var(--space-4);
   top: 0;
   transform: translateY(-200%);
   z-index: var(--z-toast);
@@ -219,7 +227,7 @@ textarea {
 
 .app-brand-instance::before {
   content: "/";
-  margin-right: var(--space-4);
+  margin-inline-end: var(--space-4);
   color: var(--color-border-strong);
 }
 
@@ -259,7 +267,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .app-main {

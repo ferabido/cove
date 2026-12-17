@@ -35,5 +35,5 @@
 }
 
 .bulk-check {
-  margin-right: var(--space-3);
+  margin-inline-end: var(--space-3);
 }
