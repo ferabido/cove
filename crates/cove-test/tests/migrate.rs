@@ -585,3 +585,23 @@ async fn what_is_switched_off_is_not_copied_and_names_can_map_users() {
             .is_none()
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn gogs_has_no_pull_request_api_and_forgejo_speaks_giteas_dialect() {
+    let up = upstream().await;
+    let down = downstream().await;
+    let api = fake("gitea").await;
+    let actor = bob(&down).await;
+    let m = run(&down, &actor, input("gogs", &up, &api, "gogsproj")).await;
+    assert_eq!(m.state, MigrationState::Done, "{}", m.error);
+    assert_eq!(
+        api.count("/api/v1/repos/alice/proj/pulls"),
+        0,
+        "Gogs is not asked for pull requests"
+    );
+    let c = counts(&down).await;
+    assert_eq!((c.issues, c.pulls), (3, 0));
+    let m = run(&down, &actor, input("forgejo", &up, &api, "forgejoproj")).await;
+    assert_eq!(m.state, MigrationState::Done, "{}", m.error);
+    assert_eq!(counts(&down).await.pulls, 1);
+}

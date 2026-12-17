@@ -8,6 +8,15 @@ use crate::migrate::api::{ApiClient, TokenStyle};
 use crate::migrate::model::*;
 use crate::migrate::source::*;
 
+/// `https://host/api/v1/repos/owner/name`.
+fn repo_url(base: &str, path: &str) -> String {
+    format!(
+        "{}/api/v1/repos/{}",
+        base.trim_end_matches('/'),
+        path.trim_matches('/')
+    )
+}
+
 /// A Gitea-like source.
 pub(crate) struct GiteaSource {
     client: ApiClient,
@@ -229,4 +238,17 @@ impl Source for GiteaSource {
 
 pub(crate) fn client(ctx: &crate::ctx::Ctx, base: &str, token: String) -> Result<ApiClient, SrcError> {
     ApiClient::new(ctx, base, token, TokenStyle::Bearer, "application/json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repo_url;
+
+    #[test]
+    fn the_repository_address_is_below_api_v1() {
+        assert_eq!(
+            repo_url("https://git.example.org/", "/o/r/"),
+            "https://git.example.org/api/v1/repos/o/r"
+        );
+    }
 }
