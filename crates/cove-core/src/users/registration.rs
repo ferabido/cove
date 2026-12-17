@@ -181,6 +181,7 @@ pub async fn update_registration_settings(
     uow.commit().await?;
     if let Some(policy) = input.policy {
         settings.set_registration(policy);
+        ctx.announce(crate::invalidation::SETTINGS).await;
     }
     load_settings(ctx).await
 }

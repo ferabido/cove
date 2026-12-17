@@ -35,6 +35,7 @@ mod git_auth;
 mod hooks;
 mod insights;
 mod instance;
+mod invalidation;
 mod issue_history;
 mod issue_queries;
 mod issue_references;

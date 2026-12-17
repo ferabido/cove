@@ -159,6 +159,7 @@ pub async fn complete_setup(
         uow.audit(NewEntry::new(kinds::SETUP_COMPLETED));
         uow.commit().await?;
         ctx.set_identity(name, base_url);
+        ctx.announce(crate::invalidation::IDENTITY).await;
     }
     tracing::info!(user = %created.user.id, "setup completed");
     Ok(created)

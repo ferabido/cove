@@ -286,6 +286,10 @@ impl Settings {
             .registration = policy;
     }
 
+    pub(crate) fn set_all(&self, settings: InstanceSettings) {
+        self.set(settings);
+    }
+
     fn set(&self, settings: InstanceSettings) {
         *self.current.write().unwrap_or_else(|e| e.into_inner()) = settings;
     }
@@ -639,6 +643,7 @@ pub async fn update_instance_settings(
     uow.audit(NewEntry::new(kinds::SETTINGS_UPDATED).detail("changed", changed));
     uow.commit().await?;
     settings.set(new.clone());
+    ctx.announce(crate::invalidation::SETTINGS).await;
     if input.code_search_enabled.is_some() {
         // Builds the index, or removes it; a failure is logged, the next scheduled run tries again.
         if let Err(error) = crate::search::index::queue_sync(ctx).await {
