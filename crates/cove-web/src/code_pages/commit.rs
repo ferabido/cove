@@ -519,26 +519,6 @@ async fn refs_fragment(
     finish(render(&page), None)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dates_are_rfc2822() {
-        assert_eq!(rfc2822(0, 0), "Thu, 1 Jan 1970 00:00:00 +0000");
-        assert_eq!(rfc2822(1_709_641_800, 60), "Tue, 5 Mar 2024 13:30:00 +0100");
-        assert_eq!(rfc2822(1_709_641_800, -330), "Tue, 5 Mar 2024 07:00:00 -0530");
-        assert_eq!(rfc2822(951_782_400, 0), "Tue, 29 Feb 2000 00:00:00 +0000");
-    }
-
-    #[test]
-    fn ids_are_hex() {
-        assert!(is_hex("abcd"));
-        assert!(!is_hex("abc"));
-        assert!(!is_hex("abcg"));
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------
 // Cherry-pick and revert (E11.31)
 
@@ -590,5 +570,25 @@ async fn pick(
         Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(Error::Conflict { code }) => back(code),
         Err(_) => back("invalid"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_are_rfc2822() {
+        assert_eq!(rfc2822(0, 0), "Thu, 1 Jan 1970 00:00:00 +0000");
+        assert_eq!(rfc2822(1_709_641_800, 60), "Tue, 5 Mar 2024 13:30:00 +0100");
+        assert_eq!(rfc2822(1_709_641_800, -330), "Tue, 5 Mar 2024 07:00:00 -0530");
+        assert_eq!(rfc2822(951_782_400, 0), "Tue, 29 Feb 2000 00:00:00 +0000");
+    }
+
+    #[test]
+    fn ids_are_hex() {
+        assert!(is_hex("abcd"));
+        assert!(!is_hex("abc"));
+        assert!(!is_hex("abcg"));
     }
 }

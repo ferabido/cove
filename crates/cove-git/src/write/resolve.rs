@@ -100,7 +100,7 @@ fn tips(
     base_branch: &str,
     head_branch: &str,
 ) -> Result<(rgit::ObjectId, rgit::ObjectId, rgit::ObjectId), WriteError> {
-    let read = |name: &str| match repo.find_reference(&format!("refs/heads/{name}")) {
+    let read = |name: &str| match repo.find_reference(format!("refs/heads/{name}")) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
         Err(rgit::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
         Err(e) => Err(WriteError::from(e)),

@@ -169,7 +169,7 @@
         "type": "string"
       },
       "new_branch": {
-        "description": "The name of the new branch; default patch-<n>.",
+        "description": "The name of the new branch; default `patch-N`.",
         "type": "string"
       },
       "repository": {

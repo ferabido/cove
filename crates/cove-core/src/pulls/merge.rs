@@ -368,8 +368,7 @@ fn compose_message(
     custom_title: Option<&str>,
     custom_body: Option<&str>,
     commits: &[Listed],
-    author_email: &str,
-    merger_email: &str,
+    (author_email, merger_email): (&str, &str),
     template: Option<&Rendered>,
 ) -> String {
     let number = pull.issue.number;
@@ -630,8 +629,7 @@ pub async fn merge_pull_request(
             input.title.as_deref(),
             input.message.as_deref(),
             &commits,
-            &author.email,
-            &committer.email,
+            (&author.email, &committer.email),
             template.as_ref(),
         ),
         _ => String::new(),
