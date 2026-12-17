@@ -7,6 +7,7 @@
 //! | Callback | What happens |
 //! |---|---|
 //! | `pre_receive` | the actor's write access is checked **again** (the access decision of [`git_auth`](crate::git_auth) was made when the request started, a push can take long): the repository must still exist and not be archived, the actor must still have write access. Then the limits of the instance and the repository ([`limits`](crate::limits): repository size, file size) and the protection rules of branches and tags ([`protection`](crate::protection)) are checked for every reference of the push, with force pushes found on the pushed objects. A refusal reaches the client as `remote: ...` and stores nothing. |
+//! | | after these, the administrators' push rules ([`push_rules`](crate::push_rules)) are evaluated; no script ever runs |
 //! | `post_receive` | records the push: size, whether the repository is empty and the push time; sets `HEAD` on the first push; publishes [`Event::RepositoryPushed`] with the changed references; prints the repository URL to the client. |
 //!
 //! # First push and the default branch
@@ -441,6 +442,32 @@ impl PushHooks for ReceiveHooks {
                 Err(_) => {
                     return PushVerdict::Refuse(
                         "the server cannot check the protection rules right now, try again".to_owned(),
+                    );
+                }
+            }
+        }
+        // The administrators' push rules (E06.13), declarative and in-process, after the built-in checks.
+        for update in updates {
+            let action = match (&update.old, &update.new) {
+                (None, Some(_)) => PushAction::Create,
+                (Some(_), None) => PushAction::Delete,
+                (Some(old), Some(new)) if push.is_ancestor(old, new) => PushAction::Update,
+                (Some(_), Some(_)) => PushAction::ForceUpdate,
+                (None, None) => continue,
+            };
+            match self.block_on(crate::push_rules::refusal_of(
+                &self.ctx,
+                self.repository,
+                &update.name,
+                action,
+                push.push_options,
+            )) {
+                Ok(None) => {}
+                Ok(Some(text)) => return PushVerdict::Refuse(text),
+                Err(e) => {
+                    tracing::error!(repo = %self.repository, error = %e, "cannot check the push rules during a push");
+                    return PushVerdict::Refuse(
+                        "the server cannot check the push rules right now, try again".to_owned(),
                     );
                 }
             }

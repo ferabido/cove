@@ -60,6 +60,7 @@ pub mod protection;
 pub mod pull_auto_merge;
 pub mod pull_marks;
 pub mod pulls;
+pub mod push_rules;
 pub mod reactions;
 pub mod registration;
 pub mod releases;

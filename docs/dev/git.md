@@ -455,3 +455,16 @@ that serves the source in-process, so no `git-upload-pack` child process is star
 ## Maintenance
 
 `RepoStorage::maintain(repo, MaintenanceTask)`, `check_integrity` and `object_storage_size` (E14.9, `maintenance.rs`) run gc, commit-graph, fsck and size counting through the library. They run on the executor like every git operation, honour the deadline and cancellation, and never block pushes. See [operations.md](operations.md).
+
+## Custom server-side hooks: push rules (E06.13)
+
+The server never starts programs, so Gitea's hook scripts (`pre-receive`, `update`, `post-receive` files) do
+not exist here and no setting turns them on. Administrators define **push rules** instead (table
+`push_rules`, `cove_core::push_rules`, MCP `create_push_rule` / `list_push_rules` / `delete_push_rule`).
+A rule is data: a glob over the full reference name, the covered actions (`create`, `update`,
+`force_update`, `delete`), an optional push option that lets a change pass (`git push -o <option>`), and a
+message. The `pre_receive` callback evaluates the active rules of the repository and the global ones after
+the built-in checks (write access, limits, protection); the first match refuses the push with
+`remote: <ref>: <action> refused by push rule <id> ...` and nothing is stored. Rules apply to everyone.
+Limit: a rule sees reference names, actions and push options only, not commit messages, paths or file
+contents; anything beyond that is a CI job or a webhook. No REST or web page (Gitea has no such API).
