@@ -441,6 +441,10 @@ pub async fn authenticate_token(ctx: &Ctx, value: &str) -> Result<Actor, Error> 
 ///
 /// Errors: `Unauthenticated`.
 pub async fn authenticate_token_for(ctx: &Ctx, value: &str, audience: &str) -> Result<Actor, Error> {
+    // The token of a running Actions job (E22.6): read-only, one repository.
+    if value.starts_with(crate::actions::tasks::JOB_TOKEN_PREFIX) {
+        return crate::actions::tasks::authenticate_job_token(ctx, value).await;
+    }
     if !well_formed(value) {
         return Err(Error::Unauthenticated);
     }

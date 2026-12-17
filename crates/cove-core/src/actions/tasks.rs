@@ -287,6 +287,49 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
     })
 }
 
+/// The actor a job token stands for (E22.6): a read-only token with the scope `read:repository`, restricted
+/// to the repository of the job's run, for as long as the task runs. Its user is whoever caused the run
+/// (the owner of the repository when the run has no user), so it can never read more than that user may.
+///
+/// Errors: `Unauthenticated` for a value that is no job token, a token whose task ended, or whose user is
+/// not active.
+pub(crate) async fn authenticate_job_token(ctx: &Ctx, value: &str) -> Result<crate::Actor, Error> {
+    let random = value
+        .strip_prefix(JOB_TOKEN_PREFIX)
+        .ok_or(Error::Unauthenticated)?;
+    if random.len() != 40 || !random.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Error::Unauthenticated);
+    }
+    let db = ctx.store().reader();
+    let task = store::get_task_by_token(db, &hash_secret(value))
+        .await?
+        .filter(|t| t.status == "running")
+        .ok_or(Error::Unauthenticated)?;
+    let run = store::get_run(db, task.run_id)
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    let repo = cove_store::repos::get(db, task.repository_id)
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    let user = run.trigger_user_id.unwrap_or(repo.owner_id);
+    let row = cove_store::users::get(db, user)
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    if row.state != "active" {
+        return Err(Error::Unauthenticated);
+    }
+    let scopes = crate::Scopes::parse("read:repository").map_err(|_| Error::Internal)?;
+    let repositories: std::sync::Arc<[cove_store::ids::RepoId]> = std::sync::Arc::from([task.repository_id]);
+    Ok(crate::Actor::Token(crate::TokenActor::new(
+        user,
+        false,
+        cove_store::ids::TokenId::new(0),
+        scopes,
+        Some(repositories),
+        true,
+    )))
+}
+
 /// The event of a run as stored with it.
 pub(crate) fn event_of_run(run: &store::RunRow) -> Result<EventFacts, Error> {
     let v: Value = serde_json::from_str(&run.event_payload).map_err(|_| Error::Internal)?;

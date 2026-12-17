@@ -99,6 +99,23 @@ async fn a_push_runs_a_job_whose_log_the_pages_show_and_follow() {
         .await
         .unwrap();
     let task = runner.fetch_task(0).await.task.expect("a task");
+
+    // The job token works for git over HTTP: it reads the repository and cannot push.
+    let job_token = task.context["token"].as_str().unwrap().to_owned();
+    let job_url =
+        server
+            .url("/alice/ci.git")
+            .replacen("http://", &format!("http://x-access-token:{job_token}@"), 1);
+    assert!(
+        git.run(&work.dir, ["ls-remote", job_url.as_str()])
+            .contains("refs/heads/main")
+    );
+    work.commit("more", &[("b.txt", b"b\n")]);
+    assert!(
+        !git.output(&work.dir, ["push", "-q", job_url.as_str(), "main"])
+            .success(),
+        "a job token cannot push"
+    );
     runner
         .update_log(LogUpload {
             task_id: task.id,
