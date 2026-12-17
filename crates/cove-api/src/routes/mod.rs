@@ -23,6 +23,7 @@ mod signing;
 mod social;
 mod statuses;
 mod tokens;
+mod user_surface;
 mod users;
 mod wiki;
 
@@ -59,6 +60,7 @@ pub(crate) fn register(routes: &mut Routes) {
     social::register(routes);
     actions::register(routes);
     more::register(routes);
+    user_surface::register(routes);
 }
 
 /// A JSON response with a status.

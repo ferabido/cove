@@ -17,7 +17,7 @@ in the services; the API maps their errors to HTTP.
 | `paging.rs` | `PageCx`: page and limit, Link and `X-Total-Count` |
 | `model.rs` | Gitea's JSON shapes (`User`, `Repository`, time rules) |
 | `openapi.rs` | The generated description and the viewer |
-| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching), social (activity feeds, heatmap, following, topics), more (E09.16: languages, issue timeline, `/user/emails`, `/settings/*`) |
+| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching), social (activity feeds, heatmap, following, topics), more (E09.16: languages, issue timeline, `/user/emails`, `/settings/*`), user_surface (E09.16: admin users, cron, blocks, badges, catalogs, markup, org labels, user settings) |
 | `gitea/` | The vendored description (MIT, pinned) |
 
 To add an operation: register it in a module of `routes/` with the path template of Gitea's description
@@ -185,3 +185,24 @@ operations on `/repos/{o}/{r}/issues/comments`, `DELETE issues/{index}`, `compar
 (needs the markup renderer behind a service in `cove-core`: the interfaces may not depend on `cove-markup`),
 `/orgs/{org}` extras, `/admin/*` extras and the Actions variable and secret operations under
 `/repos/{o}/{r}/actions` and `/user/actions`.
+
+### Admin, organization and user operations (E09.16, `routes/user_surface.rs`)
+
+Done in `routes/user_surface.rs` (services in `cove-core`, MCP tools in `cove-mcp/src/tools/user_surface.rs`):
+`/admin/cron`, `/admin/emails` (+ `search`), `/admin/orgs`, `/admin/runners/registration-token`,
+`/admin/users` (create, edit, delete, rename, badges, keys, organizations, repositories), `/gitignore/*`,
+`/label/templates`, `/licenses`, `/markdown`, `/markdown/raw`, `/markup` (the renderer sits behind
+`cove_core::markup::render_markup`), `/nodeinfo`, `/org/{org}/repos`, organization avatars, labels and
+blocks, `/orgs/{org}/teams/search`, `/teams/{id}/activities/feeds`, `/user/avatar`, `/user/blocks`,
+`/user/hooks` (the hook services take `HookTarget::User`), `/user/settings`, `/user/teams`, `/user/times`,
+`/users/{username}/orgs` and `/users/{username}/subscriptions`.
+
+Differences are listed in `DIFFERENT` of the contract test. The main ones: a block (user or organization)
+removes follows both ways and refuses new follows, nothing more; badges carry a slug and an optional
+description and image; `PATCH /admin/users/{username}` is several service calls, not one transaction;
+`DELETE /admin/users/{username}` answers 422 for an owner of repositories (`purge` deletes the repositories);
+the label templates are the sets "Default" and "Advanced".
+
+Not applicable (`NOT_APPLICABLE`, with reasons): `/admin/unadopted*` (adoption takes an explicit path, there
+is no scanned directory), `/signing-key.gpg` (the instance signs with an SSH key), `/user/gpg_key_token`
+and `/user/gpg_key_verify` (a key is verified through the owner's verified e-mail addresses).

@@ -764,7 +764,7 @@ async fn delete_runner(
 
 /// `GET` and `POST .../actions/runners/registration-token`: a new token, in the header `token` and in the
 /// body.
-async fn registration_token(
+pub(crate) async fn registration_token(
     State(api): State<Api>,
     Caller(actor): Caller,
     matched: MatchedPath,

@@ -26,7 +26,7 @@ use cove_store::meta;
 use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
-pub use self::admin::{delete_user, rename_user};
+pub use self::admin::{delete_user, rename_user, require_admin};
 pub use self::badges::{
     BADGES_PER_REQUEST_MAX, BADGES_PER_USER_MAX, Badge, SLUG_MAX_LEN, add_badges, list_badges, remove_badges,
 };

@@ -112,7 +112,7 @@ fn day_range(params: &Params) -> ApiResult<(Option<Timestamp>, Option<Timestamp>
     ))
 }
 
-fn feed_filter(params: &Params) -> ApiResult<ActivityFilter> {
+pub(crate) fn feed_filter(params: &Params) -> ApiResult<ActivityFilter> {
     let (since, until) = day_range(params)?;
     Ok(ActivityFilter {
         since,
@@ -121,7 +121,13 @@ fn feed_filter(params: &Params) -> ApiResult<ActivityFilter> {
     })
 }
 
-async fn feed_json(api: &Api, actor: &Actor, urls: &Urls, items: &[Activity], owner: i64) -> Vec<Value> {
+pub(crate) async fn feed_json(
+    api: &Api,
+    actor: &Actor,
+    urls: &Urls,
+    items: &[Activity],
+    owner: i64,
+) -> Vec<Value> {
     let mut repositories: BTreeMap<i64, Option<Repository>> = BTreeMap::new();
     let mut out = Vec::new();
     for a in items {

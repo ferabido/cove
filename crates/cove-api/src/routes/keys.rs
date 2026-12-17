@@ -26,7 +26,7 @@ pub(crate) fn register(routes: &mut Routes) {
 }
 
 /// Gitea's `PublicKey`.
-fn public_key(urls: &Urls, key: &SshKeyInfo, owner: &GUser) -> Value {
+pub(crate) fn public_key(urls: &Urls, key: &SshKeyInfo, owner: &GUser) -> Value {
     json!({
         "id": key.id.get(),
         "key": key.public_key,
@@ -41,7 +41,7 @@ fn public_key(urls: &Urls, key: &SshKeyInfo, owner: &GUser) -> Value {
     })
 }
 
-fn key_id(text: &str) -> Result<SshKeyId, ApiError> {
+pub(crate) fn key_id(text: &str) -> Result<SshKeyId, ApiError> {
     text.parse::<i64>()
         .map(SshKeyId::new)
         .map_err(|_| ApiError::bad_request("id: not a number"))

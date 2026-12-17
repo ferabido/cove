@@ -347,7 +347,57 @@ pub async fn list_organizations(
             visible: policy::listing(actor),
             viewer,
             member: viewer.filter(|_| query.mine),
+            public_membership_only: false,
             lower_name_prefix: prefix.as_deref(),
+            after: after.as_deref(),
+            limit: limit + 1,
+        },
+    )
+    .await?;
+    let items = rows
+        .into_iter()
+        .map(|row| Ok((row.lower_name.clone(), output(row)?)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(key, _)| Cursor::encode(ORGS_LIST, key),
+        |(_, item)| item,
+    ))
+}
+
+/// The organizations a user belongs to that the actor may see, ordered by name; one page at a time. The
+/// user themself and administrators see every membership, others the public ones.
+///
+/// Errors: `NotFound` (no such user), `Unauthenticated` (an anonymous actor when the instance requires
+/// signing in), `Forbidden` (a token without `read:organization`); `Invalid` on `cursor`.
+pub async fn list_organizations_of(
+    ctx: &Ctx,
+    actor: &Actor,
+    user: UserRef,
+    page: PageRequest,
+) -> Result<Page<Organization>, Error> {
+    policy::read(actor, ctx.instance().require_sign_in)?;
+    let target = crate::users::get_user(ctx, actor, user).await?.id;
+    let after: Option<String> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(ORGS_LIST))
+        .transpose()?;
+    let limit = page.limit();
+    let viewer = policy::viewer(actor);
+    let sees_all = viewer == Some(target)
+        || matches!(actor, Actor::System)
+        || matches!(actor, Actor::User(u) if u.is_admin())
+        || matches!(actor, Actor::Token(t) if t.is_admin());
+    let rows = store::list(
+        ctx.store().reader(),
+        &ListOrgs {
+            visible: policy::listing(actor),
+            viewer,
+            member: Some(target),
+            public_membership_only: !sees_all,
+            lower_name_prefix: None,
             after: after.as_deref(),
             limit: limit + 1,
         },
