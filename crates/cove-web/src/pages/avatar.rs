@@ -13,6 +13,7 @@ use cove_core::{Actor, Ctx, Error};
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/-/avatar/{name}", get(serve))
+        .route("/-/repo-avatar/{owner}/{name}", get(serve_repository))
         // Gitea's shapes (E18.10): by name and size, and by a hash that the migrated pictures do not
         // carry, which gets the identicon of that hash.
         .route("/user/avatar/{name}/{size}", get(gitea_by_name))
@@ -67,6 +68,29 @@ async fn serve(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response {
         Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Err(error) => {
             tracing::error!(%error, "cannot read an avatar");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+/// The picture of a repository (`POST /repos/{owner}/{repo}/avatar`); `404` for a repository without one
+/// or one the public may not see.
+async fn serve_repository(State(ctx): State<Ctx>, Path((owner, name)): Path<(String, String)>) -> Response {
+    let target = cove_core::repos::RepoRef::name(owner, name);
+    match cove_core::repos::repository_avatar(&ctx, &Actor::Anonymous, target).await {
+        Ok(Some(avatar)) => (
+            [
+                (header::CONTENT_TYPE, avatar.content_type),
+                (header::CACHE_CONTROL, "public, max-age=300".to_owned()),
+            ],
+            avatar.data,
+        )
+            .into_response(),
+        Ok(None) | Err(Error::NotFound | Error::Unauthenticated | Error::Forbidden) => {
+            StatusCode::NOT_FOUND.into_response()
+        }
+        Err(error) => {
+            tracing::error!(%error, "cannot read a repository avatar");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }

@@ -110,6 +110,12 @@ pub async fn run(w: &mut World) {
     .await;
     w.expect(403, "POST", "/repos/{owner}/{repo}/avatar", &repo, "", Some(json!({"image": PNG})), b)
         .await;
+    let r = send(w, "GET", "/repos/{owner}/{repo}", &repo, "", None, a).await;
+    assert!(
+        body(&r)["avatar_url"].as_str().unwrap().contains("/-/repo-avatar/alice/surface"),
+        "{}",
+        r.text()
+    );
     w.expect(204, "DELETE", "/repos/{owner}/{repo}/avatar", &repo, "", None, a).await;
 
     // Issues: comments by id, subscriptions, deleting.

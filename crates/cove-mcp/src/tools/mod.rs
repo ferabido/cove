@@ -46,6 +46,7 @@ pub mod signing;
 pub mod social;
 pub mod ssh_keys;
 pub mod stars;
+pub mod surface;
 pub mod teams;
 pub mod tokens;
 pub mod transfers;
@@ -117,6 +118,13 @@ pub const STARS: Toolset = Toolset {
     name: "stars",
     title: "Stars",
     description: "Star and unstar repositories, list who starred one and which repositories a user starred.",
+};
+
+/// `surface`: the rest of the repository operations of the Gitea surface (E09.16).
+pub const SURFACE: Toolset = Toolset {
+    name: "surface",
+    title: "Repository extras",
+    description: "Delete an issue, list who can be assigned or asked to review, the time tracked in a repository and take a review dismissal back.",
 };
 
 /// `social`: the activity of people and repositories, following, topics and insights (E17).
@@ -293,7 +301,8 @@ pub fn registry() -> Registry {
         .toolset(SOCIAL)
         .toolset(PULLS_ADVANCED)
         .toolset(LFS)
-        .toolset(ACTIONS);
+        .toolset(ACTIONS)
+        .toolset(SURFACE);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -308,6 +317,7 @@ pub fn registry() -> Registry {
     lfs::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
+    surface::register(&mut registry);
     releases::register(&mut registry);
     attachments::register(&mut registry);
     packages::register(&mut registry);

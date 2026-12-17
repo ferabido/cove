@@ -81,6 +81,7 @@ pub const MCP_TOOLSETS: &[&str] = &[
     "pulls_advanced",
     "lfs",
     "actions",
+    "surface",
 ];
 
 /// The toolsets a new MCP session starts with until an administrator changes the setting.
