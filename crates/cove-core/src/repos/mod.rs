@@ -49,12 +49,14 @@
 
 pub(crate) mod access;
 mod adopt;
+mod avatar;
 mod features;
 mod fork;
 mod fork_sync;
 mod import;
 pub(crate) mod rules;
 mod settings;
+mod surface;
 mod transfer;
 
 use std::time::Duration;
@@ -80,6 +82,10 @@ pub use self::fork_sync::{ForkSync, SyncFork, SyncState, sync_fork};
 pub use self::import::{
     ImportProgress, ImportRepository, import_repository, import_repository_with_progress,
 };
+pub use self::avatar::{
+    remove_repository_avatar, repository_avatar, repository_avatar_version, set_repository_avatar,
+};
+pub use self::surface::{Candidacy, list_candidates, list_repository_subscribers};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,

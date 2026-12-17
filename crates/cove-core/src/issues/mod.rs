@@ -62,11 +62,16 @@ mod reactions;
 mod references;
 pub(crate) mod refs;
 mod settings;
+mod surface;
 mod template_form;
 mod template_parse;
 mod templates;
 mod time_tracking;
 
+pub use surface::{
+    ListRepositoryTime, RepositoryComment, RepositoryTime, delete_issue, get_repository_comment,
+    list_issue_subscribers, list_repository_comments, list_repository_time,
+};
 pub(crate) use query::PullConditions;
 pub use query::{
     DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,

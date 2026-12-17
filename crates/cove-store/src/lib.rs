@@ -68,6 +68,7 @@ pub mod push_rules;
 pub mod reactions;
 pub mod registration;
 pub mod releases;
+pub mod repo_surface;
 pub mod repos;
 pub mod reviews;
 pub mod security_log;

@@ -18,6 +18,7 @@ mod packages;
 mod protection;
 mod pulls;
 mod releases;
+mod repo_more;
 mod repos;
 mod signing;
 mod social;
@@ -61,6 +62,7 @@ pub(crate) fn register(routes: &mut Routes) {
     actions::register(routes);
     more::register(routes);
     user_surface::register(routes);
+    repo_more::register(routes);
 }
 
 /// A JSON response with a status.

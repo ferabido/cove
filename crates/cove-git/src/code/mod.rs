@@ -25,6 +25,7 @@ mod diff;
 mod grep;
 mod history;
 mod index;
+mod objects;
 mod lfs;
 mod refs;
 pub(crate) mod rev;
@@ -54,6 +55,7 @@ pub use history::{
 };
 pub use index::{IndexFiles, IndexScan, IndexedFile, SkipFn};
 pub use lfs::{LfsPointers, PointerScan};
+pub use objects::{BlobObject, TagObject, TagPerson};
 pub use refs::{
     Divergence, ListReferences, RefKind, ReferenceEntry, ReferenceList, TAG_MESSAGE_BYTES, TagAnnotation,
 };

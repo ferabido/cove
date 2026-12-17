@@ -30,7 +30,7 @@ pub const AVATAR_PIXELS: u32 = 256;
 pub const AVATAR_MAX_UPLOAD_BYTES: usize = 1024 * 1024;
 /// The largest side of an uploaded picture, in pixels (a guard against decompression bombs).
 const AVATAR_MAX_SIDE: u32 = 8192;
-const AVATAR_CONTENT_TYPE: &str = "image/png";
+pub(crate) const AVATAR_CONTENT_TYPE: &str = "image/png";
 /// The longest language tag.
 const LANGUAGE_MAX_LEN: usize = 16;
 
@@ -458,7 +458,7 @@ fn check_language(text: &str) -> Result<(), &'static str> {
 }
 
 /// Decodes an upload, crops it to a square, scales it and encodes it as PNG.
-fn reencode(upload: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn reencode(upload: &[u8]) -> Result<Vec<u8>, Error> {
     use image::codecs::png::PngEncoder;
     use image::imageops::FilterType;
     use image::{ExtendedColorType, ImageEncoder, ImageReader, Limits};

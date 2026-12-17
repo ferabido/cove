@@ -45,7 +45,7 @@
 //! when the commit starts (a race with another writer is retried a few times).
 
 mod commit;
-mod init;
+pub(crate) mod init;
 mod patch;
 mod refs;
 

@@ -259,7 +259,7 @@ async fn repository_of(api: &Api, actor: &Actor, issue: &IssueRef) -> ApiResult<
     Ok(repos::get_repository(&api.ctx, actor, issue.repo.clone()).await?)
 }
 
-async fn tracked_json(
+pub(crate) async fn tracked_json(
     api: &Api,
     actor: &Actor,
     repo: &Repository,

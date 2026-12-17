@@ -68,6 +68,12 @@ pub(crate) fn register(routes: &mut Routes) {
         "/repos/{owner}/{repo}/pulls/{index}/reviews/{id}/dismissals",
         dismiss_review,
     );
+    routes.post(
+        "/repos/{owner}/{repo}/pulls/{index}/reviews/{id}/undismissals",
+        undismiss_review,
+    );
+    routes.delete("/repos/{owner}/{repo}/pulls/{index}/merge", cancel_auto_merge);
+    routes.get("/repos/{owner}/{repo}/commits/{sha}/pull", commit_pull);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1176,4 +1182,62 @@ async fn dismiss_review(
         reference.number,
         &done,
     )))
+}
+
+/// `POST /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/undismissals`: the review counts again.
+async fn undismiss_review(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo, index, id)): Path<(String, String, String, String)>,
+) -> ApiResult {
+    let found = repository_of(&api, &actor, owner.clone(), repo.clone()).await?;
+    let reference = target(owner, repo, &index)?;
+    let review = find_review(&api, &actor, &reference, &id).await?;
+    let done = pulls::undismiss_review(
+        &api.ctx,
+        &actor,
+        pulls::UndismissReview {
+            pull: reference.clone(),
+            review: review.id,
+        },
+    )
+    .await?;
+    Ok(json(&review_json(
+        &Urls::new(&api),
+        &found,
+        reference.number,
+        &done,
+    )))
+}
+
+/// `DELETE /repos/{owner}/{repo}/pulls/{index}/merge`: cancels the scheduled auto merge; `404` when none
+/// is scheduled.
+async fn cancel_auto_merge(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo, index)): Path<(String, String, String)>,
+) -> ApiResult {
+    let reference = target(owner, repo, &index)?;
+    if pulls::cancel_auto_merge(&api.ctx, &actor, reference).await? {
+        Ok(no_content())
+    } else {
+        Err(ApiError::not_found())
+    }
+}
+
+/// `GET /repos/{owner}/{repo}/commits/{sha}/pull`: the pull request whose merge made the commit.
+async fn commit_pull(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo, sha)): Path<(String, String, String)>,
+) -> ApiResult {
+    let found = repository_of(&api, &actor, owner.clone(), repo.clone()).await?;
+    let reference = cove_core::code::merged_pull_of_commit(&api.ctx, &actor, repo_ref(owner, repo), &sha)
+        .await
+        .map_err(|error| match error {
+            Error::Invalid { .. } => ApiError::not_found(),
+            other => other.into(),
+        })?;
+    let pull = pulls::get_pull_request(&api.ctx, &actor, reference).await?;
+    Ok(json(&pull_json(&api, &actor, &found, &pull).await?))
 }

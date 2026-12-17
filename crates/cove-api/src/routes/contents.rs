@@ -458,7 +458,7 @@ async fn commit(
 }
 
 /// Gitea's `FileCommitResponse` of a made commit.
-async fn commit_response(api: &Api, actor: &Actor, repo_path: &str, done: &CommitResult) -> ApiResult<Value> {
+pub(crate) async fn commit_response(api: &Api, actor: &Actor, repo_path: &str, done: &CommitResult) -> ApiResult<Value> {
     let urls = Urls::new(api);
     let details = code::get_commit(
         &api.ctx,
