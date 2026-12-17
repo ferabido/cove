@@ -206,6 +206,7 @@ async fn repositories(
     let search = RepositorySearch {
         text: text_of(parsed),
         owner: parsed.owner.clone(),
+        topic: None,
         sort: Sort::Name,
         order: Some(SortOrder::Asc),
     };

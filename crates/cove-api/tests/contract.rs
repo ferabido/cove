@@ -156,6 +156,9 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "patch",
         "/repos/{owner}/{repo}/wiki/page/{pageName}",
         "a new `title` renames the page after the text is saved (two commits); a folder in the name is sent as `%2F`",
+    ),
+    (
+        "get",
         "/topics/search",
         "`id` is 0 and `created` and `updated` are the epoch (topics are not rows of their own)",
     ),
