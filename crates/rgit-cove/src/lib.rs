@@ -23,6 +23,7 @@ pub mod observe;
 pub mod proxy;
 pub mod reverse_proxy;
 pub mod service;
+pub mod ssh_client;
 pub mod tls;
 pub mod webhook_sender;
 

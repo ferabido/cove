@@ -633,11 +633,22 @@ pub(crate) async fn build_ctx(
                 .smtp
                 .unwrap_or_else(|| Arc::new(crate::directory_client::LettreSmtpAuth::new(block_internal))),
         );
+    let sender = Arc::new(crate::webhook_sender::ReqwestWebhookSender::new(
+        &settings.webhooks.allowed_hosts,
+    ));
+    let guard_sender = sender.clone();
+    let ssh_dialer = crate::ssh_client::RusshDialer::new(
+        tokio::runtime::Handle::current(),
+        Arc::new(move |host, port| {
+            let sender = guard_sender.clone();
+            Box::pin(async move { sender.resolve_host(&host, port).await })
+        }),
+    );
     builder = builder
-        .webhook_sender(Arc::new(crate::webhook_sender::ReqwestWebhookSender::new(
-            &settings.webhooks.allowed_hosts,
-        )))
-        .hook_policy(settings.webhooks.policy());
+        .webhook_sender(sender)
+        .ssh_dialer(Arc::new(ssh_dialer))
+        .hook_policy(settings.webhooks.policy())
+        .mirror_policy(settings.mirrors.policy());
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
     languages.bind(&ctx);
