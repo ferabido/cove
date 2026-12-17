@@ -198,6 +198,7 @@ async fn page(
         } else {
             Some(context.clone())
         },
+        topic: None,
         sort,
         order: Some(order),
     };

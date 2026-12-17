@@ -64,7 +64,7 @@ pub enum Scope {
     /// What happened in one repository.
     Repository(RepoId),
     /// The dashboard of a user: their own actions, what happened in their repositories and in those they
-    /// watch.
+    /// watch, and what the users they follow did.
     Dashboard(UserId),
 }
 
@@ -164,7 +164,10 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, read: &Read<'_>) {
                      AND w.user_id = ",
                 )
                 .push_bind(user)
-                .push(" AND w.level = 'all'))");
+                .push(" AND w.level = 'all')")
+                .push(" OR EXISTS (SELECT 1 FROM user_follows f WHERE f.follower_id = ")
+                .push_bind(user)
+                .push(" AND f.followed_id = a.actor_user_id))");
         }
     }
     if let Some(since) = read.since {

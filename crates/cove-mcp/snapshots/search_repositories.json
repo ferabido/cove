@@ -47,6 +47,10 @@
       "text": {
         "description": "Text the name or description contains (case does not matter, at most 100 characters); omit for\nevery repository you may see.",
         "type": "string"
+      },
+      "topic": {
+        "description": "Only repositories with this topic (case does not matter).",
+        "type": "string"
       }
     },
     "type": "object"

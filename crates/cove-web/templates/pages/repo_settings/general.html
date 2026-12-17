@@ -24,4 +24,17 @@
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
 </form>
 </section>
+<section class="box box-body" id="topics-box">
+<h2>{{ crate::i18n::t("rs.topics") }}</h2>
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/topics" id="topics-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="g-topics">{{ crate::i18n::t("rs.topics_label") }}</label>
+<input class="input mono" id="g-topics" name="topics" value="{{ topics }}" maxlength="1000">
+<p class="hint">{{ crate::i18n::t("rs.topics_hint") }}</p>
+{%- if let Some(error) = errors.get("topics") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</form>
+</section>
 {% endblock %}

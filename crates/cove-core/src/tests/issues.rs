@@ -766,7 +766,8 @@ async fn query_budgets() {
     let at = IssueRef::new(repo.id, 1);
     let (created, queries) = count_queries(issues::create_issue(f.ctx(), &bob, open(repo.id, "t"))).await;
     created.unwrap();
-    assert!(queries <= 5, "create: {queries} queries");
+    // 5 plus the activity stream entry of the transaction (E17.5).
+    assert!(queries <= 6, "create: {queries} queries");
     for i in 0..30 {
         comment(&f, &bob, repo.id, 1, &format!("c{i}")).await.unwrap();
     }
@@ -784,7 +785,7 @@ async fn query_budgets() {
     assert!(queries <= 4, "timeline: {queries} queries");
     let (commented, queries) = count_queries(comment(&f, &bob, repo.id, 1, "more")).await;
     commented.unwrap();
-    assert!(queries <= 6, "comment: {queries} queries");
+    assert!(queries <= 7, "comment: {queries} queries"); // plus the activity entry (E17.5)
 }
 
 #[test]

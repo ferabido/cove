@@ -61,6 +61,8 @@ pub struct SearchRepos<'a> {
     pub visibility: Option<&'a str>,
     /// Only repositories whose name or description contains this lowercase text.
     pub text: Option<&'a str>,
+    /// Only repositories with this topic.
+    pub topic: Option<&'a str>,
     /// The order.
     pub sort: Sort,
     /// Largest key first.
@@ -122,6 +124,14 @@ pub async fn search_repos<'e>(
     }
     if let Some(visibility) = filter.visibility {
         query.push(" AND r.visibility = ").push_bind(visibility);
+    }
+    if let Some(topic) = filter.topic {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM repository_topics t WHERE t.repository_id = r.id AND t.topic = ",
+            )
+            .push_bind(topic.to_owned())
+            .push(")");
     }
     if let Some(text) = filter.text {
         let pattern = like_contains(text);

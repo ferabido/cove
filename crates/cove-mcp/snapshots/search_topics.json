@@ -1,0 +1,91 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "description": "The next_cursor of the previous page; omit for the first page.",
+        "type": "string"
+      },
+      "limit": {
+        "description": "The most topics on the page, 1 to 100; 50 when omitted.",
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "text": {
+        "description": "Only topics containing this text; omit for all.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "TopicView": {
+        "description": "A topic with its use.",
+        "properties": {
+          "repositories": {
+            "description": "How many repositories you may see with it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "topic": {
+            "description": "The topic.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "Truncation": {
+        "description": "The marker of a result that was cut to fit: why, and how to get the rest.",
+        "properties": {
+          "hint": {
+            "description": "How to get the rest, for the model.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/TruncationReason",
+            "description": "Why the result was cut."
+          }
+        },
+        "required": [
+          "reason",
+          "hint"
+        ],
+        "type": "object"
+      },
+      "TruncationReason": {
+        "description": "Why a result is shorter than asked.",
+        "enum": [
+          "output_budget"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "items": {
+        "description": "The items, in the list's order.",
+        "items": {
+          "$ref": "#/$defs/TopicView"
+        },
+        "type": "array"
+      },
+      "next_cursor": {
+        "description": "Pass this as `cursor` to get the next page. Absent on the last page.",
+        "type": "string"
+      },
+      "truncated": {
+        "$ref": "#/$defs/Truncation",
+        "description": "Present when the page holds fewer items than asked because of the output budget."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

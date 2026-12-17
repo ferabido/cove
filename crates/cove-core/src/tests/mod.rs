@@ -65,6 +65,7 @@ mod search;
 mod security_log;
 mod sessions;
 mod setup;
+mod social;
 mod ssh_keys;
 mod ssh_throttle;
 mod stars;

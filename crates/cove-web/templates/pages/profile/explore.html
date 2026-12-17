@@ -5,10 +5,12 @@
 <div class="page-header"><h1>{{ crate::i18n::t("explore.title") }}</h1></div>
 <nav class="tabs" aria-label="{{ crate::i18n::t("explore.title") }}">
 <a class="tab" href="/explore/repos"{% if kind == "repos" %} aria-current="page"{% endif %}>{{ m::icon("book-marked") }}{{ crate::i18n::t("explore.repos") }}</a>
+<a class="tab" href="/explore/topics"{% if kind == "topics" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("explore.topics") }}</a>
 <a class="tab" href="/explore/users"{% if kind == "users" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("explore.users") }}</a>
 <a class="tab" href="/explore/orgs"{% if kind == "orgs" %} aria-current="page"{% endif %}>{{ m::icon("building-2") }}{{ crate::i18n::t("explore.orgs") }}</a>
 </nav>
 <form class="cluster dashboard-filter" method="get" action="/explore/{{ kind }}" data-swap="explore-list" id="explore-filter" role="search">
+{%- if !topic.is_empty() && kind == "repos" %}<input type="hidden" name="topic" value="{{ topic }}">{%- endif %}
 <div class="input-search">{{ m::icon("search") }}
 <input class="input" type="search" name="q" value="{{ q }}" placeholder="{{ crate::i18n::t("dashboard.filter") }}" aria-label="{{ crate::i18n::t("dashboard.filter") }}" maxlength="100"></div>
 <select class="select" name="sort" aria-label="{{ crate::i18n::t("dashboard.sort") }}">
@@ -16,8 +18,18 @@
 </select>
 <button class="btn" type="submit">{{ crate::i18n::t("dashboard.apply") }}</button>
 </form>
+{%- if !topic.is_empty() && kind == "repos" %}
+<p class="cluster" id="topic-filter"><span class="badge badge-accent">{{ m::icon_sm("tag") }}{{ crate::i18n::tf("explore.topic_filter", "topic", topic) }}</span> <a href="/explore/repos" id="topic-clear">{{ crate::i18n::t("explore.topic_clear") }}</a></p>
+{%- endif %}
 <section class="box" id="explore-list">
-{%- if kind == "repos" %}
+{%- if kind == "topics" %}
+{%- if topics.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
+{%- else %}
+<ul class="list" id="topic-list">
+{%- for t in topics %}<li><span class="muted">{{ m::icon("tag") }}</span><div class="list-main"><a class="list-title" href="{{ t.url }}">{{ t.name }}</a></div><span class="muted">{{ crate::i18n::tn("explore.topic_repositories", t.repositories) }}</span></li>{%- endfor %}
+</ul>
+{%- endif %}
+{%- else if kind == "repos" %}
 {%- if repos.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
 {%- else %}{% include "partials/repo_list.html" %}{%- endif %}
 {%- else if kind == "users" %}

@@ -1,0 +1,59 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "followed_by_you": {
+        "description": "You follow them.",
+        "type": "boolean"
+      },
+      "followers": {
+        "description": "How many users follow them.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "following": {
+        "description": "How many users they follow.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "user_id": {
+        "description": "The user's id.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "user_id",
+      "followers",
+      "following",
+      "followed_by_you"
+    ],
+    "type": "object"
+  }
+}
