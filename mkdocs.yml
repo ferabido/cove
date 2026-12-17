@@ -1,0 +1,44 @@
+# Documentation site (E24.10). Optional: `pip install mkdocs-material && mkdocs build` writes site/.
+# The pages are plain Markdown; nothing in the Rust build or the tests depends on this file.
+site_name: rgit-cove
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+nav:
+  - Home: README.md
+  - Quick start: quick-start.md
+  - User guide: user-guide.md
+  - Administrator guide:
+      - Overview: admin-guide.md
+      - Install: operations/install.md
+      - Container: operations/container.md
+      - HTTPS and proxies: operations/reverse-proxy.md
+      - Backup and restore: operations/backup.md
+      - Upgrade: operations/upgrade.md
+      - Monitoring: operations/monitoring.md
+      - Configuration: config.md
+  - MCP:
+      - Guide: mcp-guide.md
+      - Clients: mcp/clients.md
+      - Design: mcp/design.md
+      - Tools: mcp/tools.md
+      - Prompts: mcp/prompts.md
+      - Cost: mcp/cost.md
+      - Stability: mcp/stability.md
+  - REST API: api.md
+  - Migration from Gitea: migration-from-gitea.md
+  - Integrations: integrations.md
+  - Security:
+      - Threat model: security/threat-model.md
+      - Review for 1.0: security/review-1.0.md
+  - Releases:
+      - Versioning: release/versioning.md
+      - Checklist: release/checklist.md
+  - Performance: perf/README.md
+  - FAQ: faq.md
+  - Concept:
+      - Overview: concept/00-overview.md
+      - Features: concept/01-features.md
+      - Architecture: concept/02-architecture.md
+  - Developer documentation: dev/README.md
