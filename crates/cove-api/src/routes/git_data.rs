@@ -503,11 +503,13 @@ async fn commit_diff_text(api: &Api, actor: &Actor, owner: String, repo: String,
     let mut text = String::new();
     let mut cursor = None;
     for _ in 0..PAGES {
-        let mut view = code::DiffView::default();
-        view.detail = code::DiffDetail::Hunks;
-        view.totals = false;
-        view.files = Some(300);
-        view.cursor = cursor.take();
+        let view = code::DiffView {
+            detail: code::DiffDetail::Hunks,
+            totals: false,
+            files: Some(300),
+            cursor: cursor.take(),
+            ..code::DiffView::default()
+        };
         let diff = code::get_diff(
             &api.ctx,
             actor,

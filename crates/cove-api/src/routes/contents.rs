@@ -61,7 +61,14 @@ struct GetFilesOptions {
     files: Vec<String>,
 }
 
-async fn files_of(api: &Api, actor: &Actor, owner: &str, repo: &str, rev: Option<&str>, options: GetFilesOptions) -> ApiResult {
+async fn files_of(
+    api: &Api,
+    actor: &Actor,
+    owner: &str,
+    repo: &str,
+    rev: Option<&str>,
+    options: GetFilesOptions,
+) -> ApiResult {
     if options.files.len() > MAX_FILES {
         return Err(ApiError::invalid("files", "too_many"));
     }
@@ -242,7 +249,9 @@ async fn contents(
     path: &str,
     rev: Option<&str>,
 ) -> ApiResult {
-    Ok(super::json(&contents_value(api, actor, owner, repo, path, rev).await?))
+    Ok(super::json(
+        &contents_value(api, actor, owner, repo, path, rev).await?,
+    ))
 }
 
 async fn contents_value(
@@ -523,7 +532,12 @@ async fn commit(
 }
 
 /// Gitea's `FileCommitResponse` of a made commit.
-pub(crate) async fn commit_response(api: &Api, actor: &Actor, repo_path: &str, done: &CommitResult) -> ApiResult<Value> {
+pub(crate) async fn commit_response(
+    api: &Api,
+    actor: &Actor,
+    repo_path: &str,
+    done: &CommitResult,
+) -> ApiResult<Value> {
     let urls = Urls::new(api);
     let details = code::get_commit(
         &api.ctx,

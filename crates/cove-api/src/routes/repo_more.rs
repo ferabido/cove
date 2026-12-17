@@ -10,11 +10,12 @@ use base64ct::{Base64, Encoding};
 use cove_core::code::{self, Compare, CompareMode, DiffView};
 use cove_core::code_write::{self, ApplyPatch, PatchOutcome};
 use cove_core::issues::{self, IssueRef, IssueUser, ListRepositoryTime};
+use cove_core::orgs::OrgRef;
 use cove_core::protection::{
-    self, AllowList, CreateProtectionRule, ListProtectionRules, ProtectionRule, RuleKind, UpdateProtectionRule,
+    self, AllowList, CreateProtectionRule, ListProtectionRules, ProtectionRule, RuleKind,
+    UpdateProtectionRule,
 };
 use cove_core::repos::{self, Candidacy, OwnerKind, RepoRef, SyncFork, SyncState};
-use cove_core::orgs::OrgRef;
 use cove_core::teams::{self, TeamRef, TeamRepositoryInput};
 use cove_core::users::UserRef;
 use cove_core::{Actor, CommentId, Error, PageRequest, Timestamp};
@@ -40,7 +41,10 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/repos/{owner}/{repo}/assignees", assignees);
     routes.get("/repos/{owner}/{repo}/reviewers", reviewers);
     routes.get("/repos/{owner}/{repo}/subscribers", subscribers);
-    routes.get("/repos/{owner}/{repo}/issues/{index}/subscriptions", issue_subscriptions);
+    routes.get(
+        "/repos/{owner}/{repo}/issues/{index}/subscriptions",
+        issue_subscriptions,
+    );
     routes.post("/repos/{owner}/{repo}/avatar", set_avatar);
     routes.delete("/repos/{owner}/{repo}/avatar", delete_avatar);
     routes.patch("/repos/{owner}/{repo}/branches/{branch}", update_branch);
@@ -50,7 +54,10 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/repos/{owner}/{repo}/git/blobs/{sha}", get_blob);
     routes.get("/repos/{owner}/{repo}/git/notes/{sha}", get_note);
     routes.get("/repos/{owner}/{repo}/git/tags/{sha}", get_annotated_tag);
-    routes.get("/repos/{owner}/{repo}/issue_config/validate", validate_issue_config);
+    routes.get(
+        "/repos/{owner}/{repo}/issue_config/validate",
+        validate_issue_config,
+    );
     routes.get("/repos/{owner}/{repo}/issues/comments", repository_comments);
     routes.get("/repos/{owner}/{repo}/issues/comments/{id}", get_comment);
     routes.patch("/repos/{owner}/{repo}/issues/comments/{id}", edit_comment);
@@ -58,12 +65,14 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.delete("/repos/{owner}/{repo}/issues/{index}", delete_issue);
     routes.get("/repos/{owner}/{repo}/licenses", licenses);
     routes.post("/repos/{owner}/{repo}/merge-upstream", merge_upstream);
-    routes.get("/repos/{owner}/{repo}/signing-key.gpg", signing_key);
     routes.get("/repos/{owner}/{repo}/tag_protections", list_tag_protections);
     routes.post("/repos/{owner}/{repo}/tag_protections", create_tag_protection);
     routes.get("/repos/{owner}/{repo}/tag_protections/{id}", get_tag_protection);
     routes.patch("/repos/{owner}/{repo}/tag_protections/{id}", edit_tag_protection);
-    routes.delete("/repos/{owner}/{repo}/tag_protections/{id}", delete_tag_protection);
+    routes.delete(
+        "/repos/{owner}/{repo}/tag_protections/{id}",
+        delete_tag_protection,
+    );
     routes.get("/repos/{owner}/{repo}/teams", list_teams);
     routes.get("/repos/{owner}/{repo}/teams/{team}", check_team);
     routes.put("/repos/{owner}/{repo}/teams/{team}", add_team);
@@ -244,9 +253,11 @@ async fn compare(
     if base.is_empty() || head.is_empty() {
         return Err(ApiError::not_found());
     }
-    let mut view = DiffView::default();
-    view.files = Some(1);
-    view.totals = false;
+    let view = DiffView {
+        files: Some(1),
+        totals: false,
+        ..DiffView::default()
+    };
     let found = code::compare(
         &api.ctx,
         &actor,
@@ -333,7 +344,8 @@ async fn diff_patch(
     .await?;
     match outcome {
         PatchOutcome::Applied { commit, .. } => {
-            let made = super::contents::commit_response(&api, &actor, &format!("{owner}/{repo}"), &commit).await?;
+            let made =
+                super::contents::commit_response(&api, &actor, &format!("{owner}/{repo}"), &commit).await?;
             Ok(json(&json!({"content": null, "commit": made})))
         }
         PatchOutcome::Rejected { .. } => Err(ApiError::new(
@@ -352,9 +364,15 @@ async fn editorconfig(
     Path((owner, repo, filepath)): Path<(String, String, String)>,
     params: Params,
 ) -> ApiResult {
-    let found = code::get_editorconfig(&api.ctx, &actor, repo_ref(owner, repo), params.get("ref"), &filepath)
-        .await
-        .map_err(not_found_on_invalid)?;
+    let found = code::get_editorconfig(
+        &api.ctx,
+        &actor,
+        repo_ref(owner, repo),
+        params.get("ref"),
+        &filepath,
+    )
+    .await
+    .map_err(not_found_on_invalid)?;
     if found.is_empty() {
         return Err(ApiError::not_found());
     }
@@ -454,7 +472,12 @@ async fn validate_issue_config(
 ) -> ApiResult {
     let found = issues::list_issue_templates(&api.ctx, &actor, repo_ref(owner, repo)).await?;
     let broken = found.problems.iter().find(|problem| {
-        let name = problem.file.rsplit('/').next().unwrap_or(&problem.file).to_lowercase();
+        let name = problem
+            .file
+            .rsplit('/')
+            .next()
+            .unwrap_or(&problem.file)
+            .to_lowercase();
         name == "config.yaml" || name == "config.yml"
     });
     Ok(json(&match broken {
@@ -500,7 +523,9 @@ async fn repository_comments(
     let before = timestamp(&params, "before")?;
     let target = repo_ref(owner.clone(), repo.clone());
     let listed = cx
-        .collect(|page| issues::list_repository_comments(&api.ctx, &actor, target.clone(), since, before, page))
+        .collect(|page| {
+            issues::list_repository_comments(&api.ctx, &actor, target.clone(), since, before, page)
+        })
         .await?;
     let urls = Urls::new(&api);
     let path = format!("{owner}/{repo}");
@@ -519,9 +544,13 @@ async fn get_comment(
     Caller(actor): Caller,
     Path((owner, repo, id)): Path<(String, String, String)>,
 ) -> ApiResult {
-    let found =
-        issues::get_repository_comment(&api.ctx, &actor, repo_ref(owner.clone(), repo.clone()), comment_id(&id)?)
-            .await?;
+    let found = issues::get_repository_comment(
+        &api.ctx,
+        &actor,
+        repo_ref(owner.clone(), repo.clone()),
+        comment_id(&id)?,
+    )
+    .await?;
     Ok(json(&comment_json(
         &Urls::new(&api),
         &format!("{owner}/{repo}"),
@@ -629,7 +658,7 @@ async fn merge_upstream(
     )
     .await
     .map_err(|error| match error {
-        Error::Conflict { code } if code == "not_a_fork" => ApiError::bad_request("the repository is not a fork"),
+        Error::Conflict { code: "not_a_fork" } => ApiError::bad_request("the repository is not a fork"),
         other => other.into(),
     })?;
     match done.state {
@@ -642,19 +671,6 @@ async fn merge_upstream(
         #[allow(unreachable_patterns)]
         _ => Err(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")),
     }
-}
-
-/// `GET /repos/{owner}/{repo}/signing-key.gpg`: the public key the server signs with (an SSH key: the
-/// server signs with SSH keys, so the text is the key's line, not an OpenPGP armor).
-async fn signing_key(State(api): State<Api>, Caller(actor): Caller, Path((owner, repo)): Path<(String, String)>) -> ApiResult {
-    repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
-    let key = cove_core::signing::instance_signing_key(&api.ctx).await?;
-    let mut response = Response::new(Body::from(format!("{}\n", key.public_key)));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    Ok(response)
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -687,7 +703,9 @@ async fn tag_rules(api: &Api, actor: &Actor, target: &RepoRef) -> ApiResult<Vec<
 }
 
 async fn tag_rule(api: &Api, actor: &Actor, target: &RepoRef, id: &str) -> ApiResult<ProtectionRule> {
-    let id: i64 = id.parse().map_err(|_| ApiError::bad_request("id: not a number"))?;
+    let id: i64 = id
+        .parse()
+        .map_err(|_| ApiError::bad_request("id: not a number"))?;
     tag_rules(api, actor, target)
         .await?
         .into_iter()
@@ -769,7 +787,10 @@ async fn edit_tag_protection(
         UpdateProtectionRule {
             repo: Some(target),
             rule: Some(current.id),
-            pattern: input.name_pattern.clone().filter(|p| !p.is_empty() && *p != current.pattern),
+            pattern: input
+                .name_pattern
+                .clone()
+                .filter(|p| !p.is_empty() && *p != current.pattern),
             push_allow: input.allow(),
             ..UpdateProtectionRule::default()
         },
@@ -847,9 +868,10 @@ fn team_input(owner: &str, repo: String, team: String) -> TeamRepositoryInput {
 
 fn team_conflict(error: Error) -> ApiError {
     match error {
-        Error::Conflict { code } if code == cove_core::codes::INCLUDES_ALL_REPOSITORIES => {
-            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "the team covers every repository")
-        }
+        Error::Conflict { code } if code == cove_core::codes::INCLUDES_ALL_REPOSITORIES => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "the team covers every repository",
+        ),
         Error::Invalid { .. } => ApiError::not_found(),
         other => other.into(),
     }
@@ -996,7 +1018,10 @@ async fn start_transfer(
         repos::TransferStarted::Completed { repository } => *repository,
         _ => repos::get_repository(&api.ctx, &actor, target).await?,
     };
-    Ok(json_status(StatusCode::ACCEPTED, &repository(&Urls::new(&api), &found)))
+    Ok(json_status(
+        StatusCode::ACCEPTED,
+        &repository(&Urls::new(&api), &found),
+    ))
 }
 
 /// `POST /repos/{owner}/{repo}/transfer/accept`.
@@ -1006,7 +1031,10 @@ async fn accept_transfer(
     Path((owner, repo)): Path<(String, String)>,
 ) -> ApiResult {
     let made = repos::accept_transfer(&api.ctx, &actor, repo_ref(owner, repo)).await?;
-    Ok(json_status(StatusCode::ACCEPTED, &repository(&Urls::new(&api), &made)))
+    Ok(json_status(
+        StatusCode::ACCEPTED,
+        &repository(&Urls::new(&api), &made),
+    ))
 }
 
 /// `POST /repos/{owner}/{repo}/transfer/reject`: answers the repository, which stays where it was.

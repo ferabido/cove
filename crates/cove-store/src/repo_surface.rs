@@ -306,9 +306,8 @@ pub async fn repository_team_ids<'e>(
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<(TeamId, String)>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
-        "SELECT t.id, t.lower_name FROM teams t WHERE t.organization_id = ",
-    );
+    let mut query =
+        QueryBuilder::<Sqlite>::new("SELECT t.id, t.lower_name FROM teams t WHERE t.organization_id = ");
     query
         .push_bind(organization)
         .push(

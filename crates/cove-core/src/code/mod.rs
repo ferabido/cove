@@ -50,12 +50,6 @@ mod tree;
 use std::time::Duration;
 
 pub use blame::{Blame, BlameFile, BlameHunk, BlameLine, DEFAULT_BLAME_LINES, MAX_BLAME_LINES, blame_file};
-pub use editorconfig::get_editorconfig;
-pub use licenses::detect_licenses;
-pub use objects::{
-    AnnotatedTag, Blob, CommitNote, Tagger, get_annotated_tag, get_blob, get_commit_note,
-    merged_pull_of_commit,
-};
 pub use content::{
     ContentKind, DEFAULT_TEXT_BYTES, FileContent, LfsInfo, LineRange, MAX_LINE_SCAN_BYTES, MAX_TEXT_BYTES,
     PathStat, RawFile, RawStream, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,
@@ -66,11 +60,17 @@ pub use diff::{
     MAX_COMPARE_COMMITS, MAX_CONTEXT, MAX_DIFF_FILES, MAX_DIFF_LINES, MAX_HUNK_LINES, Whitespace, compare,
     get_diff,
 };
+pub use editorconfig::get_editorconfig;
 pub(crate) use history::list_commits_for;
 pub use history::{
     CONTAINING_LIMIT, CONTAINING_SCAN, Commit, CommitCount, CommitDetails, CommitList, ContainingKind,
     ContainingRef, CountCommits, DEFAULT_LOG_PAGE, GetCommit, ListCommits, MAX_LOG_PAGE, MAX_MESSAGE_BYTES,
     Person, Total, count_commits, get_commit, list_commits,
+};
+pub use licenses::detect_licenses;
+pub use objects::{
+    AnnotatedTag, Blob, CommitNote, Tagger, get_annotated_tag, get_blob, get_commit_note,
+    merged_pull_of_commit,
 };
 pub use refs::{
     Branch, Divergence, ListBranches, ListTags, ResolvedRevision, RevisionKind, Tag, TagAnnotation,

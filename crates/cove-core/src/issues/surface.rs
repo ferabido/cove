@@ -126,7 +126,11 @@ pub async fn get_repository_comment(
     } else {
         granted.row().issues_enabled
     };
-    if allowed { Ok(comment) } else { Err(Error::NotFound) }
+    if allowed {
+        Ok(comment)
+    } else {
+        Err(Error::NotFound)
+    }
 }
 
 /// Deletes an issue or a pull request with its timeline, labels, assignees, reviews, subscriptions and

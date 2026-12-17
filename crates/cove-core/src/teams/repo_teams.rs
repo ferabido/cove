@@ -5,9 +5,7 @@
 
 use cove_store::repo_surface as surface;
 
-use super::{
-    TEAMS_LIST, Team, TeamRow, load_seen_org_reader, is_in_team, output, policy, store,
-};
+use super::{TEAMS_LIST, Team, TeamRow, is_in_team, load_seen_org_reader, output, policy, store};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::Error;
@@ -88,12 +86,7 @@ pub async fn list_repository_teams(
 /// The team `name` of the repository's organization when it covers the repository.
 ///
 /// Errors: as [`list_repository_teams`]; `NotFound` for a team that does not cover it.
-pub async fn get_repository_team(
-    ctx: &Ctx,
-    actor: &Actor,
-    repo: RepoRef,
-    name: &str,
-) -> Result<Team, Error> {
+pub async fn get_repository_team(ctx: &Ctx, actor: &Actor, repo: RepoRef, name: &str) -> Result<Team, Error> {
     let (repo_id, org) = owner_of(ctx, actor, &repo).await?;
     let row = store::get_by_lower_name(ctx.store().reader(), org.id, &name.trim().to_lowercase())
         .await?

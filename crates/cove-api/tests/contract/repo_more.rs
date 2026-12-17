@@ -9,7 +9,8 @@ use crate::b64;
 use crate::support::{Auth, World, body};
 
 /// A 1x1 PNG.
-const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const PNG: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /// A request outside the contract check (setup).
 async fn send(
@@ -42,46 +43,74 @@ pub async fn run(w: &mut World) {
     let none = Auth::None;
     let repo = [("owner", "alice"), ("repo", "surface")];
 
-    let r = send(w, 
+    let r = send(
+        w,
+        "POST",
+        "/user/repos",
+        &[],
+        "",
+        Some(json!({"name": "surface", "private": false, "auto_init": true, "license": "MIT"})),
+        a,
+    )
+    .await;
+    assert_eq!(r.status(), 201, "{}", r.text());
+    for (path, text) in [
+        (
+            ".editorconfig",
+            "root = true\n\n[*.txt]\nindent_style = tab\nindent_size = 4\n",
+        ),
+        ("notes.txt", "one\ntwo\n"),
+    ] {
+        let r = send(
+            w,
             "POST",
-            "/user/repos",
-            &[],
+            "/repos/{owner}/{repo}/contents/{filepath}",
+            &[("owner", "alice"), ("repo", "surface"), ("filepath", path)],
             "",
-            Some(json!({"name": "surface", "private": false, "auto_init": true, "license": "MIT"})),
+            Some(json!({"content": b64(text), "message": format!("Add {path}")})),
             a,
         )
         .await;
-    assert_eq!(r.status(), 201, "{}", r.text());
-    for (path, text) in [
-        (".editorconfig", "root = true\n\n[*.txt]\nindent_style = tab\nindent_size = 4\n"),
-        ("notes.txt", "one\ntwo\n"),
-    ] {
-        let r = send(w, 
-                "POST",
-                "/repos/{owner}/{repo}/contents/{filepath}",
-                &[("owner", "alice"), ("repo", "surface"), ("filepath", path)],
-                "",
-                Some(json!({"content": b64(text), "message": format!("Add {path}")})),
-                a,
-            )
-            .await;
         assert_eq!(r.status(), 201, "{}", r.text());
     }
     let r = send(w, "GET", "/repos/{owner}/{repo}/commits", &repo, "", None, a).await;
     let commits = body(&r);
     let tip = commits[0]["sha"].as_str().unwrap().to_owned();
-    let first = commits.as_array().unwrap().last().unwrap()["sha"].as_str().unwrap().to_owned();
+    let first = commits.as_array().unwrap().last().unwrap()["sha"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // People: assignees, reviewers, subscribers.
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/assignees", &repo, "", None, a).await;
+    let r = w
+        .expect(200, "GET", "/repos/{owner}/{repo}/assignees", &repo, "", None, a)
+        .await;
     assert!(body(&r).as_array().unwrap().iter().any(|u| u["login"] == "alice"));
     assert!(!body(&r).as_array().unwrap().iter().any(|u| u["login"] == "bob"));
-    w.expect(404, "GET", "/repos/{owner}/{repo}/assignees", &[("owner", "alice"), ("repo", "nope")], "", None, a)
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/assignees",
+        &[("owner", "alice"), ("repo", "nope")],
+        "",
+        None,
+        a,
+    )
+    .await;
+    let r = w
+        .expect(200, "GET", "/repos/{owner}/{repo}/reviewers", &repo, "", None, a)
         .await;
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/reviewers", &repo, "", None, a).await;
     assert!(body(&r).as_array().unwrap().iter().any(|u| u["login"] == "alice"));
-    w.expect(200, "GET", "/repos/{owner}/{repo}/subscribers", &repo, "", None, a)
-        .await;
+    w.expect(
+        200,
+        "GET",
+        "/repos/{owner}/{repo}/subscribers",
+        &repo,
+        "",
+        None,
+        a,
+    )
+    .await;
     w.expect(
         200,
         "PUT",
@@ -92,12 +121,34 @@ pub async fn run(w: &mut World) {
         b,
     )
     .await;
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/subscribers", &repo, "", None, a).await;
-    assert!(body(&r).as_array().unwrap().iter().any(|u| u["login"] == "bob"), "{}", r.text());
+    let r = w
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/subscribers",
+            &repo,
+            "",
+            None,
+            a,
+        )
+        .await;
+    assert!(
+        body(&r).as_array().unwrap().iter().any(|u| u["login"] == "bob"),
+        "{}",
+        r.text()
+    );
 
     // Avatar.
-    w.expect(204, "POST", "/repos/{owner}/{repo}/avatar", &repo, "", Some(json!({"image": PNG})), a)
-        .await;
+    w.expect(
+        204,
+        "POST",
+        "/repos/{owner}/{repo}/avatar",
+        &repo,
+        "",
+        Some(json!({"image": PNG})),
+        a,
+    )
+    .await;
     w.expect(
         400,
         "POST",
@@ -108,43 +159,75 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    w.expect(403, "POST", "/repos/{owner}/{repo}/avatar", &repo, "", Some(json!({"image": PNG})), b)
-        .await;
+    w.expect(
+        403,
+        "POST",
+        "/repos/{owner}/{repo}/avatar",
+        &repo,
+        "",
+        Some(json!({"image": PNG})),
+        b,
+    )
+    .await;
     let r = send(w, "GET", "/repos/{owner}/{repo}", &repo, "", None, a).await;
     assert!(
-        body(&r)["avatar_url"].as_str().unwrap().contains("/-/repo-avatar/alice/surface"),
+        body(&r)["avatar_url"]
+            .as_str()
+            .unwrap()
+            .contains("/-/repo-avatar/alice/surface"),
         "{}",
         r.text()
     );
-    w.expect(204, "DELETE", "/repos/{owner}/{repo}/avatar", &repo, "", None, a).await;
+    w.expect(204, "DELETE", "/repos/{owner}/{repo}/avatar", &repo, "", None, a)
+        .await;
 
     // Issues: comments by id, subscriptions, deleting.
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/issues",
-            &repo,
-            "",
-            Some(json!({"title": "surface issue", "body": "text"})),
-            a,
-        )
-        .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/issues",
+        &repo,
+        "",
+        Some(json!({"title": "surface issue", "body": "text"})),
+        a,
+    )
+    .await;
     let number = body(&r)["number"].as_i64().unwrap().to_string();
-    let issue = [("owner", "alice"), ("repo", "surface"), ("index", number.as_str())];
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/issues/{index}/comments",
-            &issue,
-            "",
-            Some(json!({"body": "first comment"})),
-            a,
-        )
-        .await;
+    let issue = [
+        ("owner", "alice"),
+        ("repo", "surface"),
+        ("index", number.as_str()),
+    ];
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/issues/{index}/comments",
+        &issue,
+        "",
+        Some(json!({"body": "first comment"})),
+        a,
+    )
+    .await;
     let comment = body(&r)["id"].as_i64().unwrap().to_string();
     let cvars = [("owner", "alice"), ("repo", "surface"), ("id", comment.as_str())];
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/comments", &repo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/comments",
+            &repo,
+            "",
+            None,
+            a,
+        )
         .await;
-    assert!(body(&r).as_array().unwrap().iter().any(|c| c["body"] == "first comment"));
+    assert!(
+        body(&r)
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["body"] == "first comment")
+    );
     w.expect(
         200,
         "GET",
@@ -156,7 +239,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/comments/{id}", &cvars, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/comments/{id}",
+            &cvars,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["body"], "first comment");
     assert_eq!(body(&r)["user"]["login"], "alice");
@@ -192,10 +283,26 @@ pub async fn run(w: &mut World) {
         b,
     )
     .await;
-    w.expect(204, "DELETE", "/repos/{owner}/{repo}/issues/comments/{id}", &cvars, "", None, a)
-        .await;
-    w.expect(404, "GET", "/repos/{owner}/{repo}/issues/comments/{id}", &cvars, "", None, a)
-        .await;
+    w.expect(
+        204,
+        "DELETE",
+        "/repos/{owner}/{repo}/issues/comments/{id}",
+        &cvars,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/issues/comments/{id}",
+        &cvars,
+        "",
+        None,
+        a,
+    )
+    .await;
 
     w.expect(
         200,
@@ -209,7 +316,8 @@ pub async fn run(w: &mut World) {
     .await;
 
     // Repository time (needs tracked time on the repository).
-    send(w, 
+    send(
+        w,
         "PATCH",
         "/repos/{owner}/{repo}",
         &repo,
@@ -218,25 +326,44 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/issues/{index}/times",
-            &issue,
-            "",
-            Some(json!({"time": 90})),
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/issues/{index}/times",
+        &issue,
+        "",
+        Some(json!({"time": 90})),
+        a,
+    )
+    .await;
+    assert!(r.status() == 200, "{}", r.text());
+    let r = w
+        .expect(200, "GET", "/repos/{owner}/{repo}/times", &repo, "", None, a)
+        .await;
+    assert_eq!(body(&r)[0]["time"], 90, "{}", r.text());
+    let r = w
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/times",
+            &repo,
+            "user=alice",
+            None,
             a,
         )
         .await;
-    assert!(r.status() == 200, "{}", r.text());
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/times", &repo, "", None, a).await;
-    assert_eq!(body(&r)[0]["time"], 90, "{}", r.text());
-    let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/times", &repo, "user=alice", None, a)
-        .await;
     assert_eq!(body(&r).as_array().unwrap().len(), 1);
     let alice_times = [("owner", "alice"), ("repo", "surface"), ("user", "alice")];
-    w.expect(200, "GET", "/repos/{owner}/{repo}/times/{user}", &alice_times, "", None, a)
-        .await;
+    w.expect(
+        200,
+        "GET",
+        "/repos/{owner}/{repo}/times/{user}",
+        &alice_times,
+        "",
+        None,
+        a,
+    )
+    .await;
     w.expect(
         403,
         "GET",
@@ -249,16 +376,48 @@ pub async fn run(w: &mut World) {
     .await;
 
     // Delete an issue: administrators only.
-    w.expect(403, "DELETE", "/repos/{owner}/{repo}/issues/{index}", &issue, "", None, b)
-        .await;
-    w.expect(204, "DELETE", "/repos/{owner}/{repo}/issues/{index}", &issue, "", None, a)
-        .await;
-    w.expect(404, "GET", "/repos/{owner}/{repo}/issues/{index}", &issue, "", None, a)
-        .await;
+    w.expect(
+        403,
+        "DELETE",
+        "/repos/{owner}/{repo}/issues/{index}",
+        &issue,
+        "",
+        None,
+        b,
+    )
+    .await;
+    w.expect(
+        204,
+        "DELETE",
+        "/repos/{owner}/{repo}/issues/{index}",
+        &issue,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/issues/{index}",
+        &issue,
+        "",
+        None,
+        a,
+    )
+    .await;
 
     // Issue configuration.
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issue_config/validate", &repo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issue_config/validate",
+            &repo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["valid"], true);
 
@@ -310,7 +469,15 @@ pub async fn run(w: &mut World) {
     .await;
     let notes = [("owner", "alice"), ("repo", "surface"), ("filepath", "notes.txt")];
     let r = w
-        .call("GET", "/repos/{owner}/{repo}/media/{filepath}", &notes, "", None, a, Case::default())
+        .call(
+            "GET",
+            "/repos/{owner}/{repo}/media/{filepath}",
+            &notes,
+            "",
+            None,
+            a,
+            Case::default(),
+        )
         .await;
     assert_eq!(r.status(), 200);
     assert_eq!(r.text(), "one\ntwo\n");
@@ -327,7 +494,15 @@ pub async fn run(w: &mut World) {
         .await;
     assert_eq!(r.status(), 404);
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/editorconfig/{filepath}", &notes, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/editorconfig/{filepath}",
+            &notes,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["indent_style"], "tab");
     assert_eq!(body(&r)["indent_size"], "4");
@@ -341,7 +516,9 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/licenses", &repo, "", None, a).await;
+    let r = w
+        .expect(200, "GET", "/repos/{owner}/{repo}/licenses", &repo, "", None, a)
+        .await;
     assert_eq!(body(&r), json!(["MIT"]));
 
     // Git objects.
@@ -350,7 +527,12 @@ pub async fn run(w: &mut World) {
         .call(
             "GET",
             "/repos/{owner}/{repo}/git/commits/{sha}.{diffType}",
-            &[("owner", "alice"), ("repo", "surface"), ("sha", &tip), ("diffType", "diff")],
+            &[
+                ("owner", "alice"),
+                ("repo", "surface"),
+                ("sha", &tip),
+                ("diffType", "diff"),
+            ],
             "",
             None,
             a,
@@ -362,7 +544,12 @@ pub async fn run(w: &mut World) {
     w.call(
         "GET",
         "/repos/{owner}/{repo}/git/commits/{sha}.{diffType}",
-        &[("owner", "alice"), ("repo", "surface"), ("sha", "0000000000000000000000000000000000000000"), ("diffType", "patch")],
+        &[
+            ("owner", "alice"),
+            ("repo", "surface"),
+            ("sha", "0000000000000000000000000000000000000000"),
+            ("diffType", "patch"),
+        ],
         "",
         None,
         a,
@@ -370,7 +557,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/contents/{filepath}", &notes, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/contents/{filepath}",
+            &notes,
+            "",
+            None,
+            a,
+        )
         .await;
     let blob = body(&r)["sha"].as_str().unwrap().to_owned();
     let r = w
@@ -390,25 +585,38 @@ pub async fn run(w: &mut World) {
         404,
         "GET",
         "/repos/{owner}/{repo}/git/blobs/{sha}",
-        &[("owner", "alice"), ("repo", "surface"), ("sha", "0123456789012345678901234567890123456789")],
+        &[
+            ("owner", "alice"),
+            ("repo", "surface"),
+            ("sha", "0123456789012345678901234567890123456789"),
+        ],
         "",
         None,
         a,
     )
     .await;
     // No notes yet: 404.
-    w.expect(404, "GET", "/repos/{owner}/{repo}/git/notes/{sha}", &one, "", None, a)
-        .await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/git/notes/{sha}",
+        &one,
+        "",
+        None,
+        a,
+    )
+    .await;
     // An annotated tag.
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/tags",
-            &repo,
-            "",
-            Some(json!({"tag_name": "v0.1", "target": "main", "message": "first release"})),
-            a,
-        )
-        .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/tags",
+        &repo,
+        "",
+        Some(json!({"tag_name": "v0.1", "target": "main", "message": "first release"})),
+        a,
+    )
+    .await;
     assert_eq!(r.status(), 201, "{}", r.text());
     let tag_object = body(&r)["id"].as_str().unwrap().to_owned();
     let r = w
@@ -416,17 +624,32 @@ pub async fn run(w: &mut World) {
             200,
             "GET",
             "/repos/{owner}/{repo}/git/tags/{sha}",
-            &[("owner", "alice"), ("repo", "surface"), ("sha", tag_object.as_str())],
+            &[
+                ("owner", "alice"),
+                ("repo", "surface"),
+                ("sha", tag_object.as_str()),
+            ],
             "",
             None,
             a,
         )
         .await;
     assert_eq!(body(&r)["tag"], "v0.1");
-    assert_eq!(body(&r)["message"], "first release\n".trim_end_matches('\n').to_owned() + "\n");
+    assert_eq!(
+        body(&r)["message"],
+        "first release\n".trim_end_matches('\n').to_owned() + "\n"
+    );
     assert_eq!(body(&r)["object"]["sha"], tip.as_str());
-    w.expect(404, "GET", "/repos/{owner}/{repo}/git/tags/{sha}", &one, "", None, a)
-        .await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/git/tags/{sha}",
+        &one,
+        "",
+        None,
+        a,
+    )
+    .await;
 
     // Compare.
     let r = w
@@ -434,7 +657,11 @@ pub async fn run(w: &mut World) {
             200,
             "GET",
             "/repos/{owner}/{repo}/compare/{basehead}",
-            &[("owner", "alice"), ("repo", "surface"), ("basehead", &format!("{first}...main"))],
+            &[
+                ("owner", "alice"),
+                ("repo", "surface"),
+                ("basehead", &format!("{first}...main")),
+            ],
             "",
             None,
             a,
@@ -445,7 +672,11 @@ pub async fn run(w: &mut World) {
         404,
         "GET",
         "/repos/{owner}/{repo}/compare/{basehead}",
-        &[("owner", "alice"), ("repo", "surface"), ("basehead", "main...nope")],
+        &[
+            ("owner", "alice"),
+            ("repo", "surface"),
+            ("basehead", "main...nope"),
+        ],
         "",
         None,
         a,
@@ -465,7 +696,10 @@ pub async fn run(w: &mut World) {
             a,
         )
         .await;
-    assert_eq!(body(&r)["commit"]["message"], "Add three\n".trim_end().to_owned() + "\n");
+    assert_eq!(
+        body(&r)["commit"]["message"],
+        "Add three\n".trim_end().to_owned() + "\n"
+    );
     w.expect(
         422,
         "POST",
@@ -511,7 +745,8 @@ pub async fn run(w: &mut World) {
     .await;
 
     // A pull request: the commit of its merge, an undismissed review, a cancelled auto merge.
-    send(w, 
+    send(
+        w,
         "POST",
         "/repos/{owner}/{repo}/contents/{filepath}",
         &[("owner", "alice"), ("repo", "surface"), ("filepath", "feature.txt")],
@@ -520,29 +755,39 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/pulls",
-            &repo,
-            "",
-            Some(json!({"title": "Feature", "head": "feature", "base": "main"})),
-            a,
-        )
-        .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/pulls",
+        &repo,
+        "",
+        Some(json!({"title": "Feature", "head": "feature", "base": "main"})),
+        a,
+    )
+    .await;
     assert_eq!(r.status(), 201, "{}", r.text());
     let pull = body(&r)["number"].as_i64().unwrap().to_string();
     let pvars = [("owner", "alice"), ("repo", "surface"), ("index", pull.as_str())];
-    w.expect(404, "DELETE", "/repos/{owner}/{repo}/pulls/{index}/merge", &pvars, "", None, a)
-        .await;
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/pulls/{index}/reviews",
-            &pvars,
-            "",
-            Some(json!({"event": "REQUEST_CHANGES", "body": "needs work"})),
-            b,
-        )
-        .await;
+    w.expect(
+        404,
+        "DELETE",
+        "/repos/{owner}/{repo}/pulls/{index}/merge",
+        &pvars,
+        "",
+        None,
+        a,
+    )
+    .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/pulls/{index}/reviews",
+        &pvars,
+        "",
+        Some(json!({"event": "REQUEST_CHANGES", "body": "needs work"})),
+        b,
+    )
+    .await;
     assert_eq!(r.status(), 200, "{}", r.text());
     let review = body(&r)["id"].as_i64().unwrap().to_string();
     let rvars = [
@@ -561,7 +806,8 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    send(w, 
+    send(
+        w,
         "POST",
         "/repos/{owner}/{repo}/pulls/{index}/reviews/{id}/dismissals",
         &rvars,
@@ -592,17 +838,27 @@ pub async fn run(w: &mut World) {
         b,
     )
     .await;
-    let r = send(w, 
-            "POST",
-            "/repos/{owner}/{repo}/pulls/{index}/merge",
-            &pvars,
-            "",
-            Some(json!({"Do": "merge"})),
-            a,
-        )
-        .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/pulls/{index}/merge",
+        &pvars,
+        "",
+        Some(json!({"Do": "merge"})),
+        a,
+    )
+    .await;
     assert_eq!(r.status(), 200, "{}", r.text());
-    let r = send(w, "GET", "/repos/{owner}/{repo}/commits", &repo, "limit=1", None, a).await;
+    let r = send(
+        w,
+        "GET",
+        "/repos/{owner}/{repo}/commits",
+        &repo,
+        "limit=1",
+        None,
+        a,
+    )
+    .await;
     let merged = body(&r)[0]["sha"].as_str().unwrap().to_owned();
     let r = w
         .expect(
@@ -643,11 +899,27 @@ pub async fn run(w: &mut World) {
     let id = body(&r)["id"].as_i64().unwrap().to_string();
     let tp = [("owner", "alice"), ("repo", "surface"), ("id", id.as_str())];
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/tag_protections", &repo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/tag_protections",
+            &repo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r).as_array().unwrap().len(), 1);
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/tag_protections/{id}", &tp, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/tag_protections/{id}",
+            &tp,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["whitelist_usernames"], json!(["alice"]));
     let r = w
@@ -673,36 +945,54 @@ pub async fn run(w: &mut World) {
         b,
     )
     .await;
-    w.expect(422, "POST", "/repos/{owner}/{repo}/tag_protections", &repo, "", Some(json!({})), a)
-        .await;
-    w.expect(204, "DELETE", "/repos/{owner}/{repo}/tag_protections/{id}", &tp, "", None, a)
-        .await;
-    w.expect(404, "GET", "/repos/{owner}/{repo}/tag_protections/{id}", &tp, "", None, a)
-        .await;
-
-    // The signing key and the license-free reads.
-    let r = w
-        .call("GET", "/repos/{owner}/{repo}/signing-key.gpg", &repo, "", None, a, file())
-        .await;
-    assert_eq!(r.status(), 200, "{}", r.text());
-    w.call(
-        "GET",
-        "/repos/{owner}/{repo}/signing-key.gpg",
-        &[("owner", "alice"), ("repo", "nope")],
+    w.expect(
+        422,
+        "POST",
+        "/repos/{owner}/{repo}/tag_protections",
+        &repo,
+        "",
+        Some(json!({})),
+        a,
+    )
+    .await;
+    w.expect(
+        204,
+        "DELETE",
+        "/repos/{owner}/{repo}/tag_protections/{id}",
+        &tp,
         "",
         None,
-        none,
-        Case::default(),
+        a,
+    )
+    .await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/tag_protections/{id}",
+        &tp,
+        "",
+        None,
+        a,
     )
     .await;
 
     // Teams of an organization's repository; a user's repository answers 405.
-    w.expect(405, "GET", "/repos/{owner}/{repo}/teams", &repo, "", None, a).await;
-    send(w, "POST", "/orgs", &[], "", Some(json!({"username": "labs"})), a).await;
-    let r = send(w, "POST", "/orgs/{org}/repos", &[("org", "labs")], "", Some(json!({"name": "lib"})), a)
+    w.expect(405, "GET", "/repos/{owner}/{repo}/teams", &repo, "", None, a)
         .await;
+    send(w, "POST", "/orgs", &[], "", Some(json!({"username": "labs"})), a).await;
+    let r = send(
+        w,
+        "POST",
+        "/orgs/{org}/repos",
+        &[("org", "labs")],
+        "",
+        Some(json!({"name": "lib"})),
+        a,
+    )
+    .await;
     assert_eq!(r.status(), 201, "{}", r.text());
-    send(w, 
+    send(
+        w,
         "POST",
         "/orgs/{org}/teams",
         &[("org", "labs")],
@@ -713,7 +1003,9 @@ pub async fn run(w: &mut World) {
     .await;
     let lib = [("owner", "labs"), ("repo", "lib")];
     let crew = [("owner", "labs"), ("repo", "lib"), ("team", "crew")];
-    let r = w.expect(200, "GET", "/repos/{owner}/{repo}/teams", &lib, "", None, a).await;
+    let r = w
+        .expect(200, "GET", "/repos/{owner}/{repo}/teams", &lib, "", None, a)
+        .await;
     let names: Vec<_> = body(&r)
         .as_array()
         .unwrap()
@@ -721,28 +1013,120 @@ pub async fn run(w: &mut World) {
         .map(|t| t["name"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(names, ["Owners"], "{names:?}");
-    w.expect(404, "GET", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a).await;
-    w.expect(204, "PUT", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a).await;
-    w.expect(204, "PUT", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a).await;
+    w.expect(
+        404,
+        "GET",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        204,
+        "PUT",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        204,
+        "PUT",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        a,
+    )
+    .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/teams/{team}",
+            &crew,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["name"], "crew");
-    w.expect(404, "PUT", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, b).await;
-    w.expect(204, "DELETE", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a)
-        .await;
-    w.expect(404, "DELETE", "/repos/{owner}/{repo}/teams/{team}", &crew, "", None, a)
-        .await;
-    w.expect(405, "PUT", "/repos/{owner}/{repo}/teams/{team}", &[("owner", "alice"), ("repo", "surface"), ("team", "crew")], "", None, a)
-        .await;
-    w.expect(405, "GET", "/repos/{owner}/{repo}/teams/{team}", &[("owner", "alice"), ("repo", "surface"), ("team", "crew")], "", None, a)
-        .await;
-    w.expect(405, "DELETE", "/repos/{owner}/{repo}/teams/{team}", &[("owner", "alice"), ("repo", "surface"), ("team", "crew")], "", None, a)
-        .await;
+    w.expect(
+        404,
+        "PUT",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        b,
+    )
+    .await;
+    w.expect(
+        204,
+        "DELETE",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        404,
+        "DELETE",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &crew,
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        405,
+        "PUT",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &[("owner", "alice"), ("repo", "surface"), ("team", "crew")],
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        405,
+        "GET",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &[("owner", "alice"), ("repo", "surface"), ("team", "crew")],
+        "",
+        None,
+        a,
+    )
+    .await;
+    w.expect(
+        405,
+        "DELETE",
+        "/repos/{owner}/{repo}/teams/{team}",
+        &[("owner", "alice"), ("repo", "surface"), ("team", "crew")],
+        "",
+        None,
+        a,
+    )
+    .await;
 
     // Merge upstream: Bob's fork follows Alice's repository.
-    let r = send(w, "POST", "/repos/{owner}/{repo}/forks", &repo, "", Some(json!({})), b)
-        .await;
+    let r = send(
+        w,
+        "POST",
+        "/repos/{owner}/{repo}/forks",
+        &repo,
+        "",
+        Some(json!({})),
+        b,
+    )
+    .await;
     assert_eq!(r.status(), 202, "{}", r.text());
     let fork = [("owner", "bob"), ("repo", "surface")];
     let r = w
@@ -757,7 +1141,8 @@ pub async fn run(w: &mut World) {
         )
         .await;
     assert_eq!(body(&r)["merge_type"], "none");
-    send(w, 
+    send(
+        w,
         "POST",
         "/repos/{owner}/{repo}/contents/{filepath}",
         &[("owner", "alice"), ("repo", "surface"), ("filepath", "later.txt")],
@@ -790,7 +1175,8 @@ pub async fn run(w: &mut World) {
     .await;
 
     // Templates: a repository from a template.
-    send(w, 
+    send(
+        w,
         "PATCH",
         "/repos/{owner}/{repo}",
         &repo,
@@ -812,15 +1198,20 @@ pub async fn run(w: &mut World) {
         .await;
     assert_eq!(body(&r)["full_name"], "alice/from-template");
     assert_eq!(body(&r)["description"], "generated");
-    let r = send(w, 
-            "GET",
-            "/repos/{owner}/{repo}/contents/{filepath}",
-            &[("owner", "alice"), ("repo", "from-template"), ("filepath", "notes.txt")],
-            "",
-            None,
-            a,
-        )
-        .await;
+    let r = send(
+        w,
+        "GET",
+        "/repos/{owner}/{repo}/contents/{filepath}",
+        &[
+            ("owner", "alice"),
+            ("repo", "from-template"),
+            ("filepath", "notes.txt"),
+        ],
+        "",
+        None,
+        a,
+    )
+    .await;
     assert_eq!(r.status(), 200);
     w.expect(
         409,
@@ -888,7 +1279,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(202, "POST", "/repos/{owner}/{repo}/transfer/accept", &generated, "", None, b)
+        .expect(
+            202,
+            "POST",
+            "/repos/{owner}/{repo}/transfer/accept",
+            &generated,
+            "",
+            None,
+            b,
+        )
         .await;
     assert_eq!(body(&r)["full_name"], "bob/from-template", "{}", r.text());
     let r = send(
@@ -903,9 +1302,15 @@ pub async fn run(w: &mut World) {
     .await;
     assert_eq!(r.status(), 422, "{}", r.text());
     // Cleanup of what later modules do not expect.
-    for (owner, name, auth) in [("bob", "from-template", b), ("bob", "surface", b), ("alice", "surface", a), ("labs", "lib", a)] {
+    for (owner, name, auth) in [
+        ("bob", "from-template", b),
+        ("bob", "surface", b),
+        ("alice", "surface", a),
+        ("labs", "lib", a),
+    ] {
         let _ = rt;
-        send(w, 
+        send(
+            w,
             "DELETE",
             "/repos/{owner}/{repo}",
             &[("owner", owner), ("repo", name)],

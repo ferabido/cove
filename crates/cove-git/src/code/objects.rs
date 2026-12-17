@@ -79,23 +79,29 @@ impl RepoStorage {
         let key = id.into();
         let sha = sha.to_owned();
         self.executor()
-            .with_repo(key, self.path(key), "read_blob_object", deadline, move |repo, _| {
-                let oid = parse_id(repo, &sha)?;
-                if !repo.exists(&oid) {
-                    return Err(GitError::RevisionNotFound);
-                }
-                let mut reader = repo.blob_reader(&oid).map_err(|_| GitError::RevisionNotFound)?;
-                let mut data = Vec::new();
-                (&mut reader).take(MAX_READ_BYTES + 1).read_to_end(&mut data)?;
-                if data.len() as u64 > MAX_READ_BYTES {
-                    return Err(GitError::TooLarge);
-                }
-                Ok(BlobObject {
-                    id: ObjectId::from_rgit(oid),
-                    size: data.len() as u64,
-                    data,
-                })
-            })
+            .with_repo(
+                key,
+                self.path(key),
+                "read_blob_object",
+                deadline,
+                move |repo, _| {
+                    let oid = parse_id(repo, &sha)?;
+                    if !repo.exists(&oid) {
+                        return Err(GitError::RevisionNotFound);
+                    }
+                    let mut reader = repo.blob_reader(&oid).map_err(|_| GitError::RevisionNotFound)?;
+                    let mut data = Vec::new();
+                    (&mut reader).take(MAX_READ_BYTES + 1).read_to_end(&mut data)?;
+                    if data.len() as u64 > MAX_READ_BYTES {
+                        return Err(GitError::TooLarge);
+                    }
+                    Ok(BlobObject {
+                        id: ObjectId::from_rgit(oid),
+                        size: data.len() as u64,
+                        data,
+                    })
+                },
+            )
             .await
     }
 
@@ -113,23 +119,29 @@ impl RepoStorage {
         let key = id.into();
         let sha = sha.to_owned();
         self.executor()
-            .with_repo(key, self.path(key), "read_tag_object", deadline, move |repo, _| {
-                let oid = parse_id(repo, &sha)?;
-                let tag = repo.find_tag(&oid).map_err(|_| GitError::RevisionNotFound)?;
-                Ok(TagObject {
-                    id: ObjectId::from_rgit(tag.id),
-                    name: lossy(&tag.name),
-                    target: ObjectId::from_rgit(tag.target),
-                    target_kind: kind_name(tag.target_kind),
-                    tagger: tag.tagger.map(|t| TagPerson {
-                        name: lossy(&t.name),
-                        email: lossy(&t.email),
-                        time: t.time.map(|time| time.seconds),
-                        offset_minutes: t.time.map_or(0, |time| time.offset_minutes),
-                    }),
-                    message: lossy(&tag.message),
-                })
-            })
+            .with_repo(
+                key,
+                self.path(key),
+                "read_tag_object",
+                deadline,
+                move |repo, _| {
+                    let oid = parse_id(repo, &sha)?;
+                    let tag = repo.find_tag(&oid).map_err(|_| GitError::RevisionNotFound)?;
+                    Ok(TagObject {
+                        id: ObjectId::from_rgit(tag.id),
+                        name: lossy(&tag.name),
+                        target: ObjectId::from_rgit(tag.target),
+                        target_kind: kind_name(tag.target_kind),
+                        tagger: tag.tagger.map(|t| TagPerson {
+                            name: lossy(&t.name),
+                            email: lossy(&t.email),
+                            time: t.time.map(|time| time.seconds),
+                            offset_minutes: t.time.map_or(0, |time| time.offset_minutes),
+                        }),
+                        message: lossy(&tag.message),
+                    })
+                },
+            )
             .await
     }
 
@@ -148,13 +160,19 @@ impl RepoStorage {
         let key = id.into();
         let sha = sha.to_owned();
         self.executor()
-            .with_repo(key, self.path(key), "read_commit_note", deadline, move |repo, _| {
-                let oid = parse_id(repo, &sha)?;
-                if !repo.exists(&oid) {
-                    return Err(GitError::RevisionNotFound);
-                }
-                Ok(repo.note(&oid)?.map(|note| lossy(&note)))
-            })
+            .with_repo(
+                key,
+                self.path(key),
+                "read_commit_note",
+                deadline,
+                move |repo, _| {
+                    let oid = parse_id(repo, &sha)?;
+                    if !repo.exists(&oid) {
+                        return Err(GitError::RevisionNotFound);
+                    }
+                    Ok(repo.note(&oid)?.map(|note| lossy(&note)))
+                },
+            )
             .await
     }
 }

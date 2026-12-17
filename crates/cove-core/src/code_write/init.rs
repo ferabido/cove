@@ -399,6 +399,11 @@ fn year_of(seconds: i64) -> i64 {
     year_of_era + era * 400 + i64::from(month <= 2)
 }
 
+/// The SPDX id and text of every license template, for the detection of a repository's license.
+pub(crate) fn license_texts() -> impl Iterator<Item = (&'static str, &'static str)> {
+    LICENSES.iter().map(|(spdx, _, text)| (*spdx, *text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,9 +432,4 @@ mod tests {
             assert!(text.ends_with('\n') && !text.contains("\r"), "{name}");
         }
     }
-}
-
-/// The SPDX id and text of every license template, for the detection of a repository's license.
-pub(crate) fn license_texts() -> impl Iterator<Item = (&'static str, &'static str)> {
-    LICENSES.iter().map(|(spdx, _, text)| (*spdx, *text))
 }

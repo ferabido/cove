@@ -38,6 +38,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `pulls_advanced` | no | `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge`, `apply_suggestions`, `propose_change`, `set_maintainer_edits`, `get_merge_conflicts`, `resolve_conflicts`, `cherry_pick_commit`, `revert_commit`, `revert_pull_request`, `get_code_owners`, `request_code_owner_reviews` | Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts. |
 | `lfs` | no | `list_lfs_locks`, `unlock_lfs_file`, `get_lfs_usage`, `list_lfs_objects`, `delete_lfs_object` | Git LFS of a repository: the file locks (list, break a lock), and the stored large objects with their sizes and the quota. |
 | `actions` | no | `list_workflow_runs`, `get_workflow_run`, `get_job_log`, `list_workflows`, `dispatch_workflow`, `cancel_workflow_run`, `rerun_workflow_run`, `list_action_secrets`, `set_action_secret`, `delete_action_secret`, `list_action_variables`, `set_action_variable`, `delete_action_variable` | Continuous integration: list and inspect workflow runs and jobs, read and search job logs to find the failing step, start workflows by hand with inputs, cancel and run again; manage the secrets and variables of a repository, an owner or the instance (secret values are never shown). |
+| `surface` | no | `delete_issue`, `list_assignable_users`, `list_repository_time`, `undismiss_review` | Delete an issue, list who can be assigned or asked to review, the time tracked in a repository and take a review dismissal back. |
 
 ## Toolset `instance`: Instance
 
@@ -10968,3 +10969,116 @@ Result:
 | `name` | string | yes | The name. |
 
 Schemas: [`snapshots/delete_action_variable.json`](../../crates/cove-mcp/snapshots/delete_action_variable.json)
+
+## Toolset `surface`: Repository extras
+
+Delete an issue, list who can be assigned or asked to review, the time tracked in a repository and take a review dismissal back.
+
+### `delete_issue`: Delete an issue
+
+Delete an issue or pull request record for good, with its comments, time and references: only admins of the repository may. Closing is the usual way; this is for spam and leaked secrets. Give confirm with the issue's number as text. Nothing restores it.
+
+- Effect: destructive
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The issue's number as text, to confirm which issue goes. A wrong value changes nothing. |
+| `number` | integer | yes | The issue's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What was deleted. |
+
+Schemas: [`snapshots/delete_issue.json`](../../crates/cove-mcp/snapshots/delete_issue.json)
+
+### `list_assignable_users`: List who can be assigned or asked to review
+
+List the users who can be assigned to the issues of a repository (they may write issues), or with purpose review those who can be asked to review a pull request (they may read pull requests), oldest account first, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most users on the page, 1 to 100; 50 when omitted. |
+| `purpose` | `"assign"`, `"review"` | no | `assign` (the default) or `review`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of AssignableUser | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_assignable_users.json`](../../crates/cove-mcp/snapshots/list_assignable_users.json)
+
+### `list_repository_time`: List the time tracked in a repository
+
+List the time entries of all issues of a repository, newest first, one page at a time. Admins of the repository see everyone's time (user narrows it); others see their own. Fails when time tracking is off.
+
+- Effect: read-only
+- Token scopes: `read:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most entries on the page, 1 to 100; 50 when omitted. |
+| `user` | integer or string | no | Only this user's time (admins of the repository only; others see their own anyway). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TimeEntryView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_repository_time.json`](../../crates/cove-mcp/snapshots/list_repository_time.json)
+
+### `undismiss_review`: Take the dismissal of a review back
+
+Make a dismissed review of a pull request count again: writers of the pull requests may. Fails when the review is not dismissed.
+
+- Effect: writes
+- Token scopes: `write:issue`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `review` | integer | yes | The review's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body` | Untrusted | yes | The text (user content). |
+| `comment_count` | integer | yes | The number of inline comments. |
+| `commit` | string | yes | The head commit the review was made on. |
+| `id` | integer | yes | The id. |
+| `state` | string | yes | `pending`, `approved`, `changes_requested` or `commented`. |
+| `decision` | string | no | The overall state of the pull request after this call (approved, changes_requested, review_required); present after submit_review. |
+| `reviewer` | string | no | The reviewer's user name. |
+| `submitted_at` | string | no | When it was submitted (RFC 3339, UTC); absent while pending. |
+
+Schemas: [`snapshots/undismiss_review.json`](../../crates/cove-mcp/snapshots/undismiss_review.json)

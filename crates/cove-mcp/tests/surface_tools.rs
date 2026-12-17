@@ -20,7 +20,10 @@ async fn deleting_an_issue_needs_an_admin_and_a_confirmation() {
     let owner = client_of(&server, "owner").await;
     let bob = client_of(&server, "bob").await;
     let repo = owner
-        .call("create_repository", json!({"name": "site", "visibility": "public"}))
+        .call(
+            "create_repository",
+            json!({"name": "site", "visibility": "public"}),
+        )
         .await
         .unwrap();
     let id = repo["id"].as_i64().unwrap();
@@ -49,22 +52,34 @@ async fn deleting_an_issue_needs_an_admin_and_a_confirmation() {
         .collect();
     assert_eq!(names, ["owner", "bob"], "{people}");
     let reviewers = owner
-        .call("list_assignable_users", json!({"repository": id, "purpose": "review"}))
+        .call(
+            "list_assignable_users",
+            json!({"repository": id, "purpose": "review"}),
+        )
         .await
         .unwrap();
     assert!(reviewers["items"].as_array().unwrap().len() >= 2);
 
     // Wrong confirmation, then a writer who is no admin, then the owner.
     let wrong = owner
-        .call("delete_issue", json!({"repository": id, "number": 1, "confirm": "2"}))
+        .call(
+            "delete_issue",
+            json!({"repository": id, "number": 1, "confirm": "2"}),
+        )
         .await
         .unwrap_err();
     assert_eq!(wrong["fields"][0]["field"], "confirm");
-    bob.call("delete_issue", json!({"repository": id, "number": 1, "confirm": "1"}))
-        .await
-        .unwrap_err();
+    bob.call(
+        "delete_issue",
+        json!({"repository": id, "number": 1, "confirm": "1"}),
+    )
+    .await
+    .unwrap_err();
     owner
-        .call("delete_issue", json!({"repository": id, "number": 1, "confirm": "1"}))
+        .call(
+            "delete_issue",
+            json!({"repository": id, "number": 1, "confirm": "1"}),
+        )
         .await
         .unwrap();
     owner
