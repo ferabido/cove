@@ -43,6 +43,57 @@ release build (Gitea's 0.27 s in the first run came from the same machine, throu
 compared again on titan). Differences of a few tenths of a millisecond in the small rows are the loaded
 machine, not changes of the code.
 
+### Why the clone is 590 ms against Gitea's 300 ms (E24.9, 2026-12-18)
+
+The benchmark (median of 7, same machine) says `git clone` over HTTP: rgit-cove 590 ms, Gitea 300 ms. Measured on
+the medium reference repository (21,019 objects, 7.2 MB pack), release build, a manually started server:
+
+| Measurement | Time |
+|---|---:|
+| `git clone` HTTP (`GIT_TRACE2_PERF`): whole 455 ms, of which `git fetch-pack` + `index-pack` 376 ms, checkout 45 ms | 455 ms |
+| `git clone` SSH, same server | about 515 ms (HTTP in the same run: about 510 ms) |
+| One `POST git-upload-pack` (protocol v2, `want HEAD`, `done`) with curl: first byte after 1.5 ms, complete after | 375 to 415 ms |
+| Server CPU time for that one request (`/proc/<pid>/stat`) | 830 ms CPU in 380 ms wall (the delta search runs on all cores) |
+| The library call alone, `rgit::serve::upload_pack` into a byte counter, no HTTP, no executor (`cargo run --release -p cove-git --example upload_pack_bench -- <repo> <commit>`) | 440 to 480 ms |
+| `git pack-objects --revs --stdout --thin` (git 2.5x, same repository) | **75 ms**, 7.19 MB |
+| the same with `--no-reuse-delta --no-reuse-object` | 420 to 430 ms, 4.88 MB |
+
+What follows from it:
+
+* **The transport is not the cause.** The HTTP request (about 400 ms wall) takes no longer than the library call
+  alone (about 450 ms), the first byte comes after 1.5 ms (the stream starts at once), SSH and HTTP clone take the
+  same time, so neither the 16 KiB `TCP_MAXSEG`, nor chunking, sideband framing, flushes nor the executor hand-off
+  costs anything measurable: the sender is never the one waiting for the socket, the whole time is the pack being
+  made.
+* **The pack is made from scratch every time.** The progress lines of the answer say `Compressing objects: 100%
+  (19745/19745)` and `Total 21019 (delta 10014), reused 0 (delta 0), pack-reused 0 (from 0)`. `perf` (cpu-clock,
+  no call graph) over the library call: `rgit_pack::write::encode::create_delta` 16 %,
+  `DeltaIndex::new` 2 %, zlib-rs deflate (`longest_match`, `deflate_medium`, `flush_block_only`, heap) about 20 %,
+  inflate of the stored objects (`inflate_fast`, `inflate_table`) about 6 %, SHA-1 4 %. That is the delta search and
+  recompression that git skips by copying the stored, already compressed deltas.
+* **With the same work git is as slow:** `git pack-objects` without reuse needs 420 ms and makes a 4.9 MB pack,
+  rgit needs 450 ms and makes 4.98 MB. The library's pack writer is on par with git; what is missing is the reuse.
+  Gitea (git) reuses, answers in 75 ms and sends the 7.2 MB as stored; the client then needs 10 to 20 ms more
+  index-pack time for the larger, delta-rich pack, but that is far less than 375 ms.
+
+**Cause: a gap in the rgit library (pinned rev b8274d99), not in rgit-cove.** `rgit_pack::write` has pack reuse
+(`WriteOptions::reuse_delta` / `reuse_object`, both on by default), but `pack_gen::generate` takes the packs from
+`repo.odb.packs()` (`crates/rgit-server/src/pack_gen/mod.rs`, also the bitmap code), and that is `Some` only for a
+database made by `ObjectDatabase::open_with_packs(_reusing)` (the git command line does that, `rgit-cli`
+`odb_env::open_with_packs`). `rgit::Repository` (`rgit-porcelain` `repo.rs`) builds its database with
+`ObjectDatabase::open` and `push_store(<PackStore>)`, which leaves the `packs` field `None`. So for every
+repository opened through the library facade `packs` is empty, nothing is reused, and every fetch is a full
+delta search plus deflate. `rgit::serve::upload_pack` hands exactly that `Repository` over (`odb: &repo.odb`), and
+`OpenOptions` has no knob that changes it, so rgit-cove cannot fix it without own plumbing. Wanted in the library:
+`Repo::open` records the main `PackStore` as `odb.packs` (and the alternates' as `alternate_packs`), or
+`pack_gen` takes the packs from the `Repository`'s pack sets (`Repo::pack_sets`). Expected result: the clone of
+the medium repository drops from about 450 ms of server time to about 75 ms, and the CPU use of every fetch of a
+larger repository falls by the same factor. To verify after bumping the rev: the answer must say `reused N`
+with `N` near the object count, and the example above must print about 75 ms.
+
+Nothing was changed in rgit-cove for this; the numbers of the table above stand. The Gitea run was not repeated
+(no change).
+
 ### Where the idle memory and the start-up time went
 
 Measured, not guessed: a sampler that reads `RssAnon` and `RssFile` every 2 ms next to the debug log, `perf`
