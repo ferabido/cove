@@ -79,6 +79,7 @@ fn hook(repo: RepoId, events: &[&str]) -> CreateHook {
         events: events.iter().map(|s| (*s).to_owned()).collect(),
         branch_filter: None,
         active: None,
+        format: None,
     }
 }
 
@@ -199,6 +200,7 @@ async fn hooks_are_managed_by_repository_admins_and_hide_their_secrets() {
             events: Some(vec!["*".into()]),
             branch_filter: Some("release/*".into()),
             active: Some(false),
+            format: None,
         },
     )
     .await
@@ -476,6 +478,7 @@ async fn events_branch_filters_and_switching_off_select_deliveries() {
         &alice,
         CreateHook {
             active: Some(false),
+            format: None,
             ..hook(repo, &["*"])
         },
     )
@@ -805,4 +808,51 @@ async fn a_package_event_has_giteas_package_payload_shape() {
     );
     assert_eq!(bodies[0]["package"]["version"], "1.0");
     assert_eq!(bodies[0]["package"]["type"], "generic");
+}
+
+#[tokio::test]
+async fn a_chat_format_hook_sends_its_own_body_and_matrix_uses_put() {
+    let (f, fake, repo) = setup().await;
+    let alice = user(f.alice, false);
+    let mut slack = hook(repo, &["push"]);
+    slack.format = Some(hooks::HookFormat::Slack);
+    let slack = hooks::create_hook(f.ctx(), &alice, slack).await.unwrap();
+    assert_eq!(slack.format, hooks::HookFormat::Slack);
+    let mut matrix = hook(repo, &["push"]);
+    matrix.format = Some(hooks::HookFormat::Matrix);
+    matrix.url = "https://hs.example.org/_matrix/client/r0/rooms/!r:example.org/send/m.room.message".into();
+    let matrix = hooks::create_hook(f.ctx(), &alice, matrix).await.unwrap();
+    let mut packagist = hook(repo, &["*"]);
+    packagist.format = Some(hooks::HookFormat::Packagist);
+    let packagist = hooks::create_hook(f.ctx(), &alice, packagist).await.unwrap();
+
+    commit(&f, repo, "main", true, "first commit").await;
+    dispatch_all(&f).await;
+    for (hook, expected) in [(&slack, 1), (&matrix, 1), (&packagist, 1)] {
+        let list = deliveries(&f, repo, hook.id).await;
+        assert_eq!(list.len(), expected, "{list:?}");
+        deliver(&f, list[0].id, false).await.unwrap();
+    }
+    let sent = fake.sent();
+    assert_eq!(sent.len(), 3);
+    let bodies: Vec<serde_json::Value> = sent
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert!(bodies.iter().any(|b| {
+        b["attachments"][0]["title"]
+            .as_str()
+            .is_some_and(|t| t.contains("new commit"))
+    }));
+    assert!(
+        bodies
+            .iter()
+            .any(|b| b["repository"]["url"].is_string() && b.get("ref").is_none())
+    );
+    let put = sent.iter().find(|r| r.method == "PUT").expect("matrix puts");
+    assert!(put.url.contains("/send/m.room.message/"), "{}", put.url);
+    assert_ne!(
+        put.url.trim_end_matches('/').rsplit('/').next(),
+        Some("m.room.message")
+    );
 }

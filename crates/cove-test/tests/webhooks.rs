@@ -164,6 +164,7 @@ async fn repo_with_hook(server: &TestServer, url: String) -> (cove_core::RepoId,
             events: vec!["push".into()],
             branch_filter: None,
             active: None,
+            format: None,
         },
     )
     .await;
@@ -309,6 +310,7 @@ async fn a_private_address_is_refused_without_an_allow_list_entry() {
             events: vec!["push".into()],
             branch_filter: None,
             active: None,
+            format: None,
         },
     )
     .await;
@@ -331,6 +333,7 @@ async fn a_private_address_is_refused_without_an_allow_list_entry() {
             events: vec!["push".into()],
             branch_filter: None,
             active: None,
+            format: None,
         },
     )
     .await

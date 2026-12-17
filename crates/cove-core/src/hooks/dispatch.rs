@@ -136,6 +136,11 @@ pub async fn run_dispatch_job(ctx: &Ctx, payload_text: &str) -> Result<(), JobFa
             if !selection.wants(item.event) {
                 continue;
             }
+            let format =
+                super::formats::HookFormat::parse(&hook.format).unwrap_or(super::formats::HookFormat::Gitea);
+            if !format.accepts(item.event.as_str()) {
+                continue;
+            }
             if let Some(branch) = &item.branch
                 && !branch_matches(&hook.branch_filter, branch)
             {
@@ -241,9 +246,24 @@ pub async fn run_deliver_job(ctx: &Ctx, payload_text: &str, last: bool) -> Resul
     let secret = open(&hook.secret)?;
     let authorization = open(&hook.authorization_header)?;
 
-    let content_type = ContentType::parse(&hook.content_type).unwrap_or(ContentType::Json);
+    let format = super::formats::HookFormat::parse(&hook.format).unwrap_or(super::formats::HookFormat::Gitea);
+    let content_type = if format == super::formats::HookFormat::Gitea {
+        ContentType::parse(&hook.content_type).unwrap_or(ContentType::Json)
+    } else {
+        ContentType::Json
+    };
+    let payload_text = if format == super::formats::HookFormat::Gitea {
+        delivery.payload.clone()
+    } else {
+        let value: serde_json::Value =
+            serde_json::from_str(&delivery.payload).unwrap_or(serde_json::Value::Null);
+        match super::formats::render(format, &delivery.event, &value) {
+            Some(body) => body.to_string(),
+            None => delivery.payload.clone(),
+        }
+    };
     let (type_header, body) = match content_type {
-        ContentType::Json => ("application/json", delivery.payload.clone().into_bytes()),
+        ContentType::Json => ("application/json", payload_text.into_bytes()),
         ContentType::Form => (
             "application/x-www-form-urlencoded",
             format!(
@@ -276,9 +296,21 @@ pub async fn run_deliver_job(ctx: &Ctx, payload_text: &str, last: bool) -> Resul
     }
 
     let policy = ctx.hook_policy();
+    // Matrix: `PUT .../send/m.room.message/<transaction id>`; the delivery id is the transaction id.
+    let (method, send_url) = if format == super::formats::HookFormat::Matrix {
+        let base = hook.url.trim_end_matches('/');
+        let url = if base.ends_with("m.room.message") {
+            format!("{base}/{}", delivery.uuid)
+        } else {
+            hook.url.clone()
+        };
+        ("PUT", url)
+    } else {
+        ("POST", hook.url.clone())
+    };
     let request = WebhookRequest {
-        url: hook.url.clone(),
-        method: "POST",
+        url: send_url,
+        method,
         headers,
         body,
         timeout: policy.timeout,

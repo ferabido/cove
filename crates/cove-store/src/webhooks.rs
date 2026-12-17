@@ -12,7 +12,7 @@ use crate::store::WriteTx;
 use crate::time::Timestamp;
 
 const HOOK_COLUMNS: &str = "id, scope, repository_id, owner_id, name, url, content_type, secret, \
-     authorization_header, send_everything, events, branch_filter, active, created_by, created_at, updated_at";
+     authorization_header, send_everything, events, branch_filter, active, created_by, created_at, updated_at, format";
 
 /// A hook as stored.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -49,6 +49,8 @@ pub struct HookRow {
     pub created_at: Timestamp,
     /// Last change.
     pub updated_at: Timestamp,
+    /// The body format (`gitea`, `slack`, ...).
+    pub format: String,
 }
 
 /// A hook to insert.
@@ -82,6 +84,8 @@ pub struct NewHook<'a> {
     pub created_by: Option<UserId>,
     /// The time.
     pub now: Timestamp,
+    /// The body format.
+    pub format: &'a str,
 }
 
 /// Inserts a hook.
@@ -89,7 +93,7 @@ pub async fn insert(tx: &mut WriteTx, hook: &NewHook<'_>) -> Result<WebhookId, S
     Ok(sqlx::query_scalar(
         "INSERT INTO webhooks (scope, repository_id, owner_id, name, url, content_type, secret, \
          authorization_header, send_everything, events, branch_filter, active, created_by, created_at, \
-         updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) RETURNING id",
+         updated_at, format) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15) RETURNING id",
     )
     .bind(hook.scope)
     .bind(hook.repository)
@@ -105,6 +109,7 @@ pub async fn insert(tx: &mut WriteTx, hook: &NewHook<'_>) -> Result<WebhookId, S
     .bind(hook.active)
     .bind(hook.created_by)
     .bind(hook.now)
+    .bind(hook.format)
     .fetch_one(tx)
     .await?)
 }
@@ -113,7 +118,7 @@ pub async fn insert(tx: &mut WriteTx, hook: &NewHook<'_>) -> Result<WebhookId, S
 pub async fn update(tx: &mut WriteTx, hook: &HookRow, now: Timestamp) -> Result<(), StoreError> {
     let done = sqlx::query(
         "UPDATE webhooks SET name = $2, url = $3, content_type = $4, secret = $5, authorization_header = $6, \
-         send_everything = $7, events = $8, branch_filter = $9, active = $10, updated_at = $11 WHERE id = $1",
+         send_everything = $7, events = $8, branch_filter = $9, active = $10, updated_at = $11, format = $12 WHERE id = $1",
     )
     .bind(hook.id)
     .bind(&hook.name)
@@ -126,6 +131,7 @@ pub async fn update(tx: &mut WriteTx, hook: &HookRow, now: Timestamp) -> Result<
     .bind(&hook.branch_filter)
     .bind(hook.active)
     .bind(now)
+    .bind(&hook.format)
     .execute(tx)
     .await?;
     if done.rows_affected() == 0 {

@@ -134,7 +134,12 @@ impl ReqwestWebhookSender {
         let client = builder
             .build()
             .map_err(|_| WebhookError::permanent("cannot make an HTTP client"))?;
-        let mut call = client.post(url).body(request.body);
+        let mut call = if request.method == "PUT" {
+            client.put(url)
+        } else {
+            client.post(url)
+        }
+        .body(request.body);
         for (name, value) in &request.headers {
             call = call.header(name, value);
         }

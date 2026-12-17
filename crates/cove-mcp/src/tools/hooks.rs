@@ -208,6 +208,15 @@ fn content_type(text: Option<&str>) -> Result<Option<ContentType>, ToolError> {
     }
 }
 
+fn format(text: Option<&str>) -> Result<Option<hooks::HookFormat>, ToolError> {
+    match text {
+        None => Ok(None),
+        Some(text) => hooks::HookFormat::parse(text)
+            .map(Some)
+            .ok_or_else(|| ToolError::invalid("format", cove_core::codes::UNKNOWN)),
+    }
+}
+
 /// Input of `create_hook`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -229,6 +238,10 @@ pub struct CreateHookInput {
     /// `json` (default) or `form` (the JSON in the field `payload`).
     #[serde(default)]
     pub content_type: Option<String>,
+    /// The body format: `gitea` (default, Gitea's JSON), `slack`, `discord`, `msteams`, `telegram`, `matrix`,
+    /// `feishu`, `dingtalk`, `wechatwork` or `packagist` (push events only). Chat formats are always JSON.
+    #[serde(default)]
+    pub format: Option<String>,
     /// The secret the body is signed with (HMAC-SHA256 in `X-Gitea-Signature` and `X-Hub-Signature-256`).
     #[serde(default)]
     pub secret: Option<String>,
@@ -270,6 +283,10 @@ pub struct UpdateHookInput {
     /// `json` or `form`.
     #[serde(default)]
     pub content_type: Option<String>,
+    /// The body format: `gitea` (default, Gitea's JSON), `slack`, `discord`, `msteams`, `telegram`, `matrix`,
+    /// `feishu`, `dingtalk`, `wechatwork` or `packagist` (push events only). Chat formats are always JSON.
+    #[serde(default)]
+    pub format: Option<String>,
     /// A new secret; an empty text removes it.
     #[serde(default)]
     pub secret: Option<String>,
@@ -407,6 +424,8 @@ pub struct HookView {
     pub url: Untrusted,
     /// `json` or `form`.
     pub content_type: String,
+    /// The body format (`gitea`, `slack`, ...).
+    pub format: String,
     /// A secret is set.
     pub has_secret: bool,
     /// An Authorization value is set.
@@ -436,6 +455,7 @@ impl From<hooks::Hook> for HookView {
             name: Untrusted::new(h.name),
             url: Untrusted::new(h.url),
             content_type: h.content_type.as_str().to_owned(),
+            format: h.format.as_str().to_owned(),
             has_secret: h.has_secret,
             has_authorization_header: h.has_authorization_header,
             events: h.events,
@@ -560,6 +580,7 @@ async fn create_hook(call: ToolCall, input: CreateHookInput) -> Result<HookView,
             events: input.events,
             branch_filter: input.branch_filter,
             active: input.active,
+            format: format(input.format.as_deref())?,
         },
     )
     .await?;
@@ -587,6 +608,7 @@ async fn update_hook(call: ToolCall, input: UpdateHookInput) -> Result<HookView,
             events: input.events,
             branch_filter: input.branch_filter,
             active: input.active,
+            format: format(input.format.as_deref())?,
         },
     )
     .await?;

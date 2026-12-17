@@ -92,3 +92,15 @@ one extra query per page, absent while nothing was reported. A change publishes 
 `cove-core/src/tests/hooks.rs` (management, permissions, selection, signatures, retries, redelivery, history
 limit, payload keys), `tests/statuses.rs`, and `cove-test/tests/webhooks.rs` (a local receiver: signature,
 retry after failures, a private address refused). Delivery uses a fake `WebhookSender` in the core tests.
+
+## Body formats (E12.8)
+
+A hook has a `format` (column `webhooks.format`, migration 0170): `gitea` (default, the payload described
+above), or a chat and service format: `slack`, `discord`, `msteams`, `telegram`, `matrix`, `feishu`,
+`dingtalk`, `wechatwork`, `packagist`. The delivery stores Gitea's payload; `hooks::formats::render`
+converts it when the delivery is sent (a pure function, unit tests assert the shape of every format).
+Chat formats are always sent as JSON whatever the content type says. Matrix is sent with `PUT` and the
+delivery uuid appended as transaction id when the URL ends in `/send/m.room.message`; the access token goes
+into the hook's Authorization header (`Bearer ...`). Packagist takes pushes only (other events make no
+delivery). Telegram takes the chat in the URL query (`...sendMessage?chat_id=...`). Not done: Slack
+`channel` override, Feishu/DingTalk request signing. REST: `type` of `POST .../hooks` selects the format.

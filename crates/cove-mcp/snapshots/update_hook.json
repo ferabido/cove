@@ -59,6 +59,10 @@
         },
         "type": "array"
       },
+      "format": {
+        "description": "The body format: `gitea` (default, Gitea's JSON), `slack`, `discord`, `msteams`, `telegram`, `matrix`,\n`feishu`, `dingtalk`, `wechatwork` or `packagist` (push events only). Chat formats are always JSON.",
+        "type": "string"
+      },
       "hook": {
         "description": "The hook's id.",
         "type": "integer"
@@ -145,6 +149,10 @@
         },
         "type": "array"
       },
+      "format": {
+        "description": "The body format (`gitea`, `slack`, ...).",
+        "type": "string"
+      },
       "has_authorization_header": {
         "description": "An Authorization value is set.",
         "type": "boolean"
@@ -188,6 +196,7 @@
       "name",
       "url",
       "content_type",
+      "format",
       "has_secret",
       "has_authorization_header",
       "events",

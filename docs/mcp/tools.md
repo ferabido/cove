@@ -7884,6 +7884,7 @@ Arguments:
 | `branch_filter` | string | no | Only for branches matching this glob. |
 | `content_type` | string | no | `json` (default) or `form` (the JSON in the field `payload`). |
 | `events` | array of string | no | Event names, groups or `*`. |
+| `format` | string | no | The body format: `gitea` (default, Gitea's JSON), `slack`, `discord`, `msteams`, `telegram`, `matrix`, `feishu`, `dingtalk`, `wechatwork` or `packagist` (push events only). Chat formats are always JSON. |
 | `instance` | boolean | no | True for an instance hook. |
 | `name` | string | no | A name for people, at most 255 characters. |
 | `organization` | string | no | An organization's name. |
@@ -7899,6 +7900,7 @@ Result:
 | `content_type` | string | yes | `json` or `form`. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
 | `events` | array of string | yes | The events, `["*"]` for all. |
+| `format` | string | yes | The body format (`gitea`, `slack`, ...). |
 | `has_authorization_header` | boolean | yes | An Authorization value is set. |
 | `has_secret` | boolean | yes | A secret is set. |
 | `id` | integer | yes | The stable id. |
@@ -7929,6 +7931,7 @@ Arguments:
 | `branch_filter` | string | no | A new branch filter; an empty text removes it. |
 | `content_type` | string | no | `json` or `form`. |
 | `events` | array of string | no | New events; replaces the list. |
+| `format` | string | no | The body format: `gitea` (default, Gitea's JSON), `slack`, `discord`, `msteams`, `telegram`, `matrix`, `feishu`, `dingtalk`, `wechatwork` or `packagist` (push events only). Chat formats are always JSON. |
 | `instance` | boolean | no | True for an instance hook. |
 | `name` | string | no | A new name. |
 | `organization` | string | no | An organization's name. |
@@ -7945,6 +7948,7 @@ Result:
 | `content_type` | string | yes | `json` or `form`. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
 | `events` | array of string | yes | The events, `["*"]` for all. |
+| `format` | string | yes | The body format (`gitea`, `slack`, ...). |
 | `has_authorization_header` | boolean | yes | An Authorization value is set. |
 | `has_secret` | boolean | yes | A secret is set. |
 | `id` | integer | yes | The stable id. |
@@ -8011,6 +8015,7 @@ Result:
 | `content_type` | string | yes | `json` or `form`. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
 | `events` | array of string | yes | The events, `["*"]` for all. |
+| `format` | string | yes | The body format (`gitea`, `slack`, ...). |
 | `has_authorization_header` | boolean | yes | An Authorization value is set. |
 | `has_secret` | boolean | yes | A secret is set. |
 | `id` | integer | yes | The stable id. |

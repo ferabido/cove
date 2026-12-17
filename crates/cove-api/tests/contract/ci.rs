@@ -72,14 +72,14 @@ pub async fn run(w: &mut World) {
         a,
     )
     .await;
-    // Slack and the like are not supported; Bob may not read the hooks.
+    // Unknown types are refused (Slack and the like are formats, E12.8); Bob may not read the hooks.
     let r = w
         .send(
             "POST",
             "/repos/{owner}/{repo}/hooks",
             &demo,
             "",
-            Some(&json!({"type": "slack", "config": {"url": "https://example.org/x"}})),
+            Some(&json!({"type": "irc", "config": {"url": "https://example.org/x"}})),
             a,
         )
         .await;
