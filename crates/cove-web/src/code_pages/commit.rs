@@ -74,6 +74,13 @@ enum Form {
     Patch,
 }
 
+struct SignatureView {
+    verified: bool,
+    state: String,
+    reason: String,
+    signer: Option<String>,
+}
+
 struct PersonView {
     name: String,
     when: String,
@@ -108,6 +115,8 @@ struct CommitPage {
     author: PersonView,
     /// Shown when the committer differs from the author.
     committer: Option<PersonView>,
+    /// Present when the commit is signed.
+    signature: Option<SignatureView>,
     parents: Vec<ParentView>,
     merge: bool,
     root: bool,
@@ -166,7 +175,11 @@ async fn commit(
     let repo = header.repo_ref();
     let shell = Shell::new(&ctx, &viewer, &uri, "").await;
     let full = matches!(sha.len(), 40 | 64);
-    let key = page_key(&shell, &header, &uri);
+    let key = format!(
+        "{}|sig{}",
+        page_key(&shell, &header, &uri),
+        cove_core::signing::key_set_version(&ctx).await.unwrap_or(0)
+    );
     if form == Form::Page && full {
         let tag = etag(&key, &sha);
         if let Some(response) = conditional(&headers, &tag) {
@@ -305,6 +318,16 @@ async fn page(
         sha: commit.id.clone(),
         author: person(&commit.author),
         committer,
+        signature: commit
+            .signature
+            .as_ref()
+            .filter(|s| s.state != cove_core::signing::SignatureState::Unsigned)
+            .map(|s| SignatureView {
+                verified: s.state == cove_core::signing::SignatureState::Verified,
+                state: i18n::t(&format!("commit.sig_{}", s.state.as_str())).into_owned(),
+                reason: i18n::t(&format!("commit.sig_reason_{}", s.reason)).into_owned(),
+                signer: s.signer.as_ref().map(|u| u.login.clone()),
+            }),
         parents,
         merge,
         root: commit.parents.is_empty(),

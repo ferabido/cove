@@ -29,6 +29,10 @@
 <dt>{{ crate::i18n::t("commit.committer") }}</dt>
 <dd id="commit-committer">{{ c.name }} <time class="muted" title="{{ c.when_title }}">{{ c.when }}</time></dd>
 {%- endif %}
+{%- if let Some(sig) = signature %}
+<dt>{{ crate::i18n::t("commit.signature") }}</dt>
+<dd id="commit-signature"><span class="badge {% if sig.verified %}badge-success{% endif %}" id="commit-signature-state">{{ sig.state }}</span> <span class="muted">{{ sig.reason }}{% if let Some(who) = sig.signer %} · {{ who }}{% endif %}</span></dd>
+{%- endif %}
 <dt>{{ crate::i18n::t("commit.commit") }}</dt>
 <dd><code id="commit-id">{{ sha }}</code></dd>
 {%- if root %}

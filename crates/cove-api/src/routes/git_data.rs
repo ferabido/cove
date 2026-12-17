@@ -56,11 +56,29 @@ pub(crate) fn repo_commit(urls: &Urls, path: &str, commit: &Commit) -> Value {
         "author": commit_user(&commit.author),
         "committer": commit_user(&commit.committer),
         "message": commit.message.clone().unwrap_or_else(|| commit.summary.clone()),
+        "verification": verification(commit),
         "tree": {
             "url": urls.api(&format!("/repos/{path}/git/trees/{}", commit.tree)),
             "sha": commit.tree,
         },
     })
+}
+
+/// Gitea's `PayloadCommitVerification`; `reason` is cove's code (`valid`, `unsigned`, `unknown_key`, ...).
+/// Only `get_commit` verifies; lists leave `verified` false with the reason `not_checked`.
+fn verification(commit: &Commit) -> Value {
+    match &commit.signature {
+        Some(s) => json!({
+            "verified": s.state.as_str() == "verified",
+            "reason": s.reason,
+            "signature": null,
+            "signer": s.signer.as_ref().map(|u| json!({"name": u.login, "email": ""})),
+            "payload": "",
+        }),
+        None => {
+            json!({"verified": false, "reason": "not_checked", "signature": null, "signer": null, "payload": ""})
+        }
+    }
 }
 
 /// Gitea's `Commit`. `author` and `committer` (the accounts) are `null`: commits are matched to accounts by

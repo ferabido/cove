@@ -80,6 +80,9 @@ pub struct Commit {
     pub summary: String,
     /// The whole message; only in [`get_commit`], not in lists.
     pub message: Option<String>,
+    /// The verification of the commit's signature (E20.5); only in [`get_commit`] (lists use
+    /// [`crate::signing::verify_signatures`]).
+    pub signature: Option<crate::signing::SignatureStatus>,
 }
 
 impl Commit {
@@ -93,6 +96,7 @@ impl Commit {
             committer: commit.committer.into(),
             summary,
             message: with_message.then_some(commit.message),
+            signature: None,
         }
     }
 }
@@ -442,6 +446,11 @@ pub async fn get_commit(ctx: &Ctx, actor: &Actor, input: GetCommit) -> Result<Co
         .await
         .map_err(|e| git_error(id, "read a commit", e))?;
     let mut commit = Commit::of(details.commit, true);
+    commit.signature = crate::signing::verify_objects(ctx, id, &[commit.id.clone()])
+        .await?
+        .into_iter()
+        .next()
+        .flatten();
     let mut message_truncated = false;
     if let Some(message) = &mut commit.message
         && message.len() > MAX_MESSAGE_BYTES
