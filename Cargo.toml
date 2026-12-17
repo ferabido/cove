@@ -39,6 +39,8 @@ rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b67
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }
+# The HTTP listener bounds its TCP segment size (loopback clients, E24.9).
+socket2 = { version = "0.6", features = ["all"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "tracing", "json", "query", "matched-path", "original-uri"] }
 tower = { version = "0.5", features = ["util", "timeout"] }
 tower-http = { version = "0.6", features = ["trace", "request-id", "catch-panic", "timeout", "compression-zstd", "compression-br", "compression-gzip", "util"] }

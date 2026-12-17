@@ -29,6 +29,7 @@ web = ["dep:cove-web"]
 postgres = ["cove-store/postgres"]
 
 [dependencies]
+socket2.workspace = true
 cove-core.workspace = true
 cove-store.workspace = true
 cove-git.workspace = true

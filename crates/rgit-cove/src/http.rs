@@ -172,6 +172,7 @@ pub struct Server {
 
 impl Server {
     /// Binds `settings.listen`. Port 0 picks a free port; see [`Server::local_addr`].
+    #[allow(clippy::unused_async)]
     pub async fn bind(settings: &HttpSettings) -> io::Result<Self> {
         // Certificates first: a pair that does not load must not leave a listener behind.
         let tls = match (&settings.tls_cert_file, &settings.tls_key_file) {
@@ -180,7 +181,7 @@ impl Server {
             }
             _ => None,
         };
-        let listener = TcpListener::bind(settings.listen).await?;
+        let listener = listen(settings.listen)?;
         Ok(Self {
             listener,
             grace: Duration::from_secs(settings.shutdown_grace_secs),
@@ -334,5 +335,42 @@ pub fn shutdown_signal() -> impl Future<Output = ()> + Send + 'static {
         if tokio::signal::ctrl_c().await.is_err() {
             std::future::pending::<()>().await;
         }
+    }
+}
+
+/// The send segment size of accepted connections. On loopback the kernel's segment is up to 64 KiB; a client
+/// whose receive window shrinks below it (the git client after a slow start) then only gets data when the
+/// persist timer fires, about every 200 ms. A bound well under the smallest window keeps data flowing.
+const MAX_SEGMENT: u32 = 16 * 1024;
+
+fn listen(addr: std::net::SocketAddr) -> io::Result<TcpListener> {
+    let socket = socket2::Socket::new(
+        socket2::Domain::for_address(addr),
+        socket2::Type::STREAM,
+        Some(socket2::Protocol::TCP),
+    )?;
+    socket.set_reuse_address(true)?;
+    if let Err(e) = socket.set_tcp_mss(MAX_SEGMENT) {
+        tracing::debug!(error = %e, "cannot bound the TCP segment size");
+    }
+    socket.set_nonblocking(true)?;
+    socket.bind(&addr.into())?;
+    socket.listen(1024)?;
+    TcpListener::from_std(socket.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn accepted_connections_send_segments_no_larger_than_the_bound() {
+        let listener = listen("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let (accepted, _) = listener.accept().await.unwrap();
+        let mss = socket2::SockRef::from(&accepted).tcp_mss().unwrap();
+        assert!(mss <= MAX_SEGMENT, "segment size {mss}");
+        drop(client);
     }
 }
