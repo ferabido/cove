@@ -80,6 +80,7 @@ pub const MCP_TOOLSETS: &[&str] = &[
     "social",
     "pulls_advanced",
     "lfs",
+    "actions",
 ];
 
 /// The toolsets a new MCP session starts with until an administrator changes the setting.
