@@ -220,12 +220,14 @@ async fn redirects_transfers_and_what_goes_with_an_organization() {
         .await
         .unwrap();
     // One pending transfer per repository.
+    tx.savepoint().await.unwrap();
     assert!(
         transfers::insert(&mut tx, id, alice, org, Timestamp::UNIX_EPOCH)
             .await
             .unwrap_err()
             .is_conflict()
     );
+    tx.rollback_to_savepoint().await.unwrap();
     tx.commit().await.unwrap();
     let found = orgs::get_by_lower_name(store.reader(), "oldacme", Some(alice))
         .await

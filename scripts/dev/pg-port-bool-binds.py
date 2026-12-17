@@ -19,9 +19,11 @@ both = plain & option
 plain -= both
 option -= both
 bind = re.compile(r"\.(push_bind|bind)\((&|\*)?((?:[a-z_][a-z_0-9]*\.)*)([a-z_][a-z_0-9]*)\)")
+expr_bind = re.compile(r"\.(push_bind|bind)\(((?:[a-z_][a-z_0-9]*\.)*[a-z_][a-z_0-9]*\.(?:is_some|is_none|is_empty)\(\))\)")
 changed = 0
 for p in files:
-    text = p.read_text()
+    orig = p.read_text()
+    text = expr_bind.sub(lambda m: f".{m.group(1)}(flag({m.group(2)}))", orig)
 
     def fix(m):
         name = m.group(4)
@@ -33,7 +35,7 @@ for p in files:
         return m.group(0)
 
     new = bind.sub(fix, text)
-    if new != text:
+    if new != orig:
         if not re.search(r"use crate::flag::[^;]*\bflag\b", new):
             if re.search(r"^use crate::flag::\{", new, re.M):
                 new = re.sub(r"^use crate::flag::\{", "use crate::flag::{flag, ", new, count=1, flags=re.M)

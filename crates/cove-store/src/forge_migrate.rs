@@ -412,7 +412,7 @@ pub async fn insert_issue(tx: &mut WriteTx, issue: &ImportedIssue<'_>) -> Result
     .bind(issue.title)
     .bind(issue.body)
     .bind(issue.author_id)
-    .bind(issue.closed.is_some())
+    .bind(flag(issue.closed.is_some()))
     .bind(issue.closed.map(|c| c.0))
     .bind(issue.closed.and_then(|c| c.1))
     .bind(issue.closed.map(|_| "completed"))

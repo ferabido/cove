@@ -382,6 +382,24 @@ impl WriteTx {
         self.tx.commit().await.map_err(StoreError::from)
     }
 
+    /// Marks a point to return to with [`rollback_to_savepoint`](WriteTx::rollback_to_savepoint).
+    ///
+    /// SQLite undoes a failed statement and lets the transaction go on; PostgreSQL aborts the whole
+    /// transaction at the first error. Code that expects an error (a unique violation it answers with
+    /// another query) sets a savepoint first, and works on both.
+    pub async fn savepoint(&mut self) -> Result<(), StoreError> {
+        sqlx::query("SAVEPOINT cove_sp").execute(&mut *self.tx).await?;
+        Ok(())
+    }
+
+    /// Undoes everything since the last [`savepoint`](WriteTx::savepoint) and keeps the transaction usable.
+    pub async fn rollback_to_savepoint(&mut self) -> Result<(), StoreError> {
+        sqlx::query("ROLLBACK TO SAVEPOINT cove_sp")
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
     /// Rolls the transaction back explicitly (dropping it has the same effect).
     pub async fn rollback(self) -> Result<(), StoreError> {
         self.tx.rollback().await.map_err(StoreError::from)
