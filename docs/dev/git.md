@@ -268,6 +268,26 @@ disconnect and write failure, bounded channels, no-cache headers. The service he
 - **Not served** (library limits): `proc-receive`, `updateInstead`, push certificates, `receive.autogc`,
   reflog entries (pushes are events).
 
+### AGit and `refs/for/*` (E02.15, E11.33): not supported
+
+The AGit flow (`git push origin HEAD:refs/for/main`, which opens or updates a pull request without a branch) needs
+the server to run `proc-receive`: a hook that turns the pushed reference into a pull request and answers the client
+with its own status lines. The pinned rgit revision (`b8274d99`) does **not** serve it: `rgit::serve::receive_pack`
+documents "Not served: `proc-receive`", and the in-process facade (`ReceiveHooks`) has no callback that could take
+the place of that hook (`rgit-server` has a `proc_receive` module, but it speaks to a child process through a pipe,
+which this crate must not start). This is the library gap behind **issue #365** (proc-receive in the library
+serving path, library work by the rgit team); **#304** (the AGit flow of the forge) waits for it, and #365 stays
+open.
+
+What the server does meanwhile: `pre_receive` refuses every update of a reference under `refs/for/` (and the
+`refs/for-review/` spelling) with
+`remote: AGit pull requests (refs/for/...) are not supported by this server: push a branch and open a pull request instead`,
+so no stray `refs/for/...` reference is stored and the client sees why. Test:
+`crates/cove-test/tests/agit_refusal.rs`. When the library has the callback the refusal gives way to the
+service: the pushed ref names the target branch (`refs/for/<branch>`), the push options `topic`, `title` and
+`description` name the pull request, and the service would be `pulls::create_pull_request` / `track_push` over a
+reference `refs/pull/<n>/head`; nothing of that is built, to keep the data model free of a half flow.
+
 ### Hooks (`cove_git::receive::PushHooks`, `cove_core::git_receive`)
 
 `PushHooks` has no rgit types (`RefUpdate { name, old, new }` with `None` for absent ids, `PushContext`
