@@ -1,0 +1,40 @@
+# Gitea URL shapes that must keep working on a migrated instance (E18.10).
+# Format: <path> <status> [<location>]   (200 = the page, 3xx = a redirect)
+# {sha} is the repository's first commit; {tag} the release tag.
+/alice/proj 200
+/alice/proj/src/branch/trunk 200
+/alice/proj/src/branch/trunk/f.txt 200
+/alice/proj/src/tag/v1.0 200
+/alice/proj/src/commit/{sha} 200
+/alice/proj/src/commit/{sha}/f.txt 200
+/alice/proj/raw/branch/trunk/f.txt 200
+/alice/proj/raw/tag/v1.0/f.txt 200
+/alice/proj/raw/commit/{sha}/f.txt 200
+/alice/proj/commits/branch/trunk 200
+/alice/proj/commits/tag/v1.0 200
+/alice/proj/commits/commit/{sha} 200
+/alice/proj/commit/{sha} 200
+/alice/proj/commit/{sha}.diff 200
+/alice/proj/commit/{sha}.patch 200
+/alice/proj/branches 200
+/alice/proj/tags 200
+/alice/proj/issues 200
+/alice/proj/issues/1 200
+/alice/proj/pulls 200
+/alice/proj/releases 200
+/alice/proj/releases/tag/v1.0 200
+/alice/proj/releases/download/v1.0/tool.bin 200
+/alice/proj/milestones 200
+/alice/proj/labels 200
+/alice/proj/archive/trunk.zip 200
+/alice/proj/archive/trunk.tar.gz 200
+/alice/proj/archive/v1.0.zip 200
+/alice/proj/compare/trunk...trunk 200
+/alice/proj.git/info/refs?service=git-upload-pack 200
+/alice/proj/info/refs?service=git-upload-pack 200
+/alice 200
+/alice.keys 200
+/alice.gpg 200
+/user/avatar/alice/-1 307
+/avatar/0123456789abcdef 200
+/avatars/0123456789abcdef 200
