@@ -1,7 +1,7 @@
 //! Finding and planning the workflows of a commit for an event (E22.2).
 //!
 //! The workflow files are read from the commit the event is about, from the first existing directory of
-//! [`WORKFLOW_DIRS`](super::workflow::WORKFLOW_DIRS). Reading is the service's own business: it reads as
+//! [`WORKFLOW_DIRS`]. Reading is the service's own business: it reads as
 //! `System` and applies no permission (the callers are the push and pull request handling).
 
 use cove_store::ids::RepoId;

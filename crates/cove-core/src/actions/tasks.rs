@@ -478,8 +478,55 @@ pub async fn update_task(ctx: &Ctx, auth: &RunnerAuth, report: TaskReport) -> Re
     Ok(sent(names, result))
 }
 
+/// The most lines a task's log keeps; later lines are acknowledged and dropped.
+pub const LOG_LINES_MAX: i64 = 500_000;
+/// The longest line kept (bytes); a longer one is cut.
+pub const LOG_LINE_MAX_BYTES: usize = 16 * 1024;
+
+fn cut(mut text: String) -> String {
+    if text.len() > LOG_LINE_MAX_BYTES {
+        let mut end = LOG_LINE_MAX_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    text
+}
+
 /// Takes log lines of a task (`RunnerService.UpdateLog`) and returns the index up to which the server has
 /// them.
-pub async fn update_log(_ctx: &Ctx, _auth: &RunnerAuth, _upload: LogUpload) -> Result<i64, Error> {
-    Err(Error::NotFound)
+///
+/// Lines the server has are not stored again (a runner may repeat a range); a range that starts after the
+/// next expected line is not stored and the answer names the line the server wants. A runner can only log
+/// to its own task, until it said `no_more`.
+pub async fn update_log(ctx: &Ctx, auth: &RunnerAuth, upload: LogUpload) -> Result<i64, Error> {
+    let id = ActionTaskId::new(upload.task_id);
+    let now = ctx.now();
+    let mut tx = ctx.store().write().await?;
+    let task = store::get_task(&mut tx, id).await?.ok_or(Error::NotFound)?;
+    if task.runner_id != Some(auth.id) {
+        return Err(Error::NotFound);
+    }
+    if task.log_complete {
+        return Ok(task.log_length);
+    }
+    let have = task.log_length;
+    if upload.index > have || upload.index < 0 {
+        return Ok(have);
+    }
+    let skip = usize::try_from(have - upload.index).unwrap_or(usize::MAX);
+    let room = usize::try_from((LOG_LINES_MAX - have).max(0)).unwrap_or(0);
+    let fresh: Vec<(Timestamp, String)> = upload
+        .rows
+        .iter()
+        .skip(skip)
+        .map(|row| (row.time.unwrap_or(now), cut(row.content.clone())))
+        .collect();
+    let stored: Vec<_> = fresh.iter().take(room).cloned().collect();
+    cove_store::actions::logs::append(&mut tx, id, have, &stored).await?;
+    let length = have + fresh.len() as i64;
+    cove_store::actions::logs::set_length(&mut tx, id, length, upload.no_more, now).await?;
+    tx.commit().await?;
+    Ok(length)
 }

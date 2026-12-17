@@ -21,6 +21,7 @@
 pub mod checks;
 pub mod contexts;
 pub mod discover;
+pub mod logs;
 pub mod proto;
 pub mod runners;
 pub mod runs;

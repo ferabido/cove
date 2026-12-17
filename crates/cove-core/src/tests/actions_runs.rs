@@ -29,8 +29,12 @@ struct Setup {
 }
 
 async fn setup(workflow: &str) -> Setup {
+    setup_with(workflow, Visibility::Public).await
+}
+
+async fn setup_with(workflow: &str, visibility: Visibility) -> Setup {
     let f = Fixture::new().await;
-    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    let repo = f.create(f.alice, "demo", visibility).await;
     let git = GitRepo::open(repo_path(f.storage().repos_dir(), repo.id.get())).unwrap();
     let head = git
         .test_commit(
@@ -655,4 +659,274 @@ async fn steps_are_stored_as_reported_and_belong_to_the_runner_of_the_task() {
     .await
     .unwrap();
     assert_eq!(steps[1].status, "cancelled");
+}
+
+// ---- logs (E22.4) ----
+
+use crate::actions::logs::{self, LogQuery};
+use crate::actions::tasks::{LogRow, LogUpload};
+
+fn rows(lines: &[&str]) -> Vec<LogRow> {
+    lines
+        .iter()
+        .map(|l| LogRow {
+            time: None,
+            content: (*l).to_owned(),
+        })
+        .collect()
+}
+
+fn upload(task: i64, index: i64, lines: &[&str], no_more: bool) -> LogUpload {
+    LogUpload {
+        task_id: task,
+        index,
+        rows: rows(lines),
+        no_more,
+    }
+}
+
+async fn texts(s: &Setup, job: cove_store::ids::ActionJobId, query: LogQuery) -> Vec<(i64, String)> {
+    logs::get_job_log(s.f.ctx(), &Actor::Anonymous, RepoRef::Id(s.repo), 1, job, query)
+        .await
+        .unwrap()
+        .lines
+        .into_iter()
+        .map(|l| (l.line, l.text))
+        .collect()
+}
+
+#[tokio::test]
+async fn log_lines_are_stored_once_in_order_and_can_be_queried() {
+    let s = setup(CHAIN).await;
+    s.push(None, &s.head).await;
+    let runner = s.runner(RunnerScope::Instance, "r", &["linux"]).await;
+    let (task, _) = fetch(&s.f, &runner).await.unwrap();
+    let job = s.run(1).await.jobs[0].id;
+
+    assert_eq!(
+        tasks::update_log(s.f.ctx(), &runner, upload(task, 0, &["a", "b", "c"], false))
+            .await
+            .unwrap(),
+        3
+    );
+    // A repeated and an overlapping range add only what is new.
+    assert_eq!(
+        tasks::update_log(s.f.ctx(), &runner, upload(task, 0, &["a", "b", "c"], false))
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        tasks::update_log(
+            s.f.ctx(),
+            &runner,
+            upload(task, 2, &["c", "d", "Error: boom"], false)
+        )
+        .await
+        .unwrap(),
+        5
+    );
+    // A gap is not stored; the answer says what the server wants next.
+    assert_eq!(
+        tasks::update_log(s.f.ctx(), &runner, upload(task, 9, &["x"], false))
+            .await
+            .unwrap(),
+        5
+    );
+
+    let all = texts(&s, job, LogQuery::Range { from: 0, limit: 100 }).await;
+    assert_eq!(
+        all.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "c", "d", "Error: boom"]
+    );
+    assert_eq!(all[4].0, 4);
+    assert_eq!(
+        texts(&s, job, LogQuery::Range { from: 3, limit: 1 }).await,
+        [(3, "d".to_owned())]
+    );
+    assert_eq!(
+        texts(&s, job, LogQuery::Tail { count: 2 }).await,
+        [(3, "d".to_owned()), (4, "Error: boom".to_owned())]
+    );
+    assert_eq!(
+        texts(
+            &s,
+            job,
+            LogQuery::Search {
+                text: "ERROR".into(),
+                from: 0,
+                limit: 10
+            }
+        )
+        .await,
+        [(4, "Error: boom".to_owned())]
+    );
+    assert!(
+        texts(
+            &s,
+            job,
+            LogQuery::Search {
+                text: "100%".into(),
+                from: 0,
+                limit: 10
+            }
+        )
+        .await
+        .is_empty()
+    );
+    let view = logs::get_job_log(
+        s.f.ctx(),
+        &Actor::Anonymous,
+        RepoRef::Id(s.repo),
+        1,
+        job,
+        LogQuery::Tail { count: 1 },
+    )
+    .await
+    .unwrap();
+    assert_eq!(view.total, 5);
+    assert!(!view.complete);
+    assert_eq!(
+        logs::get_job_log(
+            s.f.ctx(),
+            &Actor::Anonymous,
+            RepoRef::Id(s.repo),
+            1,
+            job,
+            LogQuery::Search {
+                text: String::new(),
+                from: 0,
+                limit: 1
+            }
+        )
+        .await
+        .unwrap_err(),
+        Error::invalid("text", crate::error::codes::REQUIRED)
+    );
+
+    // The last lines come with `no_more`; after that nothing is accepted, and the job result completes it.
+    tasks::update_log(s.f.ctx(), &runner, upload(task, 5, &["end"], true))
+        .await
+        .unwrap();
+    assert_eq!(
+        tasks::update_log(s.f.ctx(), &runner, upload(task, 6, &["late"], false))
+            .await
+            .unwrap(),
+        6
+    );
+    tasks::update_task(s.f.ctx(), &runner, report(task, TaskResult::Success))
+        .await
+        .unwrap();
+    let view = logs::get_job_log(
+        s.f.ctx(),
+        &Actor::Anonymous,
+        RepoRef::Id(s.repo),
+        1,
+        job,
+        LogQuery::Tail { count: 1 },
+    )
+    .await
+    .unwrap();
+    assert!(view.complete);
+    assert_eq!(view.lines[0].text, "end");
+}
+
+#[tokio::test]
+async fn only_the_runner_of_a_task_logs_to_it_and_private_logs_stay_private() {
+    let s = setup(CHAIN).await;
+    s.push(None, &s.head).await;
+    let runner = s.runner(RunnerScope::Instance, "r", &["linux"]).await;
+    let other = s.runner(RunnerScope::Instance, "o", &["linux"]).await;
+    let (task, _) = fetch(&s.f, &runner).await.unwrap();
+    assert_eq!(
+        tasks::update_log(s.f.ctx(), &other, upload(task, 0, &["x"], false))
+            .await
+            .unwrap_err(),
+        Error::NotFound
+    );
+    let long = "é".repeat(20_000);
+    tasks::update_log(s.f.ctx(), &runner, upload(task, 0, &[&long], false))
+        .await
+        .unwrap();
+    let job = s.run(1).await.jobs[0].id;
+    let got = texts(&s, job, LogQuery::Range { from: 0, limit: 1 }).await;
+    assert!(got[0].1.len() <= crate::actions::tasks::LOG_LINE_MAX_BYTES);
+
+    // A job of another run or repository is not found.
+    assert_eq!(
+        logs::get_job_log(
+            s.f.ctx(),
+            &Actor::Anonymous,
+            RepoRef::Id(s.repo),
+            2,
+            job,
+            LogQuery::Tail { count: 1 }
+        )
+        .await
+        .unwrap_err(),
+        Error::NotFound
+    );
+}
+
+#[tokio::test]
+async fn a_private_repositorys_log_is_not_for_anonymous_readers() {
+    let s = setup_with(CHAIN, Visibility::Private).await;
+    s.push(None, &s.head).await;
+    let job = cove_store::actions::runs::jobs_of_run(
+        s.f.ctx().store().reader(),
+        cove_store::ids::ActionRunId::new(1),
+    )
+    .await
+    .unwrap()[0]
+        .id;
+    let tail = || LogQuery::Tail { count: 1 };
+    assert!(
+        logs::get_job_log(s.f.ctx(), &Actor::Anonymous, RepoRef::Id(s.repo), 1, job, tail())
+            .await
+            .is_err()
+    );
+    assert!(
+        logs::get_job_log(
+            s.f.ctx(),
+            &user(s.f.alice, false),
+            RepoRef::Id(s.repo),
+            1,
+            job,
+            tail()
+        )
+        .await
+        .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn the_latest_status_of_a_workflow_serves_the_badge() {
+    let s = setup(CHAIN).await;
+    let anon = Actor::Anonymous;
+    let repo = || RepoRef::Id(s.repo);
+    assert_eq!(
+        runs::latest_status(s.f.ctx(), &anon, repo(), "ci.yml", None)
+            .await
+            .unwrap(),
+        None
+    );
+    s.push(None, &s.head).await;
+    assert_eq!(
+        runs::latest_status(s.f.ctx(), &anon, repo(), "ci.yml", None)
+            .await
+            .unwrap(),
+        Some(Status::Waiting)
+    );
+    assert_eq!(
+        runs::latest_status(s.f.ctx(), &anon, repo(), ".gitea/workflows/ci.yml", Some("main"))
+            .await
+            .unwrap(),
+        Some(Status::Waiting)
+    );
+    assert_eq!(
+        runs::latest_status(s.f.ctx(), &anon, repo(), "ci.yml", Some("dev"))
+            .await
+            .unwrap(),
+        None
+    );
 }

@@ -102,6 +102,10 @@ pub use cove_store::ids::{
     MilestoneId, NotificationId, PackageBlobId, PackageFileId, PackageId, PackageVersionId, ProjectCardId,
     ProjectColumnId, ProjectId, ProtectionRuleId, ReleaseId, RepoId, ReviewCommentId, ReviewId,
     ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId, WebhookId,
+    ActionJobId, ActionRunId, ActionTaskId, ApplicationId, AttachmentId, CommentId, CommitStatusId,
+    DeliveryId, GrantId, IssueId, LabelId, MilestoneId, NotificationId, ProjectCardId, ProjectColumnId,
+    ProjectId, ProtectionRuleId, ReleaseId, RepoId, ReviewCommentId, ReviewId, ReviewThreadId, RunnerId,
+    SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId, WebhookId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};

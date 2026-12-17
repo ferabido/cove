@@ -115,7 +115,7 @@ impl Status {
     }
 }
 
-fn status_of(text: &str) -> Result<Status, Error> {
+pub(crate) fn status_of(text: &str) -> Result<Status, Error> {
     Status::parse(text).ok_or_else(|| {
         tracing::error!(status = text, "unknown Actions status in the database");
         Error::Internal
@@ -149,7 +149,7 @@ pub struct Job {
 }
 
 impl Job {
-    fn from_row(row: JobRow) -> Result<Self, Error> {
+    pub(crate) fn from_row(row: JobRow) -> Result<Self, Error> {
         Ok(Self {
             id: row.id,
             key: row.job_key,
@@ -391,6 +391,42 @@ pub(crate) async fn load_run(ctx: &Ctx, repository: RepoId, number: i64) -> Resu
         .map(Job::from_row)
         .collect::<Result<Vec<_>, _>>()?;
     Run::from_row(row, jobs)
+}
+
+/// The state of the latest run of a workflow (`workflow_file`: the path of the file, or its name inside
+/// the workflow directory), optionally on one branch; `None` when it never ran. For the status badge.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`.
+pub async fn latest_status(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    workflow_file: &str,
+    branch: Option<&str>,
+) -> Result<Option<Status>, Error> {
+    let granted = crate::code::authorize(ctx, actor, &repo).await?;
+    let repository = granted.row().id;
+    let git_ref = branch.map(|b| format!("refs/heads/{b}"));
+    let mut candidates = vec![workflow_file.to_owned()];
+    if !workflow_file.contains('/') {
+        candidates.extend(
+            super::workflow::WORKFLOW_DIRS
+                .iter()
+                .map(|d| format!("{d}/{workflow_file}")),
+        );
+    }
+    let mut best: Option<RunRow> = None;
+    for file in candidates {
+        let found =
+            store::latest_run_of_workflow(ctx.store().reader(), repository, &file, git_ref.as_deref())
+                .await?;
+        if let Some(found) = found
+            && best.as_ref().is_none_or(|b| found.id > b.id)
+        {
+            best = Some(found);
+        }
+    }
+    best.map(|row| status_of(&row.status)).transpose()
 }
 
 async fn authorize_write(ctx: &Ctx, actor: &Actor, repo: &RepoRef) -> Result<RepoId, Error> {
