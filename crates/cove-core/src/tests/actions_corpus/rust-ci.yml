@@ -1,0 +1,39 @@
+name: Rust CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+  test:
+    needs: fmt
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        toolchain: [stable, beta]
+        include:
+          - os: ubuntu-latest
+            toolchain: nightly
+        exclude:
+          - os: macos-latest
+            toolchain: beta
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default ${{ matrix.toolchain }}
+      - run: cargo test
+  package:
+    needs: [fmt, test]
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, linux]
+    steps:
+      - run: cargo package

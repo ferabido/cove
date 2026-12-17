@@ -1,0 +1,6 @@
+fmt | - | ubuntu-latest
+test (ubuntu-latest, stable) | fmt | ubuntu-latest
+test (ubuntu-latest, beta) | fmt | ubuntu-latest
+test (macos-latest, stable) | fmt | macos-latest
+test (ubuntu-latest, nightly) | fmt | ubuntu-latest
+package | fmt,test | self-hosted,linux

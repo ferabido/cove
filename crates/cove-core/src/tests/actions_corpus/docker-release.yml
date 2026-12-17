@@ -1,0 +1,19 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+concurrency:
+  group: release
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - run: docker build --platform linux/${{ matrix.arch }} .
+  manifest:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker manifest create

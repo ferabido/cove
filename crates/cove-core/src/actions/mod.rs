@@ -5,6 +5,7 @@
 //! | Part | What |
 //! |---|---|
 //! | [`runners`] (E22.1) | registration tokens, runner registration, runner management for the instance, an owner or a repository, labels |
+//! | [`workflow`] (E22.2) | reading workflow files, trigger filters, expressions, matrix expansion and planning into jobs |
 //! | [`proto`] (E22.1) | the runner protocol: protobuf messages over the Connect protocol, as `act_runner` speaks it |
 //!
 //! # Runner protocol (provenance)
@@ -15,8 +16,11 @@
 //! the field numbers are the contract with the runner. The codec is written here. See
 //! `THIRD-PARTY-NOTICES.md`.
 
+pub mod contexts;
+pub mod discover;
 pub mod proto;
 pub mod runners;
+pub mod workflow;
 
 use cove_store::actions::Scope as StoreScope;
 use cove_store::ids::{RepoId, UserId};
