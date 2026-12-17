@@ -175,6 +175,7 @@ fn merge(
     repo: &rgit::Repository,
     cancel: &rgit::Cancel,
     request: &MergeBranches,
+    signer: Option<&crate::signature::SignFn>,
 ) -> Result<Merged, WriteError> {
     let base_full = format!("refs/heads/{}", request.base_branch);
     let head_full = request
@@ -239,6 +240,7 @@ fn merge(
             } else {
                 rgit::NewCommit::new(merged.tree, request.author.to_rgit(), committer, message).parent(base)
             };
+            let new = crate::signature::sign_new(new, signer);
             let id = repo.commit_tree(new).map_err(|e| match e {
                 rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
                 e => e.into(),
@@ -295,6 +297,7 @@ fn update(
     repo: &rgit::Repository,
     cancel: &rgit::Cancel,
     request: &UpdateBranch,
+    signer: Option<&crate::signature::SignFn>,
 ) -> Result<BranchUpdated, WriteError> {
     let base_full = format!("refs/heads/{}", request.base_branch);
     let head_full = format!("refs/heads/{}", request.head_branch);
@@ -335,6 +338,7 @@ fn update(
                 let new = rgit::NewCommit::new(merged.tree, who.clone(), who, message)
                     .parent(head)
                     .parent(base);
+                let new = crate::signature::sign_new(new, signer);
                 repo.commit_tree(new).map_err(|e| match e {
                     rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
                     e => e.into(),
@@ -384,13 +388,14 @@ impl RepoStorage {
         deadline: impl Into<Deadline>,
     ) -> Result<BranchUpdated, WriteError> {
         let key = id.into();
+        let signer = self.signer.clone();
         self.executor()
             .with_repo(
                 key,
                 self.path(key),
                 "update_branch",
                 deadline,
-                move |repo, cancel| Ok(update(repo, cancel, &request)),
+                move |repo, cancel| Ok(update(repo, cancel, &request, signer.as_ref())),
             )
             .await?
     }
@@ -414,13 +419,14 @@ impl RepoStorage {
         deadline: impl Into<Deadline>,
     ) -> Result<Merged, WriteError> {
         let key = id.into();
+        let signer = self.signer.clone();
         self.executor()
             .with_repo(
                 key,
                 self.path(key),
                 "merge_branches",
                 deadline,
-                move |repo, cancel| Ok(merge(repo, cancel, &request)),
+                move |repo, cancel| Ok(merge(repo, cancel, &request, signer.as_ref())),
             )
             .await?
     }

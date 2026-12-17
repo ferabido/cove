@@ -1,0 +1,75 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "InstanceRuleArg": {
+        "description": "When the instance signs.",
+        "oneOf": [
+          {
+            "const": "never",
+            "description": "Never.",
+            "type": "string"
+          },
+          {
+            "const": "always",
+            "description": "Every commit the server creates.",
+            "type": "string"
+          },
+          {
+            "const": "verified_users",
+            "description": "Commits made for users with a verified address.",
+            "type": "string"
+          }
+        ]
+      },
+      "TrustModelArg": {
+        "description": "The trust model.",
+        "oneOf": [
+          {
+            "const": "collaborator",
+            "description": "A valid signature of any registered key of an active user.",
+            "type": "string"
+          },
+          {
+            "const": "committer",
+            "description": "The committer's address must also be verified for the key's owner.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "allowed_signers": {
+        "description": "A line for git's `gpg.ssh.allowedSignersFile`.",
+        "type": "string"
+      },
+      "instance_fingerprint": {
+        "description": "Its SHA-256 fingerprint.",
+        "type": "string"
+      },
+      "instance_public_key": {
+        "description": "The instance's public signing key line (made on first use).",
+        "type": "string"
+      },
+      "instance_rule": {
+        "$ref": "#/$defs/InstanceRuleArg",
+        "description": "The rule for the instance's own signatures."
+      },
+      "trust_model": {
+        "$ref": "#/$defs/TrustModelArg",
+        "description": "The trust model."
+      }
+    },
+    "required": [
+      "trust_model",
+      "instance_rule",
+      "instance_public_key",
+      "instance_fingerprint",
+      "allowed_signers"
+    ],
+    "type": "object"
+  }
+}

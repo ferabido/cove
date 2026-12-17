@@ -159,8 +159,8 @@ pub async fn try_update_branch(
 
     let committer = commit_identity(ctx, actor).await?;
     let message = format!("Merge branch '{}' into {}", pull.base_branch, pull.head_branch);
-    let updated = match ctx
-        .repos()
+    let storage = crate::signing::signing_storage(ctx, actor).await;
+    let updated = match storage
         .update_branch(
             repo_id.get(),
             git::UpdateBranch {

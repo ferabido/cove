@@ -1,0 +1,39 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("admin.signing_title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
+{% include "partials/admin_nav.html" %}
+{%- if saved %}
+<div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/-/admin/signing" id="signing-form">
+<h2>{{ crate::i18n::t("admin.signing_title") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.signing_text") }}</p>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="trust_model">{{ crate::i18n::t("admin.signing_trust_model") }}</label>
+<select class="select" id="trust_model" name="trust_model">
+<option value="collaborator"{% if trust_model == "collaborator" %} selected{% endif %}>{{ crate::i18n::t("admin.signing_trust_collaborator") }}</option>
+<option value="committer"{% if trust_model == "committer" %} selected{% endif %}>{{ crate::i18n::t("admin.signing_trust_committer") }}</option>
+</select>
+</div>
+<div class="field">
+<label class="label" for="instance_rule">{{ crate::i18n::t("admin.signing_rule") }}</label>
+<select class="select" id="instance_rule" name="instance_rule">
+<option value="never"{% if instance_rule == "never" %} selected{% endif %}>{{ crate::i18n::t("admin.signing_rule_never") }}</option>
+<option value="always"{% if instance_rule == "always" %} selected{% endif %}>{{ crate::i18n::t("admin.signing_rule_always") }}</option>
+<option value="verified_users"{% if instance_rule == "verified_users" %} selected{% endif %}>{{ crate::i18n::t("admin.signing_rule_verified") }}</option>
+</select>
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button></div>
+</form>
+<section class="box box-body" id="instance-key">
+<h2>{{ crate::i18n::t("admin.signing_key") }}</h2>
+<p class="muted">{{ crate::i18n::t("admin.signing_key_text") }}</p>
+<p><code id="instance-fingerprint">{{ fingerprint }}</code></p>
+<pre id="instance-public-key">{{ public_key }}</pre>
+<p class="muted">{{ crate::i18n::t("admin.signing_allowed") }}</p>
+<pre id="instance-allowed-signers">{{ allowed_signers }}</pre>
+</section>
+{% endblock %}

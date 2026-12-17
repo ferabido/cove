@@ -302,8 +302,8 @@ pub async fn apply_patch(ctx: &Ctx, actor: &Actor, input: ApplyPatch) -> Result<
         allow_partial: input.allow_partial,
         allow_empty: input.allow_empty,
     };
-    let done = match ctx
-        .repos()
+    let storage = crate::signing::signing_storage(ctx, actor).await;
+    let done = match storage
         .apply_patch(repo_id.get(), request, library_deadline(GIT_TIMEOUT))
         .await
     {

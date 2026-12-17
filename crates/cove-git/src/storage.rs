@@ -142,6 +142,8 @@ pub struct RepoStorage {
     git: GitExecutor,
     repos_dir: PathBuf,
     trash_dir: PathBuf,
+    /// Signs the commits this storage creates (E20.6); see [`RepoStorage::with_signer`].
+    pub(crate) signer: Option<crate::signature::SignFn>,
 }
 
 impl fmt::Debug for RepoStorage {
@@ -167,6 +169,7 @@ impl RepoStorage {
             git,
             repos_dir: repos_dir.into(),
             trash_dir: trash_dir.into(),
+            signer: None,
         }
     }
 
