@@ -95,6 +95,24 @@ implemented and covered by the contract test of the API, but no Renovate run has
 Auto merge when checks succeed (`merge_when_checks_succeed`) is refused; set `automergeType` to `pr` and
 let Renovate merge when the combined status is green.
 
+## Tested tools and versions (E09.17)
+
+`scripts/tools-check.sh` lists which clients are installed and runs every check that needs no network;
+`--with-network` adds the pinned real clients (`scripts/api-smoke.sh`). "Replayed" means the test sends the
+call sequence of the tool (its User-Agent, authorization and the requests it makes) from the test process, so
+a tool's own bugs are not covered; "run" means the real program ran.
+
+| Tool | Version | How | Where | Result |
+|---|---|---|---|---|
+| tea (Gitea CLI) | v0.9.2 | replayed; run by `api-smoke.sh` with the network | `crates/cove-api/tests/clients.rs`, `scripts/api-smoke.sh` | replay passes; the run needs `go install`, not done on 2026-12-17 |
+| Gitea Go SDK | v0.20.0 | run by `api-smoke.sh` with the network | `scripts/api-sdk/main.go` | not run on 2026-12-17 (no network in this check) |
+| Woodpecker | v3.21.0 | replayed (`cargo test -p cove-api --test woodpecker`), run by `scripts/woodpecker-e2e.sh` | see above | passes |
+| Renovate (Gitea platform) | 39.x call order | replayed | `clients.rs`, `renovate_and_ide_plugins_find_and_read_a_repository` | passes; no real Renovate run |
+| IDE plugins (JetBrains, VS Code Gitea) | first calls only | replayed | same test | passes; no real plugin run |
+| Gitea JavaScript SDK, Terraform provider | none | not tested | | open |
+
+Anything marked "not run" or "open" has no evidence beyond the contract test. Report differences as issues.
+
 ## When something does not work
 
 Look at the deliveries of the webhook in the repository's webhook settings: each attempt keeps its
