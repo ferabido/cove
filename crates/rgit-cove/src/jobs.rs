@@ -204,6 +204,11 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                     JobError::permanent(failure.message)
                 }
             })
+    registry.register(cove_core::lfs::CLEANUP_JOB, |ctx: Ctx, _job: Job| async move {
+        cove_core::lfs::cleanup_objects(&ctx, &cove_core::Actor::System)
+            .await
+            .map(|_| ())
+            .map_err(|e| JobError::retryable(e.to_string()))
     });
     registry.register(cove_core::mirrors::TICK_JOB, |ctx: Ctx, _job: Job| async move {
         cove_core::mirrors::run_tick(&ctx)
@@ -284,6 +289,13 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     schedules.push(Schedule::every(
         NewJob::new(cove_core::mirrors::TICK_JOB).max_attempts(1),
         cove_core::mirrors::TICK_EVERY,
+    ));
+    // Git LFS objects no commit refers to (E19.4): daily; a young object is never removed.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::lfs::CLEANUP_JOB)
+            .unique(cove_core::lfs::CLEANUP_JOB)
+            .max_attempts(1),
+        Duration::from_secs(24 * 3600),
     ));
     schedules
 }

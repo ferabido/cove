@@ -65,6 +65,16 @@ pub async fn begin_upload(
     oid: &str,
     size: u64,
 ) -> Result<ObjectUpload, Error> {
+    begin_upload_for(ctx, access.repository.id, oid, size).await
+}
+
+/// [`begin_upload`] for a repository the caller has decided to write to (a transfer from a remote).
+pub(crate) async fn begin_upload_for(
+    ctx: &Ctx,
+    repo: RepoId,
+    oid: &str,
+    size: u64,
+) -> Result<ObjectUpload, Error> {
     require_enabled(ctx)?;
     if !is_oid(oid) {
         return Err(Error::invalid("oid", codes::INVALID));
@@ -76,7 +86,6 @@ pub async fn begin_upload(
     if policy.max_object_bytes > 0 && size > policy.max_object_bytes {
         return Err(Error::invalid("size", codes::TOO_LARGE));
     }
-    let repo = access.repository.id;
     if policy.repository_quota_bytes > 0 {
         let known = store::get(ctx.store().reader(), repo, oid).await?;
         if known.is_none() {
@@ -308,7 +317,12 @@ pub struct LfsSummary {
     pub enabled: bool,
 }
 
-async fn settings_access(ctx: &Ctx, actor: &Actor, repo: &RepoRef, write: bool) -> Result<RepoId, Error> {
+pub(super) async fn settings_access(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: &RepoRef,
+    write: bool,
+) -> Result<RepoId, Error> {
     let wanted = if write {
         Wanted::SETTINGS
     } else {
@@ -380,4 +394,64 @@ pub async fn remove_object(ctx: &Ctx, actor: &Actor, repo: RepoRef, oid: &str) -
     }
     uow.commit().await?;
     Ok(())
+}
+
+/// Whether the repository holds the object `oid` with exactly `size` bytes (and LFS is on): a pointer to it
+/// then stands for real content in the code services. Never an error for "no".
+pub(crate) async fn holds(ctx: &Ctx, repo: RepoId, oid: &str, size: u64) -> Result<bool, Error> {
+    if !policy(ctx).enabled || !is_oid(oid) {
+        return Ok(false);
+    }
+    let row = store::get(ctx.store().reader(), repo, oid).await?;
+    Ok(row.is_some_and(|r| u64::try_from(r.size) == Ok(size)))
+}
+
+/// Up to `max_bytes` of the object from `offset` on; `None` when the repository does not hold it.
+pub(crate) async fn read_object_prefix(
+    ctx: &Ctx,
+    repo: RepoId,
+    oid: &str,
+    offset: u64,
+    max_bytes: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    use tokio::io::AsyncReadExt;
+    let Some(download) = open_in_repository(ctx, repo, oid).await? else {
+        return Ok(None);
+    };
+    let mut reader = download.into_reader();
+    // Readers are sequential: skip by reading into a sink.
+    let skipped = tokio::io::copy(&mut (&mut reader).take(offset), &mut tokio::io::sink())
+        .await
+        .map_err(io_error)?;
+    if skipped < offset {
+        return Ok(Some(Vec::new()));
+    }
+    let mut out = Vec::new();
+    (&mut reader)
+        .take(max_bytes)
+        .read_to_end(&mut out)
+        .await
+        .map_err(io_error)?;
+    Ok(Some(out))
+}
+
+/// A reader of `length` bytes of the object from `offset`; `None` when the repository does not hold it.
+pub(crate) async fn open_range(
+    ctx: &Ctx,
+    repo: RepoId,
+    oid: &str,
+    offset: u64,
+    length: u64,
+) -> Result<Option<ObjectReader>, Error> {
+    use tokio::io::AsyncReadExt;
+    let Some(download) = open_in_repository(ctx, repo, oid).await? else {
+        return Ok(None);
+    };
+    let mut reader = download.into_reader();
+    if offset > 0 {
+        tokio::io::copy(&mut (&mut reader).take(offset), &mut tokio::io::sink())
+            .await
+            .map_err(io_error)?;
+    }
+    Ok(Some(Box::new(reader.take(length))))
 }

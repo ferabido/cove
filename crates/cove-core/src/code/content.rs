@@ -1,7 +1,7 @@
 //! File content at a revision (E07.2): text with line ranges, size caps and encoding detection; a byte
 //! stream for raw reads; links, submodules and LFS pointers reported as such.
 
-use cove_git::code::{self as git, FileStream};
+use cove_git::code::{self as git};
 use serde::Serialize;
 
 use super::{
@@ -66,6 +66,8 @@ pub struct LfsInfo {
     pub oid: String,
     /// The size of the real content in bytes.
     pub size: u64,
+    /// This repository holds the object: the content is returned instead of the pointer (E19.4).
+    pub available: bool,
 }
 
 /// What a path is at a revision.
@@ -100,6 +102,7 @@ impl From<git::PathInfo> for PathStat {
             lfs: info.lfs.map(|p| LfsInfo {
                 oid: p.oid,
                 size: p.size,
+                available: false,
             }),
         }
     }
@@ -121,11 +124,20 @@ pub async fn stat_path(
     let id = granted.row().id;
     let rev = revision_of(rev)?;
     let path = path_of(path)?;
-    ctx.repos()
+    let mut stat = ctx
+        .repos()
         .path_info(id.get(), &rev, &path, library_deadline(GIT_TIMEOUT))
         .await
         .map(PathStat::from)
-        .map_err(|e| git_error(id, "stat a path", e))
+        .map_err(|e| git_error(id, "stat a path", e))?;
+    if let Some(lfs) = stat.lfs.as_mut() {
+        lfs.available = crate::lfs::holds(ctx, id, &lfs.oid, lfs.size).await?;
+        if lfs.available {
+            // The size of the file is the size of the content, as in a checkout.
+            stat.size = lfs.size;
+        }
+    }
+    Ok(stat)
 }
 
 /// A range of lines, 1-based and inclusive.
@@ -350,15 +362,25 @@ pub async fn read_file(ctx: &Ctx, actor: &Actor, input: ReadFile) -> Result<File
         }
         git::EntryKind::File | git::EntryKind::Executable => {}
     }
+    // A pointer whose object the repository holds is read as the file it stands for (E19.4).
+    let mut size = info.size;
+    let mut lfs_oid = None;
     if let Some(pointer) = info.lfs {
-        content.kind = ContentKind::LfsPointer;
+        let available = crate::lfs::holds(ctx, id, &pointer.oid, pointer.size).await?;
         content.lfs = Some(LfsInfo {
-            oid: pointer.oid,
+            oid: pointer.oid.clone(),
             size: pointer.size,
+            available,
         });
-        return Ok(content);
+        if !available {
+            content.kind = ContentKind::LfsPointer;
+            return Ok(content);
+        }
+        size = pointer.size;
+        content.size = size;
+        lfs_oid = Some(pointer.oid);
     }
-    if info.size == 0 {
+    if size == 0 {
         content.text = Some(String::new());
         content.encoding = Some(TextEncoding::Utf8);
         content.total_lines = Some(0);
@@ -374,34 +396,41 @@ pub async fn read_file(ctx: &Ctx, actor: &Actor, input: ReadFile) -> Result<File
             offset,
             max_bytes,
         };
+        let lfs_oid = lfs_oid.clone();
         async move {
+            if let Some(oid) = lfs_oid {
+                return crate::lfs::read_object_prefix(ctx, id, &oid, offset, max_bytes)
+                    .await?
+                    .ok_or(Error::NotFound);
+            }
             ctx.repos()
                 .read_file(id.get(), request, library_deadline(GIT_TIMEOUT))
                 .await
+                .map(|read| read.data)
                 .map_err(|e| git_error(id, "read a file", e))
         }
     };
     let want_all = input.lines.is_some();
-    if want_all && info.size > MAX_LINE_SCAN_BYTES {
+    if want_all && size > MAX_LINE_SCAN_BYTES {
         return Err(Error::invalid("lines", code_codes::TOO_LARGE));
     }
     // Files up to 1 MiB and every line range read the whole file (so the number of lines is known); a
     // larger file without a range reads a prefix with room for the cap and a cut character.
-    let first_len = if want_all || info.size <= MAX_TEXT_BYTES {
-        info.size.min(MAX_LINE_SCAN_BYTES)
+    let first_len = if want_all || size <= MAX_TEXT_BYTES {
+        size.min(MAX_LINE_SCAN_BYTES)
     } else {
-        info.size.min(cap + 4)
+        size.min(cap + 4)
     };
     let head_len = first_len.min(SNIFF_BYTES as u64 * 2);
-    let mut bytes = read(0, head_len).await?.data;
-    let mut complete = bytes.len() as u64 >= info.size;
+    let mut bytes = read(0, head_len).await?;
+    let mut complete = bytes.len() as u64 >= size;
     if matches!(decode(&bytes, complete), Decoded::Binary) {
         content.kind = ContentKind::Binary;
         return Ok(content);
     }
     if (bytes.len() as u64) < first_len {
-        bytes = read(0, first_len).await?.data;
-        complete = bytes.len() as u64 >= info.size;
+        bytes = read(0, first_len).await?;
+        complete = bytes.len() as u64 >= size;
     }
     let Decoded::Text { text, encoding } = decode(&bytes, complete) else {
         content.kind = ContentKind::Binary;
@@ -470,8 +499,28 @@ pub struct ReadRaw {
     pub length: Option<u64>,
 }
 
+/// The bytes of a file in chunks: from the repository, or, for a Git LFS pointer whose object the
+/// repository holds, from the object store.
+pub type RawStream =
+    std::pin::Pin<Box<dyn futures_core::Stream<Item = std::io::Result<bytes::Bytes>> + Send>>;
+
+/// The chunks of an object as [`bytes::Bytes`].
+struct ObjectChunks(crate::attachments::ByteStream);
+
+impl futures_core::Stream for ObjectChunks {
+    type Item = std::io::Result<bytes::Bytes>;
+
+    fn poll_next(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        std::pin::Pin::new(&mut self.0)
+            .poll_next(cx)
+            .map(|item| item.map(|chunk| chunk.map(bytes::Bytes::from)))
+    }
+}
+
 /// A file as a stream of bytes, with what is known about it.
-#[derive(Debug)]
 #[non_exhaustive]
 pub struct RawFile {
     /// What the path is: revision, kind, size, id.
@@ -483,7 +532,17 @@ pub struct RawFile {
     /// The bytes in chunks of at most 64 KiB; memory stays flat however large the blob. Dropping it stops
     /// the read. The last item is an `io::Error` when the transfer failed (kind `TimedOut` for the
     /// deadline).
-    pub stream: FileStream,
+    pub stream: RawStream,
+}
+
+impl std::fmt::Debug for RawFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RawFile")
+            .field("stat", &self.stat)
+            .field("offset", &self.offset)
+            .field("length", &self.length)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Streams the bytes of a file at a revision (a range with `offset` and `length`). The deadline of the
@@ -498,6 +557,35 @@ pub async fn read_raw(ctx: &Ctx, actor: &Actor, input: ReadRaw) -> Result<RawFil
     let rev = revision_of(input.rev.as_deref())?;
     let path = path_of(&input.path)?;
     let offset = input.offset.unwrap_or(0);
+    // A pointer whose object the repository holds is served as the object (E19.4).
+    let probe = ctx
+        .repos()
+        .path_info(id.get(), &rev, &path, library_deadline(GIT_TIMEOUT))
+        .await
+        .map_err(|e| git_error(id, "stat a path", e))?;
+    if let Some(pointer) = &probe.lfs
+        && crate::lfs::holds(ctx, id, &pointer.oid, pointer.size).await?
+    {
+        let size = pointer.size;
+        if offset > size {
+            return Err(Error::invalid("offset", codes::OUT_OF_RANGE));
+        }
+        let length = input.length.unwrap_or(u64::MAX).min(size - offset);
+        let reader = crate::lfs::open_range(ctx, id, &pointer.oid, offset, length)
+            .await?
+            .ok_or(Error::NotFound)?;
+        let mut stat = PathStat::from(probe.clone());
+        stat.size = size;
+        if let Some(lfs) = stat.lfs.as_mut() {
+            lfs.available = true;
+        }
+        return Ok(RawFile {
+            stat,
+            offset,
+            length,
+            stream: Box::pin(ObjectChunks(crate::attachments::ByteStream::new(reader))),
+        });
+    }
     let stream = ctx
         .repos()
         .stream_file(
@@ -524,6 +612,6 @@ pub async fn read_raw(ctx: &Ctx, actor: &Actor, input: ReadRaw) -> Result<RawFil
         stat: PathStat::from(stream.info.clone()),
         offset,
         length,
-        stream,
+        stream: Box::pin(stream),
     })
 }

@@ -192,6 +192,8 @@ pub async fn fork_repository(ctx: &Ctx, actor: &Actor, input: ForkRepository) ->
     )
     .await?;
     fork_store::mark_fork(uow.tx(), id, parent.id, network).await?;
+    // The fork holds the parent's Git LFS objects (E19.4): its pointers resolve as the parent's do.
+    cove_store::lfs::copy_all(uow.tx(), parent.id, id, now).await?;
     if !parent.languages.is_empty() {
         store::set_languages(uow.tx(), id, &parent.languages).await?;
     }

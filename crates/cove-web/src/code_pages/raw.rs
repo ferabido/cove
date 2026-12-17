@@ -24,7 +24,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use cove_auth_web::Viewer;
-use cove_core::code::{self, FileStream, PathStat, ReadRaw, ResolvedRevision, RevisionKind};
+use cove_core::code::{self, PathStat, RawStream, ReadRaw, ResolvedRevision, RevisionKind};
 use cove_core::repos::RepoRef;
 use cove_core::{Actor, Ctx, Error};
 use futures_core::Stream;
@@ -40,6 +40,8 @@ const SNIFF_BYTES: u64 = 8000;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/raw/{*rest}", get(raw))
+        // Gitea's name for the same bytes: a Git LFS pointer is answered with the object it names.
+        .route("/{owner}/{repo}/media/{*rest}", get(media))
         // The same files under the prefix a separate content host serves (`security.user_content_host`).
         .route(
             &format!(
@@ -312,6 +314,17 @@ struct RawQuery {
     download: Option<String>,
 }
 
+async fn media(
+    state: State<Ctx>,
+    viewer: Viewer,
+    method: Method,
+    headers: HeaderMap,
+    Path((owner, name, rest)): Path<(String, String, String)>,
+    query: Query<RawQuery>,
+) -> Response {
+    raw(state, viewer, method, headers, Path((owner, name, rest)), query).await
+}
+
 async fn raw(
     State(ctx): State<Ctx>,
     viewer: Viewer,
@@ -474,7 +487,7 @@ async fn sniff(
 }
 
 /// The first `limit` bytes of a stream (a failed transfer ends it early).
-async fn collect(mut stream: FileStream, limit: usize) -> Vec<u8> {
+async fn collect(mut stream: RawStream, limit: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(limit.min(SNIFF_BYTES as usize));
     while out.len() < limit {
         let next = std::future::poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await;

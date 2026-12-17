@@ -87,6 +87,10 @@
       "LfsView": {
         "description": "The LFS object a pointer file names.",
         "properties": {
+          "available": {
+            "description": "The repository holds the object: `content` is then the real file, not the pointer.",
+            "type": "boolean"
+          },
           "oid": {
             "description": "The object id.",
             "type": "string"
@@ -99,7 +103,8 @@
         },
         "required": [
           "oid",
-          "size"
+          "size",
+          "available"
         ],
         "type": "object"
       },

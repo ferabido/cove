@@ -1,0 +1,50 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("lfs.title") }}{% endblock %}
+{% block section %}
+<section class="box box-body" id="lfs-objects">
+<h2>{{ crate::i18n::t("lfs.title") }}</h2>
+<p class="muted">{{ crate::i18n::t("lfs.text") }}</p>
+{%- if !enabled %}
+<p class="muted" id="lfs-disabled">{{ crate::i18n::t("lfs.disabled") }}</p>
+{%- endif %}
+<p id="lfs-usage">{{ usage }} · {{ quota }}</p>
+{%- if objects.is_empty() %}
+<p class="muted" id="lfs-empty">{{ crate::i18n::t("lfs.objects_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("lfs.oid") }}</th><th>{{ crate::i18n::t("lfs.size") }}</th><th>{{ crate::i18n::t("lfs.received") }}</th><th></th></tr></thead>
+<tbody>
+{%- for object in objects %}
+<tr class="lfs-row">
+<td><code title="{{ object.oid }}">{{ object.short }}</code></td>
+<td>{{ object.size }}</td>
+<td>{{ crate::i18n::ago(*object.received) }}</td>
+<td><form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/lfs/objects/{{ object.oid }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("lfs.delete_label", "oid", object.short) }}">{{ crate::i18n::t("lfs.delete") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
+{%- endif %}
+</section>
+<section class="box box-body" id="lfs-locks">
+<h2>{{ crate::i18n::t("lfs.locks") }}</h2>
+<p class="muted">{{ crate::i18n::t("lfs.locks_text") }}</p>
+{%- if locks.is_empty() %}
+<p class="muted" id="locks-empty">{{ crate::i18n::t("lfs.locks_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("lfs.path") }}</th><th>{{ crate::i18n::t("lfs.holder") }}</th><th>{{ crate::i18n::t("lfs.locked") }}</th><th></th></tr></thead>
+<tbody>
+{%- for lock in locks %}
+<tr class="lock-row">
+<td><code>{{ lock.path }}</code></td>
+<td>{{ lock.owner }}</td>
+<td>{{ lock.locked_at }}</td>
+<td><form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/lfs/locks/{{ lock.id }}/unlock"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("lfs.unlock_label", "path", lock.path) }}">{{ crate::i18n::t("lfs.unlock") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+{% endblock %}

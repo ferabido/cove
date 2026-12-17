@@ -838,6 +838,8 @@ pub struct LfsView {
     pub oid: String,
     /// The size of the object in bytes.
     pub size: u64,
+    /// The repository holds the object: `content` is then the real file, not the pointer.
+    pub available: bool,
 }
 
 impl ToolOutput for FileOutput {
@@ -912,6 +914,7 @@ async fn read_file(call: ToolCall, input: ReadFileInput) -> Result<FileOutput, T
         lfs: content.lfs.map(|l| LfsView {
             oid: l.oid,
             size: l.size,
+            available: l.available,
         }),
         hint,
     })

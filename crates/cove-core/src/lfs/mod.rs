@@ -15,6 +15,7 @@
 //! - **Cleanup.** The object store's cleanup job keeps every object some repository has a row for.
 
 mod batch;
+mod cleanup;
 mod locks;
 mod objects;
 mod pointer;
@@ -23,6 +24,7 @@ mod tokens;
 use std::time::Duration;
 
 pub use batch::{BatchPlan, BatchRequest, ObjectAction, ObjectSpec, PlannedObject, batch};
+pub use cleanup::{CLEANUP_JOB, CleanupReport, GRACE, cleanup_objects, cleanup_older_than};
 pub use locks::{
     Lock, LockCreated, LockPage, LockQuery, MAX_LIST, VerifiedLocks, create_lock, force_unlock, list_locks,
     list_repository_locks, unlock, verify_locks,
@@ -32,6 +34,7 @@ pub use objects::{
     LfsObject, LfsSummary, ObjectDownload, ObjectUpload, begin_upload, list_objects, open_object,
     remove_object, summary, verify_object,
 };
+pub(crate) use objects::{holds, open_range, read_object_prefix};
 pub use pointer::{Pointer, parse_pointer, pointer_text};
 pub use tokens::{IssuedToken, SshAuthentication, TOKEN_PREFIX, access, authenticate, issue_token};
 

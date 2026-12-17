@@ -50,6 +50,7 @@ pub(crate) mod repo_header;
 mod repo_hooks;
 mod repo_import;
 mod repo_keys;
+mod repo_lfs;
 mod repo_mirrors;
 mod repo_new;
 mod repo_protection;
@@ -125,6 +126,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(repo_hooks::routes())
         .merge(repo_keys::routes())
         .merge(repo_mirrors::routes())
+        .merge(repo_lfs::routes())
         .merge(repo_import::routes())
         .merge(repo_new::routes())
         .merge(repo_protection::routes())
