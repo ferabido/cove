@@ -31,6 +31,7 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.delete("/repos/{owner}/{repo}/tags/{tag}", delete_tag);
     routes.get("/repos/{owner}/{repo}/commits", list_commits);
     routes.get("/repos/{owner}/{repo}/git/commits/{sha}", get_git_commit);
+    routes.alias("get", "/repos/{owner}/{repo}/git/commits/{sha}.{diffType}");
     routes.get("/repos/{owner}/{repo}/git/refs", list_all_refs);
     routes.get("/repos/{owner}/{repo}/git/refs/{ref}", list_refs);
     routes.get("/repos/{owner}/{repo}/git/trees/{sha}", get_tree);
@@ -469,6 +470,9 @@ async fn get_git_commit(
     Caller(actor): Caller,
     Path((owner, repo, sha)): Path<(String, String, String)>,
 ) -> ApiResult {
+    if let Some(name) = sha.strip_suffix(".diff").or_else(|| sha.strip_suffix(".patch")) {
+        return commit_diff_text(&api, &actor, owner, repo, name.to_owned()).await;
+    }
     let details = code::get_commit(
         &api.ctx,
         &actor,
@@ -488,6 +492,51 @@ async fn get_git_commit(
         &full_name(&owner, &repo),
         &details.commit,
     )))
+}
+
+/// `GET /repos/{owner}/{repo}/git/commits/{sha}.diff|.patch`: what the commit changed against its first
+/// parent, as unified diff text (`.patch` has the same text; git's mail headers are not written).
+async fn commit_diff_text(api: &Api, actor: &Actor, owner: String, repo: String, rev: String) -> ApiResult {
+    /// Pages of 300 files read at most.
+    const PAGES: usize = 20;
+    let target = repo_ref(owner, repo);
+    let mut text = String::new();
+    let mut cursor = None;
+    for _ in 0..PAGES {
+        let mut view = code::DiffView::default();
+        view.detail = code::DiffDetail::Hunks;
+        view.totals = false;
+        view.files = Some(300);
+        view.cursor = cursor.take();
+        let diff = code::get_diff(
+            &api.ctx,
+            actor,
+            code::GetDiff {
+                repo: target.clone(),
+                rev: Some(rev.clone()),
+                parent: None,
+                view,
+            },
+        )
+        .await
+        .map_err(|error| match error {
+            Error::Invalid { .. } => ApiError::not_found(),
+            other => other.into(),
+        })?;
+        for file in &diff.files.items {
+            file.write_patch(&mut text);
+        }
+        match diff.files.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    let mut response = axum::response::IntoResponse::into_response((http::StatusCode::OK, text));
+    response.headers_mut().insert(
+        http::header::CONTENT_TYPE,
+        http::HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    Ok(response)
 }
 
 /// The references (branches, then tags) of a repository as Gitea's `Reference`s, at most

@@ -19,6 +19,8 @@ mod issues;
 mod mirrors;
 #[path = "contract/more.rs"]
 mod more;
+#[path = "contract/repo_more.rs"]
+mod repo_more;
 #[path = "contract/orgs.rs"]
 mod orgs;
 #[path = "contract/packages.rs"]
@@ -45,6 +47,10 @@ use support::{Auth, World, body};
 /// Operations of Gitea's description that rgit-cove does not implement on purpose: the reason, by path
 /// prefix. Everything else that is missing is simply not done yet (M48 classifies it).
 const NOT_APPLICABLE: &[(&str, &str)] = &[
+    (
+        "/repos/{owner}/{repo}/branch_protections/priority",
+        "Protection rules have no priority: the most specific pattern that matches a branch applies (E06.1), so there is no order to change",
+    ),
     (
         "/activitypub/",
         "Federation (ActivityPub) is a non-goal (ADR 0010, E17.11)",
@@ -1019,6 +1025,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     social::run(&mut w).await;
     extras::run(&mut w).await;
     more::run(&mut w).await;
+    repo_more::run(&mut w).await;
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;
