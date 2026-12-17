@@ -166,7 +166,7 @@ pub(crate) fn repository(urls: &Urls, repo: &Repository) -> Value {
         "internal": repo.visibility == Visibility::Internal,
         "fork": repo.is_fork,
         "template": false,
-        "mirror": false,
+        "mirror": repo.is_mirror,
         "size": repo.git_size / 1024,
         "language": "",
         "languages_url": urls.api(&format!("/repos/{path}/languages")),
