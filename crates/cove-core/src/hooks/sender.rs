@@ -79,4 +79,11 @@ pub trait WebhookSender: Send + Sync + 'static {
     fn check_url(&self, _url: &url::Url) -> Result<(), String> {
         Ok(())
     }
+
+    /// Whether the services may transfer with the repository at `url` (import, pull and push mirrors): the
+    /// same rules as for webhooks, with the host name resolved and every address checked. The default
+    /// checks only what [`check_url`](Self::check_url) can without a lookup. `Err` carries the reason.
+    fn check_remote<'a>(&'a self, url: &'a url::Url) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move { self.check_url(url) })
+    }
 }

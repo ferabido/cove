@@ -79,6 +79,9 @@ impl ReceiveHooks {
         match repos::repository_for_git(&self.ctx, &self.actor, RepoRef::Id(self.repository), true).await {
             Ok(_) => Ok(()),
             Err(Error::NotFound) => Err("the repository does not exist any more".to_owned()),
+            Err(Error::Conflict {
+                code: crate::error::codes::REPOSITORY_IS_MIRROR,
+            }) => Err("the repository is a mirror and read-only".to_owned()),
             Err(Error::Conflict { .. }) => Err("the repository is archived and read-only".to_owned()),
             Err(Error::Forbidden | Error::Unauthenticated) => {
                 Err("you have no write access to this repository".to_owned())
@@ -223,6 +226,8 @@ impl ReceiveHooks {
             default_branch,
             push_options.to_vec(),
         )));
+        // The push mirrors of the repository copy the change (E18.3).
+        crate::mirrors::push::queue_after_push(&mut uow, id).await?;
         uow.commit().await?;
         // Pull requests follow the branches that moved (E11.1). Failures are logged inside.
         crate::pulls::track_push(&self.ctx, &self.actor, id, &changed).await;

@@ -48,9 +48,11 @@
 //! id moves it to the trash before it is created (`RepoStorage::init`).
 
 pub(crate) mod access;
+mod adopt;
 mod features;
 mod fork;
 mod fork_sync;
+mod import;
 pub(crate) mod rules;
 mod settings;
 mod transfer;
@@ -67,11 +69,17 @@ use serde::{Deserialize, Serialize};
 
 use self::access::{Authorized, Db, NewOwner, Wanted};
 pub use self::access::{RepoAccess, Role, Unit, Visibility};
+pub use self::adopt::{
+    ADOPT_TREE_MAX, AdoptMode, AdoptReport, AdoptRepositories, AdoptSkipped, adopt_repositories,
+};
 pub use self::features::{
     RepositoryFeatures, UpdateRepositoryFeatures, get_repository_features, update_repository_features,
 };
 pub use self::fork::{ForkInfo, ForkRepository, fork_codes, fork_repository, get_fork_info, list_forks};
 pub use self::fork_sync::{ForkSync, SyncFork, SyncState, sync_fork};
+pub use self::import::{
+    ImportProgress, ImportRepository, import_repository, import_repository_with_progress,
+};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
@@ -91,6 +99,7 @@ use crate::orgs::policy as org_policy;
 use crate::page::{Cursor, Page, PageRequest};
 use crate::uow::UnitOfWork;
 use crate::users::UserRef;
+pub use cove_git::TransferProgress;
 
 /// The default branch of a new repository when none is given.
 pub const DEFAULT_BRANCH: &str = "main";
@@ -203,6 +212,9 @@ pub struct Repository {
     pub wiki_enabled: bool,
     /// The repository is a template (E05.22).
     pub is_template: bool,
+    /// The repository is a pull mirror (E18.2): its content follows a remote and cannot be changed here;
+    /// [`crate::mirrors::get_pull_mirror`] has the details.
+    pub is_mirror: bool,
 }
 
 /// The owner of a repository: a user or an organization.
@@ -918,5 +930,6 @@ pub(crate) fn output(ctx: &Ctx, granted: &Authorized) -> Result<Repository, Erro
         releases_enabled: row.releases_enabled,
         wiki_enabled: row.wiki_enabled,
         is_template: row.is_template,
+        is_mirror: row.mirror,
     })
 }

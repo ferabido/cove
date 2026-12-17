@@ -227,6 +227,8 @@ pub mod codes {
     pub const ARCHIVE_TOO_LARGE: &str = "archive_too_large";
     /// The repository is archived: it is read-only until an admin unarchives it.
     pub const REPOSITORY_ARCHIVED: &str = "repository_archived";
+    /// The repository is a pull mirror: its content follows a remote and cannot be changed here (E18.2).
+    pub const REPOSITORY_IS_MIRROR: &str = "repository_is_mirror";
     /// The conversation is locked: only collaborators may comment or react (E10.16).
     pub const CONVERSATION_LOCKED: &str = "conversation_locked";
     /// The repository has three pinned issues already: unpin one first (E10.16).

@@ -43,7 +43,7 @@ pub use fork::FastForward;
 pub use last_commit::{DirTrees, LastCommitEntry, LastCommits};
 pub use maintenance::{DiskRepository, IntegrityReport, MaintenanceReport, MaintenanceTask};
 pub use mirror::{
-    ImportResult, ProgressSink, PullResult, PushResult, RefChange, Remote, RemoteAuth, SshAccess, SshDialer,
+    AdoptMode, ImportResult, ProgressSink, PullResult, PushResult, Remote, RemoteAuth, SshAccess, SshDialer,
     SshKeyPair, SshRequest, SshStreams, TransferProgress, is_ssh_url,
 };
 pub use storage::{
@@ -129,9 +129,31 @@ pub enum GitError {
     /// A line range lies outside the file.
     #[error("line range out of range")]
     LineRange,
+    /// A transfer with another server failed. The text is one short line without credentials.
+    #[error("remote: {detail}")]
+    Remote {
+        /// What kind of failure it was.
+        kind: RemoteFailure,
+        /// The reason, for logs and for the error of a mirror.
+        detail: String,
+    },
     /// Any other failure of a library call, as text.
     #[error("git operation failed: {0}")]
     Library(String),
+}
+
+/// Why a transfer with another server failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RemoteFailure {
+    /// The URL is not one this server transfers with (scheme, ssh without a client).
+    Unsupported,
+    /// The server could not be reached or the connection broke.
+    Unreachable,
+    /// The server refused the credentials (or asked for some).
+    LoginRefused,
+    /// The server answered, but not with a repository, or the transfer failed for another reason.
+    Failed,
 }
 
 /// Library errors inside [`GitExecutor`] jobs: `?` on an rgit result gives a [`GitError`].

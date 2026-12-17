@@ -295,6 +295,8 @@ pub struct RepositoryView {
     pub stars: u64,
     /// It is a fork (`list_forks` of its parent lists it; the parent may be deleted since).
     pub fork: bool,
+    /// It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`).
+    pub mirror: bool,
     /// The URL to clone from over HTTP.
     pub clone_url_http: String,
     /// The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git`
@@ -360,6 +362,7 @@ impl From<Repository> for RepositoryView {
             size_bytes: repo.git_size,
             stars: repo.star_count,
             fork: repo.is_fork,
+            mirror: repo.is_mirror,
             clone_url_http: repo.clone_urls.http,
             clone_url_ssh: repo.clone_urls.ssh,
             permission: repo.permission.into(),

@@ -235,6 +235,8 @@ pub enum Event {
     DeployKeyDeleted(DeployKeyChange),
     /// A check reported a state for a commit (E12.3): a new context, or a new state of one.
     CommitStatusChanged(CommitStatusChange),
+    /// A pull or push mirror started failing, or keeps failing (E18.2, E18.3).
+    MirrorSyncFailed(MirrorSyncFailed),
 }
 
 impl Event {
@@ -244,6 +246,7 @@ impl Event {
             Self::UserCreated(_) => "user.created",
             Self::RepositoryCreated(_) => "repository.created",
             Self::RepositoryForked(_) => "repository.forked",
+            Self::MirrorSyncFailed(_) => "repository.mirror_sync_failed",
             Self::RepositoryUpdated(_) => "repository.updated",
             Self::RepositoryVisibilityChanged(_) => "repository.visibility_changed",
             Self::RepositoryArchived(_) => "repository.archived",
@@ -402,6 +405,44 @@ impl RepositoryForked {
             repository,
             parent,
             owner,
+        }
+    }
+}
+
+/// A mirror of a repository could not be synchronised. The text has no credentials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct MirrorSyncFailed {
+    /// The repository.
+    pub repository: RepoId,
+    /// Its owner, who is told.
+    pub owner: UserId,
+    /// Its name.
+    pub name: String,
+    /// `pull` or `push`.
+    pub direction: &'static str,
+    /// What went wrong, short; the remote's own words may be in it, so it is data.
+    pub error: String,
+    /// Failures in a row, this one included.
+    pub failures: u64,
+}
+
+impl MirrorSyncFailed {
+    pub(crate) fn new(
+        repository: RepoId,
+        owner: UserId,
+        name: impl Into<String>,
+        direction: &'static str,
+        error: impl Into<String>,
+        failures: u64,
+    ) -> Self {
+        Self {
+            repository,
+            owner,
+            name: name.into(),
+            direction,
+            error: error.into(),
+            failures,
         }
     }
 }

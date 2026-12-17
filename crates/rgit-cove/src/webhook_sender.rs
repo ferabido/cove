@@ -41,6 +41,18 @@ impl ReqwestWebhookSender {
         })
     }
 
+    /// The addresses of `host` and `port`, all checked by the rules for webhook targets (E18.3: used by the
+    /// SSH client of push mirrors).
+    pub async fn resolve_host(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+        let text = if host.contains(':') && !host.starts_with('[') {
+            format!("ssh://[{host}]:{port}/")
+        } else {
+            format!("ssh://{host}:{port}/")
+        };
+        let url = url::Url::parse(&text).map_err(|_| "not a valid host".to_owned())?;
+        self.resolve(&url).await.map_err(|e| e.message)
+    }
+
     /// The addresses to connect to, all checked.
     async fn resolve(&self, url: &url::Url) -> Result<Vec<SocketAddr>, WebhookError> {
         let host = url
@@ -131,6 +143,13 @@ impl ReqwestWebhookSender {
 impl WebhookSender for ReqwestWebhookSender {
     fn send(&self, request: WebhookRequest) -> BoxFuture<'_, Result<WebhookResponse, WebhookError>> {
         Box::pin(self.run(request))
+    }
+
+    fn check_remote<'a>(&'a self, url: &'a url::Url) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            // The name is resolved and every address checked, as for a delivery.
+            self.resolve(url).await.map(|_| ()).map_err(|e| e.message)
+        })
     }
 
     fn check_url(&self, url: &url::Url) -> Result<(), String> {

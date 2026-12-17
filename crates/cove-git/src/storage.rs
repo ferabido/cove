@@ -36,7 +36,7 @@ impl ObjectFormat {
         }
     }
 
-    fn from_rgit(kind: rgit::HashKind) -> ObjectFormat {
+    pub(crate) fn from_rgit(kind: rgit::HashKind) -> ObjectFormat {
         match kind {
             rgit::HashKind::Sha256 => ObjectFormat::Sha256,
             _ => ObjectFormat::Sha1,

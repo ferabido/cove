@@ -1,0 +1,98 @@
+{
+  "input": {
+    "$defs": {
+      "AdoptModeArg": {
+        "description": "How the files come over.",
+        "enum": [
+          "move",
+          "copy",
+          "hardlink"
+        ],
+        "type": "string"
+      },
+      "VisibilityArg": {
+        "description": "Who can see a repository.",
+        "enum": [
+          "public",
+          "internal",
+          "private"
+        ],
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "$ref": "#/$defs/AdoptModeArg",
+        "description": "`move` (default), `copy` or `hardlink`."
+      },
+      "name": {
+        "description": "The name of a single repository; the directory's name without `.git` when omitted.",
+        "type": "string"
+      },
+      "owner": {
+        "description": "The owner (user or organization name) of a single repository or of flat entries.",
+        "type": "string"
+      },
+      "source": {
+        "description": "The absolute directory on the server: one bare repository, or the root of a tree.",
+        "type": "string"
+      },
+      "tree": {
+        "description": "Read the directory as a tree of `owner/name.git`; default false.",
+        "type": "boolean"
+      },
+      "visibility": {
+        "$ref": "#/$defs/VisibilityArg",
+        "description": "`public`, `internal` or `private` (default)."
+      }
+    },
+    "required": [
+      "source"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "AdoptSkippedView": {
+        "description": "A skipped directory.",
+        "properties": {
+          "path": {
+            "description": "The directory.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was left alone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "adopted": {
+        "description": "The adopted repositories as `owner/name`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "skipped": {
+        "description": "What was left alone.",
+        "items": {
+          "$ref": "#/$defs/AdoptSkippedView"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "adopted",
+      "skipped"
+    ],
+    "type": "object"
+  }
+}

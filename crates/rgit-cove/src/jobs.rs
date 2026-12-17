@@ -157,6 +157,34 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                 })
         },
     );
+    registry.register(cove_core::mirrors::TICK_JOB, |ctx: Ctx, _job: Job| async move {
+        cove_core::mirrors::run_tick(&ctx)
+            .await
+            .map(|_| ())
+            .map_err(|e| JobError::retryable(e.to_string()))
+    });
+    registry.register(cove_core::mirrors::PULL_JOB, |ctx: Ctx, job: Job| async move {
+        cove_core::mirrors::run_pull_job(&ctx, &job.payload)
+            .await
+            .map_err(|failure| {
+                if failure.retryable {
+                    JobError::retryable(failure.message)
+                } else {
+                    JobError::permanent(failure.message)
+                }
+            })
+    });
+    registry.register(cove_core::mirrors::PUSH_JOB, |ctx: Ctx, job: Job| async move {
+        cove_core::mirrors::run_push_job(&ctx, &job.payload)
+            .await
+            .map_err(|failure| {
+                if failure.retryable {
+                    JobError::retryable(failure.message)
+                } else {
+                    JobError::permanent(failure.message)
+                }
+            })
+    });
     registry
 }
 
@@ -192,6 +220,11 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
             .unique(cove_core::search::index::SYNC_JOB)
             .max_attempts(1),
         CODE_INDEX_SYNC,
+    ));
+    // Mirrors (E18.2, E18.3): a short tick; the schedule of each mirror decides what runs.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::mirrors::TICK_JOB).max_attempts(1),
+        cove_core::mirrors::TICK_EVERY,
     ));
     schedules
 }

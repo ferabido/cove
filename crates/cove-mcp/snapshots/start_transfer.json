@@ -185,6 +185,10 @@
             },
             "type": "array"
           },
+          "mirror": {
+            "description": "It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`).",
+            "type": "boolean"
+          },
           "name": {
             "description": "The repository's name.",
             "type": "string"
@@ -242,6 +246,7 @@
           "size_bytes",
           "stars",
           "fork",
+          "mirror",
           "clone_url_http",
           "clone_url_ssh",
           "permission",
