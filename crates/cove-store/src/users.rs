@@ -458,17 +458,6 @@ pub(crate) fn like_contains(text: &str) -> String {
     pattern
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn like_prefix_escapes_wildcards() {
-        assert_eq!(like_prefix("a_b%c\\"), "a\\_b\\%c\\\\%");
-        assert_eq!(like_prefix(""), "%");
-    }
-}
-
 /// Gives a user a new name (`name_taken` is checked by the caller). [`StoreError::NotFound`] when there is
 /// no such user.
 pub async fn rename(
@@ -491,4 +480,15 @@ pub async fn rename(
         return Err(StoreError::NotFound);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn like_prefix_escapes_wildcards() {
+        assert_eq!(like_prefix("a_b%c\\"), "a\\_b\\%c\\\\%");
+        assert_eq!(like_prefix(""), "%");
+    }
 }
