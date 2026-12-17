@@ -27,7 +27,7 @@ use tokio::io::AsyncReadExt;
 use super::blobs::{Existing, FileSpec, add_staged_file, check_quota, open_object};
 use super::{BlobWriter, PackageType, Resolved, StagedBlob, lower, resolve_owner};
 use crate::actor::{Access, Actor};
-use crate::attachments::{ObjectReader, io_error};
+use crate::attachments::io_error;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::events::{Event, PackageChange};
@@ -267,13 +267,16 @@ pub async fn blob_open(
     actor: &Actor,
     image: &ImageRef,
     digest: &str,
-) -> Result<(BlobInfo, ObjectReader), ContainerError> {
+) -> Result<(BlobInfo, crate::attachments::ByteStream), ContainerError> {
     let digest = parse_digest(digest).ok_or(ContainerError::DigestInvalid)?;
     let (_, package) = existing_image(ctx, actor, image, Access::Read).await?;
     let file = store::find_package_file(ctx.store().reader(), package.id, digest, BLOB_KEY)
         .await?
         .ok_or(ContainerError::BlobUnknown)?;
-    Ok((blob_info(&file), open_object(ctx, &file.sha256).await?))
+    Ok((
+        blob_info(&file),
+        crate::attachments::ByteStream::new(open_object(ctx, &file.sha256).await?),
+    ))
 }
 
 /// The internal version of an image, made when missing.
