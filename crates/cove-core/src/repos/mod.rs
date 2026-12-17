@@ -93,7 +93,7 @@ pub use self::settings::{
 pub use self::surface::{Candidacy, list_candidates, list_repository_subscribers};
 pub use self::transfer::{
     RepositoryTransfer, StartTransfer, TransferParty, TransferStarted, accept_transfer, cancel_transfer,
-    decline_transfer, get_transfer, list_incoming_transfers, start_transfer,
+    decline_transfer, decline_transfer_returning, get_transfer, list_incoming_transfers, start_transfer,
 };
 use crate::actor::{Actor, UserActor};
 use crate::ctx::Ctx;

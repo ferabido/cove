@@ -3,9 +3,7 @@
 //! name, comparisons, the avatar, transfers, templates and the rest. Each handler translates a service of
 //! `cove-core`; the rules are there.
 
-use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::response::Response;
 use base64ct::{Base64, Encoding};
 use cove_core::code::{self, Compare, CompareMode, DiffView};
 use cove_core::code_write::{self, ApplyPatch, PatchOutcome};
@@ -19,7 +17,7 @@ use cove_core::repos::{self, Candidacy, OwnerKind, RepoRef, SyncFork, SyncState}
 use cove_core::teams::{self, TeamRef, TeamRepositoryInput};
 use cove_core::users::UserRef;
 use cove_core::{Actor, CommentId, Error, PageRequest, Timestamp};
-use http::{HeaderValue, StatusCode, header};
+use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -1043,10 +1041,8 @@ async fn reject_transfer(
     Caller(actor): Caller,
     Path((owner, repo)): Path<(String, String)>,
 ) -> ApiResult {
-    let target = repo_ref(owner, repo);
-    repos::decline_transfer(&api.ctx, &actor, target.clone()).await?;
-    let found = repos::get_repository(&api.ctx, &actor, target).await?;
-    Ok(json(&repository(&Urls::new(&api), &found)))
+    let kept = repos::decline_transfer_returning(&api.ctx, &actor, repo_ref(owner, repo)).await?;
+    Ok(json(&repository(&Urls::new(&api), &kept)))
 }
 
 #[derive(Deserialize, Default)]

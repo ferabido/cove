@@ -204,6 +204,27 @@ pub async fn decline_transfer(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result
     Ok(())
 }
 
+/// [`decline_transfer`] that answers the repository, which stays with its owner: the new owner is told what
+/// they declined even when the repository is private (the pending transfer showed them its name already).
+/// The `permission` of the answer is `read`.
+///
+/// Errors: as [`decline_transfer`].
+pub async fn decline_transfer_returning(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+) -> Result<Repository, Error> {
+    access::create(actor, None)?;
+    let mut uow = ctx.write(actor).await?;
+    let pending = load_for_recipient(&mut uow, ctx, actor, &repo).await?;
+    transfer_store::delete(uow.tx(), pending.repository_id).await?;
+    uow.publish(Event::RepositoryTransferDeclined(request(&pending)));
+    uow.commit().await?;
+    let mut repository = read_back(ctx, &Actor::System, pending.repository_id).await?;
+    repository.permission = super::access::RepoAccess::Read;
+    Ok(repository)
+}
+
 /// Cancels the pending transfer of a repository from its side: the user who started it (while they still
 /// administer the repository), or those who may start one.
 ///
