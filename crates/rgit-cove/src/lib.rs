@@ -11,6 +11,7 @@ pub mod control;
 pub mod datadir;
 pub mod directory_client;
 pub mod external_http;
+pub mod external_ssh;
 pub mod headers;
 pub mod http;
 pub mod jobs;

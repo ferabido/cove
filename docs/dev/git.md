@@ -468,3 +468,31 @@ the built-in checks (write access, limits, protection); the first match refuses 
 `remote: <ref>: <action> refused by push rule <id> ...` and nothing is stored. Rules apply to everyone.
 Limit: a rule sees reference names, actions and push options only, not commit messages, paths or file
 contents; anything beyond that is a CI job or a webhook. No REST or web page (Gitea has no such API).
+
+## External OpenSSH mode (E06.12)
+
+For hosts whose port 22 belongs to the system's `sshd`, git over SSH runs through two client programs that
+`sshd` starts. They are not children of the server; they talk to the **running** server over the control
+socket (`<data>/control.sock`), so they must run as the operating system user of the server.
+
+```
+# /etc/ssh/sshd_config
+AuthorizedKeysCommand /usr/local/bin/rgit-cove --data-dir /var/lib/cove authorized-keys %u %t %k
+AuthorizedKeysCommandUser cove        # the user the server runs as; clients log in as git@host or cove@host
+AcceptEnv GIT_PROTOCOL                # optional, for protocol v2
+```
+
+* `rgit-cove authorized-keys <user> <type> <key>` asks the server (`ssh_key`) whether the key is a user's or
+  a deploy key's; for a known key it prints
+  `command="<exe> --data-dir <dir> serv --fingerprint SHA256:...",restrict <type> <key>`, otherwise nothing.
+  The program path and data directory must not contain spaces or quotes.
+* `rgit-cove serv --fingerprint <fp>` is that forced command: it takes `SSH_ORIGINAL_COMMAND`
+  (`git-receive-pack 'owner/repo'`), sends it to the server (`ssh_exec`) and relays the pack protocol. The
+  server runs the same code as for its built-in SSH server (`cove_transport::ssh::serve_exec`): access,
+  limits, protection and push rules all apply. Frames server to client: kind (1 stdout, 2 stderr, 3 exit
+  status), length (u32 big endian), data; the client's standard input goes to the server as raw bytes.
+* The tests (`crates/rgit-cove/tests/external_ssh.rs`) replace `sshd` by a script that sets
+  `SSH_ORIGINAL_COMMAND`; clone, push, an unknown key and a refused command are covered. A container test
+  with a real OpenSSH in front needs a container runtime and is run by hand: start the server, set the two
+  `sshd_config` lines above in an Alpine/Debian container with the same user id, `git clone
+  ssh://cove@host/owner/repo.git`.

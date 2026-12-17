@@ -33,6 +33,12 @@ use crate::repos::RepoRef;
 use crate::security_log::Outcome;
 use crate::ssh_keys;
 
+/// The SHA-256 fingerprint (`SHA256:...`) of a public key line (`ssh-ed25519 AAAA...`, a comment is
+/// ignored); `None` when it is no acceptable key (E06.12: the external OpenSSH mode).
+pub fn key_fingerprint(line: &str) -> Option<String> {
+    crate::ssh_keys::fingerprint_of_line(line)
+}
+
 /// Which pack program the client asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GitService {
