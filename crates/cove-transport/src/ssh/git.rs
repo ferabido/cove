@@ -437,10 +437,10 @@ async fn run_archive(ctx: &Ctx, request: &ExecJob, command: &GitCommand, channel
 /// header of a short-lived token, as the git-lfs client expects it.
 async fn run_lfs_authenticate(
     ctx: &Ctx,
-    request: &ExecRequest,
+    request: &ExecJob,
     command: &GitCommand,
     access: &cove_core::git_auth::GitAccess,
-    channel: &mut ExecChannel,
+    channel: &mut dyn ExecIo,
 ) -> u32 {
     let Some(operation) = command.lfs_operation else {
         return 1;
@@ -464,7 +464,7 @@ async fn run_lfs_authenticate(
                 Error::Conflict { .. } => "rgit-cove: Git LFS is not enabled on this server",
                 _ => "rgit-cove: internal error",
             };
-            say(channel, text).await;
+            say(&*channel, text).await;
             tracing::debug!(remote = %request.remote, %error, "git-lfs-authenticate failed");
             1
         }
