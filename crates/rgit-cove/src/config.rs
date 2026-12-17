@@ -1896,6 +1896,11 @@ fn sample_table() -> Table {
             incoming_maildir: Some(PathBuf::new()),
             ..MailSettings::default()
         },
+        storage: StorageSettings {
+            s3_secret_key: Some(String::new()),
+            s3_secret_key_file: Some(PathBuf::new()),
+            ..StorageSettings::default()
+        },
         http: HttpSettings {
             tls_cert_file: Some(PathBuf::new()),
             tls_key_file: Some(PathBuf::new()),
