@@ -14,6 +14,7 @@ container image, SQLite, no indexer), the same reference repository is pushed to
 | directory listing, file read, commit log (50), one commit's diff | MCP tools `list_directory`, `read_file`, `list_commits`, `get_diff` | REST `contents`, `commits`, `git/commits/<sha>.diff` |
 | blame, code search | MCP `blame_file`, `search_code` | no equivalent without the indexer: reported as not comparable |
 | memory | peak RSS (`VmHWM`) of the process | `docker stats` after the run |
+| idle memory, start-up | `RSS` 3 s after start and time to `/readyz`, by hand (below) | `docker stats` |
 
 The MCP tools return results sized for a model, the REST calls return what Gitea returns; the times compare
 what a client needs to get an answer, not identical payloads. Each operation runs `--runs` times (default 7),
@@ -30,6 +31,24 @@ scripts/bench/run.py --repo target/reference-repos/medium.git --out docs/perf/fi
 
 Needs `git`, `python3` and docker (for Gitea). `results.json` and `results.md` land in `--out`; commit the
 `results.md` with the machine description (CPU, RAM, disk, kernel) to `docs/perf/README.md`.
+
+## Idle memory and start-up time
+
+Not part of `run.py`; measured by hand on the release build, with a fresh and an existing data directory (the
+first start creates the schema and takes longer):
+
+```sh
+export COVE_DATA_DIR=$(mktemp -d)/data COVE_HTTP_LISTEN=127.0.0.1:18080 COVE_SSH_LISTEN=127.0.0.1:0 \
+       COVE_BASE_URL=http://127.0.0.1:18080
+t0=$(date +%s%N); target/release/rgit-cove serve >/dev/null 2>&1 & pid=$!
+until curl -sf -o /dev/null $COVE_BASE_URL/readyz; do sleep 0.005; done
+echo "ready after $(( ($(date +%s%N) - t0) / 1000000 )) ms"; sleep 3
+grep -E 'VmRSS|RssAnon|RssFile' /proc/$pid/status; kill $pid
+```
+
+Run it twice with the same `COVE_DATA_DIR` (the second run is the existing data directory). Targets: under 100 ms
+and under 50 MB ([02-architecture.md](../concept/02-architecture.md)). Current numbers and where the memory goes:
+[../perf/README.md](../perf/README.md). Binary size: `ls -l target/release/rgit-cove` (no target; 115.5 MB).
 
 ## Fairness rules
 
