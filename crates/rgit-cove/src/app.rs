@@ -625,6 +625,13 @@ pub(crate) async fn build_ctx(
     if let Some(fetcher) = fetcher {
         builder = builder.client_metadata_fetcher(fetcher);
     }
+    if let Some(store) = settings
+        .storage
+        .object_store(data_dir.attachments_dir().join("tmp"))
+        .map_err(CtxError::Config)?
+    {
+        builder = builder.object_store(store);
+    }
     let block_internal = settings.auth.block_internal_addresses;
     builder = builder
         .external_http(

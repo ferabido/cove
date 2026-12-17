@@ -871,6 +871,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cove-s3"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "cove-core",
+ "futures-util",
+ "getrandom 0.3.4",
+ "reqwest 0.12.28",
+ "ring",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "cove-store"
 version = "0.1.0"
 dependencies = [
@@ -892,6 +911,7 @@ dependencies = [
  "cove-core",
  "cove-git",
  "cove-mail",
+ "cove-s3",
  "cove-store",
  "cove-transport",
  "flate2",
@@ -3694,6 +3714,7 @@ dependencies = [
  "cove-jobs",
  "cove-mail",
  "cove-mcp",
+ "cove-s3",
  "cove-store",
  "cove-test",
  "cove-transport",
@@ -3711,6 +3732,7 @@ dependencies = [
  "rustls-native-certs",
  "serde",
  "serde_json",
+ "sha2",
  "strsim",
  "subtle",
  "tempfile",

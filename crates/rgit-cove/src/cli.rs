@@ -87,6 +87,12 @@ pub enum Command {
         /// Only this repository, `owner/name`.
         repository: Option<String>,
     },
+    /// The object store: move the data between the local directory and an S3 bucket.
+    Storage {
+        /// What to do.
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
     /// Install the instance as a service.
     Service {
         /// What to do.
@@ -106,6 +112,28 @@ pub enum Command {
         /// The address to ask; default: the configured listen address on this machine.
         #[arg(long)]
         url: Option<String>,
+    },
+}
+
+/// `rgit-cove storage ...`
+#[derive(Debug, Subcommand)]
+pub enum StorageCommand {
+    /// Copy every object from one back end to the other (`local` or `s3`, the S3 settings are the
+    /// `storage.s3_*` ones), verifying each against its SHA-256. Repeatable: objects already there are
+    /// skipped. Switch `storage.backend` afterwards and run it once more for what was written meanwhile.
+    Migrate {
+        /// The back end to read: `local` or `s3`.
+        #[arg(long)]
+        from: String,
+        /// The back end to write: `local` or `s3`.
+        #[arg(long)]
+        to: String,
+        /// Count what would be copied; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Delete each object from the source once it is in the destination.
+        #[arg(long)]
+        delete_source: bool,
     },
 }
 

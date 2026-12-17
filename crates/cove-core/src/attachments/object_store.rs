@@ -50,6 +50,19 @@ pub trait ObjectStore: Send + Sync + 'static {
     /// The objects whose key starts with the two hexadecimal digits `shard` (`00` to `ff`).
     fn list_shard<'a>(&'a self, shard: &'a str) -> BoxFuture<'a, io::Result<Vec<ObjectInfo>>>;
 
+    /// A URL that downloads the object straight from the back end without credentials until `ttl` has
+    /// passed (a pre-signed S3 URL), when the back end offers that and it is switched on; `None` (the
+    /// default) when the bytes must be served by this server. The caller has decided that the actor may
+    /// read the object.
+    fn presigned_url(
+        &self,
+        _key: &str,
+        _ttl: std::time::Duration,
+        _file_name: Option<&str>,
+    ) -> Option<String> {
+        None
+    }
+
     /// Removes files of unfinished uploads older than `older_than` from the staging area; returns how many.
     fn purge_staging<'a>(&'a self, older_than: SystemTime) -> BoxFuture<'a, io::Result<u64>>;
 }

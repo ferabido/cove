@@ -776,3 +776,80 @@ async fn a_push_that_changes_a_locked_path_is_refused() {
         .await;
     git.run(&bobs, ["push", "-q", "origin", "main"]);
 }
+
+/// The server with its objects in an S3 bucket (opt-in: `COVE_TEST_S3_URL`, see `scripts/test-s3.sh`):
+/// an upload lands in the bucket, a download is streamed by the server, and with
+/// `storage.s3_presign_downloads` it is a redirect to a pre-signed URL that serves the same bytes.
+#[tokio::test]
+async fn objects_live_in_the_bucket_and_downloads_can_be_presigned() {
+    let Ok(url) = std::env::var("COVE_TEST_S3_URL") else {
+        return;
+    };
+    let mut config = cove_s3::S3Config::new(
+        url.clone(),
+        "us-east-1",
+        "cove-test",
+        "covetest",
+        "covetest-secret",
+    );
+    let prefix = format!("lfs-http-{}/", oid_of(url.as_bytes()).get(..8).unwrap());
+    config.prefix = prefix.clone();
+    cove_s3::S3Client::new(config.clone())
+        .unwrap()
+        .ensure_bucket()
+        .await
+        .unwrap();
+
+    for presign in [false, true] {
+        let forge = forge(|settings| {
+            settings.storage.backend = rgit_cove::config::StorageBackend::S3;
+            settings.storage.s3_endpoint = url.clone();
+            settings.storage.s3_bucket = "cove-test".into();
+            settings.storage.s3_prefix = prefix.clone();
+            settings.storage.s3_access_key = "covetest".into();
+            settings.storage.s3_secret_key = Some("covetest-secret".into());
+            settings.storage.s3_presign_downloads = presign;
+        })
+        .await;
+        let content = format!("bucket content {presign}\n").repeat(500).into_bytes();
+        let oid = oid_of(&content);
+        let alice = ("alice", forge.alice.as_str());
+        forge.upload("open", &content, alice).await;
+
+        // The object is in the bucket and nowhere in the data directory.
+        let client = cove_s3::S3Client::new(config.clone()).unwrap();
+        let head = client.head(&format!("{}/{oid}", &oid[..2])).await.unwrap();
+        assert_eq!(head.map(|h| h.size), Some(content.len() as u64));
+
+        let reply = forge
+            .batch("open", "download", &[(&oid, content.len())], Some(alice))
+            .await;
+        let download = &reply.json["objects"][0]["actions"]["download"];
+        let server = forge.server.client();
+        let mut get = server.reqwest().get(download["href"].as_str().unwrap());
+        for (name, value) in download["header"].as_object().unwrap() {
+            get = get.header(name, value.as_str().unwrap());
+        }
+        let response = server.send(get).await;
+        if presign {
+            assert_eq!(response.status(), 302);
+            let location = response.location().expect("a location").to_owned();
+            assert!(location.contains("X-Amz-Signature="), "{location}");
+            let bytes = reqwest::get(&location).await.unwrap().bytes().await.unwrap();
+            assert_eq!(&bytes[..], &content[..]);
+            // A request with a Range header is served by the server.
+            let mut get = server
+                .reqwest()
+                .get(download["href"].as_str().unwrap())
+                .header("range", "bytes=0-9");
+            for (name, value) in download["header"].as_object().unwrap() {
+                get = get.header(name, value.as_str().unwrap());
+            }
+            assert_ne!(server.send(get).await.status(), 302);
+        } else {
+            assert_eq!(response.status(), 200);
+            assert_eq!(response.body(), &content[..]);
+        }
+        client.delete(&format!("{}/{oid}", &oid[..2])).await.unwrap();
+    }
+}

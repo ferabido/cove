@@ -45,6 +45,8 @@ pub struct Settings {
     pub mirrors: MirrorSettings,
     /// Git LFS (M38).
     pub lfs: LfsSettings,
+    /// Where attachments, packages, LFS objects and artifacts are stored (M47).
+    pub storage: StorageSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -79,6 +81,7 @@ impl Default for Settings {
             webhooks: WebhookSettings::default(),
             mirrors: MirrorSettings::default(),
             lfs: LfsSettings::default(),
+            storage: StorageSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -418,6 +421,130 @@ impl MirrorSettings {
             min_interval: std::time::Duration::from_secs(min),
             default_interval: std::time::Duration::from_secs(self.default_interval_secs.max(min)),
             timeout: std::time::Duration::from_secs(self.timeout_secs.clamp(10, 24 * 3600)),
+        }
+    }
+}
+
+/// The back end of the object store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum StorageBackend {
+    /// A directory of the data directory.
+    #[default]
+    Local,
+    /// An S3-compatible bucket.
+    S3,
+}
+
+/// The object store (M47, E14.16; docs/dev/storage.md): attachments, package files, LFS objects and the
+/// artifacts and caches of Actions, all content addressed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StorageSettings {
+    /// `local` or `s3`.
+    pub backend: StorageBackend,
+    /// The endpoint of the S3 server, `https://s3.eu-central-1.amazonaws.com` or `http://minio:9000`.
+    pub s3_endpoint: String,
+    /// The region of the signature.
+    pub s3_region: String,
+    /// The bucket (it must exist).
+    pub s3_bucket: String,
+    /// A prefix for every key, empty or ending in `/`.
+    pub s3_prefix: String,
+    /// The access key id.
+    pub s3_access_key: String,
+    /// The secret access key; better set through the environment or `s3_secret_key_file`.
+    pub s3_secret_key: Option<String>,
+    /// A file holding the secret access key (one line); wins over `s3_secret_key`.
+    pub s3_secret_key_file: Option<PathBuf>,
+    /// `endpoint/bucket/key` (true) or `bucket.endpoint/key` (false).
+    pub s3_path_style: bool,
+    /// Redirect LFS downloads to pre-signed bucket URLs instead of streaming them through this server.
+    pub s3_presign_downloads: bool,
+}
+
+impl std::fmt::Debug for StorageSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StorageSettings")
+            .field("backend", &self.backend)
+            .field("s3_endpoint", &self.s3_endpoint)
+            .field("s3_bucket", &self.s3_bucket)
+            .field("s3_secret_key", &self.s3_secret_key.as_ref().map(|_| "***"))
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for StorageSettings {
+    fn default() -> Self {
+        Self {
+            backend: StorageBackend::Local,
+            s3_endpoint: String::new(),
+            s3_region: "us-east-1".to_owned(),
+            s3_bucket: String::new(),
+            s3_prefix: String::new(),
+            s3_access_key: String::new(),
+            s3_secret_key: None,
+            s3_secret_key_file: None,
+            s3_path_style: true,
+            s3_presign_downloads: false,
+        }
+    }
+}
+
+impl StorageSettings {
+    /// The secret access key: the file wins over the setting. Never logged.
+    fn secret_key(&self) -> Result<String, String> {
+        if let Some(path) = &self.s3_secret_key_file {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("cannot read storage.s3_secret_key_file {}: {e}", path.display()))?;
+            let line = text.lines().next().unwrap_or("").trim_end_matches('\r');
+            if line.is_empty() {
+                return Err(format!("storage.s3_secret_key_file {} is empty", path.display()));
+            }
+            return Ok(line.to_owned());
+        }
+        self.s3_secret_key
+            .clone()
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| "storage.s3_secret_key (or storage.s3_secret_key_file) is not set".to_owned())
+    }
+
+    /// The S3 client configuration, or why it cannot be made.
+    pub fn s3_config(&self) -> Result<cove_s3::S3Config, String> {
+        for (key, value) in [
+            ("storage.s3_endpoint", &self.s3_endpoint),
+            ("storage.s3_bucket", &self.s3_bucket),
+            ("storage.s3_access_key", &self.s3_access_key),
+        ] {
+            if value.is_empty() {
+                return Err(format!("{key} is not set"));
+            }
+        }
+        let mut config = cove_s3::S3Config::new(
+            self.s3_endpoint.clone(),
+            self.s3_region.clone(),
+            self.s3_bucket.clone(),
+            self.s3_access_key.clone(),
+            self.secret_key()?,
+        );
+        config.prefix = self.s3_prefix.clone();
+        config.path_style = self.s3_path_style;
+        Ok(config)
+    }
+
+    /// The object store of the settings: `None` for the local directory (the default of the context).
+    pub fn object_store(
+        &self,
+        staging: PathBuf,
+    ) -> Result<Option<std::sync::Arc<dyn cove_core::attachments::ObjectStore>>, String> {
+        match self.backend {
+            StorageBackend::Local => Ok(None),
+            StorageBackend::S3 => {
+                let store = cove_s3::S3ObjectStore::new(self.s3_config()?, staging)
+                    .map_err(|e| e.to_string())?
+                    .with_presigned_downloads(self.s3_presign_downloads);
+                Ok(Some(std::sync::Arc::new(store)))
+            }
         }
     }
 }
@@ -1055,6 +1182,56 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "boolean",
         "Put the content of Git LFS files the repository holds into `.tar` and `.tar.gz` archives instead of their pointer files (as Gitea's option does). `.zip` archives always contain the pointers. Off by default: an archive then stays small and is the same for every viewer."
+    ),
+    key!(
+        "storage.backend",
+        None,
+        "`local` or `s3`",
+        "Where attachments, package files, LFS objects and the artifacts and caches of Actions are stored: `local` (a directory of the data directory, the default) or `s3` (an S3-compatible bucket). Move the data between them with `rgit-cove storage migrate`."
+    ),
+    key!(
+        "storage.s3_endpoint",
+        None,
+        "string (URL)",
+        "The endpoint of the S3 server, for example `https://s3.eu-central-1.amazonaws.com` or `http://minio:9000`."
+    ),
+    key!(
+        "storage.s3_region",
+        None,
+        "string",
+        "The region the requests are signed for (`us-east-1` for most S3-compatible servers)."
+    ),
+    key!("storage.s3_bucket", None, "string", "The bucket. It must exist."),
+    key!(
+        "storage.s3_prefix",
+        None,
+        "string",
+        "A prefix for every object key, empty or ending in `/`, so several instances can share a bucket."
+    ),
+    key!("storage.s3_access_key", None, "string", "The access key id."),
+    key!(
+        "storage.s3_secret_key",
+        None,
+        "string (secret)",
+        "The secret access key. Prefer the environment variable or `storage.s3_secret_key_file` over the config file. It is never logged, and `config show` prints `***`."
+    ),
+    key!(
+        "storage.s3_secret_key_file",
+        None,
+        "path",
+        "A file holding the secret access key (one line); wins over `storage.s3_secret_key`."
+    ),
+    key!(
+        "storage.s3_path_style",
+        None,
+        "boolean",
+        "Address the bucket as `endpoint/bucket/key` (true, the default, what MinIO and most other servers want) or as `bucket.endpoint/key` (false, virtual-hosted style, for AWS)."
+    ),
+    key!(
+        "storage.s3_presign_downloads",
+        None,
+        "boolean",
+        "Answer LFS downloads (without a Range header) with a redirect to a pre-signed bucket URL that is valid for `lfs.token_ttl_secs`, instead of streaming the bytes through this server. The bucket must be reachable by the clients."
     ),
     key!(
         "mail.enabled",
@@ -1991,7 +2168,9 @@ impl Loaded {
                 .find(|(k, _)| k == info.key)
                 .map_or_else(|| "(unset)".to_owned(), |(_, v)| v.to_string());
             // A secret is never printed.
-            let value = if info.key == "mail.password" && value != "(unset)" {
+            let value = if (info.key == "mail.password" || info.key == "storage.s3_secret_key")
+                && value != "(unset)"
+            {
                 "\"***\"".to_owned()
             } else {
                 value
@@ -2024,7 +2203,9 @@ pub fn fixed_settings(
             let default = defaults.iter().find(|(k, _)| k == info.key).map(|(_, v)| v);
             let text = match value {
                 None => "(unset)".to_owned(),
-                Some(_) if info.key == "mail.password" => "***".to_owned(),
+                Some(_) if info.key == "mail.password" || info.key == "storage.s3_secret_key" => {
+                    "***".to_owned()
+                }
                 Some(v) => v.to_string(),
             };
             let source = match sources {

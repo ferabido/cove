@@ -295,6 +295,26 @@ async fn download(
         Ok(access) => access,
         Err(response) => return response,
     };
+    // A back end that can hand out pre-signed URLs serves the bytes itself (not for ranges).
+    if !headers.contains_key(header::RANGE) {
+        match lfs::presigned_download(&ctx, &access, &oid).await {
+            Ok(Some(url)) => {
+                if let Ok(location) = HeaderValue::from_str(&url) {
+                    let mut response = Response::new(Body::empty());
+                    *response.status_mut() = StatusCode::FOUND;
+                    let headers = response.headers_mut();
+                    headers.insert(header::LOCATION, location);
+                    headers.insert(
+                        header::CACHE_CONTROL,
+                        HeaderValue::from_static("private, no-store"),
+                    );
+                    return response;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => return error_response(&ctx, &error),
+        }
+    }
     match lfs::open_object(&ctx, &access, &oid).await {
         Ok(object) => {
             let size = object.size;

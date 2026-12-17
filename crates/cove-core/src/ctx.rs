@@ -701,4 +701,8 @@ pub enum CtxError {
         /// The `meta` key.
         key: &'static str,
     },
+    /// A setting of the instance (not stored in the database) cannot be used, for example the object
+    /// store.
+    #[error("invalid configuration: {0}")]
+    Config(String),
 }
