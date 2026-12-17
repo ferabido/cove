@@ -19,6 +19,8 @@ mod orgs;
 mod pulls;
 #[path = "contract/releases.rs"]
 mod releases;
+#[path = "contract/social.rs"]
+mod social;
 mod support;
 #[path = "contract/wiki.rs"]
 mod wiki;
@@ -152,6 +154,19 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "patch",
         "/repos/{owner}/{repo}/wiki/page/{pageName}",
         "a new `title` renames the page after the text is saved (two commits); a folder in the name is sent as `%2F`",
+        "/topics/search",
+        "`id` is 0 and `created` and `updated` are the epoch (topics are not rows of their own)",
+    ),
+    (
+        "get",
+        "/users/{username}/activities/feeds",
+        "`only-performed-by` changes nothing (the feed is the user's own actions); `comment` is absent and `comment_id` 0; \
+         the feeds of organizations and repositories are the same kind of list",
+    ),
+    (
+        "put",
+        "/user/following/{username}",
+        "following oneself answers 403 with a message, as Gitea's code does",
     ),
     (
         "get",
@@ -858,6 +873,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     pulls::run(&mut w).await;
     ci::run(&mut w).await;
     activity::run(&mut w).await;
+    social::run(&mut w).await;
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;

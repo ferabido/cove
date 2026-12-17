@@ -15,6 +15,7 @@ mod protection;
 mod pulls;
 mod releases;
 mod repos;
+mod social;
 mod statuses;
 mod tokens;
 mod users;
@@ -47,6 +48,7 @@ pub(crate) fn register(routes: &mut Routes) {
     statuses::register(routes);
     protection::register(routes);
     activity::register(routes);
+    social::register(routes);
 }
 
 /// A JSON response with a status.
