@@ -5,6 +5,7 @@ mod collaborators;
 mod contents;
 mod git_data;
 mod hooks;
+mod issue_extras;
 mod issues;
 mod keys;
 mod mirrors;
@@ -41,6 +42,7 @@ pub(crate) fn register(routes: &mut Routes) {
     oauth_apps::register(routes);
     orgs::register(routes);
     issues::register(routes);
+    issue_extras::register(routes);
     pulls::register(routes);
     releases::register(routes);
     wiki::register(routes);

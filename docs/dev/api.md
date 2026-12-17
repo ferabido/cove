@@ -158,3 +158,18 @@ server; the CI job `api clients` runs it.
 - `GET /repos/search` is unchanged (`q` matches the start of the name). The qualifier search
   (`repo:`, `is:open`, ...) and the code index have no Gitea counterpart; use MCP `search` and `search_code`
   or the web search page.
+## Issue extras (E09.13)
+
+`crates/cove-api/src/routes/issue_extras.rs` adds the Gitea operations around an issue that the services
+already had: reactions (issue and comment), tracked times, stopwatches, dependencies and blocks, the
+pinned lists, `new_pin_allowed`, moving a pin, `issue_templates` and `issue_config`.
+
+Deliberate differences and gaps:
+
+- Reactions keep no time per user, so `created_at` is the epoch in lists. Adding answers `201`, or `200`
+  when the caller had the reaction already.
+- Times are always the caller's own: `user_name` of someone else is `403`, `created` is ignored. The
+  per-issue list filters `user`, `since` and `before` on the fetched page.
+- A user has one stopwatch, so `/user/stopwatches` lists at most one.
+- The pin limit (3) counts issues and pull requests together, so `new_pin_allowed` reports one value for both.
+- Not done: `/repos/{owner}/{repo}/times`, `/times/{user}`, `/user/times` and `/issue_config/validate`.

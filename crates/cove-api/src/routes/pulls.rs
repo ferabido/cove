@@ -86,7 +86,7 @@ fn branch_info(urls: &Urls, label_owner: &str, branch: &str, sha: &str, repo: Op
 
 /// Gitea's `PullRequest`. The line counts (`additions`, `deletions`, `changed_files`) are `0`: they need the
 /// whole diff, which `/pulls/{index}/files` has; `merged_by` is `null`.
-async fn pull_json(api: &Api, actor: &Actor, repo: &Repository, pull: &PullRequest) -> ApiResult<Value> {
+pub(crate) async fn pull_json(api: &Api, actor: &Actor, repo: &Repository, pull: &PullRequest) -> ApiResult<Value> {
     let urls = Urls::new(api);
     let number = pull.issue.number;
     let target = IssueRef::new(RepoRef::Id(repo.id), number);

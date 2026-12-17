@@ -28,6 +28,7 @@ use super::{IssueRef, IssueUser, kinds, load_issue, policy, read_issue};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
+use crate::repos::RepoRef;
 use crate::events::{Event, IssueChange, IssueReactionChange};
 use crate::uow::UnitOfWork;
 
@@ -325,4 +326,32 @@ async fn conversation(
         None => Vec::new(),
     };
     Ok(assemble(targets, counts, users, mine))
+}
+
+/// The issue a comment belongs to, as an [`IssueRef`] of the repository `repo`, for interfaces whose paths
+/// name the comment but not the issue (Gitea's `/issues/comments/{id}`). The comment must be in `repo`.
+///
+/// This checks no permission: the service called with the result does (a comment of a repository the
+/// actor cannot read answers `NotFound` there; one of another repository answers `NotFound` here).
+///
+/// Errors: `NotFound`.
+pub async fn comment_issue_ref(ctx: &Ctx, repo: RepoRef, comment: CommentId) -> Result<IssueRef, Error> {
+    let issue = cove_store::issues::issue_of_comment(ctx.store().reader(), comment)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let row = cove_store::issues::get_by_id(ctx.store().reader(), issue)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let wanted = match repo {
+        RepoRef::Id(id) => Some(id),
+        RepoRef::Name { owner, name } => {
+            cove_store::repos::get_by_name(ctx.store().reader(), &owner.to_lowercase(), &name.to_lowercase())
+                .await?
+                .map(|r| r.id)
+        }
+    };
+    if wanted != Some(row.repository_id) {
+        return Err(Error::NotFound);
+    }
+    Ok(IssueRef::new(RepoRef::Id(row.repository_id), row.number))
 }

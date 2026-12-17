@@ -1157,3 +1157,16 @@ pub async fn set_commit_reference_action(
         .await?;
     Ok(())
 }
+
+/// The issue a comment (a timeline entry of kind `comment`) belongs to.
+pub async fn issue_of_comment<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    id: CommentId,
+) -> Result<Option<IssueId>, StoreError> {
+    let row: Option<(IssueId,)> =
+        sqlx::query_as("SELECT issue_id FROM issue_timeline WHERE id = $1 AND kind = 'comment'")
+            .bind(id)
+            .fetch_optional(executor)
+            .await?;
+    Ok(row.map(|(issue,)| issue))
+}
