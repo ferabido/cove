@@ -1,0 +1,59 @@
+{
+  "input": {
+    "$defs": {
+      "OrgArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter; an old name of a renamed organization leads to it).",
+            "type": "string"
+          }
+        ],
+        "description": "An organization given by name or by id."
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "organization": {
+        "$ref": "#/$defs/OrgArg",
+        "description": "An organization you own: lift the block of the organization instead of yours."
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user to unblock: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "new_name": {
+        "description": "The new name.",
+        "type": "string"
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user",
+      "new_name"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

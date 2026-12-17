@@ -88,6 +88,11 @@
       "url": {
         "description": "The URL to POST to (`http` or `https`, no credentials in it).",
         "type": "string"
+      },
+      "user": {
+        "default": false,
+        "description": "True for the acting user's own hooks (every repository the user owns).",
+        "type": "boolean"
       }
     },
     "required": [
