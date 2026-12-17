@@ -1,0 +1,3 @@
+Fixes #12, closes alice/app#3 and resolves #4.
+
+Signed-off-by: A <a@example.org>

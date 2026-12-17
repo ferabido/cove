@@ -1,0 +1,14 @@
+[rate_limit]
+enabled = true
+
+[http]
+tls_cert_file = "/c.pem"
+tls_key_file = "/k.pem"
+
+[webhooks]
+allowed_hosts = ["127.0.0.1"]
+
+[jobs]
+poll_interval_ms = 50
+[security]
+hsts_max_age_secs = 31536000

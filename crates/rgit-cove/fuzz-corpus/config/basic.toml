@@ -1,0 +1,11 @@
+base_url = "https://forge.example"
+data_dir = "./data"
+
+[log]
+format = "json"
+level = "info,cove_store=debug"
+
+[http]
+listen = "127.0.0.1:3000"
+trusted_proxies = ["10.0.0.0/8", "fd00::/8"]
+request_timeout_secs = 60

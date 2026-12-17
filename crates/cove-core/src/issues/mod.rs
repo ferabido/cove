@@ -60,7 +60,7 @@ pub(crate) mod policy;
 mod query;
 mod reactions;
 mod references;
-mod refs;
+pub(crate) mod refs;
 mod settings;
 mod template_form;
 mod template_parse;

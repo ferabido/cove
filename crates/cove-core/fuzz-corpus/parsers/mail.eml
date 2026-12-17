@@ -1,0 +1,9 @@
+From: a@example.org
+Subject: =?utf-8?q?h=C3=A9llo?=
+Content-Type: multipart/alternative; boundary="b"
+
+--b
+Content-Type: text/plain
+
+hello #3
+--b--
