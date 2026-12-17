@@ -4,8 +4,7 @@
 //! (`COVE_FUZZ_SECONDS`, default 2 per target). A parser never panics or hangs, and what it accepts keeps
 //! the property the rest of the system relies on.
 
-#[path = "../../../../fuzz/kit.rs"]
-mod kit;
+use super::fuzz::kit;
 
 use std::time::Duration;
 

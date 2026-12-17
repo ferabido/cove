@@ -97,7 +97,10 @@ async fn no_input_makes_the_api_fail_with_a_server_error() {
             ));
         }
     }
-    println!("fuzz api input: {cases} requests in {:?}", started.elapsed());
+    #[allow(clippy::print_stdout)] // the case count is the result of a run, shown with --nocapture
+    {
+        println!("fuzz api input: {cases} requests in {:?}", started.elapsed());
+    }
     assert!(problems.is_empty(), "failures:\n  {}", problems.join("\n  "));
     let alive = world.send("GET", "/version", &[], "", None, Auth::None).await;
     assert!(alive.status() < 500, "the server is alive");

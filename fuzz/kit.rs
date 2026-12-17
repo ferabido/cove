@@ -232,10 +232,13 @@ pub fn run(
         check(&input);
         cases += 1;
     }
-    println!(
-        "fuzz {name}: {cases} cases in {:?}, seed {}",
-        start.elapsed(),
-        seed()
-    );
+    #[allow(clippy::print_stdout)] // the number of cases is the result of a run, shown with --nocapture
+    {
+        println!(
+            "fuzz {name}: {cases} cases in {:?}, seed {}",
+            start.elapsed(),
+            seed()
+        );
+    }
     cases
 }
