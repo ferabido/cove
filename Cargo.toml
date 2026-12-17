@@ -277,7 +277,8 @@ opt-level = 3
 [profile.release]
 lto = "fat"
 codegen-units = 1
-strip = "debuginfo"
+# Symbols go as well: -15 MiB of file size; the binary keeps its panic messages and locations.
+strip = "symbols"
 
 # RSA host key generation (E06.7) is big-number arithmetic; unoptimized it takes minutes.
 [profile.dev.package.rsa]
