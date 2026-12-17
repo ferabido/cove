@@ -21,6 +21,7 @@ pub mod issue_templates;
 pub mod issues;
 pub mod jobs;
 pub mod mail;
+pub mod migrate;
 pub mod mirrors;
 pub mod notifications;
 pub mod oidc;
@@ -233,7 +234,7 @@ pub const PROTECTION: Toolset = Toolset {
 pub const MIRRORS: Toolset = Toolset {
     name: "mirrors",
     title: "Mirrors and import",
-    description: "Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).",
+    description: "Import a repository from a URL; migrate a project with its issues, pull requests and releases from Gitea, Forgejo, Gogs, GitHub or GitLab; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).",
 };
 
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
@@ -284,6 +285,7 @@ pub fn registry() -> Registry {
     repositories::register(&mut registry);
     forks::register(&mut registry);
     mirrors::register(&mut registry);
+    migrate::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
     releases::register(&mut registry);

@@ -181,3 +181,7 @@ pub type ActionJobId = Id<ActionJobMarker>;
 pub enum ActionTaskMarker {}
 /// The id of an Actions task.
 pub type ActionTaskId = Id<ActionTaskMarker>;
+/// Marker of the migrations from other forges (table `forge_migrations`, migration 0155).
+pub enum ForgeMigrationMarker {}
+/// The id of a migration from another forge.
+pub type ForgeMigrationId = Id<ForgeMigrationMarker>;

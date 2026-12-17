@@ -194,6 +194,17 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                 })
         },
     );
+    registry.register(cove_core::migrate::RUN_JOB, |ctx: Ctx, job: Job| async move {
+        cove_core::migrate::run_migration_job(&ctx, &job.payload)
+            .await
+            .map_err(|failure| {
+                if failure.retryable {
+                    JobError::retryable(failure.message)
+                } else {
+                    JobError::permanent(failure.message)
+                }
+            })
+    });
     registry.register(cove_core::mirrors::TICK_JOB, |ctx: Ctx, _job: Job| async move {
         cove_core::mirrors::run_tick(&ctx)
             .await

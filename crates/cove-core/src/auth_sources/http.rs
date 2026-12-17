@@ -95,12 +95,22 @@ pub struct HttpResponse {
     pub content_type: Option<String>,
     /// The body (at most the request's `max_bytes`).
     pub body: Vec<u8>,
+    /// The response headers, names in lowercase (rate limits and paging of the migration sources read them).
+    pub headers: Vec<(String, String)>,
 }
 
 impl HttpResponse {
     /// Whether the status is 2xx.
     pub fn ok(&self) -> bool {
         (200..300).contains(&self.status)
+    }
+
+    /// The value of the response header `name` (lowercase), if present.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
     }
 
     /// The body as JSON.

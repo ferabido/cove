@@ -38,6 +38,7 @@ pub mod budget;
 pub mod clients;
 pub mod contract;
 pub mod csrf;
+pub mod fake_api;
 pub mod fixtures;
 pub mod html;
 pub mod http;
@@ -55,6 +56,7 @@ use std::future::Future;
 
 pub use clients::{Client, ClientCommand, ClientEnv, ClientOutput, GitClient, RgitClient, RunningClient};
 pub use cove_store::{QueryCounter, count_queries, propagate_query_scope};
+pub use fake_api::{Answer, FakeApi};
 pub use fixtures::{FixtureRepo, RepoFixture};
 pub use html::Page;
 pub use http::{TestClient, TestResponse};

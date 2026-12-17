@@ -34,6 +34,7 @@ impl ExternalHttp for FakeIdp {
                     status: 200,
                     content_type: Some("application/json".into()),
                     body: v.to_string().into_bytes(),
+                    headers: Vec::new(),
                 })
             };
             if broken {
@@ -59,6 +60,7 @@ impl ExternalHttp for FakeIdp {
                 status: 404,
                 content_type: None,
                 body: Vec::new(),
+                headers: Vec::new(),
             })
         })
     }

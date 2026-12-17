@@ -27,6 +27,7 @@ pub mod discovery;
 mod error;
 pub mod feed;
 pub mod follows;
+pub mod forge_migrate;
 pub mod forks;
 mod id;
 pub mod idempotency;

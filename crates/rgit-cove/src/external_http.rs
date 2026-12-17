@@ -112,6 +112,11 @@ impl ReqwestHttp {
             })
         })?;
         let status = response.status().as_u16();
+        let headers: Vec<(String, String)> = response
+            .headers()
+            .iter()
+            .filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned())))
+            .collect();
         let content_type = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -138,6 +143,7 @@ impl ReqwestHttp {
             status,
             content_type,
             body,
+            headers,
         })
     }
 }
