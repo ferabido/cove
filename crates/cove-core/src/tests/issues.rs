@@ -810,13 +810,19 @@ fn every_issue_service_calls_the_access_check_and_changes_through_the_policy() {
             "list_participants",
             "issues_enabled",
             "set_issues_enabled",
+            "comment_issue_ref",
         ]
     );
     // Every change but the unit switch (a setting, decided by `access` alone) asks the policy.
     for (name, body) in &functions {
         let reads = matches!(
             name.as_str(),
-            "get_issue" | "list_timeline" | "list_content_versions" | "list_participants" | "issues_enabled"
+            "get_issue"
+                | "list_timeline"
+                | "list_content_versions"
+                | "list_participants"
+                | "issues_enabled"
+                | "comment_issue_ref"
         );
         let setting = name == "set_issues_enabled";
         assert_eq!(body.contains("policy::"), !reads && !setting, "{name}");

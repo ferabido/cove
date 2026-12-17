@@ -161,9 +161,15 @@ fn issue_target(owner: String, repo: String, index: &str) -> ApiResult<ReactionT
     })
 }
 
-async fn comment_target(api: &Api, owner: String, repo: String, id: &str) -> ApiResult<ReactionTarget> {
+async fn comment_target(
+    api: &Api,
+    actor: &Actor,
+    owner: String,
+    repo: String,
+    id: &str,
+) -> ApiResult<ReactionTarget> {
     let comment = CommentId::new(number_of(id)?);
-    let issue = issues::comment_issue_ref(&api.ctx, repo_ref(owner, repo), comment).await?;
+    let issue = issues::comment_issue_ref(&api.ctx, actor, repo_ref(owner, repo), comment).await?;
     Ok(ReactionTarget {
         issue,
         comment: Some(comment),
@@ -219,7 +225,7 @@ async fn comment_reactions(
     Path((owner, repo, id)): Path<(String, String, String)>,
     cx: PageCx,
 ) -> ApiResult {
-    let target = comment_target(&api, owner, repo, &id).await?;
+    let target = comment_target(&api, &actor, owner, repo, &id).await?;
     list_reactions(&api, &actor, &cx, target).await
 }
 
@@ -230,7 +236,7 @@ async fn react_comment(
     Path((owner, repo, id)): Path<(String, String, String)>,
     body: bytes::Bytes,
 ) -> ApiResult {
-    let target = comment_target(&api, owner, repo, &id).await?;
+    let target = comment_target(&api, &actor, owner, repo, &id).await?;
     react(&api, &actor, target, reaction_of(&body)?).await
 }
 
@@ -241,7 +247,7 @@ async fn unreact_comment(
     Path((owner, repo, id)): Path<(String, String, String)>,
     body: bytes::Bytes,
 ) -> ApiResult {
-    let target = comment_target(&api, owner, repo, &id).await?;
+    let target = comment_target(&api, &actor, owner, repo, &id).await?;
     unreact(&api, &actor, target, reaction_of(&body)?).await
 }
 
