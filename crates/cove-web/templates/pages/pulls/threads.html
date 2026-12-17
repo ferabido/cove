@@ -14,6 +14,12 @@
 <div class="review-comment">
 <div class="comment-head"><img class="avatar avatar-sm" src="{{ c.avatar }}" width="24" height="24" alt=""><strong>{{ c.author }}</strong> <span class="muted" title="{{ c.when_title }}">{{ c.when }}</span>{% if c.pending %} <span class="badge" data-pending>{{ crate::i18n::t("pulls.pending") }}</span>{% endif %}</div>
 <div class="markdown">{{ c.html|safe }}</div>
+{%- if signed_in %}{% if let Some(sid) = c.suggestion %}
+<form method="post" action="{{ t.action }}/apply" class="inline-form">
+<input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="comment" value="{{ sid }}">
+<button class="btn btn-sm btn-primary" type="submit" id="apply-suggestion-{{ sid }}">{{ crate::i18n::t("pulls.apply_suggestion") }}</button>
+</form>
+{%- endif %}{% endif %}
 </div>
 {%- endfor %}
 {%- if signed_in %}

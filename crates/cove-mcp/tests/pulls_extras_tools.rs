@@ -291,3 +291,66 @@ async fn code_owners_are_listed_asked_and_enforced_by_the_protection_rule() {
         .unwrap();
     assert!(pull["blockers"].as_array().is_none_or(Vec::is_empty), "{pull}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn suggestions_are_applied_in_one_commit_and_only_once() {
+    let w = start().await;
+    w.commit(
+        "feature",
+        Some("main"),
+        "Change",
+        &[("src/lib.rs", "one\ntwo\nthree\nfour\n")],
+    )
+    .await;
+    let n = w.open("feature").await;
+    let thread = w
+        .bob
+        .call(
+            "add_review_comment",
+            w.args(
+                n,
+                json!({"path": "src/lib.rs", "line": 2, "body": "Spell it:\n```suggestion\nTWO\n```"}),
+            ),
+        )
+        .await
+        .unwrap();
+    let comment = &thread["comments"][0];
+    assert_eq!(comment["suggestion"], true, "{thread}");
+    let id = comment["id"].as_i64().unwrap();
+
+    // Bob has no write access.
+    let refused = w
+        .bob
+        .call("apply_suggestions", w.args(n, json!({"comment_ids": [id]})))
+        .await
+        .unwrap_err();
+    assert!(
+        ["forbidden", "not_found"].contains(&refused["code"].as_str().unwrap()),
+        "{refused}"
+    );
+
+    let done = w
+        .alice
+        .call("apply_suggestions", w.args(n, json!({"comment_ids": [id]})))
+        .await
+        .unwrap();
+    assert_eq!(done["applied"], 1);
+    assert_eq!(done["files"][0], "src/lib.rs");
+    let file = w
+        .alice
+        .call(
+            "read_file",
+            json!({"repository": w.repo, "path": "src/lib.rs", "rev": "feature"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(file["content"]["text"], "one\nTWO\nthree\nfour\n", "{file}");
+
+    // The thread's lines changed: the same suggestion cannot be applied again.
+    let again = w
+        .alice
+        .call("apply_suggestions", w.args(n, json!({"comment_ids": [id]})))
+        .await
+        .unwrap_err();
+    assert_eq!(again["code"], "invalid", "{again}");
+}
