@@ -220,9 +220,21 @@ async fn renovate_and_ide_plugins_find_and_read_a_repository() {
     assert_eq!(body(&r)["login"], "alice");
     // Autodiscovery: the search with the user's id, paged.
     let uid = body(&r)["id"].as_i64().unwrap();
-    let r = call("GET", &format!("/repos/search?uid={uid}&archived=false&limit=50&page=1"), None, renovate).await;
+    let r = call(
+        "GET",
+        &format!("/repos/search?uid={uid}&archived=false&limit=50&page=1"),
+        None,
+        renovate,
+    )
+    .await;
     assert_eq!(r.status(), 200, "{}", r.text());
-    assert!(body(&r)["data"].as_array().unwrap().iter().any(|x| x["full_name"] == "alice/dep-app"));
+    assert!(
+        body(&r)["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["full_name"] == "alice/dep-app")
+    );
     for path in [
         "/repos/alice/dep-app",
         "/repos/alice/dep-app/branches/main",
@@ -238,7 +250,12 @@ async fn renovate_and_ide_plugins_find_and_read_a_repository() {
 
     // An IDE plugin: the user, their organizations and their repositories.
     let ide = "Gitea-IntelliJ-Plugin/1.0";
-    for path in ["/user", "/user/orgs", "/user/repos?limit=50&page=1", "/repos/alice/dep-app/issues?state=all"] {
+    for path in [
+        "/user",
+        "/user/orgs",
+        "/user/repos?limit=50&page=1",
+        "/repos/alice/dep-app/issues?state=all",
+    ] {
         let r = call("GET", path, None, ide).await;
         assert_eq!(r.status(), 200, "{path}: {}", r.text());
     }

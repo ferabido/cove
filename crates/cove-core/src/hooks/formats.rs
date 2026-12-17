@@ -1,6 +1,6 @@
 //! Body formats of webhooks (E12.8): Gitea's own JSON, and the shapes that chat and service receivers expect.
 //!
-//! The delivery stores Gitea's payload ([`super::payload`]). At the moment of sending, [`render`] turns it
+//! The delivery stores Gitea's payload (`payload.rs`). At the moment of sending, [`render`] turns it
 //! into the body of the hook's [`HookFormat`]. The conversion is a pure function of the payload and the
 //! event, so it is tested by shape (`tests/hooks_formats.rs`). The shapes follow the receivers' public
 //! documentation and Gitea's `services/webhook/*.go` (MIT, behaviour only, see THIRD-PARTY-NOTICES.md).
