@@ -8,7 +8,7 @@
 //!   oid gives access to nothing: an upload has to send the bytes, and the server checks that they hash to
 //!   the oid before it records the row.
 //! - **Access** is the access of git: a download needs read access to the code, an upload write access
-//!   ([`git_auth`]); anonymous reads of public repositories work. Where the batch request carried
+//!   (`git_auth`); anonymous reads of public repositories work. Where the batch request carried
 //!   credentials, the actions point back with a short-lived bearer token ([`IssuedToken`]).
 //! - **Limits** ([`LfsPolicy`]): the largest object, the quota of objects per repository, the lifetime of
 //!   tokens. An object that does not fit is answered per object (413), the rest of the batch goes on.
