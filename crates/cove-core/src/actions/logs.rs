@@ -187,3 +187,23 @@ pub async fn get_job_log(
             .collect(),
     })
 }
+
+/// The log of a job given by its id alone (the REST API names no run), of the repository `repo`.
+///
+/// Errors: as [`get_job_log`]; `NotFound` for a job of another repository.
+pub async fn get_job_log_by_id(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    job: ActionJobId,
+    query: LogQuery,
+) -> Result<JobLog, Error> {
+    let granted = crate::code::authorize(ctx, actor, &repo).await?;
+    let db = ctx.store().reader();
+    let row = store::get_job(db, job)
+        .await?
+        .filter(|j| j.repository_id == granted.row().id)
+        .ok_or(Error::NotFound)?;
+    let run = store::get_run(db, row.run_id).await?.ok_or(Error::NotFound)?;
+    get_job_log(ctx, actor, repo, run.run_number, job, query).await
+}
