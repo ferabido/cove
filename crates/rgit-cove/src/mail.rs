@@ -25,6 +25,12 @@ pub fn policy(settings: &Settings) -> MailPolicy {
         enabled: mail.enabled,
         default_language,
         max_attempts: mail.max_attempts.max(1),
+        reply_address: Some(mail.incoming_address.trim().to_owned())
+            .filter(|a| !a.is_empty() && mail.incoming_maildir.is_some()),
+        incoming_maildir: mail
+            .incoming_maildir
+            .clone()
+            .filter(|p| !p.as_os_str().is_empty()),
     }
 }
 
@@ -106,6 +112,7 @@ pub fn handler(settings: &Settings) -> impl Fn(Ctx, Job) -> HandlerFuture + Send
             message.list_unsubscribe = prepared.list_unsubscribe;
             message.list_unsubscribe_one_click = prepared.one_click;
             message.auto_submitted = prepared.auto_submitted;
+            message.reply_to = prepared.reply_to;
             match mailer.send(&message).await {
                 Ok(()) => Ok(()),
                 Err(SendError::Temporary(reason)) => Err(JobError::retryable(reason)),

@@ -13,6 +13,7 @@
 
 pub mod accounts;
 mod addresses;
+pub mod incoming;
 pub mod notify;
 mod notify_templates;
 pub mod prefs;
@@ -65,6 +66,11 @@ pub struct MailPolicy {
     pub default_language: Language,
     /// Delivery attempts of one message.
     pub max_attempts: u32,
+    /// The base address of incoming mail (`reply@example.org`): notifications get the `Reply-To`
+    /// `reply+r.<token>@example.org` (E13.8). `None`: replies by mail are off.
+    pub reply_address: Option<String>,
+    /// The maildir the incoming mail is polled from (`mail.incoming_maildir`).
+    pub incoming_maildir: Option<std::path::PathBuf>,
 }
 
 impl Default for MailPolicy {
@@ -73,6 +79,8 @@ impl Default for MailPolicy {
             enabled: false,
             default_language: Language::EN,
             max_attempts: DEFAULT_MAX_ATTEMPTS,
+            reply_address: None,
+            incoming_maildir: None,
         }
     }
 }
@@ -428,6 +436,7 @@ mod tests {
             reason,
             pull_request,
             repository: "acme/widgets".to_owned(),
+            reply_to: None,
             number: 12,
             title: "Widgets crash on <start>".to_owned(),
             actor: "Bob Builder".to_owned(),

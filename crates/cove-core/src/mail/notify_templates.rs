@@ -109,5 +109,6 @@ pub(super) fn render(site: &Site, texts: &Texts, n: &NotificationMail) -> Prepar
         list_unsubscribe: Some(n.unsubscribe_url.clone()),
         one_click: true,
         auto_submitted: true,
+        reply_to: n.reply_to.clone(),
     }
 }
