@@ -77,7 +77,7 @@ pub(crate) async fn file_page(
             Body::Symlink(Symlink { target: to, link })
         }
         EntryKind::File | EntryKind::Executable => {
-            if let Some(lfs) = &stat.lfs {
+            if let Some(lfs) = stat.lfs.as_ref().filter(|l| !l.available) {
                 Body::Lfs {
                     oid: lfs.oid.clone(),
                     size: human_size(lfs.size),

@@ -49,9 +49,8 @@ use std::time::Duration;
 pub use blame::{Blame, BlameFile, BlameHunk, BlameLine, DEFAULT_BLAME_LINES, MAX_BLAME_LINES, blame_file};
 pub use content::{
     ContentKind, DEFAULT_TEXT_BYTES, FileContent, LfsInfo, LineRange, MAX_LINE_SCAN_BYTES, MAX_TEXT_BYTES,
-    PathStat, RawFile, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,
+    PathStat, RawFile, RawStream, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,
 };
-pub use cove_git::code::FileStream;
 pub use diff::{
     Compare, CompareMode, Comparison, DEFAULT_COMPARE_COMMITS, DEFAULT_DIFF_FILES, DEFAULT_DIFF_LINES, Diff,
     DiffDetail, DiffFile, DiffHunk, DiffLine, DiffTotals, DiffView, FileStatus, GetDiff, LineKind,

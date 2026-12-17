@@ -399,6 +399,7 @@ pub async fn read_resource(ctx: &Ctx, actor: &Actor, uri: &str) -> Result<Resour
         ContentKind::Submodule => (plain(format!("submodule at commit {}", content.id)), false, None),
         ContentKind::LfsPointer => {
             let lfs = content.lfs.unwrap_or(content::LfsInfo {
+                available: false,
                 oid: String::new(),
                 size: 0,
             });
@@ -464,7 +465,7 @@ fn entry_of(parsed: &ResourceUri, entry: &DirectoryEntry) -> ResourceEntry {
 }
 
 /// Reads a raw stream to the end (a blob of at most [`RESOURCE_BLOB_BYTES`]).
-async fn collect(mut stream: cove_git::code::FileStream) -> Result<Vec<u8>, Error> {
+async fn collect(mut stream: super::RawStream) -> Result<Vec<u8>, Error> {
     use futures_core::Stream;
     let mut out = Vec::new();
     while let Some(chunk) = std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx)).await {

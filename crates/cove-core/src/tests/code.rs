@@ -708,7 +708,7 @@ async fn line_ranges_are_refused_for_files_too_large_to_scan() {
     assert_eq!(prefix.text.as_ref().map(String::len), Some(64 * 1024));
 }
 
-async fn drain(mut stream: cove_git::code::FileStream) -> std::io::Result<Vec<u8>> {
+async fn drain(mut stream: crate::code::RawStream) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     while let Some(chunk) = std::future::poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await {
         let chunk: Bytes = chunk?;

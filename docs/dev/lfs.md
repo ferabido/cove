@@ -51,3 +51,23 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
   locks skip the check. Deleting a reference and pushing commits the repository has already are not looked at.
 - **MCP** (toolset `lfs`): `list_lfs_locks`, `unlock_lfs_file` (breaks any lock, needs write access to the
   settings).
+
+## LFS in the code services and the UI (E19.4)
+
+- **Pointers resolve.** `code::stat_path`, `read_file` and `read_raw` look up a pointer's oid in the
+  repository's `lfs_objects` (`lfs::holds`: same oid and size, LFS switched on). When it is there, the
+  file reads as the real content: `kind` is `text` or `binary`, `size` the content size, `lfs.available` is
+  true; ranges are served from the object store. Without the object nothing changes (`kind` `lfs_pointer`).
+  `RawFile::stream` is a boxed `RawStream`, from git or from the object store.
+- **Web.** `/raw/...` and the Gitea-named `/media/...` serve the content; the file view shows it like any
+  file and the explanation (`#lfs`) only for a missing object. The editor refuses pointer files
+  (`file_edit.not_lfs`). Settings page `/{owner}/{repo}/settings/lfs`: usage and quota, the objects (delete),
+  the file locks (break).
+- **MCP** (toolset `lfs`): `get_lfs_usage`, `list_lfs_objects`, `delete_lfs_object`; `read_file` reports
+  `lfs.available`.
+- **Cleanup.** Job `lfs.cleanup` (daily, unique): per repository, `RepoStorage::lfs_pointers` walks the
+  commits of all branches and tags (each tree and blob once) and collects the pointers; rows of objects no
+  pointer names and older than 24 hours are removed. A cut-short walk leaves the repository alone. The
+  object store's own cleanup then frees bytes no repository holds. rgit has no call that enumerates all
+  stored objects of an existing repository, so reachability from refs is the definition of "referenced".
+- **Forks** copy the parent's object rows (`cove_store::lfs::copy_all`).
