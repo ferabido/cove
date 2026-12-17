@@ -36,7 +36,8 @@ use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::events::{Event, PushedRef, RepositoryPushed};
-use crate::protection::{PushAction, refusal_of};
+use crate::protection::{PushAction, refusal_of, signed_commits_rule};
+
 use crate::repos::{self, RepoRef};
 
 /// How long the record of who pushed a branch is kept.
@@ -240,6 +241,48 @@ impl ReceiveHooks {
     }
 }
 
+impl ReceiveHooks {
+    /// The text that refuses the update when a new commit has no verified signature (E20.7).
+    fn check_signatures(
+        &self,
+        push: &PushContext<'_>,
+        update: &RefUpdate,
+        new: &cove_git::ObjectId,
+        pattern: &str,
+    ) -> Option<String> {
+        const MOST: usize = 200;
+        let refuse = |why: String| {
+            Some(format!(
+                "{} is protected by the rule '{pattern}': {why} ({})",
+                update.name,
+                crate::error::codes::SIGNED_COMMITS_REQUIRED
+            ))
+        };
+        let (commits, truncated) = match push.new_commit_signatures(update.old.as_ref(), new, MOST) {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::error!(repo = %self.repository, error = %e, "cannot read the pushed commits");
+                return Some("the server cannot check the signatures right now, try again".to_owned());
+            }
+        };
+        let results = match self.block_on(crate::signing::verify_signed_objects(&self.ctx, &commits)) {
+            Ok(r) => r,
+            Err(_) => return Some("the server cannot check the signatures right now, try again".to_owned()),
+        };
+        if let Some(bad) = results.iter().find(|r| !r.is_verified()) {
+            let short: String = bad.object.chars().take(10).collect();
+            return refuse(format!(
+                "commit {short} has no verified signature ({})",
+                bad.reason
+            ));
+        }
+        if truncated {
+            return refuse(format!("the push has more than {MOST} new commits to verify"));
+        }
+        None
+    }
+}
+
 impl PushHooks for ReceiveHooks {
     fn pre_receive(&self, push: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
         // The AGit flow needs proc-receive, which the library does not serve (E11.33, docs/dev/git.md).
@@ -320,6 +363,28 @@ impl PushHooks for ReceiveHooks {
                 }
                 Err(e) => {
                     tracing::error!(repo = %self.repository, error = %e, "cannot check the protection rules during a push");
+                    return PushVerdict::Refuse(
+                        "the server cannot check the protection rules right now, try again".to_owned(),
+                    );
+                }
+            }
+        }
+        // Rules that require signed commits (E20.7): every new commit needs a verified signature.
+        for update in updates {
+            let Some(new) = &update.new else { continue };
+            match self.block_on(signed_commits_rule(
+                &self.ctx,
+                &self.actor,
+                self.repository,
+                &update.name,
+            )) {
+                Ok(None) => continue,
+                Ok(Some(pattern)) => {
+                    if let Some(text) = self.check_signatures(push, update, new, &pattern) {
+                        return PushVerdict::Refuse(text);
+                    }
+                }
+                Err(_) => {
                     return PushVerdict::Refuse(
                         "the server cannot check the protection rules right now, try again".to_owned(),
                     );

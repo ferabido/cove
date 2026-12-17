@@ -222,6 +222,9 @@ pub struct CreateInput {
     /// Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge.
     #[serde(default)]
     pub require_code_owner_reviews: bool,
+    /// Every new commit of a push must carry a verified signature (branch rules; see add_signing_key). Checked when the push arrives; pushes with unsigned or unverified commits are refused (signed_commits_required).
+    #[serde(default)]
+    pub require_signed_commits: bool,
     /// Who may push directly (a tag rule: who may change the tags).
     #[serde(default)]
     pub push_allow: ListArg,
@@ -278,6 +281,7 @@ pub struct UpdateInput {
     /// See create_protection_rule.
     #[serde(default)]
     pub require_code_owner_reviews: Option<bool>,
+    pub require_signed_commits: Option<bool>,
     /// Replaces the push list.
     #[serde(default)]
     pub push_allow: Option<ListArg>,
@@ -413,6 +417,8 @@ pub struct RuleView {
     pub enforce_admins: bool,
     /// Code owners must approve before a merge.
     pub require_code_owner_reviews: bool,
+    /// New commits of a push need a verified signature.
+    pub require_signed_commits: bool,
     /// Who may push directly.
     pub push_allow: AllowedView,
     /// Who may merge.
@@ -441,6 +447,7 @@ impl From<ProtectionRule> for RuleView {
             require_up_to_date: r.require_up_to_date,
             enforce_admins: r.enforce_admins,
             require_code_owner_reviews: r.require_code_owner_reviews,
+            require_signed_commits: r.require_signed_commits,
             push_allow: r.push_allow.into(),
             merge_allow: r.merge_allow.into(),
             created_at: r.created_at.to_string(),
@@ -586,6 +593,7 @@ async fn create_protection_rule(call: ToolCall, input: CreateInput) -> Result<Ru
     rule.require_up_to_date = input.require_up_to_date;
     rule.enforce_admins = input.enforce_admins;
     rule.require_code_owner_reviews = input.require_code_owner_reviews;
+    rule.require_signed_commits = input.require_signed_commits;
     rule.push_allow = input.push_allow.into();
     rule.merge_allow = input.merge_allow.into();
     Ok(protection::create_protection_rule(call.ctx(), call.actor(), rule)
@@ -610,6 +618,7 @@ async fn update_protection_rule(call: ToolCall, input: UpdateInput) -> Result<Ru
         require_up_to_date: input.require_up_to_date,
         enforce_admins: input.enforce_admins,
         require_code_owner_reviews: input.require_code_owner_reviews,
+        require_signed_commits: input.require_signed_commits,
         push_allow: input.push_allow.map(AllowList::from),
         merge_allow: input.merge_allow.map(AllowList::from),
     };

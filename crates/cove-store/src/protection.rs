@@ -15,7 +15,7 @@ macro_rules! columns {
     () => {
         "id, repository_id, kind, pattern, restrict_push, require_pull_request, allow_force_push, \
      allow_deletion, required_approvals, dismiss_stale_approvals, block_on_changes_requested, restrict_merge, \
-     required_contexts, require_up_to_date, enforce_admins, require_code_owner_reviews, created_by, created_at, updated_at"
+     required_contexts, require_up_to_date, enforce_admins, require_code_owner_reviews, require_signed_commits, created_by, created_at, updated_at"
     };
 }
 
@@ -54,6 +54,8 @@ pub struct RuleRow {
     pub enforce_admins: bool,
     /// Every group of code owners that covers a changed file must approve (E11.29).
     pub require_code_owner_reviews: bool,
+    /// Every new commit of a push needs a verified signature (E20.7).
+    pub require_signed_commits: bool,
     /// Who made it.
     pub created_by: Option<UserId>,
     /// Creation time.
@@ -93,6 +95,7 @@ pub struct RuleFields<'a> {
     pub enforce_admins: bool,
     /// See [`RuleRow`].
     pub require_code_owner_reviews: bool,
+    pub require_signed_commits: bool,
 }
 
 /// An entry of a push or merge list as stored, with the names for display.
@@ -139,8 +142,8 @@ pub async fn insert(
         "INSERT INTO ref_protection_rules (repository_id, kind, pattern, restrict_push, require_pull_request, \
          allow_force_push, allow_deletion, required_approvals, dismiss_stale_approvals, \
          block_on_changes_requested, restrict_merge, required_contexts, require_up_to_date, enforce_admins, \
-         require_code_owner_reviews, created_by, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17) RETURNING id",
+         require_code_owner_reviews, require_signed_commits, created_by, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18) RETURNING id",
     )
     .bind(repository)
     .bind(fields.kind)
@@ -157,6 +160,7 @@ pub async fn insert(
     .bind(fields.require_up_to_date)
     .bind(fields.enforce_admins)
     .bind(fields.require_code_owner_reviews)
+    .bind(fields.require_signed_commits)
     .bind(by)
     .bind(now)
     .fetch_one(tx)
@@ -175,8 +179,8 @@ pub async fn update(
         "UPDATE ref_protection_rules SET pattern = $2, restrict_push = $3, require_pull_request = $4, \
          allow_force_push = $5, allow_deletion = $6, required_approvals = $7, dismiss_stale_approvals = $8, \
          block_on_changes_requested = $9, restrict_merge = $10, required_contexts = $11, \
-         require_up_to_date = $12, enforce_admins = $13, require_code_owner_reviews = $14, updated_at = $15 \
-         WHERE id = $1",
+         require_up_to_date = $12, enforce_admins = $13, require_code_owner_reviews = $14, require_signed_commits = $15, \
+         updated_at = $16 WHERE id = $1",
     )
     .bind(id)
     .bind(fields.pattern)
@@ -192,6 +196,7 @@ pub async fn update(
     .bind(fields.require_up_to_date)
     .bind(fields.enforce_admins)
     .bind(fields.require_code_owner_reviews)
+    .bind(fields.require_signed_commits)
     .bind(now)
     .execute(tx)
     .await?;

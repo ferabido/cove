@@ -51,6 +51,7 @@ mod check;
 mod glob;
 mod rules;
 
+pub(crate) use check::signed_commits_rule;
 pub use check::{Explanation, PushAction, Refusal, check_ref_change, explain_ref_change};
 pub(crate) use check::{Standing, in_list, refusal_of, standing};
 pub(crate) use glob::matches_context;

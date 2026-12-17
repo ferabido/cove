@@ -99,10 +99,74 @@ impl PushContext<'_> {
             .is_ok_and(|unreached| unreached.is_empty())
     }
 
+    /// The commits a push brings that are not reachable from `old` or from any other reference of the
+    /// repository (newest first, at most `most`), with their signatures (E20.7). Read from the push's
+    /// objects (still in quarantine). `truncated` is true when there are more.
+    ///
+    /// # Errors
+    /// `GitError::Library` when the walk or a read fails.
+    pub fn new_commit_signatures(
+        &self,
+        old: Option<&ObjectId>,
+        new: &ObjectId,
+        most: usize,
+    ) -> Result<(Vec<crate::signature::SignedObject>, bool), crate::GitError> {
+        let lib = |e: String| crate::GitError::Library(e);
+        let mut known: Vec<rgit::ObjectId> = old.map(|o| vec![o.0]).unwrap_or_default();
+        if old.is_none() {
+            // A new reference: everything the repository has is known; cap the list.
+            let refs = self.repo.references("refs/").map_err(|e| lib(e.to_string()))?;
+            for reference in refs.take(5000) {
+                if let Some(id) = reference.id {
+                    known.push(id);
+                }
+            }
+        }
+        let shallow = std::collections::HashSet::new();
+        let mut ids = rgit_ingest::unreached(self.hook.objects, &[new.0], &known, &shallow)
+            .map_err(|e| lib(e.to_string()))?;
+        let truncated = ids.len() > most;
+        ids.truncate(most);
+        let hash = self.repo.object_format();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(raw) = self.hook.objects.read(&id).map_err(|e| lib(e.to_string()))? else {
+                continue;
+            };
+            let committer = header_email(&raw.data, b"committer ");
+            let author = header_email(&raw.data, b"author ");
+            out.push(crate::signature::SignedObject {
+                id: id.to_string(),
+                kind: crate::signature::SignedKind::Commit,
+                signature: crate::signature::split_raw_commit(hash, &raw.data),
+                committer_email: committer,
+                author_email: author,
+            });
+        }
+        Ok((out, truncated))
+    }
+
     /// Sends a line to the pushing user; git shows it as `remote: <text>`.
     pub fn message(&self, text: &str) {
         self.hook.message(text);
     }
+}
+
+/// The address in the `author` or `committer` header of a raw commit (empty when there is none).
+fn header_email(data: &[u8], name: &[u8]) -> String {
+    for line in data.split(|&b| b == b'\n') {
+        if line.is_empty() {
+            break;
+        }
+        if let Some(rest) = line.strip_prefix(name) {
+            let start = rest.iter().position(|&b| b == b'<').map_or(0, |i| i + 1);
+            let end = rest.iter().rposition(|&b| b == b'>').unwrap_or(rest.len());
+            if start <= end {
+                return String::from_utf8_lossy(&rest[start..end]).into_owned();
+            }
+        }
+    }
+    String::new()
 }
 
 /// The verdict of `pre_receive`.

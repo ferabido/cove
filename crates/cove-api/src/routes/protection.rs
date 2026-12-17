@@ -65,7 +65,7 @@ fn rule_json(rule: &ProtectionRule) -> Value {
         "block_on_outdated_branch": rule.require_up_to_date,
         "dismiss_stale_approvals": rule.dismiss_stale_approvals,
         "ignore_stale_approvals": false,
-        "require_signed_commits": false,
+        "require_signed_commits": rule.require_signed_commits,
         "protected_file_patterns": "",
         "unprotected_file_patterns": "",
         "block_admin_merge_override": rule.enforce_admins,
@@ -95,9 +95,9 @@ struct Option_ {
     block_on_outdated_branch: Option<bool>,
     dismiss_stale_approvals: Option<bool>,
     block_admin_merge_override: Option<bool>,
+    require_signed_commits: Option<bool>,
     // Accepted only when they do nothing.
     enable_approvals_whitelist: Option<bool>,
-    require_signed_commits: Option<bool>,
     block_on_official_review_requests: Option<bool>,
     ignore_stale_approvals: Option<bool>,
     enable_force_push_allowlist: Option<bool>,
@@ -114,7 +114,6 @@ impl Option_ {
         let text = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
         for (field, bad) in [
             ("enable_approvals_whitelist", on(&self.enable_approvals_whitelist)),
-            ("require_signed_commits", on(&self.require_signed_commits)),
             (
                 "block_on_official_review_requests",
                 on(&self.block_on_official_review_requests),
@@ -246,6 +245,7 @@ async fn create(
     rule.require_up_to_date = input.block_on_outdated_branch.unwrap_or(false);
     rule.dismiss_stale_approvals = input.dismiss_stale_approvals.unwrap_or(false);
     rule.enforce_admins = input.block_admin_merge_override.unwrap_or(false);
+    rule.require_signed_commits = input.require_signed_commits.unwrap_or(false);
     rule.push_allow = input.push_list().unwrap_or_default();
     rule.merge_allow = input.merge_list().unwrap_or_default();
     let made = protection::create_protection_rule(&api.ctx, &actor, rule).await?;
@@ -296,6 +296,7 @@ async fn edit(
             require_up_to_date: input.block_on_outdated_branch,
             enforce_admins: input.block_admin_merge_override,
             require_code_owner_reviews: None,
+            require_signed_commits: input.require_signed_commits,
             push_allow: input.push_list(),
             merge_allow: input.merge_list(),
         },
