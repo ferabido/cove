@@ -219,6 +219,9 @@ pub struct CreateInput {
     /// Administrators are bound by the rule as well.
     #[serde(default)]
     pub enforce_admins: bool,
+    /// Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge.
+    #[serde(default)]
+    pub require_code_owner_reviews: bool,
     /// Who may push directly (a tag rule: who may change the tags).
     #[serde(default)]
     pub push_allow: ListArg,
@@ -272,6 +275,9 @@ pub struct UpdateInput {
     /// See create_protection_rule.
     #[serde(default)]
     pub enforce_admins: Option<bool>,
+    /// See create_protection_rule.
+    #[serde(default)]
+    pub require_code_owner_reviews: Option<bool>,
     /// Replaces the push list.
     #[serde(default)]
     pub push_allow: Option<ListArg>,
@@ -405,6 +411,8 @@ pub struct RuleView {
     pub require_up_to_date: bool,
     /// Administrators are bound as well.
     pub enforce_admins: bool,
+    /// Code owners must approve before a merge.
+    pub require_code_owner_reviews: bool,
     /// Who may push directly.
     pub push_allow: AllowedView,
     /// Who may merge.
@@ -432,6 +440,7 @@ impl From<ProtectionRule> for RuleView {
             required_contexts: r.required_contexts.into_iter().map(Untrusted::new).collect(),
             require_up_to_date: r.require_up_to_date,
             enforce_admins: r.enforce_admins,
+            require_code_owner_reviews: r.require_code_owner_reviews,
             push_allow: r.push_allow.into(),
             merge_allow: r.merge_allow.into(),
             created_at: r.created_at.to_string(),
@@ -474,6 +483,10 @@ pub struct BlockerView {
     /// Standing change requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
+    /// For `code_owner_review_required`: the owners (user names and `organization/team`) of the groups that
+    /// wait, at most 10.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub owners: Vec<String>,
 }
 
 impl From<&MergeBlocker> for BlockerView {
@@ -485,6 +498,7 @@ impl From<&MergeBlocker> for BlockerView {
             have: None,
             need: None,
             count: None,
+            owners: Vec::new(),
         };
         match b {
             MergeBlocker::ApprovalsRequired { have, need } => {
@@ -492,6 +506,10 @@ impl From<&MergeBlocker> for BlockerView {
                 view.need = Some(*need);
             }
             MergeBlocker::ChangesRequested { count } => view.count = Some(*count),
+            MergeBlocker::CodeOwnerReviewRequired { groups, owners } => {
+                view.count = Some(*groups);
+                view.owners.clone_from(owners);
+            }
             MergeBlocker::StatusMissing { context } => view.context = Some(Untrusted::new(context.clone())),
             MergeBlocker::StatusFailed { context, state }
             | MergeBlocker::StatusPending { context, state } => {
@@ -567,6 +585,7 @@ async fn create_protection_rule(call: ToolCall, input: CreateInput) -> Result<Ru
     rule.required_contexts = input.required_contexts;
     rule.require_up_to_date = input.require_up_to_date;
     rule.enforce_admins = input.enforce_admins;
+    rule.require_code_owner_reviews = input.require_code_owner_reviews;
     rule.push_allow = input.push_allow.into();
     rule.merge_allow = input.merge_allow.into();
     Ok(protection::create_protection_rule(call.ctx(), call.actor(), rule)
@@ -590,6 +609,7 @@ async fn update_protection_rule(call: ToolCall, input: UpdateInput) -> Result<Ru
         required_contexts: input.required_contexts,
         require_up_to_date: input.require_up_to_date,
         enforce_admins: input.enforce_admins,
+        require_code_owner_reviews: input.require_code_owner_reviews,
         push_allow: input.push_allow.map(AllowList::from),
         merge_allow: input.merge_allow.map(AllowList::from),
     };

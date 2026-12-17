@@ -417,5 +417,7 @@ pub async fn create_pull_request(
     if let Err(e) = track::sync_one(ctx, actor, repo, &tracked).await {
         tracing::warn!(repo = %repo, number, error = %e, "cannot look at a new pull request again");
     }
+    // The code owners of the files it changes are asked to review (E11.29).
+    super::codeowners::auto_request(ctx, repo, number).await;
     super::get_pull_request(ctx, actor, IssueRef::new(RepoRef::Id(repo), number)).await
 }

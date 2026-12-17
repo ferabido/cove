@@ -89,6 +89,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "owners": {
+            "description": "For `code_owner_review_required`: the owners (user names and `organization/team`) of the groups that\nwait, at most 10.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "state": {
             "description": "The state of a failed or pending status.",
             "type": "string"

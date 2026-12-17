@@ -307,6 +307,27 @@ by a boxed future (`after_change`). `PullRequest::auto_merge` carries the schedu
 Tools: `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge` (`tools/pull_extras.rs`). Web: the merge box
 shows "merge when ready" while forms are hidden by blockers and the schedule with a cancel button.
 
+## Code owners (E11.29)
+
+`pulls/codeowners.rs`, migration 0136 (`ref_protection_rules.require_code_owner_reviews`). The file is read from
+the **base branch** (`CODEOWNERS`, `docs/CODEOWNERS`, `.gitea/CODEOWNERS`; the first that exists). Gitea's
+syntax: `pattern owner...`, `#` comments, patterns are regular expressions (the `regex` crate, so no look-around or
+back-references; size-limited) that must match the whole path, `!pattern` applies to the files the pattern does
+**not** match, owners are `@user` and `@organization/team` (e-mail addresses are ignored). **Precedence:** rules do
+not override each other; every rule that applies to a changed file adds its owners (as Gitea does, unlike GitHub's
+last-match-wins). A rule that covers at least one changed file is a *group*: one approval by any of its owners
+(who may write; a stale approval counts unless the rule dismisses them) satisfies it; a group whose only owner
+is the author is `exempt`.
+
+`get_code_owners` lists the groups with their files and state. Owners are **asked to review** (`request_reviews`
+as the system, owners who reviewed or were asked are skipped, the author never) when a pull request opens, when it
+leaves the draft state, when its head or base moves, and on `request_code_owner_reviews`. A branch rule with
+`require_code_owner_reviews` adds the blocker `code_owner_review_required` (`MergeBlocker::CodeOwnerReviewRequired`)
+while a group waits; evaluating it reads no pull request (the protection check runs inside `get_pull_request`) and
+compares the tracked tips of base and head. Tools: `get_code_owners`, `request_code_owner_reviews`; the rule field
+is on `create_protection_rule` / `update_protection_rule` and the web form. Not covered: sections of the file,
+required reviews per file count, owners by e-mail.
+
 ## MCP toolset `reviews` (E11.13)
 
 `crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,
@@ -329,5 +350,8 @@ onto a new base, the review state machine, dismissal, stale approvals, filters, 
 
 E11.28: `crates/cove-core/src/tests/pulls_auto_merge.rs`, `crates/cove-mcp/tests/pulls_extras_tools.rs`,
 `crates/cove-web/tests/pull_auto_merge.rs`.
+
+E11.29: `crates/cove-core/src/tests/pulls_codeowners.rs` (parsing, precedence, requests, the rule) and the
+code-owner case in `crates/cove-mcp/tests/pulls_extras_tools.rs`.
 
 E11.16 to E11.21: see [protection.md](protection.md) (merge blockers, override, the push policy matrix).

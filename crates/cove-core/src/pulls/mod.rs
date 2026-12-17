@@ -37,6 +37,7 @@
 
 mod auto_merge;
 mod blockers;
+mod codeowners;
 mod create;
 mod hint;
 mod merge;
@@ -61,6 +62,12 @@ pub(crate) use auto_merge::{
     after_change as auto_merge_after_change, after_status as auto_merge_after_status,
 };
 pub use blockers::{MergeBlocker, MergeExplanation, explain_merge};
+#[cfg(test)]
+pub(crate) use codeowners::parse as codeowners_parse;
+pub use codeowners::{
+    CodeOwners, GroupState, OwnerGroup, Problem as CodeOwnersProblem, RequestedOwners, get_code_owners,
+    request_code_owner_reviews,
+};
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
 };

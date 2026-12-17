@@ -61,12 +61,31 @@ spec!(
     READ_SCOPES
 );
 
+spec!(
+    GET_CODE_OWNERS,
+    "get_code_owners",
+    "Get the code owners of a pull request",
+    "Read the CODEOWNERS file of the base branch (CODEOWNERS, docs/CODEOWNERS or .gitea/CODEOWNERS; Gitea syntax: a regular expression for the whole path, ! negates, @user and @organization/team) and list, for the files the pull request changes, the groups of owners: the rule, its owners, the files it covers (first 20) and its state (approved by someone, waiting, exempt when the author owns it alone). Every rule that applies adds its owners. A branch rule with require_code_owner_reviews blocks the merge while a group waits (blocker code_owner_review_required).",
+    Effect::Read,
+    READ_SCOPES
+);
+spec!(
+    REQUEST_CODE_OWNER_REVIEWS,
+    "request_code_owner_reviews",
+    "Ask the code owners to review",
+    "Ask the owners of the groups that still wait to review the pull request (users and teams, as request_reviewers does). Owners who reviewed or were asked already, and the author, are skipped. This happens automatically when a pull request is opened or its head moves; use the tool after the CODEOWNERS file changed. Needs to be the author or a writer.",
+    Effect::Write { idempotent: true },
+    WRITE_SCOPES
+);
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
         .add(ENABLE_AUTO_MERGE, enable_auto_merge)
         .add(CANCEL_AUTO_MERGE, cancel_auto_merge)
-        .add(GET_AUTO_MERGE, get_auto_merge);
+        .add(GET_AUTO_MERGE, get_auto_merge)
+        .add(GET_CODE_OWNERS, get_code_owners)
+        .add(REQUEST_CODE_OWNER_REVIEWS, request_code_owner_reviews);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -246,5 +265,127 @@ async fn get_auto_merge(call: ToolCall, input: PullRefInput) -> Result<GetAutoMe
     Ok(GetAutoMergeOutput {
         scheduled: auto.is_some(),
         auto_merge: auto.map(Into::into),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Code owners (E11.29)
+
+/// A group of owners that covers changed files.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct OwnerGroupView {
+    /// The line of the rule in the file.
+    pub line: usize,
+    /// The pattern (a leading `!` for a negated rule); user content.
+    pub pattern: Untrusted,
+    /// The users that own the files (lower-case names).
+    pub users: Vec<String>,
+    /// The teams that own them, as `organization/team`.
+    pub teams: Vec<String>,
+    /// The first changed files the rule covers; user content.
+    pub files: Vec<Untrusted>,
+    /// How many changed files the rule covers.
+    pub file_count: usize,
+    /// `approved` (see approved_by), `waiting` or `exempt` (the author owns the files alone).
+    pub state: &'static str,
+    /// For `approved`: who approved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approved_by: Option<String>,
+}
+
+/// The result of `get_code_owners`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CodeOwnersOutput {
+    /// The file the rules come from; absent when the base branch has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// The groups, in file order.
+    pub groups: Vec<OwnerGroupView>,
+    /// Lines of the file that were skipped: `{line, code}` with code `no_owner`, `invalid_pattern`,
+    /// `too_long` or `too_many_rules`.
+    pub problems: Vec<ProblemView>,
+    /// The files the pull request changes.
+    pub files_total: usize,
+    /// How many of them some group covers.
+    pub files_covered: usize,
+}
+
+/// A skipped line of the CODEOWNERS file.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ProblemView {
+    /// The line (from 1).
+    pub line: usize,
+    /// Why it was skipped.
+    pub code: &'static str,
+}
+
+impl ToolOutput for CodeOwnersOutput {}
+
+async fn get_code_owners(call: ToolCall, input: PullRefInput) -> Result<CodeOwnersOutput, ToolError> {
+    let found = pulls::get_code_owners(call.ctx(), call.actor(), pull_ref(input.repository, input.number))
+        .await
+        .map_err(tool_error)?;
+    Ok(CodeOwnersOutput {
+        file: found.file,
+        groups: found
+            .groups
+            .into_iter()
+            .map(|g| {
+                let (state, approved_by) = match g.state {
+                    pulls::GroupState::Approved { by } => ("approved", Some(by)),
+                    pulls::GroupState::Waiting => ("waiting", None),
+                    _ => ("exempt", None),
+                };
+                OwnerGroupView {
+                    line: g.line,
+                    pattern: Untrusted::bounded(&g.pattern, TEXT_BYTES),
+                    users: g.users,
+                    teams: g.teams,
+                    files: g
+                        .files
+                        .iter()
+                        .map(|f| Untrusted::bounded(f, TEXT_BYTES))
+                        .collect(),
+                    file_count: g.file_count,
+                    state,
+                    approved_by,
+                }
+            })
+            .collect(),
+        problems: found
+            .problems
+            .into_iter()
+            .map(|p| ProblemView {
+                line: p.line,
+                code: p.code,
+            })
+            .collect(),
+        files_total: found.files_total,
+        files_covered: found.files_covered,
+    })
+}
+
+/// The result of `request_code_owner_reviews`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RequestedOwnersOutput {
+    /// The users that were asked.
+    pub users: Vec<String>,
+    /// The teams that were asked, as `organization/team`.
+    pub teams: Vec<String>,
+}
+
+impl ToolOutput for RequestedOwnersOutput {}
+
+async fn request_code_owner_reviews(
+    call: ToolCall,
+    input: PullRefInput,
+) -> Result<RequestedOwnersOutput, ToolError> {
+    let asked =
+        pulls::request_code_owner_reviews(call.ctx(), call.actor(), pull_ref(input.repository, input.number))
+            .await
+            .map_err(tool_error)?;
+    Ok(RequestedOwnersOutput {
+        users: asked.users,
+        teams: asked.teams,
     })
 }
