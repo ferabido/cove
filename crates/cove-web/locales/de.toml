@@ -3,6 +3,7 @@
 
 [locale]
 name = "Deutsch"
+dir = "ltr"
 default_form = "formal"
 
 [layout]

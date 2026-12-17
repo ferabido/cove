@@ -4,6 +4,7 @@
 
 [locale]
 name = "English"
+dir = "ltr"
 
 [layout]
 skip = "Skip to content"

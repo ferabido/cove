@@ -119,6 +119,16 @@ impl Locale {
             .unwrap_or(self.lang)
     }
 
+    /// The writing direction of the language, `ltr` or `rtl`: `locale.dir` of its catalogue (default `ltr`).
+    /// A language written right to left sets `dir = "rtl"` in its catalogue; the style sheets use logical
+    /// properties, so nothing else changes.
+    pub fn dir(self) -> &'static str {
+        match catalogues().get(self.lang, None, "locale.dir") {
+            Some("rtl") => "rtl",
+            _ => "ltr",
+        }
+    }
+
     /// The locale of a language tag (`de`, `de-DE`, `EN`), if it is a supported one.
     pub fn from_tag(tag: &str) -> Option<Locale> {
         catalogues().language(tag).map(|lang| Locale { lang, form: None })
@@ -294,6 +304,11 @@ pub fn lang() -> &'static str {
     current().code()
 }
 
+/// The writing direction of the current request, for `<html dir>`.
+pub fn dir() -> &'static str {
+    current().dir()
+}
+
 /// The message of `key` in the current locale.
 pub fn t(key: &str) -> Cow<'static, str> {
     current().t(key)
@@ -381,6 +396,59 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
+
+    /// E08.10: a language is a catalogue file and nothing else. A third language, written right to left,
+    /// is found by tag, complete against English, has its direction, and needs no code.
+    #[test]
+    fn a_third_language_needs_only_a_catalogue_file() {
+        let english: &'static str = Box::leak(
+            catalogues()
+                .texts("en", None)
+                .iter()
+                .map(|(k, v)| format!("{} = {:?}\n", toml_key(k), v))
+                .collect::<String>()
+                .into_boxed_str(),
+        );
+        // The same keys as English with a marker in front, plus the direction and the name.
+        let third: &'static str = Box::leak(
+            catalogues()
+                .texts("en", None)
+                .iter()
+                .filter(|(k, _)| !k.starts_with("locale."))
+                .map(|(k, v)| format!("{} = {:?}\n", toml_key(k), format!("x {v}")))
+                .chain(["\"locale.name\" = \"Third\"\n".to_owned(), "\"locale.dir\" = \"rtl\"\n".to_owned()])
+                .collect::<String>()
+                .into_boxed_str(),
+        );
+        let sources: &'static [cove_core::text::Source] = Box::leak(Box::new([
+            cove_core::text::Source { lang: "en", form: None, text: english },
+            cove_core::text::Source { lang: "xx", form: None, text: third },
+        ]));
+        let set = Catalogues::try_load(sources).expect("both parse");
+        assert_eq!(set.language("xx-YY"), Some("xx"));
+        assert_eq!(set.problems("en"), Vec::<String>::new());
+        assert_eq!(set.get("xx", None, "locale.dir"), Some("rtl"));
+        assert!(set.get("xx", None, "layout.skip").unwrap().starts_with("x "));
+        // A missing text is found.
+        let broken: &'static str = Box::leak(String::from("\"locale.name\" = \"Broken\"\n").into_boxed_str());
+        let sources: &'static [cove_core::text::Source] = Box::leak(Box::new([
+            cove_core::text::Source { lang: "en", form: None, text: english },
+            cove_core::text::Source { lang: "yy", form: None, text: broken },
+        ]));
+        assert!(!Catalogues::try_load(sources).unwrap().problems("en").is_empty());
+    }
+
+    /// A dotted key as a quoted TOML key.
+    fn toml_key(key: &str) -> String {
+        format!("{key:?}")
+    }
+
+    #[test]
+    fn the_shipped_languages_are_written_left_to_right() {
+        for locale in Locale::all() {
+            assert_eq!(locale.dir(), "ltr", "{}", locale.code());
+        }
+    }
 
     #[test]
     fn every_language_and_form_has_the_same_keys_and_placeholders() {
