@@ -546,6 +546,11 @@ pub struct MailSettings {
     pub accept_invalid_certs: bool,
     /// The directory the `log` transport writes `.eml` files into; unset: the log only.
     pub log_dir: Option<PathBuf>,
+    /// The maildir incoming mail is polled from (E13.8); none: replies by mail are off.
+    pub incoming_maildir: Option<PathBuf>,
+    /// The base address of incoming mail, `reply@example.org`; notification mails get
+    /// `reply+r.<token>@example.org` as `Reply-To`.
+    pub incoming_address: String,
     /// Delivery attempts of one message before the job is dead.
     pub max_attempts: u32,
     /// The language of mails to users who chose none: `en` or `de`.
@@ -584,6 +589,8 @@ impl Default for MailSettings {
             timeout_secs: 30,
             accept_invalid_certs: false,
             log_dir: None,
+            incoming_maildir: None,
+            incoming_address: String::new(),
             max_attempts: 8,
             default_language: "en".to_owned(),
         }
@@ -1126,6 +1133,18 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "path",
         "With `mail.transport = log`: also write every message as an `.eml` file into this directory."
+    ),
+    key!(
+        "mail.incoming_maildir",
+        None,
+        "path",
+        "A maildir (with `new/` and `cur/`) that incoming mail is delivered into by your MTA or a fetcher (getmail, fetchmail, mbsync). The job `mail.poll` reads it every minute: a reply to a notification mail becomes a comment, a reply starting with `unsubscribe` mutes the thread. Needs `mail.incoming_address`. Empty: replies by mail are off."
+    ),
+    key!(
+        "mail.incoming_address",
+        None,
+        "address",
+        "The mailbox the maildir belongs to, for example `reply@example.org`. Notification mails get the `Reply-To` `reply+r.<signed token>@example.org`, so the MTA must deliver `reply+*@example.org` into `mail.incoming_maildir`. Empty: replies by mail are off."
     ),
     key!(
         "mail.max_attempts",
@@ -1697,6 +1716,7 @@ fn sample_table() -> Table {
             password: Some(String::new()),
             password_file: Some(PathBuf::new()),
             log_dir: Some(PathBuf::new()),
+            incoming_maildir: Some(PathBuf::new()),
             ..MailSettings::default()
         },
         http: HttpSettings {

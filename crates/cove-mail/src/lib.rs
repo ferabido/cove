@@ -193,6 +193,8 @@ pub struct Message {
     /// Mark the message as automatically generated (`Auto-Submitted: auto-generated`), so auto-replies
     /// stay away.
     pub auto_submitted: bool,
+    /// `Reply-To` (E13.8: the signed reply address of a notification).
+    pub reply_to: Option<String>,
 }
 
 impl Message {
@@ -279,6 +281,12 @@ fn build(from: &Mailbox, message: &Message) -> Result<lettre::Message, SendError
         if message.list_unsubscribe_one_click {
             builder = builder.header(ListUnsubscribePost("List-Unsubscribe=One-Click".to_owned()));
         }
+    }
+    if let Some(address) = &message.reply_to {
+        let mailbox: Mailbox = address
+            .parse()
+            .map_err(|_| SendError::Permanent("the reply address is not valid".to_owned()))?;
+        builder = builder.reply_to(mailbox);
     }
     if message.auto_submitted {
         builder = builder.header(AutoSubmitted("auto-generated".to_owned()));

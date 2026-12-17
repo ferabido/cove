@@ -55,13 +55,18 @@ pub(crate) async fn signing_key(ctx: &Ctx) -> Result<hmac::Key, Error> {
     Ok(hmac::Key::new(hmac::HMAC_SHA256, &bytes))
 }
 
-fn signed_part(user: UserId, issue: IssueId) -> String {
-    format!("{PURPOSE}.{}.{}", user.get(), issue.get())
+fn signed_part(purpose: &str, user: UserId, issue: IssueId) -> String {
+    format!("{purpose}.{}.{}", user.get(), issue.get())
 }
 
 /// The token that unsubscribes `user` from `issue`.
 pub(crate) fn make_token(key: &hmac::Key, user: UserId, issue: IssueId) -> String {
-    let part = signed_part(user, issue);
+    make_token_for(key, PURPOSE, user, issue)
+}
+
+/// A token for `purpose` (what is signed with it; tokens of one purpose never verify as another).
+pub(crate) fn make_token_for(key: &hmac::Key, purpose: &str, user: UserId, issue: IssueId) -> String {
+    let part = signed_part(purpose, user, issue);
     let tag = hmac::sign(key, part.as_bytes());
     format!(
         "{}.{}.{}",
@@ -73,6 +78,11 @@ pub(crate) fn make_token(key: &hmac::Key, user: UserId, issue: IssueId) -> Strin
 
 /// The user and thread of a token whose signature holds.
 fn open_token(key: &hmac::Key, token: &str) -> Option<(UserId, IssueId)> {
+    open_token_for(key, PURPOSE, token)
+}
+
+/// The user and thread of a token of `purpose` whose signature holds.
+pub(crate) fn open_token_for(key: &hmac::Key, purpose: &str, token: &str) -> Option<(UserId, IssueId)> {
     let mut parts = token.trim().split('.');
     let user = UserId::new(parts.next()?.parse().ok()?);
     let issue = IssueId::new(parts.next()?.parse().ok()?);
@@ -80,7 +90,7 @@ fn open_token(key: &hmac::Key, token: &str) -> Option<(UserId, IssueId)> {
     if parts.next().is_some() {
         return None;
     }
-    hmac::verify(key, signed_part(user, issue).as_bytes(), &tag)
+    hmac::verify(key, signed_part(purpose, user, issue).as_bytes(), &tag)
         .ok()
         .map(|()| (user, issue))
 }

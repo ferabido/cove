@@ -117,6 +117,9 @@ pub struct NotificationMail {
     pub event_key: String,
     /// The one-click unsubscribe link of this recipient and thread.
     pub unsubscribe_url: String,
+    /// The signed address replies go to (`Reply-To`, E13.8); `None` without incoming mail.
+    #[serde(default)]
+    pub reply_to: Option<String>,
     /// The page where the recipient chooses which notifications are mailed.
     pub preferences_url: String,
     /// When it happened.
@@ -257,6 +260,7 @@ pub async fn deliver(ctx: &Ctx, fanout: &Fanout) -> Result<usize, Error> {
                 "{base}/unsubscribe?token={}",
                 unsubscribe::make_token(&key, recipient.user, fanout.issue)
             ),
+            reply_to: super::incoming::reply_address(ctx.mail_policy(), &key, recipient.user, fanout.issue),
             preferences_url: format!("{base}/user/settings/notifications"),
             at: fanout.at,
         };

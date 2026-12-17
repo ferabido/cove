@@ -158,3 +158,26 @@ key; every form has the same keys) are described in `docs/dev/web.md`, section "
   then the default), `tests/mail_notifications.rs` of `cove-core` (a user's choice reaches the mail) and
   `crates/cove-test/tests/mail_notifications.rs` (end to end through the SMTP sink: instance default `informal`,
   a user who chose `formal`, a user reading English).
+
+## Incoming mail (E13.8)
+
+Reply to a notification mail to comment, and unsubscribe by mail. `cove_core::mail::incoming`.
+
+- **Settings.** `mail.incoming_address` (`reply@example.org`) and `mail.incoming_maildir`. Both must be set;
+  otherwise nothing changes. The MTA (or a fetcher such as getmail, fetchmail, mbsync) delivers
+  `reply+*@example.org` into the maildir. **IMAP polling is not implemented**: it would need a new network
+  client dependency; a fetcher into a maildir gives the same result.
+- **Signed reply addresses.** Notification mails carry `Reply-To: reply+r.<token>@example.org`. The token
+  names user and thread and is signed with the mail signing key under the purpose `reply-thread`
+  (`reply+u.<token>` with another purpose unsubscribes). Nothing is stored per mail.
+- **The job `mail.poll`** runs every minute, handles up to 50 messages of `new/` and moves each to `cur/`
+  (`:2,S`). A message that fails temporarily stays in `new/`.
+- **What is accepted.** The token must verify; `From` must be the user's verified primary address; automatic
+  mail (`Auto-Submitted`, `Precedence: bulk|list|junk`) is dropped; the first `text/plain` part is used
+  (multipart, quoted-printable, base64, UTF-8 and Latin-1); quoted lines, the "wrote:" line and the signature
+  are cut; at most 20,000 characters. The comment is created **as the user** through `issues::create_comment`,
+  so every permission, lock and archive rule applies. A first line `unsubscribe` mutes the thread.
+- **Limits.** `From` is not authenticated here (SPF/DKIM/DMARC are the MTA's job); a message delivered twice
+  is commented twice.
+- **Tests.** `crates/cove-test/tests/mail_incoming.rs` (sink SMTP plus a temporary maildir, no network, no
+  container), parser unit tests in `incoming.rs`.

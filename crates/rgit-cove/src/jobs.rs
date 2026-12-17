@@ -237,6 +237,24 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
             .map(|_| ())
             .map_err(|e| JobError::retryable(e.to_string()))
     });
+    registry.register(
+        cove_core::mail::incoming::POLL_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Incoming mail (E13.8): replies to notifications become comments.
+            let Some(dir) = ctx.mail_policy().incoming_maildir.clone() else {
+                return Ok(());
+            };
+            match cove_core::mail::incoming::poll_maildir(&ctx, &dir).await {
+                Ok(report) => {
+                    if report != Default::default() {
+                        tracing::info!(?report, "incoming mail polled");
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
     registry.register(cove_core::mirrors::TICK_JOB, |ctx: Ctx, _job: Job| async move {
         cove_core::mirrors::run_tick(&ctx)
             .await
@@ -324,6 +342,13 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
             .unique(cove_core::search::index::SYNC_JOB)
             .max_attempts(1),
         CODE_INDEX_SYNC,
+    ));
+    // Incoming mail (E13.8): the job does nothing without `mail.incoming_maildir`.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::mail::incoming::POLL_JOB)
+            .unique(cove_core::mail::incoming::POLL_JOB)
+            .max_attempts(1),
+        Duration::from_secs(60),
     ));
     // Mirrors (E18.2, E18.3): a short tick; the schedule of each mirror decides what runs.
     schedules.push(Schedule::every(
