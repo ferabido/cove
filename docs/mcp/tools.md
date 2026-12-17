@@ -32,6 +32,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
 | `protection` | no | `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
 | `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
+| `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
 
 ## Toolset `instance`: Instance
 
@@ -8354,3 +8355,257 @@ Result:
 | `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
 
 Schemas: [`snapshots/sync_push_mirror.json`](../../crates/cove-mcp/snapshots/sync_push_mirror.json)
+
+## Toolset `wiki`: Wiki
+
+Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes.
+
+### `list_wiki_pages`: List wiki pages
+
+List the pages of a repository's wiki by name, one page at a time, without their text. A wiki nobody wrote to has no pages. Names use dashes for spaces and slashes for folders; the sidebar and footer are not listed. Read a page with get_wiki_page.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most pages on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of WikiPageItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_wiki_pages.json`](../../crates/cove-mcp/snapshots/list_wiki_pages.json)
+
+### `get_wiki_page`: Get a wiki page
+
+Read one wiki page: its Markdown text, the sha to pass as expected_sha when you change it, and its last commit. Give revision (a commit id of the wiki) for an older text. Use name _Sidebar or _Footer for those pages. Long texts are cut (size tells the whole); clone the wiki with git for all of it.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The page name from list_wiki_pages; spaces are read as dashes. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `revision` | string | no | A commit id of the wiki, for an older text of the page; the current one when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `content` | Untrusted | yes | The Markdown text (user content), cut when long. |
+| `name` | string | yes | The name. |
+| `path` | string | yes | The path of the page on the instance. |
+| `revision` | string | yes | The commit of the wiki the page was read at. |
+| `sha` | string | yes | The blob id of the text: pass it as expected_sha to change the page safely. |
+| `size` | integer | yes | The size of the whole text in bytes. |
+| `title` | Untrusted | yes | The title (user content). |
+| `last_revision` | RevisionView | no | The last commit that changed the page. |
+
+Schemas: [`snapshots/get_wiki_page.json`](../../crates/cove-mcp/snapshots/get_wiki_page.json)
+
+### `write_wiki_page`: Write a wiki page
+
+Create a wiki page or replace its whole text, as one commit by you. Pass expected_sha (from get_wiki_page) to refuse the write when the page changed since you read it (conflict page_changed); create_only refuses an existing page (conflict page_exists). Link pages with [[Page]] or [[Text|Page]]. Needs write access to the wiki; a token needs write:repository.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `content` | string | yes | The whole Markdown text of the page. |
+| `name` | string | yes | The page name; a slash makes a folder, spaces are written as dashes. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `create_only` | boolean | no | Refuse when the page exists already. |
+| `expected_sha` | string | no | The sha from get_wiki_page the text is based on; the write is refused when the page changed since. |
+| `message` | string | no | The commit message; a default is used when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `page` | WikiPageView | yes | The page as it is now (for a delete: as it was). |
+| `commit` | string | no | The commit that was made; absent when the text was the same and nothing was committed. |
+
+Schemas: [`snapshots/write_wiki_page.json`](../../crates/cove-mcp/snapshots/write_wiki_page.json)
+
+### `rename_wiki_page`: Rename a wiki page
+
+Rename or move a wiki page (a new name with a folder moves it), as one commit. Links to the old name in other pages are not changed. The new name must be free (conflict page_exists).
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The page name now. |
+| `new_name` | string | yes | The new name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected_sha` | string | no | The sha from get_wiki_page; the rename is refused when the page changed since. |
+| `message` | string | no | The commit message; a default is used when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `page` | WikiPageView | yes | The page as it is now (for a delete: as it was). |
+| `commit` | string | no | The commit that was made; absent when the text was the same and nothing was committed. |
+
+Schemas: [`snapshots/rename_wiki_page.json`](../../crates/cove-mcp/snapshots/rename_wiki_page.json)
+
+### `delete_wiki_page`: Delete a wiki page
+
+Delete a wiki page as one commit. The page stays in the wiki's history. confirm must be the repository and page name as owner/name:Page-name.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The repository and page name as owner/name:Page-name, to confirm what is deleted. A wrong value changes nothing. |
+| `name` | string | yes | The page name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected_sha` | string | no | The sha from get_wiki_page; the delete is refused when the page changed since. |
+| `message` | string | no | The commit message; a default is used when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `page` | WikiPageView | yes | The page as it is now (for a delete: as it was). |
+| `commit` | string | no | The commit that was made; absent when the text was the same and nothing was committed. |
+
+Schemas: [`snapshots/delete_wiki_page.json`](../../crates/cove-mcp/snapshots/delete_wiki_page.json)
+
+### `list_wiki_revisions`: List the revisions of a wiki page
+
+List the commits that changed a wiki page, newest first, one page at a time (renames are followed; a deleted page still has its revisions). Pass a commit as revision to get_wiki_page for its text, compare two with compare_wiki_revisions, restore one with revert_wiki_page.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The page name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most revisions on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of RevisionItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_wiki_revisions.json`](../../crates/cove-mcp/snapshots/list_wiki_revisions.json)
+
+### `compare_wiki_revisions`: Compare two revisions of a wiki page
+
+Show what changed in a wiki page between two commits as unified diff text. from defaults to the parent of to (a page's first revision compares with nothing), to to the current wiki. Commits come from list_wiki_revisions.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The page name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `from` | string | no | The older commit; the parent of `to` when omitted. |
+| `to` | string | no | The newer commit; the current wiki (HEAD) when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `deletions` | integer | yes | Lines removed. |
+| `diff` | Untrusted | yes | The change as unified diff text (user content); empty when the page is the same in both. |
+| `insertions` | integer | yes | Lines added. |
+| `name` | string | yes | The page name. |
+| `to` | string | yes | The newer commit. |
+| `from` | string | no | The older commit; absent when the page is compared with nothing. |
+
+Schemas: [`snapshots/compare_wiki_revisions.json`](../../crates/cove-mcp/snapshots/compare_wiki_revisions.json)
+
+### `revert_wiki_page`: Revert a wiki page
+
+Restore the text a wiki page had at an older commit, as a new commit by you (nothing is rewritten). A page deleted since is created again. Pass expected_sha (from get_wiki_page) to refuse when the page changed meanwhile. The same text commits nothing.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The page name. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `revision` | string | yes | The commit (from list_wiki_revisions) whose text of the page is restored. |
+| `expected_sha` | string | no | The sha from get_wiki_page; the revert is refused when the page changed since. |
+| `message` | string | no | The commit message; a default is used when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `page` | WikiPageView | yes | The page as it is now (for a delete: as it was). |
+| `commit` | string | no | The commit that was made; absent when the text was the same and nothing was committed. |
+
+Schemas: [`snapshots/revert_wiki_page.json`](../../crates/cove-mcp/snapshots/revert_wiki_page.json)
+
+### `search_wiki`: Search a wiki
+
+Search the text of a repository's wiki for a phrase (plain text, not case sensitive). Returns one hit per page with its first matching lines and the line numbers, in file order, one page at a time. Read a hit with get_wiki_page.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | The text to look for, at most 256 bytes. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most pages on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of WikiHitItem | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/search_wiki.json`](../../crates/cove-mcp/snapshots/search_wiki.json)
