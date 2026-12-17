@@ -25,3 +25,28 @@
 <ul class="editor-suggest" role="listbox" hidden></ul>
 </div>
 {% endmacro %}
+{#- The same with a preview endpoint of its own (the wiki expands its links first); keep both in step. -#}
+{% macro editor_with(id, name, value, rows, label, repo, number, preview_url) %}
+<div class="editor" data-editor data-repo="{{ repo }}" data-issue="{{ number }}" data-preview-url="{{ preview_url }}" data-complete-url="/-/complete">
+<div class="editor-head">
+<label class="label" for="{{ id }}">{{ label }}</label>
+<div class="editor-controls" hidden>
+<div class="tabs editor-tabs" role="tablist">
+<button type="button" class="tab" role="tab" aria-selected="true" data-tab="write">{{ crate::i18n::t("editor.write") }}</button>
+<button type="button" class="tab" role="tab" aria-selected="false" data-tab="preview">{{ crate::i18n::t("editor.preview") }}</button>
+</div>
+<div class="editor-toolbar" role="toolbar" aria-label="{{ crate::i18n::t("editor.toolbar") }}">
+<button type="button" class="btn btn-ghost btn-sm" data-md="bold" title="{{ crate::i18n::t("editor.bold") }}" aria-label="{{ crate::i18n::t("editor.bold") }}"><strong>B</strong></button>
+<button type="button" class="btn btn-ghost btn-sm" data-md="italic" title="{{ crate::i18n::t("editor.italic") }}" aria-label="{{ crate::i18n::t("editor.italic") }}"><em>I</em></button>
+<button type="button" class="btn btn-ghost btn-sm" data-md="code" title="{{ crate::i18n::t("editor.code") }}" aria-label="{{ crate::i18n::t("editor.code") }}">{{ m::icon_sm("code") }}</button>
+<button type="button" class="btn btn-ghost btn-sm" data-md="link" title="{{ crate::i18n::t("editor.link") }}" aria-label="{{ crate::i18n::t("editor.link") }}">{{ m::icon_sm("external-link") }}</button>
+<button type="button" class="btn btn-ghost btn-sm" data-md="list" title="{{ crate::i18n::t("editor.list") }}" aria-label="{{ crate::i18n::t("editor.list") }}">&bull;</button>
+<button type="button" class="btn btn-ghost btn-sm" data-md="quote" title="{{ crate::i18n::t("editor.quote") }}" aria-label="{{ crate::i18n::t("editor.quote") }}">&rdquo;</button>
+</div>
+</div>
+</div>
+<textarea class="textarea" id="{{ id }}" name="{{ name }}" rows="{{ rows }}" autocomplete="off">{{ value }}</textarea>
+<div class="markdown editor-preview" hidden data-empty="{{ crate::i18n::t("editor.nothing") }}" data-failed="{{ crate::i18n::t("editor.failed") }}"></div>
+<ul class="editor-suggest" role="listbox" hidden></ul>
+</div>
+{% endmacro %}

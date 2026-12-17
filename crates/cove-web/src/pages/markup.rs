@@ -35,6 +35,21 @@ pub(crate) fn render(owner: Option<&str>, text: &str) -> Arc<Rendered> {
     RENDERER.render(id.as_deref(), text, &RenderContext::comment())
 }
 
+/// Renders a wiki page (E17.2): the wiki links become Markdown links first, then the text is rendered as a
+/// document whose pages live under `/{owner}/{repo}/wiki` and whose pictures are served by `/wiki/raw`.
+/// `id` keys the cache (the blob of the page); `None` renders without caching (the preview).
+pub(crate) fn render_wiki(owner: &str, repo: &str, id: Option<&str>, text: &str) -> Arc<Rendered> {
+    let base = format!("/{owner}/{repo}/wiki");
+    let context = RenderContext::document(cove_markup::RepoLinks {
+        blob_base: base.clone(),
+        tree_base: base.clone(),
+        raw_base: format!("{base}/raw"),
+        dir: String::new(),
+    });
+    let id = id.map(|id| format!("wiki:{owner}/{repo}:{id}"));
+    RENDERER.render(id.as_deref(), &cove_core::wiki::expand_links(text), &context)
+}
+
 /// HTML-escapes text for element content and quoted attributes.
 pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

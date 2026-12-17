@@ -53,3 +53,24 @@ the code unit (read for fetch, write for push), with the same credentials, token
 a wiki that has no repository yet is `NotFound`; a push to it creates it. Pushes run through
 `WikiReceiveHooks` (`wiki/git.rs`): write access is checked again, there are no branch protection rules or
 repository limits, and `post_receive` fixes `HEAD` and publishes the event.
+
+## Web pages (E17.2)
+
+`cove-web/src/pages/wiki.rs`, templates under `templates/pages/wiki/`. All under `/{owner}/{repo}/wiki`; a
+repository whose wiki unit is off has no routes (404) and no tab.
+
+| Route | Does |
+|---|---|
+| `GET /wiki`, `GET /wiki/{name}` | the page (`Home` for the first), with `_Sidebar` and `_Footer` when the wiki has them; a missing page is a 404 that offers to create it to writers |
+| `GET /wiki/_pages` | the pages by name, paged by cursor; writers get the picture upload form |
+| `GET`/`POST /wiki/_new` | the editor for a new page (`?name=` pre-fills the name), `Create` mode |
+| `GET`/`POST /wiki/_edit/{name}` | the editor; the blob read is posted back as `sha` (`expected_sha`), so a page changed meanwhile is refused with the text kept |
+| `GET`/`POST /wiki/_delete/{name}` | asks first, then deletes |
+| `POST /wiki/_upload` | multipart picture upload (`path`, `file`; the CSRF token is in the query, the body is not read before the check) |
+| `POST /wiki/_preview` | the editor's preview: wiki links expanded, writers only |
+| `GET /wiki/raw/{path}` | pictures and PDFs, through the sandboxing response of `security::user_content_response` |
+
+The editor is the Markdown editor of M30 (`layout/editor.html`, macro `editor_with` takes the preview URL).
+Rendering is `markup::render_wiki`: `wiki::expand_links`, then the renderer in document mode with the base
+`/{owner}/{repo}/wiki`, so `/Page-name` links and `/images/x.png` pictures resolve against the wiki. The
+render cache is keyed by repository and blob id.

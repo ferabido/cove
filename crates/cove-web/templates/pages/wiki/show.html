@@ -1,0 +1,40 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{% if let Some(page) = page %}{{ crate::i18n::tf2("wiki.page_title", "page", page.title, "repo", repo.name) }}{% else %}{{ crate::i18n::tf("wiki.title", "repo", repo.name) }}{% endif %}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if let Some(done) = done %}
+<div class="alert alert-success" role="status" id="done">{{ m::icon("circle-check") }}<div>{{ done }}</div></div>
+{%- endif %}
+<div class="page-header"><h2>{% if let Some(page) = page %}{{ page.title }}{% else %}{{ crate::i18n::t("wiki.heading") }}{% endif %}</h2>
+<div class="cluster">
+<a class="btn btn-sm" href="{{ pages_url }}" id="wiki-pages">{{ m::icon_sm("file") }}{{ crate::i18n::t("wiki.pages") }}</a>
+{%- if can_write %}
+<a class="btn btn-sm" href="{{ new_url }}" id="wiki-new">{{ m::icon_sm("plus") }}{{ crate::i18n::t("wiki.new_page") }}</a>
+{%- if let Some(page) = page %}
+<a class="btn btn-sm" href="{{ page.edit_url }}" id="wiki-edit">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("wiki.edit") }}</a>
+<a class="btn btn-sm" href="{{ page.delete_url }}" id="wiki-delete">{{ m::icon_sm("trash-2") }}{{ crate::i18n::t("wiki.delete") }}</a>
+{%- endif %}
+{%- endif %}
+</div></div>
+<div class="wiki-layout" id="wiki">
+<div class="wiki-main">
+{%- if let Some(page) = page %}
+<article class="box box-body markdown" id="wiki-page" data-name="{{ page.name }}">{{ page.html|safe }}</article>
+{%- if let Some(text) = page.last_edit %}<p class="list-meta" id="wiki-last-edit">{{ text }}</p>{%- endif %}
+{%- else %}
+<div class="empty" id="wiki-empty"><div class="empty-icon">{{ m::icon("book-marked") }}</div>
+<h3>{% if missing_name == "Home" %}{{ crate::i18n::t("wiki.empty") }}{% else %}{{ crate::i18n::t("wiki.missing") }}{% endif %}</h3>
+{%- if can_write %}<p>{% if missing_name == "Home" %}{{ crate::i18n::t("wiki.empty_write") }}{% else %}{{ crate::i18n::t("wiki.missing_write") }}{% endif %}</p>
+<a class="btn btn-primary" href="{{ create_url }}" id="wiki-create">{{ m::icon_sm("plus") }}{{ crate::i18n::t("wiki.create_this") }}</a>{%- endif %}
+</div>
+{%- endif %}
+{%- if let Some(footer) = footer %}
+<footer class="box box-body markdown" id="wiki-footer">{{ footer|safe }}</footer>
+{%- endif %}
+</div>
+{%- if let Some(sidebar) = sidebar %}
+<aside class="wiki-side box box-body markdown" id="wiki-sidebar" aria-label="{{ crate::i18n::t("wiki.sidebar") }}">{{ sidebar|safe }}</aside>
+{%- endif %}
+</div>
+{% endblock %}

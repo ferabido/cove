@@ -689,3 +689,9 @@ span.reaction {
 .shortcuts-table td { padding: var(--space-1) var(--space-2); }
 .shortcuts-table td:first-child { white-space: nowrap; width: 1%; }
 kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1); border: 1px solid var(--color-border); border-radius: 3px; background: var(--color-code-bg); }
+/* Wiki (E17.2): the page and its sidebar. */
+.wiki-layout { display: grid; gap: var(--space-4, 1rem); grid-template-columns: minmax(0, 1fr); }
+.wiki-main { display: grid; gap: var(--space-3, 0.75rem); min-width: 0; }
+@media (min-width: 60rem) {
+  .wiki-layout:has(.wiki-side) { grid-template-columns: minmax(0, 1fr) 16rem; }
+}
