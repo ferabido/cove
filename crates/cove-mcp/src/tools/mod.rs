@@ -2,6 +2,7 @@
 //! a [`Registry`]; [`registry`] is the registry the server serves.
 
 pub mod activity;
+pub mod actions;
 pub mod admin;
 pub mod applications;
 pub mod attachments;
@@ -224,6 +225,13 @@ pub const HOOKS: Toolset = Toolset {
     description: "Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories.",
 };
 
+/// `actions`: workflow runs, logs and secrets (E22.12).
+pub const ACTIONS: Toolset = Toolset {
+    name: "actions",
+    title: "Workflows and CI",
+    description: "Continuous integration: list and inspect workflow runs and jobs, read and search job logs to find the failing step, start workflows by hand with inputs, cancel and run again; manage the secrets and variables of a repository, an owner or the instance (secret values are never shown).",
+};
+
 /// `protection`: protected branches and tags (E11.20).
 pub const PROTECTION: Toolset = Toolset {
     name: "protection",
@@ -283,7 +291,8 @@ pub fn registry() -> Registry {
         .toolset(WIKI)
         .toolset(SOCIAL)
         .toolset(PULLS_ADVANCED)
-        .toolset(LFS);
+        .toolset(LFS)
+        .toolset(ACTIONS);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -326,6 +335,7 @@ pub fn registry() -> Registry {
     social::register(&mut registry);
     protection::register(&mut registry);
     wiki::register(&mut registry);
+    actions::register(&mut registry);
     security_log::register(&mut registry);
     jobs::register(&mut registry);
     operations::register(&mut registry);
