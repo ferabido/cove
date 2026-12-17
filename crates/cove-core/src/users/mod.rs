@@ -5,6 +5,9 @@
 //! (docs/dev/services.md). Who may do what is decided in `policy.rs`; the forms of names and e-mail
 //! addresses (Gitea's rules) are in `rules.rs`; passwords in `password.rs`.
 
+mod admin;
+mod badges;
+mod blocks;
 mod bootstrap;
 mod commit_authors;
 pub(crate) mod deletion;
@@ -23,6 +26,14 @@ use cove_store::meta;
 use cove_store::users::{self as store, ListUsers, NewUser, UserRow, UserUpdate};
 use serde::{Deserialize, Serialize};
 
+pub use self::admin::{delete_user, rename_user};
+pub use self::badges::{
+    BADGES_PER_REQUEST_MAX, BADGES_PER_USER_MAX, Badge, SLUG_MAX_LEN, add_badges, list_badges, remove_badges,
+};
+pub(crate) use self::blocks::ensure_not_blocked;
+pub use self::blocks::{
+    BlockOwner, BlockedUser, NOTE_MAX_LEN, block_user, is_blocking, list_blocked_users, unblock_user,
+};
 pub use self::bootstrap::{BOOTSTRAP_TOKEN_NAME, CreatedAdmin, admin_exists, bootstrap_admin, create_admin};
 pub use self::commit_authors::{CommitAuthor, MAX_AUTHOR_LOOKUP, commit_authors};
 pub use self::deletion::{
@@ -36,7 +47,7 @@ pub use self::password::{PASSWORD_MAX_LEN, PASSWORD_MIN_LEN, Password, PasswordP
 pub use self::profile::{
     AVATAR_MAX_UPLOAD_BYTES, AVATAR_PIXELS, Avatar, BIOGRAPHY_MAX_LEN, Preferences, Profile, Theme,
     UpdatePreferences, UpdateProfile, WEBSITE_MAX_LEN, avatar, get_preferences, get_profile, remove_avatar,
-    set_avatar, update_preferences, update_profile,
+    remove_organization_avatar, set_avatar, set_organization_avatar, update_preferences, update_profile,
 };
 pub use self::registration::{
     EMAIL_DOMAINS_MAX, Register, Registered, RegistrationPolicy, RegistrationSettings,

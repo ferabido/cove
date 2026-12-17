@@ -468,3 +468,27 @@ mod tests {
         assert_eq!(like_prefix(""), "%");
     }
 }
+
+/// Gives a user a new name (`name_taken` is checked by the caller). [`StoreError::NotFound`] when there is
+/// no such user.
+pub async fn rename(
+    tx: &mut WriteTx,
+    id: UserId,
+    name: &str,
+    lower_name: &str,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query(
+        "UPDATE users SET name = $2, lower_name = $3, updated_at = $4 WHERE id = $1 AND kind = 'user'",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(lower_name)
+    .bind(now)
+    .execute(tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}

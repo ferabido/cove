@@ -119,9 +119,9 @@ pub use templates::{
     list_pull_request_templates, prepare_template_issue, render_template_issue,
 };
 pub use time_tracking::{
-    AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, Stopwatch, TimeEntry, TimeSummary, TimeTotals,
-    UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_time, milestone_time,
-    my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
+    AddTime, MAX_ENTRY_SECONDS, MAX_ESTIMATE_SECONDS, MyTimeEntry, Stopwatch, TimeEntry, TimeSummary,
+    TimeTotals, UserTime, add_time, cancel_stopwatch, delete_time, get_time_summary, list_my_time, list_time,
+    milestone_time, my_stopwatch, set_estimate, start_stopwatch, stop_stopwatch,
 };
 
 use cove_store::Timestamp;

@@ -30,6 +30,7 @@ use super::{Content, Outgoing, queue_in};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
+use crate::page::{Cursor, Page, PageRequest};
 use crate::security_log::{NewEntry, Outcome, kinds};
 use crate::sessions;
 use crate::uow::UnitOfWork;
@@ -169,6 +170,54 @@ pub async fn list_email_addresses(
         .filter(|a| full || (a.public && a.verified_at.is_some()))
         .map(EmailAddress::from)
         .collect())
+}
+
+/// An address with its owner, as an administrator lists them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct OwnedEmailAddress {
+    /// The owner.
+    pub user: UserId,
+    /// The owner's name.
+    pub user_name: String,
+    /// The address.
+    pub email: String,
+    /// The primary address of the owner.
+    pub primary: bool,
+    /// The address is verified.
+    pub verified: bool,
+}
+
+/// Every address of every user, by id, or those that contain `query` (without regard to case) in the
+/// address or the owner's name. Administrators and `System` only.
+///
+/// Errors: `Unauthenticated`, `Forbidden`; `Invalid` on `cursor`.
+pub async fn list_all_email_addresses(
+    ctx: &Ctx,
+    actor: &Actor,
+    query: Option<&str>,
+    page: PageRequest,
+) -> Result<Page<OwnedEmailAddress>, Error> {
+    policy::manage(actor)?;
+    let needle = query
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(str::to_lowercase);
+    let after: Option<i64> = page.cursor.as_ref().map(|c| c.decode("all_emails")).transpose()?;
+    let limit = page.limit();
+    let rows = store::all_emails(ctx.store().reader(), needle.as_deref(), after, limit + 1).await?;
+    Ok(Page::from_probe(
+        rows,
+        limit,
+        |row| Cursor::encode("all_emails", &row.id),
+        |row| OwnedEmailAddress {
+            user: row.user_id,
+            user_name: row.name,
+            email: row.email,
+            primary: row.is_primary,
+            verified: row.verified_at.is_some(),
+        },
+    ))
 }
 
 /// Adds an address to a user's account. The user's own is unverified and a verification link is mailed

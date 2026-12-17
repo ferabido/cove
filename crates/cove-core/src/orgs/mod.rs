@@ -502,6 +502,28 @@ pub(crate) async fn load_managed(uow: &mut UnitOfWork, actor: &Actor, org: &OrgR
     Ok(row)
 }
 
+/// The id of an organization the actor may manage (its owners, administrators, `System`), read without a
+/// transaction.
+///
+/// Errors: `Unauthenticated`, `NotFound` (none, or not seen), `Forbidden` (seen, not an owner).
+pub(crate) async fn managed_org_id(ctx: &Ctx, actor: &Actor, org: &OrgRef) -> Result<UserId, Error> {
+    policy::write(actor)?;
+    let viewer = policy::viewer(actor);
+    let row = match org {
+        OrgRef::Id(id) => store::get(ctx.store().reader(), *id, viewer).await?,
+        OrgRef::Name(name) => {
+            store::get_by_lower_name(ctx.store().reader(), &user_rules::lower_name(name), viewer).await?
+        }
+    };
+    let row = row.ok_or(Error::NotFound)?;
+    let visibility = OrgVisibility::from_db(&row.visibility)?;
+    if !policy::sees(actor, visibility, row.viewer_member || row.viewer_owner) {
+        return Err(Error::NotFound);
+    }
+    policy::manage(actor, row.viewer_owner)?;
+    Ok(row.id)
+}
+
 /// The first owner of a new organization: an active user (never an organization).
 async fn load_owner_user(uow: &mut UnitOfWork, owner: &UserRef) -> Result<UserId, Error> {
     let row = match owner {

@@ -300,6 +300,38 @@ pub async fn set_avatar(ctx: &Ctx, actor: &Actor, user: UserRef, upload: Vec<u8>
     policy::signed_in(actor)?;
     let id = load(ctx, &user).await?.id;
     policy::update(actor, id)?;
+    store_avatar(ctx, actor, id, upload).await
+}
+
+/// Sets the avatar of an organization (E09.16). Its owners, administrators and `System`.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`; `Invalid` on `avatar` as for [`set_avatar`].
+pub async fn set_organization_avatar(
+    ctx: &Ctx,
+    actor: &Actor,
+    org: crate::orgs::OrgRef,
+    upload: Vec<u8>,
+) -> Result<Avatar, Error> {
+    let id = crate::orgs::managed_org_id(ctx, actor, &org).await?;
+    store_avatar(ctx, actor, id, upload).await
+}
+
+/// Removes the avatar of an organization. Its owners, administrators and `System`.
+///
+/// Errors: `Unauthenticated`, `Forbidden`, `NotFound`.
+pub async fn remove_organization_avatar(
+    ctx: &Ctx,
+    actor: &Actor,
+    org: crate::orgs::OrgRef,
+) -> Result<(), Error> {
+    let id = crate::orgs::managed_org_id(ctx, actor, &org).await?;
+    let mut uow = ctx.write(actor).await?;
+    store::delete_avatar(uow.tx(), id).await?;
+    uow.commit().await?;
+    Ok(())
+}
+
+async fn store_avatar(ctx: &Ctx, actor: &Actor, id: UserId, upload: Vec<u8>) -> Result<Avatar, Error> {
     if upload.is_empty() {
         return Err(Error::invalid("avatar", codes::REQUIRED));
     }
@@ -354,7 +386,27 @@ pub async fn remove_avatar(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<()
 /// Errors: `Forbidden` (a token without `read:user`), `NotFound`.
 pub async fn avatar(ctx: &Ctx, actor: &Actor, user: UserRef) -> Result<Option<Avatar>, Error> {
     policy::read(actor)?;
-    let id: UserId = load(ctx, &user).await?.id;
+    let id: UserId = match load(ctx, &user).await {
+        Ok(row) => row.id,
+        // A public organization has an avatar too (E09.16).
+        Err(Error::NotFound) => {
+            let owner = match &user {
+                UserRef::Id(id) => cove_store::users::get_owner(ctx.store().reader(), *id).await?,
+                UserRef::Name(name) => {
+                    cove_store::users::get_owner_by_lower_name(
+                        ctx.store().reader(),
+                        &super::rules::lower_name(name),
+                    )
+                    .await?
+                }
+            };
+            match owner {
+                Some(owner) if owner.kind == "organization" && owner.visibility == "public" => owner.id,
+                _ => return Err(Error::NotFound),
+            }
+        }
+        Err(other) => return Err(other),
+    };
     Ok(store::get_avatar(ctx.store().reader(), id)
         .await?
         .map(|row| Avatar {

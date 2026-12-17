@@ -127,6 +127,31 @@ pub async fn list_watched_repositories(
     page: PageRequest,
 ) -> Result<Page<WatchedRepository>, Error> {
     let user = member(actor, Access::Read)?;
+    list_watched_of(ctx, actor, user, level, page).await
+}
+
+/// The repositories another user watches (`all` or `ignoring`), only those the actor may read. Whoever
+/// may see the user's profile.
+///
+/// Errors: `NotFound` (no such user), `Forbidden`; `Invalid` on `level` and `cursor`.
+pub async fn list_watched_repositories_of(
+    ctx: &Ctx,
+    actor: &Actor,
+    user: crate::users::UserRef,
+    level: Option<WatchLevel>,
+    page: PageRequest,
+) -> Result<Page<WatchedRepository>, Error> {
+    let target = crate::users::get_user(ctx, actor, user).await?.id;
+    list_watched_of(ctx, actor, target, level, page).await
+}
+
+async fn list_watched_of(
+    ctx: &Ctx,
+    actor: &Actor,
+    user: UserId,
+    level: Option<WatchLevel>,
+    page: PageRequest,
+) -> Result<Page<WatchedRepository>, Error> {
     let level = match level {
         Some(WatchLevel::Participating) => {
             return Err(Error::invalid("level", crate::codes::INVALID));

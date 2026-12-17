@@ -491,6 +491,75 @@ pub async fn get_team(ctx: &Ctx, actor: &Actor, team: TeamRef) -> Result<Team, E
     output(&org, row, is_member)
 }
 
+/// Searches the teams of an organization by name, or with `include_description` by description too (a part
+/// of the text, without regard to case), ordered by name; one page at a time.
+///
+/// Errors: as [`list_teams`].
+pub async fn search_teams(
+    ctx: &Ctx,
+    actor: &Actor,
+    org: OrgRef,
+    query: &str,
+    include_description: bool,
+    page: PageRequest,
+) -> Result<Page<Team>, Error> {
+    org_policy::read(actor, ctx.instance().require_sign_in)?;
+    let org = load_seen_org_reader(ctx, actor, &org).await?;
+    if !policy::sees_teams(actor, org.viewer_member) {
+        return Err(Error::Forbidden);
+    }
+    let after: Option<String> = page
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.decode(TEAMS_LIST))
+        .transpose()?;
+    let limit = page.limit();
+    let rows = store::search(
+        ctx.store().reader(),
+        org.id,
+        &query.trim().to_lowercase(),
+        include_description,
+        after.as_deref(),
+        limit + 1,
+    )
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let is_member = is_in_team(ctx, actor, row.id).await?;
+        items.push((row.lower_name.clone(), output(&org, row, is_member)?));
+    }
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(key, _)| Cursor::encode(TEAMS_LIST, key),
+        |(_, item)| item,
+    ))
+}
+
+/// The teams the acting user is in, in every organization, by id.
+///
+/// Errors: `Unauthenticated`, `Forbidden` (a token without `read:organization`); `Invalid` on `cursor`.
+pub async fn list_my_teams(ctx: &Ctx, actor: &Actor, page: PageRequest) -> Result<Page<Team>, Error> {
+    org_policy::read(actor, ctx.instance().require_sign_in)?;
+    let user = actor.user_id().ok_or(Error::Unauthenticated)?;
+    let after: Option<i64> = page.cursor.as_ref().map(|c| c.decode("my_teams")).transpose()?;
+    let limit = page.limit();
+    let rows = store::list_of_member(ctx.store().reader(), user, after, limit + 1).await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let org = org_store::get(ctx.store().reader(), row.organization_id, Some(user))
+            .await?
+            .ok_or(Error::NotFound)?;
+        items.push((row.id.get(), output(&org, row, true)?));
+    }
+    Ok(Page::from_probe(
+        items,
+        limit,
+        |(key, _)| Cursor::encode("my_teams", key),
+        |(_, item)| item,
+    ))
+}
+
 /// Lists the teams of an organization ordered by name (without regard to case); one page at a time.
 ///
 /// Errors: `NotFound` (no organization, or not seen), `Unauthenticated`, `Forbidden` (no member of it,

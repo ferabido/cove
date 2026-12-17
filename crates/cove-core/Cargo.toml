@@ -19,6 +19,8 @@ test-support = ["cove-git/test-support"]
 cove-store.workspace = true
 # The typed git operations; never rgit itself (tests/architecture.rs).
 cove-git.workspace = true
+# Text in, sanitized HTML out; depends on no workspace crate (tests/architecture.rs).
+cove-markup.workspace = true
 tokio.workspace = true
 serde.workspace = true
 thiserror.workspace = true

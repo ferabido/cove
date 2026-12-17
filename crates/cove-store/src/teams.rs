@@ -260,6 +260,67 @@ pub async fn list<'e>(
     Ok(query.build_query_as().fetch_all(executor).await?)
 }
 
+/// The teams of `org` whose name (or, with `include_description`, description) contains `needle` (lowercase,
+/// no wildcards), ordered by lowercase name, after the name `after`; at most `limit`.
+pub async fn search<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    org: UserId,
+    needle: &str,
+    include_description: bool,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<Vec<TeamRow>, StoreError> {
+    let escaped = needle
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let pattern = format!("%{escaped}%");
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        team_columns!(),
+        " FROM teams t WHERE t.organization_id = "
+    ));
+    query.push_bind(org);
+    query
+        .push(" AND (t.lower_name LIKE ")
+        .push_bind(pattern.clone())
+        .push(" ESCAPE '\\'");
+    if include_description {
+        query
+            .push(" OR LOWER(t.description) LIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '\\'");
+    }
+    query.push(")");
+    if let Some(after) = after {
+        query.push(" AND t.lower_name > ").push_bind(after);
+    }
+    query
+        .push(" ORDER BY t.lower_name LIMIT ")
+        .push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// The teams `user` is in, in every organization, by id after `after`; at most `limit`.
+pub async fn list_of_member<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    user: UserId,
+    after: Option<i64>,
+    limit: u32,
+) -> Result<Vec<TeamRow>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        team_columns!(),
+        " FROM teams t WHERE EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.user_id = "
+    ));
+    query.push_bind(user).push(")");
+    if let Some(after) = after {
+        query.push(" AND t.id > ").push_bind(after);
+    }
+    query.push(" ORDER BY t.id LIMIT ").push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
 /// Whether `user` is in the team `team`.
 pub async fn is_member<'e>(
     executor: impl Executor<'e, Database = Sqlite>,

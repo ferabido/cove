@@ -63,6 +63,8 @@ pub enum Scope {
     Owner(UserId),
     /// What happened in one repository.
     Repository(RepoId),
+    /// What happened in the repositories of a team (its list, or all of its organization's).
+    Team(crate::ids::TeamId),
     /// The dashboard of a user: their own actions, what happened in their repositories and in those they
     /// watch, and what the users they follow did.
     Dashboard(UserId),
@@ -152,6 +154,20 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, read: &Read<'_>) {
         }
         Scope::Repository(repository) => {
             query.push(" AND a.repository_id = ").push_bind(repository);
+        }
+        Scope::Team(team) => {
+            query
+                .push(
+                    " AND (EXISTS (SELECT 1 FROM team_repositories tr WHERE tr.repository_id = a.repository_id \
+                     AND tr.team_id = ",
+                )
+                .push_bind(team)
+                .push(
+                    ") OR EXISTS (SELECT 1 FROM teams t WHERE t.includes_all_repositories = 1 \
+                     AND t.organization_id = r.owner_id AND t.id = ",
+                )
+                .push_bind(team)
+                .push("))");
         }
         Scope::Dashboard(user) => {
             query
