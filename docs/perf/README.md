@@ -19,7 +19,7 @@ was tuned for them.
 
 | Operation | rgit-cove | Gitea | |
 |---|---:|---:|---|
-| git clone | **41,790** | 266 | **rgit-cove 157 times slower** |
+| git clone | **41,790** (before the fix below; debug build after it: 800–900) | 266 | slower before the fix; re-measure in release |
 | git fetch, nothing new | 14.4 | 17.9 | faster |
 | git ls-remote | 9.1 | 12.7 | faster |
 | git push of one commit | 77.7 | 286.6 | faster |
@@ -44,21 +44,22 @@ Memory and start, measured separately on the same build:
 
 ## What is not met
 
-1. **Clone is far slower than Gitea.** 41.8 s against 0.27 s for 7.4 MiB, with a variation of 0.03 percent
-   between runs: a fixed rate, not noise. Findings so far (the cause is **not found**):
-   - The server is idle (0 percent CPU) while the client waits. The server's socket holds the unsent response
-     and `ss -ti` shows the connection limited by the receiver's window (`rwnd_limited` 98.9 percent, window
-     about 24 KB). The git client's `strace` shows it reading 24 KB, then polling for about 250 ms before the
-     next 24 KB arrives; about 120 KB/s.
-   - The same request replayed with `curl`, with Python and with a slow-reading client is answered in 0.34 s
-     for the whole 5 MB, with the same headers, so the response itself is correct and fast.
-   - Protocol versions 0 and 2 behave the same; push, fetch with nothing new and `ls-remote` are fast.
-   - TCP_NODELAY is set on accepted connections.
-
-   The real git client therefore meets something in the byte stream or the timing of rgit-cove's response
-   that `curl` does not. It needs a closer look at the response framing of the serving lane (chunk and
-   sideband packet sizes, flushes) and may be a library matter (rgit): it is filed as an open point, not worked
-   around here.
+1. **Clone was far slower than Gitea: cause found and fixed (2026-12-17).** The run above measured 41.8 s
+   against 0.27 s for 7.4 MiB. The cause is TCP on loopback, not the response itself:
+   - On loopback the send segment size (MSS) is 32 to 64 KiB. The git client's receive window shrank to
+     24 KiB early in the transfer (`ss -tnim` on the client socket: `rcv_wnd:24576`, `rb131072`,
+     `rcv_space:26112`) and receive-buffer autotuning never grew it again, because it measured the stalls
+     themselves as the round trip (`rcv_rtt` about 207 ms).
+   - With a window smaller than one segment, Linux does not send a partial segment (silly-window avoidance).
+     It waits for the persist timer, about 200 ms, and then sends one window: 24 KiB per 200 ms, about
+     120 KB/s. The client's `strace` shows exactly that: `git-remote-http` reads everything at once and then
+     waits in `pselect` until the socket has data again.
+   - Over a real network the MSS is about 1448 bytes, far below any window, so this hits clients on the same
+     host only: a local git, CI on the server, benchmarks. The Gitea run went through docker-proxy, whose
+     writes did not trigger it.
+   - Fix: the HTTP listener bounds the segment size to 16 KiB (`TCP_MAXSEG`, `crates/rgit-cove/src/http.rs`,
+     with a test). The same clone (debug build, same machine) went from 42.1 s to 0.8 to 0.9 s in four of four
+     runs. The release numbers in the table above still need a new run.
 2. **Idle memory** 85 MiB against the target of 50 MB, and **start to ready** 125 ms against 100 ms.
 3. **Peak memory** after a clone, a push and the reads is 235 MiB, 75 MiB more than Gitea's container after
    the same run.
