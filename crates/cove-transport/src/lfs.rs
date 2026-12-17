@@ -7,6 +7,7 @@
 //! | `GET objects/{oid}` | the content of an object (download action) |
 //! | `PUT objects/{oid}/{size}` | the content of an object (upload action), streamed |
 //! | `POST verify` | the verify action after an upload |
+//! | `POST locks`, `GET locks`, `POST locks/verify`, `POST locks/{id}/unlock` | the locks API (E19.3) |
 //!
 //! This module translates HTTP into [`cove_core::lfs`] and back. It decides nothing: access (the
 //! credentials of git or a short-lived bearer token), limits and the quota are the service's, and its
@@ -17,7 +18,7 @@ use std::net::SocketAddr;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -42,6 +43,12 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/{owner}/{repo}/info/lfs/objects/{oid}", get(download))
         .route("/{owner}/{repo}/info/lfs/objects/{oid}/{size}", put(upload))
         .route("/{owner}/{repo}/info/lfs/verify", post(verify))
+        .route(
+            "/{owner}/{repo}/info/lfs/locks",
+            post(create_lock).get(list_locks),
+        )
+        .route("/{owner}/{repo}/info/lfs/locks/verify", post(verify_locks))
+        .route("/{owner}/{repo}/info/lfs/locks/{id}/unlock", post(unlock))
         .with_state(ctx)
 }
 
@@ -387,6 +394,200 @@ async fn verify(
     match lfs::verify_object(&ctx, &access, &object.oid, object.size).await {
         Ok(()) => StatusCode::OK.into_response(),
         Err(Error::NotFound) => message(StatusCode::NOT_FOUND, "object does not exist"),
+        Err(error) => error_response(&ctx, &error),
+    }
+}
+
+fn lock_json(lock: &lfs::Lock) -> Value {
+    json!({
+        "id": lock.id,
+        "path": lock.path,
+        "locked_at": lock.locked_at,
+        "owner": { "name": lock.owner },
+    })
+}
+
+#[derive(Deserialize)]
+struct RefBody {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct LockBody {
+    path: String,
+    #[serde(default, rename = "ref")]
+    reference: Option<RefBody>,
+}
+
+async fn create_lock(
+    State(ctx): State<Ctx>,
+    Path((owner, repo)): Path<(String, String)>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let access = match authorize(
+        &ctx,
+        &headers,
+        peer,
+        owner,
+        &repo,
+        cove_core::git_auth::GitNeed::Push,
+    )
+    .await
+    {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
+    let parsed: LockBody = match read_json(body).await {
+        Ok(parsed) => parsed,
+        Err(response) => return response,
+    };
+    let reference = parsed.reference.as_ref().map(|r| r.name.as_str());
+    match lfs::create_lock(&ctx, &access, &parsed.path, reference).await {
+        Ok(lfs::LockCreated::Created(lock)) => {
+            json_response(StatusCode::CREATED, &json!({ "lock": lock_json(&lock) }))
+        }
+        Ok(lfs::LockCreated::Exists(lock)) => json_response(
+            StatusCode::CONFLICT,
+            &json!({ "lock": lock_json(&lock), "message": "already created lock" }),
+        ),
+        Err(error) => error_response(&ctx, &error),
+    }
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    path: Option<String>,
+    id: Option<String>,
+    cursor: Option<String>,
+    limit: Option<u32>,
+}
+
+impl From<ListQuery> for lfs::LockQuery {
+    fn from(query: ListQuery) -> Self {
+        lfs::LockQuery {
+            path: query.path.filter(|p| !p.is_empty()),
+            id: query.id.filter(|p| !p.is_empty()),
+            cursor: query.cursor.filter(|p| !p.is_empty()),
+            limit: query.limit,
+        }
+    }
+}
+
+async fn list_locks(
+    State(ctx): State<Ctx>,
+    Path((owner, repo)): Path<(String, String)>,
+    Query(query): Query<ListQuery>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let access = match authorize(
+        &ctx,
+        &headers,
+        peer,
+        owner,
+        &repo,
+        cove_core::git_auth::GitNeed::Fetch,
+    )
+    .await
+    {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
+    match lfs::list_locks(&ctx, &access, query.into()).await {
+        Ok(page) => {
+            let locks: Vec<Value> = page.locks.iter().map(lock_json).collect();
+            let mut answer = json!({ "locks": locks });
+            if let Some(next) = page.next_cursor {
+                answer["next_cursor"] = Value::String(next);
+            }
+            json_response(StatusCode::OK, &answer)
+        }
+        Err(error) => error_response(&ctx, &error),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct VerifyBody {
+    #[serde(default)]
+    cursor: Option<String>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+async fn verify_locks(
+    State(ctx): State<Ctx>,
+    Path((owner, repo)): Path<(String, String)>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let access = match authorize(
+        &ctx,
+        &headers,
+        peer,
+        owner,
+        &repo,
+        cove_core::git_auth::GitNeed::Push,
+    )
+    .await
+    {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
+    let parsed: VerifyBody = read_json(body).await.unwrap_or_default();
+    let query = lfs::LockQuery {
+        cursor: parsed.cursor.filter(|c| !c.is_empty()),
+        limit: parsed.limit,
+        ..Default::default()
+    };
+    match lfs::verify_locks(&ctx, &access, query).await {
+        Ok(verified) => {
+            let mut answer = json!({
+                "ours": verified.ours.iter().map(lock_json).collect::<Vec<_>>(),
+                "theirs": verified.theirs.iter().map(lock_json).collect::<Vec<_>>(),
+            });
+            if let Some(next) = verified.next_cursor {
+                answer["next_cursor"] = Value::String(next);
+            }
+            json_response(StatusCode::OK, &answer)
+        }
+        Err(error) => error_response(&ctx, &error),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct UnlockBody {
+    #[serde(default)]
+    force: bool,
+}
+
+async fn unlock(
+    State(ctx): State<Ctx>,
+    Path((owner, repo, id)): Path<(String, String, String)>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let access = match authorize(
+        &ctx,
+        &headers,
+        peer,
+        owner,
+        &repo,
+        cove_core::git_auth::GitNeed::Push,
+    )
+    .await
+    {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
+    let parsed: UnlockBody = read_json(body).await.unwrap_or_default();
+    match lfs::unlock(&ctx, &access, &id, parsed.force).await {
+        Ok(lock) => json_response(StatusCode::OK, &json!({ "lock": lock_json(&lock) })),
+        Err(Error::Forbidden) => message(StatusCode::FORBIDDEN, "the lock is held by somebody else"),
+        Err(Error::NotFound) => message(StatusCode::NOT_FOUND, "no such lock"),
         Err(error) => error_response(&ctx, &error),
     }
 }

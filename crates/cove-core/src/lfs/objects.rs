@@ -86,7 +86,7 @@ pub async fn begin_upload(
             }
         }
     }
-    let path = ctx.files().store().staging_path();
+    let path = ctx.files().object_store().staging_path();
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(io_error)?;
     }
@@ -179,7 +179,7 @@ impl ObjectUpload {
                 return Err(Error::conflict(lfs_codes::QUOTA_EXCEEDED));
             }
         }
-        files.store().put(&self.oid, &self.path).await.map_err(io_error)?;
+        files.object_store().put(&self.oid, &self.path).await.map_err(io_error)?;
         let now = uow.now();
         store::insert(
             uow.tx(),
@@ -236,7 +236,7 @@ pub(crate) async fn open_in_repository(
     let Some(row) = store::get(ctx.store().reader(), repo, oid).await? else {
         return Ok(None);
     };
-    match ctx.files().store().open(oid).await {
+    match ctx.files().object_store().open(oid).await {
         Ok(reader) => Ok(Some(ObjectDownload {
             oid: row.oid,
             size: u64::try_from(row.size).unwrap_or(0),

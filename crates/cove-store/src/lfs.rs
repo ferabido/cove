@@ -7,7 +7,7 @@ use sqlx::sqlite::Sqlite;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
-use crate::ids::RepoId;
+use crate::ids::{RepoId, UserId};
 use crate::store::WriteTx;
 use crate::time::Timestamp;
 
@@ -149,4 +149,160 @@ pub async fn copy_all(tx: &mut WriteTx, from: RepoId, to: RepoId, now: Timestamp
     .execute(tx)
     .await?;
     Ok(done.rows_affected())
+}
+/// A file lock.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct LfsLockRow {
+    /// The id (the lock id of the protocol is its decimal text).
+    pub id: i64,
+    /// The repository.
+    pub repository_id: RepoId,
+    /// The locked path, as git writes it (slashes, no leading slash).
+    pub path: String,
+    /// Who holds the lock; `None` when the account is gone.
+    pub owner_id: Option<UserId>,
+    /// The reference the client named when it locked (may be empty).
+    pub ref_name: String,
+    /// When it was locked.
+    pub created_at: Timestamp,
+}
+
+macro_rules! lock_columns {
+    () => {
+        "id, repository_id, path, owner_id, ref_name, created_at"
+    };
+}
+
+/// Locks `path`. A path that is locked already is [`StoreError::Conflict`]; use [`lock_by_path`] to see who
+/// holds it.
+pub async fn lock(
+    tx: &mut WriteTx,
+    repo: RepoId,
+    path: &str,
+    owner: UserId,
+    ref_name: &str,
+    now: Timestamp,
+) -> Result<LfsLockRow, StoreError> {
+    let row = sqlx::query_as(concat!("INSERT INTO lfs_locks (repository_id, path, owner_id, ref_name, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING ", lock_columns!()))
+    .bind(repo)
+    .bind(path)
+    .bind(owner)
+    .bind(ref_name)
+    .bind(now)
+    .fetch_one(tx)
+    .await?;
+    Ok(row)
+}
+
+/// The lock on `path`.
+pub async fn lock_by_path<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+    path: &str,
+) -> Result<Option<LfsLockRow>, StoreError> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        lock_columns!(),
+        " FROM lfs_locks WHERE repository_id = $1 AND path = $2"
+    ))
+    .bind(repo)
+    .bind(path)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// The lock `id` of a repository.
+pub async fn lock_by_id<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+    id: i64,
+) -> Result<Option<LfsLockRow>, StoreError> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        lock_columns!(),
+        " FROM lfs_locks WHERE repository_id = $1 AND id = $2"
+    ))
+    .bind(repo)
+    .bind(id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// The locks of a repository by id after `after` (exclusive), at most `limit`; `path` narrows to one path.
+pub async fn locks<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+    path: Option<&str>,
+    after: i64,
+    limit: u32,
+) -> Result<Vec<LfsLockRow>, StoreError> {
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        lock_columns!(),
+        " FROM lfs_locks WHERE repository_id = "
+    ));
+    query.push_bind(repo).push(" AND id > ").push_bind(after);
+    if let Some(path) = path {
+        query.push(" AND path = ").push_bind(path.to_owned());
+    }
+    query.push(" ORDER BY id LIMIT ").push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// Removes a lock. Returns whether there was one.
+pub async fn unlock(tx: &mut WriteTx, repo: RepoId, id: i64) -> Result<bool, StoreError> {
+    let done = sqlx::query("DELETE FROM lfs_locks WHERE repository_id = $1 AND id = $2")
+        .bind(repo)
+        .bind(id)
+        .execute(tx)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// The locks that hold one of `paths` (for the check of a push), at most `limit`.
+pub async fn locks_on_paths<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+    paths: &[String],
+    limit: u32,
+) -> Result<Vec<LfsLockRow>, StoreError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+        "SELECT ",
+        lock_columns!(),
+        " FROM lfs_locks WHERE repository_id = "
+    ));
+    query.push_bind(repo).push(" AND path IN (");
+    let mut separated = query.separated(", ");
+    for path in paths {
+        separated.push_bind(path.as_str());
+    }
+    query.push(") ORDER BY id LIMIT ").push_bind(i64::from(limit));
+    Ok(query.build_query_as().fetch_all(executor).await?)
+}
+
+/// How many locks a repository has.
+pub async fn lock_count<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    repo: RepoId,
+) -> Result<i64, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM lfs_locks WHERE repository_id = $1")
+            .bind(repo)
+            .fetch_one(executor)
+            .await?,
+    )
+}
+
+/// The repositories that hold at least one object.
+pub async fn repositories<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+) -> Result<Vec<RepoId>, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT DISTINCT repository_id FROM lfs_objects ORDER BY repository_id")
+            .fetch_all(executor)
+            .await?,
+    )
 }

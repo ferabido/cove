@@ -20,6 +20,7 @@ pub mod issue_planning;
 pub mod issue_templates;
 pub mod issues;
 pub mod jobs;
+pub mod lfs;
 pub mod mail;
 pub mod migrate;
 pub mod mirrors;
@@ -237,6 +238,13 @@ pub const MIRRORS: Toolset = Toolset {
     description: "Import a repository from a URL; migrate a project with its issues, pull requests and releases from Gitea, Forgejo, Gogs, GitHub or GitLab; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).",
 };
 
+/// `lfs`: Git LFS locks and objects (E19).
+pub const LFS: Toolset = Toolset {
+    name: "lfs",
+    title: "Git LFS",
+    description: "Git LFS of a repository: the file locks (list, break a lock), and the stored large objects with their sizes and the quota.",
+};
+
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
 /// (`Budget::DEFAULT`: 24 KiB, about 6,000 tokens).
 pub const BYTES_PER_TOKEN: usize = 4;
@@ -274,7 +282,8 @@ pub fn registry() -> Registry {
         .toolset(MIRRORS)
         .toolset(WIKI)
         .toolset(SOCIAL)
-        .toolset(PULLS_ADVANCED);
+        .toolset(PULLS_ADVANCED)
+        .toolset(LFS);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -286,6 +295,7 @@ pub fn registry() -> Registry {
     forks::register(&mut registry);
     mirrors::register(&mut registry);
     migrate::register(&mut registry);
+    lfs::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
     releases::register(&mut registry);
