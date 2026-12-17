@@ -138,6 +138,7 @@ pub async fn access(
         return Ok(GitAccess {
             actor,
             repository: granted,
+            wiki: false,
         });
     }
     git_auth::access(ctx, credentials, client, repo, need).await
