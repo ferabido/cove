@@ -85,6 +85,7 @@ pub(crate) fn routes() -> Router<Ctx> {
             post(delete_branch),
         )
         .route("/{owner}/{repo}/pulls/{number}/draft", post(draft))
+        .route("/{owner}/{repo}/pulls/{number}/revert", post(revert))
         .route("/{owner}/{repo}/pulls/{number}/auto-merge", post(auto_merge))
         .route(
             "/{owner}/{repo}/pulls/{number}/auto-merge/cancel",
@@ -596,6 +597,8 @@ pub(crate) struct MergeBox {
     pub(crate) can_auto_merge: bool,
     /// The schedule, when the pull request has one.
     pub(crate) auto_merge: Option<AutoMergeNote>,
+    /// The viewer may revert the merged pull request (E11.31).
+    pub(crate) can_revert: bool,
     /// The styles the schedule form offers: the value and the label; the default comes first.
     pub(crate) auto_styles: Vec<(&'static str, String)>,
 }
@@ -828,6 +831,7 @@ pub(crate) fn merge_box(
                 Mergeability::Conflict { .. } | Mergeability::Unrelated | Mergeability::Unavailable
             ),
         auto_merge: pull.auto_merge.as_ref().map(auto_merge_note),
+        can_revert: pull.pull_state == PullState::Merged && rights.can_merge && !header.archived,
         auto_styles: {
             let default = settings.map_or(MergeStyle::Merge, |s| s.default_style);
             let mut allowed: Vec<MergeStyle> =
@@ -951,6 +955,43 @@ async fn merge(
             refuse(&ctx, &user, &loc, text, files, total).await
         }
         Ok(_) => finish(&ctx, &user, &loc, Ok(Some("merge-box".to_owned())), None).await,
+        Err(error) => finish(&ctx, &user, &loc, Err(error), None).await,
+    }
+}
+
+async fn revert(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (Some(number), Some(_form)) = (parse_number(&number), Form::parse(&body)) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = path_of(&owner, &name, number);
+    let loc = Loc::new(&owner, &name, number, &path).wanting(Want::Pull);
+    let result = pulls::revert_pull_request(
+        &ctx,
+        user.actor(),
+        pulls::RevertPullRequest {
+            pull: pull_ref(&owner, &name, number),
+            onto: None,
+            new_branch: None,
+        },
+    )
+    .await;
+    match result {
+        Ok(pulls::PickOutcome::Picked(done)) => match done.pull_request {
+            Some(pull) => {
+                Redirect::to(&format!("/{owner}/{name}/pulls/{}", pull.issue.number)).into_response()
+            }
+            None => Redirect::to(&format!("/{owner}/{name}/src/branch/{}", done.branch)).into_response(),
+        },
+        Ok(pulls::PickOutcome::Conflicts { files, total }) => {
+            let text = i18n::t("pulls.revert_conflicts").into_owned();
+            refuse(&ctx, &user, &loc, text, files, total).await
+        }
+        Ok(_) => finish(&ctx, &user, &loc, Ok(None), None).await,
         Err(error) => finish(&ctx, &user, &loc, Err(error), None).await,
     }
 }

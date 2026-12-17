@@ -354,3 +354,76 @@ async fn suggestions_are_applied_in_one_commit_and_only_once() {
         .unwrap_err();
     assert_eq!(again["code"], "invalid", "{again}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn commits_and_merged_pull_requests_are_picked_and_reverted_as_branches() {
+    let w = start().await;
+    let side = w.commit("side", Some("main"), "Add b", &[("b.txt", "b\n")]).await;
+    let picked = w
+        .alice
+        .call(
+            "cherry_pick_commit",
+            json!({"repository": w.repo, "commit": side, "new_branch": "backport"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(picked["status"], "picked", "{picked}");
+    assert_eq!(picked["branch"], "backport");
+    assert_eq!(
+        picked["pull_request"]["head"]["branch"]
+            .as_str()
+            .unwrap_or("backport"),
+        "backport"
+    );
+
+    // Merge the pull request of `side`, then revert it.
+    let n = w.open("side").await;
+    // Let the mergeability job run.
+    for _ in 0..50 {
+        let pull = w
+            .alice
+            .call("get_pull_request", w.args(n, json!({})))
+            .await
+            .unwrap();
+        if pull["mergeable"] != json!("unknown") && pull["mergeable"] != json!("checking") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    w.alice
+        .call(
+            "merge_pull_request",
+            w.args(n, json!({"style": "squash", "confirm": format!("alice/app#{n}")})),
+        )
+        .await
+        .unwrap();
+    let reverted = w
+        .alice
+        .call("revert_pull_request", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(reverted["status"], "picked", "{reverted}");
+    let branch = reverted["branch"].as_str().unwrap().to_owned();
+    assert!(branch.starts_with("revert-"));
+    let gone = w
+        .alice
+        .call(
+            "read_file",
+            json!({"repository": w.repo, "path": "b.txt", "rev": branch}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(gone["code"], "invalid", "{gone}");
+
+    // A revert of the commit on a branch that has it works as well.
+    let refused = w
+        .alice
+        .call(
+            "revert_commit",
+            json!({"repository": w.repo, "commit": side, "onto": "backport", "open_pull_request": false,
+                   "new_branch": "again"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused["status"], "picked", "{refused}");
+}

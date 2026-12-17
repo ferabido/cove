@@ -343,6 +343,23 @@ the next tracking. Tool `apply_suggestions` (toolset `pulls_advanced`; `list_rev
 `suggestion`), button "Apply suggestion" under such a comment on the files tab. Tests:
 `tests/pulls_suggestions.rs`, `cove-mcp/tests/pulls_extras_tools.rs`, `cove-web/tests/pull_suggestions.rs`.
 
+## Revert and cherry-pick (E11.31)
+
+`pulls/pick.rs` over `cove_git::write::pick_commit` (`write/pick.rs`), no migration. A commit is applied
+(`cherry_pick`: `cherry_pick_tree`) or undone (`revert`: the library has no revert, so it is the three-way merge
+`merge_trees(base = commit, ours = target tip, theirs = the commit's parent)`) on the tip of a target branch,
+entirely in memory, and the result is a **new branch** with one commit on top of the tip. Nothing existing moves,
+so there is no expected-tip race; the new ref is created with an expected-absent transaction. A merge commit needs
+`mainline` (the parent, from 1, the changes are measured against), any other commit refuses one; a root commit
+cannot be picked. A conflict is the outcome `Conflicts` with the files and makes nothing; a change the target
+already has (or never had, for a revert) is `nothing_to_commit`. The default branch name is
+`cherry-pick-<7 hex>-<target>` / `revert-<7 hex>-<target>`, numbered from 2 when taken; a given name that is
+taken is `branch_exists`. A pull request from the new branch to the target is opened unless `open_pull_request`
+is false (a failure to open it leaves the branch). `revert_pull_request` reverts a merged pull request's merge
+commit (mainline 1 for a merge-style merge, none for squash and rebase results) with the title `Revert "<title>"`
+and the body `Reverts #<n>.`. Tools `cherry_pick_commit`, `revert_commit`, `revert_pull_request`; the web has a
+Revert button on a merged pull request and a "Cherry-pick or revert" form on the commit page (writers only).
+
 ## MCP toolset `reviews` (E11.13)
 
 `crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,

@@ -10,6 +10,7 @@
 //! |---|---|
 //! | `commit` | [`commit_files`](crate::RepoStorage::commit_files): create, update, delete and move files in one commit |
 //! | `patch` | [`check_patch`](crate::RepoStorage::check_patch) (dry run) and [`apply_patch`](crate::RepoStorage::apply_patch) |
+//! | `pick` | [`pick_commit`](crate::RepoStorage::pick_commit): cherry-pick or revert one commit onto a branch as a new branch |
 //! | `refs` | branches ([`create_branch`](crate::RepoStorage::create_branch), [`rename_branch`](crate::RepoStorage::rename_branch), [`delete_branch`](crate::RepoStorage::delete_branch)) and tags ([`create_tag`](crate::RepoStorage::create_tag), [`delete_tag`](crate::RepoStorage::delete_tag)) |
 //!
 //! Failures that the caller can act on are a [`WriteError`] (a branch that moved, a file that changed, a
@@ -18,6 +19,7 @@
 mod commit;
 mod merge;
 mod patch;
+mod pick;
 mod refs;
 
 pub use commit::{
@@ -28,6 +30,7 @@ pub use merge::{BranchUpdated, MergeBranches, MergeStyle, Merged, UpdateBranch, 
 pub use patch::{
     ApplyPatch, CheckPatch, Patch, PatchFile, PatchFileStatus, PatchReport, Patched, RejectedHunk,
 };
+pub use pick::{PickCommit, PickKind, Picked};
 pub use refs::{Annotation, CreateBranch, CreateTag, DeleteRef, RefChanged, RenameBranch};
 
 use crate::{GitError, ObjectId};

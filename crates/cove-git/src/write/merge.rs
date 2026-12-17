@@ -118,7 +118,7 @@ fn parse(repo: &rgit::Repository, hex: &str) -> Result<rgit::ObjectId, WriteErro
     rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| WriteError::InvalidInput)
 }
 
-fn conflicts_of(conflicts: &[rgit::MergeConflict]) -> WriteError {
+pub(super) fn conflicts_of(conflicts: &[rgit::MergeConflict]) -> WriteError {
     let mut paths: Vec<String> = conflicts.iter().map(|c| lossy(&c.path)).collect();
     paths.sort();
     paths.dedup();

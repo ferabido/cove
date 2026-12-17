@@ -42,6 +42,7 @@ mod create;
 mod hint;
 mod merge;
 pub mod mergeability;
+mod pick;
 mod query;
 mod recent;
 mod review_anchor;
@@ -78,6 +79,9 @@ pub use merge::{
     merge_pull_request, set_merge_settings,
 };
 pub use mergeability::{Mergeability, MergeabilityFailure};
+pub use pick::{
+    PickCommit, PickKind, PickOutcome, PickedBranch, RevertPullRequest, pick_commit, revert_pull_request,
+};
 pub use query::{
     CountPullRequests, DiffScope, ListPullCommits, ListPullRequests, ListedPullRequest, PullDiff,
     PullDiffRequest, PullStateFilter, ReviewFilter, count_pull_requests, get_pull_diff, list_pull_commits,
@@ -138,6 +142,8 @@ pub mod codes {
     pub const PULL_REQUEST_EXISTS: &str = "pull_request_exists";
     /// The pull request is merged or closed and cannot be changed this way.
     pub const NOT_OPEN: &str = "not_open";
+    /// The pull request is not merged (a revert needs the merge).
+    pub const NOT_MERGED: &str = "not_merged";
     /// The pull request is merged (it cannot be closed, reopened or merged again).
     pub const MERGED: &str = "merged";
     /// The pull request is a draft and cannot be merged.

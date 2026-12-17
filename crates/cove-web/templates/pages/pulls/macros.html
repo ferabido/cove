@@ -82,6 +82,9 @@
 <strong>{{ crate::i18n::t("pulls.merged_headline") }}</strong>
 {%- if let Some(at) = b.merged %} <span class="muted">{{ at }}</span>{% endif %}
 {%- if let Some((short, url)) = b.merge_commit %} <a href="{{ url }}"><code>{{ short }}</code></a>{% endif %}
+{%- if b.can_revert %}
+<form method="post" action="{{ b.base }}/revert" class="inline-form" id="revert-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit" id="revert-pull">{{ crate::i18n::t("pulls.revert") }}</button></form>
+{%- endif %}
 </div>
 {%- else if b.status == "closed" %}
 <div class="box-body merge-state" id="merge-closed">{{ m::icon("circle-x") }} <strong>{{ crate::i18n::t("pulls.closed_headline") }}</strong></div>

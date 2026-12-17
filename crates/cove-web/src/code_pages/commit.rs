@@ -18,12 +18,14 @@
 
 use askama::Template;
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::get;
-use cove_auth_web::Viewer;
+use axum::routing::{get, post};
+use cove_auth_web::{SignedInUser, Viewer};
 use cove_core::code::{self, CommitDetails, ContainingKind, DiffDetail, GetCommit, GetDiff, RevisionKind};
+use cove_core::pulls::{self, PickCommit, PickKind, PickOutcome};
 use cove_core::{Ctx, Error};
 use serde::Deserialize;
 
@@ -41,6 +43,7 @@ pub(crate) const MAX_PATCH_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/commit/{sha}", get(commit))
+        .route("/{owner}/{repo}/commit/{sha}/pick", post(pick))
         .route("/{owner}/{repo}/-/commit-refs/{sha}", get(refs_fragment))
 }
 
@@ -51,6 +54,9 @@ pub(crate) struct CommitQuery {
     /// Which parent of a merge commit to compare with (0-based; the first when absent).
     #[serde(default)]
     parent: String,
+    /// What a cherry-pick or revert of this commit ended in (a code), shown as a notice.
+    #[serde(default)]
+    pick: String,
 }
 
 fn parent_of(query: &CommitQuery) -> usize {
@@ -110,6 +116,18 @@ struct CommitPage {
     patch_url: String,
     containing_url: String,
     diff: DiffBlock,
+    /// The form that cherry-picks or reverts the commit (E11.31), for writers.
+    pick: Option<PickForm>,
+    /// The refusal of the last attempt.
+    pick_notice: Option<String>,
+}
+
+/// The form of a cherry-pick or revert.
+struct PickForm {
+    action: String,
+    merge: bool,
+    parents: usize,
+    default_branch: String,
 }
 
 #[derive(Template)]
@@ -203,6 +221,8 @@ async fn page(
 ) -> Response {
     let (owner, name) = (header.owner.clone(), header.name.clone());
     let repo = header.repo_ref();
+    let can_pick = header.can_write && !header.archived;
+    let default_branch = header.default_branch.clone();
     let commit = &details.commit;
     let opts = DiffOptions::from_query(&query.diff);
     let diff_input = |view| GetDiff {
@@ -293,6 +313,19 @@ async fn page(
         patch_url: format!("{base}/{}.patch{extra}", commit.id),
         containing_url: format!("/{owner}/{name}/-/commit-refs/{}", commit.id),
         diff: block,
+        pick: (can_pick && !commit.parents.is_empty()).then(|| PickForm {
+            action: format!("{base}/{}/pick", commit.id),
+            merge,
+            parents: commit.parents.len(),
+            default_branch: default_branch.clone(),
+        }),
+        pick_notice: match query.pick.as_str() {
+            "" => None,
+            "conflict" | "nothing_to_commit" | "branch_exists" | "invalid" => {
+                Some(i18n::t(&format!("commit.pick_{}", query.pick)).into_owned())
+            }
+            _ => Some(i18n::t("commit.pick_invalid").into_owned()),
+        },
     };
     finish(render(&page), Some(&etag(key, &commit.id)))
 }
@@ -503,5 +536,59 @@ mod tests {
         assert!(is_hex("abcd"));
         assert!(!is_hex("abc"));
         assert!(!is_hex("abcg"));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Cherry-pick and revert (E11.31)
+
+async fn pick(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, sha)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some(form) = crate::pages::issue_page::Form::parse(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if !is_hex(&sha) {
+        return not_found();
+    }
+    let kind = match form.get("action") {
+        "revert" => PickKind::Revert,
+        "cherry_pick" => PickKind::CherryPick,
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let back =
+        |code: &str| Redirect::to(&format!("/{owner}/{name}/commit/{sha}?pick={code}")).into_response();
+    let text = |key: &str| Some(form.get(key).trim().to_owned()).filter(|t| !t.is_empty());
+    let result = pulls::pick_commit(
+        &ctx,
+        user.actor(),
+        PickCommit {
+            repo: cove_core::repos::RepoRef::name(owner.clone(), name.clone()),
+            commit: sha.clone(),
+            kind,
+            onto: text("onto"),
+            new_branch: text("new_branch"),
+            mainline: form.get("mainline").parse().ok(),
+            open_pull_request: form.get("open_pull_request") == "1",
+            title: None,
+            body: None,
+        },
+    )
+    .await;
+    match result {
+        Ok(PickOutcome::Picked(done)) => match done.pull_request {
+            Some(pull) => {
+                Redirect::to(&format!("/{owner}/{name}/pulls/{}", pull.issue.number)).into_response()
+            }
+            None => Redirect::to(&format!("/{owner}/{name}/src/branch/{}", done.branch)).into_response(),
+        },
+        Ok(_) => back("conflict"),
+        Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
+        Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
+        Err(Error::Conflict { code }) => back(code),
+        Err(_) => back("invalid"),
     }
 }
