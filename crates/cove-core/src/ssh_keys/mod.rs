@@ -216,6 +216,27 @@ pub(crate) async fn add_key_from(
     })
 }
 
+/// The public keys of the user `name`, one per line, for `/<name>.keys` (Gitea's URL, E18.10). Public keys
+/// are public: no sign-in is needed, a disabled user's keys are not served. At most 1,000 keys.
+///
+/// Errors: `NotFound` (no such user, or a disabled one).
+pub async fn public_keys_of(ctx: &Ctx, name: &str) -> Result<Vec<String>, Error> {
+    let row = load_user(ctx, &UserRef::Name(name.to_owned())).await?;
+    if row.state == "disabled" {
+        return Err(Error::NotFound);
+    }
+    let rows = store::list_of_user(
+        ctx.store().reader(),
+        &ListKeys {
+            user: row.id,
+            after: None,
+            limit: 1000,
+        },
+    )
+    .await?;
+    Ok(rows.into_iter().map(|r| r.public_key).collect())
+}
+
 /// The fingerprint of a public key line, `None` when it is no acceptable key.
 pub(crate) fn fingerprint_of_line(line: &str) -> Option<String> {
     parse::parse_line(line).ok().map(|parsed| parsed.fingerprint())

@@ -81,3 +81,14 @@ not read either; unpack it and give the data directory.
 - The dry run reads and checks and writes nothing; the report lists counts found and counts created, and notes.
 
 Test: `crates/cove-test/tests/gitea_import.rs` (fixture database, sign-in with the old password, second run).
+
+## URL compatibility (E18.10)
+
+The page URLs of rgit-cove follow Gitea's shapes from the start (`src/branch|tag|commit/...`, `raw/...`,
+`commits/branch|tag|commit/...`, `commit/<sha>[.diff|.patch]`, `issues/<n>`, `pulls/<n>`, `releases`,
+`releases/tag/<tag>`, `releases/download/<tag>/<file>`, `archive/<ref>.zip|.tar.gz`, `compare/a...b`, clone URLs
+`<owner>/<repo>.git`). E18.10 adds the shapes that were missing: `/<user>.keys` (public SSH keys, plain text),
+`/<user>.gpg` (empty: no GPG keys are stored), `/user/avatar/<name>/<size>` (redirect to `/-/avatar/<name>`)
+and `/avatar/<hash>`, `/avatars/<hash>` (the identicon of the hash; migrated pictures do not carry Gitea's
+hashes). The list of links is `crates/cove-test/fixtures/links/gitea.txt` (path, expected status), run by
+`crates/cove-test/tests/gitea_links.rs`; a new Gitea shape is added there first.

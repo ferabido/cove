@@ -11,7 +11,13 @@ use cove_core::users::{self, UserRef};
 use cove_core::{Actor, Ctx, Error};
 
 pub(crate) fn routes() -> Router<Ctx> {
-    Router::new().route("/-/avatar/{name}", get(serve))
+    Router::new()
+        .route("/-/avatar/{name}", get(serve))
+        // Gitea's shapes (E18.10): by name and size, and by a hash that the migrated pictures do not
+        // carry, which gets the identicon of that hash.
+        .route("/user/avatar/{name}/{size}", get(gitea_by_name))
+        .route("/avatar/{hash}", get(gitea_by_hash))
+        .route("/avatars/{hash}", get(gitea_by_hash))
 }
 
 /// The URL of a user's avatar; `version` (the upload time) changes it when the picture changes.
@@ -20,6 +26,26 @@ pub(crate) fn url(name: &str, version: Option<i64>) -> String {
         Some(version) => format!("/-/avatar/{name}?v={version}"),
         None => format!("/-/avatar/{name}"),
     }
+}
+
+async fn gitea_by_name(Path((name, _size)): Path<(String, String)>) -> Response {
+    axum::response::Redirect::temporary(&url(&name, None)).into_response()
+}
+
+async fn gitea_by_hash(Path(hash): Path<String>) -> Response {
+    let hash: String = hash
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(64)
+        .collect();
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        identicon(&hash.to_lowercase()),
+    )
+        .into_response()
 }
 
 async fn serve(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response {
@@ -66,7 +92,7 @@ fn pseudo_random_bytes(seed: &str) -> [u8; 16] {
 /// The identicon of `seed`: the same seed always gives the same picture.
 pub(crate) fn identicon(seed: &str) -> String {
     let hash = pseudo_random_bytes(seed);
-    let hue = (u16::from(hash[0]) * 360 / 256) % 360;
+    let hue = (u32::from(hash[0]) * 360 / 256) % 360;
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 5 5\" shape-rendering=\"crispEdges\">\
          <rect width=\"5\" height=\"5\" fill=\"hsl({hue} 25% 94%)\"/>\

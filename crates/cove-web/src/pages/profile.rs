@@ -136,6 +136,34 @@ async fn profile(
     Query(query): Query<ProfileQuery>,
     OriginalUri(uri): OriginalUri,
 ) -> Response {
+    // Gitea's `/<name>.keys` and `/<name>.gpg` (E18.10): plain text, no sign-in. User names may contain
+    // dots, so a user with such a name still has the page; the suffix is tried only when no user has it.
+    if let Some((user, suffix)) = name.rsplit_once('.')
+        && matches!(suffix, "keys" | "gpg")
+        && matches!(
+            users::get_user(&ctx, &cove_core::Actor::Anonymous, UserRef::Name(name.clone())).await,
+            Err(Error::NotFound)
+        )
+    {
+        let body = match suffix {
+            "keys" => match cove_core::ssh_keys::public_keys_of(&ctx, user).await {
+                Ok(keys) => keys.join("\n") + if keys.is_empty() { "" } else { "\n" },
+                Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+            // No GPG keys are stored; Gitea answers an empty body for a user without any.
+            _ => match users::get_user(&ctx, &cove_core::Actor::Anonymous, UserRef::Name(user.to_owned()))
+                .await
+            {
+                Ok(_) => String::new(),
+                Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+        };
+        return (
+            [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            body,
+        )
+            .into_response();
+    }
     let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
     let user = match users::get_user(&ctx, viewer.actor(), UserRef::Name(name.clone())).await {
         Ok(user) => user,
