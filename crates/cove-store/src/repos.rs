@@ -606,7 +606,7 @@ pub async fn set_archived(
         "UPDATE repositories SET is_archived = $2, archived_at = $3, updated_at = $4 WHERE id = $1",
     )
     .bind(id)
-    .bind(archived_at.is_some())
+    .bind(flag(archived_at.is_some()))
     .bind(archived_at)
     .bind(now)
     .execute(tx)

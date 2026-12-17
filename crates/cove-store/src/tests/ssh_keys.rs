@@ -30,7 +30,9 @@ async fn a_fingerprint_exists_once_for_user_keys_and_deploy_keys() {
     ssh_keys::insert_user_key(&mut tx, &key(alice, "SHA256:one"))
         .await
         .unwrap();
+    tx.savepoint().await.unwrap();
     let again = ssh_keys::insert_user_key(&mut tx, &key(bob, "SHA256:one")).await;
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(matches!(again, Err(StoreError::Conflict { .. })), "{again:?}");
     tx.commit().await.unwrap();
 
@@ -45,7 +47,9 @@ async fn a_fingerprint_exists_once_for_user_keys_and_deploy_keys() {
     .await
     .unwrap();
     assert!(ssh_keys::fingerprint_taken(&mut tx, "SHA256:two").await.unwrap());
+    tx.savepoint().await.unwrap();
     let clash = ssh_keys::insert_user_key(&mut tx, &key(bob, "SHA256:two")).await;
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(matches!(clash, Err(StoreError::Conflict { .. })), "{clash:?}");
     // The lookup of user keys does not find the deploy key.
     assert!(

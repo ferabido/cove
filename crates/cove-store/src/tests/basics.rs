@@ -55,6 +55,7 @@ async fn connections_are_configured() {
     store.close().await;
 }
 
+#[cfg(not(feature = "pg-store"))]
 #[tokio::test]
 async fn readers_cannot_write() {
     let (store, _dir) = open_temp().await;
@@ -72,11 +73,13 @@ async fn errors_are_typed() {
     set(&store, "k", "v").await;
 
     let mut tx = store.write().await.unwrap();
+    tx.savepoint().await.unwrap();
     let duplicate = sqlx::query("INSERT INTO meta (key, value, updated_at) VALUES ('k', 'w', 0)")
         .execute(&mut tx)
         .await
         .map_err(StoreError::from)
         .unwrap_err();
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(duplicate.is_conflict(), "{duplicate:?}");
 
     let missing = sqlx::query_scalar::<_, String>("SELECT value FROM meta WHERE key = 'missing'")
@@ -86,11 +89,13 @@ async fn errors_are_typed() {
         .unwrap_err();
     assert!(missing.is_not_found(), "{missing:?}");
 
+    tx.savepoint().await.unwrap();
     let null = sqlx::query("INSERT INTO meta (key, value, updated_at) VALUES ('n', NULL, 0)")
         .execute(&mut tx)
         .await
         .map_err(StoreError::from)
         .unwrap_err();
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(matches!(null, StoreError::Constraint { .. }), "{null:?}");
 
     sqlx::raw_sql(

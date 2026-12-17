@@ -145,11 +145,13 @@ async fn constraints_hold() {
 
     // Unknown object formats and visibilities are refused.
     let mut tx = store.write().await.unwrap();
+    tx.savepoint().await.unwrap();
     let result = sqlx::query("UPDATE repositories SET object_format = 'md5' WHERE id = $1")
         .bind(id)
         .execute(&mut tx)
         .await;
     assert!(result.is_err());
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(matches!(
         repos::set_visibility(&mut tx, id, "secret", Timestamp::UNIX_EPOCH).await,
         Err(StoreError::Constraint { .. })
@@ -510,14 +512,18 @@ async fn collaborators_are_stored_once_per_repository_and_user() {
     collaborate(&store, id, bob, "write").await;
 
     let mut tx = store.write().await.unwrap();
+    tx.savepoint().await.unwrap();
     assert!(matches!(
         collaborators::insert(&mut tx, id, bob, "admin", Timestamp::UNIX_EPOCH).await,
         Err(StoreError::Conflict { .. })
     ));
+    tx.rollback_to_savepoint().await.unwrap();
+    tx.savepoint().await.unwrap();
     assert!(matches!(
         collaborators::insert(&mut tx, RepoId::new(999), bob, "read", Timestamp::UNIX_EPOCH).await,
         Err(StoreError::ForeignKey { .. })
     ));
+    tx.rollback_to_savepoint().await.unwrap();
     assert!(matches!(
         collaborators::insert(&mut tx, id, alice, "owner", Timestamp::UNIX_EPOCH).await,
         Err(StoreError::Constraint { .. })
