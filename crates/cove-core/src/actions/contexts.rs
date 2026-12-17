@@ -52,6 +52,10 @@ pub struct EventFacts {
     pub actor: String,
     /// The message of the commit.
     pub commit_message: String,
+    /// More of `github.event` (an object): the issue, comment, release, ... of the other events.
+    pub extra: Value,
+    /// The inputs of a `workflow_dispatch` (an object), else `null`.
+    pub inputs: Value,
 }
 
 /// Which run and job a context is for.
@@ -162,8 +166,25 @@ fn event_payload(ctx: &Ctx, repo: &RepoFacts, event: &EventFacts) -> Value {
             "repository": repository,
             "sender": sender,
         })
+    } else if !matches!(event.name.as_str(), "push" | "create" | "delete") {
+        let mut payload = Map::new();
+        if let Some(action) = &event.action {
+            payload.insert("action".into(), json!(action));
+        }
+        if event.name == "workflow_dispatch" {
+            payload.insert("inputs".into(), event.inputs.clone());
+            payload.insert("ref".into(), json!(event.git_ref));
+        }
+        if let Value::Object(extra) = &event.extra {
+            for (key, value) in extra {
+                payload.insert(key.clone(), value.clone());
+            }
+        }
+        payload.insert("repository".into(), repository);
+        payload.insert("sender".into(), sender);
+        Value::Object(payload)
     } else {
-        json!({
+        let mut payload = json!({
             "ref": event.git_ref,
             "before": event.before.clone().unwrap_or_else(|| "0".repeat(40)),
             "after": event.sha,
@@ -172,6 +193,12 @@ fn event_payload(ctx: &Ctx, repo: &RepoFacts, event: &EventFacts) -> Value {
             "repository": repository,
             "pusher": sender,
             "sender": sender,
-        })
+        });
+        if let (Value::Object(extra), Some(map)) = (&event.extra, payload.as_object_mut()) {
+            for (key, value) in extra {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+        payload
     }
 }

@@ -432,6 +432,8 @@ async fn a_run_that_needs_approval_waits_for_it() {
             pull_title: String::new(),
             actor: "mallory".into(),
             commit_message: "x".into(),
+            extra: serde_json::Value::Null,
+            inputs: serde_json::Value::Null,
         };
         (repo, event)
     };
@@ -445,6 +447,7 @@ async fn a_run_that_needs_approval_waits_for_it() {
             need_approval: true,
             changed: None,
             compare_base: None,
+            only_file: None,
         },
     )
     .await

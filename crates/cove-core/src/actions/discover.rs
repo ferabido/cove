@@ -197,7 +197,12 @@ pub fn plan_event(
                 base_branch: &event.base_ref,
                 changed,
             }),
-            _ => false,
+            "schedule" => event
+                .action
+                .as_deref()
+                .is_some_and(|cron| workflow.cron_entries().iter().any(|c| c == cron)),
+            "workflow_dispatch" => workflow.dispatch_trigger().is_some(),
+            other => workflow.is_triggered_by_activity(other, event.action.as_deref().unwrap_or("")),
         };
         if !triggered {
             continue;
@@ -205,7 +210,7 @@ pub fn plan_event(
         let context = PlanContext {
             github: github.clone(),
             vars: vars.clone(),
-            inputs: Value::Null,
+            inputs: event.inputs.clone(),
         };
         match workflow.plan(&context) {
             Ok(plan) => out.runs.push(PlannedRun {

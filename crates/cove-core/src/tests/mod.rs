@@ -1,6 +1,7 @@
 //! Tests of the services against temporary databases.
 
 mod account_deletion;
+mod actions_events;
 mod actions_results;
 mod actions_runners;
 mod actions_runs;

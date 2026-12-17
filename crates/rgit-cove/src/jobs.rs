@@ -78,6 +78,19 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         },
     );
     registry.register(
+        cove_core::actions::events::SCHEDULE_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // The `schedule` triggers that are due.
+            match cove_core::actions::events::run_due_schedules(&ctx).await {
+                Ok(started) => {
+                    tracing::debug!(started, "actions schedules finished");
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
+    registry.register(
         cove_core::actions::cleanup::CLEANUP_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Expired artifacts, unfinished uploads and unused cache entries.
@@ -287,6 +300,12 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
         ACTIONS_REAP_TICK,
     ));
     // Actions (E22.8, E22.9): expired artifacts, unfinished uploads, unused cache entries.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::actions::events::SCHEDULE_JOB)
+            .unique(cove_core::actions::events::SCHEDULE_JOB)
+            .max_attempts(1),
+        ACTIONS_REAP_TICK,
+    ));
     schedules.push(Schedule::every(
         NewJob::new(cove_core::actions::cleanup::CLEANUP_JOB)
             .unique(cove_core::actions::cleanup::CLEANUP_JOB)

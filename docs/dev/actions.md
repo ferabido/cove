@@ -228,3 +228,25 @@ returns is signed (the toolkit downloads it without headers).
   first, also when a reservation would not fit; one entry above the limit is refused), `cache_retention_days`
   without use (default 7), reservations not committed within an hour. The scheduled job `actions.cleanup`
   does it.
+
+## Further triggers (E22.10)
+
+`actions/events.rs` (the run tracker calls `on_event` for every event, `RunTracker::handle` keeps push and
+pull request) and `workflow/trigger.rs`, `workflow/cron.rs`.
+
+| Trigger | When | Runs at |
+|---|---|---|
+| `workflow_dispatch` | `events::dispatch_workflow` (write access to the code); the inputs are checked against the `inputs:` of the workflow (`required`, `choice` options, `boolean`, `number`, unknown names refused) and fill the `inputs` context and `github.event.inputs` | the chosen branch or tag, default branch |
+| `schedule` | cron entries of the workflows on the default branch, read into `action_schedules` when the default branch moves; the job `actions.schedule` (every minute) starts the due ones | default branch head |
+| `issues` | `opened`, `reopened`, `closed`, `labeled`, `unlabeled` (plain issues; pull requests have their own events) | default branch head |
+| `issue_comment` | `created` (issues and pull requests) | default branch head |
+| `pull_request_review` | `submitted` (`github.event.review.state`) | head of the pull request; a pull request from a fork waits for approval |
+| `release` | `published` (not for drafts) | the tag |
+| `create`, `delete` | a branch or tag was created (push with no old value) or deleted | the new reference; the default branch for `delete` |
+| `fork` | the repository was forked, in the parent | default branch head |
+
+`types:` filters the activities; without it every activity of the event fires. Cron: five fields, UTC,
+lists, ranges, steps, month and weekday names, `@daily` and friends (`Cron::parse`); a schedule that is more
+than ten minutes late when the job sees it (the instance was down) is moved on, not run, and a cron entry
+the parser rejects never fires. Not supported: the `label` event (label definitions) and `workflow_run`;
+reusable workflows (`workflow_call`) are not expanded: a job with `uses:` is left out of the plan (open point).

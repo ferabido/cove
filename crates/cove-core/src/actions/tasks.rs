@@ -362,6 +362,8 @@ pub(crate) fn event_of_run(run: &store::RunRow) -> Result<EventFacts, Error> {
         pull_title: text("pull_title"),
         actor: text("actor"),
         commit_message: text("commit_message"),
+        extra: v["extra"].clone(),
+        inputs: v["inputs"].clone(),
     })
 }
 

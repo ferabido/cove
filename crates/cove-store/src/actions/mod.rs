@@ -10,6 +10,7 @@ pub mod config;
 pub mod logs;
 pub mod runners;
 pub mod runs;
+pub mod schedules;
 
 use sqlx::Executor;
 use sqlx::sqlite::Sqlite;
