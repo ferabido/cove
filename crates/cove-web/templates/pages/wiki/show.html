@@ -8,6 +8,7 @@
 {%- endif %}
 <div class="page-header"><h2>{% if let Some(page) = page %}{{ page.title }}{% else %}{{ crate::i18n::t("wiki.heading") }}{% endif %}</h2>
 <div class="cluster">
+{%- if let Some(page) = page %}<a class="btn btn-sm" href="{{ page.history_url }}" id="wiki-history">{{ m::icon_sm("history") }}{{ crate::i18n::t("wiki.history") }}</a>{%- endif %}
 <a class="btn btn-sm" href="{{ pages_url }}" id="wiki-pages">{{ m::icon_sm("file") }}{{ crate::i18n::t("wiki.pages") }}</a>
 {%- if can_write %}
 <a class="btn btn-sm" href="{{ new_url }}" id="wiki-new">{{ m::icon_sm("plus") }}{{ crate::i18n::t("wiki.new_page") }}</a>

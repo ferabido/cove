@@ -16,7 +16,8 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::{SignedInUser, Viewer};
 use cove_core::wiki::{
-    self, DeletePage, GetPage, ListPages, UploadAsset, WikiPage, WriteMode, WritePage, canonical_name,
+    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RevertPage, UploadAsset, WikiPage,
+    WriteMode, WritePage, canonical_name,
 };
 use cove_core::{Ctx, Error, PageRequest};
 use serde::Deserialize;
@@ -46,6 +47,10 @@ pub(crate) fn routes() -> Router<Ctx> {
             post(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
         )
         .route("/{owner}/{repo}/wiki/_preview", post(preview))
+        .route("/{owner}/{repo}/wiki/_history/{*page}", get(history))
+        .route("/{owner}/{repo}/wiki/_compare/{*page}", get(compare))
+        .route("/{owner}/{repo}/wiki/_revision/{commit}/{*page}", get(revision))
+        .route("/{owner}/{repo}/wiki/_revert/{*page}", post(revert))
         .route("/{owner}/{repo}/wiki/raw/{*path}", get(raw))
         .route("/{owner}/{repo}/wiki/{*page}", get(show))
 }
@@ -83,7 +88,7 @@ async fn can_write(ctx: &Ctx, viewer: &Viewer, header: &RepoHeader) -> bool {
 
 fn done_text(key: &str) -> Option<String> {
     match key {
-        "created" | "updated" | "deleted" | "unchanged" => {
+        "created" | "updated" | "deleted" | "unchanged" | "reverted" => {
             Some(i18n::t(&format!("wiki.done_{key}")).into_owned())
         }
         _ => None,
@@ -99,6 +104,7 @@ struct PageView {
     html: String,
     edit_url: String,
     delete_url: String,
+    history_url: String,
     last_edit: Option<String>,
 }
 
@@ -112,6 +118,11 @@ fn view(header: &RepoHeader, page: &WikiPage) -> PageView {
         html,
         edit_url: format!(
             "{}/_edit/{}",
+            base(&header.owner, &header.name),
+            enc_path(&page.name)
+        ),
+        history_url: format!(
+            "{}/_history/{}",
             base(&header.owner, &header.name),
             enc_path(&page.name)
         ),
@@ -819,4 +830,322 @@ async fn preview(
         .html()
         .to_owned();
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+}
+
+// ---------------------------------------------------------------------------------------------------
+// History (E17.3)
+
+struct RevisionRow {
+    short: String,
+    summary: String,
+    author: String,
+    when: String,
+    view_url: String,
+    compare_url: String,
+}
+
+fn short(commit: &str) -> String {
+    commit.chars().take(8).collect()
+}
+
+fn revision_row(owner: &str, repo: &str, name: &str, r: &wiki::WikiRevision) -> RevisionRow {
+    let seconds = r.time.map(|t| t.as_unix_millis() / 1000);
+    RevisionRow {
+        short: short(&r.commit),
+        summary: r.summary.clone(),
+        author: r.author_name.clone(),
+        when: seconds.map(i18n::ago).unwrap_or_default(),
+        view_url: format!("{}/_revision/{}/{}", base(owner, repo), r.commit, enc_path(name)),
+        compare_url: format!(
+            "{}/_compare/{}?to={}",
+            base(owner, repo),
+            enc_path(name),
+            r.commit
+        ),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "pages/wiki/history.html")]
+struct HistoryPage {
+    shell: Shell,
+    repo: RepoHeader,
+    title: String,
+    page_url: String,
+    rows: Vec<RevisionRow>,
+    next_url: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct HistoryQuery {
+    #[serde(default)]
+    cursor: String,
+}
+
+async fn history(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, repo, page)): Path<(String, String, String)>,
+    Query(query): Query<HistoryQuery>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let header = match header_for(&ctx, &viewer, &owner, &repo, &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    let Ok(name) = canonical_name(&page) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let request = match query.cursor.parse::<cove_core::Cursor>() {
+        Ok(cursor) if !cursor.as_str().is_empty() => PageRequest::after(cursor).with_limit(30),
+        _ => PageRequest::first().with_limit(30),
+    };
+    let list = match wiki::history(
+        &ctx,
+        viewer.actor(),
+        ListRevisions {
+            repo: header.repo_ref(),
+            name: name.clone(),
+            page: request,
+        },
+    )
+    .await
+    {
+        Ok(list) => list,
+        Err(error) => return repo_header::failure(&error, &path),
+    };
+    let next_url = list.next_cursor.map(|cursor| {
+        let query = serde_urlencoded::to_string([("cursor", cursor.as_str())]).unwrap_or_default();
+        format!("{}/_history/{}?{query}", base(&owner, &repo), enc_path(&name))
+    });
+    render(&HistoryPage {
+        shell: Shell::new(&ctx, &viewer, &path, "").await,
+        title: wiki::title_of(&name),
+        page_url: page_url(&owner, &repo, &name),
+        rows: list
+            .items
+            .iter()
+            .map(|r| revision_row(&owner, &repo, &name, r))
+            .collect(),
+        next_url,
+        repo: header,
+    })
+}
+
+struct DiffRow {
+    class: &'static str,
+    sign: &'static str,
+    text: String,
+}
+
+#[derive(Template)]
+#[template(path = "pages/wiki/compare.html")]
+struct ComparePage {
+    shell: Shell,
+    repo: RepoHeader,
+    title: String,
+    history_url: String,
+    from: Option<String>,
+    to: String,
+    insertions: usize,
+    deletions: usize,
+    rows: Vec<DiffRow>,
+}
+
+#[derive(Default, Deserialize)]
+struct CompareQuery {
+    #[serde(default)]
+    from: String,
+    #[serde(default)]
+    to: String,
+}
+
+async fn compare(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, repo, page)): Path<(String, String, String)>,
+    Query(query): Query<CompareQuery>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    use cove_core::code::LineKind;
+    let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let header = match header_for(&ctx, &viewer, &owner, &repo, &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    let Ok(name) = canonical_name(&page) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let compared = match wiki::compare_revisions(
+        &ctx,
+        viewer.actor(),
+        CompareRevisions {
+            repo: header.repo_ref(),
+            name: name.clone(),
+            from: Some(query.from).filter(|f| !f.is_empty()),
+            to: Some(query.to).filter(|t| !t.is_empty()),
+        },
+    )
+    .await
+    {
+        Ok(compared) => compared,
+        Err(Error::Invalid { .. }) => return StatusCode::NOT_FOUND.into_response(),
+        Err(error) => return repo_header::failure(&error, &path),
+    };
+    let mut rows = Vec::new();
+    if let Some(file) = &compared.file {
+        for hunk in file.hunks.iter().flatten() {
+            rows.push(DiffRow {
+                class: "hunk",
+                sign: "",
+                text: format!(
+                    "@@ -{},{} +{},{} @@ {}",
+                    hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines, hunk.heading
+                ),
+            });
+            for line in &hunk.lines {
+                let (class, sign) = match line.kind {
+                    LineKind::Addition => ("add", "+"),
+                    LineKind::Deletion => ("del", "-"),
+                    LineKind::Context => ("ctx", " "),
+                    LineKind::NoNewline => ("ctx", "\\"),
+                };
+                rows.push(DiffRow {
+                    class,
+                    sign,
+                    text: line.text.clone(),
+                });
+            }
+        }
+    }
+    let (insertions, deletions) = compared
+        .file
+        .as_ref()
+        .map_or((0, 0), |f| (f.insertions.unwrap_or(0), f.deletions.unwrap_or(0)));
+    render(&ComparePage {
+        shell: Shell::new(&ctx, &viewer, &path, "").await,
+        title: wiki::title_of(&name),
+        history_url: format!("{}/_history/{}", base(&owner, &repo), enc_path(&name)),
+        from: compared.from.as_deref().map(short),
+        to: short(&compared.to),
+        insertions,
+        deletions,
+        rows,
+        repo: header,
+    })
+}
+
+#[derive(Template)]
+#[template(path = "pages/wiki/revision.html")]
+struct RevisionPage {
+    shell: Shell,
+    repo: RepoHeader,
+    title: String,
+    commit: String,
+    short: String,
+    html: String,
+    can_write: bool,
+    revert_url: String,
+    history_url: String,
+    page_url: String,
+    compare_url: String,
+}
+
+async fn revision(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, repo, commit, page)): Path<(String, String, String, String)>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let header = match header_for(&ctx, &viewer, &owner, &repo, &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    let found = match wiki::get_page(
+        &ctx,
+        viewer.actor(),
+        GetPage {
+            repo: header.repo_ref(),
+            name: page,
+            revision: Some(commit.clone()),
+        },
+    )
+    .await
+    {
+        Ok(found) => found,
+        Err(Error::Invalid { .. }) => return StatusCode::NOT_FOUND.into_response(),
+        Err(error) => return repo_header::failure(&error, &path),
+    };
+    let html = super::markup::render_wiki(&owner, &repo, Some(&found.sha), &found.content)
+        .html()
+        .to_owned();
+    let writes = can_write(&ctx, &viewer, &header).await;
+    render(&RevisionPage {
+        shell: Shell::new(&ctx, &viewer, &path, "").await,
+        title: found.title,
+        short: short(&commit),
+        html,
+        can_write: writes,
+        revert_url: format!("{}/_revert/{}", base(&owner, &repo), enc_path(&found.name)),
+        history_url: format!("{}/_history/{}", base(&owner, &repo), enc_path(&found.name)),
+        page_url: page_url(&owner, &repo, &found.name),
+        compare_url: format!(
+            "{}/_compare/{}?to={commit}",
+            base(&owner, &repo),
+            enc_path(&found.name)
+        ),
+        commit,
+        repo: header,
+    })
+}
+
+async fn revert(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, repo, page)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    #[derive(Deserialize, Default)]
+    struct Form {
+        #[serde(default)]
+        revision: String,
+    }
+    let Ok(form) = serde_urlencoded::from_bytes::<Form>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = format!("{}/_revert/{}", base(&owner, &repo), enc_path(&page));
+    let header = match header_for(&ctx, user.viewer(), &owner, &repo, &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    match wiki::revert_page(
+        &ctx,
+        user.actor(),
+        RevertPage {
+            repo: header.repo_ref(),
+            name: page,
+            revision: form.revision,
+            message: None,
+            expected_sha: None,
+        },
+    )
+    .await
+    {
+        Ok(done) => {
+            let what = if done.commit.is_some() {
+                "reverted"
+            } else {
+                "unchanged"
+            };
+            Redirect::to(&format!(
+                "{}?done={what}",
+                page_url(&owner, &repo, &done.page.name)
+            ))
+            .into_response()
+        }
+        Err(Error::Invalid { .. }) => StatusCode::BAD_REQUEST.into_response(),
+        Err(error) => repo_header::failure(&error, &path),
+    }
 }

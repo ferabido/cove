@@ -74,3 +74,19 @@ The editor is the Markdown editor of M30 (`layout/editor.html`, macro `editor_wi
 Rendering is `markup::render_wiki`: `wiki::expand_links`, then the renderer in document mode with the base
 `/{owner}/{repo}/wiki`, so `/Page-name` links and `/images/x.png` pictures resolve against the wiki. The
 render cache is keyed by repository and blob id.
+
+## History (E17.3)
+
+`wiki/history.rs`. A revision of a page is a commit of the wiki that changed the page's file (the log
+follows renames; a deleted page keeps its revisions).
+
+| Function | Does |
+|---|---|
+| `history` | the revisions of a page, newest first, paged by a cursor that carries the log position and the page name |
+| `compare_revisions` | the change of the page between two commits (`from` defaults to the parent of `to`, `to` to `HEAD`) as a `DiffFile` with hunks; `WikiComparison::unified()` gives the diff text |
+| `revert_page` | restores the text a page had at a commit as a new commit (`PageReverted` event, `from` is the restored commit); a deleted page is created again; the same text commits nothing; `expected_sha` guards the current page |
+| `get_page` with `revision` | the old text itself |
+
+MCP: `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`. Web: `/wiki/_history/{name}`,
+`/wiki/_compare/{name}?from=&to=`, `/wiki/_revision/{commit}/{name}` (the old text, with a restore button for
+writers) and `POST /wiki/_revert/{name}`.

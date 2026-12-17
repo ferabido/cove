@@ -1,0 +1,21 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf2("wiki.revision_title", "page", title, "commit", short) }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="alert" role="status" id="wiki-old">{{ m::icon("history") }}<div>{{ crate::i18n::tf("wiki.old_text", "commit", short) }}</div></div>
+<div class="page-header"><h2>{{ title }}</h2>
+<div class="cluster">
+<a class="btn btn-sm" href="{{ page_url }}">{{ crate::i18n::t("wiki.back_to_page") }}</a>
+<a class="btn btn-sm" href="{{ history_url }}">{{ crate::i18n::t("wiki.history") }}</a>
+<a class="btn btn-sm" href="{{ compare_url }}" id="wiki-compare">{{ crate::i18n::t("wiki.compare") }}</a>
+</div></div>
+<article class="box box-body markdown" id="wiki-page">{{ html|safe }}</article>
+{%- if can_write %}
+<form method="post" action="{{ revert_url }}" class="form" id="wiki-revert">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="revision" value="{{ commit }}">
+<div class="form-actions"><button class="btn btn-primary" type="submit" id="revert">{{ crate::i18n::t("wiki.revert") }}</button></div>
+</form>
+{%- endif %}
+{% endblock %}

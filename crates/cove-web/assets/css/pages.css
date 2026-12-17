@@ -695,3 +695,7 @@ kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1
 @media (min-width: 60rem) {
   .wiki-layout:has(.wiki-side) { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
+.wiki-diff { overflow-x: auto; white-space: pre; font-family: var(--font-mono, monospace); }
+.wiki-diff .diff-add { background: color-mix(in srgb, var(--success, #2da44e) 18%, transparent); }
+.wiki-diff .diff-del { background: color-mix(in srgb, var(--danger, #cf222e) 18%, transparent); }
+.wiki-diff .diff-hunk { color: var(--muted, #6e7781); }
