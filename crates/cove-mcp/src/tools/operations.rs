@@ -70,7 +70,8 @@ pub const LIST_FIXED_SETTINGS: ToolSpec = ToolSpec {
     effect: Effect::Read,
     open_world: false,
     scopes: READ_SCOPES,
-    budget: Budget::DEFAULT,
+    // One unpaged list of every setting fixed at start (database and object storage included).
+    budget: Budget(48 * 1024),
 };
 
 /// `get_recent_log_entries`.

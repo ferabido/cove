@@ -6579,7 +6579,7 @@ The settings of the configuration file, the environment and the command line (li
 
 - Effect: read-only
 - Token scopes: `read:admin`
-- Output budget: 24 KiB
+- Output budget: 48 KiB
 
 Arguments:
 
