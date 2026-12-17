@@ -2303,3 +2303,11 @@ latest = "Latest commit"
 commit_frequency = "Commits per week"
 code_frequency = "Lines added and removed per week"
 graph = "Commit graph"
+
+[template]
+use = "Use this template"
+title = "Create a repository from this template"
+text = "The new repository gets the files of the template. Variables such as $REPO_NAME in the files named by .gitea/template are replaced."
+git_content = "Copy the files of the default branch"
+topics = "Copy the topics"
+create = "Create repository"

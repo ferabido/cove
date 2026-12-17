@@ -81,3 +81,19 @@ as the feeds apply, so private repositories and private activity are not counted
 - URLs: `/-/feeds/{name}.atom|rss`, `/{owner}/{repo}/feeds/{commits|releases|issues}.atom|rss`. These differ
   from Gitea's `/{user}.atom` to stay clear of the profile route.
 - Feed texts are English; no MCP tool (feeds are for readers, the lists have tools already).
+
+## Template repositories (E17.10)
+
+- `cove_core::templates::generate_from_template` makes a repository from one with `is_template`. It reads the
+  template's default branch through `list_directory` and `read_raw` with the acting user's rights (so an
+  unreadable template is `NotFound`), creates the repository, and writes one commit
+  ("Initial commit from template ...") with `commit_files`. A failure after the creation deletes the new
+  repository again. Limits: 5000 files, 64 MiB, 32 directory levels.
+- `.gitea/template` lists glob patterns (`*` without `/`, `**` with, `?`; `#` comments). Only matching
+  files have text content and path expanded; binary files and links are copied unchanged.
+- Variables as in Gitea: `REPO_NAME`, `TEMPLATE_NAME`, `REPO_OWNER`, `TEMPLATE_OWNER`, `REPO_DESCRIPTION`,
+  `TEMPLATE_DESCRIPTION`, `REPO_LINK`, `TEMPLATE_LINK`, `REPO_HTTPS_URL`, `TEMPLATE_HTTPS_URL`,
+  `REPO_SSH_URL`, `TEMPLATE_SSH_URL`, each with `_CAMEL`, `_KEBAB`, `_LOWER`, `_PASCAL`, `_SNAKE`, `_TITLE`,
+  `_UPPER`; `$NAME` and `${NAME}`; the longest name at a position wins; unknown names stay as written.
+- MCP `generate_repository_from_template` (toolset `repositories`); web form `/{owner}/{repo}/generate`
+  with a button in the header of a template. Migration 0129 is not used (no template origin is stored).

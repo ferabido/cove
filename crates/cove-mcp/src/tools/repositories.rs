@@ -32,6 +32,18 @@ pub const CREATE_REPOSITORY: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `generate_repository_from_template`.
+pub const GENERATE_FROM_TEMPLATE: ToolSpec = ToolSpec {
+    name: "generate_repository_from_template",
+    title: "Generate a repository from a template",
+    description: "Create a repository from one marked as a template. Files listed in the template's .gitea/template have $REPO_NAME, $REPO_OWNER, $REPO_DESCRIPTION, $TEMPLATE_NAME (and _CAMEL, _KEBAB, _LOWER, _PASCAL, _SNAKE, _TITLE, _UPPER forms) replaced in content and path. Private unless visibility says otherwise.",
+    toolset: "repositories",
+    effect: Effect::Write { idempotent: false },
+    open_world: false,
+    scopes: WRITE_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// `list_repositories`.
 pub const LIST_REPOSITORIES: ToolSpec = ToolSpec {
     name: "list_repositories",
@@ -84,6 +96,7 @@ pub const DELETE_REPOSITORY: ToolSpec = ToolSpec {
 pub fn register(registry: &mut Registry) {
     registry
         .add(CREATE_REPOSITORY, create_repository)
+        .add(GENERATE_FROM_TEMPLATE, generate_from_template)
         .add(LIST_REPOSITORIES, list_repositories)
         .add(GET_REPOSITORY, get_repository)
         .add(UPDATE_REPOSITORY, update_repository)
@@ -195,6 +208,31 @@ pub struct CreateRepositoryInput {
     /// hours returns the first repository instead of creating another.
     #[serde(default)]
     pub idempotency_key: Option<String>,
+}
+
+/// Input of `generate_repository_from_template`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateFromTemplateInput {
+    /// The template: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub template: RepositoryArg,
+    /// The new repository's name (as for create_repository).
+    pub name: String,
+    /// The owner of the new repository; default yourself.
+    #[serde(default)]
+    pub owner: Option<UserArg>,
+    /// The description; the template's when omitted.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `private` (default), `internal` or `public`.
+    #[serde(default)]
+    pub visibility: Option<VisibilityArg>,
+    /// Copy the files of the default branch; default true.
+    #[serde(default)]
+    pub git_content: Option<bool>,
+    /// Copy the topics; default false.
+    #[serde(default)]
+    pub topics: Option<bool>,
 }
 
 /// Input of `list_repositories`.
@@ -418,6 +456,27 @@ async fn create_repository(
     if let Some(key) = &input.idempotency_key {
         idempotency::remember(call.ctx(), call.actor(), TOOL, key, repo.id.get()).await?;
     }
+    Ok(repo.into())
+}
+
+async fn generate_from_template(
+    call: ToolCall,
+    input: GenerateFromTemplateInput,
+) -> Result<RepositoryView, ToolError> {
+    let repo = cove_core::templates::generate_from_template(
+        call.ctx(),
+        call.actor(),
+        cove_core::templates::GenerateFromTemplate {
+            template: input.template.into(),
+            owner: input.owner.map(UserRef::from),
+            name: input.name,
+            description: input.description,
+            visibility: input.visibility.map(Visibility::from),
+            git_content: input.git_content.unwrap_or(true),
+            topics: input.topics.unwrap_or(false),
+        },
+    )
+    .await?;
     Ok(repo.into())
 }
 

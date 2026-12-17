@@ -77,6 +77,7 @@ pub mod stars;
 pub mod statuses;
 pub mod system;
 pub mod teams;
+pub mod templates;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod text;

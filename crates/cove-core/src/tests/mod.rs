@@ -74,6 +74,7 @@ mod stars;
 mod statuses;
 mod system;
 mod teams;
+mod templates;
 mod tokens;
 mod transfers;
 mod twofa;
