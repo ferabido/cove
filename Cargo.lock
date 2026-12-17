@@ -919,6 +919,8 @@ dependencies = [
  "rand_core 0.10.1",
  "russh",
  "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

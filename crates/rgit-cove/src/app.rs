@@ -276,6 +276,8 @@ impl Instance {
         // Git over HTTP (fetch; push follows in E06.3), the paths `/{owner}/{repo}[.git]/...`.
         if settings.interfaces.git {
             routes = routes.merge(cove_transport::smart_http::router(ctx.clone()));
+            // The package registry (generic packages, OCI container registry) shares the git interface switch.
+            routes = routes.merge(cove_transport::packages::router(ctx.clone()));
         }
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());

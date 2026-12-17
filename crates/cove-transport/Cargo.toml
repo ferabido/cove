@@ -26,9 +26,11 @@ thiserror.workspace = true
 tokio-util.workspace = true
 futures-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 cove-test.workspace = true
 tokio.workspace = true
 tempfile.workspace = true
 tower.workspace = true
+sha2.workspace = true

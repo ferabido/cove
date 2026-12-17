@@ -31,3 +31,21 @@ migrations `0145_packages.sql`, `0146_package_settings.sql`, `0147_container_reg
   instructions and the repository link.
 
 Dependencies added: `md-5` and `sha1` (RustCrypto, MIT/Apache-2.0) for the digests the Gitea API shows.
+
+## HTTP (E23.2, E23.3)
+
+`cove_transport::packages` (merged with the git interface in `app.rs`; it shares the `interfaces.git`
+switch). It translates HTTP into `cove_core::packages` and decides nothing.
+
+- **Generic packages** (Gitea layout): `PUT|GET|DELETE /api/packages/{owner}/generic/{package}/{version}/{filename}`.
+  `PUT` streams the body into the object store (201; 409 when the file exists; 413 over the quota or size
+  limit), `GET` streams the file (and counts a download), `DELETE` answers 204. Credentials: Basic with a
+  password or access token, or Bearer; anonymous reads work for public owners.
+  `curl --user alice:TOKEN --upload-file tool.bin $BASE/api/packages/alice/generic/tool/1.0/tool.bin`
+- **Container registry** (OCI distribution v2, Gitea URL layout: the image is `{owner}/{name}`):
+  `GET /v2/` (challenge), `GET /v2/token`, `/v2/_catalog`, tags, manifests, blobs, upload sessions
+  (monolithic with `digest`, chunked with `PATCH`, mounts with `mount` and `from`), referrers. Anonymous
+  callers refused for an image get the `Bearer` challenge, as the reference registry does, so clients
+  offer their credentials. Errors use the OCI JSON body.
+- Not done: the OCI conformance suite and real `docker` / `podman` runs (no binaries in the test
+  environment); the tests drive the same requests with an HTTP client.
