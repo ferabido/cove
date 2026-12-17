@@ -1,0 +1,85 @@
+{% extends "layout/repo_settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("rs.mirrors") }}{% endblock %}
+{% block section %}
+{%- if queued %}
+<div class="alert alert-success" role="status" id="queued">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("mirrors.queued") }}</div></div>
+{%- endif %}
+{%- if let Some(pull) = pull %}
+<section class="box box-body" id="pull-mirror">
+<h2>{{ crate::i18n::t("mirrors.pull") }}</h2>
+<p class="muted">{{ crate::i18n::t("mirrors.pull_text") }}</p>
+<dl class="meta">
+<dt>{{ crate::i18n::t("mirrors.state") }}</dt><dd id="pull-state" data-state="{{ pull.state }}">{% if pull.state == "ok" %}{{ crate::i18n::t("mirrors.state_ok") }}{% else if pull.state == "failing" %}{{ crate::i18n::t("mirrors.state_failing") }}{% else %}{{ crate::i18n::t("mirrors.state_paused") }}{% endif %}</dd>
+<dt>{{ crate::i18n::t("mirrors.last_synced") }}</dt><dd>{% if let Some(at) = pull.last_synced %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("mirrors.never") }}{% endif %}</dd>
+{%- if !pull.last_error.is_empty() %}
+<dt>{{ crate::i18n::t("mirrors.last_error") }}</dt><dd class="alert-text" id="pull-error">{{ pull.last_error }}</dd>
+{%- endif %}
+</dl>
+<form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/pull" id="pull-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="pull-url">{{ crate::i18n::t("mirrors.url") }}</label>
+<input class="input input-mono" id="pull-url" name="url" value="{% if form == "pull" %}{{ keep_url }}{% else %}{{ pull.url }}{% endif %}" maxlength="2048" autocomplete="off" spellcheck="false">
+{%- if form == "pull" %}{%- if let Some(error) = errors.get("url") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
+<div class="field"><label class="label" for="pull-username">{{ crate::i18n::t("mirrors.username") }}</label>
+<input class="input" id="pull-username" name="username" value="{{ pull.username }}" maxlength="255" autocomplete="off"></div>
+<div class="field"><label class="label" for="pull-password">{{ crate::i18n::t("mirrors.password") }}</label>
+<input class="input" id="pull-password" name="password" type="password" autocomplete="new-password" maxlength="1024">
+<p class="hint">{% if pull.has_password %}{{ crate::i18n::t("mirrors.password_stored") }}{% else %}{{ crate::i18n::t("mirrors.password_none") }}{% endif %}</p>
+{%- if form == "pull" %}{%- if let Some(error) = errors.get("credentials") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="clear_credentials" value="1"> {{ crate::i18n::t("mirrors.clear_credentials") }}</label></div>
+<div class="field"><label class="label" for="pull-interval">{{ crate::i18n::t("mirrors.interval") }}</label>
+<input class="input" id="pull-interval" name="interval_seconds" inputmode="numeric" value="{% if form == "pull" %}{{ keep_interval }}{% else %}{{ pull.interval }}{% endif %}" maxlength="9" autocomplete="off">
+{%- if form == "pull" %}{%- if let Some(error) = errors.get("interval_seconds") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="enabled" value="1"{% if pull.enabled %} checked{% endif %}> {{ crate::i18n::t("mirrors.enabled") }}</label></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("mirrors.save") }}</button></div>
+</form>
+<div class="cluster">
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/pull/sync" id="pull-sync"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit">{{ crate::i18n::t("mirrors.sync_now") }}</button></form>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/pull/detach" id="pull-detach"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("mirrors.detach") }}</button></form>
+</div>
+</section>
+{%- endif %}
+<section class="box box-body" id="push-mirrors">
+<h2>{{ crate::i18n::t("mirrors.push") }}</h2>
+<p class="muted">{{ crate::i18n::t("mirrors.push_text") }}</p>
+{%- if pushes.is_empty() %}
+<p class="muted" id="push-empty">{{ crate::i18n::t("mirrors.push_empty") }}</p>
+{%- else %}
+{%- for push in pushes %}
+<div class="push-mirror box box-body" id="push-{{ push.id }}">
+<p><strong><code>{{ push.url }}</code></strong>{% if !push.username.is_empty() %} ({{ push.username }}){% endif %}</p>
+<p class="muted">{% if push.state == "ok" %}{{ crate::i18n::t("mirrors.state_ok") }}{% else %}{{ crate::i18n::t("mirrors.state_failing") }}{% endif %} · {% if let Some(at) = push.last_synced %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("mirrors.never") }}{% endif %}</p>
+{%- if !push.last_error.is_empty() %}<p class="alert-text">{{ push.last_error }}</p>{%- endif %}
+{%- if !push.public_key.is_empty() %}
+<p class="hint">{{ crate::i18n::t("mirrors.public_key") }}</p>
+<pre class="code-block"><code>{{ push.public_key }}</code></pre>
+{%- if !push.host_key.is_empty() %}<p class="hint">{{ crate::i18n::t("mirrors.host_key") }} <code>{{ push.host_key }}</code></p>{%- endif %}
+{%- endif %}
+<div class="cluster">
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/push/{{ push.id }}/sync"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{{ crate::i18n::t("mirrors.sync_now") }}</button></form>
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/push/{{ push.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("mirrors.delete") }}</button></form>
+</div>
+</div>
+{%- endfor %}
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/push" id="push-form">
+<h2>{{ crate::i18n::t("mirrors.push_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="push-url">{{ crate::i18n::t("mirrors.url") }}</label>
+<input class="input input-mono" id="push-url" name="url" value="{% if form == "push" %}{{ keep_url }}{% endif %}" required maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://example.org/team/project.git">
+{%- if form == "push" %}{%- if let Some(error) = errors.get("url") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}
+<p class="hint">{{ crate::i18n::t("mirrors.push_url_hint") }}</p></div>
+<div class="field"><label class="label" for="push-username">{{ crate::i18n::t("mirrors.username") }}</label>
+<input class="input" id="push-username" name="username" value="{% if form == "push" %}{{ keep_username }}{% endif %}" maxlength="255" autocomplete="off"></div>
+<div class="field"><label class="label" for="push-password">{{ crate::i18n::t("mirrors.password") }}</label>
+<input class="input" id="push-password" name="password" type="password" autocomplete="new-password" maxlength="1024">
+{%- if form == "push" %}{%- if let Some(error) = errors.get("credentials") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
+<div class="field"><label class="label" for="push-interval">{{ crate::i18n::t("mirrors.push_interval") }}</label>
+<input class="input" id="push-interval" name="interval_seconds" inputmode="numeric" value="{% if form == "push" %}{{ keep_interval }}{% endif %}" maxlength="9" autocomplete="off">
+{%- if form == "push" %}{%- if let Some(error) = errors.get("interval_seconds") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
+<div class="field"><label class="checkbox"><input type="checkbox" name="sync_on_push" value="1" checked> {{ crate::i18n::t("mirrors.sync_on_push") }}</label></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("mirrors.push_add") }}</button></div>
+</form>
+{% endblock %}
