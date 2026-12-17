@@ -85,7 +85,7 @@ pub enum LockCreated {
 /// Locks `path` for the actor.
 ///
 /// Errors: `Forbidden` for an actor that is no user (a deploy key); `Invalid` on `path`; `Conflict`
-/// [`lfs_codes::DISABLED`].
+/// `lfs_codes::DISABLED`.
 pub async fn create_lock(
     ctx: &Ctx,
     access: &GitAccess,
