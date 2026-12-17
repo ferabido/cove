@@ -27,7 +27,7 @@
 //! `concurrency` group cancels the runs before it (`cancel-in-progress: true`) or waits for them; of the
 //! runs waiting, only the newest is kept.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::time::Duration;
 
 use cove_store::Timestamp;
@@ -723,7 +723,11 @@ pub(crate) async fn start_runs(ctx: &Ctx, start: Start) -> Result<(Vec<i64>, Vec
         },
         None => None,
     };
-    let vars = BTreeMap::new();
+    let owner = cove_store::repos::get(ctx.store().reader(), start.repository)
+        .await?
+        .ok_or(Error::NotFound)?
+        .owner_id;
+    let vars = super::secrets::effective_variables(ctx, start.repository, owner).await?;
     let plan = discover::plan_event(ctx, &start.repo, &start.event, &files, changed.as_deref(), &vars);
     if plan.runs.is_empty() {
         return Ok((Vec::new(), plan.problems));

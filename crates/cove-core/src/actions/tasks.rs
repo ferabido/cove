@@ -200,6 +200,7 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
         }
     }
     let Some(chosen) = chosen else { return Ok(none) };
+    let owner_id = chosen.owner_id;
     let token = format!("{JOB_TOKEN_PREFIX}{}", new_secret()?);
     let now = ctx.now();
     let mut tx = ctx.store().write().await?;
@@ -274,14 +275,24 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
         }
         needs.insert(key, need);
     }
+    // The secrets the job may read: those of its repository, owner and the instance, none for a pull
+    // request from another repository (the job token only), as in Gitea.
+    let mut secrets = if run.need_approval {
+        BTreeMap::new()
+    } else {
+        super::secrets::effective_secrets(ctx, run.repository_id, owner_id).await?
+    };
+    secrets.insert("GITHUB_TOKEN".to_owned(), token.clone());
+    secrets.insert("GITEA_TOKEN".to_owned(), token);
+    let vars = super::secrets::effective_variables(ctx, run.repository_id, owner_id).await?;
     Ok(FetchedTask {
         task: Some(TaskPayload {
             id: task.get(),
             workflow_payload: job.workflow_payload.into_bytes(),
             context,
-            secrets: BTreeMap::new(),
+            secrets,
             needs,
-            vars: BTreeMap::new(),
+            vars,
         }),
         tasks_version: cove_store::actions::tasks_version(ctx.store().reader()).await?,
     })
@@ -546,6 +557,13 @@ fn cut(mut text: String) -> String {
 pub async fn update_log(ctx: &Ctx, auth: &RunnerAuth, upload: LogUpload) -> Result<i64, Error> {
     let id = ActionTaskId::new(upload.task_id);
     let now = ctx.now();
+    let known = store::get_task(ctx.store().reader(), id)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if known.runner_id != Some(auth.id) {
+        return Err(Error::NotFound);
+    }
+    let masked = super::secrets::mask_values(ctx, known.repository_id).await?;
     let mut tx = ctx.store().write().await?;
     let task = store::get_task(&mut tx, id).await?.ok_or(Error::NotFound)?;
     if task.runner_id != Some(auth.id) {
@@ -564,7 +582,12 @@ pub async fn update_log(ctx: &Ctx, auth: &RunnerAuth, upload: LogUpload) -> Resu
         .rows
         .iter()
         .skip(skip)
-        .map(|row| (row.time.unwrap_or(now), cut(row.content.clone())))
+        .map(|row| {
+            (
+                row.time.unwrap_or(now),
+                cut(super::secrets::mask(&row.content, &masked)),
+            )
+        })
         .collect();
     let stored: Vec<_> = fresh.iter().take(room).cloned().collect();
     cove_store::actions::logs::append(&mut tx, id, have, &stored).await?;

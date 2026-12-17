@@ -371,7 +371,12 @@ pub async fn declare_runner(
 }
 
 /// Checks that `actor` may manage the runners of `scope`.
-async fn authorize(ctx: &Ctx, actor: &Actor, scope: RunnerScope, access_kind: Access) -> Result<(), Error> {
+pub(super) async fn authorize(
+    ctx: &Ctx,
+    actor: &Actor,
+    scope: RunnerScope,
+    access_kind: Access,
+) -> Result<(), Error> {
     match scope {
         RunnerScope::Instance => administer(actor, access_kind),
         RunnerScope::Owner { owner } => {
