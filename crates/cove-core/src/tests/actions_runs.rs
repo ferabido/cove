@@ -930,3 +930,198 @@ async fn the_latest_status_of_a_workflow_serves_the_badge() {
         None
     );
 }
+
+// ---- checks (E22.5) ----
+
+use crate::actions::checks;
+use crate::protection::{self, CreateProtectionRule, RuleKind};
+use crate::pulls::{self, MergeBlocker, MergeOutcome, MergePullRequest};
+use crate::statuses::{self, CommitState};
+
+fn merge_of(world: &super::pulls::World, number: i64) -> MergePullRequest {
+    MergePullRequest {
+        pull: crate::issues::IssueRef::new(world.repo.clone(), number),
+        style: None,
+        title: None,
+        message: None,
+        delete_branch: false,
+        expected_head: None,
+        expected_base: None,
+        override_protection: false,
+    }
+}
+
+const REQUIRED: &str = "name: CI
+on: pull_request
+jobs:
+  build:
+    runs-on: linux
+    steps: [{run: make}]
+  lint:
+    runs-on: linux
+    steps: [{run: make lint}]
+";
+
+#[test]
+fn job_states_map_to_commit_states_and_contexts_follow_gitea() {
+    assert_eq!(
+        checks::context_of("CI", "build (1.0)", "push"),
+        "CI / build (1.0) (push)"
+    );
+    use CommitState as C;
+    for (status, state) in [
+        (Status::Blocked, C::Pending),
+        (Status::Waiting, C::Pending),
+        (Status::Running, C::Running),
+        (Status::Success, C::Success),
+        (Status::Failure, C::Failure),
+        (Status::Cancelled, C::Failure),
+        (Status::Skipped, C::Skipped),
+    ] {
+        assert_eq!(checks::commit_state(status), state, "{status:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_required_workflow_holds_the_merge_until_its_jobs_pass() {
+    let w = super::pulls::World::new().await;
+    // The workflow is part of the pull request's head; the rule on main requires its jobs by pattern.
+    w.branch("feature", ".gitea/workflows/ci.yml", REQUIRED, "Add CI")
+        .await;
+    let pull = w.open("feature").await;
+    let number = pull.issue.number;
+    let mut rule = CreateProtectionRule::new(w.repo.clone(), RuleKind::Branch, "main");
+    rule.required_contexts = vec!["CI / * (pull_request)".into()];
+    protection::create_protection_rule(w.ctx(), &w.alice, rule)
+        .await
+        .unwrap();
+
+    // Nothing ran yet: the check is missing.
+    let blockers = |p: pulls::PullRequest| p.blockers;
+    assert!(matches!(
+        blockers(w.get(number).await).as_slice(),
+        [MergeBlocker::StatusMissing { .. }]
+    ));
+
+    // The pull request starts the workflow: both jobs are pending and show in the pull request's data.
+    let change = crate::events::IssueChange::new(w.repo_id, pull.issue.id, number);
+    runs::on_pull_request(w.ctx(), &change, "opened", ActorRef::User { user: w.f.alice })
+        .await
+        .unwrap();
+    let head = w.get(number).await.head_commit;
+    let listed =
+        statuses::list_commit_statuses(w.ctx(), &w.alice, w.repo.clone(), &head, PageRequest::first())
+            .await
+            .unwrap();
+    let contexts: Vec<_> = listed.items.iter().map(|s| s.context.as_str()).collect();
+    assert_eq!(
+        contexts,
+        ["CI / build (pull_request)", "CI / lint (pull_request)"]
+    );
+    assert!(listed.items.iter().all(|s| s.state == CommitState::Pending));
+    assert!(
+        listed.items[0]
+            .target_url
+            .contains("/alice/demo/actions/runs/1?job=")
+    );
+    let shown = w.get(number).await;
+    assert_eq!(shown.status.as_ref().unwrap().state, CommitState::Pending);
+    assert!(matches!(
+        shown.blockers.as_slice(),
+        [
+            MergeBlocker::StatusPending { .. },
+            MergeBlocker::StatusPending { .. }
+        ]
+    ));
+    assert!(
+        pulls::merge_pull_request(w.ctx(), &w.alice, merge_of(&w, number))
+            .await
+            .is_err()
+    );
+
+    // A runner takes the jobs; running is still not enough, one failure blocks, both successes release.
+    let admin = user(w.f.admin, true);
+    let token = runners::reset_registration_token(w.ctx(), &admin, RunnerScope::Instance)
+        .await
+        .unwrap();
+    let made = runners::register_runner(
+        w.ctx(),
+        RegisterRunner {
+            name: "r".into(),
+            token: token.value,
+            version: "v".into(),
+            labels: vec!["linux".into()],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let runner = runners::authenticate_runner(w.ctx(), &made.runner.uuid, &made.token)
+        .await
+        .unwrap();
+    let first = tasks::fetch_task(w.ctx(), &runner, 0)
+        .await
+        .unwrap()
+        .task
+        .unwrap()
+        .id;
+    let second = tasks::fetch_task(w.ctx(), &runner, 0)
+        .await
+        .unwrap()
+        .task
+        .unwrap()
+        .id;
+    let state_of = |p: &pulls::PullRequest| p.status.as_ref().unwrap().state;
+    assert_eq!(
+        state_of(&w.get(number).await),
+        CommitState::Pending,
+        "running counts as pending"
+    );
+    assert!(
+        pulls::merge_pull_request(w.ctx(), &w.alice, merge_of(&w, number))
+            .await
+            .is_err()
+    );
+
+    tasks::update_task(w.ctx(), &runner, report(first, TaskResult::Failure))
+        .await
+        .unwrap();
+    assert_eq!(state_of(&w.get(number).await), CommitState::Failure);
+    assert!(
+        pulls::merge_pull_request(w.ctx(), &w.alice, merge_of(&w, number))
+            .await
+            .is_err()
+    );
+
+    // Run the failed workflow again: the same contexts are reported again and replace the old states.
+    tasks::update_task(w.ctx(), &runner, report(second, TaskResult::Success))
+        .await
+        .unwrap();
+    runs::rerun(w.ctx(), &w.alice, w.repo.clone(), 1).await.unwrap();
+    let after =
+        statuses::list_commit_statuses(w.ctx(), &w.alice, w.repo.clone(), &head, PageRequest::first())
+            .await
+            .unwrap();
+    assert_eq!(after.items.len(), 2, "one status per context");
+    assert!(after.items.iter().all(|s| s.state == CommitState::Pending));
+    for _ in 0..2 {
+        let task = tasks::fetch_task(w.ctx(), &runner, 0)
+            .await
+            .unwrap()
+            .task
+            .unwrap()
+            .id;
+        tasks::update_task(w.ctx(), &runner, report(task, TaskResult::Success))
+            .await
+            .unwrap();
+    }
+    assert_eq!(state_of(&w.get(number).await), CommitState::Success);
+    assert!(w.get(number).await.blockers.is_empty());
+    match pulls::merge_pull_request(w.ctx(), &w.alice, merge_of(&w, number))
+        .await
+        .unwrap()
+    {
+        MergeOutcome::Merged(_) => {}
+        other => panic!("{other:?}"),
+    }
+}

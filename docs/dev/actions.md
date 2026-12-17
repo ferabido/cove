@@ -125,3 +125,15 @@ sees).
   sends a comment every ~14 s and ends after 30 minutes. `assets/js/actions-log.js` appends the rendered
   HTML to the step and creates steps that appear.
 - The repository header has an Actions tab for every repository (there is no Actions unit to switch yet).
+
+## Checks (E22.5)
+
+`actions/checks.rs` reports every change of a job's state as a commit status on the run's commit (System
+actor, so `Event::CommitStatusChanged` is published like for any status). Context: `{workflow name} / {job
+name} ({event})` (Gitea's form; each part cut at 100 characters), e.g. `CI / build (ubuntu) (pull_request)`;
+a protection rule requires it by name or pattern (`CI / * (pull_request)`). Mapping: blocked and waiting are
+`pending` (so a required check holds the merge from the moment the run exists), running is `running`,
+success `success`, failure and cancelled `failure`, skipped `skipped`. The target URL is the job's page
+(`/actions/runs/{n}?job=ID`). A rerun reports the same context again and replaces the state. A failing
+report is logged and never undoes the job. Pull request data (`status`, `blockers`) and the merge box read
+these statuses like any other; for a pull request the workflow files are read from its head commit.
