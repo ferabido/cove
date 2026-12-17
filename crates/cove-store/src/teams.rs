@@ -7,7 +7,7 @@
 //! team grants is read by the macros of `grants.rs`; the rules are in `cove_core::teams`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -105,8 +105,8 @@ pub async fn insert(tx: &mut WriteTx, org: UserId, team: &TeamFields<'_>) -> Res
     .bind(pull_requests)
     .bind(releases)
     .bind(wiki)
-    .bind(team.includes_all_repositories)
-    .bind(team.can_create_repositories)
+    .bind(flag(team.includes_all_repositories))
+    .bind(flag(team.can_create_repositories))
     .bind(team.now)
     .fetch_one(tx)
     .await?;
@@ -151,8 +151,8 @@ pub async fn update(tx: &mut WriteTx, id: TeamId, team: &TeamFields<'_>) -> Resu
     .bind(pull_requests)
     .bind(releases)
     .bind(wiki)
-    .bind(team.includes_all_repositories)
-    .bind(team.can_create_repositories)
+    .bind(flag(team.includes_all_repositories))
+    .bind(flag(team.can_create_repositories))
     .bind(team.now)
     .execute(tx)
     .await?;

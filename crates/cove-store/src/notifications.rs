@@ -5,7 +5,7 @@
 //! `crate::watching`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -328,7 +328,7 @@ pub async fn set_pinned(
     let done = sqlx::query("UPDATE notifications SET pinned = $3 WHERE user_id = $1 AND id = $2")
         .bind(user)
         .bind(id)
-        .bind(pinned)
+        .bind(flag(pinned))
         .execute(tx)
         .await?;
     Ok(done.rows_affected() > 0)

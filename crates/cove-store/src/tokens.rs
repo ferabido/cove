@@ -4,7 +4,7 @@
 //! token value is never seen here: only its hash and lookup prefix.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -87,8 +87,8 @@ pub async fn insert(tx: &mut WriteTx, token: &NewToken<'_>) -> Result<TokenId, S
     .bind(token.prefix)
     .bind(token.token_hash)
     .bind(token.scopes)
-    .bind(token.read_only)
-    .bind(token.restricted)
+    .bind(flag(token.read_only))
+    .bind(flag(token.restricted))
     .bind(token.expires_at)
     .bind(token.now)
     .bind(token.oauth_grant_id)

@@ -3,7 +3,7 @@
 //! The rows only. When a schedule is due and what a merge needs is decided in `cove_core::pulls`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -78,8 +78,8 @@ pub async fn upsert(tx: &mut WriteTx, new: &NewAutoMerge<'_>) -> Result<(), Stor
     .bind(new.style)
     .bind(new.title)
     .bind(new.message)
-    .bind(new.delete_branch)
-    .bind(new.keep_on_push)
+    .bind(flag(new.delete_branch))
+    .bind(flag(new.keep_on_push))
     .bind(new.head_commit)
     .bind(new.now)
     .execute(tx)

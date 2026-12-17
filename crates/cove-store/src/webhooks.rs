@@ -4,7 +4,7 @@
 //! module stores and finds rows. Secrets arrive and leave sealed: the store never sees a plain secret.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -101,15 +101,15 @@ pub async fn insert(tx: &mut WriteTx, hook: &NewHook<'_>) -> Result<WebhookId, S
     .bind(hook.scope)
     .bind(hook.repository)
     .bind(hook.owner)
-    .bind(hook.name)
+    .bind(&hook.name)
     .bind(hook.url)
     .bind(hook.content_type)
     .bind(hook.secret)
     .bind(hook.authorization_header)
-    .bind(hook.send_everything)
+    .bind(flag(hook.send_everything))
     .bind(hook.events)
     .bind(hook.branch_filter)
-    .bind(hook.active)
+    .bind(flag(hook.active))
     .bind(hook.created_by)
     .bind(hook.now)
     .bind(hook.format)
@@ -129,10 +129,10 @@ pub async fn update(tx: &mut WriteTx, hook: &HookRow, now: Timestamp) -> Result<
     .bind(&hook.content_type)
     .bind(&hook.secret)
     .bind(&hook.authorization_header)
-    .bind(hook.send_everything)
+    .bind(flag(hook.send_everything))
     .bind(&hook.events)
     .bind(&hook.branch_filter)
-    .bind(hook.active)
+    .bind(flag(hook.active))
     .bind(now)
     .bind(&hook.format)
     .execute(tx)
@@ -342,7 +342,7 @@ pub async fn insert_delivery(
     .bind(delivery.source.map(|(seq, _)| seq))
     .bind(delivery.source.map_or(0, |(_, index)| index))
     .bind(delivery.redelivery_of)
-    .bind(delivery.is_test)
+    .bind(flag(delivery.is_test))
     .bind(delivery.now)
     .fetch_optional(&mut *tx)
     .await?;

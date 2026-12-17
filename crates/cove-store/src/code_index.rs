@@ -9,7 +9,7 @@
 //! `(owner, repository, path)` and cut at a position, so pages are stable while files change.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 use sqlx::QueryBuilder;
 
@@ -138,7 +138,7 @@ pub async fn set_state(
     .bind(branch)
     .bind(commit)
     .bind(now)
-    .bind(truncated)
+    .bind(flag(truncated))
     .execute(tx)
     .await?;
     Ok(())

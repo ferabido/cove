@@ -4,7 +4,7 @@
 //! module only stores and finds rows. `config` is opaque JSON text here.
 
 use crate::db::Db;
-use crate::flag::{Flag, OptFlag};
+use crate::flag::{Flag, OptFlag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -70,7 +70,7 @@ pub async fn insert_source(tx: &mut WriteTx, source: &NewSource<'_>) -> Result<i
     .bind(source.kind)
     .bind(source.name)
     .bind(source.lower_name)
-    .bind(source.enabled)
+    .bind(flag(source.enabled))
     .bind(source.config)
     .bind(source.now)
     .fetch_one(tx)
@@ -95,7 +95,7 @@ pub async fn update_source(
     .bind(id)
     .bind(name)
     .bind(lower_name)
-    .bind(enabled)
+    .bind(flag(enabled))
     .bind(config)
     .bind(now)
     .execute(tx)
@@ -127,7 +127,7 @@ pub async fn record_test(
     sqlx::query("UPDATE auth_sources SET tested_at = $2, test_ok = $3, test_message = $4 WHERE id = $1")
         .bind(id)
         .bind(now)
-        .bind(ok)
+        .bind(flag(ok))
         .bind(message)
         .execute(tx)
         .await?;
@@ -540,7 +540,7 @@ pub async fn record_sync(
     )
     .bind(source)
     .bind(now)
-    .bind(ok)
+    .bind(flag(ok))
     .bind(message)
     .execute(tx)
     .await?;

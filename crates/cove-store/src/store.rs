@@ -9,14 +9,15 @@ use std::time::Duration;
 use futures_core::future::BoxFuture;
 use futures_core::stream::BoxStream;
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::{
-    Sqlite, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool, SqlitePoolOptions,
-    SqliteSynchronous,
-};
+#[cfg(not(feature = "pg-store"))]
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Database, Describe, Either, Execute, Executor, SqlStr, Transaction};
 
+use crate::db::{Conn, Db, Pool};
 use crate::error::StoreError;
-use crate::migrate::{self, MigrationReport};
+#[cfg(not(feature = "pg-store"))]
+use crate::migrate;
+use crate::migrate::MigrationReport;
 
 /// The migrations embedded in the binary, from `crates/cove-store/migrations/`.
 pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -37,6 +38,14 @@ pub struct StoreOptions {
     /// How long a caller waits for a free connection (the writer or a reader) before
     /// [`StoreError::PoolTimeout`].
     pub acquire_timeout: Duration,
+    /// PostgreSQL builds (feature `pg-store`): the connection URL (`database.url`). Tests take it from
+    /// `COVE_TEST_POSTGRES_URL`, see [`StoreOptions::new`].
+    #[cfg(feature = "pg-store")]
+    pub database_url: Option<String>,
+    /// PostgreSQL builds: the schema of the instance inside the database (created when missing); `None`
+    /// uses the connection's default.
+    #[cfg(feature = "pg-store")]
+    pub pg_schema: Option<String>,
 }
 
 impl StoreOptions {
@@ -48,6 +57,15 @@ impl StoreOptions {
             readers: 4,
             busy_timeout: Duration::from_secs(5),
             acquire_timeout: Duration::from_secs(30),
+            #[cfg(feature = "pg-store")]
+            database_url: std::env::var("COVE_TEST_POSTGRES_URL")
+                .ok()
+                .filter(|u| !u.is_empty()),
+            #[cfg(feature = "pg-store")]
+            pg_schema: std::env::var("COVE_TEST_POSTGRES_URL")
+                .ok()
+                .filter(|u| !u.is_empty())
+                .map(|_| crate::pg::test_schema_name()),
         }
     }
 
@@ -66,8 +84,8 @@ pub struct Store {
 }
 
 struct Inner {
-    writer: SqlitePool,
-    readers: SqlitePool,
+    writer: Pool,
+    readers: Pool,
     total: Arc<AtomicU64>,
     db_path: PathBuf,
     migration: MigrationReport,
@@ -91,6 +109,7 @@ impl Store {
     }
 
     /// [`Store::open`] with another set of migrations (tests of the migration machinery).
+    #[cfg(not(feature = "pg-store"))]
     pub(crate) async fn open_with(options: StoreOptions, migrator: &Migrator) -> Result<Store, StoreError> {
         let db_path = options.db_path.clone();
         let open_error = |source| StoreError::Open {
@@ -169,6 +188,47 @@ impl Store {
         })
     }
 
+    /// Opens PostgreSQL (`database_url`), in the schema `pg_schema` when set, and applies the embedded
+    /// migrations, translated (`pg::migrate`). There is no copy before migrating: that is `pg_dump`'s job.
+    #[cfg(feature = "pg-store")]
+    pub(crate) async fn open_with(options: StoreOptions, _migrator: &Migrator) -> Result<Store, StoreError> {
+        let open_error = |source: crate::pg::PgError| StoreError::OpenPostgres {
+            source: Box::new(source),
+        };
+        let Some(url) = options.database_url.as_deref() else {
+            return Err(open_error(crate::pg::PgError::Other(
+                "no database.url / COVE_TEST_POSTGRES_URL for a PostgreSQL build".into(),
+            )));
+        };
+        let size = options.readers.max(1) + 4;
+        let pool = match options.pg_schema.as_deref() {
+            Some(schema) => crate::pg::connect_in_schema(url, schema, size).await,
+            None => crate::pg::connect(url, size).await,
+        }
+        .map_err(open_error)?;
+        let applied = crate::pg::migrate(&pool).await.map_err(|e| match e {
+            crate::pg::PgError::NewerSchema { applied, known } => StoreError::NewerSchema { applied, known },
+            other => open_error(other),
+        })?;
+        let schema_version =
+            sqlx::query_scalar::<_, i64>("SELECT COALESCE(MAX(version), 0) FROM _cove_migrations")
+                .fetch_one(&pool)
+                .await?;
+        Ok(Store {
+            inner: Arc::new(Inner {
+                writer: pool.clone(),
+                readers: pool,
+                total: Arc::default(),
+                db_path: options.db_path,
+                migration: MigrationReport {
+                    applied,
+                    backup: None,
+                    schema_version,
+                },
+            }),
+        })
+    }
+
     /// An executor on the reader pool for single queries: `query.fetch_one(store.reader())`. Each query
     /// may run on another connection; use [`Store::read`] when several reads must see the same state.
     pub fn reader(&self) -> Reader<'_> {
@@ -181,7 +241,15 @@ impl Store {
     /// Starts a read transaction on a reader connection: every query in it sees the same committed state.
     /// It holds a reader connection until dropped or [finished](ReadTx::finish).
     pub async fn read(&self) -> Result<ReadTx, StoreError> {
+        #[cfg(not(feature = "pg-store"))]
         let tx = self.inner.readers.begin().await?;
+        // One snapshot for the whole transaction, like a SQLite read transaction in WAL mode.
+        #[cfg(feature = "pg-store")]
+        let tx = self
+            .inner
+            .readers
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
         Ok(ReadTx {
             tx,
             total: Arc::clone(&self.inner.total),
@@ -191,7 +259,19 @@ impl Store {
     /// Starts a write transaction (`BEGIN IMMEDIATE`) on the writer connection, waiting while another
     /// write transaction is open. Commit with [`WriteTx::commit`]; dropping it rolls back.
     pub async fn write(&self) -> Result<WriteTx, StoreError> {
+        #[cfg(not(feature = "pg-store"))]
         let tx = self.inner.writer.begin_with("BEGIN IMMEDIATE").await?;
+        // PostgreSQL has no single writer connection: one advisory lock per schema serializes the write
+        // transactions of an instance, which is what `BEGIN IMMEDIATE` and the writer pool give SQLite.
+        // Every read-modify-write in the store relies on that (docs/dev/postgres.md, "Concurrency").
+        #[cfg(feature = "pg-store")]
+        let tx = {
+            let mut tx = self.inner.writer.begin().await?;
+            sqlx::query("SELECT pg_advisory_xact_lock(7001, hashtext(current_schema()))")
+                .execute(&mut *tx)
+                .await?;
+            tx
+        };
         Ok(WriteTx {
             tx,
             total: Arc::clone(&self.inner.total),
@@ -216,6 +296,19 @@ impl Store {
     /// Writes a consistent copy of the database to `path` (which must not exist) while the store is in use:
     /// `VACUUM INTO` on the writer connection, so it sees one committed state and writers wait for it.
     /// The copy is synced to disk. Used by `rgit-cove backup` (E14.4).
+    #[cfg(feature = "pg-store")]
+    pub async fn snapshot_to(&self, path: &Path) -> Result<(), StoreError> {
+        Err(StoreError::Backup {
+            path: path.to_owned(),
+            source: "the database is PostgreSQL: back it up with pg_dump (docs/admin/backup.md)".into(),
+        })
+    }
+
+    /// Writes a consistent copy of the database to `path` (which must not exist) while the store is in use:
+    /// `VACUUM INTO` on the writer connection, so it sees one committed state and writers wait for it.
+    /// The copy is synced to disk. Used by `rgit-cove backup` (E14.4). (On PostgreSQL: an error that
+    /// names `pg_dump`.)
+    #[cfg(not(feature = "pg-store"))]
     pub async fn snapshot_to(&self, path: &Path) -> Result<(), StoreError> {
         let backup_error = |source: Box<dyn std::error::Error + Send + Sync>| StoreError::Backup {
             path: path.to_owned(),
@@ -253,13 +346,13 @@ impl Store {
 /// An executor on the reader pool, from [`Store::reader`]. `Copy`, so it can be passed to many queries.
 #[derive(Clone, Copy, Debug)]
 pub struct Reader<'a> {
-    pool: &'a SqlitePool,
+    pool: &'a Pool,
     total: &'a AtomicU64,
 }
 
 /// A read transaction, from [`Store::read`]. Run queries with `&mut tx` as the executor.
 pub struct ReadTx {
-    tx: Transaction<'static, Sqlite>,
+    tx: Transaction<'static, Db>,
     total: Arc<AtomicU64>,
 }
 
@@ -279,7 +372,7 @@ impl fmt::Debug for ReadTx {
 /// A write transaction, from [`Store::write`]. Run queries with `&mut tx` as the executor, then
 /// [`commit`](WriteTx::commit). Dropping it without a commit rolls back.
 pub struct WriteTx {
-    tx: Transaction<'static, Sqlite>,
+    tx: Transaction<'static, Db>,
     total: Arc<AtomicU64>,
 }
 
@@ -310,10 +403,10 @@ fn record(total: &AtomicU64) {
     crate::count::record();
 }
 
-type QueryResult = <Sqlite as Database>::QueryResult;
-type Row = <Sqlite as Database>::Row;
-type Statement = <Sqlite as Database>::Statement;
-type TypeInfo = <Sqlite as Database>::TypeInfo;
+type QueryResult = <Db as Database>::QueryResult;
+type Row = <Db as Database>::Row;
+type Statement = <Db as Database>::Statement;
+type TypeInfo = <Db as Database>::TypeInfo;
 
 // The executors count each statement when it is issued (`fetch_many` and `fetch_optional`; every other
 // method of `Executor` is built on these two) and hand it to the sqlx connection or pool. Preparing and
@@ -321,7 +414,7 @@ type TypeInfo = <Sqlite as Database>::TypeInfo;
 // enables sqlx's `macros` feature, which switches on sqlx-core's `offline` feature.
 
 impl<'c> Executor<'c> for Reader<'c> {
-    type Database = Sqlite;
+    type Database = Db;
 
     fn fetch_many<'e, 'q: 'e, E>(
         self,
@@ -329,19 +422,19 @@ impl<'c> Executor<'c> for Reader<'c> {
     ) -> BoxStream<'e, Result<Either<QueryResult, Row>, sqlx::Error>>
     where
         'c: 'e,
-        E: 'q + Execute<'q, Sqlite>,
+        E: 'q + Execute<'q, Db>,
     {
         record(self.total);
-        self.pool.fetch_many(query)
+        self.pool.fetch_many(crate::db::adapt(query))
     }
 
     fn fetch_optional<'e, 'q: 'e, E>(self, query: E) -> BoxFuture<'e, Result<Option<Row>, sqlx::Error>>
     where
         'c: 'e,
-        E: 'q + Execute<'q, Sqlite>,
+        E: 'q + Execute<'q, Db>,
     {
         record(self.total);
-        self.pool.fetch_optional(query)
+        self.pool.fetch_optional(crate::db::adapt(query))
     }
 
     fn prepare_with<'e>(
@@ -355,7 +448,7 @@ impl<'c> Executor<'c> for Reader<'c> {
         self.pool.prepare_with(sql, parameters)
     }
 
-    fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Sqlite>, sqlx::Error>>
+    fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Db>, sqlx::Error>>
     where
         'c: 'e,
     {
@@ -366,7 +459,7 @@ impl<'c> Executor<'c> for Reader<'c> {
 macro_rules! transaction_executor {
     ($ty:ty) => {
         impl<'c> Executor<'c> for &'c mut $ty {
-            type Database = Sqlite;
+            type Database = Db;
 
             fn fetch_many<'e, 'q: 'e, E>(
                 self,
@@ -374,11 +467,11 @@ macro_rules! transaction_executor {
             ) -> BoxStream<'e, Result<Either<QueryResult, Row>, sqlx::Error>>
             where
                 'c: 'e,
-                E: 'q + Execute<'q, Sqlite>,
+                E: 'q + Execute<'q, Db>,
             {
                 record(&self.total);
-                let conn: &'c mut SqliteConnection = &mut self.tx;
-                conn.fetch_many(query)
+                let conn: &'c mut Conn = &mut self.tx;
+                conn.fetch_many(crate::db::adapt(query))
             }
 
             fn fetch_optional<'e, 'q: 'e, E>(
@@ -387,11 +480,11 @@ macro_rules! transaction_executor {
             ) -> BoxFuture<'e, Result<Option<Row>, sqlx::Error>>
             where
                 'c: 'e,
-                E: 'q + Execute<'q, Sqlite>,
+                E: 'q + Execute<'q, Db>,
             {
                 record(&self.total);
-                let conn: &'c mut SqliteConnection = &mut self.tx;
-                conn.fetch_optional(query)
+                let conn: &'c mut Conn = &mut self.tx;
+                conn.fetch_optional(crate::db::adapt(query))
             }
 
             fn prepare_with<'e>(
@@ -402,15 +495,15 @@ macro_rules! transaction_executor {
             where
                 'c: 'e,
             {
-                let conn: &'c mut SqliteConnection = &mut self.tx;
+                let conn: &'c mut Conn = &mut self.tx;
                 conn.prepare_with(sql, parameters)
             }
 
-            fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Sqlite>, sqlx::Error>>
+            fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Db>, sqlx::Error>>
             where
                 'c: 'e,
             {
-                let conn: &'c mut SqliteConnection = &mut self.tx;
+                let conn: &'c mut Conn = &mut self.tx;
                 conn.describe(sql)
             }
         }

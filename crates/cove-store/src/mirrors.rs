@@ -5,7 +5,7 @@
 //! sees a plain password or private key.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -123,7 +123,7 @@ pub async fn update_pull(tx: &mut WriteTx, row: &PullMirrorRow, now: Timestamp) 
     .bind(&row.username)
     .bind(&row.secret)
     .bind(row.interval_seconds)
-    .bind(row.enabled)
+    .bind(flag(row.enabled))
     .bind(row.next_sync_at)
     .bind(now)
     .execute(tx)
@@ -175,7 +175,7 @@ pub async fn record_pull_result(
     )
     .bind(repository)
     .bind(error)
-    .bind(ok)
+    .bind(flag(ok))
     .bind(now)
     .bind(next_sync_at)
     .execute(tx)
@@ -289,7 +289,7 @@ pub async fn insert_push(tx: &mut WriteTx, new: &NewPushMirror<'_>) -> Result<i6
     .bind(new.secret)
     .bind(new.ssh_private_key)
     .bind(new.ssh_public_key)
-    .bind(new.sync_on_push)
+    .bind(flag(new.sync_on_push))
     .bind(new.interval_seconds)
     .bind(new.next_sync_at)
     .bind(new.now)
@@ -409,7 +409,7 @@ pub async fn record_push_result(
     )
     .bind(id)
     .bind(error)
-    .bind(ok)
+    .bind(flag(ok))
     .bind(now)
     .bind(next_sync_at)
     .bind(host_key)

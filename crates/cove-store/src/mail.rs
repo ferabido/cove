@@ -3,7 +3,7 @@
 //! The rules are in `cove-core`.
 
 use crate::db::Db;
-use crate::flag::Flag;
+use crate::flag::{Flag, flag};
 use sqlx::Executor;
 
 use crate::error::StoreError;
@@ -38,7 +38,7 @@ pub async fn set_preference(
     )
     .bind(user)
     .bind(class)
-    .bind(enabled)
+    .bind(flag(enabled))
     .bind(now)
     .execute(tx)
     .await?;
@@ -162,7 +162,7 @@ pub async fn set_email_verified(tx: &mut WriteTx, id: i64, now: Timestamp) -> Re
 pub async fn set_email_public(tx: &mut WriteTx, id: i64, public: bool) -> Result<(), StoreError> {
     sqlx::query("UPDATE user_emails SET public = $2 WHERE id = $1")
         .bind(id)
-        .bind(public)
+        .bind(flag(public))
         .execute(tx)
         .await?;
     Ok(())

@@ -21,8 +21,8 @@ pub struct OptFlag(pub Option<bool>);
 
 /// The value to bind for a flag: an integer, which both databases accept in an integer column.
 #[must_use]
-pub fn flag(value: bool) -> i64 {
-    i64::from(value)
+pub fn flag(value: impl std::borrow::Borrow<bool>) -> i64 {
+    i64::from(*value.borrow())
 }
 
 impl From<Flag> for bool {
