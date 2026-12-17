@@ -9,6 +9,16 @@ use crate::migrate::api::{ApiClient, TokenStyle};
 use crate::migrate::model::*;
 use crate::migrate::source::*;
 
+/// `https://host/api/v4/projects/<path as one URL-encoded segment>`.
+fn project_url(base: &str, path: &str) -> String {
+    let encoded: String = url::form_urlencoded::byte_serialize(path.trim_matches('/').as_bytes()).collect();
+    format!(
+        "{}/api/v4/projects/{}",
+        base.trim_end_matches('/'),
+        encoded.replace('+', "%20")
+    )
+}
+
 /// A GitLab source.
 pub(crate) struct GitlabSource {
     client: ApiClient,
@@ -253,4 +263,17 @@ impl Source for GitlabSource {
 
 pub(crate) fn client(ctx: &crate::ctx::Ctx, base: &str, token: String) -> Result<ApiClient, SrcError> {
     ApiClient::new(ctx, base, token, TokenStyle::PrivateToken, "application/json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::project_url;
+
+    #[test]
+    fn the_project_path_is_one_encoded_segment_also_with_groups() {
+        assert_eq!(
+            project_url("https://gitlab.example.org/", "group/sub group/proj"),
+            "https://gitlab.example.org/api/v4/projects/group%2Fsub%20group%2Fproj"
+        );
+    }
 }
