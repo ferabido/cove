@@ -209,6 +209,34 @@ async fn declined_and_cancelled_transfers_change_nothing() {
 }
 
 #[tokio::test]
+async fn the_recipient_declines_a_private_repository_and_gets_it_described() {
+    let f = Fixture::new().await;
+    let repo = private_repo(&f, f.alice, "secret").await;
+    pending(&f, &user(f.alice, false), to(repo.id, "bob")).await;
+    // Bob cannot read the repository, but he may decline the offer by its name.
+    assert_eq!(
+        repos::get_repository(f.ctx(), &user(f.bob, false), RepoRef::name("alice", "secret"))
+            .await
+            .map(|_| ()),
+        Err(Error::NotFound)
+    );
+    let kept =
+        repos::decline_transfer_returning(f.ctx(), &user(f.bob, false), RepoRef::name("alice", "secret"))
+            .await
+            .unwrap();
+    assert_eq!(
+        (kept.id, kept.full_name.as_str(), kept.permission),
+        (repo.id, "alice/secret", RepoAccess::Read)
+    );
+    assert_eq!(
+        repos::decline_transfer_returning(f.ctx(), &user(f.bob, false), RepoRef::name("alice", "secret"))
+            .await
+            .map(|_| ()),
+        Err(Error::NotFound)
+    );
+}
+
+#[tokio::test]
 async fn transfers_to_organizations_and_at_once() {
     let f = Fixture::new().await;
     let acme = org(&f, f.alice, "acme", OrgVisibility::Private).await;
@@ -381,6 +409,7 @@ fn every_transfer_service_calls_the_access_check() {
             "start_transfer",
             "accept_transfer",
             "decline_transfer",
+            "decline_transfer_returning",
             "cancel_transfer",
             "get_transfer",
             "list_incoming_transfers",

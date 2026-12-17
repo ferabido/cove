@@ -99,6 +99,7 @@ const VERBS: &[&str] = &[
     "unblock",
     "unfollow",
     "unlink",
+    "undismiss",
     "unlock",
     "unpin",
     "unstar",

@@ -7,7 +7,7 @@ What the tool surface costs a model's context. Tokens are estimated as a quarter
 ## Tool lists
 
 The default tool list (toolsets `code`, `instance`, `pulls`, `repositories`) is 179886 bytes, about 44972 tokens (budget 45000).
-All 360 tools together are 1178898 bytes, about 294725 tokens.
+All 364 tools together are 1189675 bytes, about 297419 tokens.
 
 | Toolset | Default | Tools | Bytes | Tokens (est.) |
 |---|---|---|---|---|
@@ -36,6 +36,7 @@ All 360 tools together are 1178898 bytes, about 294725 tokens.
 | `search` | no | 4 | 17504 | 4376 |
 | `social` | no | 17 | 33701 | 8426 |
 | `stars` | no | 4 | 12019 | 3005 |
+| `surface` | no | 4 | 10777 | 2695 |
 | `users` | no | 34 | 74385 | 18597 |
 | `wiki` | no | 9 | 31299 | 7825 |
 

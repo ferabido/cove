@@ -40,7 +40,6 @@ pub async fn run(w: &mut World) {
     let a = Auth::Token(&alice);
     let b = Auth::Token(&bob);
     let rt = Auth::Token(&root);
-    let none = Auth::None;
     let repo = [("owner", "alice"), ("repo", "surface")];
 
     let r = send(
@@ -1192,7 +1191,7 @@ pub async fn run(w: &mut World) {
             "/repos/{template_owner}/{template_repo}/generate",
             &[("template_owner", "alice"), ("template_repo", "surface")],
             "",
-            Some(json!({"owner": "alice", "name": "from-template", "private": false, "git_content": true, "description": "generated"})),
+            Some(json!({"owner": "alice", "name": "from-template", "git_content": true, "description": "generated"})),
             a,
         )
         .await;
