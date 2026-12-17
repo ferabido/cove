@@ -142,3 +142,30 @@ pub async fn access(
     }
     git_auth::access(ctx, credentials, client, repo, need).await
 }
+
+/// What `git-lfs-authenticate` answers: where the LFS API is and how to authenticate to it.
+#[derive(Clone, Debug)]
+pub struct SshAuthentication {
+    /// The URL of the LFS API of the repository (`.../<owner>/<repo>.git/info/lfs`).
+    pub href: String,
+    /// The token for `Authorization: Bearer <value>`.
+    pub token: IssuedToken,
+}
+
+/// The answer to `git-lfs-authenticate <repository> <operation>` over SSH (E19.2): a short-lived token for
+/// what `access` was granted on. The SSH key already authenticated the user; the token carries that to the
+/// HTTP API.
+///
+/// Errors: `Conflict` [`lfs_codes::DISABLED`](super::lfs_codes::DISABLED).
+pub fn authenticate(ctx: &Ctx, access: &GitAccess, operation: Operation) -> Result<SshAuthentication, Error> {
+    let token = issue_token(ctx, access, operation)?;
+    Ok(SshAuthentication {
+        href: format!(
+            "{}/{}/{}.git/info/lfs",
+            ctx.base_url(),
+            access.repository.owner.name,
+            access.repository.name
+        ),
+        token,
+    })
+}
