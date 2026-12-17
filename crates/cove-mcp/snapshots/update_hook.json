@@ -91,6 +91,11 @@
       "url": {
         "description": "A new URL.",
         "type": "string"
+      },
+      "user": {
+        "default": false,
+        "description": "True for the acting user's own hooks (every repository the user owns).",
+        "type": "boolean"
       }
     },
     "required": [

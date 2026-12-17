@@ -204,7 +204,7 @@ pub fn register(registry: &mut Registry) {
         .add(GET_EVENT_FEED, get_event_feed);
 }
 
-/// Whose hooks: exactly one of the three fields.
+/// Whose hooks: exactly one of the four fields.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct HookOwner {
     /// A repository: its numeric id, or `{"owner": ..., "name": ...}`.
@@ -216,14 +216,18 @@ pub struct HookOwner {
     /// True for the hooks of the instance (administrators only).
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
 }
 
 impl HookOwner {
     fn target(self) -> Result<HookTarget, ToolError> {
-        match (self.repository, self.organization, self.instance) {
-            (Some(repo), None, false) => Ok(HookTarget::Repository(RepoRef::from(repo))),
-            (None, Some(org), false) => Ok(HookTarget::Organization(OrgRef::Name(org))),
-            (None, None, true) => Ok(HookTarget::System),
+        match (self.repository, self.organization, self.instance, self.user) {
+            (Some(repo), None, false, false) => Ok(HookTarget::Repository(RepoRef::from(repo))),
+            (None, Some(org), false, false) => Ok(HookTarget::Organization(OrgRef::Name(org))),
+            (None, None, true, false) => Ok(HookTarget::System),
+            (None, None, false, true) => Ok(HookTarget::User),
             _ => Err(ToolError::invalid("repository", cove_core::codes::INVALID)),
         }
     }
@@ -260,6 +264,9 @@ pub struct CreateHookInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The URL to POST to (`http` or `https`, no credentials in it).
     pub url: String,
     /// A name for people, at most 255 characters.
@@ -302,6 +309,9 @@ pub struct UpdateHookInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The hook's id.
     pub hook: i64,
     /// A new URL.
@@ -347,6 +357,9 @@ pub struct ListHooksInput {
     /// True for the instance's hooks.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The next_cursor of the previous page; omit for the first page.
     #[serde(default)]
     pub cursor: Option<String>,
@@ -369,6 +382,9 @@ pub struct HookInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The hook's id.
     pub hook: i64,
 }
@@ -386,6 +402,9 @@ pub struct DeleteHookInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The hook's id.
     pub hook: i64,
     /// The hook's URL, to confirm which hook is deleted. A wrong value changes nothing.
@@ -405,6 +424,9 @@ pub struct ListDeliveriesInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The hook's id.
     pub hook: i64,
     /// The next_cursor of the previous page; omit for the first page.
@@ -429,6 +451,9 @@ pub struct DeliveryInput {
     /// True for an instance hook.
     #[serde(default)]
     pub instance: bool,
+    /// True for the acting user's own hooks (every repository the user owns).
+    #[serde(default)]
+    pub user: bool,
     /// The hook's id.
     pub hook: i64,
     /// The delivery's id, from list_hook_deliveries.
@@ -597,6 +622,7 @@ async fn create_hook(call: ToolCall, input: CreateHookInput) -> Result<HookView,
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     let hook = hooks::create_hook(
@@ -624,6 +650,7 @@ async fn update_hook(call: ToolCall, input: UpdateHookInput) -> Result<HookView,
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     let hook = hooks::update_hook(
@@ -652,6 +679,7 @@ async fn list_hooks(call: ToolCall, input: ListHooksInput) -> Result<Listing<Hoo
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     call.page(
@@ -668,6 +696,7 @@ async fn get_hook(call: ToolCall, input: HookInput) -> Result<HookView, ToolErro
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     Ok(
@@ -682,6 +711,7 @@ async fn delete_hook(call: ToolCall, input: DeleteHookInput) -> Result<HookDelet
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     let id = WebhookId::new(input.hook);
@@ -703,6 +733,7 @@ async fn list_hook_deliveries(
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     let hook = WebhookId::new(input.hook);
@@ -730,6 +761,7 @@ async fn get_hook_delivery(call: ToolCall, input: DeliveryInput) -> Result<Deliv
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     let delivery = hooks::get_delivery(
@@ -748,6 +780,7 @@ async fn redeliver_hook_delivery(call: ToolCall, input: DeliveryInput) -> Result
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     Ok(hooks::redeliver(
@@ -766,6 +799,7 @@ async fn test_hook(call: ToolCall, input: HookInput) -> Result<DeliveryView, Too
         repository: input.repository,
         organization: input.organization,
         instance: input.instance,
+        user: input.user,
     }
     .target()?;
     Ok(

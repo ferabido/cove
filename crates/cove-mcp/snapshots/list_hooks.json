@@ -58,6 +58,11 @@
       "repository": {
         "$ref": "#/$defs/RepositoryArg",
         "description": "A repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      },
+      "user": {
+        "default": false,
+        "description": "True for the acting user's own hooks (every repository the user owns).",
+        "type": "boolean"
       }
     },
     "type": "object"

@@ -1,0 +1,63 @@
+{
+  "input": {
+    "$defs": {
+      "OrgArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name (case does not matter; an old name of a renamed organization leads to it).",
+            "type": "string"
+          }
+        ],
+        "description": "An organization given by name or by id."
+      },
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "note": {
+        "description": "A note for yourself, at most 255 characters.",
+        "type": "string"
+      },
+      "organization": {
+        "$ref": "#/$defs/OrgArg",
+        "description": "An organization you own: block for it instead of yourself."
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user to block: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

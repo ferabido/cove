@@ -1,0 +1,55 @@
+{
+  "input": {
+    "$defs": {
+      "UserArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id.",
+            "type": "integer"
+          },
+          {
+            "description": "The name.",
+            "type": "string"
+          }
+        ],
+        "description": "A user given by name or by id."
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The user's name, to confirm which account is changed. A wrong name changes nothing.",
+        "type": "string"
+      },
+      "slugs": {
+        "description": "The slugs of the badges.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "user": {
+        "$ref": "#/$defs/UserArg",
+        "description": "The user: the name (case does not matter) or the numeric id."
+      }
+    },
+    "required": [
+      "user",
+      "slugs",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

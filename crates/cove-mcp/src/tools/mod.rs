@@ -49,6 +49,7 @@ pub mod stars;
 pub mod teams;
 pub mod tokens;
 pub mod transfers;
+pub mod user_surface;
 pub mod users;
 pub mod wiki;
 
@@ -342,5 +343,6 @@ pub fn registry() -> Registry {
     mail::register(&mut registry);
     oidc::register(&mut registry);
     auth_sources::register(&mut registry);
+    user_surface::register(&mut registry);
     registry
 }

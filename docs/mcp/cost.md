@@ -7,24 +7,24 @@ What the tool surface costs a model's context. Tokens are estimated as a quarter
 ## Tool lists
 
 The default tool list (toolsets `code`, `instance`, `pulls`, `repositories`) is 179886 bytes, about 44972 tokens (budget 45000).
-All 348 tools together are 1151549 bytes, about 287888 tokens.
+All 360 tools together are 1178898 bytes, about 294725 tokens.
 
 | Toolset | Default | Tools | Bytes | Tokens (est.) |
 |---|---|---|---|---|
 | `access` | no | 15 | 49830 | 12458 |
 | `actions` | no | 13 | 39639 | 9910 |
-| `admin` | no | 30 | 77036 | 19259 |
+| `admin` | no | 35 | 84188 | 21047 |
 | `applications` | no | 7 | 18998 | 4750 |
 | `attachments` | no | 2 | 6504 | 1626 |
 | `code` | yes | 11 | 58506 | 14627 |
 | `code_write` | no | 6 | 21180 | 5295 |
-| `hooks` | no | 16 | 53942 | 13486 |
+| `hooks` | no | 16 | 55103 | 13776 |
 | `instance` | yes | 5 | 6690 | 1673 |
-| `issues` | no | 45 | 155234 | 38809 |
+| `issues` | no | 46 | 157038 | 39260 |
 | `lfs` | no | 5 | 10602 | 2651 |
 | `mirrors` | no | 14 | 45895 | 11474 |
 | `notifications` | no | 12 | 22320 | 5580 |
-| `organizations` | no | 28 | 91744 | 22936 |
+| `organizations` | no | 30 | 101156 | 25289 |
 | `packages` | no | 8 | 20206 | 5052 |
 | `projects` | no | 13 | 35793 | 8949 |
 | `protection` | no | 6 | 29910 | 7478 |
@@ -34,9 +34,9 @@ All 348 tools together are 1151549 bytes, about 287888 tokens.
 | `repositories` | yes | 9 | 43681 | 10921 |
 | `reviews` | no | 8 | 27874 | 6969 |
 | `search` | no | 4 | 17504 | 4376 |
-| `social` | no | 14 | 28267 | 7067 |
+| `social` | no | 17 | 33701 | 8426 |
 | `stars` | no | 4 | 12019 | 3005 |
-| `users` | no | 33 | 71999 | 18000 |
+| `users` | no | 34 | 74385 | 18597 |
 | `wiki` | no | 9 | 31299 | 7825 |
 
 The ten most expensive tool definitions:
