@@ -725,3 +725,65 @@ kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1
 .heatmap .heat-4 {
   fill: var(--color-success);
 }
+
+.chart {
+  max-width: 100%;
+  height: auto;
+}
+
+.chart .bar {
+  fill: var(--color-accent);
+}
+
+.chart .bar-added {
+  fill: var(--color-success);
+}
+
+.chart .bar-removed {
+  fill: var(--color-danger);
+}
+
+.graph-lanes {
+  flex: none;
+}
+
+.graph-lanes .lane {
+  stroke: var(--color-border);
+  stroke-width: 2;
+  fill: none;
+}
+
+.graph-lanes .node {
+  stroke: var(--color-surface);
+  stroke-width: 1;
+}
+
+.graph-lanes .lane-0 {
+  stroke: var(--color-accent);
+  fill: var(--color-accent);
+}
+
+.graph-lanes .lane-1 {
+  stroke: var(--color-success);
+  fill: var(--color-success);
+}
+
+.graph-lanes .lane-2 {
+  stroke: var(--color-warning);
+  fill: var(--color-warning);
+}
+
+.graph-lanes .lane-3 {
+  stroke: var(--color-danger);
+  fill: var(--color-danger);
+}
+
+.graph-lanes .lane-4 {
+  stroke: var(--color-text-muted);
+  fill: var(--color-text-muted);
+}
+
+.graph-lanes .lane-5 {
+  stroke: var(--color-border-strong);
+  fill: var(--color-border-strong);
+}

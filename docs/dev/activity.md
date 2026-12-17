@@ -57,3 +57,16 @@ as the feeds apply, so private repositories and private activity are not counted
   takes a `topic`.
 - Web: follow button and counts on a profile, `/{user}/-/followers|following`, `/explore/topics`,
   `/explore/repos?topic=`, topics form in the repository settings.
+
+## Repository insights (E17.8)
+
+- `cove_core::insights` computes, for the default branch, the contributors (by author e-mail), commits per
+  week, lines added and removed per week, and the newest 100 commits with graph lanes. The job
+  `insights.compute` walks the log (at most 20 000 commits) and counts the diff of the newest 400 non-merge
+  commits; the result is one JSON document per repository in `repository_insights` (migration 0128).
+- Reading never walks: `get_repository_insights` returns the stored document with a state (`current`,
+  `stale`, `pending`, `empty`) and queues the job when the tip moved. Access is the read permission of the
+  code unit.
+- MCP tool `get_repository_insights` (toolset `social`); web page `/{owner}/{repo}/insights` with SVG charts
+  and the lane graph.
+- No rgit gap: the log and diff totals of the library are enough.

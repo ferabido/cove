@@ -13,6 +13,7 @@ mod dashboard;
 mod editor;
 mod follow;
 mod form;
+mod insights;
 mod issue_extras;
 mod issue_history;
 mod issue_list;
@@ -131,5 +132,6 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(stars::routes())
         .merge(activity::routes())
         .merge(follow::routes())
+        .merge(insights::routes())
         .merge(sign_up::routes())
 }

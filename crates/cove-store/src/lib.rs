@@ -30,6 +30,7 @@ pub mod forks;
 mod id;
 pub mod idempotency;
 pub mod ids;
+pub mod insights;
 pub mod issue_deps;
 pub mod issue_flags;
 pub mod issue_links;

@@ -25,6 +25,7 @@ mod forks_pulls;
 mod forks_sync;
 mod git_auth;
 mod hooks;
+mod insights;
 mod instance;
 mod issue_history;
 mod issue_queries;

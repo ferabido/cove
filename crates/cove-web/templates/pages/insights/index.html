@@ -1,0 +1,56 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("insights.title") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+{%- if state == "empty" %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("activity") }}</div><h3>{{ crate::i18n::t("insights.empty") }}</h3></div>
+{%- else if state == "pending" %}
+<div class="empty" id="pending"><div class="empty-icon">{{ m::icon("activity") }}</div><h3>{{ crate::i18n::t("insights.pending") }}</h3></div>
+{%- else %}
+{%- if state == "stale" %}<p class="box box-body muted" id="stale">{{ crate::i18n::t("insights.stale") }}</p>{%- endif %}
+{%- if truncated %}<p class="box box-body muted" id="truncated">{{ crate::i18n::t("insights.truncated") }}</p>{%- endif %}
+<section class="box box-body" id="contributors">
+<h2>{{ crate::i18n::t("insights.contributors") }}</h2>
+<table class="table">
+<thead><tr><th>{{ crate::i18n::t("insights.person") }}</th><th>{{ crate::i18n::t("insights.commits") }}</th><th>+</th><th>-</th><th>{{ crate::i18n::t("insights.latest") }}</th></tr></thead>
+<tbody>
+{%- for c in contributors %}<tr><td>{{ c.name }}</td><td>{{ c.commits }}</td><td>{{ c.insertions }}</td><td>{{ c.deletions }}</td><td>{{ c.last }}</td></tr>{%- endfor %}
+</tbody>
+</table>
+</section>
+{%- if has_weeks %}
+<section class="box box-body" id="commit-frequency">
+<h2>{{ crate::i18n::t("insights.commit_frequency") }}</h2>
+<svg class="chart" role="img" aria-label="{{ crate::i18n::t("insights.commit_frequency") }}" viewBox="0 0 {{ commit_chart.width }} {{ commit_chart.height }}" width="{{ commit_chart.width }}" height="{{ commit_chart.height }}">
+{%- for b in commit_chart.bars %}<rect class="bar" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+</svg>
+</section>
+<section class="box box-body" id="code-frequency">
+<h2>{{ crate::i18n::t("insights.code_frequency") }}</h2>
+<svg class="chart" role="img" aria-label="{{ crate::i18n::t("insights.code_frequency") }}" viewBox="0 0 {{ line_chart.width }} {{ line_chart.height }}" width="{{ line_chart.width }}" height="{{ line_chart.height }}">
+{%- for b in line_chart.bars %}<rect class="bar bar-added" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+{%- for b in line_chart.removed %}<rect class="bar bar-removed" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+</svg>
+</section>
+{%- endif %}
+<section class="box" id="commit-graph">
+<h2 class="box-body">{{ crate::i18n::t("insights.graph") }}</h2>
+<ul class="list graph">
+{%- for g in graph %}
+<li>
+<svg class="graph-lanes" aria-hidden="true" width="{{ g.width }}" height="{{ row_height }}" viewBox="0 0 {{ g.width }} {{ row_height }}">
+{%- for x in g.through %}<line class="lane" x1="{{ x }}" y1="0" x2="{{ x }}" y2="{{ row_height }}"/>{%- endfor %}
+{%- if g.from_above %}<line class="lane lane-{{ g.lane }}" x1="{{ g.center }}" y1="0" x2="{{ g.center }}" y2="14"/>{%- endif %}
+{%- if g.has_parent %}<line class="lane lane-{{ g.lane }}" x1="{{ g.center }}" y1="14" x2="{{ g.center }}" y2="{{ row_height }}"/>{%- endif %}
+{%- for x in g.branches %}<line class="lane" x1="{{ g.center }}" y1="14" x2="{{ x }}" y2="{{ row_height }}"/>{%- endfor %}
+<circle class="node lane-{{ g.lane }}" cx="{{ g.center }}" cy="14" r="4"/>
+</svg>
+<div class="list-main"><a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}/commit/{{ g.id }}">{{ g.summary }}</a><div class="list-meta">{{ g.author }} · {{ g.when }}</div></div>
+<code class="muted">{{ g.short }}</code>
+</li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+{% endblock %}
