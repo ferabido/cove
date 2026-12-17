@@ -1,0 +1,95 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "owner": {
+        "description": "The owner: a user or organization name.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "owner"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "$defs": {
+      "CleanupRuleView": {
+        "additionalProperties": false,
+        "description": "A cleanup rule.",
+        "properties": {
+          "enabled": {
+            "description": "Whether the job applies it.",
+            "type": "boolean"
+          },
+          "keep_count": {
+            "default": 0,
+            "description": "Keep the newest this many versions of each package; 0: no such limit.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keep_pattern": {
+            "default": "",
+            "description": "Keep versions matching this glob.",
+            "type": "string"
+          },
+          "match_full_name": {
+            "default": false,
+            "description": "Match the globs against name:version.",
+            "type": "boolean"
+          },
+          "package_type": {
+            "description": "The package type the rule applies to.",
+            "type": "string"
+          },
+          "remove_days": {
+            "default": 0,
+            "description": "Remove versions older than this many days; 0: any age.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "remove_pattern": {
+            "default": "",
+            "description": "Remove only versions matching this glob; empty: any.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_type",
+          "enabled",
+          "keep_count",
+          "keep_pattern",
+          "remove_days",
+          "remove_pattern",
+          "match_full_name"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "quota": {
+        "description": "The quota in bytes; 0: none.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rules": {
+        "description": "The cleanup rules.",
+        "items": {
+          "$ref": "#/$defs/CleanupRuleView"
+        },
+        "type": "array"
+      },
+      "used": {
+        "description": "Bytes the distinct blobs of the owner's files take.",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "used",
+      "quota",
+      "rules"
+    ],
+    "type": "object"
+  }
+}

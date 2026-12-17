@@ -405,3 +405,12 @@ The license text is the MIT text of the entry "User name rules, reserved names a
   (E07.28). The entry file and the build recipe are in `scripts/vendor/codemirror/` (`entry.js`,
   `build.sh`); the bundle is committed, there is no build step in `cargo build`.
 - Changes: none to the packages; the entry file only wires the editor and the language modes together.
+
+### Package registry behaviour (Gitea)
+
+- Origin: Gitea v1.24 `routers/api/packages`, `services/packages` (https://github.com/go-gitea/gitea)
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-core/src/packages/` (the URL layout, the cleanup rule model, the supported type
+  names and the webhook payload shape follow Gitea; the code is written anew, no source was copied).
+

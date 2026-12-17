@@ -52,6 +52,19 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         },
     );
     registry.register(
+        cove_core::packages::CLEANUP_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Cleanup rules, unfinished container uploads, unreferenced blobs, expired registry tokens.
+            match cove_core::packages::cleanup_packages(&ctx, &cove_core::Actor::System).await {
+                Ok(report) => {
+                    tracing::info!(?report, "package cleanup finished");
+                    Ok(())
+                }
+                Err(error) => Err(JobError::retryable(error.to_string())),
+            }
+        },
+    );
+    registry.register(
         cove_core::auth_sources::SYNC_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Each source has its own interval; the job only looks which ones are due. Failures are recorded
@@ -219,6 +232,10 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
         NewJob::new(cove_core::attachments::CLEANUP_JOB).max_attempts(1),
         ATTACHMENT_CLEANUP_INTERVAL,
     ));
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::packages::CLEANUP_JOB).max_attempts(1),
+        PACKAGE_CLEANUP_INTERVAL,
+    ));
     // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.
     schedules.push(Schedule::every(
         NewJob::new(cove_core::auth_sources::SYNC_JOB).max_attempts(1),
@@ -242,6 +259,8 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
 
 /// How often stale attachments are cleaned up.
 const ATTACHMENT_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
+/// How often the package cleanup runs (cleanup rules, unreferenced blobs).
+const PACKAGE_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
 /// How often the job `code_index.sync` queues the repositories.
 const CODE_INDEX_SYNC: Duration = Duration::from_secs(24 * 3600);
 

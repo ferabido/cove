@@ -18,6 +18,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `releases` | no | `list_releases`, `get_release`, `create_release`, `update_release`, `delete_release`, `upload_release_asset`, `delete_release_asset`, `list_unreleased_tags`, `generate_release_notes` | Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes. |
 | `attachments` | no | `upload_issue_attachment`, `list_issue_attachments` | Attach files to issues, pull requests and comments, and list them. |
+| `packages` | no | `list_packages`, `get_package`, `list_package_versions`, `delete_package`, `link_package`, `get_package_storage`, `set_package_cleanup_rule`, `set_package_quota` | The packages of users and organizations (container images, generic files): list and inspect them, delete versions, link a package to a repository, see storage and set cleanup rules and quotas. |
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
@@ -2102,6 +2103,246 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/list_issue_attachments.json`](../../crates/cove-mcp/snapshots/list_issue_attachments.json)
+
+## Toolset `packages`: Packages
+
+The packages of users and organizations (container images, generic files): list and inspect them, delete versions, link a package to a repository, see storage and set cleanup rules and quotas.
+
+### `list_packages`: List packages
+
+List the packages of a user or organization you may see, by name, one page at a time, with the newest version of each. Filter by type (generic, container), by text in the name, or by the repository a package is linked to.
+
+- Effect: read-only
+- Token scopes: `read:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `owner` | string | yes | The owner: a user or organization name. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most packages on the page, 1 to 100; 50 when omitted. |
+| `package_type` | string | no | Only this type (`generic`, `container`, ...). |
+| `query` | string | no | Only names containing this text. |
+| `repository` | integer or RepositoryName | no | Only packages linked to this repository. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PackageView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_packages.json`](../../crates/cove-mcp/snapshots/list_packages.json)
+
+### `get_package`: Get a package version
+
+Read one version of a package with its files (names, sizes, digests) and how to install it. Without version, the newest version.
+
+- Effect: read-only
+- Token scopes: `read:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The package name. |
+| `owner` | string | yes | The owner: a user or organization name. |
+| `package_type` | string | yes | The type (`generic`, `container`, ...). |
+| `version` | string | no | The version; the newest when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When it was published (RFC 3339, UTC). |
+| `download_count` | integer | yes | How often a file was downloaded. |
+| `files` | array of PackageFileView | yes | Its files. |
+| `id` | integer | yes | The id of the version. |
+| `install` | string | yes | How to use it, one line. |
+| `name` | Untrusted | yes | The package name (user content). |
+| `owner` | string | yes | The owner's name. |
+| `package_type` | string | yes | The type. |
+| `path` | string | yes | The path of the page of the version on the instance. |
+| `size` | integer | yes | The total size of the files in bytes. |
+| `version` | Untrusted | yes | The version (user content). |
+| `creator` | string | no | Who published it. |
+| `repository` | integer | no | The repository it is linked to (its id). |
+
+Schemas: [`snapshots/get_package.json`](../../crates/cove-mcp/snapshots/get_package.json)
+
+### `list_package_versions`: List package versions
+
+List the versions of the packages of an owner, newest first, one page at a time; restrict to one package with type and name.
+
+- Effect: read-only
+- Token scopes: `read:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `owner` | string | yes | The owner: a user or organization name. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most versions on the page, 1 to 100; 50 when omitted. |
+| `name` | string | no | Only this package. |
+| `package_type` | string | no | Only this type; needed with name. |
+| `query` | string | no | Only names containing this text. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PackageVersionView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_package_versions.json`](../../crates/cove-mcp/snapshots/list_package_versions.json)
+
+### `delete_package`: Delete a package or one version
+
+Delete one version of a package, or with no version the whole package with all versions. The files go; blobs that no other file uses are removed by the cleanup job. Needs the right to publish for the owner.
+
+- Effect: destructive
+- Token scopes: `write:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The package name. |
+| `owner` | string | yes | The owner: a user or organization name. |
+| `package_type` | string | yes | The type (`generic`, `container`, ...). |
+| `version` | string | no | The version to delete; omit to delete the whole package. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_package.json`](../../crates/cove-mcp/snapshots/delete_package.json)
+
+### `link_package`: Link a package to a repository
+
+Link a package to a repository of the same owner (shown on its page; webhook events of the package go to that repository), or with no repository remove the link. Needs the right to publish for the owner and to change the repository's settings.
+
+- Effect: writes, idempotent
+- Token scopes: `write:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The package name. |
+| `owner` | string | yes | The owner: a user or organization name. |
+| `package_type` | string | yes | The type (`generic`, `container`, ...). |
+| `repository` | integer or RepositoryName | no | The repository to link to (same owner); omit to remove the link. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `id` | integer | yes | The id. |
+| `name` | Untrusted | yes | The name (user content). |
+| `owner` | string | yes | The owner's name. |
+| `package_type` | string | yes | The type (`generic`, `container`). |
+| `version_count` | integer | yes | How many versions it has. |
+| `latest_version` | Untrusted | no | The newest version (user content). |
+| `repository` | integer | no | The repository it is linked to (its id). |
+
+Schemas: [`snapshots/link_package.json`](../../crates/cove-mcp/snapshots/link_package.json)
+
+### `get_package_storage`: Get the package storage of an owner
+
+How many bytes an owner's packages take, its quota (0 is no limit) and its cleanup rules. Needs the right to publish for the owner.
+
+- Effect: read-only
+- Token scopes: `read:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `owner` | string | yes | The owner: a user or organization name. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `quota` | integer | yes | The quota in bytes; 0: none. |
+| `rules` | array of CleanupRuleView | yes | The cleanup rules. |
+| `used` | integer | yes | Bytes the distinct blobs of the owner's files take. |
+
+Schemas: [`snapshots/get_package_storage.json`](../../crates/cove-mcp/snapshots/get_package_storage.json)
+
+### `set_package_cleanup_rule`: Set a package cleanup rule
+
+Make or replace the rule that removes old versions of one package type of an owner: keep the newest keep_count of each package and those matching keep_pattern; remove the others older than remove_days that match remove_pattern (globs with * and ?). A rule with none of keep_count, remove_days and remove_pattern removes nothing.
+
+- Effect: writes, idempotent
+- Token scopes: `write:package`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Whether the job applies it. |
+| `owner` | string | yes | The owner: a user or organization name. |
+| `package_type` | string | yes | The package type the rule applies to. |
+| `keep_count` | integer | no | Keep the newest this many versions of each package; 0: no such limit. |
+| `keep_pattern` | string | no | Keep versions matching this glob. |
+| `match_full_name` | boolean | no | Match the globs against name:version. |
+| `remove_days` | integer | no | Remove versions older than this many days; 0: any age. |
+| `remove_pattern` | string | no | Remove only versions matching this glob; empty: any. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Whether the job applies it. |
+| `keep_count` | integer | yes | Keep the newest this many versions of each package; 0: no such limit. |
+| `keep_pattern` | string | yes | Keep versions matching this glob. |
+| `match_full_name` | boolean | yes | Match the globs against name:version. |
+| `package_type` | string | yes | The package type the rule applies to. |
+| `remove_days` | integer | yes | Remove versions older than this many days; 0: any age. |
+| `remove_pattern` | string | yes | Remove only versions matching this glob; empty: any. |
+
+Schemas: [`snapshots/set_package_cleanup_rule.json`](../../crates/cove-mcp/snapshots/set_package_cleanup_rule.json)
+
+### `set_package_quota`: Set the package quota of an owner
+
+Set how many bytes an owner may store in packages (0 for no limit). Administrators only.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `bytes` | integer | yes | The quota in bytes; 0 for no limit. |
+| `owner` | string | yes | The owner: a user or organization name. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `quota` | integer | yes | The quota in bytes; 0: none. |
+| `rules` | array of CleanupRuleView | yes | The cleanup rules. |
+| `used` | integer | yes | Bytes the distinct blobs of the owner's files take. |
+
+Schemas: [`snapshots/set_package_quota.json`](../../crates/cove-mcp/snapshots/set_package_quota.json)
 
 ## Toolset `access`: Access
 

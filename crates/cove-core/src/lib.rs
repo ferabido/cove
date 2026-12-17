@@ -60,6 +60,7 @@ pub mod mirrors;
 pub mod notifications;
 pub mod oauth;
 pub mod orgs;
+pub mod packages;
 mod page;
 pub mod projects;
 pub mod protection;
@@ -97,9 +98,9 @@ pub use actor::{
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use cove_store::ids::{
     ApplicationId, AttachmentId, CommentId, CommitStatusId, DeliveryId, GrantId, IssueId, LabelId,
-    MilestoneId, NotificationId, ProjectCardId, ProjectColumnId, ProjectId, ProtectionRuleId, ReleaseId,
-    RepoId, ReviewCommentId, ReviewId, ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId,
-    TokenId, UserId, WebhookId,
+    MilestoneId, NotificationId, PackageBlobId, PackageFileId, PackageId, PackageVersionId, ProjectCardId,
+    ProjectColumnId, ProjectId, ProtectionRuleId, ReleaseId, RepoId, ReviewCommentId, ReviewId,
+    ReviewThreadId, SessionId, SshKeyId, TeamId, TimeEntryId, TimelineId, TokenId, UserId, WebhookId,
 };
 pub use cove_store::{Id, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};

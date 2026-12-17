@@ -1,0 +1,41 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "description": "The package name.",
+        "type": "string"
+      },
+      "owner": {
+        "description": "The owner: a user or organization name.",
+        "type": "string"
+      },
+      "package_type": {
+        "description": "The type (`generic`, `container`, ...).",
+        "type": "string"
+      },
+      "version": {
+        "description": "The version to delete; omit to delete the whole package.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "owner",
+      "package_type",
+      "name"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "type": "object"
+  }
+}

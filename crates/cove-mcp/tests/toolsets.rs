@@ -87,6 +87,7 @@ async fn a_connection_chooses_its_toolsets_in_the_url_or_a_header() {
                 "stars",
                 "releases",
                 "attachments",
+                "packages",
                 "access",
                 "search",
                 "organizations",

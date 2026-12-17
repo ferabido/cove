@@ -321,6 +321,8 @@ pub mod codes {
     pub const PROVIDER_UNAVAILABLE: &str = "provider_unavailable";
     /// The instance has no HTTP client for authentication sources.
     pub const NO_HTTP_CLIENT: &str = "no_http_client";
+    /// An owner's package storage would exceed its quota (E23.1).
+    pub const QUOTA_EXCEEDED: &str = "quota_exceeded";
     /// The instance has no LDAP or SMTP connector for authentication sources.
     pub const NO_DIRECTORY_CLIENT: &str = "no_directory_client";
 }

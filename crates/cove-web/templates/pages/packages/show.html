@@ -1,0 +1,29 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ name }} {{ version }}{% endblock %}
+{% block page %}
+<h1>{{ name }} <span class="muted">{{ version }}</span></h1>
+<p class="muted"><a href="/{{ owner }}/-/packages">{{ owner }}</a> · {{ kind }} · {{ created }} · {{ crate::i18n::tf("packages.downloads", "count", downloads.to_string().as_str()) }} · {{ size }} B</p>
+{%- if let Some((full, url)) = repository %}
+<p id="repository">{{ crate::i18n::t("packages.repository") }}: <a href="{{ url }}">{{ full }}</a></p>
+{%- endif %}
+{%- if !install.is_empty() %}
+<section class="box box-body" id="install"><h3>{{ crate::i18n::t("packages.install") }}</h3>
+<pre><code>{{ install }}</code></pre></section>
+{%- endif %}
+<section class="box" id="files"><h3 class="box-body">{{ crate::i18n::t("packages.files") }}</h3>
+<ul class="list">
+{%- for file in files %}
+<li><div class="list-main"><span class="list-title">{{ file.name }}</span>
+<div class="list-meta">{{ file.size }} B · sha256 {{ file.sha256 }}</div></div></li>
+{%- endfor %}
+</ul></section>
+{%- if versions.len() > 1 %}
+<section class="box box-body" id="versions"><h3>{{ crate::i18n::t("packages.other_versions") }}</h3>
+<ul>
+{%- for (v, url) in versions %}
+<li><a href="{{ url }}">{{ v }}</a></li>
+{%- endfor %}
+</ul></section>
+{%- endif %}
+{% endblock %}
