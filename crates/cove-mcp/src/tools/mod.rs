@@ -26,6 +26,7 @@ pub mod notifications;
 pub mod oidc;
 pub mod operations;
 pub mod orgs;
+pub mod packages;
 pub mod projects;
 pub mod protection;
 pub mod pulls;
@@ -96,6 +97,13 @@ pub const ATTACHMENTS: Toolset = Toolset {
     name: "attachments",
     title: "Attachments",
     description: "Attach files to issues, pull requests and comments, and list them.",
+};
+
+/// `packages`: the package registry (E23.1).
+pub const PACKAGES: Toolset = Toolset {
+    name: "packages",
+    title: "Packages",
+    description: "The packages of users and organizations (container images, generic files): list and inspect them, delete versions, link a package to a repository, see storage and set cleanup rules and quotas.",
 };
 
 /// `stars`: starring repositories, stargazers and starred lists (E13.6).
@@ -238,6 +246,7 @@ pub fn registry() -> Registry {
         .toolset(STARS)
         .toolset(RELEASES)
         .toolset(ATTACHMENTS)
+        .toolset(PACKAGES)
         .toolset(ACCESS)
         .toolset(SEARCH)
         .toolset(ORGANIZATIONS)
@@ -267,6 +276,7 @@ pub fn registry() -> Registry {
     stars::register(&mut registry);
     releases::register(&mut registry);
     attachments::register(&mut registry);
+    packages::register(&mut registry);
     collaborators::register(&mut registry);
     deploy_keys::register(&mut registry);
     settings::register(&mut registry);

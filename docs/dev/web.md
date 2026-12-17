@@ -814,3 +814,10 @@ member and rule lists show the first page of 50 to 100 entries.
 
 Tests: `crates/cove-web/tests/search.rs` (endpoint and layout), `e2e/tests/smoke2-palette.spec.js` (palette
 and three shortcuts in Chromium).
+
+## Package pages (E23.1)
+
+`/{owner}/-/packages` lists the packages of a user or organization (cursor paged);
+`/{owner}/-/packages/{type}/{name}` redirects to the newest version and
+`/{owner}/-/packages/{type}/{name}/{version}` shows its files, the install instructions and the linked
+repository. Read only; the service decides what is visible (unseen owners answer 404). Code: `pages/packages.rs`.

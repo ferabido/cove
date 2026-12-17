@@ -148,7 +148,7 @@ impl HookEvent {
 
     /// Whether cove sends this event (the others can be chosen but never fire).
     pub fn is_sent(self) -> bool {
-        !matches!(self, Self::Fork | Self::Wiki | Self::Package)
+        !matches!(self, Self::Fork | Self::Wiki)
     }
 
     /// The members of a group name, or the event itself.

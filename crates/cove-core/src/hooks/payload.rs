@@ -7,7 +7,7 @@
 //!
 //! Deviations from Gitea, all deliberate: e-mail addresses of users are empty (a hook receiver is not
 //! entitled to them); `changes.from` of an edited issue is not sent (the previous text is not kept); the
-//! `fork`, `wiki` and `package` events are not sent (there is no such feature); the commits of a
+//! `fork` and `wiki` events are not sent (there is no such feature); `package` events are sent for packages linked to a repository, with the package made from the event; the commits of a
 //! push carry no lists of changed files (`added`, `removed`, `modified` are empty); `verification` is
 //! `null`.
 
@@ -54,6 +54,8 @@ pub(crate) fn may_fire(kind: &str) -> bool {
             | "release.published"
             | "release.updated"
             | "release.deleted"
+            | "package.created"
+            | "package.deleted"
     ) || kind.starts_with("issue.")
         || kind.starts_with("pull_request.")
         || kind.starts_with("pull_review.")
@@ -835,6 +837,56 @@ async fn release_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec<Bu
     }])
 }
 
+/// Gitea's `PackagePayload`: `action` is `created` or `deleted`. The package is made from what the event
+/// says (the version may be gone already).
+async fn package_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec<Built>, Error> {
+    let action = match row.kind.as_str() {
+        "package.created" => "created",
+        "package.deleted" => "deleted",
+        _ => return Ok(Vec::new()),
+    };
+    let repository = repository_of(ctx, row, data).await;
+    let sender = sender_of(ctx, row).await;
+    let owner_id = number(data, "owner").unwrap_or(0);
+    let owner = match user_by_id(ctx, UserId::new(owner_id)).await {
+        Some(owner) => owner,
+        None => user_json(ctx, owner_id, &row.owner_name, "", None),
+    };
+    let base = ctx.base_url();
+    let (kind, name, version) = (
+        text(data, "package_type"),
+        text(data, "name"),
+        text(data, "version"),
+    );
+    let owner_name = text(&owner, "login");
+    let creator = if action == "created" {
+        sender.clone()
+    } else {
+        Value::Null
+    };
+    Ok(vec![Built {
+        event: HookEvent::Package,
+        branch: None,
+        body: json!({
+            "action": action,
+            "repository": repository,
+            "package": {
+                "id": number(data, "version_id").unwrap_or(0),
+                "owner": owner,
+                "repository": repository,
+                "creator": creator,
+                "type": kind,
+                "name": name,
+                "version": version,
+                "html_url": format!("{base}/{owner_name}/-/packages/{kind}/{name}/{version}"),
+                "created_at": row.created_at,
+            },
+            "organization": null,
+            "sender": sender,
+        }),
+    }])
+}
+
 async fn status_events(ctx: &Ctx, row: &FeedRow, data: &Value) -> Result<Vec<Built>, Error> {
     let repository = repository_of(ctx, row, data).await;
     let sender = sender_of(ctx, row).await;
@@ -878,6 +930,7 @@ pub(crate) async fn build(ctx: &Ctx, row: &FeedRow) -> Result<Vec<Built>, Error>
         "repository.pushed" => push_events(ctx, row, &data).await,
         "commit_status.changed" => status_events(ctx, row, &data).await,
         k if k.starts_with("release.") => release_events(ctx, row, &data).await,
+        k if k.starts_with("package.") => package_events(ctx, row, &data).await,
         k if k.starts_with("repository.") => repository_events(ctx, row, &data).await,
         _ => thread_events(ctx, row, &data).await,
     }

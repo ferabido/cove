@@ -2240,3 +2240,13 @@ text = "Das neue Repository erhält die Dateien der Vorlage. Variablen wie $REPO
 git_content = "Dateien des Standardbranches kopieren"
 topics = "Themen kopieren"
 create = "Repository erstellen"
+[packages]
+title = "Pakete von {owner}"
+heading = "Pakete"
+empty = "Hier gibt es keine Pakete"
+versions = "{count} Versionen"
+downloads = "{count} Downloads"
+repository = "Repository"
+install = "Installation"
+files = "Dateien"
+other_versions = "Weitere Versionen"

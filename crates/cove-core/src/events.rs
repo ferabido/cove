@@ -31,8 +31,8 @@ use std::task::{Context, Poll};
 
 use cove_store::Timestamp;
 use cove_store::ids::{
-    CommentId, IssueId, LabelId, MilestoneId, ProjectCardId, ProjectColumnId, ProjectId, ReleaseId, RepoId,
-    SessionId, SshKeyId, TeamId, UserId,
+    CommentId, IssueId, LabelId, MilestoneId, PackageId, PackageVersionId, ProjectCardId, ProjectColumnId,
+    ProjectId, ReleaseId, RepoId, SessionId, SshKeyId, TeamId, UserId,
 };
 use serde::Serialize;
 use tokio::sync::Notify;
@@ -240,12 +240,18 @@ pub enum Event {
     CommitStatusChanged(CommitStatusChange),
     /// A pull or push mirror started failing, or keeps failing (E18.2, E18.3).
     MirrorSyncFailed(MirrorSyncFailed),
+    /// A version of a package was published (E23.1): the first file of a new version arrived.
+    PackageCreated(PackageChange),
+    /// A version of a package was deleted (by hand, with its package, or by a cleanup rule).
+    PackageDeleted(PackageChange),
 }
 
 impl Event {
     /// A stable name of the kind, for logs and later for the event feed: `user.created`.
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::PackageCreated(_) => "package.created",
+            Self::PackageDeleted(_) => "package.deleted",
             Self::UserCreated(_) => "user.created",
             Self::RepositoryCreated(_) => "repository.created",
             Self::RepositoryForked(_) => "repository.forked",
@@ -1100,6 +1106,48 @@ impl RepositoryTransferred {
             name: name.into(),
             previous_owner,
             owner,
+        }
+    }
+}
+
+/// A version of a package was published or deleted (E23.1): ids and names, never files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PackageChange {
+    /// The owner (a user or an organization).
+    pub owner: UserId,
+    /// The package.
+    pub package: PackageId,
+    /// The version.
+    pub version_id: PackageVersionId,
+    /// The package type (`generic`, `container`).
+    pub package_type: String,
+    /// The package name.
+    pub name: String,
+    /// The version.
+    pub version: String,
+    /// The repository the package is linked to.
+    pub repository: Option<RepoId>,
+}
+
+impl PackageChange {
+    pub(crate) fn new(
+        owner: UserId,
+        package: PackageId,
+        version_id: PackageVersionId,
+        package_type: &str,
+        name: &str,
+        version: &str,
+        repository: Option<RepoId>,
+    ) -> Self {
+        Self {
+            owner,
+            package,
+            version_id,
+            package_type: package_type.to_owned(),
+            name: name.to_owned(),
+            version: version.to_owned(),
+            repository,
         }
     }
 }

@@ -486,6 +486,32 @@ pub async fn authenticate_token_for(ctx: &Ctx, value: &str, audience: &str) -> R
     )))
 }
 
+/// The actor of the access token `id` (for the registry bearer tokens, which stand for a token that was
+/// presented when they were made): `Unauthenticated` when it is gone, expired, or its owner is disabled.
+pub(crate) async fn actor_for_token_id(ctx: &Ctx, id: TokenId) -> Result<Actor, Error> {
+    let token = store::get(ctx.store().reader(), id)
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    if token.expires_at.is_some_and(|at| at <= ctx.now()) {
+        return Err(Error::Unauthenticated);
+    }
+    let owner = cove_store::users::get(ctx.store().reader(), token.user_id)
+        .await?
+        .filter(|u| u.state == "active")
+        .ok_or(Error::Unauthenticated)?;
+    let scopes = parse_scopes(&token)?;
+    let repos = store::repositories(ctx.store().reader(), token.id).await?;
+    let repositories: Option<std::sync::Arc<[RepoId]>> = token.restricted.then(|| repos.into());
+    Ok(Actor::Token(TokenActor::new(
+        token.user_id,
+        owner.is_admin,
+        token.id,
+        scopes,
+        repositories,
+        token.read_only,
+    )))
+}
+
 /// The token a presented value stands for, whatever its state (expired or not): for revoking by value.
 /// `None` for an unknown value or one of the wrong form. Compared in constant time, like
 /// [`authenticate_token`].

@@ -46,6 +46,7 @@ mod oauth;
 mod oidc;
 mod operations;
 mod orgs;
+mod packages;
 mod passwords;
 mod profile;
 mod projects;

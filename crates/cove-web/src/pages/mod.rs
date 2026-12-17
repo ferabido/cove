@@ -31,6 +31,7 @@ mod my_issues;
 mod notifications;
 mod org_labels;
 mod orgs;
+mod packages;
 mod palette;
 mod profile;
 mod profile_tabs;
@@ -96,6 +97,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(pull_files::routes())
         .merge(pull_list::routes())
         .merge(pull_review::routes())
+        .merge(packages::routes())
         .merge(releases::routes())
         .merge(wiki::routes())
         .merge(issue_planning::routes())

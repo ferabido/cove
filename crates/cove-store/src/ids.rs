@@ -136,3 +136,23 @@ pub type ReleaseId = Id<ReleaseMarker>;
 pub enum AttachmentMarker {}
 /// The id of an attachment: a file of a release, an issue or a comment.
 pub type AttachmentId = Id<AttachmentMarker>;
+
+/// Marker of the packages (table `packages`, migration 0145).
+pub enum PackageMarker {}
+/// The id of a package (an owner's name of a type: a container image, a generic package).
+pub type PackageId = Id<PackageMarker>;
+
+/// Marker of the versions of packages (table `package_versions`, migration 0145).
+pub enum PackageVersionMarker {}
+/// The id of a version of a package.
+pub type PackageVersionId = Id<PackageVersionMarker>;
+
+/// Marker of the files of package versions (table `package_files`, migration 0145).
+pub enum PackageFileMarker {}
+/// The id of a file of a package version.
+pub type PackageFileId = Id<PackageFileMarker>;
+
+/// Marker of the blobs of packages (table `package_blobs`, migration 0145).
+pub enum PackageBlobMarker {}
+/// The id of a blob: the content a package file points to, shared by equal content.
+pub type PackageBlobId = Id<PackageBlobMarker>;

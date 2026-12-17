@@ -85,6 +85,7 @@ pub fn subject(event: &Event) -> Option<Subject> {
         E::CollaboratorChanged(e) => Subject::repo(e.repository),
         E::CollaboratorRemoved(e) => Subject::repo(e.repository),
         E::CommitStatusChanged(e) => Subject::repo(e.repository),
+        E::PackageCreated(e) | E::PackageDeleted(e) => e.repository.and_then(Subject::repo),
         E::ReleasePublished(e) | E::ReleaseUpdated(e) | E::ReleaseDeleted(e) => Subject::repo(e.repository),
         E::IssueOpened(e)
         | E::IssueReopened(e)

@@ -173,6 +173,16 @@ impl Files {
         }
     }
 
+    /// The object store, shared with the packages.
+    pub(crate) fn object_store(&self) -> &Arc<dyn ObjectStore> {
+        &self.store
+    }
+
+    /// The gate between writers of objects (shared) and the cleanup (exclusive).
+    pub(crate) fn gate(&self) -> &tokio::sync::RwLock<()> {
+        &self.gate
+    }
+
     pub(crate) fn archives(&self) -> &ArchiveState {
         &self.archives
     }
@@ -509,7 +519,7 @@ pub(crate) async fn readable_issue_unit(
     }
 }
 
-fn io_error(error: std::io::Error) -> Error {
+pub(crate) fn io_error(error: std::io::Error) -> Error {
     tracing::error!(%error, "an attachment file operation failed");
     Error::Internal
 }
