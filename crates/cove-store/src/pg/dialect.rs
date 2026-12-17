@@ -80,6 +80,7 @@ fn strip_fts(sql: &str) -> String {
 pub fn translate_migration(version: i64, sql: &str) -> Result<String, DialectError> {
     static IDENTITY: OnceLock<Regex> = OnceLock::new();
     static INTEGER: OnceLock<Regex> = OnceLock::new();
+    static TEXT: OnceLock<Regex> = OnceLock::new();
     static BLOB: OnceLock<Regex> = OnceLock::new();
     static REAL: OnceLock<Regex> = OnceLock::new();
     static ROWID: OnceLock<Regex> = OnceLock::new();
@@ -120,6 +121,11 @@ pub fn translate_migration(version: i64, sql: &str) -> Result<String, DialectErr
     .into_owned();
     text = re(&INTEGER, r"\bINTEGER\b")
         .replace_all(&text, "BIGINT")
+        .into_owned();
+    // Text compares and sorts by bytes, as SQLite's does: "an_x" sorts before "ann" (the `LIKE` prefix
+    // searches and every `ORDER BY lower_name` of the services rely on one order on both databases).
+    text = re(&TEXT, r"\bTEXT\b")
+        .replace_all(&text, "TEXT COLLATE \"C\"")
         .into_owned();
     text = re(&BLOB, r"\bBLOB\b").replace_all(&text, "BYTEA").into_owned();
     text = re(&REAL, r"\bREAL\b")
@@ -233,8 +239,8 @@ pub fn translate_query(sql: &str) -> String {
             .into_owned();
         out.push_str(&text);
     }
-    out = re(&SELECT_ONE, r"(?i)^(\s*)SELECT\s+1(\s+FROM\b)")
-        .replace(&out, "${1}SELECT CAST(1 AS BIGINT)${2}")
+    out = re(&SELECT_ONE, r"(?i)(\bSELECT\s+)1(\s+FROM\b)")
+        .replace_all(&out, "${1}CAST(1 AS BIGINT)${2}")
         .into_owned();
     out = scalar_min_max(&out);
     out = wrap_sums(&out);

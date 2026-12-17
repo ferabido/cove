@@ -46,6 +46,11 @@ pub struct StoreOptions {
     /// uses the connection's default.
     #[cfg(feature = "pg-store")]
     pub pg_schema: Option<String>,
+    /// Drop the schema when the last clone of the store is dropped (the schemas of tests; PostgreSQL's
+    /// statistics keep an entry per table, and a suite of a thousand instances fills a small shared
+    /// memory otherwise).
+    #[cfg(feature = "pg-store")]
+    pub drop_schema_on_drop: bool,
 }
 
 impl StoreOptions {
@@ -66,6 +71,8 @@ impl StoreOptions {
                 .ok()
                 .filter(|u| !u.is_empty())
                 .map(|_| crate::pg::test_schema_name()),
+            #[cfg(feature = "pg-store")]
+            drop_schema_on_drop: std::env::var("COVE_TEST_POSTGRES_URL").is_ok_and(|u| !u.is_empty()),
         }
     }
 
@@ -89,6 +96,32 @@ struct Inner {
     total: Arc<AtomicU64>,
     db_path: PathBuf,
     migration: MigrationReport,
+    #[cfg(feature = "pg-store")]
+    drop_schema: Option<(String, String)>,
+}
+
+#[cfg(feature = "pg-store")]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let Some((url, schema)) = self.drop_schema.take() else {
+            return;
+        };
+        // On a thread of its own with its own runtime: a destructor cannot await, and the runtime of a
+        // finished test may be gone already. Not joined: the transaction that keeps the drop waiting may
+        // end only when the thread that dropped the store goes on.
+        let _ = std::thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+                return;
+            };
+            runtime.block_on(async {
+                if let Ok(pool) = crate::pg::connect(&url, 1).await {
+                    let _ =
+                        crate::pg::execute(&pool, &format!("DROP SCHEMA IF EXISTS {schema} CASCADE")).await;
+                    pool.close().await;
+                }
+            });
+        });
+    }
 }
 
 impl fmt::Debug for Store {
@@ -219,6 +252,10 @@ impl Store {
                 writer: pool.clone(),
                 readers: pool,
                 total: Arc::default(),
+                drop_schema: options
+                    .drop_schema_on_drop
+                    .then(|| options.database_url.clone().zip(options.pg_schema.clone()))
+                    .flatten(),
                 db_path: options.db_path,
                 migration: MigrationReport {
                     applied,
