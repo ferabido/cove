@@ -20,6 +20,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::{SignedInUser, Viewer};
+use cove_core::actions::artifacts;
 use cove_core::actions::logs::{self, JobLog, LogLine, LogQuery, Step};
 use cove_core::actions::runs::{self, Job, Run, RunQuery, Status};
 use cove_core::repos::RepoRef;
@@ -52,6 +53,14 @@ pub(crate) fn routes() -> Router<Ctx> {
         .route("/{owner}/{repo}/actions/runs/{number}/cancel", post(cancel))
         .route("/{owner}/{repo}/actions/runs/{number}/rerun", post(rerun))
         .route("/{owner}/{repo}/actions/runs/{number}/approve", post(approve))
+        .route(
+            "/{owner}/{repo}/actions/runs/{number}/artifacts/{id}",
+            get(artifact_download),
+        )
+        .route(
+            "/{owner}/{repo}/actions/runs/{number}/artifacts/{id}/delete",
+            post(artifact_delete),
+        )
         .route("/{owner}/{repo}/actions/workflows/{file}/badge.svg", get(badge))
 }
 
@@ -520,6 +529,15 @@ struct RunPage {
     badge_path: String,
     jobs: Vec<JobItem>,
     log: Option<LogView>,
+    artifacts: Vec<ArtifactItem>,
+}
+
+struct ArtifactItem {
+    name: String,
+    size: String,
+    expires: String,
+    download_url: String,
+    delete_url: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -620,7 +638,26 @@ async fn run_page(
         .next()
         .unwrap_or(&run.workflow_file)
         .to_owned();
+    let artifacts = match artifacts::list_run_artifacts(&ctx, viewer.actor(), header.repo_ref(), number).await
+    {
+        Ok(list) => list
+            .into_iter()
+            .map(|a| ArtifactItem {
+                download_url: format!("{run_url}/artifacts/{}", a.id),
+                delete_url: format!("{run_url}/artifacts/{}/delete", a.id),
+                size: crate::code_pages::human_size(a.size.max(0) as u64),
+                expires: i18n::tf(
+                    "actions.artifact_expires",
+                    "when",
+                    &a.expires_at.to_string()[..10],
+                ),
+                name: a.name,
+            })
+            .collect(),
+        Err(error) => return repo_header::failure(&error, &path),
+    };
     render(&RunPage {
+        artifacts,
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         page_title: i18n::tf2(
             "actions.run_title",
@@ -945,6 +982,48 @@ async fn approve(
     Path((owner, name, number)): Path<(String, String, i64)>,
 ) -> Response {
     command(ctx, user, owner, name, number, Command::Approve).await
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Artifacts
+
+async fn artifact_download(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, name, number, id)): Path<(String, String, i64, i64)>,
+) -> Response {
+    let repo = RepoRef::name(owner.clone(), name.clone());
+    let back = format!("/{owner}/{name}/actions/runs/{number}");
+    match artifacts::download_artifact(&ctx, viewer.actor(), repo, id).await {
+        Ok((artifact, content)) if artifact.run_number == number => {
+            let size = content.size;
+            let mut response = crate::security::user_content_response(
+                "application/zip",
+                Some(&format!("{}.zip", artifact.name)),
+                true,
+                Body::from_stream(content.into_stream()),
+            );
+            if let Ok(value) = HeaderValue::from_str(&size.to_string()) {
+                response.headers_mut().insert(header::CONTENT_LENGTH, value);
+            }
+            response
+        }
+        Ok(_) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => repo_header::failure(&error, &back),
+    }
+}
+
+async fn artifact_delete(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number, id)): Path<(String, String, i64, i64)>,
+) -> Response {
+    let repo = RepoRef::name(owner.clone(), name.clone());
+    let back = format!("/{owner}/{name}/actions/runs/{number}");
+    match artifacts::delete_artifact(&ctx, user.actor(), repo, id).await {
+        Ok(()) | Err(Error::NotFound) => Redirect::to(&back).into_response(),
+        Err(error) => repo_header::failure(&error, &back),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------

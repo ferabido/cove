@@ -239,7 +239,8 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
 
     let event = event_of_run(&run)?;
     let repo = runs::repo_facts(ctx, run.repository_id).await?;
-    let context = github_context(
+    let runtime = super::results::runtime_token(ctx, task, run.id, job.id).await?;
+    let mut context = github_context(
         ctx,
         &repo,
         &event,
@@ -252,6 +253,10 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
         },
         Some(&token),
     );
+    if let Some(map) = context.as_object_mut() {
+        // What the toolkit's artifact and cache clients authenticate with (`ACTIONS_RUNTIME_TOKEN`).
+        map.insert("gitea_runtime_token".to_owned(), Value::String(runtime));
+    }
     let needs_keys: Vec<String> = serde_json::from_str(&job.needs).map_err(|_| Error::Internal)?;
     let mut needs = BTreeMap::new();
     for key in needs_keys {

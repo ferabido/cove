@@ -18,14 +18,18 @@
 //! the field numbers are the contract with the runner. The codec is written here. See
 //! `THIRD-PARTY-NOTICES.md`.
 
+pub mod artifacts;
 pub mod checks;
+pub mod cleanup;
 pub mod contexts;
 pub mod discover;
 pub mod logs;
 pub mod proto;
+pub mod results;
 pub mod runners;
 pub mod runs;
 pub mod secrets;
+pub mod settings;
 pub mod workflow;
 
 use cove_store::actions::Scope as StoreScope;

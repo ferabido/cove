@@ -283,6 +283,8 @@ impl Instance {
         // The runner protocol of Actions (E22.1): runners authenticate themselves, it is no interface that
         // can be switched off separately.
         routes = routes.merge(cove_transport::runner::router(ctx.clone()));
+        // The artifact and cache services the jobs call (E22.8, E22.9): they carry their own tokens.
+        routes = routes.merge(cove_transport::results::router(ctx.clone()));
         if settings.interfaces.mcp {
             routes = routes.merge(mcp.router());
         }

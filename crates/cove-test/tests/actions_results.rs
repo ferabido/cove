@@ -1,0 +1,242 @@
+//! The artifact and cache services of Actions over HTTP (E22.8, E22.9), called the way the toolkit's
+//! `upload-artifact`, `download-artifact` and `cache` do: a push starts a run, a fake runner takes the job
+//! and hands its step processes the runtime token, which they send as a bearer.
+
+use cove_core::actions::RunnerScope;
+use cove_core::actions::runners;
+use cove_core::repos::{self, CreateRepository, Visibility};
+use cove_core::tokens::{self, CreateToken};
+use cove_core::users::{self, CreateUser, UserRef};
+use cove_core::{Actor, Scopes};
+use cove_test::{FakeRunner, GitClient, TestClient, TestServer};
+
+const WORKFLOW: &str = "name: CI
+on: push
+jobs:
+  build:
+    runs-on: linux
+    steps: [{run: make}]
+";
+
+struct Job {
+    server: TestServer,
+    client: TestClient,
+    bearer: String,
+    run_id: i64,
+    job_id: i64,
+    _runner: FakeRunner,
+}
+
+async fn start() -> Option<Job> {
+    let git = GitClient::find()?;
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    users::create_user(
+        ctx,
+        &Actor::System,
+        CreateUser {
+            name: "alice".into(),
+            email: "alice@example.org".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    repos::create_repository(
+        ctx,
+        &Actor::System,
+        CreateRepository {
+            owner: Some(UserRef::Name("alice".into())),
+            name: "ci".into(),
+            visibility: Visibility::Public,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let token = tokens::create_token(
+        ctx,
+        &Actor::System,
+        CreateToken {
+            user: Some(UserRef::Name("alice".into())),
+            name: "push".into(),
+            scopes: Scopes::parse("write:repository").unwrap(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .secret
+    .expose()
+    .to_owned();
+    let dir = git.env().work_dir().join("work");
+    git.run(
+        git.env().work_dir(),
+        ["init", "-q", "-b", "main", dir.to_str().unwrap()],
+    );
+    std::fs::create_dir_all(dir.join(".gitea/workflows")).unwrap();
+    std::fs::write(dir.join(".gitea/workflows/ci.yml"), WORKFLOW).unwrap();
+    git.run(&dir, ["add", "-A"]);
+    git.run(&dir, ["commit", "-q", "-m", "ci"]);
+    let url = server
+        .url("/alice/ci.git")
+        .replacen("http://", &format!("http://alice:{token}@"), 1);
+    git.run(&dir, ["push", "-q", url.as_str(), "main"]);
+    ctx.events().wait_idle().await;
+
+    let registration = runners::reset_registration_token(ctx, &Actor::System, RunnerScope::Instance)
+        .await
+        .unwrap()
+        .value;
+    let runner = FakeRunner::register(&server, &registration, "fake", &["linux"])
+        .await
+        .unwrap();
+    let task = runner.fetch_task(0).await.task.expect("a task");
+    let bearer = task.context["gitea_runtime_token"].as_str().unwrap().to_owned();
+    let claims = bearer.split('.').nth(1).unwrap();
+    let claims: serde_json::Value = serde_json::from_slice(
+        &<base64ct::Base64UrlUnpadded as base64ct::Encoding>::decode_vec(claims).unwrap(),
+    )
+    .unwrap();
+    let (run_id, job_id) = (
+        claims["RunID"].as_i64().unwrap(),
+        claims["JobID"].as_i64().unwrap(),
+    );
+    let client = server.client();
+    Some(Job {
+        server,
+        client,
+        bearer,
+        run_id,
+        job_id,
+        _runner: runner,
+    })
+}
+
+impl Job {
+    /// The path and query of a URL the server gave (its host is the configured base, not the test's).
+    fn local(&self, url: &str) -> String {
+        let rest = url.split_once("://").map_or(url, |(_, r)| r);
+        format!("/{}", rest.split_once('/').unwrap().1)
+    }
+
+    async fn twirp(&self, method: &str, body: serde_json::Value) -> cove_test::TestResponse {
+        let mut body = body;
+        body["workflow_run_backend_id"] = self.run_id.to_string().into();
+        body["workflow_job_run_backend_id"] = self.job_id.to_string().into();
+        self.client
+            .send(
+                self.client
+                    .reqwest()
+                    .post(self.client.url(&format!(
+                        "/twirp/github.actions.results.api.v1.ArtifactService/{method}"
+                    )))
+                    .header("authorization", format!("Bearer {}", self.bearer))
+                    .header("content-type", "application/json")
+                    .body(body.to_string()),
+            )
+            .await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn upload_artifact_and_download_artifact_work_over_http() {
+    let Some(job) = start().await else { return };
+    // Without the token nothing works.
+    let anonymous = job
+        .client
+        .send(
+            job.client
+                .reqwest()
+                .post(
+                    job.client
+                        .url("/twirp/github.actions.results.api.v1.ArtifactService/CreateArtifact"),
+                )
+                .body("{}"),
+        )
+        .await;
+    anonymous.assert_status(401);
+
+    // upload-artifact: create, put the blocks to the signed URL (no authorization), block list, finalize.
+    let created = job
+        .twirp(
+            "CreateArtifact",
+            serde_json::json!({"name": "dist", "version": 4}),
+        )
+        .await;
+    created.assert_status(200);
+    let url = job.local(
+        created.json::<serde_json::Value>()["signedUploadUrl"]
+            .as_str()
+            .unwrap(),
+    );
+    for (id, data) in [("QQ==", "hello "), ("Qg==", "world")] {
+        let put = job
+            .client
+            .send(
+                job.client
+                    .reqwest()
+                    .put(job.client.url(&format!("{url}&comp=block&blockid={id}")))
+                    .body(data),
+            )
+            .await;
+        put.assert_status(201);
+    }
+    job.client
+        .send(
+            job.client
+                .reqwest()
+                .put(job.client.url(&format!("{url}&comp=blocklist")))
+                .body("<?xml version=\"1.0\" encoding=\"utf-8\"?><BlockList><Latest>QQ==</Latest><Latest>Qg==</Latest></BlockList>"),
+        )
+        .await
+        .assert_status(201);
+    let digest: String = ring::digest::digest(&ring::digest::SHA256, b"hello world")
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    job.twirp(
+        "FinalizeArtifact",
+        serde_json::json!({"name": "dist", "size": "11", "hash": format!("sha256:{digest}")}),
+    )
+    .await
+    .assert_status(200);
+    // A bad signature does not upload.
+    job.client
+        .send(
+            job.client
+                .reqwest()
+                .put(
+                    job.client
+                        .url(&format!("{}x&comp=block", url.replacen("sig=", "sig=A", 1))),
+                )
+                .body("x"),
+        )
+        .await
+        .assert_status(401);
+
+    // download-artifact: list, signed URL, plain GET.
+    let listed = job.twirp("ListArtifacts", serde_json::json!({})).await;
+    assert_eq!(listed.json::<serde_json::Value>()["artifacts"][0]["name"], "dist");
+    let signed = job
+        .twirp("GetSignedArtifactURL", serde_json::json!({"name": "dist"}))
+        .await;
+    let url = job.local(signed.json::<serde_json::Value>()["signedUrl"].as_str().unwrap());
+    let download = job.client.get(&url).await;
+    download.assert_status(200);
+    assert_eq!(download.body(), b"hello world");
+
+    // The artifact is on the run page's API for people too (public repository).
+    let found = cove_core::actions::artifacts::list_run_artifacts(
+        job.server.services(),
+        &Actor::Anonymous,
+        cove_core::repos::RepoRef::name("alice", "ci"),
+        1,
+    )
+    .await
+    .unwrap();
+    assert_eq!(found[0].size, 11);
+    job.server.assert_no_child_processes();
+    job.server.shutdown().await;
+}

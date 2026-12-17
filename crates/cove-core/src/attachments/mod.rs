@@ -653,6 +653,37 @@ impl Upload {
     }
 }
 
+// ---- the objects as other features use them (Actions artifacts and caches) ----
+
+/// Held shared while a feature stores an object and writes the row that names it, so the cleanup (which
+/// holds the gate exclusively while it checks for rows) never removes an object in between.
+pub(crate) async fn blob_gate(ctx: &Ctx) -> tokio::sync::RwLockReadGuard<'_, ()> {
+    ctx.files().gate.read().await
+}
+
+/// A fresh path in the staging area of the object store (its directory is made).
+pub(crate) async fn blob_staging_path(ctx: &Ctx) -> Result<std::path::PathBuf, Error> {
+    let path = ctx.files().store.staging_path();
+    if let Some(dir) = path.parent() {
+        tokio::fs::create_dir_all(dir).await.map_err(io_error)?;
+    }
+    Ok(path)
+}
+
+/// Takes the finished file `from` as the object `key` (the file is gone afterwards).
+pub(crate) async fn blob_put(ctx: &Ctx, key: &str, from: &std::path::Path) -> Result<(), Error> {
+    ctx.files().store.put(key, from).await.map_err(io_error)
+}
+
+/// Opens the object `key`; `NotFound` when it is gone.
+pub(crate) async fn blob_open(ctx: &Ctx, key: &str) -> Result<ObjectReader, Error> {
+    match ctx.files().store.open(key).await {
+        Ok(reader) => Ok(reader),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::NotFound),
+        Err(error) => Err(io_error(error)),
+    }
+}
+
 /// Uploads content that is in memory: [`begin_upload`], one [`write`](Upload::write), [`finish`](Upload::finish).
 pub async fn upload_bytes(
     ctx: &Ctx,

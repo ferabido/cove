@@ -429,7 +429,7 @@ pub async fn latest_status(
     best.map(|row| status_of(&row.status)).transpose()
 }
 
-async fn authorize_write(ctx: &Ctx, actor: &Actor, repo: &RepoRef) -> Result<RepoId, Error> {
+pub(crate) async fn authorize_write(ctx: &Ctx, actor: &Actor, repo: &RepoRef) -> Result<RepoId, Error> {
     let mut resolver = access::Resolver::new(ctx, actor);
     let row = resolver.load(Db::Reader(ctx.store()), repo).await?;
     let granted = resolver
