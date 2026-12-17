@@ -243,7 +243,37 @@ impl ReceiveHooks {
 impl PushHooks for ReceiveHooks {
     fn pre_receive(&self, push: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
         if let Err(text) = self.handle.block_on(self.check_write()) {
-            return PushVerdict::Refuse(text);
+            // No write access to the repository: the push may still be a maintainer's change of the head
+            // branch of a pull request (E11.32), and then of nothing else.
+            let branches = self
+                .block_on(crate::pulls::maintainer_branches(
+                    &self.ctx,
+                    &self.actor,
+                    self.repository,
+                ))
+                .unwrap_or_default();
+            if branches.is_empty() {
+                return PushVerdict::Refuse(text);
+            }
+            for update in updates {
+                let allowed = update.old.is_some()
+                    && update.new.is_some()
+                    && update
+                        .name
+                        .strip_prefix("refs/heads/")
+                        .is_some_and(|b| branches.iter().any(|x| x == b))
+                    && update
+                        .old
+                        .as_ref()
+                        .zip(update.new.as_ref())
+                        .is_some_and(|(old, new)| push.is_ancestor(old, new));
+                if !allowed {
+                    return PushVerdict::Refuse(
+                        "you may only add commits to the head branch of a pull request that allows maintainer edits"
+                            .to_owned(),
+                    );
+                }
+            }
         }
         // The limits of E14.14 look at the pushed objects, which are still in quarantine.
         if let Err(text) = self.handle.block_on(self.check_limits(push, updates)) {

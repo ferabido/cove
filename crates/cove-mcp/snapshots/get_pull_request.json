@@ -415,6 +415,10 @@
         },
         "type": "array"
       },
+      "maintainer_edits": {
+        "description": "For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits).",
+        "type": "boolean"
+      },
       "merge_base": {
         "description": "The merge base of the tracked tips; absent for unrelated histories.",
         "type": "string"

@@ -196,7 +196,7 @@ fn expected(blob: Option<String>) -> ExpectedFile {
 }
 
 impl FileChangeInput {
-    fn into_op(self) -> Result<FileOp, ToolError> {
+    pub(crate) fn into_op(self) -> Result<FileOp, ToolError> {
         Ok(match self {
             FileChangeInput::Write {
                 path,

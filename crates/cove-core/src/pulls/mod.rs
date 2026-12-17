@@ -40,9 +40,11 @@ mod blockers;
 mod codeowners;
 mod create;
 mod hint;
+mod maintainer;
 mod merge;
 pub mod mergeability;
 mod pick;
+mod propose;
 mod query;
 mod recent;
 mod review_anchor;
@@ -74,6 +76,8 @@ pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
 };
 pub(crate) use hint::push_hints;
+pub use maintainer::set_maintainer_edits;
+pub(crate) use maintainer::{maintainer_branches, may_edit_branch};
 pub use merge::{
     MergeOutcome, MergePullRequest, MergeResult, MergeSettings, MergeStyle, get_merge_settings,
     merge_pull_request, set_merge_settings,
@@ -82,6 +86,7 @@ pub use mergeability::{Mergeability, MergeabilityFailure};
 pub use pick::{
     PickCommit, PickKind, PickOutcome, PickedBranch, RevertPullRequest, pick_commit, revert_pull_request,
 };
+pub use propose::{ProposeChange, ProposeOutcome, Proposed, propose_change, propose_codes};
 pub use query::{
     CountPullRequests, DiffScope, ListPullCommits, ListPullRequests, ListedPullRequest, PullDiff,
     PullDiffRequest, PullStateFilter, ReviewFilter, count_pull_requests, get_pull_diff, list_pull_commits,
@@ -142,6 +147,8 @@ pub mod codes {
     pub const PULL_REQUEST_EXISTS: &str = "pull_request_exists";
     /// The pull request is merged or closed and cannot be changed this way.
     pub const NOT_OPEN: &str = "not_open";
+    /// The pull request is inside one repository: maintainer edits only concern pull requests from forks.
+    pub const SAME_REPOSITORY: &str = "same_repository";
     /// The pull request is not merged (a revert needs the merge).
     pub const NOT_MERGED: &str = "not_merged";
     /// The pull request is merged (it cannot be closed, reopened or merged again).
@@ -266,6 +273,9 @@ pub struct PullRequest {
     /// The schedule that merges the pull request when it is ready (E11.28). Filled by [`get_pull_request`]
     /// for open pull requests; `None` in lists.
     pub auto_merge: Option<AutoMerge>,
+    /// For a pull request from another repository: people with write access to the base repository may change
+    /// the head branch (E11.32). Always true for a pull request inside one repository (nothing to allow).
+    pub allow_maintainer_edits: bool,
 }
 
 /// The repository the head branch of a cross-repository pull request lives in.
@@ -362,6 +372,7 @@ pub(crate) fn pull_from_rows(
         status: None,
         blockers: Vec::new(),
         auto_merge: None,
+        allow_maintainer_edits: pull.allow_maintainer_edits,
     }
 }
 

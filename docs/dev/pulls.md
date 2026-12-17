@@ -360,6 +360,34 @@ commit (mainline 1 for a merge-style merge, none for squash and rebase results) 
 and the body `Reverts #<n>.`. Tools `cherry_pick_commit`, `revert_commit`, `revert_pull_request`; the web has a
 Revert button on a merged pull request and a "Cherry-pick or revert" form on the commit page (writers only).
 
+## Maintainer edits and edit-by-fork (E11.32)
+
+`pulls/maintainer.rs` and `pulls/propose.rs`, migration 0138 (`pull_requests.allow_maintainer_edits`, default on).
+
+**Maintainer edits.** For an open pull request from a fork, whoever may write to the **base** repository (checked
+as `repository_for_git(base, write)`, so tokens and scopes count) may change the pull request's **head branch**
+in the fork while the author allows it, and nothing else of the fork:
+
+- through the commit service (`commit_files`; the web editor, suggestions and conflict resolution use it): an
+  update of exactly that branch, no new branch;
+- with git: the push is let in at the request start (`git_auth::authorize`) when the user maintains at least one
+  such branch, and `pre_receive` refuses everything but a fast-forward of such a branch (`you may only add commits
+  to the head branch of a pull request that allows maintainer edits`). The protection rules of the fork apply as
+  for anybody.
+
+The grant ends with the pull request (merged, closed, head deleted) and when `set_maintainer_edits` switches it
+off; only the author or a writer of the fork may. Pull requests inside one repository have nothing to switch
+(`same_repository`). The flag is `PullRequest::allow_maintainer_edits` (pull request views show it for forks).
+
+**Edit-by-fork.** `propose_change` commits file changes (the commit service's `FileOp`s with their expected
+blobs) to a new branch `patch-<n>` and opens a pull request. A writer gets the branch in the repository; anyone
+else gets their fork (made on the way, one per owner), its base branch brought up to date with `sync_fork`
+(`fork_diverged` when the fork has commits of its own there) and the pull request from the fork, maintainer edits
+allowed. A stale expected blob is the `Conflicts` outcome and commits nothing. The web editor (M30) offers its
+pages to a signed-in user who may not write (when the repository has pull requests): the form shows a note instead
+of the branch choice and the commit goes through `propose_change`; the browser lands on the new pull request.
+Tools `propose_change`, `set_maintainer_edits`; the pull page has a switch for the author.
+
 ## MCP toolset `reviews` (E11.13)
 
 `crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,

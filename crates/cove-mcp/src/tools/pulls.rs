@@ -374,6 +374,9 @@ pub struct PullView {
     pub head_repository: Option<String>,
     /// The head repository was deleted; the pull request stays at its last head.
     pub head_repository_deleted: bool,
+    /// For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maintainer_edits: Option<bool>,
     /// How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`.
     pub checkout: String,
     /// The commit statuses of the head commit.
@@ -447,6 +450,7 @@ pub(crate) async fn view(call: &ToolCall, pull: PullRequest) -> Result<PullView,
         reference: pull.pull_ref(),
         head_repository: pull.head_repository.as_ref().map(|h| h.full_name.clone()),
         head_repository_deleted: pull.head_repository.as_ref().is_some_and(|h| h.deleted),
+        maintainer_edits: pull.head_repository.as_ref().map(|_| pull.allow_maintainer_edits),
         checkout: format!(
             "{} && {}",
             pull.checkout.fetch_command, pull.checkout.switch_command
