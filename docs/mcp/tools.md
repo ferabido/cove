@@ -32,7 +32,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 | `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
 | `protection` | no | `verify_signatures`, `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
-| `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
+| `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror`, `migrate_repository`, `get_migration`, `list_migrations`, `cancel_migration`, `resume_migration` | Import a repository from a URL; migrate a project with its issues, pull requests and releases from Gitea, Forgejo, Gogs, GitHub or GitLab; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
 | `social` | no | `get_contribution_heatmap`, `get_profile_readme`, `list_activity`, `get_repository_activity`, `set_activity_privacy`, `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`, `list_following`, `list_repository_topics`, `set_repository_topics`, `get_repository_insights`, `search_topics` | What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights. |
 | `pulls_advanced` | no | `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge`, `apply_suggestions`, `propose_change`, `set_maintainer_edits`, `get_merge_conflicts`, `resolve_conflicts`, `cherry_pick_commit`, `revert_commit`, `revert_pull_request`, `get_code_owners`, `request_code_owner_reviews` | Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts. |
@@ -8546,7 +8546,7 @@ Schemas: [`snapshots/explain_protection.json`](../../crates/cove-mcp/snapshots/e
 
 ## Toolset `mirrors`: Mirrors and import
 
-Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).
+Import a repository from a URL; migrate a project with its issues, pull requests and releases from Gitea, Forgejo, Gogs, GitHub or GitLab; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).
 
 ### `import_repository`: Import a repository by URL
 
@@ -8821,6 +8821,204 @@ Result:
 | `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
 
 Schemas: [`snapshots/sync_push_mirror.json`](../../crates/cove-mcp/snapshots/sync_push_mirror.json)
+
+### `migrate_repository`: Migrate a repository from another forge
+
+Copy a project from Gitea, Forgejo, Gogs, GitHub or GitLab into a new repository: git data, labels, milestones, issues and pull requests with comments, releases with files. Numbers, authors and times are kept; unmatched source users become disabled placeholder accounts. A token (stored sealed, never shown) is needed for private projects. Runs in the background: poll get_migration; resume_migration continues or re-runs it.
+
+- Effect: writes, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `service` | string | yes | The kind of source: `gitea`, `forgejo`, `gogs`, `github` or `gitlab`. |
+| `url` | string | yes | The address of the project at the source, `https://host/owner/name` (GitLab: with groups). |
+| `api_url` | string | no | The address of the source's server when it differs from the project's host. |
+| `description` | string | no | The description; default the source's. |
+| `issues` | boolean | no | Copy issues and comments (default true). |
+| `labels` | boolean | no | Copy labels (default true). |
+| `map_users_by_name` | boolean | no | Map source users to local users of the same name when no e-mail address matches (default false: the same name on another forge is not necessarily the same person). |
+| `milestones` | boolean | no | Copy milestones (default true). |
+| `name` | string | no | The name of the new repository; default the source's. |
+| `owner` | integer or string | no | The owner of the new repository: a user or organization, by name or id; default yourself. |
+| `pull_requests` | boolean | no | Copy pull requests (default true). |
+| `releases` | boolean | no | Copy releases and their files (default true). |
+| `token` | string | no | An access token of the source for private projects or higher rate limits. Never shown again. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | `public`, `internal` or `private` (default private). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | CountView | yes | Release files. |
+| `comments` | CountView | yes | Comments. |
+| `created_at` | string | yes | When it was started (RFC 3339, UTC). |
+| `id` | integer | yes | The id. |
+| `issues` | CountView | yes | Issues. |
+| `labels` | CountView | yes | Labels. |
+| `milestones` | CountView | yes | Milestones. |
+| `page` | integer | yes | The page inside the step. |
+| `pull_requests` | CountView | yes | Pull requests. |
+| `releases` | CountView | yes | Releases. |
+| `service` | string | yes | The kind of source. |
+| `source` | string | yes | The project at the source. |
+| `state` | `"queued"`, `"running"`, `"done"`, `"failed"`, `"cancelled"` | yes | `queued`, `running`, `done`, `failed` or `cancelled`. |
+| `step` | string | yes | The step in progress or next: git, labels, milestones, issues, pulls, releases, wiki. |
+| `users` | CountView | yes | Source users seen; created = placeholder accounts made. |
+| `error` | Untrusted | no | Why it failed; absent otherwise. |
+| `finished_at` | string | no | When it ended; absent while it runs. |
+| `notes` | array of Untrusted | no | What was skipped and why (text from the source side). |
+| `repository` | integer | no | The new repository's id; absent until the git data is in. |
+
+Schemas: [`snapshots/migrate_repository.json`](../../crates/cove-mcp/snapshots/migrate_repository.json)
+
+### `get_migration`: Show a migration
+
+Show a migration: state (queued, running, done, failed, cancelled), the step and page it is at, counts of what was seen and copied per kind, notes about what was skipped, and the error of a failure. Only the one who started it and administrators see it.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration` | integer | yes | The id of the migration, from `migrate_repository` or `list_migrations`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | CountView | yes | Release files. |
+| `comments` | CountView | yes | Comments. |
+| `created_at` | string | yes | When it was started (RFC 3339, UTC). |
+| `id` | integer | yes | The id. |
+| `issues` | CountView | yes | Issues. |
+| `labels` | CountView | yes | Labels. |
+| `milestones` | CountView | yes | Milestones. |
+| `page` | integer | yes | The page inside the step. |
+| `pull_requests` | CountView | yes | Pull requests. |
+| `releases` | CountView | yes | Releases. |
+| `service` | string | yes | The kind of source. |
+| `source` | string | yes | The project at the source. |
+| `state` | `"queued"`, `"running"`, `"done"`, `"failed"`, `"cancelled"` | yes | `queued`, `running`, `done`, `failed` or `cancelled`. |
+| `step` | string | yes | The step in progress or next: git, labels, milestones, issues, pulls, releases, wiki. |
+| `users` | CountView | yes | Source users seen; created = placeholder accounts made. |
+| `error` | Untrusted | no | Why it failed; absent otherwise. |
+| `finished_at` | string | no | When it ended; absent while it runs. |
+| `notes` | array of Untrusted | no | What was skipped and why (text from the source side). |
+| `repository` | integer | no | The new repository's id; absent until the git data is in. |
+
+Schemas: [`snapshots/get_migration.json`](../../crates/cove-mcp/snapshots/get_migration.json)
+
+### `list_migrations`: List migrations
+
+List your migrations, newest first (administrators: everybody's).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most migrations on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of MigrationView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_migrations.json`](../../crates/cove-mcp/snapshots/list_migrations.json)
+
+### `cancel_migration`: Cancel a migration
+
+Stop a migration: a running one stops after the page it is writing. What was copied stays; resume_migration continues later.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration` | integer | yes | The id of the migration, from `migrate_repository` or `list_migrations`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | CountView | yes | Release files. |
+| `comments` | CountView | yes | Comments. |
+| `created_at` | string | yes | When it was started (RFC 3339, UTC). |
+| `id` | integer | yes | The id. |
+| `issues` | CountView | yes | Issues. |
+| `labels` | CountView | yes | Labels. |
+| `milestones` | CountView | yes | Milestones. |
+| `page` | integer | yes | The page inside the step. |
+| `pull_requests` | CountView | yes | Pull requests. |
+| `releases` | CountView | yes | Releases. |
+| `service` | string | yes | The kind of source. |
+| `source` | string | yes | The project at the source. |
+| `state` | `"queued"`, `"running"`, `"done"`, `"failed"`, `"cancelled"` | yes | `queued`, `running`, `done`, `failed` or `cancelled`. |
+| `step` | string | yes | The step in progress or next: git, labels, milestones, issues, pulls, releases, wiki. |
+| `users` | CountView | yes | Source users seen; created = placeholder accounts made. |
+| `error` | Untrusted | no | Why it failed; absent otherwise. |
+| `finished_at` | string | no | When it ended; absent while it runs. |
+| `notes` | array of Untrusted | no | What was skipped and why (text from the source side). |
+| `repository` | integer | no | The new repository's id; absent until the git data is in. |
+
+Schemas: [`snapshots/cancel_migration.json`](../../crates/cove-mcp/snapshots/cancel_migration.json)
+
+### `resume_migration`: Resume a migration
+
+Continue a failed or cancelled migration where it stopped, or run a finished one again to copy what is new at the source. Nothing is copied twice. Runs in the background.
+
+- Effect: writes, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration` | integer | yes | The id of the migration, from `migrate_repository` or `list_migrations`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assets` | CountView | yes | Release files. |
+| `comments` | CountView | yes | Comments. |
+| `created_at` | string | yes | When it was started (RFC 3339, UTC). |
+| `id` | integer | yes | The id. |
+| `issues` | CountView | yes | Issues. |
+| `labels` | CountView | yes | Labels. |
+| `milestones` | CountView | yes | Milestones. |
+| `page` | integer | yes | The page inside the step. |
+| `pull_requests` | CountView | yes | Pull requests. |
+| `releases` | CountView | yes | Releases. |
+| `service` | string | yes | The kind of source. |
+| `source` | string | yes | The project at the source. |
+| `state` | `"queued"`, `"running"`, `"done"`, `"failed"`, `"cancelled"` | yes | `queued`, `running`, `done`, `failed` or `cancelled`. |
+| `step` | string | yes | The step in progress or next: git, labels, milestones, issues, pulls, releases, wiki. |
+| `users` | CountView | yes | Source users seen; created = placeholder accounts made. |
+| `error` | Untrusted | no | Why it failed; absent otherwise. |
+| `finished_at` | string | no | When it ended; absent while it runs. |
+| `notes` | array of Untrusted | no | What was skipped and why (text from the source side). |
+| `repository` | integer | no | The new repository's id; absent until the git data is in. |
+
+Schemas: [`snapshots/resume_migration.json`](../../crates/cove-mcp/snapshots/resume_migration.json)
 
 ## Toolset `wiki`: Wiki
 

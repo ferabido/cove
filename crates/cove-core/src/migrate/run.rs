@@ -15,7 +15,6 @@ use crate::auth_sources::secrets;
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::last_commits::JobFailure;
-use crate::mirrors::RemoteCredentials;
 use crate::repos::{self, ImportRepository, RepoRef};
 use crate::uow::UnitOfWork;
 use crate::users::UserRef;
@@ -323,10 +322,7 @@ impl Run<'_> {
                 owner: Some(UserRef::Id(row.target_owner_id)),
                 name: row.target_name.clone(),
                 url,
-                credentials: (!token.is_empty()).then(|| RemoteCredentials {
-                    username: self.service.token_user().to_owned(),
-                    password: token.to_owned(),
-                }),
+                credentials: (!token.is_empty()).then(|| self.service.git_credentials(token)),
                 description,
                 visibility: self.options.visibility,
                 mirror: false,

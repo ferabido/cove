@@ -273,10 +273,13 @@ async fn a_second_run_changes_nothing_and_a_grown_source_adds_only_the_new() {
     let again = migrate::resume_migration(down.services(), &actor, first.id)
         .await
         .unwrap();
-    assert_eq!(again.state, MigrationState::Queued);
-    let second = migrate::run_migration(down.services(), &actor, first.id)
-        .await
-        .unwrap();
+    // The job runner of the test server may have claimed it already.
+    assert!(
+        matches!(again.state, MigrationState::Queued | MigrationState::Running),
+        "{:?}",
+        again.state
+    );
+    let second = wait_for_state(&down, first.id, MigrationState::Done).await;
     assert_eq!(second.state, MigrationState::Done, "{}", second.error);
     assert_eq!(counts(&down).await, before);
     let p = &second.progress;
@@ -307,9 +310,7 @@ async fn a_second_run_changes_nothing_and_a_grown_source_adds_only_the_new() {
     migrate::resume_migration(down.services(), &actor, first.id)
         .await
         .unwrap();
-    let third = migrate::run_migration(down.services(), &actor, first.id)
-        .await
-        .unwrap();
+    let third = wait_for_state(&down, first.id, MigrationState::Done).await;
     assert_eq!(
         (third.progress.comments.created, third.progress.issues.created),
         (1, 0)
@@ -356,9 +357,7 @@ async fn pages_are_followed_and_a_failure_resumes_where_it_stopped() {
     migrate::resume_migration(down.services(), &actor, m.id)
         .await
         .unwrap();
-    let done = migrate::run_migration(down.services(), &actor, m.id)
-        .await
-        .unwrap();
+    let done = wait_for_state(&down, m.id, MigrationState::Done).await;
     assert_eq!(done.state, MigrationState::Done, "{}", done.error);
     let c = counts(&down).await;
     assert_eq!(

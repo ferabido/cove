@@ -115,12 +115,18 @@ impl Service {
         })
     }
 
-    /// The user name that goes with a token when the git transfer asks for a login.
-    pub(crate) fn token_user(self) -> &'static str {
-        match self {
-            Service::Github => "x-access-token",
-            Service::Gitlab => "oauth2",
-            _ => "token",
+    /// The login a git transfer sends with a token: the token as the password of a placeholder user, which
+    /// needs no account name (GitHub `x-access-token`; GitLab `oauth2`; Gitea, Forgejo, Gogs and this server
+    /// take any user name with a token password, `oauth2` included).
+    pub(crate) fn git_credentials(self, token: &str) -> crate::mirrors::RemoteCredentials {
+        let (username, password) = match self {
+            Service::Github => ("x-access-token", token),
+            Service::Gitlab => ("oauth2", token),
+            _ => ("oauth2", token),
+        };
+        crate::mirrors::RemoteCredentials {
+            username: username.to_owned(),
+            password: password.to_owned(),
         }
     }
 }
