@@ -416,13 +416,24 @@ mod tests {
                 .iter()
                 .filter(|(k, _)| !k.starts_with("locale."))
                 .map(|(k, v)| format!("{} = {:?}\n", toml_key(k), format!("x {v}")))
-                .chain(["\"locale.name\" = \"Third\"\n".to_owned(), "\"locale.dir\" = \"rtl\"\n".to_owned()])
+                .chain([
+                    "\"locale.name\" = \"Third\"\n".to_owned(),
+                    "\"locale.dir\" = \"rtl\"\n".to_owned(),
+                ])
                 .collect::<String>()
                 .into_boxed_str(),
         );
         let sources: &'static [cove_core::text::Source] = Box::leak(Box::new([
-            cove_core::text::Source { lang: "en", form: None, text: english },
-            cove_core::text::Source { lang: "xx", form: None, text: third },
+            cove_core::text::Source {
+                lang: "en",
+                form: None,
+                text: english,
+            },
+            cove_core::text::Source {
+                lang: "xx",
+                form: None,
+                text: third,
+            },
         ]));
         let set = Catalogues::try_load(sources).expect("both parse");
         assert_eq!(set.language("xx-YY"), Some("xx"));
@@ -432,8 +443,16 @@ mod tests {
         // A missing text is found.
         let broken: &'static str = Box::leak(String::from("\"locale.name\" = \"Broken\"\n").into_boxed_str());
         let sources: &'static [cove_core::text::Source] = Box::leak(Box::new([
-            cove_core::text::Source { lang: "en", form: None, text: english },
-            cove_core::text::Source { lang: "yy", form: None, text: broken },
+            cove_core::text::Source {
+                lang: "en",
+                form: None,
+                text: english,
+            },
+            cove_core::text::Source {
+                lang: "yy",
+                form: None,
+                text: broken,
+            },
         ]));
         assert!(!Catalogues::try_load(sources).unwrap().problems("en").is_empty());
     }
