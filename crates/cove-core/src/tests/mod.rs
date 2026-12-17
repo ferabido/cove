@@ -57,6 +57,7 @@ mod protection;
 mod pulls;
 mod pulls_auto_merge;
 mod pulls_codeowners;
+mod pulls_conflicts;
 mod pulls_draft;
 mod pulls_maintainer;
 mod pulls_marks;

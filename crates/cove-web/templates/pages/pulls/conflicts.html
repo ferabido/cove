@@ -1,0 +1,39 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% import "pages/pulls/macros.html" as p %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div id="pull-main">
+{{ p::head(head, shell.csrf) }}
+<h2>{{ crate::i18n::t("pulls.conflicts_title") }}</h2>
+{%- if let Some(text) = note %}
+<p class="box box-body muted" id="conflicts-note">{{ text }}</p>
+{%- else %}
+<p class="muted">{{ crate::i18n::t("pulls.conflicts_intro") }}</p>
+<form method="post" action="{{ action }}" id="conflicts-form" class="conflicts-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="head" value="{{ head_tip }}">
+<input type="hidden" name="count" value="{{ files.len() }}">
+{%- for f in files %}
+<fieldset class="fieldset conflict-file" data-path="{{ f.path }}">
+<legend class="label"><code>{{ f.path }}</code></legend>
+<input type="hidden" name="path_{{ loop.index0 }}" value="{{ f.path }}">
+{%- if f.head_deleted %}<p class="muted">{{ crate::i18n::t("pulls.conflict_head_deleted") }}</p>{% endif %}
+{%- if f.base_deleted %}<p class="muted">{{ crate::i18n::t("pulls.conflict_base_deleted") }}</p>{% endif %}
+{%- if f.binary %}<p class="muted">{{ crate::i18n::t("pulls.conflict_binary") }}</p>{% endif %}
+<label class="check"><input type="radio" name="choice_{{ loop.index0 }}" value="head"{% if f.binary %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("pulls.conflict_use_head") }}</span></span></label>
+<label class="check"><input type="radio" name="choice_{{ loop.index0 }}" value="base"><span class="check-text"><span>{{ crate::i18n::t("pulls.conflict_use_base") }}</span></span></label>
+{%- if !f.binary %}
+<label class="check"><input type="radio" name="choice_{{ loop.index0 }}" value="content" checked><span class="check-text"><span>{{ crate::i18n::t("pulls.conflict_use_edit") }}</span></span></label>
+<textarea class="textarea input-mono" name="content_{{ loop.index0 }}" rows="14" spellcheck="false" id="content-{{ loop.index0 }}">{{ f.edit }}</textarea>
+{%- endif %}
+</fieldset>
+{%- endfor %}
+<p><button class="btn btn-primary" type="submit" id="resolve-conflicts">{{ crate::i18n::t("pulls.conflicts_commit") }}</button></p>
+</form>
+{%- endif %}
+</div>
+{% endblock %}

@@ -204,7 +204,7 @@ pub async fn try_update_branch(
     }))
 }
 
-fn failure(repo: crate::RepoId, error: WriteError) -> Error {
+pub(super) fn failure(repo: crate::RepoId, error: WriteError) -> Error {
     match error {
         WriteError::HeadChanged { .. } | WriteError::TipChanged { .. } => {
             Error::conflict(pull_codes::HEAD_CHANGED)

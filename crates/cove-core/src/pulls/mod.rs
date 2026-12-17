@@ -38,6 +38,7 @@
 mod auto_merge;
 mod blockers;
 mod codeowners;
+mod conflicts;
 mod create;
 mod hint;
 mod maintainer;
@@ -72,6 +73,10 @@ pub(crate) use codeowners::parse as codeowners_parse;
 pub use codeowners::{
     CodeOwners, GroupState, OwnerGroup, Problem as CodeOwnersProblem, RequestedOwners, get_code_owners,
     request_code_owner_reviews,
+};
+pub use conflicts::{
+    ConflictFile, ConflictFiles, FileResolution, ResolutionChoice, ResolveConflicts, ResolvedConflicts,
+    get_merge_conflicts, resolve_conflicts,
 };
 pub use create::{
     CreatePullRequest, PullSuggestion, SuggestPullRequest, create_pull_request, suggest_pull_request,
@@ -151,6 +156,8 @@ pub mod codes {
     pub const NOT_OPEN: &str = "not_open";
     /// The pull request is inside one repository: maintainer edits only concern pull requests from forks.
     pub const SAME_REPOSITORY: &str = "same_repository";
+    /// A conflicted file has no resolution, or a resolution names a file that does not conflict.
+    pub const UNRESOLVED_CONFLICTS: &str = "unresolved_conflicts";
     /// The pull request is not merged (a revert needs the merge).
     pub const NOT_MERGED: &str = "not_merged";
     /// The pull request is merged (it cannot be closed, reopened or merged again).
