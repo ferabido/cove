@@ -1731,12 +1731,13 @@ pub async fn set_issues_enabled(
 /// The issue a comment belongs to, as an [`IssueRef`] of the repository `repo`, for interfaces whose paths
 /// name the comment but not the issue (Gitea's `/issues/comments/{id}`). The comment must be in `repo`.
 ///
-/// This checks no permission: the service called with the result does (a comment of a repository the
-/// actor cannot read answers `NotFound` there; one of another repository answers `NotFound` here).
+/// The actor must be able to read the issue: a comment of a repository the actor cannot read, or of another
+/// repository, answers `NotFound`.
 ///
-/// Errors: `NotFound`.
+/// Errors: `NotFound`, `Unauthenticated`, `Forbidden` as for [`get_issue`].
 pub async fn comment_issue_ref(
     ctx: &Ctx,
+    actor: &Actor,
     repo: RepoRef,
     comment: cove_store::ids::CommentId,
 ) -> Result<IssueRef, Error> {
@@ -1757,5 +1758,9 @@ pub async fn comment_issue_ref(
     if wanted != Some(row.repository_id) {
         return Err(Error::NotFound);
     }
-    Ok(IssueRef::new(RepoRef::Id(row.repository_id), row.number))
+    let found = IssueRef::new(RepoRef::Id(row.repository_id), row.number);
+    // The actor must be able to read the issue; otherwise its number stays hidden.
+    let mut resolver = access::Resolver::new(ctx, actor);
+    read_issue(ctx, &mut resolver, &found).await?;
+    Ok(found)
 }
