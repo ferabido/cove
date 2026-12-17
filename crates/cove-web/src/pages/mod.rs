@@ -59,6 +59,7 @@ mod sign_up;
 mod stars;
 mod teams;
 mod transfers;
+mod wiki;
 
 pub(crate) use setup::SETUP_PATH;
 
@@ -90,6 +91,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(pull_list::routes())
         .merge(pull_review::routes())
         .merge(releases::routes())
+        .merge(wiki::routes())
         .merge(issue_planning::routes())
         .merge(issue_templates::routes())
         .merge(issues::routes())

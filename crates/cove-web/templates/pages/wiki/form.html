@@ -1,0 +1,36 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% import "layout/editor.html" as e %}
+{% block title %}{{ heading }}{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ shell.csrf }}">
+<script type="module" src="{{ crate::assets::url("js/editor.js") }}"></script>{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ heading }}</h2></div>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="{{ action }}" id="wiki-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<input type="hidden" name="sha" value="{{ fields.sha }}">
+<div class="field">
+<label class="label" for="name">{{ crate::i18n::t("wiki.name") }}{% if name_editable %}<span class="required" aria-hidden="true">*</span>{% endif %}</label>
+<input class="input" id="name" name="name" value="{{ fields.name }}" required maxlength="512" autocomplete="off"{% if !name_editable %} readonly{% endif %}{% if errors.get("name").is_some() %} aria-invalid="true"{% endif %}>
+{%- if name_editable %}<p class="hint">{{ crate::i18n::t("wiki.name_hint") }}</p>{%- endif %}
+{%- if let Some(error) = errors.get("name") %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+{{ e::editor_with("content", "content", fields.content, 20, crate::i18n::t("wiki.content"), repo_path, 0, preview_url) }}
+{%- if let Some(error) = errors.get("content") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="message">{{ crate::i18n::t("wiki.message") }}</label>
+<input class="input" id="message" name="message" value="{{ fields.message }}" maxlength="500" autocomplete="off">
+<p class="hint">{{ crate::i18n::t("wiki.message_hint") }}</p>
+</div>
+<div class="form-actions">
+<button class="btn btn-primary" type="submit" id="submit">{{ submit }}</button>
+<a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("wiki.cancel") }}</a>
+</div>
+</form>
+{% endblock %}
