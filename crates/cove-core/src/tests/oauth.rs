@@ -423,7 +423,8 @@ async fn confidential_clients_authenticate_with_their_secret() {
         "invalid_client"
     );
     let mut wrong = exchange(&app, &code, VERIFIER);
-    wrong.client.client_secret = Some(format!("{}x", &secret[..secret.len() - 1]));
+    let last = if secret.ends_with('x') { 'y' } else { 'x' };
+    wrong.client.client_secret = Some(format!("{}{last}", &secret[..secret.len() - 1]));
     assert_eq!(
         oauth::issue_tokens(f.ctx(), wrong).await.unwrap_err().code,
         "invalid_client"
