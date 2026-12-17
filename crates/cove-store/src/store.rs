@@ -113,6 +113,10 @@ impl Drop for Inner {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
                 return;
             };
+            // One drop at a time: dropping a schema of 200 tables takes as many locks, and a suite that
+            // drops many at once would exhaust the lock table of the server.
+            static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
             runtime.block_on(async {
                 if let Ok(pool) = crate::pg::connect(&url, 1).await {
                     let _ =

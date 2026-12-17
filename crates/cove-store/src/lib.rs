@@ -25,7 +25,7 @@ pub mod code_index;
 pub mod collaborators;
 pub mod commit_counts;
 mod count;
-pub mod db;
+pub(crate) mod db;
 pub mod discovery;
 mod error;
 pub mod feed;
@@ -90,6 +90,10 @@ pub mod twofa;
 pub mod users;
 pub mod watching;
 pub mod webhooks;
+
+/// `true` in a build whose services run on PostgreSQL (cargo feature `pg-store`); tests of SQLite-only
+/// behaviour use it to stand aside.
+pub const POSTGRES: bool = cfg!(feature = "pg-store");
 
 pub use count::{QueryCounter, background, count_queries, propagate_query_scope};
 pub use error::StoreError;
