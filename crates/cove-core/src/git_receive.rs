@@ -242,6 +242,16 @@ impl ReceiveHooks {
 
 impl PushHooks for ReceiveHooks {
     fn pre_receive(&self, push: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
+        // The AGit flow needs proc-receive, which the library does not serve (E11.33, docs/dev/git.md).
+        if updates
+            .iter()
+            .any(|u| u.name.starts_with("refs/for/") || u.name.starts_with("refs/for-review/"))
+        {
+            return PushVerdict::Refuse(
+                "AGit pull requests (refs/for/...) are not supported by this server: push a branch and open a pull request instead"
+                    .to_owned(),
+            );
+        }
         if let Err(text) = self.handle.block_on(self.check_write()) {
             // No write access to the repository: the push may still be a maintainer's change of the head
             // branch of a pull request (E11.32), and then of nothing else.
