@@ -18,6 +18,7 @@ mod repos;
 mod statuses;
 mod tokens;
 mod users;
+mod wiki;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
@@ -41,6 +42,7 @@ pub(crate) fn register(routes: &mut Routes) {
     issues::register(routes);
     pulls::register(routes);
     releases::register(routes);
+    wiki::register(routes);
     hooks::register(routes);
     statuses::register(routes);
     protection::register(routes);

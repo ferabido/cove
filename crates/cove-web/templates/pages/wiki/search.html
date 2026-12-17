@@ -1,0 +1,31 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::tf("wiki.title", "repo", repo.name) }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2>{{ crate::i18n::t("wiki.search") }}</h2>
+<a class="btn btn-sm" href="{{ back_url }}">{{ crate::i18n::t("wiki.home") }}</a></div>
+<form class="cluster" method="get" action="{{ search_url }}" id="wiki-search" role="search">
+<input class="input" type="search" name="q" value="{{ query }}" maxlength="256" aria-label="{{ crate::i18n::t("wiki.search") }}" required>
+<button class="btn" type="submit">{{ m::icon_sm("search") }}{{ crate::i18n::t("wiki.search_button") }}</button>
+</form>
+{%- if let Some(error) = error %}
+<div class="alert alert-danger" role="alert" id="search-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if !query.is_empty() && error.is_none() %}
+{%- if rows.is_empty() %}
+<div class="empty" id="wiki-no-hits"><h3>{{ crate::i18n::t("wiki.no_hits") }}</h3></div>
+{%- else %}
+<ul class="list box" id="wiki-hits">
+{%- for row in rows %}
+<li><div class="list-main"><a href="{{ row.url }}">{{ row.title }}</a> <span class="list-meta">{{ row.name }} · {{ row.matches }}</span>
+{%- for line in row.lines %}<div class="list-meta"><code>{{ line.0 }}</code> {{ line.1 }}</div>{%- endfor %}
+</div></li>
+{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("wiki.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+{%- endif %}
+{% endblock %}

@@ -20,6 +20,8 @@ mod pulls;
 #[path = "contract/releases.rs"]
 mod releases;
 mod support;
+#[path = "contract/wiki.rs"]
+mod wiki;
 
 use std::collections::BTreeSet;
 
@@ -140,6 +142,16 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "post",
         "/repos/{owner}/{repo}/releases",
         "a draft gets its tag when it is published; `target_commitish` shows the default branch when none was given",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/wiki/pages",
+        "the entries have no `last_commit` (it would cost a history walk per page)",
+    ),
+    (
+        "patch",
+        "/repos/{owner}/{repo}/wiki/page/{pageName}",
+        "a new `title` renames the page after the text is saved (two commits); a folder in the name is sent as `%2F`",
     ),
     (
         "get",
@@ -848,6 +860,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     activity::run(&mut w).await;
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
+    wiki::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];

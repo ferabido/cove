@@ -346,3 +346,55 @@ async fn revisions_are_listed_compared_and_reverted_through_the_tools() {
         .unwrap();
     assert!(again.get("commit").is_none());
 }
+
+#[tokio::test]
+async fn the_text_of_a_wiki_is_searched() {
+    let (_server, owner, bob, repo) = start().await;
+    assert_eq!(
+        bob.call("search_wiki", json!({"repository": repo, "query": "needle"}))
+            .await
+            .unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    for (name, text) in [
+        ("Home", "a Needle\n"),
+        ("Other", "nothing\n"),
+        ("guide/Tools", "x\nneedle\n"),
+    ] {
+        owner
+            .call(
+                "write_wiki_page",
+                json!({"repository": repo, "name": name, "content": text}),
+            )
+            .await
+            .unwrap();
+    }
+    let hits = bob
+        .call(
+            "search_wiki",
+            json!({"repository": repo, "query": "needle", "limit": 1}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hits["items"][0]["name"], "Home");
+    assert_eq!(hits["items"][0]["lines"][0]["text"]["untrusted"], true);
+    let next = hits["next_cursor"].as_str().unwrap();
+    let rest = bob
+        .call(
+            "search_wiki",
+            json!({"repository": repo, "query": "needle", "limit": 1, "cursor": next}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rest["items"][0]["name"], "guide/Tools");
+    assert_eq!(rest["items"][0]["lines"][0]["line"], 2);
+    assert_eq!(
+        bob.call("search_wiki", json!({"repository": repo, "query": " "}))
+            .await
+            .unwrap_err()["code"],
+        "invalid"
+    );
+}

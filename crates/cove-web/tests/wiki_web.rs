@@ -312,3 +312,41 @@ async fn the_history_of_a_page_is_shown_compared_and_restored() {
     let now = bob.get("/alice/site/wiki/Notes").await;
     assert!(!now.text().contains("two"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_wiki_is_searched_from_a_page() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    admin(ctx).await;
+    user(ctx, "alice").await;
+    create_repo(ctx, "alice", "site", Visibility::Public).await;
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    let anonymous = server.client();
+    let token = alice.csrf_token("/alice/site/wiki/_new").await;
+    for (name, content) in [("Home", "a Needle here"), ("Other", "nothing")] {
+        alice
+            .post_form_csrf(
+                "/alice/site/wiki/_new",
+                &token,
+                &[("name", name), ("content", content)],
+            )
+            .await
+            .assert_status(303);
+    }
+    anonymous
+        .get_page("/alice/site/wiki")
+        .await
+        .assert_exists("#wiki-search-link");
+    let page = anonymous.get_page("/alice/site/wiki/_search?q=needle").await;
+    page.assert_count("#wiki-hits li", 1);
+    assert!(page.source().contains("a Needle here"));
+    anonymous
+        .get_page("/alice/site/wiki/_search?q=absent")
+        .await
+        .assert_exists("#wiki-no-hits");
+    anonymous
+        .get_page("/alice/site/wiki/_search")
+        .await
+        .assert_exists("#wiki-search");
+}

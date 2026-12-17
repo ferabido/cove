@@ -116,6 +116,18 @@ comments (`/issues/{index}/assets`, `/issues/comments/{id}/assets`). Tags were t
 - `DELETE /releases/tags/{tag}` removes the release and the tag, `DELETE /releases/{id}` only the release.
 - A duplicate tag or file name is `409`.
 
+### Wiki (E17.4)
+
+`routes/wiki.rs`: `GET /repos/{owner}/{repo}/wiki/pages`, `POST /wiki/new`, `GET`, `PATCH` and `DELETE
+/wiki/page/{pageName}` and `GET /wiki/revisions/{pageName}` over `cove_core::wiki` ([wiki.md](wiki.md)).
+Contents are base64 as in Gitea.
+
+- A page name with a folder is sent as `%2F` in `{pageName}`.
+- A page that exists is `400` on create (Gitea's code), a stranger `403`, an archived repository `423`.
+- The list has no `last_commit`; `PATCH` with a new `title` renames the page after saving the text (two
+  commits); `commit_count` counts up to 100; `count` of the revisions is the size of the page.
+- `has_wiki` of a repository shows the wiki unit.
+
 ## The contract check
 
 `cargo test -p cove-api --test contract` calls every registered operation and validates request and

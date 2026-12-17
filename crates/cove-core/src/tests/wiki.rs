@@ -743,3 +743,130 @@ async fn a_page_has_revisions_that_can_be_compared_and_reverted() {
     let back = revert(alice.clone(), &commits[1], None).await.unwrap();
     assert_eq!(back.page.content, "one\ntwo\n");
 }
+
+#[tokio::test]
+async fn pages_are_found_by_their_text() {
+    use crate::wiki::SearchPages;
+
+    let f = Fixture::new().await;
+    let alice = user(f.alice, false);
+    let bob = user(f.bob, false);
+    let repo = f.create(f.alice, "demo", Visibility::Public).await;
+    // A wiki that does not exist has no hits.
+    assert!(
+        search(&f, repo.id, &bob, "needle", PageRequest::first())
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    for (name, text) in [
+        ("Home", "welcome\nA Needle here\n"),
+        ("guide/Install", "no match\n"),
+        ("guide/Tools", "needle one\nneedle two\nx\n"),
+        ("Zeta", "another NEEDLE\n"),
+    ] {
+        wiki::write_page(f.ctx(), &alice, write(repo.id, name, text))
+            .await
+            .unwrap();
+    }
+    wiki::upload_asset(
+        f.ctx(),
+        &alice,
+        UploadAsset {
+            repo: RepoRef::Id(repo.id),
+            path: "images/needle.png".into(),
+            data: [&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], &[0; 16]].concat(),
+            message: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // Case does not matter; one hit per page with its lines; pictures are not pages.
+    let hits = search(&f, repo.id, &bob, "needle", PageRequest::first())
+        .await
+        .unwrap();
+    let found: Vec<(&str, usize)> = hits.items.iter().map(|h| (h.name.as_str(), h.matches)).collect();
+    assert_eq!(found, vec![("Home", 1), ("Zeta", 1), ("guide/Tools", 2)]);
+    assert_eq!(hits.items[0].lines[0].line, 2);
+    assert_eq!(hits.items[0].lines[0].text, "A Needle here");
+    assert_eq!(hits.items[2].title, "Tools");
+
+    // Paged: the cursor continues, and belongs to its query.
+    let first = search(&f, repo.id, &bob, "needle", PageRequest::first().with_limit(2))
+        .await
+        .unwrap();
+    assert_eq!(first.items.len(), 2);
+    let second = search(
+        &f,
+        repo.id,
+        &bob,
+        "needle",
+        PageRequest::after(first.next_cursor.clone().unwrap()).with_limit(2),
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.items.len(), 1);
+    assert_eq!(second.items[0].name, "guide/Tools");
+    assert!(second.next_cursor.is_none());
+    assert!(matches!(
+        search(
+            &f,
+            repo.id,
+            &bob,
+            "other",
+            PageRequest::after(first.next_cursor.unwrap())
+        )
+        .await,
+        Err(Error::Invalid { .. })
+    ));
+
+    // Bad queries; a private wiki is hidden.
+    assert!(matches!(
+        search(&f, repo.id, &bob, "  ", PageRequest::first()).await,
+        Err(Error::Invalid { .. })
+    ));
+    assert!(matches!(
+        search(&f, repo.id, &bob, &"x".repeat(300), PageRequest::first()).await,
+        Err(Error::Invalid { .. })
+    ));
+    assert!(
+        search(&f, repo.id, &Actor::Anonymous, "needle", PageRequest::first())
+            .await
+            .is_ok()
+    );
+    let private = f.create(f.alice, "closed", Visibility::Private).await;
+    assert_eq!(
+        wiki::search_pages(
+            f.ctx(),
+            &bob,
+            SearchPages {
+                repo: RepoRef::Id(private.id),
+                query: "x".into(),
+                page: PageRequest::first(),
+            },
+        )
+        .await,
+        Err(Error::NotFound)
+    );
+}
+
+async fn search(
+    f: &Fixture,
+    repo: RepoId,
+    actor: &Actor,
+    query: &str,
+    page: PageRequest,
+) -> Result<crate::Page<wiki::WikiHit>, Error> {
+    wiki::search_pages(
+        f.ctx(),
+        actor,
+        wiki::SearchPages {
+            repo: RepoRef::Id(repo),
+            query: query.into(),
+            page,
+        },
+    )
+    .await
+}

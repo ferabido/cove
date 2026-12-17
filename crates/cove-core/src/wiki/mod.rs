@@ -12,7 +12,7 @@
 //! | [`write_page`], [`rename_page`], [`delete_page`], [`upload_asset`] | whoever may write the wiki unit (writers and above; a token needs `write:repository`); refused on archived repositories; the commit has the actor as author |
 //! | [`history`], [`compare_revisions`] | whoever may read the wiki unit |
 //! | [`revert_page`] | whoever may write the wiki unit |
-//! | `search` (E17.4) | read |
+//! | [`search_pages`] | whoever may read the wiki unit |
 //!
 //! # Pages
 //!
@@ -36,6 +36,7 @@ mod history;
 pub mod links;
 pub mod names;
 mod read;
+mod search;
 mod write;
 
 use cove_git::GitError;
@@ -54,6 +55,7 @@ pub use read::{
     GetPage, ListPages, WikiAsset, WikiLayout, get_layout, get_page, get_page_if_exists, list_pages,
     read_asset,
 };
+pub use search::{MAX_QUERY_BYTES, SearchPages, WikiHit, WikiMatch, search_pages};
 pub use write::{
     DeletePage, RenamePage, UploadAsset, WriteMode, WritePage, WriteResult, delete_page, rename_page,
     upload_asset, write_page,
