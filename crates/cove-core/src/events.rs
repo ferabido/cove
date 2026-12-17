@@ -232,6 +232,10 @@ pub enum Event {
     SshKeyAdded(SshKeyChange),
     /// A user's SSH key was deleted.
     SshKeyDeleted(SshKeyChange),
+    /// A user registered a signing key (E20.4).
+    SigningKeyAdded(SigningKeyChange),
+    /// A user removed a signing key.
+    SigningKeyDeleted(SigningKeyChange),
     /// A deploy key was added to a repository (E05.7).
     DeployKeyAdded(DeployKeyChange),
     /// A deploy key was deleted.
@@ -341,6 +345,8 @@ impl Event {
             Self::TwoFactorDisabled(_) => "user.two_factor_disabled",
             Self::SshKeyAdded(_) => "ssh_key.added",
             Self::SshKeyDeleted(_) => "ssh_key.deleted",
+            Self::SigningKeyAdded(_) => "gpg_key.added",
+            Self::SigningKeyDeleted(_) => "gpg_key.deleted",
             Self::DeployKeyAdded(_) => "deploy_key.added",
             Self::DeployKeyDeleted(_) => "deploy_key.deleted",
             Self::CommitStatusChanged(_) => "commit_status.changed",
@@ -2088,6 +2094,36 @@ impl SshKeyChange {
             key_id: key,
             user,
             key_type: key_type.into(),
+            fingerprint: fingerprint.into(),
+        }
+    }
+}
+
+/// A signing key was added or deleted ([`Event::SigningKeyAdded`], [`Event::SigningKeyDeleted`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct SigningKeyChange {
+    /// The key (named `key_id`: a field called `key` would be redacted from the log as a secret).
+    pub key_id: i64,
+    /// The owner.
+    pub user: UserId,
+    /// `openpgp` or `ssh`.
+    pub kind: String,
+    /// The fingerprint.
+    pub fingerprint: String,
+}
+
+impl SigningKeyChange {
+    pub(crate) fn new(
+        key: i64,
+        user: UserId,
+        kind: impl Into<String>,
+        fingerprint: impl Into<String>,
+    ) -> Self {
+        Self {
+            key_id: key,
+            user,
+            kind: kind.into(),
             fingerprint: fingerprint.into(),
         }
     }

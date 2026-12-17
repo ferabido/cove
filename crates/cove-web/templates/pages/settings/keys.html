@@ -17,7 +17,7 @@
 <td><code>{{ key.key_type }}</code> <span class="muted">{{ key.bits }}</span></td>
 <td>{{ crate::i18n::date(key.created) }}</td>
 <td>{% if let Some(at) = key.last_used %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("settings.key_unused") }}{% endif %}</td>
-<td><form method="post" action="/user/settings/keys/{{ key.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.key_delete_label", "title", key.title) }}">{{ crate::i18n::t("settings.key_delete") }}</button></form></td>
+<td><form class="inline" method="post" action="/user/settings/signing-keys"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="ssh_key" value="{{ key.id }}">{% if key.signing %}<span class="muted">{{ crate::i18n::t("settings.signing_marked") }}</span>{% else %}<button class="btn btn-sm" type="submit">{{ crate::i18n::t("settings.signing_use") }}</button>{% endif %}</form> <form class="inline" method="post" action="/user/settings/keys/{{ key.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.key_delete_label", "title", key.title) }}">{{ crate::i18n::t("settings.key_delete") }}</button></form></td>
 </tr>
 {%- endfor %}
 </tbody></table></div>
@@ -39,5 +39,39 @@
 {%- if let Some(error) = errors.title %}<p class="field-error" id="key-title-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.key_add") }}</button></div>
+</form>
+<section class="box box-body" id="signing-keys">
+<h2>{{ crate::i18n::t("settings.signing") }}</h2>
+<p class="muted">{{ crate::i18n::t("settings.signing_text") }}</p>
+{%- if let Some(error) = signing_error %}
+<div class="alert alert-danger" role="alert" id="signing-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+{%- if signing_keys.is_empty() %}
+<p class="muted" id="signing-empty">{{ crate::i18n::t("settings.signing_empty") }}</p>
+{%- else %}
+<div class="table-wrap"><table class="table">
+<thead><tr><th>{{ crate::i18n::t("settings.key_title") }}</th><th>{{ crate::i18n::t("settings.key_type") }}</th><th>{{ crate::i18n::t("settings.signing_addresses") }}</th><th>{{ crate::i18n::t("settings.key_added") }}</th><th></th></tr></thead>
+<tbody>
+{%- for key in signing_keys %}
+<tr class="signing-row">
+<td><strong>{{ key.title }}</strong><br><code>{{ key.fingerprint }}</code></td>
+<td><code>{{ key.kind }} {{ key.key_type }}</code> <span class="muted">{{ key.bits }}</span></td>
+<td>{%- for a in key.addresses %}<div>{{ a.0 }} {% if a.1 %}<span class="muted">{{ crate::i18n::t("settings.signing_verified") }}</span>{% else %}<span class="muted">{{ crate::i18n::t("settings.signing_unverified") }}</span>{% endif %}</div>{%- endfor %}</td>
+<td>{{ crate::i18n::date(key.created) }}</td>
+<td><form method="post" action="/user/settings/signing-keys/{{ key.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit" aria-label="{{ crate::i18n::tf("settings.key_delete_label", "title", key.title) }}">{{ crate::i18n::t("settings.key_delete") }}</button></form></td>
+</tr>
+{%- endfor %}
+</tbody></table></div>
+{%- endif %}
+</section>
+<form class="box box-body form" method="post" action="/user/settings/signing-keys" id="signing-form">
+<h2>{{ crate::i18n::t("settings.signing_new") }}</h2>
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field">
+<label class="label" for="signing-public">{{ crate::i18n::t("settings.signing_public") }}</label>
+<textarea class="textarea" id="signing-public" name="key" rows="6" required maxlength="65536" autocomplete="off" spellcheck="false"></textarea>
+<p class="muted">{{ crate::i18n::t("settings.signing_public_hint") }}</p>
+</div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.signing_add") }}</button></div>
 </form>
 {% endblock %}

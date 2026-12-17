@@ -21,6 +21,11 @@ pub enum SshKeyMarker {}
 /// The id of an SSH key.
 pub type SshKeyId = Id<SshKeyMarker>;
 
+/// Marker of the signing keys (table `signing_keys`, migration 0150).
+pub enum SigningKeyMarker {}
+/// The id of a signing key.
+pub type SigningKeyId = Id<SigningKeyMarker>;
+
 /// Marker of the repositories (table `repositories`, migration 0004).
 pub enum RepoMarker {}
 /// The id of a repository.

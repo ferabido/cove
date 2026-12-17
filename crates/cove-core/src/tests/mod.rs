@@ -78,6 +78,7 @@ mod security_log;
 mod sessions;
 mod setup;
 mod social;
+mod signing;
 mod ssh_keys;
 mod ssh_throttle;
 mod stars;

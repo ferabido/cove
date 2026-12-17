@@ -30,6 +30,8 @@ rgit-cove = { path = "crates/rgit-cove" }
 # rgit, pinned by revision (E01.5). Only `cove-git` may depend on these.
 # For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
 rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
+# The signature headers of a raw commit (also for objects still in a push quarantine); the library reads them only from the repository.
+rgit-porcelain = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
 rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
 # The reachability walk the library's own receive-pack uses for `receive.denyNonFastForwards` (E11.16).
 rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "b8274d992b6739a9929acae6b123e1f177934360" }
@@ -63,6 +65,16 @@ bytes = "1"
 # Built-in SSH server (E06.7): russh (Apache-2.0) with the ring backend (already in the tree through rustls; no aws-lc-rs, no OpenSSL).
 # `key-ecdsa` (client keys nistp256/384/521) pulls ecdsa 0.17 / p256-p521 0.14 on crypto-bigint 0.7 only (never the 0.5 of RUSTSEC-2026-0387).
 russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-gcm", "key-rsa", "key-ecdsa"] }
+
+# Signed commits (E20.4 to E20.7): SSH signatures (sshsig) and the public-key checks of the OpenPGP reader in
+# ssh-key (Apache-2.0 OR MIT), the version russh already pulls in; no gpg or ssh-keygen program. rPGP (`pgp`) was
+# tried and does not pass cargo-deny (it pulls rsa 0.9, crypto-bigint 0.5 and curve25519-dalek 4.1 with open
+# advisories), so cove-core reads and checks OpenPGP signatures itself (src/signing/openpgp.rs).
+ssh-key = { version = "=0.7.0-rc.13", default-features = false, features = ["alloc", "std", "ed25519", "p256", "p384", "p521", "rsa", "ecdsa", "sha2"] }
+# SHA-1 for the fingerprint of OpenPGP v4 keys (identity only; SHA-1 signatures are refused).
+sha1 = { version = "0.11", default-features = false }
+# The `Verifier` trait of the keys (already in the tree).
+signature = { version = "3", default-features = false }
 
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }

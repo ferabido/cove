@@ -18,6 +18,7 @@ mod pulls;
 mod releases;
 mod repos;
 mod social;
+mod signing;
 mod statuses;
 mod tokens;
 mod users;
@@ -34,6 +35,7 @@ pub(crate) fn register(routes: &mut Routes) {
     misc::register(routes);
     users::register(routes);
     keys::register(routes);
+    signing::register(routes);
     tokens::register(routes);
     mirrors::register(routes);
     repos::register(routes);

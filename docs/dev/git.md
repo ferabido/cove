@@ -439,6 +439,12 @@ Nothing here changes the system's `sshd`. Serving behind the system's `sshd` (E0
 Writing code (commits, patches, branches, tags, the first commit) is in `cove-git`'s `write` module and
 `cove-core`'s `code_write` services: see [code-write.md](code-write.md).
 
+## Signatures (E20)
+
+Reading the raw signature and signed payload of commits and tags, and signing new commits, are in
+`cove-git`'s `signature` module; the keys, the verification and the rules are in
+[signing.md](signing.md).
+
 ## Forks (E05.15)
 
 `RepoStorage` also manages the object pools of fork networks (`pools/<network>.git`): `pool_take_in`,
