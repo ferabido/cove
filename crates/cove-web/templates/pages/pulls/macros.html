@@ -77,6 +77,11 @@
 {%- if n.total > 1000 %}<p class="muted">{{ crate::i18n::tn("pulls.conflicts_total", n.total) }}</p>{% endif %}
 {%- endif %}</div></div>
 {%- endif %}
+{%- if let Some(on) = b.maintainer_toggle %}
+<div class="box-body maintainer-edits" id="maintainer-edits">{{ m::icon_sm("users") }} <span>{{ crate::i18n::t("pulls.maintainer_edits") }}</span>
+<form method="post" action="{{ b.base }}/maintainer-edits" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="allow" value="{% if on %}0{% else %}1{% endif %}"><button class="btn btn-sm" type="submit" id="maintainer-edits-toggle">{% if on %}{{ crate::i18n::t("pulls.maintainer_edits_off") }}{% else %}{{ crate::i18n::t("pulls.maintainer_edits_on") }}{% endif %}</button></form>
+</div>
+{%- endif %}
 {%- if b.status == "merged" %}
 <div class="box-body merge-state" id="merge-merged">{{ m::icon("git-merge") }}
 <strong>{{ crate::i18n::t("pulls.merged_headline") }}</strong>

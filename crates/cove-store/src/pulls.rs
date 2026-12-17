@@ -47,6 +47,9 @@ pub struct PullRow {
     /// `owner/name` of the head repository; `Some` for every cross-repository pull request, also after the
     /// head repository was deleted.
     pub head_repository_label: Option<String>,
+    /// People with write access to the base repository may change the head branch of a pull request from
+    /// another repository (`0138`).
+    pub allow_maintainer_edits: bool,
 }
 
 impl PullRow {
@@ -59,7 +62,7 @@ impl PullRow {
 
 const PULL_COLUMNS: &str = "p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, \
      p.base_commit, p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
-     p.head_repository_id, p.head_repository_label";
+     p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits";
 
 /// An open pull request a push may concern, with its number.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -124,7 +127,7 @@ pub async fn get<'e>(
     Ok(sqlx::query_as(
         "SELECT p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, p.base_commit, \
          p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
-         p.head_repository_id, p.head_repository_label \
+         p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits \
          FROM pull_requests p WHERE p.issue_id = $1",
     )
     .bind(issue)
@@ -329,6 +332,40 @@ pub async fn set_draft(
         return Err(StoreError::NotFound);
     }
     crate::issues::touch(tx, issue, 0, now).await
+}
+
+/// Switches maintainer edits on or off, as a change of the issue at `now`.
+pub async fn set_allow_maintainer_edits(
+    tx: &mut WriteTx,
+    issue: IssueId,
+    allow: bool,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let done = sqlx::query("UPDATE pull_requests SET allow_maintainer_edits = $2 WHERE issue_id = $1")
+        .bind(issue)
+        .bind(allow)
+        .execute(&mut *tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    crate::issues::touch(tx, issue, 0, now).await
+}
+
+/// The open pull requests from `head_repo` that allow maintainer edits: `(base repository, head branch)`
+/// of each, for the check who may write to which branch of a fork.
+pub async fn maintainer_edit_targets<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    head_repo: RepoId,
+) -> Result<Vec<(RepoId, String)>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT p.repository_id, p.head_branch FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
+         WHERE p.head_repository_id = $1 AND p.allow_maintainer_edits = 1 AND i.is_closed = 0 \
+         AND p.merged_at IS NULL AND p.head_deleted = 0",
+    )
+    .bind(head_repo)
+    .fetch_all(executor)
+    .await?)
 }
 
 /// Records the merge of a pull request: when, by whom and the commit on the base branch.

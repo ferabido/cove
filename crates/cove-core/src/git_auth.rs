@@ -187,9 +187,22 @@ pub async fn authorize_access(
 /// Errors: see the module documentation; an anonymous actor never gets `NotFound` or `Forbidden`: it gets
 /// `Unauthenticated`, so that git asks for credentials.
 pub async fn authorize(ctx: &Ctx, actor: &Actor, repo: RepoRef, need: GitNeed) -> Result<Repository, Error> {
-    match repos::repository_for_git(ctx, actor, repo, need == GitNeed::Push).await {
+    match repos::repository_for_git(ctx, actor, repo.clone(), need == GitNeed::Push).await {
         Err(Error::NotFound | Error::Forbidden) if matches!(actor, Actor::Anonymous) => {
             Err(Error::Unauthenticated)
+        }
+        // A maintainer of a pull request from this fork may push to its head branch (E11.32): the push is let
+        // in and the pre-receive hook limits it to that branch.
+        Err(Error::Forbidden) if need == GitNeed::Push => {
+            let found = repos::repository_for_git(ctx, actor, repo, false).await?;
+            if crate::pulls::maintainer_branches(ctx, actor, found.id)
+                .await
+                .is_ok_and(|branches| !branches.is_empty())
+            {
+                Ok(found)
+            } else {
+                Err(Error::Forbidden)
+            }
         }
         other => other,
     }

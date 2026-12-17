@@ -11,6 +11,7 @@ use crate::call::ToolCall;
 use crate::error::ToolError;
 use crate::output::{ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
+use crate::tools::code_write::{FileChangeInput, PathConflictView};
 use crate::tools::pulls::{PullRefInput, PullView, StyleArg, is_false, pull_ref, tool_error, view};
 use crate::tools::shared::RepositoryArg;
 
@@ -112,6 +113,23 @@ spec!(
     WRITE_SCOPES
 );
 
+spec!(
+    PROPOSE_CHANGE,
+    "propose_change",
+    "Propose a change as a pull request",
+    "Commit file changes (the shapes of commit_files) to a NEW branch patch-<n> and open a pull request for them. With write access the branch is made in the repository; without it, in your own fork (made when you have none, brought up to date with the repository first; fork_diverged when its branch has commits of its own the repository lacks) and the pull request comes from the fork with maintainer edits allowed. Stale expected_blob values are status conflict and change nothing. branch is the base branch (default: the default branch).",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+spec!(
+    SET_MAINTAINER_EDITS,
+    "set_maintainer_edits",
+    "Allow or forbid maintainer edits",
+    "For a pull request from a fork: allow (default for new ones) or forbid people with write access to the base repository to commit and push to its head branch in the fork. Only the author or a writer of the fork may change it. Pull requests inside one repository have nothing to switch.",
+    Effect::Write { idempotent: true },
+    WRITE_SCOPES
+);
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
@@ -119,6 +137,8 @@ pub fn register(registry: &mut Registry) {
         .add(CANCEL_AUTO_MERGE, cancel_auto_merge)
         .add(GET_AUTO_MERGE, get_auto_merge)
         .add(APPLY_SUGGESTIONS, apply_suggestions)
+        .add(PROPOSE_CHANGE, propose_change)
+        .add(SET_MAINTAINER_EDITS, set_maintainer_edits)
         .add(CHERRY_PICK_COMMIT, cherry_pick_commit)
         .add(REVERT_COMMIT, revert_commit)
         .add(REVERT_PULL_REQUEST, revert_pull_request)
@@ -639,4 +659,144 @@ async fn revert_pull_request(call: ToolCall, input: RevertPullInput) -> Result<P
     .await
     .map_err(tool_error)?;
     pick_output(&call, outcome).await
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Maintainer edits and edit-by-fork (E11.32)
+
+/// Input of `propose_change`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProposeChangeInput {
+    /// The repository the change is for: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The branch the change is based on and merged into; default the default branch.
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// The name of the new branch; default patch-<n>.
+    #[serde(default)]
+    pub new_branch: Option<String>,
+    /// The commit message.
+    pub message: String,
+    /// The changes, as in commit_files; a path appears once. 1 to 1000.
+    pub files: Vec<FileChangeInput>,
+    /// The title of the pull request; default the first line of the message.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The body of the pull request.
+    #[serde(default)]
+    pub body: Option<String>,
+}
+
+/// The result of `propose_change`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ProposeChangeOutput {
+    /// `proposed` or `conflict` (nothing was committed).
+    pub status: &'static str,
+    /// What happened and what to do.
+    pub message: String,
+    /// The new branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The commit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The fork the branch is in, `owner/name`; absent when it is in the repository itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fork: Option<String>,
+    /// The pull request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullView>,
+    /// For `conflict`: the paths that do not fit.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<PathConflictView>,
+}
+
+impl ToolOutput for ProposeChangeOutput {}
+
+async fn propose_change(call: ToolCall, input: ProposeChangeInput) -> Result<ProposeChangeOutput, ToolError> {
+    let files = input
+        .files
+        .into_iter()
+        .map(FileChangeInput::into_op)
+        .collect::<Result<Vec<_>, _>>()?;
+    let outcome = pulls::propose_change(
+        call.ctx(),
+        call.actor(),
+        pulls::ProposeChange {
+            repo: input.repository.into(),
+            branch: input.branch,
+            new_branch: input.new_branch,
+            files,
+            message: input.message,
+            title: input.title,
+            body: input.body,
+        },
+    )
+    .await
+    .map_err(tool_error)?;
+    Ok(match outcome {
+        pulls::ProposeOutcome::Proposed(done) => ProposeChangeOutput {
+            status: "proposed",
+            message: format!(
+                "Branch {} {}and a pull request were made.",
+                done.branch,
+                done.fork
+                    .as_ref()
+                    .map_or_else(String::new, |f| format!("in the fork {f} "))
+            ),
+            branch: Some(done.branch),
+            commit: Some(done.commit),
+            fork: done.fork,
+            pull_request: Some(view(&call, done.pull_request).await?),
+            conflicts: Vec::new(),
+        },
+        other => {
+            let list = match other {
+                pulls::ProposeOutcome::Conflicts(list) => list,
+                _ => Vec::new(),
+            };
+            ProposeChangeOutput {
+            status: "conflict",
+            message: "Nothing was committed: the listed paths do not fit. Read the files again, fix the changes and call again.".to_owned(),
+            branch: None,
+            commit: None,
+            fork: None,
+            pull_request: None,
+            conflicts: list
+                .into_iter()
+                .map(|c| PathConflictView {
+                    path: c.path,
+                    reason: serde_json::to_value(c.reason)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_owned))
+                        .unwrap_or_default(),
+                    actual_blob: c.actual_blob,
+                })
+                .collect(),
+            }
+        }
+    })
+}
+
+/// Input of `set_maintainer_edits`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetMaintainerEditsInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The pull request's number.
+    pub number: i64,
+    /// Allow (true) or forbid (false).
+    pub allow: bool,
+}
+
+async fn set_maintainer_edits(call: ToolCall, input: SetMaintainerEditsInput) -> Result<PullView, ToolError> {
+    let pull = pulls::set_maintainer_edits(
+        call.ctx(),
+        call.actor(),
+        pull_ref(input.repository, input.number),
+        input.allow,
+    )
+    .await
+    .map_err(tool_error)?;
+    view(&call, pull).await
 }

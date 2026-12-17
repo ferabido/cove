@@ -273,7 +273,18 @@ pub enum CommitOutcome {
 /// [`BRANCH_EXISTS`](super::codes::BRANCH_EXISTS),
 /// [`NOTHING_TO_COMMIT`](super::codes::NOTHING_TO_COMMIT); whatever the protection hook returns.
 pub async fn commit_files(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> Result<CommitOutcome, Error> {
-    let (repository, _user) = authorize_write(ctx, actor, input.repo.clone()).await?;
+    let (repository, _user) = match authorize_write(ctx, actor, input.repo.clone()).await {
+        Ok(granted) => granted,
+        // A maintainer of a pull request from this fork may change the pull request's head branch (E11.32).
+        Err(Error::Forbidden) if !input.create_branch => {
+            let repository = crate::repos::repository_for_git(ctx, actor, input.repo.clone(), false).await?;
+            if !crate::pulls::may_edit_branch(ctx, actor, repository.id, &input.branch).await {
+                return Err(Error::Forbidden);
+            }
+            (repository, actor.user_id())
+        }
+        Err(error) => return Err(error),
+    };
     let repo_id = repository.id;
 
     let changes = validate(&input)?;

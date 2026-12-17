@@ -183,17 +183,13 @@ async fn only_writers_see_the_buttons_and_reach_the_pages() {
         .get("/alice/hist/_edit/tag/v1/docs/notes.txt")
         .await
         .assert_status(404);
+    // Someone who may not write is offered the pages too: their change goes through a fork (E11.32).
     let reader = w.server.client();
     sign_in(&reader, "bob").await;
     let file = reader
         .get_page("/alice/hist/src/branch/main/docs/notes.txt")
         .await;
-    file.assert_missing("#edit-button")
-        .assert_missing("#delete-button");
-    reader
-        .get_page("/alice/hist/src/branch/main/docs")
-        .await
-        .assert_missing("#new-file");
+    file.assert_exists("#edit-button");
     for url in [
         EDIT,
         "/alice/hist/_new/branch/main",
@@ -201,16 +197,18 @@ async fn only_writers_see_the_buttons_and_reach_the_pages() {
         "/alice/hist/_delete/branch/main/docs/notes.txt",
         "/alice/hist/_rename/branch/main/docs/notes.txt",
     ] {
-        reader.get(url).await.assert_status(403);
+        reader.get(url).await.assert_status(200);
     }
-    let token = reader.csrf_token("/alice/hist").await;
-    let mut fields = commit_fields("evil");
-    fields.push(("content", "evil"));
-    fields.push(("blob", "0123456789012345678901234567890123456789"));
     reader
-        .post_form_csrf(EDIT, &token, &fields)
+        .get_page(EDIT)
         .await
-        .assert_status(403);
+        .assert_exists("#propose-note")
+        .assert_missing("input[name=target]");
+    // The branch itself did not change, and a tag cannot be changed by anybody.
+    reader
+        .get("/alice/hist/_edit/tag/v1/docs/notes.txt")
+        .await
+        .assert_status(404);
     let anonymous = w.server.client();
     assert_ne!(anonymous.get(EDIT).await.status(), 200);
     assert_eq!(

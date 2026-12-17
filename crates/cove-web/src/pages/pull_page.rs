@@ -86,6 +86,10 @@ pub(crate) fn routes() -> Router<Ctx> {
         )
         .route("/{owner}/{repo}/pulls/{number}/draft", post(draft))
         .route("/{owner}/{repo}/pulls/{number}/revert", post(revert))
+        .route(
+            "/{owner}/{repo}/pulls/{number}/maintainer-edits",
+            post(maintainer_edits),
+        )
         .route("/{owner}/{repo}/pulls/{number}/auto-merge", post(auto_merge))
         .route(
             "/{owner}/{repo}/pulls/{number}/auto-merge/cancel",
@@ -597,6 +601,9 @@ pub(crate) struct MergeBox {
     pub(crate) can_auto_merge: bool,
     /// The schedule, when the pull request has one.
     pub(crate) auto_merge: Option<AutoMergeNote>,
+    /// For an open pull request from a fork the viewer may switch maintainer edits of: the current state
+    /// (E11.32).
+    pub(crate) maintainer_toggle: Option<bool>,
     /// The viewer may revert the merged pull request (E11.31).
     pub(crate) can_revert: bool,
     /// The styles the schedule form offers: the value and the label; the default comes first.
@@ -831,6 +838,8 @@ pub(crate) fn merge_box(
                 Mergeability::Conflict { .. } | Mergeability::Unrelated | Mergeability::Unavailable
             ),
         auto_merge: pull.auto_merge.as_ref().map(auto_merge_note),
+        maintainer_toggle: (open && rights.can_triage && pull.head_repository.is_some())
+            .then_some(pull.allow_maintainer_edits),
         can_revert: pull.pull_state == PullState::Merged && rights.can_merge && !header.archived,
         auto_styles: {
             let default = settings.map_or(MergeStyle::Merge, |s| s.default_style);
@@ -957,6 +966,34 @@ async fn merge(
         Ok(_) => finish(&ctx, &user, &loc, Ok(Some("merge-box".to_owned())), None).await,
         Err(error) => finish(&ctx, &user, &loc, Err(error), None).await,
     }
+}
+
+async fn maintainer_edits(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (Some(number), Some(form)) = (parse_number(&number), Form::parse(&body)) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = path_of(&owner, &name, number);
+    let loc = Loc::new(&owner, &name, number, &path).wanting(Want::Pull);
+    let result = pulls::set_maintainer_edits(
+        &ctx,
+        user.actor(),
+        pull_ref(&owner, &name, number),
+        form.get("allow") == "1",
+    )
+    .await;
+    finish(
+        &ctx,
+        &user,
+        &loc,
+        result.map(|_| Some("merge-box".to_owned())),
+        None,
+    )
+    .await
 }
 
 async fn revert(

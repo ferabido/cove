@@ -37,6 +37,7 @@ use cove_core::code::{self, ContentKind, EntryKind, PathStat, ReadFile, TextEnco
 use cove_core::code_write::{
     self, CommitFiles, CommitOutcome, ConflictReason, ExpectedFile, FileData, FileOp, PathConflict,
 };
+use cove_core::pulls;
 use cove_core::{Ctx, Error};
 
 use super::file::MAX_VIEW_BYTES;
@@ -84,16 +85,19 @@ pub(crate) struct ChangeLinks {
 impl ChangeLinks {
     /// `None` unless `target` is a branch, the viewer may write and the repository is not archived.
     pub(crate) fn of(target: &CodeTarget) -> Option<ChangeLinks> {
-        (target.kind == RefKind::Branch && target.header.can_write && !target.header.archived).then(|| {
-            ChangeLinks {
+        // Someone who may not write proposes through their fork (E11.32): they get the pages too, when the
+        // repository has pull requests.
+        (target.kind == RefKind::Branch
+            && (target.header.can_write || (target.header.signed_in && target.header.pulls_enabled))
+            && !target.header.archived)
+            .then(|| ChangeLinks {
                 base: format!(
                     "/{}/{}/{{}}/branch/{}",
                     target.header.owner,
                     target.header.name,
                     enc_path(&target.ref_name)
                 ),
-            }
-        })
+            })
     }
 
     fn url(&self, action: &str, path: &str) -> String {
@@ -144,6 +148,8 @@ pub(crate) struct CommitForm {
     pub(crate) new_branch: String,
     /// The branch the page is on.
     pub(crate) branch: String,
+    /// The viewer may not write here: the change goes to their fork and a pull request opens (E11.32).
+    pub(crate) propose: bool,
 }
 
 impl CommitForm {
@@ -155,6 +161,7 @@ impl CommitForm {
             new_branch_chosen: false,
             new_branch: format!("{user}-patch-1"),
             branch: target.ref_name.clone(),
+            propose: !target.header.can_write,
         }
     }
 }
@@ -187,6 +194,7 @@ impl Posted {
             new_branch_chosen: self.get("target") == "new",
             new_branch: self.get("new_branch").trim().to_owned(),
             branch: target.ref_name.clone(),
+            propose: !target.header.can_write,
         }
     }
 }
@@ -197,6 +205,8 @@ enum Done {
     Direct,
     /// The change is on a new branch: the compare page, where the pull request is opened.
     NewBranch(String),
+    /// The change was proposed through a fork: the pull request it opened (its number).
+    Proposed(i64),
 }
 
 /// Commits `ops` as the form asks and answers the page to go to, or the messages for the form.
@@ -212,6 +222,33 @@ async fn commit(
     } else {
         format!("{}\n\n{}", form.message, form.description)
     };
+    if form.propose {
+        let outcome = pulls::propose_change(
+            ctx,
+            user.actor(),
+            pulls::ProposeChange {
+                repo: target.repo.clone(),
+                branch: Some(target.ref_name.clone()),
+                new_branch: None,
+                files: ops,
+                message,
+                title: None,
+                body: None,
+            },
+        )
+        .await;
+        return match outcome {
+            Ok(pulls::ProposeOutcome::Proposed(done)) => Ok(Done::Proposed(done.pull_request.issue.number)),
+            Ok(pulls::ProposeOutcome::Conflicts(conflicts)) => {
+                Err(conflicts.iter().map(conflict_text).collect())
+            }
+            Ok(_) => Err(vec![i18n::t("file_edit.refused").into_owned()]),
+            Err(Error::Conflict { code }) if code == pulls::propose_codes::FORK_DIVERGED => {
+                Err(vec![i18n::t("file_edit.fork_diverged").into_owned()])
+            }
+            Err(error) => Err(error_texts(&error, true)),
+        };
+    }
     let (branch, create_branch) = if form.new_branch_chosen {
         (form.new_branch.clone(), true)
     } else {
@@ -278,6 +315,11 @@ fn error_texts(error: &Error, new_branch: bool) -> Vec<String> {
 
 fn redirect_to(target: &CodeTarget, done: &Done, path: &str) -> Response {
     match done {
+        Done::Proposed(number) => Redirect::to(&format!(
+            "/{}/{}/pulls/{number}",
+            target.header.owner, target.header.name
+        ))
+        .into_response(),
         Done::Direct => Redirect::to(&target.src_url(path)).into_response(),
         Done::NewBranch(branch) => Redirect::to(&format!(
             "/{}/{}/compare/{}...{}",
@@ -307,7 +349,8 @@ async fn prepare(
     if target.kind != RefKind::Branch {
         return Err(StatusCode::NOT_FOUND.into_response());
     }
-    if !target.header.can_write || target.header.archived {
+    let may_propose = target.header.signed_in && target.header.pulls_enabled;
+    if !(target.header.can_write || may_propose) || target.header.archived {
         return Err(StatusCode::FORBIDDEN.into_response());
     }
     Ok(target)

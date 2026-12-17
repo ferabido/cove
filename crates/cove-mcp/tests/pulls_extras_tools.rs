@@ -427,3 +427,73 @@ async fn commits_and_merged_pull_requests_are_picked_and_reverted_as_branches() 
         .unwrap();
     assert_eq!(refused["status"], "picked", "{refused}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_is_proposed_through_a_fork_and_maintainers_may_edit_it() {
+    let w = start().await;
+    let proposed = w
+        .bob
+        .call(
+            "propose_change",
+            json!({"repository": w.repo, "message": "Add a note",
+                   "files": [{"action": "write", "path": "NOTE.md", "content": "note\n"}]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(proposed["status"], "proposed", "{proposed}");
+    assert_eq!(proposed["fork"], "bob/app");
+    let branch = proposed["branch"].as_str().unwrap().to_owned();
+    let n = proposed["pull_request"]["number"].as_i64().unwrap();
+    assert_eq!(proposed["pull_request"]["maintainer_edits"], true);
+
+    // Stale expectations change nothing.
+    let stale = w
+        .bob
+        .call(
+            "propose_change",
+            json!({"repository": w.repo, "message": "Edit",
+                   "files": [{"action": "write", "path": "README.md", "content": "x\n",
+                              "expected_blob": "0000000000000000000000000000000000000000"}]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stale["status"], "conflict", "{stale}");
+
+    // alice owns the base repository: she edits the head branch in bob's fork.
+    let edited = w
+        .alice
+        .call(
+            "commit_files",
+            json!({"repository": {"owner": "bob", "name": "app"}, "branch": branch,
+                   "message": "Maintainer edit",
+                   "files": [{"action": "write", "path": "NOTE.md", "content": "note, edited\n"}]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited["status"], "committed", "{edited}");
+
+    // Only the author switches it; with it off the edit is refused.
+    let denied = w
+        .alice
+        .call("set_maintainer_edits", w.args(n, json!({"allow": false})))
+        .await
+        .unwrap_err();
+    assert_eq!(denied["code"], "forbidden", "{denied}");
+    let off = w
+        .bob
+        .call("set_maintainer_edits", w.args(n, json!({"allow": false})))
+        .await
+        .unwrap();
+    assert_eq!(off["maintainer_edits"], false);
+    let refused = w
+        .alice
+        .call(
+            "commit_files",
+            json!({"repository": {"owner": "bob", "name": "app"}, "branch": branch,
+                   "message": "Again",
+                   "files": [{"action": "write", "path": "NOTE.md", "content": "again\n"}]}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused["code"], "forbidden", "{refused}");
+}
