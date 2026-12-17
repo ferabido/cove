@@ -37,6 +37,9 @@ pub const GIT_VAR: &str = "COVE_TEST_GIT";
 /// Path of the `rgit` program to use instead of the one on `PATH`.
 pub const RGIT_VAR: &str = "COVE_TEST_RGIT";
 
+/// Path of the `git-lfs` program to use instead of the one on `PATH`.
+pub const GIT_LFS_VAR: &str = "COVE_TEST_GIT_LFS";
+
 /// Author and committer name of every client.
 pub const AUTHOR_NAME: &str = "Cove Test";
 /// Author and committer e-mail of every client.
@@ -493,6 +496,23 @@ impl GitClient {
     pub fn find_in(env: Arc<ClientEnv>) -> Option<GitClient> {
         find_program("git", GIT_VAR).map(|program| GitClient(client("git", program, Some(env))))
     }
+}
+
+/// The directory of the `git-lfs` program (from `COVE_TEST_GIT_LFS` or `PATH`), to put in front of `PATH`
+/// so that `git lfs` finds it. `None` (after a notice on stderr) when it is not installed; a panic instead
+/// when `COVE_TEST_REQUIRE_CLIENTS=1`.
+#[track_caller]
+pub fn git_lfs_dir() -> Option<PathBuf> {
+    find_program("git-lfs", GIT_LFS_VAR).and_then(|program| program.parent().map(PathBuf::from))
+}
+
+/// The value of `PATH` with `dir` in front.
+pub fn path_with(dir: &Path) -> std::ffi::OsString {
+    let mut paths = vec![dir.to_path_buf()];
+    if let Some(existing) = std::env::var_os("PATH") {
+        paths.extend(std::env::split_paths(&existing));
+    }
+    std::env::join_paths(paths).unwrap_or_default()
 }
 
 impl RgitClient {

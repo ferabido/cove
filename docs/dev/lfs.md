@@ -92,3 +92,15 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
   first and rewritten entry by entry (`lfs/archive.rs`); `.zip` archives keep the pointers (no zip writer,
   and rgit's archive call has no content filter). The cache key includes the setting.
 - **Tests:** `crates/cove-test/tests/lfs_mirrors.rs` runs a second server as the remote LFS server.
+
+## Client test matrix (E19.6)
+
+- `crates/cove-test/tests/lfs_client.rs` runs the real `git-lfs` (found through `COVE_TEST_GIT_LFS` or
+  `PATH`; `cove_test::git_lfs_dir`, `cove_test::path_with` put it in front of the isolated `PATH`) with the
+  machine's `git` and OpenSSH: track, commit and push, clone and smudge, `git lfs lock`, `locks` and
+  `unlock`, a push refused for a locked path, and the SSH way through `git-lfs-authenticate`. Without the
+  client a test prints a notice and returns; with `COVE_TEST_REQUIRE_CLIENTS=1` it fails.
+- The protocol-level tests (`lfs_http.rs`, `lfs_ssh.rs`, `lfs_content.rs`, `lfs_mirrors.rs`) need no client
+  and speak the protocol themselves, so the server side is covered where `git-lfs` is not installed.
+- CI: job `lfs-clients` in `.github/workflows/ci.yml` runs the files above with the distribution's
+  `git-lfs` and two pinned releases (the workflow is disabled until the CI milestone enables it).
