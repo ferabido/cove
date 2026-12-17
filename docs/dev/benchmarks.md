@@ -1,7 +1,6 @@
 # Benchmark against Gitea
 
-Harness: `scripts/bench/run.py`. **Run by hand on the workstation, never in CI** (ADR 0006). Status: harness
-ready, numbers pending.
+Harness: `scripts/bench/run.py`. **Run by hand on the workstation, never in CI** (ADR 0006). First numbers: [../perf/README.md](../perf/README.md).
 
 ## What is compared
 
