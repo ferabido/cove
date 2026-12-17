@@ -224,8 +224,8 @@ where
     O: ToolOutput,
 {
     let name = spec.name;
-    let mut input_schema = schema_for_input::<I>()
-        .unwrap_or_else(|error| panic!("the input schema of tool {name:?}: {error}"));
+    let mut input_schema =
+        schema_for_input::<I>().unwrap_or_else(|error| panic!("the input schema of tool {name:?}: {error}"));
     let mut output_schema = schema_for_output::<O>();
     portable(Arc::make_mut(&mut input_schema));
     portable(Arc::make_mut(&mut output_schema));
