@@ -1,0 +1,2 @@
+build (3.11, 4.2) | - | ubuntu-latest
+build (3.12, 4.2) | - | ubuntu-latest

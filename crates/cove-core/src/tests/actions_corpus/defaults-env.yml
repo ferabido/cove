@@ -1,0 +1,27 @@
+name: Defaults
+on: push
+env:
+  TZ: UTC
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: linux
+    continue-on-error: true
+    env:
+      LEVEL: debug
+    steps:
+      - name: Show
+        run: env
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+  two:
+    runs-on: linux
+    needs: [one]
+    steps:
+      - run: echo done

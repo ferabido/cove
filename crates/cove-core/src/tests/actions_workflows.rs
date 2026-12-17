@@ -77,7 +77,7 @@ fn the_corpus_plans_to_the_expected_jobs() {
         assert_eq!(got, want, "{stem}");
         checked += 1;
     }
-    assert_eq!(checked, 5);
+    assert_eq!(checked, 14);
 }
 
 fn facts(event: &str, git_ref: &str) -> (RepoFacts, EventFacts) {
@@ -238,4 +238,94 @@ async fn workflow_files_come_from_the_commit_and_gitea_wins_over_github() {
         .unwrap();
     assert!(changed.contains(&".gitea/workflows/ci.yml".to_owned()));
     assert!(!changed.contains(&"README.md".to_owned()));
+}
+
+/// The corpus workflows run end to end with a fake runner: the plan becomes jobs, the jobs go to the runner
+/// in the order of their `needs`, and the run ends the way Gitea's would (E22.14).
+mod end_to_end {
+    use super::super::actions_runs::{fetch, report, setup};
+    use crate::actions::RunnerScope;
+    use crate::actions::runs::Status;
+    use crate::actions::tasks::{self, TaskResult};
+
+    fn corpus(name: &str) -> String {
+        std::fs::read_to_string(super::corpus_dir().join(name)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_diamond_runs_in_order_and_the_always_job_reports_after_a_failure() {
+        let s = setup(&corpus("diamond.yml")).await;
+        s.push(None, &s.head).await;
+        let runner = s
+            .runner(RunnerScope::Repository { repository: s.repo }, "r", &["linux"])
+            .await;
+        let mut order = Vec::new();
+        // prepare passes, left fails, right passes: report (if: always()) still runs, deploy is skipped.
+        for result in [
+            TaskResult::Success,
+            TaskResult::Failure,
+            TaskResult::Success,
+            TaskResult::Success,
+        ] {
+            let (task, name) = fetch(&s.f, &runner).await.expect("a task");
+            order.push(name);
+            tasks::update_task(s.f.ctx(), &runner, report(task, result))
+                .await
+                .unwrap();
+        }
+        assert_eq!(order, ["prepare", "left", "right", "report"]);
+        assert!(fetch(&s.f, &runner).await.is_none());
+        let run = s.run(1).await;
+        assert_eq!(run.status, Status::Failure);
+        let states: Vec<_> = run.jobs.iter().map(|j| (j.key.as_str(), j.status)).collect();
+        assert_eq!(
+            states,
+            [
+                ("prepare", Status::Success),
+                ("left", Status::Failure),
+                ("right", Status::Success),
+                ("report", Status::Success),
+                ("deploy", Status::Skipped),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_matrix_makes_one_job_per_cell_for_a_runner_with_the_cells_label() {
+        let s = setup(&corpus("matrix-include.yml")).await;
+        s.push(None, &s.head).await;
+        // A runner that only has the linux label gets nothing: the cells ask for ubuntu and windows.
+        let linux = s
+            .runner(
+                RunnerScope::Repository { repository: s.repo },
+                "linux",
+                &["linux"],
+            )
+            .await;
+        assert!(fetch(&s.f, &linux).await.is_none());
+        let both = s
+            .runner(
+                RunnerScope::Repository { repository: s.repo },
+                "both",
+                &["ubuntu-latest", "windows-latest"],
+            )
+            .await;
+        let mut names = Vec::new();
+        while let Some((task, name)) = fetch(&s.f, &both).await {
+            names.push(name);
+            tasks::update_task(s.f.ctx(), &both, report(task, TaskResult::Success))
+                .await
+                .unwrap();
+        }
+        assert_eq!(names, ["test (ubuntu-latest)", "test (windows-latest)"]);
+        assert_eq!(s.run(1).await.status, Status::Success);
+    }
+
+    #[tokio::test]
+    async fn a_workflow_for_pull_requests_starts_nothing_on_a_push() {
+        let s = setup(&corpus("pull-request-checks.yml")).await;
+        // The workflow listens to pull requests only; a push starts nothing.
+        s.push(None, &s.head).await;
+        assert!(s.runs().await.is_empty());
+    }
 }

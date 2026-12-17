@@ -1,0 +1,4 @@
+# event: pull_request refs/pull/7/merge
+lint | - | ubuntu-latest
+fork-guard | - | ubuntu-latest
+push-only | - | ubuntu-latest | skipped

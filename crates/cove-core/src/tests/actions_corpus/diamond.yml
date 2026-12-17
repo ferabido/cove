@@ -1,0 +1,29 @@
+name: Diamond
+on: push
+jobs:
+  prepare:
+    runs-on: linux
+    steps:
+      - run: ./prepare
+  left:
+    needs: prepare
+    runs-on: linux
+    steps:
+      - run: ./left
+  right:
+    needs: [prepare]
+    runs-on: linux
+    steps:
+      - run: ./right
+  report:
+    needs: [left, right]
+    if: always()
+    runs-on: linux
+    steps:
+      - run: ./report
+  deploy:
+    needs: report
+    if: github.ref == 'refs/heads/release'
+    runs-on: linux
+    steps:
+      - run: ./deploy

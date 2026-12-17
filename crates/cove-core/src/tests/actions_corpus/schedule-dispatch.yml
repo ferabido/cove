@@ -1,0 +1,25 @@
+name: Nightly
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      deep:
+        description: Run the long suite
+        type: boolean
+        default: false
+jobs:
+  nightly:
+    if: github.event_name == 'schedule'
+    runs-on: linux
+    steps:
+      - run: make nightly
+  manual:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: linux
+    steps:
+      - run: make manual
+  always:
+    runs-on: linux
+    steps:
+      - run: make smoke

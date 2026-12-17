@@ -1,0 +1,22 @@
+name: Integration
+on: push
+jobs:
+  integration:
+    name: Integration tests
+    runs-on: [self-hosted, linux]
+    container:
+      image: rust:1.94
+      env:
+        DATABASE_URL: postgres://postgres:secret@db/test
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: secret
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --test integration

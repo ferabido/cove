@@ -1,0 +1,4 @@
+# event: release refs/tags/v1.0.0
+package x86_64 | - | ubuntu-latest
+package aarch64 | - | ubuntu-latest
+upload | package | ubuntu-latest
