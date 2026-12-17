@@ -81,6 +81,18 @@ pub async fn schedule_due_now(tx: &mut WriteTx, name: &str, now: Timestamp) -> R
 /// The findings of SQLite's own consistency checks: `PRAGMA quick_check` and `PRAGMA foreign_key_check`.
 /// Empty when the database is sound. At most `limit` findings.
 pub async fn integrity_findings(store: &crate::Store, limit: usize) -> Result<Vec<String>, StoreError> {
+    // PostgreSQL enforces its constraints itself and has no `quick_check`; `pg_amcheck` is the operator's tool.
+    #[cfg(feature = "pg-store")]
+    {
+        let _ = (store, limit);
+        Ok(Vec::new())
+    }
+    #[cfg(not(feature = "pg-store"))]
+    integrity_findings_sqlite(store, limit).await
+}
+
+#[cfg(not(feature = "pg-store"))]
+async fn integrity_findings_sqlite(store: &crate::Store, limit: usize) -> Result<Vec<String>, StoreError> {
     let mut findings = Vec::new();
     let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
         .fetch_all(store.reader())

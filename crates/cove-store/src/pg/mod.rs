@@ -47,8 +47,18 @@ pub enum PgError {
 pub async fn connect(url: &str, max_connections: u32) -> Result<PgPool, PgError> {
     Ok(PgPoolOptions::new()
         .max_connections(max_connections.max(1))
+        .after_connect(|conn, _| Box::pin(async move { no_parallel_index_builds(conn).await }))
         .connect(url)
         .await?)
+}
+
+/// Index builds of the migrations run without parallel workers: those need shared memory that a small
+/// `/dev/shm` (a container's 64 MB) does not have when many instances migrate at once.
+async fn no_parallel_index_builds(conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::raw_sql("SET max_parallel_maintenance_workers = 0")
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Opens a pool whose connections use the schema `schema` (created when missing) with `public` after it:
@@ -62,7 +72,7 @@ pub async fn connect_in_schema(url: &str, schema: &str, max_connections: u32) ->
         .execute(&admin)
         .await?;
     admin.close().await;
-    let search = format!("SET search_path TO {schema}, public");
+    let search = format!("SET search_path TO {schema}, public; SET max_parallel_maintenance_workers = 0");
     Ok(PgPoolOptions::new()
         .max_connections(max_connections.max(1))
         .after_connect(move |conn, _| {

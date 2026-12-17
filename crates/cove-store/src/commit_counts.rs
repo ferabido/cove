@@ -56,8 +56,8 @@ pub async fn put(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "DELETE FROM commit_count_cache WHERE rowid IN ( \
-           SELECT rowid FROM commit_count_cache ORDER BY created_at LIMIT \
+        "DELETE FROM commit_count_cache WHERE (repository_id, commit_id, path) IN ( \
+           SELECT repository_id, commit_id, path FROM commit_count_cache ORDER BY created_at LIMIT \
            MAX(0, (SELECT COUNT(*) FROM commit_count_cache) - $1))",
     )
     .bind(MAX_ROWS)

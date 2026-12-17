@@ -19,10 +19,39 @@ pub struct Flag(pub bool);
 #[doc(hidden)]
 pub struct OptFlag(pub Option<bool>);
 
+/// What [`flag`] accepts: a `bool` (or a reference to one) or an `Option<bool>`.
+pub trait AsFlag {
+    /// The integer (or nullable integer) to bind.
+    type Out;
+    /// Converts.
+    fn as_flag(&self) -> Self::Out;
+}
+
+impl AsFlag for bool {
+    type Out = i64;
+    fn as_flag(&self) -> i64 {
+        i64::from(*self)
+    }
+}
+
+impl AsFlag for &bool {
+    type Out = i64;
+    fn as_flag(&self) -> i64 {
+        i64::from(**self)
+    }
+}
+
+impl AsFlag for Option<bool> {
+    type Out = Option<i64>;
+    fn as_flag(&self) -> Option<i64> {
+        self.map(i64::from)
+    }
+}
+
 /// The value to bind for a flag: an integer, which both databases accept in an integer column.
 #[must_use]
-pub fn flag(value: impl std::borrow::Borrow<bool>) -> i64 {
-    i64::from(*value.borrow())
+pub fn flag<T: AsFlag>(value: T) -> T::Out {
+    value.as_flag()
 }
 
 impl From<Flag> for bool {
@@ -40,6 +69,7 @@ impl From<OptFlag> for Option<bool> {
 impl<DB: Database> Type<DB> for Flag
 where
     i64: Type<DB>,
+    i32: Type<DB>,
     bool: Type<DB>,
 {
     fn type_info() -> DB::TypeInfo {
@@ -47,7 +77,9 @@ where
     }
 
     fn compatible(ty: &DB::TypeInfo) -> bool {
-        <i64 as Type<DB>>::compatible(ty) || <bool as Type<DB>>::compatible(ty)
+        <i64 as Type<DB>>::compatible(ty)
+            || <bool as Type<DB>>::compatible(ty)
+            || <i32 as Type<DB>>::compatible(ty)
     }
 }
 
@@ -63,12 +95,15 @@ where
 impl<'r, DB: Database> Decode<'r, DB> for Flag
 where
     i64: Decode<'r, DB> + Type<DB>,
+    i32: Decode<'r, DB> + Type<DB>,
     bool: Decode<'r, DB> + Type<DB>,
 {
     fn decode(value: <DB as Database>::ValueRef<'r>) -> Result<Self, BoxDynError> {
-        let integer = <i64 as Type<DB>>::compatible(&value.type_info());
-        if integer {
+        let info = value.type_info();
+        if <i64 as Type<DB>>::compatible(&info) {
             <i64 as Decode<'r, DB>>::decode(value).map(|n| Self(n != 0))
+        } else if <i32 as Type<DB>>::compatible(&info) {
+            <i32 as Decode<'r, DB>>::decode(value).map(|n| Self(n != 0))
         } else {
             <bool as Decode<'r, DB>>::decode(value).map(Self)
         }
@@ -78,6 +113,7 @@ where
 impl<DB: Database> Type<DB> for OptFlag
 where
     i64: Type<DB>,
+    i32: Type<DB>,
     bool: Type<DB>,
 {
     fn type_info() -> DB::TypeInfo {
@@ -85,13 +121,16 @@ where
     }
 
     fn compatible(ty: &DB::TypeInfo) -> bool {
-        <i64 as Type<DB>>::compatible(ty) || <bool as Type<DB>>::compatible(ty)
+        <i64 as Type<DB>>::compatible(ty)
+            || <bool as Type<DB>>::compatible(ty)
+            || <i32 as Type<DB>>::compatible(ty)
     }
 }
 
 impl<'r, DB: Database> Decode<'r, DB> for OptFlag
 where
     i64: Decode<'r, DB> + Type<DB>,
+    i32: Decode<'r, DB> + Type<DB>,
     bool: Decode<'r, DB> + Type<DB>,
 {
     fn decode(value: <DB as Database>::ValueRef<'r>) -> Result<Self, BoxDynError> {

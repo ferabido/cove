@@ -164,6 +164,9 @@ pub fn translate_query(sql: &str) -> String {
     static CAST_INT: OnceLock<Regex> = OnceLock::new();
     static CAST_REAL: OnceLock<Regex> = OnceLock::new();
     static RETURNING: OnceLock<Regex> = OnceLock::new();
+    static IS_NOT: OnceLock<Regex> = OnceLock::new();
+    static IS_EQ: OnceLock<Regex> = OnceLock::new();
+    static INT_LITERAL: OnceLock<Regex> = OnceLock::new();
 
     // Split into code and literals ('...' with '' as an escaped quote, "..." identifiers).
     let mut parts: Vec<(bool, String)> = Vec::new();
@@ -229,12 +232,136 @@ pub fn translate_query(sql: &str) -> String {
             .into_owned();
         out.push_str(&text);
     }
+    out = scalar_min_max(&out);
+    out = wrap_sums(&out);
+    out = re(&IS_NOT, r"(?i)\bIS\s+NOT\s+(\$\d+|[A-Za-z_][\w.]*\b)")
+        .replace_all(&out, |caps: &regex::Captures<'_>| {
+            let word = caps[1].to_ascii_uppercase();
+            if matches!(word.as_str(), "NULL" | "DISTINCT" | "TRUE" | "FALSE" | "UNKNOWN") {
+                caps[0].to_owned()
+            } else {
+                format!("IS DISTINCT FROM {}", &caps[1])
+            }
+        })
+        .into_owned();
+    out = re(&IS_EQ, r"(?i)\bIS\s+(\$\d+|[A-Za-z_][\w.]*\b)")
+        .replace_all(&out, |caps: &regex::Captures<'_>| {
+            let word = caps[1].to_ascii_uppercase();
+            if matches!(
+                word.as_str(),
+                "NULL" | "NOT" | "DISTINCT" | "TRUE" | "FALSE" | "UNKNOWN"
+            ) {
+                caps[0].to_owned()
+            } else {
+                format!("IS NOT DISTINCT FROM {}", &caps[1])
+            }
+        })
+        .into_owned();
+    out = re(&INT_LITERAL, r"([\s,(])(\d+)(\s+AS\s+)([A-Za-z_]\w*)")
+        .replace_all(&out, |caps: &regex::Captures<'_>| {
+            let name = caps[4].to_ascii_uppercase();
+            if matches!(
+                name.as_str(),
+                "BIGINT" | "INTEGER" | "TEXT" | "REAL" | "DOUBLE" | "INT" | "NUMERIC"
+            ) {
+                caps[0].to_owned()
+            } else {
+                format!("{}CAST({} AS BIGINT){}{}", &caps[1], &caps[2], &caps[3], &caps[4])
+            }
+        })
+        .into_owned();
     if ignore_conflict {
         match re(&RETURNING, r"(?i)\sRETURNING\s").find(&out) {
             Some(found) => out.insert_str(found.start(), " ON CONFLICT DO NOTHING"),
             None => out.push_str(" ON CONFLICT DO NOTHING"),
         }
     }
+    out
+}
+
+/// SQLite's `MAX(a, b)` / `MIN(a, b)` with two or more arguments are the scalar functions; PostgreSQL
+/// spells them `GREATEST` / `LEAST`. The aggregates (one argument) stay.
+fn scalar_min_max(sql: &str) -> String {
+    static CALL: OnceLock<Regex> = OnceLock::new();
+    let call = re(&CALL, r"(?i)\b(max|min)\s*\(");
+    let mut out = String::with_capacity(sql.len());
+    let mut last = 0;
+    for found in call.find_iter(sql) {
+        if found.start() < last {
+            continue;
+        }
+        // Scan the arguments: depth, quotes, top-level commas.
+        let bytes = sql.as_bytes();
+        let (mut i, mut depth, mut comma, mut quote) = (found.end(), 1_i32, false, 0_u8);
+        while i < bytes.len() && depth > 0 {
+            let b = bytes[i];
+            if quote != 0 {
+                if b == quote {
+                    quote = 0;
+                }
+            } else {
+                match b {
+                    b'\'' | b'"' => quote = b,
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    b',' if depth == 1 => comma = true,
+                    _ => {}
+                }
+            }
+            i += 1;
+        }
+        if comma {
+            out.push_str(&sql[last..found.start()]);
+            let name = &sql[found.start()..found.start() + 3];
+            out.push_str(if name.eq_ignore_ascii_case("max") {
+                "GREATEST("
+            } else {
+                "LEAST("
+            });
+            last = found.end();
+        }
+    }
+    out.push_str(&sql[last..]);
+    out
+}
+
+/// `SUM(x)` of a `BIGINT` is `NUMERIC` in PostgreSQL and SQLite's is an integer: `CAST (SUM(x) AS BIGINT)`.
+fn wrap_sums(sql: &str) -> String {
+    static CALL: OnceLock<Regex> = OnceLock::new();
+    let call = re(&CALL, r"(?i)\bsum\s*\(");
+    let mut out = String::with_capacity(sql.len() + 16);
+    let mut last = 0;
+    for found in call.find_iter(sql) {
+        if found.start() < last {
+            continue;
+        }
+        let bytes = sql.as_bytes();
+        let (mut i, mut depth, mut quote) = (found.end(), 1_i32, 0_u8);
+        while i < bytes.len() && depth > 0 {
+            let b = bytes[i];
+            if quote != 0 {
+                if b == quote {
+                    quote = 0;
+                }
+            } else {
+                match b {
+                    b'\'' | b'"' => quote = b,
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+            }
+            i += 1;
+        }
+        if depth == 0 {
+            out.push_str(&sql[last..found.start()]);
+            out.push_str("CAST(");
+            out.push_str(&sql[found.start()..i]);
+            out.push_str(" AS BIGINT)");
+            last = i;
+        }
+    }
+    out.push_str(&sql[last..]);
     out
 }
 
@@ -264,6 +391,26 @@ pub(crate) fn translate_query_cached(sql: sqlx::SqlStr) -> sqlx::SqlStr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queries_are_translated_outside_literals() {
+        assert_eq!(
+            translate_query("INSERT OR IGNORE INTO t (a) VALUES ('LIKE x') RETURNING id"),
+            "INSERT INTO t (a) VALUES ('LIKE x') ON CONFLICT DO NOTHING RETURNING id"
+        );
+        assert_eq!(
+            translate_query("SELECT a FROM t WHERE b LIKE $1 ESCAPE '\\'"),
+            "SELECT a FROM t WHERE b ILIKE $1 ESCAPE '\\'"
+        );
+        assert_eq!(
+            translate_query("SELECT MAX(0, x - $1), MAX(y), instr(a, b)"),
+            "SELECT GREATEST(0, x - $1), MAX(y), strpos(a, b)"
+        );
+        assert_eq!(
+            translate_query("SELECT MIN(a, (SELECT MAX(b) FROM t))"),
+            "SELECT LEAST(a, (SELECT MAX(b) FROM t))"
+        );
+    }
 
     #[test]
     fn spelling_of_types_identity_and_foreign_keys() {
