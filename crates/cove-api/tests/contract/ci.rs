@@ -329,7 +329,7 @@ pub async fn run(w: &mut World) {
             "/repos/{owner}/{repo}/branch_protections",
             &demo,
             "",
-            Some(&json!({"rule_name": "release/*", "require_signed_commits": true})),
+            Some(&json!({"rule_name": "release/*", "block_on_official_review_requests": true})),
             a,
         )
         .await;

@@ -181,6 +181,8 @@ pub struct ProtectionRule {
     pub enforce_admins: bool,
     /// Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge.
     pub require_code_owner_reviews: bool,
+    /// Every new commit of a push must carry a verified signature (E20.7); checked in pre-receive.
+    pub require_signed_commits: bool,
     /// Who may push directly (branches), or change the tag (tags).
     pub push_allow: Allowed,
     /// Who may merge (branches).
@@ -226,6 +228,7 @@ impl ProtectionRule {
             require_up_to_date: row.require_up_to_date,
             enforce_admins: row.enforce_admins,
             require_code_owner_reviews: row.require_code_owner_reviews,
+            require_signed_commits: row.require_signed_commits,
             created_by: row.created_by,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -299,6 +302,7 @@ pub struct CreateProtectionRule {
     pub enforce_admins: bool,
     /// See [`ProtectionRule`].
     pub require_code_owner_reviews: bool,
+    pub require_signed_commits: bool,
     /// Who may push directly (a tag rule: who may change the tag).
     pub push_allow: AllowList,
     /// Who may merge.
@@ -326,6 +330,7 @@ impl CreateProtectionRule {
             require_up_to_date: false,
             enforce_admins: false,
             require_code_owner_reviews: false,
+            require_signed_commits: false,
             push_allow: AllowList::default(),
             merge_allow: AllowList::default(),
         }
@@ -365,6 +370,7 @@ pub struct UpdateProtectionRule {
     pub enforce_admins: Option<bool>,
     /// See [`ProtectionRule`].
     pub require_code_owner_reviews: Option<bool>,
+    pub require_signed_commits: Option<bool>,
     /// Replaces the list.
     pub push_allow: Option<AllowList>,
     /// Replaces the list.
@@ -426,6 +432,7 @@ struct Settings {
     require_up_to_date: bool,
     enforce_admins: bool,
     require_code_owner_reviews: bool,
+    require_signed_commits: bool,
 }
 
 impl Settings {
@@ -451,6 +458,7 @@ impl Settings {
                 ("required_contexts", !self.required_contexts.is_empty()),
                 ("required_approvals", self.required_approvals > 0),
                 ("require_code_owner_reviews", self.require_code_owner_reviews),
+                ("require_signed_commits", self.require_signed_commits),
             ];
             for (field, set) in branch_only {
                 if set {
@@ -476,6 +484,7 @@ impl Settings {
             require_up_to_date: self.require_up_to_date,
             enforce_admins: self.enforce_admins,
             require_code_owner_reviews: self.require_code_owner_reviews,
+            require_signed_commits: self.require_signed_commits,
         }
     }
 }
@@ -596,6 +605,7 @@ pub async fn create_protection_rule(
         require_up_to_date: input.require_up_to_date,
         enforce_admins: input.enforce_admins,
         require_code_owner_reviews: input.require_code_owner_reviews,
+        require_signed_commits: input.require_signed_commits,
     };
     let mut v = Validation::new();
     settings.validate(input.kind, &mut v);
@@ -681,6 +691,9 @@ pub async fn update_protection_rule(
         require_code_owner_reviews: input
             .require_code_owner_reviews
             .unwrap_or(current.require_code_owner_reviews),
+        require_signed_commits: input
+            .require_signed_commits
+            .unwrap_or(current.require_signed_commits),
     };
     let mut v = Validation::new();
     settings.validate(current.kind, &mut v);

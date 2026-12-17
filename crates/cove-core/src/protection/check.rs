@@ -269,3 +269,31 @@ pub async fn explain_ref_change(
         refusal,
     })
 }
+
+/// The pattern of the rule that requires signed commits for `reference` and binds `actor` (E20.7); `None`
+/// when no such rule applies. The pre-receive hook then verifies the new commits of the push.
+pub(crate) async fn signed_commits_rule(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoId,
+    reference: &str,
+) -> Result<Option<String>, Error> {
+    let Some((RuleKind::Branch, name)) = classify(reference) else {
+        return Ok(None);
+    };
+    if matches!(actor, Actor::System) {
+        return Ok(None);
+    }
+    let rules = load_rules(ctx, repo, RuleKind::Branch).await?;
+    let Some(rule) = select_rule(&rules, name) else {
+        return Ok(None);
+    };
+    if !rule.require_signed_commits {
+        return Ok(None);
+    }
+    let who = standing(ctx, actor, repo).await?;
+    if who.system || (who.admin && !rule.enforce_admins) {
+        return Ok(None);
+    }
+    Ok(Some(rule.pattern.clone()))
+}
