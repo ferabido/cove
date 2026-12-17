@@ -87,6 +87,138 @@ impl PushContext<'_> {
         Ok(found)
     }
 
+    /// The paths of the files a push changes on the way to `new`: for every commit `old` does not reach (a
+    /// commit the repository already had is not looked at), the files that differ from its first parent,
+    /// as `a/b/c`, without duplicates. At most `max_commits` commits and `max_paths` paths are looked at;
+    /// `truncated` says that the limit was hit (E19.3, locks).
+    ///
+    /// # Errors
+    /// `GitError::Library` when an object cannot be read.
+    pub fn changed_paths(
+        &self,
+        old: Option<&ObjectId>,
+        new: &ObjectId,
+        max_commits: usize,
+        max_paths: usize,
+    ) -> Result<ChangedPaths, crate::GitError> {
+        let lib = |e: &dyn std::fmt::Display| crate::GitError::Library(e.to_string());
+        let mut result = ChangedPaths::default();
+        let mut paths = std::collections::BTreeSet::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut queue = vec![new.0];
+        let mut commits = 0;
+        while let Some(id) = queue.pop() {
+            if !seen.insert(id) || old.is_some_and(|o| o.0 == id) {
+                continue;
+            }
+            // A commit the repository had before the push is history, not part of the push (the repository's
+            // own objects do not include the quarantine).
+            if self.repo.exists(&id) {
+                continue;
+            }
+            if commits >= max_commits {
+                result.truncated = true;
+                break;
+            }
+            commits += 1;
+            let Some(raw) = self.hook.objects.read(&id).map_err(|e| lib(&e))? else {
+                continue;
+            };
+            let (tree, parents) = parse_commit(&raw.data);
+            let Some(tree) = tree.and_then(|t| rgit::ObjectId::from_hex_any(t.as_bytes()).ok()) else {
+                continue;
+            };
+            let parent_tree = match parents
+                .first()
+                .and_then(|p| rgit::ObjectId::from_hex_any(p.as_bytes()).ok())
+            {
+                Some(parent) => self
+                    .hook
+                    .objects
+                    .read(&parent)
+                    .map_err(|e| lib(&e))?
+                    .and_then(|raw| parse_commit(&raw.data).0)
+                    .and_then(|t| rgit::ObjectId::from_hex_any(t.as_bytes()).ok()),
+                None => None,
+            };
+            for parent in &parents {
+                if let Ok(parent) = rgit::ObjectId::from_hex_any(parent.as_bytes()) {
+                    queue.push(parent);
+                }
+            }
+            let mut budget = max_paths * 4 + 1000;
+            self.diff_trees(parent_tree, Some(tree), "", &mut paths, max_paths, &mut budget, 0)?;
+            if paths.len() >= max_paths || budget == 0 {
+                result.truncated = true;
+                break;
+            }
+        }
+        result.paths = paths.into_iter().collect();
+        Ok(result)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn diff_trees(
+        &self,
+        a: Option<rgit::ObjectId>,
+        b: Option<rgit::ObjectId>,
+        prefix: &str,
+        out: &mut std::collections::BTreeSet<String>,
+        max_paths: usize,
+        budget: &mut usize,
+        depth: usize,
+    ) -> Result<(), crate::GitError> {
+        if a == b || depth > 64 || out.len() >= max_paths || *budget == 0 {
+            return Ok(());
+        }
+        *budget -= 1;
+        let lib = |e: &dyn std::fmt::Display| crate::GitError::Library(e.to_string());
+        let read = |id: Option<rgit::ObjectId>| -> Result<Vec<TreeEntry>, crate::GitError> {
+            match id {
+                Some(id) => Ok(self
+                    .hook
+                    .objects
+                    .read(&id)
+                    .map_err(|e| lib(&e))?
+                    .map(|raw| parse_tree(&raw.data, id.as_bytes().len()))
+                    .unwrap_or_default()),
+                None => Ok(Vec::new()),
+            }
+        };
+        let (left, right) = (read(a)?, read(b)?);
+        let mut names: Vec<&[u8]> = left
+            .iter()
+            .chain(right.iter())
+            .map(|e| e.name.as_slice())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            let l = left.iter().find(|e| e.name == name);
+            let r = right.iter().find(|e| e.name == name);
+            if l.map(|e| (&e.id, e.is_tree)) == r.map(|e| (&e.id, e.is_tree)) {
+                continue;
+            }
+            let path = if prefix.is_empty() {
+                String::from_utf8_lossy(name).into_owned()
+            } else {
+                format!("{prefix}/{}", String::from_utf8_lossy(name))
+            };
+            let tree_of = |e: Option<&TreeEntry>| {
+                e.filter(|e| e.is_tree)
+                    .and_then(|e| rgit::ObjectId::from_bytes_any(&e.id).ok())
+            };
+            if l.is_some_and(|e| e.is_tree) || r.is_some_and(|e| e.is_tree) {
+                self.diff_trees(tree_of(l), tree_of(r), &path, out, max_paths, budget, depth + 1)?;
+            }
+            // A file on either side (also where a directory replaced a file or the other way round).
+            if l.is_some_and(|e| !e.is_tree) || r.is_some_and(|e| !e.is_tree) {
+                out.insert(path);
+            }
+        }
+        Ok(())
+    }
+
     /// Whether `ancestor` is reachable from `descendant` in the objects of the push (the quarantine and the
     /// repository): `false` for a force push. A commit that is missing counts as not reachable.
     #[must_use]
@@ -167,6 +299,63 @@ fn header_email(data: &[u8], name: &[u8]) -> String {
         }
     }
     String::new()
+}
+
+/// What [`PushContext::changed_paths`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangedPaths {
+    /// The paths, sorted.
+    pub paths: Vec<String>,
+    /// A limit was hit: there may be more.
+    pub truncated: bool,
+}
+
+struct TreeEntry {
+    name: Vec<u8>,
+    id: Vec<u8>,
+    is_tree: bool,
+}
+
+/// The tree and the parents (hex) of a raw commit.
+fn parse_commit(data: &[u8]) -> (Option<String>, Vec<String>) {
+    let mut tree = None;
+    let mut parents = Vec::new();
+    for line in data.split(|b| *b == b'\n') {
+        if line.is_empty() {
+            break;
+        }
+        if let Some(rest) = line.strip_prefix(b"tree ") {
+            tree = Some(String::from_utf8_lossy(rest).into_owned());
+        } else if let Some(rest) = line.strip_prefix(b"parent ") {
+            parents.push(String::from_utf8_lossy(rest).into_owned());
+        }
+    }
+    (tree, parents)
+}
+
+/// The entries of a raw tree: `<mode> <name>\0<id>` with ids of `hash_len` bytes.
+fn parse_tree(data: &[u8], hash_len: usize) -> Vec<TreeEntry> {
+    let mut entries = Vec::new();
+    let mut rest = data;
+    while let Some(space) = rest.iter().position(|b| *b == b' ') {
+        let mode = &rest[..space];
+        let after = &rest[space + 1..];
+        let Some(nul) = after.iter().position(|b| *b == 0) else {
+            break;
+        };
+        let name = &after[..nul];
+        let id_start = nul + 1;
+        if after.len() < id_start + hash_len {
+            break;
+        }
+        entries.push(TreeEntry {
+            name: name.to_vec(),
+            id: after[id_start..id_start + hash_len].to_vec(),
+            is_tree: mode == b"40000",
+        });
+        rest = &after[id_start + hash_len..];
+    }
+    entries
 }
 
 /// The verdict of `pre_receive`.

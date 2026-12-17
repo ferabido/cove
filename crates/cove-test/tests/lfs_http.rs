@@ -526,3 +526,253 @@ async fn switched_off_it_answers_501() {
     let reply = forge.batch("open", "download", &[], Some(alice)).await;
     assert_eq!(reply.status, 501);
 }
+
+// ---- Locks (E19.3) ----
+
+async fn lock(forge: &Forge, repo: &str, path: &str, auth: (&str, &str)) -> Reply {
+    forge
+        .request(
+            reqwest::Method::POST,
+            &format!("/alice/{repo}.git/info/lfs/locks"),
+            Some(auth),
+            Some(json!({ "path": path, "ref": { "name": "refs/heads/main" } })),
+        )
+        .await
+}
+
+async fn unlock(forge: &Forge, auth: (&str, &str), id: &str, force: bool) -> Reply {
+    forge
+        .request(
+            reqwest::Method::POST,
+            &format!("/alice/closed.git/info/lfs/locks/{id}/unlock"),
+            Some(auth),
+            Some(json!({ "force": force })),
+        )
+        .await
+}
+
+async fn collaborate(forge: &Forge, repo: &str, user: &str, role: cove_core::repos::Role) {
+    cove_core::collaborators::add_collaborator(
+        forge.server.services(),
+        &Actor::System,
+        cove_core::collaborators::AddCollaborator {
+            repo: cove_core::repos::RepoRef::name("alice", repo),
+            user: UserRef::Name(user.into()),
+            role,
+        },
+    )
+    .await
+    .expect("add a collaborator");
+}
+
+#[tokio::test]
+async fn locks_are_created_listed_verified_and_removed() {
+    let forge = forge(|_| {}).await;
+    collaborate(&forge, "closed", "bob", cove_core::repos::Role::Write).await;
+    let alice = ("alice", forge.alice.as_str());
+    let bob = ("bob", forge.bob.as_str());
+
+    let made = lock(&forge, "closed", "assets/model.bin", alice).await;
+    assert_eq!(made.status, 201);
+    let id = made.json["lock"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(made.json["lock"]["path"], "assets/model.bin");
+    assert_eq!(made.json["lock"]["owner"]["name"], "alice");
+    assert!(made.json["lock"]["locked_at"].as_str().unwrap().ends_with('Z'));
+
+    // The path is taken: the existing lock comes back with 409.
+    let again = lock(&forge, "closed", "assets/model.bin", bob).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(again.json["lock"]["id"], id.as_str());
+    // Bad paths.
+    for bad in ["", "/abs", "a/../b", "a//b", "a/"] {
+        assert_eq!(lock(&forge, "closed", bad, alice).await.status, 422, "{bad:?}");
+    }
+    assert_eq!(lock(&forge, "closed", "other.bin", bob).await.status, 201);
+
+    // List, filtered and paged.
+    let all = forge
+        .request(
+            reqwest::Method::GET,
+            "/alice/closed.git/info/lfs/locks",
+            Some(bob),
+            None,
+        )
+        .await;
+    assert_eq!(all.json["locks"].as_array().unwrap().len(), 2);
+    let one = forge
+        .request(
+            reqwest::Method::GET,
+            "/alice/closed.git/info/lfs/locks?path=other.bin",
+            Some(bob),
+            None,
+        )
+        .await;
+    assert_eq!(one.json["locks"][0]["owner"]["name"], "bob");
+    let paged = forge
+        .request(
+            reqwest::Method::GET,
+            "/alice/closed.git/info/lfs/locks?limit=1",
+            Some(bob),
+            None,
+        )
+        .await;
+    assert_eq!(paged.json["locks"].as_array().unwrap().len(), 1);
+    let cursor = paged.json["next_cursor"].as_str().unwrap();
+    let rest = forge
+        .request(
+            reqwest::Method::GET,
+            &format!("/alice/closed.git/info/lfs/locks?limit=1&cursor={cursor}"),
+            Some(bob),
+            None,
+        )
+        .await;
+    assert_eq!(rest.json["locks"][0]["path"], "other.bin");
+    assert_eq!(rest.json.get("next_cursor"), None);
+
+    // Verify tells ours from theirs.
+    let verify = forge
+        .request(
+            reqwest::Method::POST,
+            "/alice/closed.git/info/lfs/locks/verify",
+            Some(bob),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(verify.json["ours"][0]["path"], "other.bin");
+    assert_eq!(verify.json["theirs"][0]["path"], "assets/model.bin");
+
+    // Only the holder unlocks, unless forced by someone who administers the repository.
+    assert_eq!(unlock(&forge, bob, &id, false).await.status, 403);
+    assert_eq!(
+        unlock(&forge, bob, &id, true).await.status,
+        403,
+        "a collaborator with write may not force"
+    );
+    let done = unlock(&forge, alice, &id, false).await;
+    assert_eq!(done.status, 200);
+    assert_eq!(done.json["lock"]["path"], "assets/model.bin");
+    assert_eq!(unlock(&forge, alice, &id, false).await.status, 404);
+    let other = forge
+        .request(
+            reqwest::Method::GET,
+            "/alice/closed.git/info/lfs/locks?path=other.bin",
+            Some(bob),
+            None,
+        )
+        .await
+        .json["locks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        unlock(&forge, alice, &other, true).await.status,
+        200,
+        "the owner may force"
+    );
+
+    // Anonymous users and read-only tokens do not lock.
+    assert_eq!(
+        forge
+            .request(
+                reqwest::Method::POST,
+                "/alice/open.git/info/lfs/locks",
+                None,
+                Some(json!({ "path": "x" }))
+            )
+            .await
+            .status,
+        401
+    );
+    assert_eq!(
+        lock(&forge, "closed", "x", ("alice", forge.reader.as_str()))
+            .await
+            .status,
+        403
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_push_that_changes_a_locked_path_is_refused() {
+    let Some(git) = cove_test::GitClient::find() else {
+        return;
+    };
+    let forge = forge(|_| {}).await;
+    collaborate(&forge, "closed", "bob", cove_core::repos::Role::Write).await;
+    let url = |user: &str, secret: &str| {
+        forge
+            .url("/alice/closed.git")
+            .replacen("http://", &format!("http://{user}:{secret}@"), 1)
+    };
+    let work = git.env().work_dir();
+    let local = work.join("local");
+    git.run(&work, ["init", "-q", "-b", "main", local.to_str().unwrap()]);
+    let commit = |dir: &std::path::Path, file: &str, text: &str| {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+        git.run(dir, ["add", "-A"]);
+        git.run(dir, ["commit", "-q", "-m", text.trim()]);
+    };
+    commit(&local, "assets/model.bin", "v1\n");
+    commit(&local, "readme.txt", "hello\n");
+    git.run(&local, ["push", "-q", &url("alice", &forge.alice), "main"]);
+
+    // Alice locks the model; bob clones.
+    let alice = ("alice", forge.alice.as_str());
+    assert_eq!(
+        lock(&forge, "closed", "assets/model.bin", alice).await.status,
+        201
+    );
+    let bobs = work.join("bobs");
+    git.run(
+        &work,
+        ["clone", "-q", &url("bob", &forge.bob), bobs.to_str().unwrap()],
+    );
+
+    // Bob may change other files, not the locked one, whatever the commit it hides in.
+    commit(&bobs, "readme.txt", "bob edit\n");
+    git.run(&bobs, ["push", "-q", "origin", "main"]);
+    commit(&bobs, "assets/model.bin", "bob's model\n");
+    commit(&bobs, "other.txt", "later\n");
+    let refused = git.output(&bobs, ["push", "origin", "main"]);
+    assert!(!refused.success(), "the push must be refused");
+    assert!(
+        refused.stderr().contains("assets/model.bin is locked by alice"),
+        "{}",
+        refused.stderr()
+    );
+    // A new branch with the same commits is refused as well; deleting is not looked at.
+    assert!(!git.output(&bobs, ["push", "origin", "main:topic"]).success());
+
+    // The holder pushes the file.
+    git.run(&local, ["pull", "-q", &url("alice", &forge.alice), "main"]);
+    commit(&local, "assets/model.bin", "v2\n");
+    git.run(&local, ["push", "-q", &url("alice", &forge.alice), "main"]);
+
+    // Bob starts again from the current state: still locked, then free.
+    git.run(&bobs, ["fetch", "-q", "origin"]);
+    git.run(&bobs, ["reset", "-q", "--hard", "origin/main"]);
+    commit(&bobs, "assets/model.bin", "bob v3\n");
+    assert!(!git.output(&bobs, ["push", "origin", "main"]).success());
+    let id = forge
+        .request(
+            reqwest::Method::GET,
+            "/alice/closed.git/info/lfs/locks",
+            Some(alice),
+            None,
+        )
+        .await
+        .json["locks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    forge
+        .request(
+            reqwest::Method::POST,
+            &format!("/alice/closed.git/info/lfs/locks/{id}/unlock"),
+            Some(alice),
+            Some(json!({})),
+        )
+        .await;
+    git.run(&bobs, ["push", "-q", "origin", "main"]);
+}

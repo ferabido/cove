@@ -35,3 +35,19 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
 - **Not built:** the pure-SSH transfer `git-lfs-transfer`. It is a second protocol (pkt-lines, locks,
   object transfer on the SSH channel) and cannot be checked here without the git-lfs client; clients fall
   back to `git-lfs-authenticate`.
+
+## Locks (E19.3)
+
+- **Routes** below `/{owner}/{repo}[.git]/info/lfs`: `POST locks` (201, or 409 with the existing lock),
+  `GET locks` (`path`, `id`, `cursor`, `limit`), `POST locks/verify` (`ours` and `theirs`), `POST
+  locks/{id}/unlock` (`force`). Table `lfs_locks` (migration 0161), one lock per path.
+- **Access:** creating, verifying and unlocking need write access (push), listing read access. Only the
+  holder unlocks; `force` needs write access to the repository's settings (the owner and administrators).
+  A lock is held by a user: a deploy key cannot lock.
+- **Enforcement** is in the `pre_receive` hook (`git_receive.rs`): for every reference a push updates, the
+  paths changed by the commits the push brings (`PushContext::changed_paths`: first-parent diff of the new
+  commits, bounded by 5,000 commits and 20,000 paths) are checked against the locks; a path locked by
+  somebody else refuses the whole push with `remote: the path <p> is locked by <user>`. Repositories without
+  locks skip the check. Deleting a reference and pushing commits the repository has already are not looked at.
+- **MCP** (toolset `lfs`): `list_lfs_locks`, `unlock_lfs_file` (breaks any lock, needs write access to the
+  settings).

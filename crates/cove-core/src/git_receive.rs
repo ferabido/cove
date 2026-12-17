@@ -75,6 +75,21 @@ impl ReceiveHooks {
         })
     }
 
+    /// Runs an async check that answers with the refusal text, from the blocking thread.
+    fn block_on_text(
+        &self,
+        work: impl std::future::Future<Output = Result<(), String>>,
+    ) -> Result<(), String> {
+        self.handle.block_on(async {
+            match tokio::time::timeout(HOOK_TIMEOUT, work).await {
+                Ok(result) => result,
+                Err(_elapsed) => {
+                    Err("the server cannot check the file locks right now, try again".to_owned())
+                }
+            }
+        })
+    }
+
     /// The write access, decided again at push time (the same decision as the start of the request).
     async fn check_write(&self) -> Result<(), String> {
         match repos::repository_for_git(&self.ctx, &self.actor, RepoRef::Id(self.repository), true).await {
@@ -121,6 +136,41 @@ impl ReceiveHooks {
                 .map_err(|_| "the server cannot check the file sizes right now, try again".to_owned())?;
             if let Some((id, size)) = found.first() {
                 return Err(crate::limits::file_too_large(&id.to_string(), *size, limit));
+            }
+        }
+        Ok(())
+    }
+
+    /// The file locks of Git LFS (E19.3): a push that changes a path somebody else has locked is refused.
+    /// `Err` is the text for the client.
+    async fn check_locks(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) -> Result<(), String> {
+        const TRY_AGAIN: &str = "the server cannot check the file locks right now, try again";
+        if !crate::lfs::has_locks(&self.ctx, self.repository)
+            .await
+            .map_err(|_| TRY_AGAIN.to_owned())?
+        {
+            return Ok(());
+        }
+        for update in updates {
+            let Some(new) = &update.new else { continue };
+            let found = ctx
+                .changed_paths(update.old.as_ref(), new, 5000, 20_000)
+                .map_err(|_| TRY_AGAIN.to_owned())?;
+            let refused = crate::lfs::refused_paths(&self.ctx, self.repository, &self.actor, &found.paths, 5)
+                .await
+                .map_err(|_| TRY_AGAIN.to_owned())?;
+            if let Some((path, owner)) = refused.first() {
+                let more = if refused.len() > 1 {
+                    format!(" (and {} more locked paths)", refused.len() - 1)
+                } else {
+                    String::new()
+                };
+                let holder = if owner.is_empty() {
+                    "somebody else"
+                } else {
+                    owner.as_str()
+                };
+                return Err(format!("the path {path} is locked by {holder}{more}"));
             }
         }
         Ok(())
@@ -330,6 +380,10 @@ impl PushHooks for ReceiveHooks {
         }
         // The limits of E14.14 look at the pushed objects, which are still in quarantine.
         if let Err(text) = self.handle.block_on(self.check_limits(push, updates)) {
+            return PushVerdict::Refuse(text);
+        }
+        // The file locks of Git LFS (E19.3).
+        if let Err(text) = self.block_on_text(self.check_locks(push, updates)) {
             return PushVerdict::Refuse(text);
         }
         // The protection rules of branches and tags (E11.16).
