@@ -92,3 +92,51 @@ async fn packages_are_listed_and_shown_with_install_instructions() {
     .ok();
     anonymous.get("/acme/-/packages").await.assert_status(404);
 }
+
+#[tokio::test]
+async fn a_conan_recipe_shows_its_reference_in_the_install_instruction() {
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    for name in ["root", "alice"] {
+        let input = CreateUser {
+            is_admin: name == "root",
+            name: name.to_owned(),
+            email: format!("{name}@example.com"),
+            password: Some(Password::new(PASSWORD)),
+            ..Default::default()
+        };
+        users::create_user(ctx, &Actor::System, input).await.unwrap();
+    }
+    use cove_core::packages::formats::conan::{self, Reference};
+    for (user, channel) in [("_", "_"), ("team", "stable")] {
+        let reference = Reference::parse("hello", "1.0", user, channel).unwrap();
+        conan::upload(
+            ctx,
+            &Actor::System,
+            "alice",
+            &reference,
+            "0123456789abcdef",
+            None,
+            "conanfile.py",
+            b"class Hello: pass\n",
+        )
+        .await
+        .unwrap();
+    }
+    let anonymous = server.client();
+    let page = anonymous.get_page("/alice/-/packages/conan/hello/1.0").await;
+    let text = page.text("#install");
+    assert!(
+        text.contains("conan install --requires=hello/1.0 -r alice"),
+        "{text}"
+    );
+    assert!(text.contains("/api/packages/alice/conan"), "{text}");
+    let page = anonymous
+        .get_page("/alice/-/packages/conan/hello/1.0%40team%40stable")
+        .await;
+    assert!(
+        page.text("#install").contains("--requires=hello/1.0@team/stable"),
+        "{}",
+        page.text("#install")
+    );
+}

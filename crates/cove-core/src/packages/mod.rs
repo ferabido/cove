@@ -199,6 +199,10 @@ impl PackageType {
                 | Self::Debian
                 | Self::Alpine
                 | Self::Rpm
+                | Self::Conan
+                | Self::Conda
+                | Self::Cran
+                | Self::Chef
         )
     }
 }
@@ -997,6 +1001,37 @@ pub fn install_hint(version: &PackageVersion, base_url: &str) -> String {
             version.version,
             base_url.trim_end_matches('/'),
             version.owner.name
+        ),
+        "conan" => {
+            let reference = match version.version.split('@').collect::<Vec<_>>().as_slice() {
+                [v, user, channel] => format!("{}/{v}@{user}/{channel}", version.name),
+                _ => format!("{}/{}", version.name, version.version),
+            };
+            format!(
+                "conan remote add {1} {0}/api/packages/{1}/conan && conan install --requires={reference} -r {1}",
+                base_url.trim_end_matches('/'),
+                version.owner.name
+            )
+        }
+        "conda" => format!(
+            "conda install -c {}/api/packages/{}/conda {}={}",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name,
+            version.version
+        ),
+        "cran" => format!(
+            "install.packages(\"{}\", repos = c(CRAN = \"{}/api/packages/{}/cran\"))",
+            version.name,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "chef" => format!(
+            "# Berksfile: source \"{}/api/packages/{}/chef\"; cookbook \"{}\", \"{}\"",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name,
+            version.version
         ),
         _ => String::new(),
     }

@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 bin="${1:-target/debug/rgit-cove}"
 [ -x "$bin" ] || cargo build -p rgit-cove
 bin="$(realpath "$bin")"
-ALL="npm cargo pypi maven nuget go composer helm debian alpine rpm"
+ALL="npm cargo pypi maven nuget go composer helm debian alpine rpm conan conda"
 CLIENTS="${CLIENTS:-$ALL}"
 
 work="$(mktemp -d)"
@@ -417,6 +417,95 @@ SPEC
         test \"\$(hello-rpm)\" = rpm-ok
         rpm -q hello-rpm
     "
+}
+
+# conan 2 (pip install conan; point CONAN to the binary, default: conan in PATH or the venv of the worktrees).
+client_conan() {
+    local conan="${CONAN:-$(command -v conan || true)}"
+    [ -n "$conan" ] || conan="$(dirname "$PWD")/.venv-pkg-b/bin/conan"
+    [ -x "$conan" ] || { echo "client not available"; exit 77; }
+    local d="$work/conan"; mkdir -p "$d/pkg"
+    export CONAN_HOME="$d/home"
+    cat >"$d/pkg/conanfile.py" <<'PY'
+from conan import ConanFile
+from conan.tools.files import save
+import os
+
+class Hello(ConanFile):
+    name = "hello"
+    version = "1.0"
+    settings = "os", "arch"
+    def package(self):
+        save(self, os.path.join(self.package_folder, "hello.txt"), "conan-ok")
+    def package_info(self):
+        self.cpp_info.libs = []
+PY
+    "$conan" profile detect --force >/dev/null
+    (cd "$d/pkg" && "$conan" create . >/dev/null && "$conan" create . --user team --channel stable >/dev/null)
+    "$conan" remote add cove "$REG/conan"
+    "$conan" remote login cove admin -p "$TOKEN"
+    "$conan" upload "hello/1.0" -r cove -c
+    "$conan" upload "hello/1.0@team/stable" -r cove -c
+    "$conan" search "hello*" -r cove | grep -q "hello/1.0"
+    "$conan" list "hello/1.0:*" -r cove | grep -q "hello/1.0"
+    "$conan" remove "hello/*" -c >/dev/null
+    "$conan" download "hello/1.0" -r cove >/dev/null
+    "$conan" download "hello/1.0@team/stable" -r cove >/dev/null
+    (cd "$d" && "$conan" install --requires=hello/1.0 -r cove >/dev/null)
+    "$conan" cache path "hello/1.0:$("$conan" list "hello/1.0:*" --format=json | python3 -c 'import json,sys; d=json.load(sys.stdin); l=d["Local Cache"]["hello/1.0"]["revisions"]; print(next(iter(next(iter(l.values()))["packages"])))')" >/dev/null
+    # Same content again is accepted; the revision stays one.
+    "$conan" upload "hello/1.0" -r cove -c >/dev/null
+    "$conan" remove "hello/1.0" -r cove -c
+    "$conan" remove "hello/1.0@team/stable" -r cove -c
+    [ -z "$("$conan" search "hello*" -r cove 2>&1 | grep -E '^ *hello/')" ]
+}
+
+# conda: micromamba (a static binary; set MICROMAMBA, default: micromamba in PATH or the one next to the worktrees).
+client_conda() {
+    local mm="${MICROMAMBA:-$(command -v micromamba || true)}"
+    [ -n "$mm" ] || mm="$(dirname "$PWD")/.mm-pkg-b/bin/micromamba"
+    [ -x "$mm" ] || { echo "client not available"; exit 77; }
+    local d="$work/conda"; mkdir -p "$d"
+    export MAMBA_ROOT_PREFIX="$d/root" CONDARC=/dev/null
+    python3 - "$d" <<'PY'
+import io, json, sys, tarfile, zipfile, hashlib
+from compression import zstd
+d = sys.argv[1]
+def pkg(name, version, build, subdir, fmt):
+    index = {"name": name, "version": version, "build": build, "build_number": 0, "depends": [],
+             "subdir": subdir, "license": "MIT", "timestamp": 1700000000000}
+    def tar(files, mode):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode=mode) as t:
+            for n, c in files.items():
+                i = tarfile.TarInfo(n); i.size = len(c); t.addfile(i, io.BytesIO(c))
+        return buf.getvalue()
+    info = {"info/index.json": json.dumps(index).encode(), "info/files": b"share/%s.txt\n" % name.encode()}
+    body = {"share/%s.txt" % name: ("%s-ok" % name).encode()}
+    if fmt == "tar.bz2":
+        content = body["share/%s.txt" % name]
+        paths = {"paths": [{"_path": "share/%s.txt" % name, "path_type": "hardlink", "size_in_bytes": len(content),
+                            "sha256": hashlib.sha256(content).hexdigest()}], "paths_version": 1}
+        data = tar({**info, **body, "info/paths.json": json.dumps(paths).encode()}, "w:bz2")
+    else:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("metadata.json", '{"conda_pkg_format_version": 2}')
+            z.writestr("pkg-%s-%s-%s.tar.zst" % (name, version, build), zstd.compress(tar(body, "w:")))
+            z.writestr("info-%s-%s-%s.tar.zst" % (name, version, build), zstd.compress(tar(info, "w:")))
+        data = buf.getvalue()
+    open("%s/%s-%s-%s.%s" % (d, name, version, build, fmt), "wb").write(data)
+pkg("hellobz", "1.0", "0", "noarch", "tar.bz2")
+pkg("hellozst", "2.0", "h0_0", "noarch", "conda")
+PY
+    curl -fsS --user "admin:$TOKEN" -T "$d/hellobz-1.0-0.tar.bz2" "$REG/conda/tools/hellobz-1.0-0.tar.bz2"
+    curl -fsS --user "admin:$TOKEN" -T "$d/hellozst-2.0-h0_0.conda" "$REG/conda/tools/hellozst-2.0-h0_0.conda"
+    test "$(curl -s -o /dev/null -w '%{http_code}' --user "admin:$TOKEN" -T "$d/hellobz-1.0-0.tar.bz2" "$REG/conda/tools/hellobz-1.0-0.tar.bz2")" = 409
+    curl -fsS "$REG/conda/tools/noarch/repodata.json" | grep -q hellobz-1.0-0.tar.bz2
+    "$mm" create -y -p "$d/env" --override-channels -c "$REG/conda/tools" hellobz hellozst
+    test "$(cat "$d/env/share/hellobz.txt")" = hellobz-ok
+    test "$(cat "$d/env/share/hellozst.txt")" = hellozst-ok
+    curl -fsS -X DELETE --user "admin:$TOKEN" "$REG/conda/tools/noarch/hellobz-1.0-0.tar.bz2"
 }
 
 for c in $ALL; do run_client "$c"; done

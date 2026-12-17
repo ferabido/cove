@@ -43,6 +43,7 @@ tar.workspace = true
 flate2.workspace = true
 lzma-rs.workspace = true
 zstd.workspace = true
+bzip2-rs.workspace = true
 ssh-key.workspace = true
 signature.workspace = true
 

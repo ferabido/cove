@@ -6,7 +6,11 @@ mod formats;
 
 mod alpine;
 mod cargo;
+mod chef;
 mod composer;
+mod conan;
+mod conda;
+mod cran;
 mod debian;
 mod go;
 mod helm;

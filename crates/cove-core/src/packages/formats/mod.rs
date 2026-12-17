@@ -1,5 +1,5 @@
 //! The package formats of E23.5 to E23.12: npm, Cargo, PyPI, Maven, NuGet, Go, Composer, Helm, Debian, Alpine
-//! and RPM. Every format is a module with the functions its HTTP routes in `cove-transport` call: they check
+//! and RPM, and of #332: Conan, Conda, CRAN and Chef. Every format is a module with the functions its HTTP routes in `cove-transport` call: they check
 //! the permission (through `resolve_owner`), read what the client sends, store files
 //! and metadata through the one framework of the registry and build the answers the clients expect (indexes,
 //! metadata documents). The transport only turns bytes and paths into calls and the results into responses.
@@ -20,7 +20,11 @@
 
 pub mod alpine;
 pub mod cargo;
+pub mod chef;
 pub mod composer;
+pub mod conan;
+pub mod conda;
+pub mod cran;
 pub mod debian;
 pub mod go;
 pub mod helm;

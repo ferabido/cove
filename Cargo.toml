@@ -83,6 +83,8 @@ signature = { version = "3", default-features = false }
 # decoder, MIT; the zstd binding is in the tree already through tower-http).
 lzma-rs = { version = "0.3", default-features = false }
 zstd = { version = "0.14", default-features = false }
+# Conda packages (E23.x): `.tar.bz2` archives; pure-Rust bzip2 decoder (MIT/Apache-2.0).
+bzip2-rs = "0.1"
 
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }

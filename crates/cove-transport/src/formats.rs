@@ -1,5 +1,5 @@
 //! HTTP of the package formats of E23.5 to E23.12 (npm, Cargo, PyPI, Maven, NuGet, Go, Composer, Helm,
-//! Debian, Alpine, RPM): the URLs of Gitea's registries under `/api/packages/{owner}/{format}/...`.
+//! Debian, Alpine, RPM, Conan, Conda, CRAN, Chef): the URLs of Gitea's registries under `/api/packages/{owner}/{format}/...`.
 //!
 //! This module only reads the request (path segments, query, body) and calls the functions of
 //! `cove_core::packages::formats`; it decides nothing. Bodies of `PUT` and `POST` are read into memory up to
@@ -17,6 +17,10 @@
 //! | NuGet | `GET /nuget/index.json`, `PUT /nuget`, `DELETE /nuget/{id}/{version}`, `/nuget/query`, `/nuget/registration/...`, `/nuget/package/...` |
 //! | Go | `PUT /go/upload`, `GET /go/{module}/@v/{list,{v}.info,{v}.mod,{v}.zip}`, `/go/{module}/@latest` |
 //! | Composer | `GET /composer/packages.json`, `/composer/p2/{vendor}/{name}.json`, `/composer/list.json`, `/composer/search.json`, `PUT /composer?version=`, `GET /composer/files/{vendor}/{name}/{version}/{file}`, `DELETE /composer/{vendor}/{name}[/{version}]` |
+//! | Conan | `GET /conan/v1/ping`, `/conan/v2/users/{authenticate,check_credentials}`, `/conan/v2/conans/search`, `/conan/v2/conans/{name}/{version}/{user}/{channel}/{latest,revisions[/{rrev}[/files[/{path}]\|/search\|/packages/...]]}` |
+//! | Conda | `PUT /conda/[{channel}/]{file}`, `GET /conda/[{channel}/]{subdir}/{repodata.json,current_repodata.json,{file}}` |
+//! | CRAN | `PUT /cran/src`, `PUT /cran/bin?platform=&rversion=`, `GET /cran/src/contrib/{PACKAGES[.gz],file}`, `/cran/bin/{platform}/contrib/{rversion}/...` |
+//! | Chef | `/chef/api/v1/{universe,cookbooks,search}`, `POST /chef/api/v1/cookbooks`, `.../cookbooks/{name}[/versions/{version}[/download]]` |
 //! | Helm | `GET /helm/index.yaml`, `GET /helm/{chart}.tgz`, `POST /helm/api/charts`, `DELETE /helm/api/charts/{name}/{version}` |
 
 use std::collections::HashMap;
@@ -30,7 +34,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use cove_core::git_auth::GitCredentials;
 use cove_core::packages::formats::{
-    self, alpine, cargo, composer, debian, go, helm, maven, npm, nuget, pypi, rpm,
+    self, alpine, cargo, chef, composer, conan, conda, cran, debian, go, helm, maven, npm, nuget, pypi, rpm,
 };
 use cove_core::packages::{self};
 use cove_core::users::Password;
@@ -40,8 +44,9 @@ use serde_json::{Value, json};
 use crate::auth;
 
 /// The formats this module serves.
-const FORMATS: [&str; 11] = [
-    "npm", "cargo", "pypi", "maven", "nuget", "go", "composer", "helm", "debian", "alpine", "rpm",
+const FORMATS: [&str; 15] = [
+    "npm", "cargo", "pypi", "maven", "nuget", "go", "composer", "helm", "debian", "alpine", "rpm", "conan",
+    "conda", "cran", "chef",
 ];
 
 /// The routes of all formats, merged into the router of the package registry.
@@ -179,6 +184,8 @@ struct Req<'a> {
     segs: Vec<&'a str>,
     query: &'a HashMap<String, String>,
     headers: &'a HeaderMap,
+    credentials: GitCredentials,
+    peer: std::net::IpAddr,
     body: Vec<u8>,
 }
 
@@ -243,6 +250,8 @@ async fn dispatch(
         segs: decoded.iter().map(String::as_str).collect(),
         query: &query,
         headers: &headers,
+        credentials: credentials(&headers),
+        peer: peer.ip(),
         body,
     };
     let result = match format.as_str() {
@@ -257,6 +266,10 @@ async fn dispatch(
         "debian" => debian_route(&req).await,
         "alpine" => alpine_route(&req).await,
         "rpm" => rpm_route(&req).await,
+        "conan" => conan_route(&req).await,
+        "conda" => conda_route(&req).await,
+        "cran" => cran_route(&req).await,
+        "chef" => chef_route(&req).await,
         _ => Ok(not_found(&format)),
     };
     answer(&ctx, &format, result)
@@ -678,5 +691,279 @@ async fn rpm_route(r: &Req<'_>) -> Result<Response, Error> {
             Ok(no_content())
         }
         _ => Ok(not_found("rpm")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Conan
+
+fn conan_revision_list(value: Result<Value, Error>) -> Result<Response, Error> {
+    ok_json(value)
+}
+
+async fn conan_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let get = r.is(Method::GET);
+    let segs = r.segs.as_slice();
+    match segs {
+        ["v1" | "v2", "ping"] if get => {
+            let mut response = StatusCode::OK.into_response();
+            response.headers_mut().insert(
+                "x-conan-server-capabilities",
+                HeaderValue::from_static(conan::CAPABILITIES),
+            );
+            return Ok(response);
+        }
+        ["v2", "users", "authenticate"] if get => {
+            let token = conan::authenticate(ctx, &r.credentials, Some(r.peer)).await?;
+            return Ok(text_reply(StatusCode::OK, "text/plain; charset=utf-8", token));
+        }
+        ["v2", "users", "check_credentials"] if get => {
+            conan::check_credentials(actor)?;
+            return Ok(text_reply(
+                StatusCode::OK,
+                "text/plain; charset=utf-8",
+                "ok".into(),
+            ));
+        }
+        ["v2", "conans", "search"] if get => {
+            let q = r.query.get("q").map_or("", String::as_str);
+            let ignore_case = r
+                .query
+                .get("ignorecase")
+                .is_none_or(|v| !v.eq_ignore_ascii_case("false"));
+            return ok_json(conan::search(ctx, actor, owner, q, ignore_case).await);
+        }
+        ["v2", "conans", name, version, user, channel, tail @ ..] => {
+            let reference = conan::Reference::parse(name, version, user, channel)?;
+            return conan_ref_route(r, &reference, tail).await;
+        }
+        _ => {}
+    }
+    Ok(not_found("conan"))
+}
+
+async fn conan_ref_route(
+    r: &Req<'_>,
+    reference: &conan::Reference,
+    tail: &[&str],
+) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let get = r.is(Method::GET);
+    let method = r.method.clone();
+    match (tail, method) {
+        (["latest"], _) if get => ok_json(conan::latest_recipe(ctx, actor, owner, reference).await),
+        (["revisions"], _) if get => ok_json(conan::recipe_revisions(ctx, actor, owner, reference).await),
+        (["search"], _) if get => {
+            let list_only = r
+                .query
+                .get("list_only")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            ok_json(conan::search_packages(ctx, actor, owner, reference, None, list_only).await)
+        }
+        ([], Method::DELETE) => {
+            conan::delete_recipe(ctx, actor, owner, reference).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["revisions", rrev], Method::DELETE) => {
+            conan::delete_recipe_revision(ctx, actor, owner, reference, rrev).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["revisions", rrev, "files"], _) if get => {
+            ok_json(conan::files(ctx, actor, owner, reference, rrev, None).await)
+        }
+        (["revisions", rrev, "files", path @ ..], _) if !path.is_empty() => {
+            let path = path.join("/");
+            match r.method.clone() {
+                Method::PUT => {
+                    conan::upload(ctx, actor, owner, reference, rrev, None, &path, &r.body).await?;
+                    Ok(created())
+                }
+                _ if get => file(conan::download(ctx, actor, owner, reference, rrev, None, &path).await),
+                _ => Ok(not_found("conan")),
+            }
+        }
+        (["revisions", rrev, "search"], _) if get => {
+            let list_only = r
+                .query
+                .get("list_only")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            ok_json(conan::search_packages(ctx, actor, owner, reference, Some(rrev), list_only).await)
+        }
+        (["revisions", rrev, "packages"], Method::DELETE) => {
+            conan::delete_packages(ctx, actor, owner, reference, rrev, None, None).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["revisions", rrev, "packages", id], Method::DELETE) => {
+            conan::delete_packages(ctx, actor, owner, reference, rrev, Some(id), None).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["revisions", rrev, "packages", id, "latest"], _) if get => {
+            conan_revision_list(conan::latest_package(ctx, actor, owner, reference, rrev, id).await)
+        }
+        (["revisions", rrev, "packages", id, "revisions"], _) if get => {
+            ok_json(conan::package_revisions(ctx, actor, owner, reference, rrev, id).await)
+        }
+        (["revisions", rrev, "packages", id, "revisions", prev], Method::DELETE) => {
+            conan::delete_packages(ctx, actor, owner, reference, rrev, Some(id), Some(prev)).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["revisions", rrev, "packages", id, "revisions", prev, "files"], _) if get => {
+            let package = conan::PackageRef { id, revision: prev };
+            ok_json(conan::files(ctx, actor, owner, reference, rrev, Some(package)).await)
+        }
+        (
+            [
+                "revisions",
+                rrev,
+                "packages",
+                id,
+                "revisions",
+                prev,
+                "files",
+                path @ ..,
+            ],
+            _,
+        ) if !path.is_empty() => {
+            let package = conan::PackageRef { id, revision: prev };
+            let path = path.join("/");
+            match r.method.clone() {
+                Method::PUT => {
+                    conan::upload(ctx, actor, owner, reference, rrev, Some(package), &path, &r.body).await?;
+                    Ok(created())
+                }
+                _ if get => {
+                    file(conan::download(ctx, actor, owner, reference, rrev, Some(package), &path).await)
+                }
+                _ => Ok(not_found("conan")),
+            }
+        }
+        _ => Ok(not_found("conan")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Conda
+
+async fn conda_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let method = r.method.clone();
+    // `[file]` and `[channel, file]` upload; `[subdir, file]` and `[channel, subdir, file]` read.
+    match (r.segs.as_slice(), method) {
+        ([filename], Method::PUT) => {
+            conda::upload(ctx, actor, owner, "", filename, &r.body).await?;
+            Ok(created())
+        }
+        ([channel, filename], Method::PUT) => {
+            conda::upload(ctx, actor, owner, channel, filename, &r.body).await?;
+            Ok(created())
+        }
+        ([subdir, name], _) => conda_read(r, "", subdir, name).await,
+        ([channel, subdir, name], _) => conda_read(r, channel, subdir, name).await,
+        _ => Ok(not_found("conda")),
+    }
+}
+
+async fn conda_read(r: &Req<'_>, channel: &str, subdir: &str, name: &str) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    if matches!(name, "repodata.json" | "current_repodata.json") && r.is(Method::GET) {
+        return ok_json(conda::repodata(ctx, actor, owner, channel, subdir).await);
+    }
+    match r.method.clone() {
+        Method::GET | Method::HEAD => file(conda::download(ctx, actor, owner, channel, subdir, name).await),
+        Method::DELETE => {
+            conda::delete(ctx, actor, owner, channel, subdir, name).await?;
+            Ok(no_content())
+        }
+        _ => Ok(not_found("conda")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// CRAN
+
+async fn cran_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let method = r.method.clone();
+    match (r.segs.as_slice(), method) {
+        (["src"], Method::PUT) => {
+            cran::upload(ctx, actor, owner, cran::Kind::Source, &r.body).await?;
+            Ok(created())
+        }
+        (["bin"], Method::PUT) => {
+            let kind = cran::Kind::Binary {
+                platform: r.query.get("platform").map_or("", String::as_str),
+                rversion: r.query.get("rversion").map_or("", String::as_str),
+            };
+            cran::upload(ctx, actor, owner, kind, &r.body).await?;
+            Ok(created())
+        }
+        (["src", "contrib", name], _) => cran_read(r, cran::Kind::Source, name).await,
+        (["bin", platform, "contrib", rversion, name], _) => {
+            cran_read(r, cran::Kind::Binary { platform, rversion }, name).await
+        }
+        _ => Ok(not_found("cran")),
+    }
+}
+
+async fn cran_read(r: &Req<'_>, kind: cran::Kind<'_>, name: &str) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    match (name, r.method.clone()) {
+        ("PACKAGES", Method::GET | Method::HEAD) => Ok(text_reply(
+            StatusCode::OK,
+            "text/plain; charset=utf-8",
+            cran::packages_index(ctx, actor, owner, kind).await?,
+        )),
+        ("PACKAGES.gz", Method::GET | Method::HEAD) => Ok(reply(
+            StatusCode::OK,
+            "application/gzip",
+            cran::packages_index_gz(ctx, actor, owner, kind).await?,
+        )),
+        (_, Method::GET | Method::HEAD) => file(cran::download(ctx, actor, owner, kind, name).await),
+        (_, Method::DELETE) => {
+            cran::delete(ctx, actor, owner, kind, name).await?;
+            Ok(no_content())
+        }
+        _ => Ok(not_found("cran")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Chef
+
+async fn chef_route(r: &Req<'_>) -> Result<Response, Error> {
+    let (ctx, actor, owner) = (r.ctx, r.actor, r.owner);
+    let method = r.method.clone();
+    let page = |key: &str, default: usize| r.query.get(key).and_then(|s| s.parse().ok()).unwrap_or(default);
+    match (r.segs.as_slice(), method) {
+        (["universe"] | ["api", "v1", "universe"], Method::GET | Method::HEAD) => {
+            ok_json(chef::universe(ctx, actor, owner).await)
+        }
+        (["api", "v1", "search" | "cookbooks"], Method::GET | Method::HEAD) => {
+            let q = r.query.get("q").map_or("", String::as_str);
+            ok_json(chef::search(ctx, actor, owner, q, page("start", 0), page("items", 10)).await)
+        }
+        (["api", "v1", "cookbooks"], Method::POST) => {
+            let uri = chef::publish(ctx, actor, owner, r.header(header::CONTENT_TYPE), &r.body).await?;
+            Ok(json_reply(StatusCode::CREATED, &uri))
+        }
+        (["api", "v1", "cookbooks", name], Method::GET | Method::HEAD) => {
+            ok_json(chef::cookbook(ctx, actor, owner, name).await)
+        }
+        (["api", "v1", "cookbooks", name], Method::DELETE) => {
+            chef::delete(ctx, actor, owner, name, None).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["api", "v1", "cookbooks", name, "versions", version], Method::GET | Method::HEAD) => {
+            ok_json(chef::version_info(ctx, actor, owner, name, version).await)
+        }
+        (["api", "v1", "cookbooks", name, "versions", version], Method::DELETE) => {
+            chef::delete(ctx, actor, owner, name, Some(version)).await?;
+            Ok(StatusCode::OK.into_response())
+        }
+        (["api", "v1", "cookbooks", name, "versions", version, "download"], Method::GET | Method::HEAD) => {
+            file(chef::download(ctx, actor, owner, name, version).await)
+        }
+        _ => Ok(not_found("chef")),
     }
 }
