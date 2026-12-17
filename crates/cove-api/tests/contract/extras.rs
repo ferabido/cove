@@ -23,8 +23,16 @@ pub async fn run(w: &mut World) {
             .await;
         numbers.push(body(&r)["number"].as_i64().unwrap().to_string());
     }
-    let one = [("owner", "alice"), ("repo", "demo"), ("index", numbers[0].as_str())];
-    let two = [("owner", "alice"), ("repo", "demo"), ("index", numbers[1].as_str())];
+    let one = [
+        ("owner", "alice"),
+        ("repo", "demo"),
+        ("index", numbers[0].as_str()),
+    ];
+    let two = [
+        ("owner", "alice"),
+        ("repo", "demo"),
+        ("index", numbers[1].as_str()),
+    ];
 
     // Reactions on the issue.
     w.expect(
@@ -48,7 +56,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/{index}/reactions", &one, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/{index}/reactions",
+            &one,
+            "",
+            None,
+            a,
+        )
         .await;
     let list = body(&r);
     assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
@@ -158,7 +174,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/{index}/times", &one, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/{index}/times",
+            &one,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r).as_array().unwrap().len(), 1);
     let entry_path = [
@@ -277,7 +301,15 @@ pub async fn run(w: &mut World) {
         .await;
     assert_eq!(body(&r)[0]["title"], "extras two");
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/{index}/blocks", &two, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/{index}/blocks",
+            &two,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)[0]["title"], "extras one");
     w.expect(
@@ -333,7 +365,15 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/pinned", &demo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/pinned",
+            &demo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)[0]["title"], "extras one");
     let moving = [
@@ -353,13 +393,37 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issues/pinned", &demo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issues/pinned",
+            &demo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)[0]["title"], "extras two");
-    w.expect(200, "GET", "/repos/{owner}/{repo}/pulls/pinned", &demo, "", None, a)
-        .await;
+    w.expect(
+        200,
+        "GET",
+        "/repos/{owner}/{repo}/pulls/pinned",
+        &demo,
+        "",
+        None,
+        a,
+    )
+    .await;
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/new_pin_allowed", &demo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/new_pin_allowed",
+            &demo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["issues"], true);
     for one_or_two in [&one, &two] {
@@ -377,11 +441,27 @@ pub async fn run(w: &mut World) {
 
     // Templates.
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issue_templates", &demo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issue_templates",
+            &demo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert!(body(&r).is_array());
     let r = w
-        .expect(200, "GET", "/repos/{owner}/{repo}/issue_config", &demo, "", None, a)
+        .expect(
+            200,
+            "GET",
+            "/repos/{owner}/{repo}/issue_config",
+            &demo,
+            "",
+            None,
+            a,
+        )
         .await;
     assert_eq!(body(&r)["blank_issues_enabled"], true);
 }

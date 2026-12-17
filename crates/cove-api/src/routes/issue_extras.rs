@@ -8,7 +8,7 @@
 
 use axum::extract::{Path, State};
 use cove_core::issues::{
-    self, AddTime, DependencyChange, Dependencies, DependencyIssue, IssueKind, IssueRef, IssueTemplate,
+    self, AddTime, Dependencies, DependencyChange, DependencyIssue, IssueKind, IssueRef, IssueTemplate,
     Reaction, ReactionGroup, ReactionTarget, Relation, Stopwatch, TimeEntry,
 };
 use cove_core::repos::{self, RepoRef, Repository};
@@ -34,20 +34,41 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/repos/{owner}/{repo}/issues/{index}/reactions", issue_reactions);
     routes.post("/repos/{owner}/{repo}/issues/{index}/reactions", react_issue);
     routes.delete("/repos/{owner}/{repo}/issues/{index}/reactions", unreact_issue);
-    routes.get("/repos/{owner}/{repo}/issues/comments/{id}/reactions", comment_reactions);
-    routes.post("/repos/{owner}/{repo}/issues/comments/{id}/reactions", react_comment);
-    routes.delete("/repos/{owner}/{repo}/issues/comments/{id}/reactions", unreact_comment);
+    routes.get(
+        "/repos/{owner}/{repo}/issues/comments/{id}/reactions",
+        comment_reactions,
+    );
+    routes.post(
+        "/repos/{owner}/{repo}/issues/comments/{id}/reactions",
+        react_comment,
+    );
+    routes.delete(
+        "/repos/{owner}/{repo}/issues/comments/{id}/reactions",
+        unreact_comment,
+    );
     routes.get("/repos/{owner}/{repo}/issues/{index}/times", list_times);
     routes.post("/repos/{owner}/{repo}/issues/{index}/times", add_time);
     routes.delete("/repos/{owner}/{repo}/issues/{index}/times", reset_times);
     routes.delete("/repos/{owner}/{repo}/issues/{index}/times/{id}", delete_time);
-    routes.post("/repos/{owner}/{repo}/issues/{index}/stopwatch/start", start_stopwatch);
-    routes.post("/repos/{owner}/{repo}/issues/{index}/stopwatch/stop", stop_stopwatch);
-    routes.delete("/repos/{owner}/{repo}/issues/{index}/stopwatch/delete", cancel_stopwatch);
+    routes.post(
+        "/repos/{owner}/{repo}/issues/{index}/stopwatch/start",
+        start_stopwatch,
+    );
+    routes.post(
+        "/repos/{owner}/{repo}/issues/{index}/stopwatch/stop",
+        stop_stopwatch,
+    );
+    routes.delete(
+        "/repos/{owner}/{repo}/issues/{index}/stopwatch/delete",
+        cancel_stopwatch,
+    );
     routes.get("/user/stopwatches", stopwatches);
     routes.get("/repos/{owner}/{repo}/issues/{index}/dependencies", blocked_by);
     routes.post("/repos/{owner}/{repo}/issues/{index}/dependencies", add_blocker);
-    routes.delete("/repos/{owner}/{repo}/issues/{index}/dependencies", remove_blocker);
+    routes.delete(
+        "/repos/{owner}/{repo}/issues/{index}/dependencies",
+        remove_blocker,
+    );
     routes.get("/repos/{owner}/{repo}/issues/{index}/blocks", blocks);
     routes.post("/repos/{owner}/{repo}/issues/{index}/blocks", add_blocked);
     routes.delete("/repos/{owner}/{repo}/issues/{index}/blocks", remove_blocked);
@@ -96,7 +117,11 @@ async fn list_reactions(api: &Api, actor: &Actor, cx: &PageCx, target: ReactionT
     let items = reaction_list(&Urls::new(api), &groups);
     let total = items.len() as u64;
     cx.respond(Listed {
-        items: items.into_iter().skip(((cx.page.max(1) - 1) * cx.limit) as usize).take(cx.limit as usize).collect(),
+        items: items
+            .into_iter()
+            .skip(((cx.page.max(1) - 1) * cx.limit) as usize)
+            .take(cx.limit as usize)
+            .collect(),
         total: Some(total),
         has_more: total > (((cx.page.max(1) - 1) * cx.limit) as usize + cx.limit as usize) as u64,
     })
@@ -117,7 +142,10 @@ async fn react(api: &Api, actor: &Actor, target: ReactionTarget, reaction: React
         "content": reaction.as_str(),
         "created_at": time(Timestamp::now()),
     });
-    Ok(json_status(if had { StatusCode::OK } else { StatusCode::CREATED }, &body))
+    Ok(json_status(
+        if had { StatusCode::OK } else { StatusCode::CREATED },
+        &body,
+    ))
 }
 
 async fn unreact(api: &Api, actor: &Actor, target: ReactionTarget, reaction: Reaction) -> ApiResult {
@@ -159,7 +187,13 @@ async fn react_issue(
     Path((owner, repo, index)): Path<(String, String, String)>,
     body: bytes::Bytes,
 ) -> ApiResult {
-    react(&api, &actor, issue_target(owner, repo, &index)?, reaction_of(&body)?).await
+    react(
+        &api,
+        &actor,
+        issue_target(owner, repo, &index)?,
+        reaction_of(&body)?,
+    )
+    .await
 }
 
 /// `DELETE /repos/{owner}/{repo}/issues/{index}/reactions`.
@@ -169,7 +203,13 @@ async fn unreact_issue(
     Path((owner, repo, index)): Path<(String, String, String)>,
     body: bytes::Bytes,
 ) -> ApiResult {
-    unreact(&api, &actor, issue_target(owner, repo, &index)?, reaction_of(&body)?).await
+    unreact(
+        &api,
+        &actor,
+        issue_target(owner, repo, &index)?,
+        reaction_of(&body)?,
+    )
+    .await
 }
 
 /// `GET /repos/{owner}/{repo}/issues/comments/{id}/reactions`.
@@ -291,7 +331,10 @@ async fn add_time(
     if let Some(name) = input.user_name.as_deref().filter(|n| !n.is_empty()) {
         let user = cove_core::users::get_user(&api.ctx, &actor, cove_core::users::UserRef::Id(me)).await?;
         if !user.name.eq_ignore_ascii_case(name) {
-            return Err(ApiError::new(StatusCode::FORBIDDEN, "time is entered for oneself only"));
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "time is entered for oneself only",
+            ));
         }
     }
     let repository = repository_of(&api, &actor, &issue).await?;
@@ -308,7 +351,9 @@ async fn add_time(
         Error::Invalid { .. } => ApiError::bad_request("time must be 1 to 3,600,000 seconds"),
         other => other.into(),
     })?;
-    Ok(json(&tracked_json(&api, &actor, &repository, &issue, &entry).await?))
+    Ok(json(
+        &tracked_json(&api, &actor, &repository, &issue, &entry).await?,
+    ))
 }
 
 /// `DELETE /repos/{owner}/{repo}/issues/{index}/times`: removes the caller's entries.
@@ -357,7 +402,13 @@ async fn delete_time(
 ) -> ApiResult {
     signed_in(&actor)?;
     let issue = issue_ref(owner, repo, &index)?;
-    issues::delete_time(&api.ctx, &actor, issue, cove_core::TimeEntryId::new(number_of(&id)?)).await?;
+    issues::delete_time(
+        &api.ctx,
+        &actor,
+        issue,
+        cove_core::TimeEntryId::new(number_of(&id)?),
+    )
+    .await?;
     Ok(no_content())
 }
 
@@ -437,7 +488,13 @@ async fn dependency_json(api: &Api, actor: &Actor, dep: &DependencyIssue) -> Api
     issue_json(api, actor, &repo, &issue, None).await
 }
 
-async fn dependency_list(api: &Api, actor: &Actor, cx: &PageCx, deps: &Dependencies, blocks: bool) -> ApiResult {
+async fn dependency_list(
+    api: &Api,
+    actor: &Actor,
+    cx: &PageCx,
+    deps: &Dependencies,
+    blocks: bool,
+) -> ApiResult {
     let source = if blocks { &deps.blocks } else { &deps.blocked_by };
     let mut items = Vec::new();
     for dep in source {
@@ -445,7 +502,11 @@ async fn dependency_list(api: &Api, actor: &Actor, cx: &PageCx, deps: &Dependenc
     }
     let total = items.len() as u64;
     cx.respond(Listed {
-        items: items.into_iter().skip(((cx.page.max(1) - 1) * cx.limit) as usize).take(cx.limit as usize).collect(),
+        items: items
+            .into_iter()
+            .skip(((cx.page.max(1) - 1) * cx.limit) as usize)
+            .take(cx.limit as usize)
+            .collect(),
         total: Some(total),
         has_more: total > (((cx.page.max(1) - 1) * cx.limit) as usize + cx.limit as usize) as u64,
     })
@@ -488,7 +549,10 @@ async fn edit_dependency(
     let repo = repository_of(api, actor, &issue).await?;
     let found = issues::get_issue(&api.ctx, actor, issue).await?;
     let body = issue_json(api, actor, &repo, &found, None).await?;
-    Ok(json_status(if add { StatusCode::CREATED } else { StatusCode::OK }, &body))
+    Ok(json_status(
+        if add { StatusCode::CREATED } else { StatusCode::OK },
+        &body,
+    ))
 }
 
 /// `GET .../dependencies`: the issues that block this one.
@@ -721,4 +785,3 @@ async fn config(
             .collect::<Vec<_>>(),
     })))
 }
-

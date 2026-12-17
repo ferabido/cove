@@ -4,7 +4,7 @@
 //!
 //! # Recording
 //!
-//! [`record`] runs inside the transaction of the command that caused the event (`UnitOfWork::commit`, from
+//! `record` runs inside the transaction of the command that caused the event (`UnitOfWork::commit`, from
 //! the outbox next to the event feed), so the stream holds exactly what committed. It is not the event feed
 //! (`crate::feed`): that is a short-lived log for pollers (30 days, every event); this keeps one row per
 //! *action of a person* for [`RETENTION`], long enough for a year of heatmap. Recorded: repositories

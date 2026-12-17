@@ -26,6 +26,11 @@ async fn following_and_topics_work_through_the_tools() {
         (Some(1), Some(true))
     );
     assert!(bob.call("follow_user", json!({"user": "bob"})).await.is_err());
+    let seen = bob
+        .call("get_follow_state", json!({"user": "owner"}))
+        .await
+        .unwrap();
+    assert_eq!(seen["followed_by_you"], true);
     let followers = owner
         .call("list_followers", json!({"user": "owner"}))
         .await

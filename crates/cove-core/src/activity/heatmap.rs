@@ -24,7 +24,7 @@ pub struct HeatmapDay {
     pub contributions: u64,
 }
 
-/// The days of the last [`DAYS`] days on which a user did something the actor may see, oldest first. Days
+/// The days of the last `DAYS` days on which a user did something the actor may see, oldest first. Days
 /// without actions are left out. Actions in repositories the actor may not read, and all actions of a user
 /// who keeps their activity private (unless the actor is that user or an administrator), are not counted.
 ///

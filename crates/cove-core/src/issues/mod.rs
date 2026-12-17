@@ -107,7 +107,7 @@ pub use org_labels::{
 };
 pub use reactions::{
     REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
-    TargetReactions, add_reaction, comment_issue_ref, list_conversation_reactions, list_reactions, remove_reaction,
+    TargetReactions, add_reaction, list_conversation_reactions, list_reactions, remove_reaction,
 };
 pub use settings::{
     IssueSettings, TimeTrackers, UpdateIssueSettings, get_issue_settings, update_issue_settings,
@@ -1726,4 +1726,36 @@ pub async fn set_issues_enabled(
     )));
     uow.commit().await?;
     Ok(enabled)
+}
+
+/// The issue a comment belongs to, as an [`IssueRef`] of the repository `repo`, for interfaces whose paths
+/// name the comment but not the issue (Gitea's `/issues/comments/{id}`). The comment must be in `repo`.
+///
+/// This checks no permission: the service called with the result does (a comment of a repository the
+/// actor cannot read answers `NotFound` there; one of another repository answers `NotFound` here).
+///
+/// Errors: `NotFound`.
+pub async fn comment_issue_ref(
+    ctx: &Ctx,
+    repo: RepoRef,
+    comment: cove_store::ids::CommentId,
+) -> Result<IssueRef, Error> {
+    let issue = cove_store::issues::issue_of_comment(ctx.store().reader(), comment)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let row = cove_store::issues::get_by_id(ctx.store().reader(), issue)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let wanted = match repo {
+        RepoRef::Id(id) => Some(id),
+        RepoRef::Name { owner, name } => {
+            cove_store::repos::get_by_name(ctx.store().reader(), &owner.to_lowercase(), &name.to_lowercase())
+                .await?
+                .map(|r| r.id)
+        }
+    };
+    if wanted != Some(row.repository_id) {
+        return Err(Error::NotFound);
+    }
+    Ok(IssueRef::new(RepoRef::Id(row.repository_id), row.number))
 }
