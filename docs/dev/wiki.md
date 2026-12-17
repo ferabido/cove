@@ -90,3 +90,11 @@ follows renames; a deleted page keeps its revisions).
 MCP: `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`. Web: `/wiki/_history/{name}`,
 `/wiki/_compare/{name}?from=&to=`, `/wiki/_revision/{commit}/{name}` (the old text, with a restore button for
 writers) and `POST /wiki/_revert/{name}`.
+
+## Search and REST (E17.4)
+
+`wiki/search.rs`: `search_pages` looks for a plain text (not case sensitive, at most 256 bytes) in the page
+files at `HEAD` through the library's grep (`*.md` only), one hit per page in path order with its first
+three matching lines. The cursor carries the query and the grep position. Page names are not matched, only
+the text. MCP `search_wiki`; web `/wiki/_search?q=`. The REST endpoints are described in
+[api.md](api.md).

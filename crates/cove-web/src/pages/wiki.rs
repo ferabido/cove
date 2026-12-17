@@ -16,8 +16,8 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use cove_auth_web::{SignedInUser, Viewer};
 use cove_core::wiki::{
-    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RevertPage, UploadAsset, WikiPage,
-    WriteMode, WritePage, canonical_name,
+    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RevertPage, SearchPages,
+    UploadAsset, WikiPage, WriteMode, WritePage, canonical_name,
 };
 use cove_core::{Ctx, Error, PageRequest};
 use serde::Deserialize;
@@ -47,6 +47,7 @@ pub(crate) fn routes() -> Router<Ctx> {
             post(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
         )
         .route("/{owner}/{repo}/wiki/_preview", post(preview))
+        .route("/{owner}/{repo}/wiki/_search", get(search))
         .route("/{owner}/{repo}/wiki/_history/{*page}", get(history))
         .route("/{owner}/{repo}/wiki/_compare/{*page}", get(compare))
         .route("/{owner}/{repo}/wiki/_revision/{commit}/{*page}", get(revision))
@@ -157,6 +158,7 @@ struct ShowPage {
     can_write: bool,
     done: Option<String>,
     pages_url: String,
+    search_url: String,
     new_url: String,
     create_url: String,
 }
@@ -219,6 +221,7 @@ async fn show_page(
         can_write: layout.can_write && viewer.is_signed_in(),
         done: done_text(&done),
         pages_url: format!("{}/_pages", base(&owner, &repo)),
+        search_url: format!("{}/_search", base(&owner, &repo)),
         new_url: format!("{}/_new", base(&owner, &repo)),
         create_url: format!("{}/_new?name={}", base(&owner, &repo), enc_path(&name)),
         repo: header,
@@ -1148,4 +1151,105 @@ async fn revert(
         Err(Error::Invalid { .. }) => StatusCode::BAD_REQUEST.into_response(),
         Err(error) => repo_header::failure(&error, &path),
     }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Search (E17.4)
+
+struct HitRow {
+    title: String,
+    name: String,
+    url: String,
+    matches: usize,
+    lines: Vec<(u64, String)>,
+}
+
+#[derive(Template)]
+#[template(path = "pages/wiki/search.html")]
+struct SearchView {
+    shell: Shell,
+    repo: RepoHeader,
+    query: String,
+    rows: Vec<HitRow>,
+    error: Option<String>,
+    next_url: Option<String>,
+    search_url: String,
+    back_url: String,
+}
+
+#[derive(Default, Deserialize)]
+struct SearchQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    cursor: String,
+}
+
+async fn search(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, repo)): Path<(String, String)>,
+    Query(query): Query<SearchQuery>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let header = match header_for(&ctx, &viewer, &owner, &repo, &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    let text = query.q.trim().to_owned();
+    let mut rows = Vec::new();
+    let mut error = None;
+    let mut next_url = None;
+    if !text.is_empty() {
+        let request = match query.cursor.parse::<cove_core::Cursor>() {
+            Ok(cursor) if !cursor.as_str().is_empty() => PageRequest::after(cursor).with_limit(20),
+            _ => PageRequest::first().with_limit(20),
+        };
+        match wiki::search_pages(
+            &ctx,
+            viewer.actor(),
+            SearchPages {
+                repo: header.repo_ref(),
+                query: text.clone(),
+                page: request,
+            },
+        )
+        .await
+        {
+            Ok(found) => {
+                rows = found
+                    .items
+                    .into_iter()
+                    .map(|hit| HitRow {
+                        url: page_url(&owner, &repo, &hit.name),
+                        title: hit.title,
+                        matches: hit.matches,
+                        lines: hit.lines.into_iter().map(|l| (l.line, l.text)).collect(),
+                        name: hit.name,
+                    })
+                    .collect();
+                next_url = found.next_cursor.map(|cursor| {
+                    let query =
+                        serde_urlencoded::to_string([("q", text.as_str()), ("cursor", cursor.as_str())])
+                            .unwrap_or_default();
+                    format!("{}/_search?{query}", base(&owner, &repo))
+                });
+            }
+            Err(error_) => match error_ {
+                Error::Invalid { .. } => error = Some(i18n::error_message(i18n::current(), &error_)),
+                other => return repo_header::failure(&other, &path),
+            },
+        }
+    }
+    render(&SearchView {
+        shell: Shell::new(&ctx, &viewer, &path, "").await,
+        query: text,
+        rows,
+        error,
+        next_url,
+        search_url: format!("{}/_search", base(&owner, &repo)),
+        back_url: base(&owner, &repo),
+        repo: header,
+    })
 }

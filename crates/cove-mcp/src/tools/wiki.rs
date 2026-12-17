@@ -4,8 +4,8 @@
 
 use cove_core::repos::RepoRef;
 use cove_core::wiki::{
-    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RenamePage, RevertPage, WikiPage,
-    WikiPageSummary, WikiRevision, WriteMode, WritePage, WriteResult,
+    self, CompareRevisions, DeletePage, GetPage, ListPages, ListRevisions, RenamePage, RevertPage,
+    SearchPages, WikiHit, WikiPage, WikiPageSummary, WikiRevision, WriteMode, WritePage, WriteResult,
 };
 use cove_core::{Access, PageRequest, Scope, ScopeCategory};
 use schemars::JsonSchema;
@@ -119,6 +119,18 @@ pub const REVERT_WIKI_PAGE: ToolSpec = ToolSpec {
     budget: Budget::DEFAULT,
 };
 
+/// `search_wiki`.
+pub const SEARCH_WIKI: ToolSpec = ToolSpec {
+    name: "search_wiki",
+    title: "Search a wiki",
+    description: "Search the text of a repository's wiki for a phrase (plain text, not case sensitive). Returns one hit per page with its first matching lines and the line numbers, in file order, one page at a time. Read a hit with get_wiki_page.",
+    toolset: "wiki",
+    effect: Effect::Read,
+    open_world: false,
+    scopes: READ_SCOPES,
+    budget: Budget::DEFAULT,
+};
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
@@ -129,7 +141,8 @@ pub fn register(registry: &mut Registry) {
         .add(DELETE_WIKI_PAGE, delete_wiki_page)
         .add(LIST_WIKI_REVISIONS, list_wiki_revisions)
         .add(COMPARE_WIKI_REVISIONS, compare_wiki_revisions)
-        .add(REVERT_WIKI_PAGE, revert_wiki_page);
+        .add(REVERT_WIKI_PAGE, revert_wiki_page)
+        .add(SEARCH_WIKI, search_wiki);
 }
 
 /// A page in a list.
@@ -589,4 +602,77 @@ async fn revert_wiki_page(call: ToolCall, input: RevertWikiPageInput) -> Result<
     )
     .await?;
     Ok(write_output(done, &full_name(&call, &repo).await?))
+}
+
+/// A matching line.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WikiMatchItem {
+    /// The line number, from 1.
+    pub line: u64,
+    /// The text of the line (user content).
+    pub text: Untrusted,
+}
+
+/// A page that contains the search text.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WikiHitItem {
+    /// The page name; pass it to get_wiki_page.
+    pub name: String,
+    /// The title (user content).
+    pub title: Untrusted,
+    /// How many lines of the page match.
+    pub matches: usize,
+    /// The first matching lines.
+    pub lines: Vec<WikiMatchItem>,
+}
+
+impl From<WikiHit> for WikiHitItem {
+    fn from(hit: WikiHit) -> Self {
+        WikiHitItem {
+            name: hit.name,
+            title: Untrusted::new(hit.title),
+            matches: hit.matches,
+            lines: hit
+                .lines
+                .into_iter()
+                .map(|l| WikiMatchItem {
+                    line: l.line,
+                    text: Untrusted::new(l.text),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Input of `search_wiki`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchWikiInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The text to look for, at most 256 bytes.
+    pub query: String,
+    /// The next_cursor of the previous page; omit for the first page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// The most pages on the page, 1 to 100; 50 when omitted.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+async fn search_wiki(call: ToolCall, input: SearchWikiInput) -> Result<Listing<WikiHitItem>, ToolError> {
+    let repo = RepoRef::from(input.repository);
+    let query = input.query;
+    call.page(
+        input.cursor,
+        input.limit,
+        |page: PageRequest| {
+            let repo = repo.clone();
+            let query = query.clone();
+            async { wiki::search_pages(call.ctx(), call.actor(), SearchPages { repo, query, page }).await }
+        },
+        WikiHitItem::from,
+    )
+    .await
 }

@@ -266,10 +266,10 @@ pub async fn revert_page(ctx: &Ctx, actor: &Actor, input: RevertPage) -> Result<
     if !is_commit_id(&revision) {
         return Err(Error::invalid("revision", base_codes::INVALID));
     }
-    if let Some(sha) = &input.expected_sha {
-        if !is_commit_id(sha) || sha.len() < 40 {
-            return Err(Error::invalid("expected_sha", base_codes::INVALID));
-        }
+    if let Some(sha) = &input.expected_sha
+        && (!is_commit_id(sha) || sha.len() < 40)
+    {
+        return Err(Error::invalid("expected_sha", base_codes::INVALID));
     }
     if !ctx.repos().exists(key(repo)) {
         return Err(Error::NotFound);

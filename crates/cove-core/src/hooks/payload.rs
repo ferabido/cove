@@ -169,7 +169,7 @@ fn repository_json(ctx: &Ctx, repo: &Repository, owner: Value) -> Value {
         "archived_at": repo.archived_at,
         "permissions": { "admin": false, "push": false, "pull": true },
         "has_issues": true,
-        "has_wiki": false,
+        "has_wiki": repo.wiki_enabled,
         "has_pull_requests": repo.pull_requests_enabled,
         "has_projects": false,
         "has_releases": false,

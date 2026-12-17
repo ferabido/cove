@@ -195,7 +195,7 @@ pub(crate) fn repository(urls: &Urls, repo: &Repository) -> Value {
             "allow_only_contributors_to_track_time": true,
             "enable_issue_dependencies": true,
         },
-        "has_wiki": false,
+        "has_wiki": repo.wiki_enabled,
         "has_pull_requests": repo.pull_requests_enabled,
         "has_projects": true,
         "projects_mode": "all",
