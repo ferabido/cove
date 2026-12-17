@@ -25,6 +25,7 @@ pub mod logs;
 pub mod proto;
 pub mod runners;
 pub mod runs;
+pub mod secrets;
 pub mod workflow;
 
 use cove_store::actions::Scope as StoreScope;

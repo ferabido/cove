@@ -4,6 +4,7 @@
 //! The rules (who may register, which runner gets which job, how states follow each other) are in
 //! `cove_core::actions`; these modules store and find rows.
 
+pub mod config;
 pub mod logs;
 pub mod runners;
 pub mod runs;

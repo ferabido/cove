@@ -9,6 +9,7 @@ starts a process; the runner executes everything. Code: `cove_core::actions` (ru
 | Issue | Part | Where |
 |---|---|---|
 | E22.1 | Runner registration and protocol | `actions/runners.rs`, `actions/proto.rs`, `cove-transport/src/runner.rs` |
+| E22.7 | Secrets and variables | `actions/secrets.rs`, `cove-store/src/actions/config.rs` |
 
 ## Runner protocol (E22.1)
 
@@ -153,6 +154,26 @@ these statuses like any other; for a pull request the workflow files are read fr
   name and payload, ref, ref name and type, sha, repository, owner, actor, run id, number and attempt,
   workflow, job, `server_url`, `api_url`, base and head ref of a pull request and the token. `needs` carries
   the result and outputs of the needed jobs (matrix siblings merged). `vars` and `secrets` are the maps of
-  the task and empty until E22.7 adds their storage; `env` and `matrix`/`strategy` are the runner's own,
+  the task (E22.7, below); `env` and `matrix`/`strategy` are the runner's own,
   read from the workflow file (the server evaluates `matrix`, `strategy`, `github`, `gitea`, `vars` and
   `inputs` when planning).
+
+## Secrets and variables (E22.7)
+
+`actions/secrets.rs`, tables `action_secrets` and `action_variables` (migration 0165, `cove_store::actions::config`).
+
+- Scopes are those of runners (`RunnerScope`): the instance, an owner (user or organization) and a repository.
+  The same people manage them as manage the runners of that scope.
+- A secret is sealed with the instance key (AES-256-GCM, the sealing of `auth_sources::secrets` with the
+  purpose `rgit-cove actions secret v1` as associated data) and never returned: lists carry name,
+  description and times. A variable is plain text and readable by those who manage the scope.
+- Names are letters, digits and `_`, not starting with a digit nor with `GITHUB_` / `GITEA_` (Gitea's rule),
+  case-insensitive, stored in upper case. Values 1 byte to 64 KiB, at most 1000 per kind and scope.
+- Precedence: repository over owner over instance, per name. A task gets the merged maps in `secrets` and
+  `vars`; `secrets` also holds `GITHUB_TOKEN` and `GITEA_TOKEN` (the job token). A run that waited for
+  approval (a pull request from another repository) gets no secrets besides the token.
+- `vars` is also what planning sees, so `${{ vars.X }}` in `runs-on`, `if` or a matrix is evaluated on the
+  server.
+- Masking: `tasks::update_log` replaces every value of a secret the job can see (and each line of a
+  multi-line secret, at least 3 bytes) with `***` before it stores a line. The runner masks too; this is the
+  server's second guard. The job token itself is stored only as a hash, so only the runner masks it.

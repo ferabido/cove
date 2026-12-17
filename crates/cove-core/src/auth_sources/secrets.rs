@@ -62,6 +62,11 @@ pub(crate) fn is_sealed(text: &str) -> bool {
 
 /// Seals `plain`.
 pub(crate) fn seal(key: &[u8; 32], plain: &str) -> Result<String, Error> {
+    seal_for(key, AAD, plain)
+}
+
+/// Seals `plain` for the purpose `aad`: a value sealed for one purpose does not open for another.
+pub(crate) fn seal_for(key: &[u8; 32], aad: &[u8], plain: &str) -> Result<String, Error> {
     let mut nonce_bytes = [0u8; NONCE_LEN];
     SystemRandom::new()
         .fill(&mut nonce_bytes)
@@ -70,7 +75,7 @@ pub(crate) fn seal(key: &[u8; 32], plain: &str) -> Result<String, Error> {
     cipher(key)?
         .seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce_bytes),
-            Aad::from(AAD),
+            Aad::from(aad),
             &mut buffer,
         )
         .map_err(|_| Error::Internal)?;
@@ -81,6 +86,11 @@ pub(crate) fn seal(key: &[u8; 32], plain: &str) -> Result<String, Error> {
 
 /// Unseals a value made by [`seal`].
 pub(crate) fn open(key: &[u8; 32], sealed: &str) -> Result<String, Error> {
+    open_for(key, AAD, sealed)
+}
+
+/// Unseals a value made by [`seal_for`] with the same `aad`.
+pub(crate) fn open_for(key: &[u8; 32], aad: &[u8], sealed: &str) -> Result<String, Error> {
     let encoded = sealed.strip_prefix(PREFIX).ok_or(Error::Internal)?;
     let mut all = Base64UrlUnpadded::decode_vec(encoded).map_err(|_| Error::Internal)?;
     if all.len() < NONCE_LEN + AES_256_GCM.tag_len() {
@@ -92,7 +102,7 @@ pub(crate) fn open(key: &[u8; 32], sealed: &str) -> Result<String, Error> {
     let plain = cipher(key)?
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),
-            Aad::from(AAD),
+            Aad::from(aad),
             &mut cipher_text,
         )
         .map_err(|_| {

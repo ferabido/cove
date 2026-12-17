@@ -22,17 +22,17 @@ use crate::{Actor, Error, PageRequest};
 const T: i64 = 1_767_225_600;
 
 /// A repository with a workflow on `main`.
-struct Setup {
-    f: Fixture,
-    repo: RepoId,
-    head: String,
+pub(super) struct Setup {
+    pub(super) f: Fixture,
+    pub(super) repo: RepoId,
+    pub(super) head: String,
 }
 
-async fn setup(workflow: &str) -> Setup {
+pub(super) async fn setup(workflow: &str) -> Setup {
     setup_with(workflow, Visibility::Public).await
 }
 
-async fn setup_with(workflow: &str, visibility: Visibility) -> Setup {
+pub(super) async fn setup_with(workflow: &str, visibility: Visibility) -> Setup {
     let f = Fixture::new().await;
     let repo = f.create(f.alice, "demo", visibility).await;
     let git = GitRepo::open(repo_path(f.storage().repos_dir(), repo.id.get())).unwrap();
@@ -54,14 +54,14 @@ async fn setup_with(workflow: &str, visibility: Visibility) -> Setup {
 
 impl Setup {
     /// A new commit on `main` that changes `file`.
-    fn commit(&self, file: &str, message: &str, at: i64) -> String {
+    pub(super) fn commit(&self, file: &str, message: &str, at: i64) -> String {
         let git = GitRepo::open(repo_path(self.f.storage().repos_dir(), self.repo.get())).unwrap();
         git.test_commit("main", &[TestEdit::file(file, "x")], message, T + at)
             .unwrap()
             .to_hex()
     }
 
-    async fn push(&self, old: Option<&str>, new: &str) {
+    pub(super) async fn push(&self, old: Option<&str>, new: &str) {
         let pushed = RepositoryPushed::new(
             self.repo,
             self.f.alice,
@@ -79,7 +79,7 @@ impl Setup {
             .unwrap();
     }
 
-    async fn runs(&self) -> Vec<Run> {
+    pub(super) async fn runs(&self) -> Vec<Run> {
         runs::list_runs(
             self.f.ctx(),
             &Actor::Anonymous,
@@ -92,13 +92,13 @@ impl Setup {
         .items
     }
 
-    async fn run(&self, number: i64) -> Run {
+    pub(super) async fn run(&self, number: i64) -> Run {
         runs::get_run(self.f.ctx(), &Actor::Anonymous, RepoRef::Id(self.repo), number)
             .await
             .unwrap()
     }
 
-    async fn runner(&self, scope: RunnerScope, name: &str, labels: &[&str]) -> RunnerAuth {
+    pub(super) async fn runner(&self, scope: RunnerScope, name: &str, labels: &[&str]) -> RunnerAuth {
         let ctx = self.f.ctx();
         let admin = user(self.f.admin, true);
         let token = runners::reset_registration_token(ctx, &admin, scope)
@@ -122,7 +122,7 @@ impl Setup {
     }
 }
 
-fn report(task: i64, result: TaskResult) -> TaskReport {
+pub(super) fn report(task: i64, result: TaskResult) -> TaskReport {
     TaskReport {
         id: task,
         result,
@@ -131,7 +131,7 @@ fn report(task: i64, result: TaskResult) -> TaskReport {
 }
 
 /// Fetches a task and returns its id and the job's name from the workflow payload.
-async fn fetch(f: &Fixture, runner: &RunnerAuth) -> Option<(i64, String)> {
+pub(super) async fn fetch(f: &Fixture, runner: &RunnerAuth) -> Option<(i64, String)> {
     let got = tasks::fetch_task(f.ctx(), runner, 0).await.unwrap();
     got.task.map(|task| {
         let payload: serde_json::Value = serde_json::from_slice(&task.workflow_payload).unwrap();
@@ -145,6 +145,11 @@ async fn fetch(f: &Fixture, runner: &RunnerAuth) -> Option<(i64, String)> {
         let name = job["name"].as_str().unwrap_or_default().to_owned();
         (task.id, name)
     })
+}
+
+/// Fetches a task and returns what the runner gets.
+pub(super) async fn fetch_task_payload(f: &Fixture, runner: &RunnerAuth) -> Option<tasks::TaskPayload> {
+    tasks::fetch_task(f.ctx(), runner, 0).await.unwrap().task
 }
 
 fn states(run: &Run) -> Vec<(String, Status)> {
