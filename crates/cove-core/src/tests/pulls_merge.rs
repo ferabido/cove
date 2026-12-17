@@ -975,3 +975,54 @@ async fn the_commit_messages_of_a_squash_close_issues_and_the_mergers_permission
     let done = merged(&w, &user(w.f.bob, false), merge_input(&w, 2, MergeStyle::Merge)).await;
     assert_eq!(done.closed_issues, vec![one]);
 }
+
+// ---------------------------------------------------------------------------------------------------
+// E11.34: merge message templates
+
+#[tokio::test]
+async fn a_template_on_the_default_branch_writes_the_merge_message() {
+    let w = diverged().await;
+    w.push(
+        "main",
+        ".gitea/default_merge_message/SQUASH_TEMPLATE.md",
+        "${PullRequestTitle} ${PullRequestReference}\n\n${Description}\n\nFrom ${HeadRepoOwnerName}/${HeadRepoName}:${HeadBranch} into ${BaseRepoOwnerName}/${BaseRepoName}:${BaseBranch} by ${PullRequestPosterName}, index ${PullRequestIndex}.\n${ReviewedOn}\n${ReviewedBy}\n${Unknown}\n",
+        "Add a squash template",
+    )
+    .await;
+    w.push(
+        "main",
+        ".gitea/default_merge_message/MERGE_TEMPLATE.md",
+        "Merged ${HeadBranch}\n\nPull request ${PullRequestIndex}\n",
+        "Add a merge template",
+    )
+    .await;
+    w.open("feature").await;
+    let c = {
+        merged(&w, &w.alice, merge_input(&w, 1, MergeStyle::Squash)).await;
+        log(&w, "main", 1).await.remove(0)
+    };
+    let text = c.message.trim_end().to_owned();
+    assert!(text.starts_with("Feature #1\n\n* Add f1\n* Add f2\n\n"), "{text}");
+    assert!(
+        text.contains("From alice/demo:feature into alice/demo:main by alice, index 1."),
+        "{text}"
+    );
+    assert!(
+        text.contains("Reviewed-on: ") && text.contains("/alice/demo/pulls/1"),
+        "{text}"
+    );
+    assert!(text.ends_with("${Unknown}"), "unknown names stay: {text}");
+    assert!(
+        !text.contains("Co-authored-by"),
+        "nothing is appended to a template: {text}"
+    );
+
+    // A given title or message still wins; the merge template applies to merge commits.
+    w.branch("second", "s.txt", "s\n", "Second").await;
+    w.open("second").await;
+    let mut input = merge_input(&w, 2, MergeStyle::Merge);
+    input.title = Some("My title".into());
+    merged(&w, &w.alice, input).await;
+    let c = log(&w, "main", 1).await.remove(0);
+    assert_eq!(c.message.trim_end(), "My title\n\nPull request 2");
+}
