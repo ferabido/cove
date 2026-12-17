@@ -33,6 +33,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `protection` | no | `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
 | `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
+| `social` | no | `get_contribution_heatmap`, `get_profile_readme`, `list_activity`, `get_repository_activity`, `set_activity_privacy`, `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`, `list_following`, `list_repository_topics`, `set_repository_topics`, `get_repository_insights`, `search_topics` | What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights. |
 
 ## Toolset `instance`: Instance
 
@@ -969,6 +970,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -2602,7 +2604,7 @@ Search repositories and users by text, sorted and paged; shows only what you may
 
 ### `search_repositories`: Search repositories
 
-Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.
+Search the repositories you may see by text in the name or description, optionally of one owner or with one topic, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.
 
 - Effect: read-only
 - Token scopes: `read:repository`
@@ -2618,6 +2620,7 @@ Arguments:
 | `owner` | string | no | Only repositories of this user (name). |
 | `sort` | `"name"`, `"updated"`, `"created"`, `"stars"` | no | `name` (default), `updated`, `created` or `stars`. |
 | `text` | string | no | Text the name or description contains (case does not matter, at most 100 characters); omit for every repository you may see. |
+| `topic` | string | no | Only repositories with this topic (case does not matter). |
 
 Result:
 
@@ -8658,3 +8661,366 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/search_wiki.json`](../../crates/cove-mcp/snapshots/search_wiki.json)
+
+## Toolset `social`: Activity and social
+
+What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights.
+
+### `get_contribution_heatmap`: Get contribution heatmap
+
+How many actions a user did on each day of the last year, oldest day first; days without actions are left out. Counts only what you may see (private repositories and private activity are not counted).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `days` | array of HeatmapDayView | yes | The days with actions, oldest first. |
+| `total` | integer | yes | The sum of the contributions. |
+
+Schemas: [`snapshots/get_contribution_heatmap.json`](../../crates/cove-mcp/snapshots/get_contribution_heatmap.json)
+
+### `get_profile_readme`: Get profile README
+
+The README a user shows on their profile: the README of their `.profile` repository, when you may read it. Absent when there is none.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `found` | boolean | yes | Whether the user has a profile README you may read. |
+| `truncated` | boolean | yes | The file is longer than the text shown. |
+| `path` | string | no | The file. |
+| `repository` | string | no | The repository it comes from, as `owner/name`. |
+| `text` | Untrusted | no | The Markdown source (user content). |
+
+Schemas: [`snapshots/get_profile_readme.json`](../../crates/cove-mcp/snapshots/get_profile_readme.json)
+
+### `list_activity`: List activity
+
+List what people did (pushes, issues, pull requests, releases, stars), newest first, one page at a time. Name a user, an organization or a repository; with none of them you get your own dashboard (your actions, what happened in your repositories and in those you watch). Shows only what you may see: private repositories and people who keep their activity private stay hidden.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `kinds` | array of string | no | Only these kinds, for example `push`, `issue_opened`, `pull_merged`; omit for all. |
+| `limit` | integer | no | The most actions on the page, 1 to 100; 50 when omitted. |
+| `organization` | string | no | Only what happened in the repositories of this organization (its name). |
+| `repository` | integer or RepositoryName | no | Only what happened in this repository. |
+| `user` | integer or string | no | Only what this user did: the name or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ActivityView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_activity.json`](../../crates/cove-mcp/snapshots/list_activity.json)
+
+### `get_repository_activity`: Get repository activity
+
+Summarize what happened in a repository you may read over a period: issues opened and closed, pull requests opened, merged and closed, pushes, and the most active users.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `period` | string | no | `day`, `week`, `month`, `quarter`, `half_year` or `year`; `week` when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active_users` | array of ActiveUserView | yes | The most active users, most active first. |
+| `issues_closed` | integer | yes | Issues closed. |
+| `issues_opened` | integer | yes | Issues opened. |
+| `period` | string | yes | The period asked for. |
+| `pulls_closed` | integer | yes | Pull requests closed without being merged. |
+| `pulls_merged` | integer | yes | Pull requests merged. |
+| `pulls_opened` | integer | yes | Pull requests opened. |
+| `pushes` | integer | yes | Pushes and new branches and tags. |
+| `since` | string | yes | The start of the period (RFC 3339, UTC). |
+| `total` | integer | yes | All recorded actions. |
+
+Schemas: [`snapshots/get_repository_activity.json`](../../crates/cove-mcp/snapshots/get_repository_activity.json)
+
+### `set_activity_privacy`: Set activity privacy
+
+Keep your activity private (only you and administrators see your actions in feeds, the heatmap and repository activity) or make it public again. Returns the new state.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `private` | boolean | yes | Keep your activity private (true) or public (false). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `private` | boolean | yes | Your activity is private now. |
+
+Schemas: [`snapshots/set_activity_privacy.json`](../../crates/cove-mcp/snapshots/set_activity_privacy.json)
+
+### `follow_user`: Follow a user
+
+Follow a user, as the signed-in user. Following twice changes nothing; you cannot follow yourself. What they do then shows in your activity dashboard. Returns the counts.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `followed_by_you` | boolean | yes | You follow them. |
+| `followers` | integer | yes | How many users follow them. |
+| `following` | integer | yes | How many users they follow. |
+| `user_id` | integer | yes | The user's id. |
+
+Schemas: [`snapshots/follow_user.json`](../../crates/cove-mcp/snapshots/follow_user.json)
+
+### `unfollow_user`: Unfollow a user
+
+Stop following a user. Unfollowing somebody you do not follow changes nothing. Returns the counts.
+
+- Effect: writes, idempotent
+- Token scopes: `write:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `followed_by_you` | boolean | yes | You follow them. |
+| `followers` | integer | yes | How many users follow them. |
+| `following` | integer | yes | How many users they follow. |
+| `user_id` | integer | yes | The user's id. |
+
+Schemas: [`snapshots/unfollow_user.json`](../../crates/cove-mcp/snapshots/unfollow_user.json)
+
+### `get_follow_state`: Get follow state
+
+How many users follow a user, how many they follow, and whether you follow them.
+
+- Effect: read-only
+- Token scopes: `read:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `followed_by_you` | boolean | yes | You follow them. |
+| `followers` | integer | yes | How many users follow them. |
+| `following` | integer | yes | How many users they follow. |
+| `user_id` | integer | yes | The user's id. |
+
+Schemas: [`snapshots/get_follow_state.json`](../../crates/cove-mcp/snapshots/get_follow_state.json)
+
+### `list_followers`: List followers
+
+List the users who follow a user, newest follow first, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most users on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PersonView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_followers.json`](../../crates/cove-mcp/snapshots/list_followers.json)
+
+### `list_following`: List followed users
+
+List the users a user follows, newest follow first, one page at a time.
+
+- Effect: read-only
+- Token scopes: `read:user`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `user` | integer or string | yes | The user: the name (case does not matter) or the numeric id. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most users on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PersonView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_following.json`](../../crates/cove-mcp/snapshots/list_following.json)
+
+### `list_repository_topics`: List repository topics
+
+List the topics of a repository you may read.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `topics` | array of string | yes | The topics, by name. |
+
+Schemas: [`snapshots/list_repository_topics.json`](../../crates/cove-mcp/snapshots/list_repository_topics.json)
+
+### `set_repository_topics`: Set repository topics
+
+Replace the topics of a repository you administer. A topic is lowercase letters, digits and '-', at most 35 characters; at most 25 per repository. Returns the new list.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `topics` | array of string | yes | All topics the repository should have; an empty list removes them. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `topics` | array of string | yes | The topics, by name. |
+
+Schemas: [`snapshots/set_repository_topics.json`](../../crates/cove-mcp/snapshots/set_repository_topics.json)
+
+### `get_repository_insights`: Get repository insights
+
+Statistics of the default branch of a repository you may read: contributors with their commits and lines, commits and lines per week, and the newest commits with their graph lanes. Computed by a background job and cached: state 'pending' means nothing is ready yet (ask again shortly), 'stale' means the numbers are for an older tip and are being refreshed.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commits` | integer | yes | Commits counted. |
+| `contributors` | array of ContributorView | yes | The busiest contributors. |
+| `diff_commits` | integer | yes | Commits whose diff was counted for the line numbers. |
+| `graph` | array of GraphCommitView | yes | The newest commits with their lanes. |
+| `state` | string | yes | `current`, `stale`, `pending` or `empty`. |
+| `truncated` | boolean | yes | The history was longer than the bound; older commits are not counted. |
+| `weeks` | array of WeekView | yes | The weeks, oldest first. |
+| `commit` | string | no | The tip the numbers are for. |
+
+Schemas: [`snapshots/get_repository_insights.json`](../../crates/cove-mcp/snapshots/get_repository_insights.json)
+
+### `search_topics`: Search topics
+
+List the topics used by repositories you may see, by name, with how many such repositories each has; optionally only those containing a text. Use search_repositories with a topic to list its repositories.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most topics on the page, 1 to 100; 50 when omitted. |
+| `text` | string | no | Only topics containing this text; omit for all. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of TopicView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/search_topics.json`](../../crates/cove-mcp/snapshots/search_topics.json)
