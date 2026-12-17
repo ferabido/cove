@@ -30,6 +30,8 @@ mod releases;
 #[path = "contract/social.rs"]
 mod social;
 mod support;
+#[path = "contract/user_surface.rs"]
+mod user_surface;
 #[path = "contract/wiki.rs"]
 mod wiki;
 
@@ -50,6 +52,22 @@ const NOT_APPLICABLE: &[(&str, &str)] = &[
     (
         "/repos/{owner}/{repo}/hooks/git",
         "Git hook scripts never run: the server starts no programs; push rules replace them (E06.13)",
+    ),
+    (
+        "/admin/unadopted",
+        "Adoption takes an explicit source path (`adopt_repositories`); the forge has no directory it scans for unadopted repositories (E09.16)",
+    ),
+    (
+        "/signing-key.gpg",
+        "The instance signs with an SSH key (signing settings), there is no OpenPGP key to publish (E09.16)",
+    ),
+    (
+        "/user/gpg_key_token",
+        "A key counts as verified through the owner's verified e-mail addresses (E20.4); a token-signature proof of ownership is not part of the model (E09.16)",
+    ),
+    (
+        "/user/gpg_key_verify",
+        "See `/user/gpg_key_token`: no token-signature proof of ownership (E09.16)",
     ),
 ];
 
@@ -194,6 +212,71 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "get",
         "/repos/{owner}/{repo}/commits/{ref}/status",
         "`ref` is one path segment (a branch with a slash must be percent-encoded); `statuses` is not paged",
+    ),
+    (
+        "get",
+        "/user/settings",
+        "answers one object like Gitea's code; its description says array. `location`, `diff_view_style` and `hide_email` are not stored: empty, empty and false",
+    ),
+    (
+        "patch",
+        "/user/settings",
+        "answers one object (the description says array); `diff_view_style`, `hide_email` and `location` are accepted and not stored",
+    ),
+    (
+        "get",
+        "/user/times",
+        "the entries of repositories the user can no longer read are left out",
+    ),
+    (
+        "put",
+        "/user/blocks/{username}",
+        "a block ends the follows both ways and refuses new follows; other effects of Gitea (comments, mentions) are not applied",
+    ),
+    (
+        "put",
+        "/orgs/{org}/blocks/{username}",
+        "as for the user: only following is refused, and an organization's block does not remove members",
+    ),
+    (
+        "patch",
+        "/admin/users/{username}",
+        "applied as several service calls, not in one transaction; fields beyond e-mail, name, password, activity, admin flag, website and description are ignored",
+    ),
+    (
+        "post",
+        "/admin/users",
+        "`login_name`, `source_id`, `must_change_password`, `restricted`, `send_notify` and `visibility` are ignored",
+    ),
+    (
+        "delete",
+        "/admin/users/{username}",
+        "answers 422 for a user who owns repositories, is the last owner of an organization or the last administrator; `purge` deletes the repositories only",
+    ),
+    (
+        "get",
+        "/admin/cron",
+        "`schedule` is empty and `exec_times` 0: the schedule is stored as the next run, not as an expression",
+    ),
+    (
+        "get",
+        "/admin/users/{username}/badges",
+        "`description` and `image_url` are empty unless the slug was given with them",
+    ),
+    (
+        "post",
+        "/markup",
+        "the modes are `markdown`, `comment`, `gfm` and `file` (rendered as Markdown only for `.md` names, otherwise as escaped text)",
+    ),
+    (
+        "get",
+        "/label/templates/{name}",
+        "the sets are \"Default\" and \"Advanced\", not Gitea's files",
+    ),
+    (
+        "get",
+        "/nodeinfo",
+        "`activeHalfyear`, `activeMonth` and `localComments` are 0",
     ),
 ];
 
@@ -941,6 +1024,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     wiki::run(&mut w).await;
     packages::run(&mut w).await;
     actions::run(&mut w).await;
+    user_surface::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];

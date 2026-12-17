@@ -345,6 +345,8 @@ pub struct ListOrgs<'a> {
     pub viewer: Option<UserId>,
     /// Only organizations this user belongs to.
     pub member: Option<UserId>,
+    /// With `member`: only those where the membership is public.
+    pub public_membership_only: bool,
     /// Only names starting with this lowercase prefix.
     pub lower_name_prefix: Option<&'a str>,
     /// Only names after this lowercase name (the cursor).
@@ -363,6 +365,15 @@ pub async fn list<'e>(
     if let Some(member) = filter.member {
         query.push(" AND");
         push_org_member(&mut query, "u.id", member);
+        if filter.public_membership_only {
+            query
+                .push(
+                    " AND EXISTS (SELECT 1 FROM organization_members om WHERE om.organization_id = u.id \
+                     AND om.is_public = 1 AND om.user_id = ",
+                )
+                .push_bind(member)
+                .push(")");
+        }
     }
     if let Some(prefix) = filter.lower_name_prefix {
         query

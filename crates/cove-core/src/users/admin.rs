@@ -13,6 +13,13 @@ use crate::repos::{self, RepoRef};
 use crate::security_log::{NewEntry, kinds};
 use crate::sessions;
 
+/// Refuses everyone but administrators and `System`: the gate of the admin-only lists of the REST API.
+///
+/// Errors: `Unauthenticated`, `Forbidden`.
+pub fn require_admin(actor: &Actor) -> Result<(), Error> {
+    policy::manage(actor)
+}
+
 /// Gives a user a new name. The old name leads to the account (a redirect, as for organizations) until
 /// somebody else takes it. Administrators and `System` only; the user's sessions end.
 ///

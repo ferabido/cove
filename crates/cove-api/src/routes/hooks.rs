@@ -34,6 +34,11 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/orgs/{org}/hooks/{id}", get_one);
     routes.patch("/orgs/{org}/hooks/{id}", edit);
     routes.delete("/orgs/{org}/hooks/{id}", delete_one);
+    routes.get("/user/hooks", list);
+    routes.post("/user/hooks", create);
+    routes.get("/user/hooks/{id}", get_one);
+    routes.patch("/user/hooks/{id}", edit);
+    routes.delete("/user/hooks/{id}", delete_one);
     routes.get("/admin/hooks", list);
     routes.post("/admin/hooks", create);
     routes.get("/admin/hooks/{id}", get_one);
@@ -52,6 +57,7 @@ impl FromRequestParts<Api> for HookScope {
             .await
             .map_err(|_| ApiError::bad_request("the path is malformed"))?;
         let target = match (vars.get("owner"), vars.get("repo"), vars.get("org")) {
+            _ if parts.uri.path().contains("/user/hooks") => HookTarget::User,
             (Some(owner), Some(repo), _) => HookTarget::Repository(repo_ref(owner.clone(), repo.clone())),
             (_, _, Some(org)) => HookTarget::Organization(OrgRef::Name(org.clone())),
             _ => HookTarget::System,

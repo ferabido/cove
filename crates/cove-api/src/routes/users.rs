@@ -25,7 +25,7 @@ pub(crate) fn signed_in(actor: &Actor) -> Result<cove_core::UserId, ApiError> {
     actor.user_id().ok_or_else(|| Error::Unauthenticated.into())
 }
 
-async fn user_json(api: &Api, actor: &Actor, user: UserRef) -> ApiResult<GUser> {
+pub(crate) async fn user_json(api: &Api, actor: &Actor, user: UserRef) -> ApiResult<GUser> {
     let account = users::get_user(&api.ctx, actor, user.clone()).await?;
     // The profile (website, biography) is public; a profile that cannot be read leaves them empty.
     let profile = users::get_profile(&api.ctx, actor, UserRef::Id(account.id))

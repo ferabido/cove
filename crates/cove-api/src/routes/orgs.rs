@@ -63,7 +63,7 @@ fn visibility_name(visibility: OrgVisibility) -> &'static str {
     }
 }
 
-fn parse_visibility(text: &str) -> ApiResult<OrgVisibility> {
+pub(crate) fn parse_visibility(text: &str) -> ApiResult<OrgVisibility> {
     match text {
         "public" => Ok(OrgVisibility::Public),
         "limited" => Ok(OrgVisibility::Limited),
@@ -407,7 +407,7 @@ fn access_name(access: UnitAccess) -> &'static str {
     }
 }
 
-fn team_json(urls: &Urls, team: &Team) -> Value {
+pub(crate) fn team_json(urls: &Urls, team: &Team) -> Value {
     let permission = if team.is_owners_team {
         "owner"
     } else {
@@ -512,7 +512,7 @@ fn team_id(text: &str) -> ApiResult<TeamId> {
         .map_err(|_| ApiError::bad_request("id: not a number"))
 }
 
-fn team_ref(text: &str) -> ApiResult<TeamRef> {
+pub(crate) fn team_ref(text: &str) -> ApiResult<TeamRef> {
     Ok(TeamRef::Id(team_id(text)?))
 }
 

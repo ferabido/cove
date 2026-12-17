@@ -56,7 +56,7 @@ struct CreateRepoOption {
     object_format_name: String,
 }
 
-async fn create(api: &Api, actor: &Actor, owner: Option<UserRef>, body: &[u8]) -> ApiResult {
+pub(crate) async fn create(api: &Api, actor: &Actor, owner: Option<UserRef>, body: &[u8]) -> ApiResult {
     let input: CreateRepoOption = json_body(body)?;
     let object_format = match input.object_format_name.as_str() {
         "" | "sha1" => ObjectFormat::Sha1,
@@ -106,7 +106,7 @@ async fn create_own(State(api): State<Api>, Caller(actor): Caller, body: bytes::
 }
 
 /// `POST /orgs/{org}/repos`.
-async fn create_in_org(
+pub(crate) async fn create_in_org(
     State(api): State<Api>,
     Caller(actor): Caller,
     Path(org): Path<String>,

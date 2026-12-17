@@ -184,6 +184,7 @@ async fn owners_are_admins_and_private_organizations_hide_their_repositories() {
                     visible,
                     viewer: Some(alice),
                     member,
+                    public_membership_only: false,
                     lower_name_prefix: None,
                     after: None,
                     limit: 10,
