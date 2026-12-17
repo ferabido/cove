@@ -54,7 +54,10 @@ pub mod ssh;
 
 use std::future::Future;
 
-pub use clients::{Client, ClientCommand, ClientEnv, ClientOutput, GitClient, RgitClient, RunningClient};
+pub use clients::{
+    Client, ClientCommand, ClientEnv, ClientOutput, GitClient, RgitClient, RunningClient, git_lfs_dir,
+    path_with,
+};
 pub use cove_store::{QueryCounter, count_queries, propagate_query_scope};
 pub use fake_api::{Answer, FakeApi};
 pub use fixtures::{FixtureRepo, RepoFixture};

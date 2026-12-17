@@ -89,6 +89,14 @@ token is refused. It needs node, npm and the npm registry; locally: `scripts/mcp
 client ID metadata document path needs a public HTTPS URL and is covered by the harness tests
 (`crates/cove-auth-web/tests/mcp_oauth.rs`) instead.
 
+## Git LFS clients
+
+The job `lfs-clients` (E19.6) runs the Git LFS client matrix: `crates/cove-test/tests/lfs_client.rs` drives the
+real `git-lfs` over HTTP and SSH (track, push, clone, locks and a refused push) next to the protocol tests of
+the other `lfs_*` test files. The matrix is the distribution's package and two pinned releases (3.4.1, 3.6.1),
+`COVE_TEST_GIT_LFS` points at the program and `COVE_TEST_REQUIRE_CLIENTS=1` turns a missing client into a
+failure. Locally the tests skip with a notice when `git-lfs` is not installed.
+
 ## Woodpecker end-to-end
 
 `scripts/woodpecker-e2e.sh [binary]` (E12.5, CI job `woodpecker end-to-end`) starts the built server with a

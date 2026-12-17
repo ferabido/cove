@@ -189,6 +189,44 @@ jobs:
       # SDK (versions pinned in the script) against the built server.
       - run: scripts/api-smoke.sh target/debug/rgit-cove
 
+  lfs-clients:
+    name: git-lfs client matrix (${{ matrix.lfs }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # `distro`: the git-lfs package of the runner image; the others are release builds (versions pinned).
+        lfs: [distro, "3.4.1", "3.6.1"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep equal to rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lfs-clients
+      - name: git-lfs from the distribution
+        if: matrix.lfs == 'distro'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs openssh-client
+          echo "COVE_TEST_GIT_LFS=$(command -v git-lfs)" >> "$GITHUB_ENV"
+      - name: git-lfs ${{ matrix.lfs }} from its release
+        if: matrix.lfs != 'distro'
+        run: |
+          v="${{ matrix.lfs }}"
+          dir="$RUNNER_TEMP/git-lfs-$v"
+          mkdir -p "$dir"
+          curl -fsSL "https://github.com/git-lfs/git-lfs/releases/download/v$v/git-lfs-linux-amd64-v$v.tar.gz" | tar -xz -C "$dir" --strip-components=1
+          echo "COVE_TEST_GIT_LFS=$dir/git-lfs" >> "$GITHUB_ENV"
+      # The real client against the server over HTTP and SSH (`crates/cove-test/tests/lfs_client.rs`), plus
+      # the protocol tests; a missing client is a failure here, not a skipped test.
+      - run: git lfs version || "$COVE_TEST_GIT_LFS" version
+      - name: Client tests
+        env:
+          COVE_TEST_REQUIRE_CLIENTS: "1"
+        run: cargo test -p cove-test --test lfs_client --test lfs_http --test lfs_ssh --test lfs_content --test lfs_mirrors -- --test-threads=4
+
   woodpecker:
     name: woodpecker end-to-end
     runs-on: ubuntu-latest
