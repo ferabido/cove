@@ -8,6 +8,7 @@ pub mod cli;
 pub mod client_metadata;
 pub mod config;
 pub mod control;
+pub mod database;
 pub mod datadir;
 pub mod directory_client;
 pub mod external_http;

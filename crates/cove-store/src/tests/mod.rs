@@ -5,6 +5,8 @@ mod concurrency;
 mod counter;
 mod migrations;
 mod orgs;
+#[cfg(feature = "postgres")]
+mod postgres;
 mod repos;
 mod ssh_keys;
 

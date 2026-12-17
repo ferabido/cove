@@ -24,6 +24,9 @@ path = "src/main.rs"
 default = ["web"]
 # The web UI (crate `cove-web`), served at `/` when `interfaces.web` is on.
 web = ["dep:cove-web"]
+# The copy tool between SQLite and PostgreSQL (`rgit-cove database ...`, M47). The services still run on
+# SQLite only (docs/dev/postgres.md).
+postgres = ["cove-store/postgres"]
 
 [dependencies]
 cove-core.workspace = true
