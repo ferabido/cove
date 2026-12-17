@@ -1439,6 +1439,9 @@ pub struct CommitOutput {
     /// The combined commit status: `pending`, `success` or `failure`; absent when nothing was reported.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<&'static str>,
+    /// Whether the commit is signed and the signature verified (see verify_signatures).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature: Option<crate::tools::signing::SignatureView>,
     /// What to call next.
     pub hint: String,
 }
@@ -1462,7 +1465,8 @@ async fn get_commit(call: ToolCall, input: GetCommitInput) -> Result<CommitOutpu
     )
     .await
     .map_err(explain)?;
-    let commit = details.commit;
+    let mut commit = details.commit;
+    let commit_signature = commit.signature.take();
     let message = commit.message.unwrap_or_else(|| commit.summary.clone());
     Ok(CommitOutput {
         repository: full_name(&call, &repo).await?,
@@ -1495,6 +1499,7 @@ async fn get_commit(call: ToolCall, input: GetCommitInput) -> Result<CommitOutpu
             .collect(),
         containing_incomplete: details.containing_truncated,
         status: details.status.map(|s| s.state.as_str()),
+        signature: commit_signature.map(Into::into),
     })
 }
 

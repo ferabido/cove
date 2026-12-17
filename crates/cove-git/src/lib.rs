@@ -27,6 +27,7 @@ mod mirror;
 pub mod pulls;
 pub mod receive;
 pub mod serve;
+pub mod signature;
 mod storage;
 #[cfg(feature = "test-support")]
 mod testing;

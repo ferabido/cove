@@ -236,6 +236,8 @@ pub async fn remove_email_address(ctx: &Ctx, actor: &Actor, user: UserRef, email
         return Err(Error::conflict(codes::PRIMARY_EMAIL));
     }
     store::delete_email(uow.tx(), email).await?;
+    let now = uow.now();
+    cove_store::signing::bump_key_set_version(uow.tx(), now).await?;
     uow.audit(NewEntry::new(kinds::EMAIL_REMOVED).subject(id));
     uow.commit().await?;
     Ok(())
@@ -356,6 +358,7 @@ pub async fn verify_email_address(ctx: &Ctx, token: &str) -> Result<LinkInfo, Er
     }
     let address = store::email(uow.tx(), email_id).await?.ok_or(Error::NotFound)?;
     store::set_email_verified(uow.tx(), email_id, now).await?;
+    cove_store::signing::bump_key_set_version(uow.tx(), now).await?;
     uow.audit(NewEntry::new(kinds::EMAIL_VERIFIED).subject(row.user_id));
     uow.commit().await?;
     Ok(LinkInfo { email: address.email })
