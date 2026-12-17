@@ -3,8 +3,8 @@
 
 mod account_data;
 mod account_mail;
-mod activity;
 mod actions;
+mod activity;
 mod admin;
 mod admin_system;
 pub(crate) mod attachments;
