@@ -4,8 +4,9 @@
 //! The rules (what is copied, how users are mapped, what a second run does) live in `cove_core::migrate`.
 //! Tokens arrive and leave sealed: the store never sees a plain token.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{ForgeMigrationId, IssueId, RepoId, UserId};
@@ -54,6 +55,7 @@ pub struct MigrationRow {
     /// The reason of a failure.
     pub error: String,
     /// A cancellation was asked for.
+    #[sqlx(try_from = "Flag")]
     pub cancel_requested: bool,
     /// Creation time.
     pub created_at: Timestamp,
@@ -299,13 +301,14 @@ pub async fn mapped_user<'e>(
     migration: ForgeMigrationId,
     source_key: &str,
 ) -> Result<Option<(UserId, bool)>, StoreError> {
-    Ok(sqlx::query_as(
+    let row: Option<(UserId, Flag)> = sqlx::query_as(
         "SELECT user_id, placeholder FROM forge_migration_users WHERE migration_id = $1 AND source_key = $2",
     )
     .bind(migration)
     .bind(source_key)
     .fetch_optional(executor)
-    .await?)
+    .await?;
+    Ok(row.map(|(user, placeholder)| (user, placeholder.0)))
 }
 
 /// Records the user a source user became.
@@ -588,9 +591,7 @@ pub struct TableCounts {
 }
 
 /// Counts the rows (`issues` counts issues only, not pull requests).
-pub async fn table_counts<'e>(
-    executor: impl Executor<'e, Database = Db>,
-) -> Result<TableCounts, StoreError> {
+pub async fn table_counts<'e>(executor: impl Executor<'e, Database = Db>) -> Result<TableCounts, StoreError> {
     let (users, repositories, issues, pulls, comments, labels, milestones, releases, attachments): (
         i64,
         i64,

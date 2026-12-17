@@ -1,8 +1,8 @@
 //! Actions administration (migration `0168_action_admin.sql`): the switch of a repository, the workflows
 //! switched off, old runs and the usage numbers.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;

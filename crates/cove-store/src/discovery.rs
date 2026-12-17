@@ -7,8 +7,8 @@
 //! to case for ASCII (SQLite `LIKE`); the caller lowercases it. A page starts after a `(key, id)` and is
 //! ordered by `(key, id)`, ascending or descending, so it is stable while rows change.
 
-use sqlx::QueryBuilder;
 use crate::db::Db;
+use sqlx::QueryBuilder;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -184,8 +184,7 @@ pub async fn search_users<'e>(
     executor: impl Executor<'e, Database = Db>,
     filter: &SearchUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
-    let mut query =
-        QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
+    let mut query = QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if !filter.include_disabled {
         query.push(" AND state = 'active'");
     }

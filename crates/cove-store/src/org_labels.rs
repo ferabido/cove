@@ -7,6 +7,7 @@
 //! joins `issues` and `repositories` and checks it.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -30,6 +31,7 @@ pub struct OrgLabelRow {
     /// The description; empty when not given.
     pub description: String,
     /// Exclusive within its scope.
+    #[sqlx(try_from = "Flag")]
     pub is_exclusive: bool,
     /// Creation time.
     pub created_at: Timestamp,
@@ -220,6 +222,7 @@ pub struct CombinedRow {
     /// The description; empty when not given.
     pub description: String,
     /// Exclusive within its scope.
+    #[sqlx(try_from = "Flag")]
     pub is_exclusive: bool,
     /// Creation time.
     pub created_at: Timestamp,

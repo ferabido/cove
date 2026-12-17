@@ -8,6 +8,7 @@
 //! review is pending is seen by the reviewer only (`visible_to`).
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -371,6 +372,7 @@ pub struct ThreadRow {
     /// The last line now.
     pub end_line: i64,
     /// The lines are gone.
+    #[sqlx(try_from = "Flag")]
     pub outdated: bool,
     /// The line number of the first line of `context`.
     pub context_first_line: i64,
@@ -651,6 +653,7 @@ pub struct CommentRow {
     /// The last edit.
     pub edited_at: Option<Timestamp>,
     /// Its review is still pending.
+    #[sqlx(try_from = "Flag")]
     pub pending: bool,
 }
 

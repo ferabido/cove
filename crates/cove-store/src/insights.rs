@@ -1,8 +1,8 @@
 //! The table `repository_insights` (migration `0128_insights.sql`, E17.8): the cached statistics of a
 //! repository as one JSON document. What it contains is decided in `cove-core` (`insights`).
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;

@@ -8,9 +8,10 @@
 //! A search is one query: the FTS match is joined with the repository and its owner, filtered, ordered by
 //! `(owner, repository, path)` and cut at a position, so pages are stable while files change.
 
+use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::Executor;
 use sqlx::QueryBuilder;
-use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -32,6 +33,7 @@ pub struct IndexState {
     /// Their size in bytes.
     pub byte_count: i64,
     /// The limits stopped the walk before every file was indexed.
+    #[sqlx(try_from = "Flag")]
     pub truncated: bool,
 }
 
@@ -165,9 +167,7 @@ pub async fn clear_all(tx: &mut WriteTx) -> Result<u64, StoreError> {
 }
 
 /// How many repositories and files the index holds, and their size in bytes.
-pub async fn totals<'e>(
-    executor: impl Executor<'e, Database = Db>,
-) -> Result<(i64, i64, i64), StoreError> {
+pub async fn totals<'e>(executor: impl Executor<'e, Database = Db>) -> Result<(i64, i64, i64), StoreError> {
     let totals = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(file_count), 0), COALESCE(SUM(byte_count), 0) FROM code_index_repos",
     )

@@ -3,8 +3,8 @@
 //! Also the pattern for the query functions of later tables: reads take any executor of the store
 //! ([`Reader`](crate::Reader), `&mut ReadTx`, `&mut WriteTx`), writes take `&mut WriteTx`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;

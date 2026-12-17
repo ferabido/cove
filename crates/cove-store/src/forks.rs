@@ -3,8 +3,8 @@
 //! The rules (who may fork, where the objects live, what happens when a member is deleted) are in
 //! `cove_core::forks`; this module stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};

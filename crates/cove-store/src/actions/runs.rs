@@ -4,8 +4,9 @@
 //! The state machine, the assignment of jobs to runners and the rules of what may be changed when are in
 //! `cove_core::actions::runs` and `cove_core::actions::tasks`; this module stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{ActionJobId, ActionRunId, ActionTaskId, RepoId, RunnerId, UserId};
@@ -44,12 +45,14 @@ pub struct RunRow {
     /// The state.
     pub status: String,
     /// Waits for a maintainer's approval.
+    #[sqlx(try_from = "Flag")]
     pub need_approval: bool,
     /// Who approved it.
     pub approved_by: Option<UserId>,
     /// The concurrency group; empty: none.
     pub concurrency_group: String,
     /// A newer run of the group cancels this one.
+    #[sqlx(try_from = "Flag")]
     pub cancel_in_progress: bool,
     /// Created.
     pub created_at: Timestamp,
@@ -330,6 +333,7 @@ pub struct JobRow {
     /// The one-job workflow (JSON text).
     pub workflow_payload: String,
     /// The job has an `if` the runner evaluates.
+    #[sqlx(try_from = "Flag")]
     pub has_condition: bool,
     /// The state.
     pub status: String,
@@ -557,6 +561,7 @@ pub struct TaskRow {
     /// The log lines received.
     pub log_length: i64,
     /// The runner has sent the last line.
+    #[sqlx(try_from = "Flag")]
     pub log_complete: bool,
     /// Created.
     pub created_at: Timestamp,

@@ -4,8 +4,8 @@
 //! Rules (code checks, expiry, who may do what) live in `cove_core::twofa`; this module only stores and
 //! finds rows. Secret values (challenge tokens, recovery codes) are seen here as hashes only.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;

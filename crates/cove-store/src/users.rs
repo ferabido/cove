@@ -9,6 +9,7 @@
 //! [`get_owner`] and [`get_owner_by_lower_name`] find owners of either kind.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -36,6 +37,7 @@ pub struct UserRow {
     /// The display name, empty when not given.
     pub display_name: String,
     /// Administrator of the instance.
+    #[sqlx(try_from = "Flag")]
     pub is_admin: bool,
     /// `active` or `disabled`.
     pub state: String,
@@ -126,7 +128,7 @@ pub async fn taken<'e>(
 ) -> Result<Taken, StoreError> {
     // At most four rows: one owner per name, one user per e-mail address (twice: the user and the address
     // table), one redirect per name.
-    let rows: Vec<(UserId, String, String, bool)> = sqlx::query_as(
+    let rows: Vec<(UserId, String, String, Flag)> = sqlx::query_as(
         "SELECT id, lower_name, lower_email, FALSE FROM users \
          WHERE lower_name = $1 OR (lower_email = $2 AND kind = 'user') \
          UNION ALL SELECT owner_id, lower_name, '', TRUE FROM owner_redirects WHERE lower_name = $1 \
@@ -139,7 +141,7 @@ pub async fn taken<'e>(
     .await?;
     let mut taken = Taken::default();
     for (id, name, email, redirect) in rows {
-        if redirect {
+        if redirect.0 {
             taken.redirect = true;
             continue;
         }
@@ -313,9 +315,7 @@ pub async fn other_active_admin_exists<'e>(
 }
 
 /// Whether any active administrator exists.
-pub async fn active_admin_exists<'e>(
-    executor: impl Executor<'e, Database = Db>,
-) -> Result<bool, StoreError> {
+pub async fn active_admin_exists<'e>(executor: impl Executor<'e, Database = Db>) -> Result<bool, StoreError> {
     let exists =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND state = 'active')")
             .fetch_one(executor)
@@ -418,8 +418,7 @@ pub async fn list<'e>(
     filter: &ListUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query =
-        QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
+    let mut query = QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if let Some(prefix) = filter.lower_name_prefix {
         query
             .push(" AND lower_name LIKE ")

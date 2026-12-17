@@ -6,6 +6,7 @@
 //! only their hashes.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -29,6 +30,7 @@ pub struct ApplicationRow {
     /// The public client id.
     pub client_id: String,
     /// Whether the client has a secret.
+    #[sqlx(try_from = "Flag")]
     pub confidential: bool,
     /// Creation time.
     pub created_at: Timestamp,
@@ -480,6 +482,7 @@ pub struct GrantRow {
     /// The scopes in their text form.
     pub scopes: String,
     /// Whether the grant is restricted to the repositories of `oauth_grant_repositories`.
+    #[sqlx(try_from = "Flag")]
     pub restricted: bool,
     /// The audience of the grant's access tokens (the canonical resource URL); `None`: any interface.
     pub audience: Option<String>,
@@ -719,6 +722,7 @@ pub struct RequestRow {
     /// Where the code or the error goes.
     pub redirect_uri: String,
     /// Whether the request named the redirect URI itself.
+    #[sqlx(try_from = "Flag")]
     pub redirect_given: bool,
     /// The client's `state`, passed through.
     pub state: Option<String>,
@@ -860,6 +864,7 @@ pub struct CodeRow {
     /// The redirect URI the code was sent to.
     pub redirect_uri: String,
     /// Whether the authorization request named it.
+    #[sqlx(try_from = "Flag")]
     pub redirect_given: bool,
     /// The PKCE challenge.
     pub code_challenge: String,

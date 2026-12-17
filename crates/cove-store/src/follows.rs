@@ -1,7 +1,7 @@
 //! The `user_follows` table (migration `0126_follows.sql`): who follows whom.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;

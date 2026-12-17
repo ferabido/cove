@@ -3,8 +3,8 @@
 //! One row per (repository, commit, context); a later report of the same context updates it. How states
 //! combine, who may report and what a commit is are rules of `cove_core::statuses`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{CommitStatusId, RepoId, UserId};

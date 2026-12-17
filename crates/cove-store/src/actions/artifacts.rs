@@ -1,7 +1,7 @@
 //! The `action_artifacts` and `action_artifact_chunks` tables (migration `0166_action_artifacts.sql`).
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{ActionRunId, ActionTaskId, RepoId};

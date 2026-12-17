@@ -5,6 +5,7 @@
 //! filter (the SQL twin of the repository access rules); the shape of `data` is `cove_core::events`.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -66,7 +67,7 @@ pub struct NewEntry<'a> {
 /// same statement answers it, so a commit pays one query per event), or `None` when the repository is gone
 /// already (an event about a deleted repository is not kept).
 pub async fn insert(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<Option<(i64, bool)>, StoreError> {
-    Ok(sqlx::query_as(
+    let row: Option<(i64, Flag)> = sqlx::query_as(
         "INSERT INTO event_feed (repository_id, kind, thread_kind, thread_number, actor_kind, actor_user_id, \
          data, created_at) SELECT r.id, $2, (SELECT i.kind FROM issues i WHERE i.id = $3), $4, $5, $6, $7, $8 \
          FROM repositories r WHERE r.id = $1 RETURNING seq, \
@@ -83,7 +84,8 @@ pub async fn insert(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<Option<(i6
     .bind(entry.data)
     .bind(entry.now)
     .fetch_optional(tx)
-    .await?)
+    .await?;
+    Ok(row.map(|(seq, hooks)| (seq, hooks.0)))
 }
 
 /// One entry by its `seq`, without a visibility check (the webhook dispatch).

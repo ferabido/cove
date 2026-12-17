@@ -1,7 +1,7 @@
 //! Counts and sizes for the administration dashboard (E14.13), and the stored schedules of periodic tasks.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;
@@ -24,10 +24,7 @@ pub struct Counts {
     pub database_bytes: u64,
 }
 
-async fn count<'e>(
-    executor: impl Executor<'e, Database = Db>,
-    sql: &'static str,
-) -> Result<u64, StoreError> {
+async fn count<'e>(executor: impl Executor<'e, Database = Db>, sql: &'static str) -> Result<u64, StoreError> {
     let n: i64 = sqlx::query_scalar(sql).fetch_one(executor).await?;
     Ok(u64::try_from(n).unwrap_or(0))
 }

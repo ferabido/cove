@@ -3,8 +3,9 @@
 //! Rules (the secret value, expiry, who may revoke what) live in `cove_core::sessions`; this module only
 //! stores and finds rows. The secret value of a session is never seen here: only its hash.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{SessionId, UserId};
@@ -76,6 +77,7 @@ pub struct SessionCandidate {
     #[sqlx(flatten)]
     pub session: SessionRow,
     /// Whether the user is an administrator now.
+    #[sqlx(try_from = "Flag")]
     pub owner_is_admin: bool,
     /// The user's state now (`active` or `disabled`).
     pub owner_state: String,

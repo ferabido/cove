@@ -5,6 +5,7 @@
 //! stores and finds rows. Rows come with the number of open and closed issues in the milestone.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -37,6 +38,7 @@ pub struct MilestoneRow {
     /// The due date; `None` when there is none.
     pub due_at: Option<Timestamp>,
     /// Closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
     /// When it was closed; `None` while open.
     pub closed_at: Option<Timestamp>,

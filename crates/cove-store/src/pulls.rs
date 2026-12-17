@@ -7,6 +7,7 @@
 //! rows mean (states, permissions, which timeline kinds exist) is decided in `cove_core::pulls`.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -32,8 +33,10 @@ pub struct PullRow {
     /// The merge base of the two tracked tips; `None`: unrelated histories.
     pub merge_base: Option<String>,
     /// The head branch does not exist.
+    #[sqlx(try_from = "Flag")]
     pub head_deleted: bool,
     /// A draft.
+    #[sqlx(try_from = "Flag")]
     pub is_draft: bool,
     /// When it was merged; `None`: not merged.
     pub merged_at: Option<Timestamp>,
@@ -49,6 +52,7 @@ pub struct PullRow {
     pub head_repository_label: Option<String>,
     /// People with write access to the base repository may change the head branch of a pull request from
     /// another repository (`0138`).
+    #[sqlx(try_from = "Flag")]
     pub allow_maintainer_edits: bool,
 }
 

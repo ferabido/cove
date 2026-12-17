@@ -5,6 +5,7 @@
 //! stores and finds rows. Rows of a label come with the number of open and closed issues that carry it.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -38,6 +39,7 @@ pub struct LabelRow {
     /// The description; empty when not given.
     pub description: String,
     /// Exclusive within its scope.
+    #[sqlx(try_from = "Flag")]
     pub is_exclusive: bool,
     /// Creation time.
     pub created_at: Timestamp,

@@ -2,8 +2,9 @@
 //! addresses of users (`0053_user_emails.sql`) and the mailed tokens (`0054_email_tokens.sql`).
 //! The rules are in `cove-core`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -15,12 +16,12 @@ pub async fn preferences<'e>(
     executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<(String, bool)>, StoreError> {
-    let rows =
+    let rows: Vec<(String, Flag)> =
         sqlx::query_as("SELECT class, enabled FROM mail_preferences WHERE user_id = $1 ORDER BY class")
             .bind(user)
             .fetch_all(executor)
             .await?;
-    Ok(rows)
+    Ok(rows.into_iter().map(|(class, on)| (class, on.0)).collect())
 }
 
 /// Stores one choice, replacing an earlier one.
@@ -59,10 +60,12 @@ pub struct EmailRow {
     /// The address in lowercase (unique).
     pub lower_email: String,
     /// The primary address (the one in `users.email`).
+    #[sqlx(try_from = "Flag")]
     pub is_primary: bool,
     /// When it was verified; `None` while it is not.
     pub verified_at: Option<Timestamp>,
     /// Shown on the profile to others (only when verified).
+    #[sqlx(try_from = "Flag")]
     pub public: bool,
     /// When it was added.
     pub created_at: Timestamp,

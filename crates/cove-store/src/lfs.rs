@@ -297,9 +297,7 @@ pub async fn lock_count<'e>(
 }
 
 /// The repositories that hold at least one object.
-pub async fn repositories<'e>(
-    executor: impl Executor<'e, Database = Db>,
-) -> Result<Vec<RepoId>, StoreError> {
+pub async fn repositories<'e>(executor: impl Executor<'e, Database = Db>) -> Result<Vec<RepoId>, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT DISTINCT repository_id FROM lfs_objects ORDER BY repository_id")
             .fetch_all(executor)

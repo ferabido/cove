@@ -9,8 +9,8 @@
 //! Queries built at run time use the `push_*` functions, which take the same macros with the markers
 //! `{org}` (a column) and `{user}` (bound once per use), so every definition exists once.
 
-use sqlx::QueryBuilder;
 use crate::db::Db;
+use sqlx::QueryBuilder;
 
 use crate::ids::UserId;
 

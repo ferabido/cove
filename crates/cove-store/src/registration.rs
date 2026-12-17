@@ -3,8 +3,8 @@
 //! The registration policy and the e-mail domain allow-list are `meta` entries (see `crate::meta`); the
 //! rules around them live in `cove-core`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;

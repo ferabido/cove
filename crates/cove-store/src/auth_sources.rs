@@ -3,8 +3,9 @@
 //! Rules (validation, secrets, the sign-in flow, registration) live in `cove_core::auth_sources`; this
 //! module only stores and finds rows. `config` is opaque JSON text here.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::{Flag, OptFlag};
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -25,6 +26,7 @@ pub struct SourceRow {
     /// The order, smaller first.
     pub position: i64,
     /// Whether people may sign in with it.
+    #[sqlx(try_from = "Flag")]
     pub enabled: bool,
     /// The settings as JSON text, secret members sealed.
     pub config: String,
@@ -35,6 +37,7 @@ pub struct SourceRow {
     /// When the connection was last tested.
     pub tested_at: Option<Timestamp>,
     /// Whether that test worked.
+    #[sqlx(try_from = "OptFlag")]
     pub test_ok: Option<bool>,
     /// What the test said.
     pub test_message: Option<String>,
@@ -385,7 +388,7 @@ pub async fn sign_in_methods<'e>(
     executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<(bool, i64), StoreError> {
-    let row: (bool, i64) = sqlx::query_as(
+    let row: (Flag, i64) = sqlx::query_as(
         "SELECT (u.password_hash IS NOT NULL), \
          (SELECT COUNT(*) FROM webauthn_credentials w WHERE w.user_id = u.id AND w.kind = 'passkey') \
          FROM users u WHERE u.id = $1",
@@ -394,7 +397,7 @@ pub async fn sign_in_methods<'e>(
     .fetch_optional(executor)
     .await?
     .ok_or(StoreError::NotFound)?;
-    Ok(row)
+    Ok((row.0.0, row.1))
 }
 
 // ---- Pending sign-ins ----------------------------------------------------------------------------------
@@ -502,6 +505,7 @@ pub struct SyncRow {
     /// When the run ended.
     pub synced_at: Timestamp,
     /// Whether it worked.
+    #[sqlx(try_from = "Flag")]
     pub ok: bool,
     /// A short text, never a secret.
     pub message: String,

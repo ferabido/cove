@@ -7,6 +7,7 @@
 //! SHA-256 of the content. Lists are keyset-paginated.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -437,6 +438,7 @@ pub struct VersionRow {
     /// Who published it.
     pub creator_id: Option<UserId>,
     /// An internal version is never listed.
+    #[sqlx(try_from = "Flag")]
     pub is_internal: bool,
     /// The metadata of the format as JSON.
     pub metadata: String,
@@ -757,6 +759,7 @@ pub struct FileRow {
     /// The media type.
     pub content_type: String,
     /// Whether it is the lead file.
+    #[sqlx(try_from = "Flag")]
     pub is_lead: bool,
     /// Creation time.
     pub created_at: Timestamp,
@@ -1112,10 +1115,7 @@ pub async fn versions_with_file<'e>(
 // Owner settings and cleanup rules
 
 /// The quota of an owner in bytes; 0 for no limit (also for an owner without a row).
-pub async fn quota<'e>(
-    executor: impl Executor<'e, Database = Db>,
-    owner: UserId,
-) -> Result<i64, StoreError> {
+pub async fn quota<'e>(executor: impl Executor<'e, Database = Db>, owner: UserId) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT quota_bytes FROM package_owner_settings WHERE owner_id = $1")
         .bind(owner)
         .fetch_optional(executor)
@@ -1153,6 +1153,7 @@ pub struct RuleRow {
     #[sqlx(rename = "type")]
     pub kind: String,
     /// Whether the job applies it.
+    #[sqlx(try_from = "Flag")]
     pub enabled: bool,
     /// Keep the newest this many versions of each package; 0: no such limit.
     pub keep_count: i64,
@@ -1163,6 +1164,7 @@ pub struct RuleRow {
     /// Remove only versions matching this glob; empty: any.
     pub remove_pattern: String,
     /// Match the patterns against `name:version`.
+    #[sqlx(try_from = "Flag")]
     pub match_full_name: bool,
     /// Creation time.
     pub created_at: Timestamp,

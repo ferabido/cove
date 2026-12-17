@@ -1,7 +1,8 @@
 //! The `action_runners` and `action_registration_tokens` tables (migration `0140_action_runners.sql`).
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use super::Scope;
 use crate::error::StoreError;
@@ -36,8 +37,10 @@ pub struct RunnerRow {
     /// JSON array of the capability flags.
     pub capabilities: String,
     /// The runner takes one job and goes.
+    #[sqlx(try_from = "Flag")]
     pub ephemeral: bool,
     /// The runner gets no jobs.
+    #[sqlx(try_from = "Flag")]
     pub disabled: bool,
     /// The last call of the runner.
     pub last_online_at: Option<Timestamp>,

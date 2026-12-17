@@ -4,8 +4,8 @@
 //! The rows only. Whether a viewed mark still counts (the blob of the file on the head is the one stored)
 //! and which pushes the banner shows is decided in `cove_core::pulls`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};

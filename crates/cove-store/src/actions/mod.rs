@@ -13,8 +13,8 @@ pub mod runners;
 pub mod runs;
 pub mod schedules;
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};

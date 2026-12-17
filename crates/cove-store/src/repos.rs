@@ -14,6 +14,7 @@
 //! [`list`] read both in one query, for the user passed as `viewer` (the SQL is in `crate::grants`).
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -91,25 +92,33 @@ pub struct RepoRow {
     /// `sha1` or `sha256`.
     pub object_format: String,
     /// No references yet.
+    #[sqlx(try_from = "Flag")]
     pub is_empty: bool,
     /// Bytes of the object storage, as last measured.
     pub git_size: i64,
     /// Archived: read-only on every path.
     #[sqlx(rename = "is_archived")]
+    #[sqlx(try_from = "Flag")]
     pub archived: bool,
     /// When it was archived; `None` while it is not.
     pub archived_at: Option<Timestamp>,
     /// The issues unit is on (`0016_repository_issues_unit.sql`).
+    #[sqlx(try_from = "Flag")]
     pub issues_enabled: bool,
     /// The pull requests unit is on (`0066_pull_requests.sql`).
+    #[sqlx(try_from = "Flag")]
     pub pull_requests_enabled: bool,
     /// The releases unit is on (`0089_repository_features.sql`).
+    #[sqlx(try_from = "Flag")]
     pub releases_enabled: bool,
     /// Actions are on (`0168_action_admin.sql`).
+    #[sqlx(try_from = "Flag")]
     pub actions_enabled: bool,
     /// The wiki unit is on.
+    #[sqlx(try_from = "Flag")]
     pub wiki_enabled: bool,
     /// The repository is a template.
+    #[sqlx(try_from = "Flag")]
     pub is_template: bool,
     /// Megabytes the repository may grow to; 0: no limit of its own.
     pub size_limit_mb: i64,
@@ -125,6 +134,7 @@ pub struct RepoRow {
     /// format is owned by `cove_core::languages`).
     pub languages: String,
     /// A fork (`0079_forks.sql`); stays true when its parent is deleted.
+    #[sqlx(try_from = "Flag")]
     pub is_fork: bool,
     /// The repository it was forked from; `None` for a repository that is not a fork and for a fork whose
     /// parent was deleted.
@@ -133,6 +143,7 @@ pub struct RepoRow {
     pub fork_network_id: Option<i64>,
     /// A pull mirror (`0130_mirrors.sql`): read-only for pushes and edits, it follows a remote.
     #[sqlx(rename = "is_mirror")]
+    #[sqlx(try_from = "Flag")]
     pub mirror: bool,
 }
 
@@ -143,10 +154,13 @@ pub struct RepoGrants {
     /// or no viewer was given.
     pub collaborator_role: Option<String>,
     /// The viewer owns the organization that owns the repository.
+    #[sqlx(try_from = "Flag")]
     pub org_owner: bool,
     /// The viewer is a member of the organization that owns the repository (in one of its teams).
+    #[sqlx(try_from = "Flag")]
     pub org_member: bool,
     /// A team of the viewer covering the repository is an admin or the owners team.
+    #[sqlx(try_from = "Flag")]
     pub team_admin: bool,
     /// The highest access (0 none, 1 read, 2 write) of the viewer's teams covering the repository in
     /// the code unit; `None` without such a team. The same for the other content units below.
@@ -780,8 +794,7 @@ pub(crate) fn select_with_grants(viewer: Option<UserId>) -> QueryBuilder<Db> {
 /// `starred_at` (`FROM repository_stars s JOIN repositories r JOIN users u`); conditions and the order
 /// follow.
 pub(crate) fn select_starred(viewer: Option<UserId>, starred_by: UserId) -> QueryBuilder<Db> {
-    let mut query =
-        QueryBuilder::<Db>::new(format!("SELECT {REPO_COLUMNS}, s.created_at AS starred_at, "));
+    let mut query = QueryBuilder::<Db>::new(format!("SELECT {REPO_COLUMNS}, s.created_at AS starred_at, "));
     push_grant_columns(&mut query, viewer);
     query
         .push(

@@ -6,8 +6,8 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
 use crate::db::Db;
+use serde::Serialize;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;

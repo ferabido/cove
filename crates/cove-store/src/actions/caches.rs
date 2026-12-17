@@ -1,7 +1,8 @@
 //! The `action_caches` table (migration `0167_action_caches.sql`).
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -25,6 +26,7 @@ pub struct CacheRow {
     /// The size.
     pub size: i64,
     /// Committed.
+    #[sqlx(try_from = "Flag")]
     pub complete: bool,
     /// The object of the content (when complete).
     pub blob_sha256: Option<String>,

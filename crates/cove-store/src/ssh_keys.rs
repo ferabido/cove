@@ -5,6 +5,7 @@
 //! finds rows. The unique index on the fingerprint makes a key unique across the whole instance.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -27,6 +28,7 @@ pub struct SshKeyRow {
     /// The repository of a deploy key; `None` for a user key.
     pub repository_id: Option<RepoId>,
     /// Whether a deploy key only reads (always true for user keys, where it means nothing).
+    #[sqlx(try_from = "Flag")]
     pub read_only: bool,
     /// Who added a deploy key; `None` for user keys and after that account was deleted.
     pub created_by: Option<UserId>,
@@ -188,6 +190,7 @@ pub struct UserKeyCandidate {
     #[sqlx(flatten)]
     pub key: SshKeyRow,
     /// Whether the owner is an administrator now.
+    #[sqlx(try_from = "Flag")]
     pub owner_is_admin: bool,
     /// The owner's state now (`active` or `disabled`).
     pub owner_state: String,

@@ -4,6 +4,7 @@
 //! stores and finds rows. Lists are keyset-paginated and bounded.
 
 use crate::db::Db;
+use crate::flag::{Flag, OptFlag};
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -171,6 +172,7 @@ pub struct SubscriptionRow {
     /// The user.
     pub user_id: UserId,
     /// Following (`true`) or muted (`false`).
+    #[sqlx(try_from = "Flag")]
     pub subscribed: bool,
     /// Why the row exists: `manual`, `author`, `commenter`, `mentioned`, `assigned` or `reviewer`.
     pub source: String,
@@ -213,6 +215,7 @@ pub async fn subscriptions_of<'e>(
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
 pub struct ThreadChoice {
     /// Following (`Some(true)`), muted (`Some(false)`) or no subscription (`None`).
+    #[sqlx(try_from = "OptFlag")]
     pub subscribed: Option<bool>,
     /// Why the subscription exists.
     pub source: Option<String>,

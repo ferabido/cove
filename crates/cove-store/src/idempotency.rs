@@ -1,8 +1,8 @@
 //! The `idempotency_keys` table (migration `0007_idempotency_keys.sql`): keys of the create tools and a
 //! reference to what they created. The rules live in `cove-core`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;

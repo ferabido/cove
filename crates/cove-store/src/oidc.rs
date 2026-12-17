@@ -82,9 +82,7 @@ pub async fn active_key<'e>(
 }
 
 /// Every key, the active one first, then the retired ones, the most recently retired first.
-pub async fn list_keys<'e>(
-    executor: impl Executor<'e, Database = Db>,
-) -> Result<Vec<KeyRow>, StoreError> {
+pub async fn list_keys<'e>(executor: impl Executor<'e, Database = Db>) -> Result<Vec<KeyRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
         "SELECT ",
         key_columns!(),

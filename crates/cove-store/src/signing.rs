@@ -2,8 +2,9 @@
 //! `0151_signature_cache.sql`). What the keys and results mean is in `cove_core::signing`; this module
 //! stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{SigningKeyId, SshKeyId, UserId};
@@ -225,6 +226,7 @@ pub struct KeyEmail {
     /// The address, lower case.
     pub email: String,
     /// The owner has this address verified.
+    #[sqlx(try_from = "Flag")]
     pub verified: bool,
 }
 

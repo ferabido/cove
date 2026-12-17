@@ -1,8 +1,8 @@
 //! The `action_schedules` table (migration `0169_action_schedules.sql`): the cron entries of the workflows
 //! of a repository's default branch, with the next time each one is due.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
