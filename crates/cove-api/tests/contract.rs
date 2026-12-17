@@ -5,6 +5,8 @@
 //! The README block between the markers is written with `COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-api
 //! --test contract progress`.
 
+#[path = "contract/actions.rs"]
+mod actions;
 #[path = "contract/activity.rs"]
 mod activity;
 #[path = "contract/ci.rs"]
@@ -169,6 +171,13 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "put",
         "/user/following/{username}",
         "following oneself answers 403 with a message, as Gitea's code does",
+        "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip",
+        "answers the file itself (200), not a redirect",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/actions/runners/registration-token",
+        "makes a new token like POST (an issued token's value is not kept); the id of a run is its number",
     ),
     (
         "get",
@@ -919,6 +928,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;
     packages::run(&mut w).await;
+    actions::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];

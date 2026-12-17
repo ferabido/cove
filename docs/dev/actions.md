@@ -287,3 +287,23 @@ or `search`; the text is one delimited block of `NUMBER: line`), `list_workflows
 `action_variables` (scope: `repository`, `owner` or `instance`; the secret's value argument is marked
 `x-secret` and never returned). The scripted scenario in `crates/cove-mcp/tests/actions_tools.rs` pushes a
 workflow, lets a fake runner fail the second step and finds that step and its log lines through the tools.
+
+## REST API (E22.13)
+
+`cove-api/src/routes/actions.rs`; only operations of Gitea 1.24.5's description exist (the registry refuses
+others). One handler per resource serves every scope: `scope_of` reads it from the matched path
+(`/repos/{owner}/{repo}`, `/orgs/{org}`, `/user`, `/admin`) and `admin::resolve_scope` checks visibility.
+
+| Resource | Routes |
+|---|---|
+| Runs | `GET /repos/{o}/{r}/actions/tasks` (`status`, `event`), the run's `id` is its number |
+| Job log | `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs`, plain text, 1000 lines, `from=` continues |
+| Workflows | list, get, `disable`, `enable`, `dispatches` (`ref`, `inputs`) |
+| Secrets | list (repository, organization), `PUT` (201 new, 204 replaced), `DELETE`; also `/user` |
+| Variables | list, get, `POST` create (409 when it exists), `PUT` change or rename, `DELETE`; all scopes |
+| Runners | list, get, delete; `registration-token` (`GET` and `POST` both make a new token: the value of an issued token is not kept) |
+| Artifacts | list (`name`), of a run, get, delete, `zip` (the file itself, not a redirect) |
+
+Deviations are named in the `DIFFERENT` list of `crates/cove-api/tests/contract.rs`. Not served because
+Gitea 1.24.5's description has no such operation: a run's jobs, cancel and rerun (use MCP or the web UI).
+
