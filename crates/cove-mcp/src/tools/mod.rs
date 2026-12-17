@@ -37,6 +37,7 @@ pub mod security_log;
 pub mod sessions;
 pub mod settings;
 mod shared;
+pub mod social;
 pub mod ssh_keys;
 pub mod stars;
 pub mod teams;
@@ -287,6 +288,7 @@ pub fn registry() -> Registry {
     reviews::register(&mut registry);
     hooks::register(&mut registry);
     activity::register(&mut registry);
+    social::register(&mut registry);
     protection::register(&mut registry);
     wiki::register(&mut registry);
     security_log::register(&mut registry);

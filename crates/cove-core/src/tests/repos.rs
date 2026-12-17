@@ -267,7 +267,7 @@ async fn create_repository_writes_the_row_and_the_bare_repository() {
         count_queries(repos::create_repository(f.ctx(), &user(f.alice, false), input)).await;
     let repo = created.unwrap();
     // Includes the event feed entry of the transaction (E03.13).
-    assert!(queries <= 5, "{queries} queries");
+    assert!(queries <= 6, "{queries} queries"); // plus the activity entry (E17.5)
 
     assert_eq!(repo.name, "Demo");
     assert_eq!(repo.full_name, "alice/Demo");
@@ -837,7 +837,7 @@ async fn delete_repository_moves_the_directory_to_the_trash_and_frees_the_name()
     .await;
     deleted.unwrap();
     // One of them writes the security log, one the event feed (E03.13).
-    assert!(queries <= 5, "{queries} queries");
+    assert!(queries <= 6, "{queries} queries"); // plus the activity entry (E17.5)
 
     assert_eq!(
         repos::get_repository(f.ctx(), &Actor::System, repo.id.into()).await,

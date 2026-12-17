@@ -1701,6 +1701,11 @@ create = "Fork anlegen"
 none = "Dieses Repository hat noch niemand geforkt."
 
 [explore]
+topics = "Themen"
+topic_filter = "Thema: {topic}"
+topic_clear = "Themenfilter entfernen"
+topic_repositories = { one = "{n} Repository", other = "{n} Repositories" }
+
 title = "Entdecken"
 repos = "Repositories"
 users = "Benutzer"
@@ -1712,6 +1717,17 @@ sort_created = "Neueste"
 sort_stars = "Meiste Sterne"
 
 [profile]
+follow = "Folgen"
+unfollow = "Nicht mehr folgen"
+followers = { one = "{n} Follower", other = "{n} Follower" }
+following = "folgt {n}"
+followers_title = "Follower von {user}"
+following_title = "Von {user} gefolgt"
+no_followers = "Noch niemand folgt diesem Konto"
+no_following = "Dieses Konto folgt noch niemandem"
+tab_followers = "Follower"
+tab_following = "Folgt"
+
 joined = "Dabei seit {date}"
 starred = "Markierte Repositories"
 edit = "Profil bearbeiten"
@@ -1797,6 +1813,10 @@ offered = "Angeboten von {doer} an {recipient}"
 
 [rs]
 mirrors = "Mirrors"
+topics = "Themen"
+topics_label = "Themen dieses Repositories"
+topics_hint = "Themen durch Leerzeichen trennen. Kleinbuchstaben, Ziffern und \"-\", je höchstens 35 Zeichen, höchstens 25 Themen."
+
 nav = "Repository-Einstellungen"
 general = "Allgemein"
 features = "Funktionen"

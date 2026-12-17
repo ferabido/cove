@@ -1,0 +1,21 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{% if kind == "followers" %}{{ crate::i18n::tf("profile.followers_title", "user", user) }}{% else %}{{ crate::i18n::tf("profile.following_title", "user", user) }}{% endif %}{% endblock %}
+{% block page %}
+<div class="page-header">
+<h1>{{ m::icon("users") }} {% if kind == "followers" %}{{ crate::i18n::tf("profile.followers_title", "user", user) }}{% else %}{{ crate::i18n::tf("profile.following_title", "user", user) }}{% endif %}</h1>
+<div class="cluster"><a class="btn" href="/{{ user }}" id="profile-link">{{ m::icon("user") }}{{ user }}</a></div>
+</div>
+<section class="box" id="people-list">
+{%- if people.is_empty() %}
+<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("users") }}</div><h3>{% if kind == "followers" %}{{ crate::i18n::t("profile.no_followers") }}{% else %}{{ crate::i18n::t("profile.no_following") }}{% endif %}</h3></div>
+{%- else %}
+<ul class="list">
+{%- for p in people %}<li><img class="avatar avatar-sm" src="/-/avatar/{{ p.name }}" alt="" width="24" height="24" loading="lazy"><div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div><span class="muted">{{ p.since }}</span></li>{%- endfor %}
+</ul>
+{%- if let Some(url) = next_url %}
+<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+{%- endif %}
+{%- endif %}
+</section>
+{% endblock %}

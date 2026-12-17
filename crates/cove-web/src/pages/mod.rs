@@ -11,6 +11,7 @@ mod auth_sources;
 pub(crate) mod avatar;
 mod dashboard;
 mod editor;
+mod follow;
 mod form;
 mod issue_extras;
 mod issue_history;
@@ -129,5 +130,6 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(setup::routes())
         .merge(stars::routes())
         .merge(activity::routes())
+        .merge(follow::routes())
         .merge(sign_up::routes())
 }

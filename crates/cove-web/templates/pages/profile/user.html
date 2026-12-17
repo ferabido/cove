@@ -10,6 +10,11 @@
 {%- if !biography.is_empty() %}<p id="biography">{{ biography }}</p>{%- endif %}
 <p class="muted">{% if !website.is_empty() %}{{ m::icon_sm("globe") }} <a href="{{ website }}" rel="nofollow noopener" id="website">{{ website }}</a> · {% endif %}{{ crate::i18n::tf("profile.joined", "date", crate::i18n::date(joined).as_str()) }}</p>
 <div class="cluster">
+<a class="btn btn-sm" href="/{{ name }}/-/followers" id="followers-link">{{ m::icon_sm("users") }}{{ crate::i18n::tn("profile.followers", followers) }}</a>
+<a class="btn btn-sm" href="/{{ name }}/-/following" id="following-link">{{ following_text }}</a>
+{%- if can_follow %}
+<form method="post" action="/{{ name }}/-/{% if followed %}unfollow{% else %}follow{% endif %}"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="return_to" value="/{{ name }}"><button class="btn btn-sm" type="submit" id="follow-button"{% if followed %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m::icon_sm("user") }}{% if followed %}{{ crate::i18n::t("profile.unfollow") }}{% else %}{{ crate::i18n::t("profile.follow") }}{% endif %}</button></form>
+{%- endif %}
 {%- if own %}<a class="btn btn-sm" href="/user/settings" id="edit-profile">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("profile.edit") }}</a>{%- endif %}
 </div>
 </div>

@@ -11,7 +11,9 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use cove_auth_web::Viewer;
 use cove_core::discovery::{self, OrganizationSearch, RepositorySearch, Sort, SortOrder, UserSearch};
+use cove_core::follows;
 use cove_core::orgs::Organization;
+use cove_core::topics;
 use cove_core::users::{self, UserRef, UserSummary};
 use cove_core::{Ctx, Cursor, Error, PageRequest};
 use serde::Deserialize;
@@ -33,6 +35,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .route("/explore/repos", get(explore_repos))
         .route("/explore/users", get(explore_users))
         .route("/explore/orgs", get(explore_orgs))
+        .route("/explore/topics", get(explore_topics))
 }
 
 /// The profile route `/{name}`, which matches every one-segment path: the router puts it behind a gate
@@ -115,6 +118,10 @@ struct UserPage {
     own: bool,
     /// `overview`, `activity` or `starred`.
     tab: &'static str,
+    followers: i64,
+    following_text: String,
+    followed: bool,
+    can_follow: bool,
     heatmap: Option<profile_tabs::Heatmap>,
     readme: Option<String>,
     activities: Vec<ActivityRow>,
@@ -145,6 +152,9 @@ async fn profile(
         .unwrap_or_default();
     let base = format!("/{}", user.name);
     let target = UserRef::Id(user.id);
+    let follow = follows::get_follow_state(&ctx, viewer.actor(), target.clone())
+        .await
+        .ok();
     let tab = match query.tab.as_str() {
         "activity" => "activity",
         "starred" => "starred",
@@ -177,6 +187,16 @@ async fn profile(
     };
     render(&UserPage {
         tab,
+        followers: follow
+            .as_ref()
+            .map_or(0, |f| i64::try_from(f.followers).unwrap_or(i64::MAX)),
+        following_text: i18n::tf(
+            "profile.following",
+            "n",
+            &follow.as_ref().map_or(0, |f| f.following).to_string(),
+        ),
+        followed: follow.as_ref().is_some_and(|f| f.followed_by_actor),
+        can_follow: viewer.user_id().is_some_and(|me| me != user.id),
         heatmap,
         readme,
         activities,
@@ -199,6 +219,9 @@ async fn profile(
 struct ExploreQuery {
     #[serde(default)]
     q: String,
+    /// Only repositories with this topic (E17.7).
+    #[serde(default)]
+    topic: String,
     #[serde(default)]
     sort: String,
     #[serde(default)]
@@ -256,6 +279,12 @@ struct PersonRow {
     display_name: String,
 }
 
+struct TopicRow {
+    name: String,
+    url: String,
+    repositories: i64,
+}
+
 struct OrgRow {
     name: String,
     display_name: String,
@@ -273,6 +302,9 @@ struct ExplorePage {
     repos: Vec<RepoRow>,
     people: Vec<PersonRow>,
     orgs: Vec<OrgRow>,
+    topics: Vec<TopicRow>,
+    /// The topic the repositories are filtered by.
+    topic: String,
     next_url: Option<String>,
     first_url: Option<String>,
 }
@@ -309,7 +341,10 @@ async fn explore(
     let q: String = query.q.trim().chars().take(discovery::TEXT_MAX_LEN).collect();
     let text = (!q.is_empty()).then(|| q.clone());
     let paged = !query.cursor.is_empty();
+    let topic = query.topic.trim().to_lowercase();
     let mut page = ExplorePage {
+        topics: Vec::new(),
+        topic: topic.clone(),
         shell: Shell::new(&ctx, &viewer, &path, "").await,
         kind,
         sorts: sorts(sort_value, kind == "repos"),
@@ -317,14 +352,19 @@ async fn explore(
         people: Vec::new(),
         orgs: Vec::new(),
         next_url: None,
-        first_url: paged.then(|| url(&base, &[("q", &q), ("sort", sort_value)])),
+        first_url: paged.then(|| url(&base, &[("q", &q), ("sort", sort_value), ("topic", &topic)])),
         q: q.clone(),
     };
     let paging = |cursor: Option<Cursor>| {
         cursor.map(|cursor| {
             url(
                 &base,
-                &[("q", &q), ("sort", sort_value), ("cursor", cursor.as_str())],
+                &[
+                    ("q", &q),
+                    ("sort", sort_value),
+                    ("topic", &topic),
+                    ("cursor", cursor.as_str()),
+                ],
             )
         })
     };
@@ -334,6 +374,7 @@ async fn explore(
                 let search = RepositorySearch {
                     text,
                     owner: None,
+                    topic: (!topic.is_empty()).then(|| topic.clone()),
                     sort,
                     order: Some(order),
                 };
@@ -341,6 +382,21 @@ async fn explore(
                     discovery::search_repositories(&ctx, viewer.actor(), search, request(&query.cursor))
                         .await?;
                 page.repos = found.items.iter().map(row).collect();
+                page.next_url = paging(found.next_cursor);
+            }
+            "topics" => {
+                let found =
+                    topics::search_topics(&ctx, viewer.actor(), text.as_deref(), request(&query.cursor))
+                        .await?;
+                page.topics = found
+                    .items
+                    .iter()
+                    .map(|t| TopicRow {
+                        name: t.name.clone(),
+                        url: url("/explore/repos", &[("topic", &t.name)]),
+                        repositories: i64::try_from(t.repositories).unwrap_or(i64::MAX),
+                    })
+                    .collect();
                 page.next_url = paging(found.next_cursor);
             }
             "users" => {
@@ -400,6 +456,15 @@ async fn explore_users(
     Query(query): Query<ExploreQuery>,
 ) -> Response {
     explore(ctx, viewer, uri, query, "users").await
+}
+
+async fn explore_topics(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    OriginalUri(uri): OriginalUri,
+    Query(query): Query<ExploreQuery>,
+) -> Response {
+    explore(ctx, viewer, uri, query, "topics").await
 }
 
 async fn explore_orgs(

@@ -1772,6 +1772,11 @@ create = "Create fork"
 none = "Nobody has forked this repository yet."
 
 [explore]
+topics = "Topics"
+topic_filter = "Topic: {topic}"
+topic_clear = "Remove the topic filter"
+topic_repositories = { one = "{n} repository", other = "{n} repositories" }
+
 title = "Explore"
 repos = "Repositories"
 users = "Users"
@@ -1783,6 +1788,17 @@ sort_created = "Newest"
 sort_stars = "Most stars"
 
 [profile]
+follow = "Follow"
+unfollow = "Unfollow"
+followers = { one = "{n} follower", other = "{n} followers" }
+following = "{n} following"
+followers_title = "Followers of {user}"
+following_title = "Followed by {user}"
+no_followers = "Nobody follows this user yet"
+no_following = "This user follows nobody yet"
+tab_followers = "Followers"
+tab_following = "Following"
+
 joined = "Joined {date}"
 starred = "Starred repositories"
 edit = "Edit profile"
@@ -1868,6 +1884,10 @@ offered = "Offered by {doer} to {recipient}"
 
 [rs]
 mirrors = "Mirrors"
+topics = "Topics"
+topics_label = "Topics of this repository"
+topics_hint = "Separate topics with spaces. Lowercase letters, digits and \"-\", at most 35 characters each, at most 25 topics."
+
 nav = "Repository settings"
 general = "General"
 features = "Features"

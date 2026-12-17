@@ -13,6 +13,7 @@ use cove_auth_web::SignedInUser;
 use cove_core::repos::{
     self, Audience, ChangeVisibility, RepoRef, StartTransfer, TransferStarted, UpdateRepository, Visibility,
 };
+use cove_core::topics;
 use cove_core::users::UserRef;
 use cove_core::{Ctx, Error};
 use serde::Deserialize;
@@ -26,6 +27,7 @@ use crate::render;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .route("/{owner}/{repo}/settings", get(general).post(general_save))
+        .route("/{owner}/{repo}/settings/topics", post(topics_save))
         .route("/{owner}/{repo}/settings/danger", get(danger))
         .route("/{owner}/{repo}/settings/danger/rename", post(rename))
         .route("/{owner}/{repo}/settings/danger/visibility", post(visibility))
@@ -59,6 +61,8 @@ struct GeneralPage {
     description: String,
     website: String,
     default_branch: String,
+    /// The topics, separated by spaces.
+    topics: String,
 }
 
 async fn general_page(
@@ -69,6 +73,7 @@ async fn general_page(
     saved: bool,
     errors: FormErrors,
     form: Option<(String, String, String)>,
+    topics_form: Option<String>,
 ) -> Response {
     let path = format!("/{owner}/{name}/settings");
     let header = match settings_header(ctx, user.viewer(), owner, name, &path).await {
@@ -81,6 +86,13 @@ async fn general_page(
     };
     let (description, website, default_branch) =
         form.unwrap_or((current.description, current.website, current.default_branch));
+    let topics = match topics_form {
+        Some(text) => text,
+        None => topics::list_repository_topics(ctx, user.actor(), header.repo_ref())
+            .await
+            .unwrap_or_default()
+            .join(" "),
+    };
     let refused = errors.any();
     unprocessable(
         render(&GeneralPage {
@@ -92,6 +104,7 @@ async fn general_page(
             description,
             website,
             default_branch,
+            topics,
         }),
         refused,
     )
@@ -110,6 +123,7 @@ async fn general(
         &name,
         !notice.saved.is_empty(),
         FormErrors::default(),
+        None,
         None,
     )
     .await
@@ -148,8 +162,36 @@ async fn general_save(
                 false,
                 errors,
                 Some((description, website, branch)),
+                None,
             )
             .await
+        }
+    }
+}
+
+async fn topics_save(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some(fields) = parse(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let text = fields.get("topics").to_owned();
+    let list: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect();
+    match topics::set_repository_topics(&ctx, user.actor(), RepoRef::name(&owner, &name), list).await {
+        Ok(_) => Redirect::to(&format!("/{owner}/{name}/settings?saved=1")).into_response(),
+        Err(error @ (Error::NotFound | Error::Forbidden | Error::Unauthenticated)) => {
+            failure(&error, &format!("/{owner}/{name}/settings"))
+        }
+        Err(error) => {
+            let errors = FormErrors::from_error(i18n::current(), &error, "name");
+            general_page(&ctx, &user, &owner, &name, false, errors, None, Some(text)).await
         }
     }
 }

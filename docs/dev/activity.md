@@ -43,3 +43,17 @@ as the feeds apply, so private repositories and private activity are not counted
 `.profile` repository, when the actor may read it (at most 64 KiB, Markdown source). Tools
 `get_contribution_heatmap` and `get_profile_readme`. The profile page `/{user}` has the tabs overview
 (heatmap, README, repositories), `?tab=activity` and `?tab=starred`.
+
+## Following and topics (E17.7)
+
+- `user_follows` (migration 0126) holds who follows whom; `cove_core::follows` follows, unfollows and lists.
+  Following yourself is invalid; following twice changes nothing. The dashboard activity scope also covers the
+  actions of followed users, still filtered by what the viewer may see.
+- `repository_topics` (migration 0127) holds topics. `cove_core::topics` normalizes them (lowercase, letters,
+  digits and `-`, at most 35 characters, at most 25 per repository). Setting needs repository admin access;
+  search counts only repositories the viewer may see. `RepositorySearch.topic` filters discovery.
+- MCP tools of toolset `social`: `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`,
+  `list_following`, `list_repository_topics`, `set_repository_topics`, `search_topics`; `search_repositories`
+  takes a `topic`.
+- Web: follow button and counts on a profile, `/{user}/-/followers|following`, `/explore/topics`,
+  `/explore/repos?topic=`, topics form in the repository settings.

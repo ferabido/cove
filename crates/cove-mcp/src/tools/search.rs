@@ -21,7 +21,7 @@ use crate::tools::users::UserItem;
 pub const SEARCH_REPOSITORIES: ToolSpec = ToolSpec {
     name: "search_repositories",
     title: "Search repositories",
-    description: "Search the repositories you may see by text in the name or description, optionally of one owner, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.",
+    description: "Search the repositories you may see by text in the name or description, optionally of one owner or with one topic, sorted by name (default), updated or created time, or most stars first, one page at a time. Use list_repositories to filter by visibility or name prefix.",
     toolset: "search",
     effect: Effect::Read,
     open_world: false,
@@ -121,6 +121,9 @@ pub struct SearchRepositoriesInput {
     /// Only repositories of this user (name).
     #[serde(default)]
     pub owner: Option<String>,
+    /// Only repositories with this topic (case does not matter).
+    #[serde(default)]
+    pub topic: Option<String>,
     /// `name` (default), `updated`, `created` or `stars`.
     #[serde(default)]
     pub sort: Option<SortArg>,
@@ -166,6 +169,7 @@ async fn search_repositories(
     let query = RepositorySearch {
         text: input.text,
         owner: input.owner,
+        topic: input.topic,
         sort: input.sort.map(Sort::from).unwrap_or_default(),
         order: input.order.map(SortOrder::from),
     };

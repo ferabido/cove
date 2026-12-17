@@ -99,6 +99,9 @@ pub struct RepositorySearch {
     /// Only repositories of this user (name, without regard to case).
     #[serde(default)]
     pub owner: Option<String>,
+    /// Only repositories with this topic (E17.7).
+    #[serde(default)]
+    pub topic: Option<String>,
     /// The sort; by name when not given.
     #[serde(default)]
     pub sort: Sort,
@@ -232,6 +235,7 @@ pub async fn search_repositories(
         .map(|position| position.after(query.sort, order))
         .transpose()?;
     let owner = query.owner.as_deref().map(str::to_ascii_lowercase);
+    let topic = query.topic.as_deref().map(|t| t.trim().to_lowercase());
     let limit = page.limit();
 
     let rows = store::search_repos(
@@ -243,6 +247,7 @@ pub async fn search_repositories(
             owner_lower_name: owner.as_deref(),
             visibility: None,
             text: text.as_deref(),
+            topic: topic.as_deref(),
             sort: query.sort.to_store(),
             descending: order == SortOrder::Desc,
             after,
