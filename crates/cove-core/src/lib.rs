@@ -39,6 +39,7 @@ pub mod doctor;
 mod error;
 pub mod events;
 pub mod feed;
+pub mod feeds;
 pub mod follows;
 pub mod git_auth;
 pub mod git_http;

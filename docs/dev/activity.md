@@ -70,3 +70,14 @@ as the feeds apply, so private repositories and private activity are not counted
 - MCP tool `get_repository_insights` (toolset `social`); web page `/{owner}/{repo}/insights` with SVG charts
   and the lane graph.
 - No rgit gap: the log and diff totals of the library are enough.
+
+## Feeds (E17.9)
+
+- `cove_core::feeds` builds a `Feed` and renders it with `render_atom` (Atom 1.0) or `render_rss` (RSS 2.0);
+  all text is XML-escaped and characters XML 1.0 forbids are dropped. At most 30 entries.
+- Account feed (`account_feed`): the activity stream of a user or organization, filtered like the activity
+  pages. Repository feeds: `commits_feed` (default branch), `releases_feed` (no drafts), `issues_feed` (by
+  last change). Each checks the read permission; a private repository is `NotFound` for strangers.
+- URLs: `/-/feeds/{name}.atom|rss`, `/{owner}/{repo}/feeds/{commits|releases|issues}.atom|rss`. These differ
+  from Gitea's `/{user}.atom` to stay clear of the profile route.
+- Feed texts are English; no MCP tool (feeds are for readers, the lists have tools already).

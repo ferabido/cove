@@ -20,6 +20,7 @@ mod deploy_keys;
 mod discovery;
 mod events;
 mod feed;
+mod feeds;
 mod forks;
 mod forks_pulls;
 mod forks_sync;
