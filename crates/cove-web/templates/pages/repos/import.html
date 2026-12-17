@@ -1,0 +1,58 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("repo_import.title") }}{% endblock %}
+{% block page %}
+<div class="page-header"><h1>{{ crate::i18n::t("repo_import.title") }}</h1></div>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<form class="box box-body form" method="post" action="/repo/import" id="import-repository-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<p class="hint">{{ crate::i18n::t("repo_import.intro") }}</p>
+<div class="field">
+<label class="label" for="url">{{ crate::i18n::t("repo_import.url") }}<span class="required" aria-hidden="true">*</span></label>
+<input class="input input-mono" id="url" name="url" value="{{ url }}" required autofocus autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://example.org/team/project.git"{% if errors.get("url").is_some() %} aria-invalid="true"{% endif %}>
+{%- if let Some(error) = errors.get("url") %}<p class="field-error" id="url-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="username">{{ crate::i18n::t("repo_import.username") }}</label>
+<input class="input" id="username" name="username" value="{{ username }}" autocomplete="off" spellcheck="false" maxlength="255">
+</div>
+<div class="field">
+<label class="label" for="password">{{ crate::i18n::t("repo_import.password") }}</label>
+<input class="input" id="password" name="password" type="password" autocomplete="new-password" maxlength="1024">
+{%- if let Some(error) = errors.get("credentials") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+<p class="hint">{{ crate::i18n::t("repo_import.password_hint") }}</p>
+</div>
+<div class="field">
+<span class="label" id="owner-label">{{ crate::i18n::t("repo_new.owner_and_name") }}<span class="required" aria-hidden="true">*</span></span>
+<div class="input-group" role="group" aria-labelledby="owner-label">
+<select class="select" id="owner" name="owner" aria-label="{{ crate::i18n::t("repo_new.owner") }}">
+{%- for owner in owners %}
+<option value="{{ owner.name }}"{% if owner.name == selected_owner %} selected{% endif %}>{{ owner.name }}{% if owner.organization %} ({{ crate::i18n::t("repo_new.organization") }}){% endif %}</option>
+{%- endfor %}
+</select>
+<span class="input-addon">/</span>
+<input class="input" id="name" name="name" value="{{ name }}" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" aria-label="{{ crate::i18n::t("repo_new.name") }}"{% if errors.get("name").is_some() %} aria-invalid="true"{% endif %}>
+</div>
+{%- if let Some(error) = errors.get("owner") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+{%- if let Some(error) = errors.get("name") %}<p class="field-error" id="name-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<div class="field">
+<label class="label" for="description">{{ crate::i18n::t("repo_new.description") }}</label>
+<textarea class="textarea" id="description" name="description" rows="3" maxlength="2048">{{ description }}</textarea>
+{%- if let Some(error) = errors.get("description") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
+</div>
+<fieldset class="fieldset">
+<legend class="label">{{ crate::i18n::t("repo_new.visibility") }}</legend>
+<label class="check"><input type="radio" name="visibility" value="private"{% if visibility == "private" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_private") }}</span></span></label>
+<label class="check"><input type="radio" name="visibility" value="internal"{% if visibility == "internal" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_internal") }}</span></span></label>
+<label class="check"><input type="radio" name="visibility" value="public"{% if visibility == "public" %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("repo.visibility_public") }}</span></span></label>
+</fieldset>
+<div class="check"><input type="checkbox" id="mirror" name="mirror" value="1"{% if mirror %} checked{% endif %}><span class="check-text"><label for="mirror">{{ crate::i18n::t("repo_import.mirror") }}</label><span class="hint">{{ crate::i18n::t("repo_import.mirror_hint") }}</span></span></div>
+<div class="form-actions">
+<button class="btn btn-primary" type="submit">{{ crate::i18n::t("repo_import.submit") }}</button>
+<a class="btn" href="/repo/new">{{ crate::i18n::t("repo_import.cancel") }}</a>
+</div>
+</form>
+{% endblock %}

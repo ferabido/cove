@@ -29,9 +29,9 @@ pub(crate) fn routes() -> Router<Ctx> {
     Router::new().route("/repo/new", get(page).post(submit))
 }
 
-struct OwnerOption {
-    name: String,
-    organization: bool,
+pub(super) struct OwnerOption {
+    pub(super) name: String,
+    pub(super) organization: bool,
 }
 
 #[derive(Default)]
@@ -99,7 +99,7 @@ impl NewRepositoryForm {
 }
 
 /// The owners the user may create repositories for: themself first, then the organizations they own.
-async fn owners(ctx: &Ctx, user: &SignedInUser, own_name: &str) -> Vec<OwnerOption> {
+pub(super) async fn owners(ctx: &Ctx, user: &SignedInUser, own_name: &str) -> Vec<OwnerOption> {
     let mut owners = vec![OwnerOption {
         name: own_name.to_owned(),
         organization: false,
