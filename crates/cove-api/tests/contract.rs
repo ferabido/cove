@@ -284,6 +284,36 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "/nodeinfo",
         "`activeHalfyear`, `activeMonth` and `localComments` are 0",
     ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/subscribers",
+        "the users who watch the repository at level `all`; users who only follow what concerns them are not listed",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/signing-key.gpg",
+        "the server signs with SSH keys: the text is the public key line, not an OpenPGP armor",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/merge-upstream",
+        "only a fast-forward is made (`merge_type` is `fast-forward` or `none`); a branch with commits of its own answers 409",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/transfer",
+        "`team_ids` is ignored: a transferred repository keeps no team of the old owner",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/diffpatch",
+        "`sha` is not compared: the patch has to apply to the branch tip; `content` that does not apply answers 422",
+    ),
+    (
+        "get",
+        "/repos/{owner}/{repo}/licenses",
+        "the SPDX ids of the license file found by comparing its text with the known licenses",
+    ),
 ];
 
 /// The marker lines of the README block.

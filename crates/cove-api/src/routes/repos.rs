@@ -218,6 +218,15 @@ async fn get_one(
     // A fork shows its parent, and every repository its number of forks.
     let info = repos::get_fork_info(&api.ctx, &actor, RepoRef::Id(found.id)).await?;
     out["forks_count"] = json!(info.fork_count);
+    if let Some(version) =
+        repos::repository_avatar_version(&api.ctx, &actor, RepoRef::Id(found.id)).await?
+    {
+        out["avatar_url"] = json!(urls.html(&format!(
+            "/-/repo-avatar/{}?v={}",
+            found.full_name,
+            version.as_unix_millis()
+        )));
+    }
     if let Some(parent) = &info.parent {
         out["parent"] = repository(&urls, parent);
     }

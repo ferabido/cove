@@ -284,7 +284,7 @@ pub struct ReviewView {
 
 impl ToolOutput for ReviewView {}
 
-fn review_view(review: pulls::Review) -> ReviewView {
+pub(crate) fn review_view(review: pulls::Review) -> ReviewView {
     ReviewView {
         id: review.id.get(),
         state: state_name(review.state),
