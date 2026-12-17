@@ -1,0 +1,4 @@
+# event: push refs/tags/v1.0.0
+image (amd64) | - | ubuntu-latest
+image (arm64) | - | ubuntu-latest
+manifest | image | ubuntu-latest

@@ -1,0 +1,3 @@
+# event: pull_request refs/pull/1/head
+only-on-prs | - | ubuntu-latest
+never | - | ubuntu-latest | skipped

@@ -1,0 +1,5 @@
+Lint | - | ubuntu-latest
+build on node 18 | - | ubuntu-latest
+build on node 20 | - | ubuntu-latest
+build on node 22 | - | ubuntu-latest
+publish | lint,build | ubuntu-latest | skipped
