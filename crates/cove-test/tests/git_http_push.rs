@@ -741,3 +741,55 @@ async fn a_repository_over_its_size_limit_takes_no_more_pushes() {
     s.push(&work, &s.url("demo"), ["main"]).assert_success();
     s.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_push_rule_refuses_a_push_and_a_push_option_lets_it_pass() {
+    use cove_core::push_rules::{self, CreatePushRule, RuleAction};
+    let Some(s) = serve("demo", |_| {}).await else {
+        return;
+    };
+    let ctx = s.server.services();
+    let rule = |glob: &str, actions: Vec<RuleAction>, option: Option<&str>, repository: Option<RepoRef>| {
+        CreatePushRule {
+            repository,
+            name: None,
+            ref_glob: glob.into(),
+            actions,
+            require_push_option: option.map(str::to_owned),
+            message: Some("frozen".into()),
+        }
+    };
+    push_rules::create_push_rule(ctx, &Actor::System, rule("refs/heads/frozen", vec![], None, None))
+        .await
+        .unwrap();
+    push_rules::create_push_rule(
+        ctx,
+        &Actor::System,
+        rule(
+            "refs/tags/*",
+            vec![RuleAction::Delete],
+            Some("confirm-delete"),
+            Some(RepoRef::name("alice", "demo")),
+        ),
+    )
+    .await
+    .unwrap();
+    let work = s.local("work", "main");
+    s.push(&work, &s.url("demo"), ["main"]).assert_success();
+    s.git.run(&work, ["branch", "frozen"]);
+    let out = s.push(&work, &s.url("demo"), ["frozen"]);
+    out.assert_failure();
+    assert!(out.stderr().contains("refused by push rule"), "{}", out.stderr());
+    assert!(out.stderr().contains("frozen"), "{}", out.stderr());
+    assert!(find(&s.ls_remote("demo"), "refs/heads/frozen").is_none());
+
+    s.git.run(&work, ["tag", "v1"]);
+    s.push(&work, &s.url("demo"), ["v1"]).assert_success();
+    let out = s.push(&work, &s.url("demo"), [":refs/tags/v1"]);
+    out.assert_failure();
+    assert!(out.stderr().contains("-o confirm-delete"), "{}", out.stderr());
+    s.push(&work, &s.url("demo"), ["-o", "confirm-delete", ":refs/tags/v1"])
+        .assert_success();
+    assert!(find(&s.ls_remote("demo"), "refs/tags/v1").is_none());
+    s.server.shutdown().await;
+}

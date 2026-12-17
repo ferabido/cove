@@ -1,0 +1,37 @@
+{
+  "input": {
+    "additionalProperties": false,
+    "properties": {
+      "confirm": {
+        "description": "The rule's glob, to confirm which rule is deleted. A wrong value changes nothing.",
+        "type": "string"
+      },
+      "rule": {
+        "description": "The rule's id.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "rule",
+      "confirm"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "id": {
+        "description": "The id of the deleted hook.",
+        "type": "integer"
+      },
+      "message": {
+        "description": "What happened.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "message"
+    ],
+    "type": "object"
+  }
+}

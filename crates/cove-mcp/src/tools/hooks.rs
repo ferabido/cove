@@ -8,6 +8,7 @@
 use cove_core::feed::{self, ReadFeed, ThreadKind};
 use cove_core::hooks::{self, ContentType, CreateHook, HookTarget, UpdateHook};
 use cove_core::orgs::OrgRef;
+use cove_core::push_rules::{self, CreatePushRule, RuleAction};
 use cove_core::repos::RepoRef;
 use cove_core::statuses::{self, CommitState, CreateCommitStatus};
 use cove_core::{Access, DeliveryId, Scope, ScopeCategory, WebhookId};
@@ -20,6 +21,8 @@ use crate::output::{Listing, ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
 use crate::tools::shared::{RepositoryArg, check_confirm};
 
+const READ_ADMIN: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Admin)];
+const WRITE_ADMIN: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Admin)];
 const READ_REPO: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Repository)];
 const WRITE_REPO: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Repository)];
 // A hook of an organization or of the instance has other scopes than one of a repository; the tool takes
@@ -90,6 +93,30 @@ spec!(
     "Delete a webhook with its delivery history; nothing is sent to it any more. Give confirm with the hook's URL. Same targets and permissions as create_hook.",
     Effect::Destructive { idempotent: false },
     WRITE_HOOKS
+);
+spec!(
+    CREATE_PUSH_RULE,
+    "create_push_rule",
+    "Create a push rule",
+    "Create a declarative push rule (administrators only; the server never runs hook scripts). It refuses changes to references matching `ref_glob` (full name, such as `refs/heads/release/*`; `*` and `?` wildcards) for the `actions` (`create`, `update`, `force_update`, `delete`; all when empty). With `require_push_option` a push passes when the client sent `git push -o <option>`. With `repository` it applies to that repository, else to all. Applies to administrators too; cannot inspect commit contents.",
+    Effect::Write { idempotent: false },
+    WRITE_ADMIN
+);
+spec!(
+    LIST_PUSH_RULES,
+    "list_push_rules",
+    "List push rules",
+    "List the push rules (administrators only), oldest first, one page at a time; with `repository` only those of that repository.",
+    Effect::Read,
+    READ_ADMIN
+);
+spec!(
+    DELETE_PUSH_RULE,
+    "delete_push_rule",
+    "Delete a push rule",
+    "Delete a push rule (administrators only); pushes it refused are accepted afterwards. Give confirm with the rule's glob.",
+    Effect::Destructive { idempotent: false },
+    WRITE_ADMIN
 );
 spec!(
     LIST_HOOK_DELIVERIES,
@@ -164,6 +191,9 @@ pub fn register(registry: &mut Registry) {
         .add(LIST_HOOKS, list_hooks)
         .add(GET_HOOK, get_hook)
         .add(DELETE_HOOK, delete_hook)
+        .add(CREATE_PUSH_RULE, create_push_rule)
+        .add(LIST_PUSH_RULES, list_push_rules)
+        .add(DELETE_PUSH_RULE, delete_push_rule)
         .add(LIST_HOOK_DELIVERIES, list_hook_deliveries)
         .add(GET_HOOK_DELIVERY, get_hook_delivery)
         .add(REDELIVER_HOOK_DELIVERY, redeliver_hook_delivery)
@@ -1002,5 +1032,142 @@ async fn get_event_feed(call: ToolCall, input: EventFeedInput) -> Result<EventFe
                 event: item.event,
             })
             .collect(),
+    })
+}
+
+/// Input of `create_push_rule`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreatePushRuleInput {
+    /// The glob of the full reference names, for example `refs/heads/release/*`.
+    pub ref_glob: String,
+    /// A repository (id or `{"owner": ..., "name": ...}`); omit for a rule of every repository.
+    #[serde(default)]
+    pub repository: Option<RepositoryArg>,
+    /// The actions: `create`, `update`, `force_update`, `delete`; all when empty or omitted.
+    #[serde(default)]
+    pub actions: Vec<String>,
+    /// A push option that lets a change pass (`git push -o <option>`); without it the change is refused.
+    #[serde(default)]
+    pub require_push_option: Option<String>,
+    /// A name for people.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The sentence the client sees when a push is refused.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Input of `list_push_rules`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListPushRulesInput {
+    /// Only the rules of this repository.
+    #[serde(default)]
+    pub repository: Option<RepositoryArg>,
+    /// The next_cursor of the previous page; omit for the first page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// The most rules on the page, 1 to 100; 50 when omitted.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+/// Input of `delete_push_rule`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeletePushRuleInput {
+    /// The rule's id.
+    pub rule: i64,
+    /// The rule's glob, to confirm which rule is deleted. A wrong value changes nothing.
+    pub confirm: String,
+}
+
+/// A push rule.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PushRuleView {
+    /// The stable id.
+    pub id: i64,
+    /// The repository's id; absent for a rule of every repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<i64>,
+    /// The name (user content).
+    pub name: Untrusted,
+    /// The reference glob (user content).
+    pub ref_glob: Untrusted,
+    /// The actions it covers.
+    pub actions: Vec<String>,
+    /// The push option that lets a change pass; empty: always refused.
+    pub require_push_option: String,
+    /// The sentence for the client (user content).
+    pub message: Untrusted,
+    /// Switched on.
+    pub active: bool,
+    /// When it was made (RFC 3339, UTC).
+    pub created_at: String,
+}
+
+impl ToolOutput for PushRuleView {}
+
+impl From<push_rules::PushRule> for PushRuleView {
+    fn from(r: push_rules::PushRule) -> Self {
+        PushRuleView {
+            id: r.id,
+            repository_id: r.repository.map(|id| id.get()),
+            name: Untrusted::new(r.name),
+            ref_glob: Untrusted::new(r.ref_glob),
+            actions: r.actions.iter().map(|a| a.as_str().to_owned()).collect(),
+            require_push_option: r.require_push_option,
+            message: Untrusted::new(r.message),
+            active: r.active,
+            created_at: r.created_at.to_string(),
+        }
+    }
+}
+
+async fn create_push_rule(call: ToolCall, input: CreatePushRuleInput) -> Result<PushRuleView, ToolError> {
+    let actions = input
+        .actions
+        .iter()
+        .map(|a| RuleAction::parse(a).ok_or_else(|| ToolError::invalid("actions", cove_core::codes::UNKNOWN)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let rule = push_rules::create_push_rule(
+        call.ctx(),
+        call.actor(),
+        CreatePushRule {
+            repository: input.repository.map(RepoRef::from),
+            name: input.name,
+            ref_glob: input.ref_glob,
+            actions,
+            require_push_option: input.require_push_option,
+            message: input.message,
+        },
+    )
+    .await?;
+    Ok(rule.into())
+}
+
+async fn list_push_rules(
+    call: ToolCall,
+    input: ListPushRulesInput,
+) -> Result<Listing<PushRuleView>, ToolError> {
+    let repository = input.repository.map(RepoRef::from);
+    call.page(
+        input.cursor,
+        input.limit,
+        |page| push_rules::list_push_rules(call.ctx(), call.actor(), repository.clone(), page),
+        PushRuleView::from,
+    )
+    .await
+}
+
+async fn delete_push_rule(call: ToolCall, input: DeletePushRuleInput) -> Result<HookDeleted, ToolError> {
+    let rule = push_rules::get_push_rule(call.ctx(), call.actor(), input.rule).await?;
+    check_confirm(&input.confirm, &rule.ref_glob)?;
+    push_rules::delete_push_rule(call.ctx(), call.actor(), input.rule).await?;
+    Ok(HookDeleted {
+        id: input.rule,
+        message: "The push rule is deleted.".to_owned(),
     })
 }

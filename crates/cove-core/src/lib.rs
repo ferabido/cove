@@ -68,6 +68,7 @@ mod page;
 pub mod projects;
 pub mod protection;
 pub mod pulls;
+pub mod push_rules;
 pub mod ratelimit;
 pub mod releases;
 pub mod repos;
