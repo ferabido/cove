@@ -644,6 +644,7 @@ pub(crate) async fn build_ctx(
         &settings.webhooks.allowed_hosts,
     ));
     let guard_sender = sender.clone();
+    let lfs_sender = sender.clone();
     let ssh_dialer = crate::ssh_client::RusshDialer::new(
         tokio::runtime::Handle::current(),
         Arc::new(move |host, port| {
@@ -653,6 +654,7 @@ pub(crate) async fn build_ctx(
     );
     builder = builder
         .webhook_sender(sender)
+        .lfs_transfer(lfs_sender)
         .ssh_dialer(Arc::new(ssh_dialer))
         .hook_policy(settings.webhooks.policy())
         .mirror_policy(settings.mirrors.policy())

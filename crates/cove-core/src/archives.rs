@@ -304,6 +304,11 @@ pub async fn open_archive(ctx: &Ctx, actor: &Actor, input: GetArchive) -> Result
         input.format.extension(),
         prefix.as_deref().unwrap_or(""),
         &level.to_string(),
+        if ctx.files().lfs().policy.archive_include {
+            "lfs"
+        } else {
+            ""
+        },
     ] {
         hasher.update(part.as_bytes());
         hasher.update([0]);
@@ -396,7 +401,20 @@ async fn generate(
         )
         .await;
     match written {
-        Ok(_) => tokio::fs::rename(&part, file).await.map_err(io_error),
+        Ok(_) => {
+            // The content of LFS files in place of their pointers (E19.5), for the tar formats.
+            if matches!(input.format, ArchiveFormat::Tar | ArchiveFormat::TarGz) {
+                crate::lfs::include_in_tar(
+                    ctx,
+                    repo,
+                    &part,
+                    matches!(input.format, ArchiveFormat::TarGz),
+                    policy.level,
+                )
+                .await?;
+            }
+            tokio::fs::rename(&part, file).await.map_err(io_error)
+        }
         Err(GitError::TooLarge) => Err(Error::conflict(codes::ARCHIVE_TOO_LARGE)),
         Err(GitError::PathNotFound) => Err(Error::invalid("paths", codes::UNKNOWN)),
         Err(error) => {

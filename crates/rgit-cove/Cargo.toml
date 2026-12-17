@@ -60,7 +60,8 @@ russh.workspace = true
 rand_core.workspace = true
 # The HTTP client of the stdio bridge (`rgit-cove mcp --url`): rustls with ring and the system's roots, the
 # TLS stack rgit's HTTP transport uses as well.
-reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
+reqwest = { workspace = true, features = ["rustls-tls-native-roots", "stream"] }
+tokio-util = { workspace = true, features = ["io"] }
 url.workspace = true
 ldap3.workspace = true
 tokio-rustls.workspace = true

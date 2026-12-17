@@ -304,15 +304,28 @@ pub async fn sync_now(ctx: &Ctx, repo: RepoId, manual: bool) -> Result<(), Error
         guard_text(ctx, &mirror.remote_url).await?;
         let key = secrets::instance_key(ctx).await.map_err(|e| e.to_string())?;
         let auth = open_auth(&key, &mirror.username, &mirror.secret).map_err(|e| e.to_string())?;
+        let credentials = auth.clone();
         let remote = cove_git::Remote {
             url: mirror.remote_url.clone(),
             auth,
             ssh: None,
         };
-        ctx.repos()
+        let pulled = ctx
+            .repos()
             .pull_remote(repo.get(), remote, None, library_deadline(policy.timeout))
             .await
-            .map_err(|e| failure_text(&e))
+            .map_err(|e| failure_text(&e))?;
+        // The Git LFS objects the new commits point to (E19.5); a failure is logged, not the mirror's.
+        crate::lfs::fetch_after_transfer(
+            ctx,
+            repo,
+            &mirror.remote_url,
+            credentials
+                .as_ref()
+                .map(|a| (a.username.as_str(), a.password.as_str())),
+        )
+        .await;
+        Ok::<_, String>(pulled)
     }
     .await;
 
