@@ -1,0 +1,52 @@
+{
+  "/api/v1/repos/alice/proj": {
+    "description": "The project at Gitea",
+    "default_branch": "main",
+    "clone_url": "{{BASE}}/alice/proj.git",
+    "private": false
+  },
+  "/api/v1/repos/alice/proj/labels": [
+    {"id": 1, "name": "bug", "color": "e11d21", "description": "Something is broken", "exclusive": false},
+    {"id": 2, "name": "enhancement", "color": "84b6eb", "description": "", "exclusive": false},
+    {"id": 3, "name": "docs", "color": "#0075ca", "description": "Documentation", "exclusive": false}
+  ],
+  "/api/v1/repos/alice/proj/milestones": [
+    {"id": 10, "title": "v1", "description": "First release", "state": "closed", "due_on": "2026-03-01T00:00:00Z", "created_at": "2026-01-02T10:00:00Z", "closed_at": "2026-03-02T09:00:00Z"},
+    {"id": 11, "title": "v2", "description": "", "state": "open", "due_on": null, "created_at": "2026-03-05T10:00:00Z", "closed_at": null}
+  ],
+  "/api/v1/repos/alice/proj/issues": [
+    {"number": 1, "title": "Crash on start", "body": "It crashes.\n\nSee #2.", "user": {"login": "alice", "full_name": "Alice A", "email": "alice@example.org"},
+     "state": "closed", "created_at": "2026-01-03T08:00:00Z", "updated_at": "2026-01-05T08:00:00Z", "closed_at": "2026-01-05T08:00:00Z",
+     "labels": [{"name": "bug"}], "milestone": {"title": "v1"}, "assignees": [{"login": "bob", "full_name": "Bob B", "email": ""}]},
+    {"number": 2, "title": "Add dark mode", "body": "Please.", "user": {"login": "carol", "full_name": "Carol C", "email": "carol@elsewhere.example"},
+     "state": "open", "created_at": "2026-01-10T08:00:00Z", "updated_at": "2026-02-01T08:00:00Z", "closed_at": null,
+     "labels": [{"name": "enhancement"}, {"name": "docs"}], "milestone": {"title": "v2"}, "assignees": []},
+    {"number": 4, "title": "Typo in README", "body": "", "user": {"login": "bob", "full_name": "Bob B", "email": ""},
+     "state": "open", "created_at": "2026-02-10T08:00:00Z", "updated_at": "2026-02-10T08:00:00Z", "closed_at": null,
+     "labels": [], "milestone": null, "assignees": []}
+  ],
+  "/api/v1/repos/alice/proj/issues/1/comments": [
+    {"id": 100, "user": {"login": "bob", "full_name": "Bob B", "email": ""}, "body": "Reproduced.", "created_at": "2026-01-04T08:00:00Z", "updated_at": "2026-01-04T08:00:00Z"},
+    {"id": 101, "user": {"login": "alice", "full_name": "Alice A", "email": "alice@example.org"}, "body": "Fixed in 1.0.", "created_at": "2026-01-05T07:00:00Z", "updated_at": "2026-01-05T07:30:00Z"}
+  ],
+  "/api/v1/repos/alice/proj/issues/2/comments": [],
+  "/api/v1/repos/alice/proj/issues/4/comments": [
+    {"id": 102, "user": {"login": "carol", "full_name": "Carol C", "email": "carol@elsewhere.example"}, "body": "I can fix it.", "created_at": "2026-02-11T08:00:00Z", "updated_at": "2026-02-11T08:00:00Z"}
+  ],
+  "/api/v1/repos/alice/proj/pulls": [
+    {"number": 3, "title": "Add feature", "body": "Adds the feature.", "user": {"login": "bob", "full_name": "Bob B", "email": ""},
+     "state": "closed", "merged": true, "merged_at": "2026-02-02T12:00:00Z", "merged_by": {"login": "alice", "full_name": "Alice A", "email": "alice@example.org"},
+     "merge_commit_sha": "1111111111111111111111111111111111111111", "created_at": "2026-02-01T09:00:00Z", "updated_at": "2026-02-02T12:00:00Z", "closed_at": "2026-02-02T12:00:00Z",
+     "head": {"ref": "feature", "sha": "2222222222222222222222222222222222222222"}, "base": {"ref": "main", "sha": "3333333333333333333333333333333333333333"},
+     "labels": [{"name": "enhancement"}], "milestone": {"title": "v1"}, "assignees": [], "draft": false}
+  ],
+  "/api/v1/repos/alice/proj/issues/3/comments": [
+    {"id": 103, "user": {"login": "alice", "full_name": "Alice A", "email": "alice@example.org"}, "body": "Looks good, merging.", "created_at": "2026-02-02T11:00:00Z", "updated_at": "2026-02-02T11:00:00Z"}
+  ],
+  "/api/v1/repos/alice/proj/releases": [
+    {"id": 50, "tag_name": "v1", "target_commitish": "main", "name": "Version 1", "body": "The first release.", "draft": false, "prerelease": false,
+     "author": {"login": "alice", "full_name": "Alice A", "email": "alice@example.org"}, "created_at": "2026-03-02T09:00:00Z", "published_at": "2026-03-02T09:00:00Z",
+     "assets": [{"id": 500, "name": "proj-v1.txt", "size": 14, "browser_download_url": "{{BASE}}/attachments/proj-v1.txt"}]}
+  ],
+  "/attachments/proj-v1.txt": "file:release asset\n"
+}

@@ -57,6 +57,7 @@ pub mod last_commits;
 pub mod limits;
 pub mod mail;
 pub mod maintenance;
+pub mod migrate;
 pub mod mirrors;
 pub mod notifications;
 pub mod oauth;

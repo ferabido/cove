@@ -2,9 +2,10 @@
 //! mirror-sync` and the push mirrors `/repos/{owner}/{repo}/push_mirrors`. The services
 //! (`cove_core::repos::import_repository`, `cove_core::mirrors`) decide; this module translates.
 //!
-//! - Only the service `git` (or none) is migrated; the importers of other platforms (GitHub issues, GitLab,
-//!   ...) and the options for issues, labels, milestones, pull requests, releases, wiki and LFS are refused
-//!   with `422` when set to `true`.
+//! - The service `git` (or none) imports the git data only; the options for issues, labels, milestones, pull
+//!   requests, releases, wiki and LFS are refused with `422` when set to `true` there. The services `gitea`,
+//!   `forgejo`, `gogs`, `github` and `gitlab` run a migration inside the request (E18.5 to E18.8) and honour
+//!   the options; `lfs` is refused for all (not available yet); other services are `422`.
 //! - The intervals are Go durations (`8h0m0s`) or plain seconds.
 //! - A push mirror is named `mirror-<id>` (`remote_name`); passwords and keys are never shown.
 
@@ -99,8 +100,9 @@ struct MigrateRepoOptions {
 async fn migrate(State(api): State<Api>, Caller(actor): Caller, body: bytes::Bytes) -> ApiResult {
     signed_in(&actor)?;
     let input: MigrateRepoOptions = json_body(&body)?;
-    if !matches!(input.service.as_deref(), None | Some("") | Some("git")) {
-        return Err(ApiError::invalid("service", "unsupported"));
+    let service = input.service.clone().unwrap_or_default();
+    if !matches!(service.as_str(), "" | "git") {
+        return migrate_forge(api, actor, input).await;
     }
     for (name, on) in [
         ("issues", input.issues),
@@ -159,6 +161,56 @@ async fn migrate(State(api): State<Api>, Caller(actor): Caller, body: bytes::Byt
         },
     )
     .await?;
+    Ok(created(&repository(&Urls::new(&api), &made)))
+}
+
+/// A migration from another forge, run inside the request.
+async fn migrate_forge(api: Api, actor: cove_core::Actor, input: MigrateRepoOptions) -> ApiResult {
+    let service = input.service.clone().unwrap_or_default();
+    if cove_core::migrate::Service::parse(&service).is_none() {
+        return Err(ApiError::invalid("service", "unsupported"));
+    }
+    if input.lfs {
+        return Err(ApiError::invalid("lfs", "unsupported"));
+    }
+    let token = input
+        .auth_token
+        .filter(|t| !t.is_empty())
+        .or(input.auth_password.filter(|p| !p.is_empty()));
+    let options = cove_core::migrate::MigrationOptions {
+        labels: input.labels,
+        milestones: input.milestones,
+        issues: input.issues,
+        pull_requests: input.pull_requests,
+        releases: input.releases,
+        wiki: input.wiki,
+        visibility: if input.private.unwrap_or(true) {
+            Visibility::Private
+        } else {
+            Visibility::Public
+        },
+        description: input.description.filter(|d| !d.is_empty()),
+        ..Default::default()
+    };
+    let done = cove_core::migrate::migrate_now(
+        &api.ctx,
+        &actor,
+        cove_core::migrate::StartMigration {
+            service,
+            clone_url: input.clone_addr,
+            api_url: None,
+            token,
+            owner: input.repo_owner.filter(|o| !o.is_empty()).map(UserRef::Name),
+            name: Some(input.repo_name).filter(|n| !n.is_empty()),
+            options,
+        },
+    )
+    .await?;
+    if done.state != cove_core::migrate::MigrationState::Done {
+        return Err(ApiError::invalid("migration", "failed"));
+    }
+    let repo = done.repository.ok_or_else(ApiError::not_found)?;
+    let made = repos::get_repository(&api.ctx, &actor, repos::RepoRef::Id(repo)).await?;
     Ok(created(&repository(&Urls::new(&api), &made)))
 }
 

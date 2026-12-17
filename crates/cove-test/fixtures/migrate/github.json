@@ -1,0 +1,36 @@
+{
+  "/api/v3/repos/alice/proj": {"description": "The project at GitHub", "default_branch": "main", "clone_url": "{{BASE}}/alice/proj.git", "private": false},
+  "/api/v3/repos/alice/proj/labels": [
+    {"name": "bug", "color": "d73a4a", "description": "Something isn't working"},
+    {"name": "good first issue", "color": "7057ff", "description": null}
+  ],
+  "/api/v3/repos/alice/proj/milestones": [
+    {"title": "1.0", "description": "Release 1.0", "state": "closed", "due_on": "2026-03-01T08:00:00Z", "created_at": "2026-01-02T10:00:00Z", "closed_at": "2026-03-01T09:00:00Z"}
+  ],
+  "/api/v3/repos/alice/proj/issues": [
+    {"number": 1, "title": "Crash", "body": "Boom", "user": {"login": "octocat"}, "state": "open", "created_at": "2026-01-03T08:00:00Z", "updated_at": "2026-01-03T08:00:00Z", "closed_at": null,
+     "labels": [{"name": "bug"}], "milestone": {"title": "1.0"}, "assignees": [{"login": "hubot"}]},
+    {"number": 2, "title": "A pull request", "body": "listed with the issues", "user": {"login": "hubot"}, "state": "closed", "created_at": "2026-02-01T08:00:00Z", "updated_at": "2026-02-02T08:00:00Z", "closed_at": "2026-02-02T08:00:00Z",
+     "labels": [], "pull_request": {"url": "x"}},
+    {"number": 3, "title": "Question", "body": "How?", "user": {"login": "hubot"}, "state": "closed", "created_at": "2026-02-03T08:00:00Z", "updated_at": "2026-02-04T08:00:00Z", "closed_at": "2026-02-04T08:00:00Z", "labels": [{"name": "good first issue"}]}
+  ],
+  "/api/v3/repos/alice/proj/issues/1/comments": [
+    {"id": 9001, "user": {"login": "hubot"}, "body": "Same here.", "created_at": "2026-01-04T08:00:00Z", "updated_at": "2026-01-04T08:00:00Z"}
+  ],
+  "/api/v3/repos/alice/proj/issues/2/comments": [
+    {"id": 9002, "user": {"login": "octocat"}, "body": "Merged, thanks.", "created_at": "2026-02-02T07:00:00Z", "updated_at": "2026-02-02T07:00:00Z"}
+  ],
+  "/api/v3/repos/alice/proj/issues/3/comments": [],
+  "/api/v3/repos/alice/proj/pulls": [
+    {"number": 2, "title": "A pull request", "body": "listed with the issues", "user": {"login": "hubot"}, "state": "closed", "merged_at": "2026-02-02T08:00:00Z", "merge_commit_sha": "4444444444444444444444444444444444444444",
+     "created_at": "2026-02-01T08:00:00Z", "updated_at": "2026-02-02T08:00:00Z", "closed_at": "2026-02-02T08:00:00Z", "draft": false,
+     "head": {"ref": "topic", "sha": "5555555555555555555555555555555555555555"}, "base": {"ref": "main", "sha": "6666666666666666666666666666666666666666"}, "labels": [], "assignees": []}
+  ],
+  "/api/v3/repos/alice/proj/releases": [
+    {"id": 70, "tag_name": "v1", "target_commitish": "main", "name": "v1", "body": "notes", "draft": false, "prerelease": true, "author": {"login": "octocat"},
+     "created_at": "2026-03-02T09:00:00Z", "published_at": "2026-03-02T09:00:00Z",
+     "assets": [{"id": 700, "name": "tool.bin", "size": 6, "content_type": "application/octet-stream", "url": "{{BASE}}/api/v3/repos/alice/proj/releases/assets/700"}]}
+  ],
+  "/api/v3/repos/alice/proj/releases/assets/700": "redirect:{{BASE}}/storage/tool.bin",
+  "/storage/tool.bin": "file:binary"
+}

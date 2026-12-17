@@ -66,14 +66,14 @@ pub async fn run(w: &mut World) {
     .unwrap();
     let url = source.url("/carol/origin.git");
 
-    // Migrate: only plain git sources, only what the server can do.
+    // Migrate: other platforms run in the migration tests (cove-test/tests/migrate.rs); an unknown one is refused.
     w.expect(
         422,
         "POST",
         "/repos/migrate",
         &[],
         "",
-        Some(json!({"clone_addr": url, "repo_name": "m", "service": "github"})),
+        Some(json!({"clone_addr": url, "repo_name": "m", "service": "onedev"})),
         b,
     )
     .await;
