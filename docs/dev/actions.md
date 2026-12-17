@@ -67,3 +67,37 @@ the published `.proto` files.
   workflow (`discover::skips_workflows`).
 - The corpus of `src/tests/actions_corpus` holds workflows with the jobs they plan to (the shapes Gitea
   produces: names, `needs`, labels, skipped jobs); a new case is a `.yml` and an `.expected` file.
+
+## Runs, jobs and tasks (E22.3)
+
+Tables: `action_runs`, `action_jobs`, `action_tasks`, `action_task_steps`, `action_task_outputs`
+(`cove_store::actions::runs`); services in `cove_core::actions::runs` (runs) and `::tasks` (what a runner
+sees).
+
+- A push of a branch or tag, a new pull request and every move of its head start the matching workflows:
+  `RunTracker` is a task subscriber on the event bus, registered in `rgit-cove/src/app.rs` next to the
+  language tracker. It reads the workflow files of the commit, plans them (E22.2) and stores one run per
+  workflow with its jobs. No new `Event` variant is published; the feed, webhooks and notifications are
+  unchanged.
+- States: `blocked`, `waiting`, `running`, `success`, `failure`, `cancelled`, `skipped`. A job leaves
+  `blocked` when every job it needs is done: `waiting` when all succeeded or when it has an `if` (the
+  runner decides), else `skipped` (`runs::resolve`, ported in behaviour from Gitea's job emitter). A run
+  is the aggregate of its jobs (`runs::aggregate`).
+- Assignment (`tasks::fetch_task`): the oldest waiting job whose repository is in the runner's scope
+  (repository, owner, instance) and whose `runs-on` labels are all among the runner's label names. A
+  disabled runner gets nothing. `known_version` is compared with the tasks version (`action_versions`
+  `tasks`, bumped on every job change) so an idle poll costs one read. The job is claimed with a
+  conditional update, so two runners never get one job.
+- `tasks::update_task`: stores steps (`reported_steps` first), outputs and, with a result, ends the task
+  and its job and settles the run. A task that was cancelled or failed on the server answers with that
+  result, so the runner stops. A report on an ended task changes nothing. A runner can only report on its
+  own tasks.
+- Cancel, rerun, approve: `cancel_run`, `rerun` (a new task per job, attempt + 1, old tasks and logs stay),
+  `approve_run`; all need write access to the code. A pull request from another repository by someone
+  without write access waits for `approve_run` (`need_approval`).
+- Concurrency groups: with `cancel-in-progress: true` the earlier runs of the group are cancelled; else
+  the new run waits (`blocked`) until the group is free, and of several waiting runs only the newest stays.
+- Timeouts: the scheduled job `actions.reap` (every minute): a running task without a report for 10
+  minutes or running for 3 hours fails; a job that waits for a runner for 24 hours is cancelled.
+- Ephemeral runners are deleted after their task.
+- Not yet: the logs (E22.4), commit statuses (E22.5), job tokens as credentials and secrets (E22.6).

@@ -5,6 +5,7 @@
 //! `cove_core::actions`; these modules store and find rows.
 
 pub mod runners;
+pub mod runs;
 
 use sqlx::Executor;
 use sqlx::sqlite::Sqlite;
