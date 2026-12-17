@@ -1,0 +1,91 @@
+{
+  "input": {
+    "$defs": {
+      "RepositoryArg": {
+        "anyOf": [
+          {
+            "description": "The numeric id from an earlier result.",
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/RepositoryName",
+            "description": "The owner's user name and the repository's name."
+          }
+        ],
+        "description": "A repository given by id or by owner and name."
+      },
+      "RepositoryName": {
+        "additionalProperties": false,
+        "description": "The name of a repository: `owner` and `name`.",
+        "properties": {
+          "name": {
+            "description": "The repository's name.",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The owner's user name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "comment_ids": {
+        "description": "The ids of the comments whose suggestions are applied (1 to 100).",
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "message": {
+        "description": "The commit message; default `Apply suggestion` or `Apply suggestions from code review`.",
+        "type": "string"
+      },
+      "number": {
+        "description": "The pull request's number.",
+        "type": "integer"
+      },
+      "repository": {
+        "$ref": "#/$defs/RepositoryArg",
+        "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
+      }
+    },
+    "required": [
+      "repository",
+      "number",
+      "comment_ids"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "properties": {
+      "applied": {
+        "description": "How many suggestions were applied.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "commit": {
+        "description": "The new head commit.",
+        "type": "string"
+      },
+      "files": {
+        "description": "The files that changed.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "commit",
+      "applied",
+      "files"
+    ],
+    "type": "object"
+  }
+}

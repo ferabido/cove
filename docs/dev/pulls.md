@@ -328,6 +328,21 @@ compares the tracked tips of base and head. Tools: `get_code_owners`, `request_c
 is on `create_protection_rule` / `update_protection_rule` and the web form. Not covered: sections of the file,
 required reviews per file count, owners by e-mail.
 
+## Suggested changes (E11.30)
+
+`pulls/suggestions.rs`, no migration. A review comment holds a fenced block with the info string `suggestion`
+(three or more backticks); the first block of a comment counts, and its lines replace the lines the thread is
+about (`start_line` to `line`, new side). An empty block deletes them. `apply_suggestions` takes comment ids,
+checks every one (published, a suggestion, thread on the new side, **not outdated and anchored on the current
+head**, no overlap between them) and then makes **one commit** on the head branch through `commit_files`, by the
+actor, with `expected_tip` and the blob of each file read, so a concurrent push is `head_changed` and nothing is
+lost. The head repository is the fork for a cross-repository pull request; the actor needs write access to it
+(a maintainer-edit grant, E11.32, opens the branch to maintainers). Line endings are kept; only UTF-8 text files
+qualify. An applied suggestion is told from an open one by its thread: the changed lines make it outdated on
+the next tracking. Tool `apply_suggestions` (toolset `pulls_advanced`; `list_review_threads` marks comments with
+`suggestion`), button "Apply suggestion" under such a comment on the files tab. Tests:
+`tests/pulls_suggestions.rs`, `cove-mcp/tests/pulls_extras_tools.rs`, `cove-web/tests/pull_suggestions.rs`.
+
 ## MCP toolset `reviews` (E11.13)
 
 `crates/cove-mcp/src/tools/reviews.rs`, not on by default: `start_review`, `add_review_comment`, `submit_review`,

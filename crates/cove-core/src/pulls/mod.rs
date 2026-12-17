@@ -50,6 +50,7 @@ mod review_requests;
 mod review_timeline;
 mod reviews;
 mod state;
+mod suggestions;
 mod track;
 mod update;
 mod update_branch;
@@ -100,6 +101,9 @@ pub use reviews::{
     submit_review,
 };
 pub use state::{close_pull_request, reopen_pull_request};
+pub use suggestions::{
+    AppliedSuggestions, ApplySuggestions, MAX_SUGGESTIONS, apply_suggestions, suggestion_codes, suggestion_of,
+};
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
 pub use update::{UpdatePullRequest, update_pull_request};

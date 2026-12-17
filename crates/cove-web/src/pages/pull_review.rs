@@ -109,6 +109,8 @@ struct CommentView {
     when_title: String,
     html: String,
     pending: bool,
+    /// The id of a comment with a suggestion that can still be applied.
+    suggestion: Option<i64>,
 }
 
 /// One thread under a file.
@@ -349,6 +351,8 @@ pub(crate) async fn load_files(
                         when_title: title,
                         html: html_of.get(&c.id.get()).cloned().unwrap_or_default(),
                         pending: c.pending,
+                        suggestion: (!c.pending && !t.outdated && pulls::suggestion_of(&c.body).is_some())
+                            .then(|| c.id.get()),
                     }
                 })
                 .collect(),
@@ -710,6 +714,20 @@ async fn thread_action(
         "reopen" => pulls::reopen_thread(&ctx, user.actor(), thread_ref)
             .await
             .map(|_| ()),
+        "apply" => {
+            let comment = a.form.get("comment").parse::<i64>().unwrap_or(0);
+            pulls::apply_suggestions(
+                &ctx,
+                user.actor(),
+                pulls::ApplySuggestions {
+                    pull: a.reference.clone(),
+                    comments: vec![cove_core::ReviewCommentId::new(comment)],
+                    message: None,
+                },
+            )
+            .await
+            .map(|_| ())
+        }
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     match result {

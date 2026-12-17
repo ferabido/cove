@@ -78,12 +78,22 @@ spec!(
     WRITE_SCOPES
 );
 
+spec!(
+    APPLY_SUGGESTIONS,
+    "apply_suggestions",
+    "Apply suggested changes",
+    "Apply the suggestions of review comments (a ```suggestion block in the comment replaces the lines the thread is about) in ONE commit on the head branch, authored by you. Needs write access to the head branch. Only published comments of threads that are not outdated and refer to the current head apply; overlapping suggestions and a head that moved are refused and nothing is committed. Read comment ids from list_review_threads (comments with suggestion true).",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
         .add(ENABLE_AUTO_MERGE, enable_auto_merge)
         .add(CANCEL_AUTO_MERGE, cancel_auto_merge)
         .add(GET_AUTO_MERGE, get_auto_merge)
+        .add(APPLY_SUGGESTIONS, apply_suggestions)
         .add(GET_CODE_OWNERS, get_code_owners)
         .add(REQUEST_CODE_OWNER_REVIEWS, request_code_owner_reviews);
 }
@@ -387,5 +397,61 @@ async fn request_code_owner_reviews(
     Ok(RequestedOwnersOutput {
         users: asked.users,
         teams: asked.teams,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Suggested changes (E11.30)
+
+/// Input of `apply_suggestions`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ApplySuggestionsInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The pull request's number.
+    pub number: i64,
+    /// The ids of the comments whose suggestions are applied (1 to 100).
+    pub comment_ids: Vec<i64>,
+    /// The commit message; default `Apply suggestion` or `Apply suggestions from code review`.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// The result of `apply_suggestions`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ApplySuggestionsOutput {
+    /// The new head commit.
+    pub commit: String,
+    /// How many suggestions were applied.
+    pub applied: usize,
+    /// The files that changed.
+    pub files: Vec<String>,
+}
+
+impl ToolOutput for ApplySuggestionsOutput {}
+
+async fn apply_suggestions(
+    call: ToolCall,
+    input: ApplySuggestionsInput,
+) -> Result<ApplySuggestionsOutput, ToolError> {
+    let done = pulls::apply_suggestions(
+        call.ctx(),
+        call.actor(),
+        pulls::ApplySuggestions {
+            pull: pull_ref(input.repository, input.number),
+            comments: input
+                .comment_ids
+                .into_iter()
+                .map(cove_core::ReviewCommentId::new)
+                .collect(),
+            message: input.message,
+        },
+    )
+    .await
+    .map_err(tool_error)?;
+    Ok(ApplySuggestionsOutput {
+        commit: done.commit,
+        applied: done.applied,
+        files: done.files,
     })
 }

@@ -89,6 +89,10 @@
           "pending": {
             "description": "Not published yet: part of your pending review.",
             "type": "boolean"
+          },
+          "suggestion": {
+            "description": "The comment holds a suggested change (apply_suggestions).",
+            "type": "boolean"
           }
         },
         "required": [

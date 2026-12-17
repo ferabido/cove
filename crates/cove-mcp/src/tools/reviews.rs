@@ -169,6 +169,9 @@ pub struct CommentView {
     pub body: Untrusted,
     /// The commit the comment was made on.
     pub commit: String,
+    /// The comment holds a suggested change (apply_suggestions).
+    #[serde(skip_serializing_if = "is_false")]
+    pub suggestion: bool,
     /// Not published yet: part of your pending review.
     #[serde(skip_serializing_if = "is_false")]
     pub pending: bool,
@@ -184,6 +187,7 @@ fn comment_view(comment: ReviewComment) -> CommentView {
     CommentView {
         id: comment.id.get(),
         author: comment.author.map(|u| u.name),
+        suggestion: cove_core::pulls::suggestion_of(&comment.body).is_some(),
         body: Untrusted::bounded(&comment.body, TEXT_BYTES),
         commit: comment.commit_id,
         pending: comment.pending,
