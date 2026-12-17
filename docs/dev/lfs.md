@@ -24,3 +24,14 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
 - **Answers per object**: 404 (download of an unknown object), 422 (malformed oid, wrong size), 413 (limits);
   an upload that is not needed has no actions.
 - The request timeout does not apply to `PUT .../info/lfs/objects/...` (the body streams as long as it takes).
+
+## LFS over SSH (E19.2)
+
+- `git-lfs-authenticate '<owner>/<repo>' <download|upload>` is a command of the built-in SSH server
+  (`cove_core::git_ssh`, `cove_transport::ssh`). Access is decided as for `git-upload-pack` (download) or
+  `git-receive-pack` (upload). The answer is one JSON line `{"header":{"Authorization":"Bearer lfs_..."},
+  "href":"<base_url>/<owner>/<repo>.git/info/lfs","expires_in":N}`; the git-lfs client then talks HTTP with
+  that token ([`cove_core::lfs::authenticate`]).
+- **Not built:** the pure-SSH transfer `git-lfs-transfer`. It is a second protocol (pkt-lines, locks,
+  object transfer on the SSH channel) and cannot be checked here without the git-lfs client; clients fall
+  back to `git-lfs-authenticate`.

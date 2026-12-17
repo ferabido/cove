@@ -117,7 +117,9 @@ fn access_message(error: &Error, service: GitService, actor: &Actor) -> &'static
                 "rgit-cove: this deploy key is read-only, you do not have write access to this repository"
             }
             GitService::ReceivePack => "rgit-cove: you do not have write access to this repository",
-            GitService::UploadPack | GitService::UploadArchive => "rgit-cove: access denied",
+            GitService::UploadPack | GitService::UploadArchive | GitService::LfsAuthenticate => {
+                "rgit-cove: access denied"
+            }
         },
         Error::Conflict { .. } => "rgit-cove: the repository is archived and read-only",
         Error::RateLimited { .. } => "rgit-cove: too many requests, try again later",
@@ -150,6 +152,9 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
         }
     };
 
+    if command.service == GitService::LfsAuthenticate {
+        return run_lfs_authenticate(ctx, &request, &command, &access, channel).await;
+    }
     if command.service == GitService::UploadArchive {
         return run_archive(ctx, &request, &command, channel).await;
     }
@@ -161,7 +166,7 @@ async fn run(ctx: &Ctx, request: ExecRequest, channel: &mut ExecChannel) -> u32 
         match command.service {
             GitService::UploadPack => git_http::upload_pack(ctx, &access, upload).await,
             GitService::ReceivePack => git_http::receive_pack(ctx, &access, upload).await,
-            GitService::UploadArchive => unreachable!("served by run_archive"),
+            GitService::UploadArchive | GitService::LfsAuthenticate => unreachable!("served separately"),
         }
     };
     let mut response = tokio::select! {
@@ -380,4 +385,42 @@ async fn run_archive(
         return 1;
     }
     0
+}
+
+/// `git-lfs-authenticate <repository> <operation>`: one JSON line with the address of the LFS API and the
+/// header of a short-lived token, as the git-lfs client expects it.
+async fn run_lfs_authenticate(
+    ctx: &Ctx,
+    request: &ExecRequest,
+    command: &GitCommand,
+    access: &cove_core::git_auth::GitAccess,
+    channel: &mut ExecChannel,
+) -> u32 {
+    let Some(operation) = command.lfs_operation else {
+        return 1;
+    };
+    match cove_core::lfs::authenticate(ctx, access, operation) {
+        Ok(auth) => {
+            let answer = serde_json::json!({
+                "header": { "Authorization": format!("Bearer {}", auth.token.value) },
+                "href": auth.href,
+                "expires_in": auth.token.expires_in,
+            });
+            let mut stdout = channel.stdout();
+            let line = format!("{answer}\n");
+            if stdout.write_all(line.as_bytes()).await.is_err() || stdout.flush().await.is_err() {
+                return 1;
+            }
+            0
+        }
+        Err(error) => {
+            let text = match error {
+                Error::Conflict { .. } => "rgit-cove: Git LFS is not enabled on this server",
+                _ => "rgit-cove: internal error",
+            };
+            say(channel, text).await;
+            tracing::debug!(remote = %request.remote, %error, "git-lfs-authenticate failed");
+            1
+        }
+    }
 }

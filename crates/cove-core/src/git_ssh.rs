@@ -42,13 +42,19 @@ pub enum GitService {
     ReceivePack,
     /// `git-upload-archive`: `git archive --remote` (E15.3); served by [`crate::archives`].
     UploadArchive,
+    /// `git-lfs-authenticate <path> <download|upload>` (E19.2): hands out the bearer token of the LFS HTTP
+    /// API; see [`crate::lfs::authenticate`].
+    LfsAuthenticate,
 }
 
 impl GitService {
-    /// What the service needs on the repository.
+    /// What the service needs on the repository (for [`GitService::LfsAuthenticate`] see
+    /// [`GitCommand::need`], which knows the operation).
     pub fn need(self) -> GitNeed {
         match self {
-            GitService::UploadPack | GitService::UploadArchive => GitNeed::Fetch,
+            GitService::UploadPack | GitService::UploadArchive | GitService::LfsAuthenticate => {
+                GitNeed::Fetch
+            }
             GitService::ReceivePack => GitNeed::Push,
         }
     }
@@ -63,6 +69,18 @@ pub struct GitCommand {
     pub owner: String,
     /// The repository name as written, without `.git`.
     pub repo: String,
+    /// The operation of `git-lfs-authenticate`.
+    pub lfs_operation: Option<crate::lfs::Operation>,
+}
+
+impl GitCommand {
+    /// What the command needs on the repository.
+    pub fn need(&self) -> GitNeed {
+        match self.lfs_operation {
+            Some(operation) => operation.need(),
+            None => self.service.need(),
+        }
+    }
 }
 
 /// Why a command is refused.
@@ -186,7 +204,7 @@ pub async fn authorize(ctx: &Ctx, actor: &Actor, command: &GitCommand) -> Result
         ctx,
         actor,
         RepoRef::name(command.owner.clone(), command.repo.clone()),
-        command.service.need(),
+        command.need(),
     )
     .await
 }
@@ -214,15 +232,30 @@ pub fn parse_command(line: &str) -> Result<GitCommand, CommandError> {
         "git-upload-pack" => GitService::UploadPack,
         "git-receive-pack" => GitService::ReceivePack,
         "git-upload-archive" => GitService::UploadArchive,
+        "git-lfs-authenticate" => GitService::LfsAuthenticate,
         _ => return Err(CommandError::Unsupported),
     };
     let path = words.next().ok_or(CommandError::BadPath)?;
+    let mut lfs_operation = None;
+    if service == GitService::LfsAuthenticate {
+        lfs_operation = Some(
+            words
+                .next()
+                .and_then(crate::lfs::Operation::parse)
+                .ok_or(CommandError::BadPath)?,
+        );
+    }
     if words.next().is_some() {
         // Options and further arguments (`--stateless-rpc`, a second path) are never accepted.
         return Err(CommandError::BadPath);
     }
     let (owner, repo) = parse_path(path)?;
-    Ok(GitCommand { service, owner, repo })
+    Ok(GitCommand {
+        service,
+        owner,
+        repo,
+        lfs_operation,
+    })
 }
 
 /// Splits a command line like a POSIX shell does for what git produces: words separated by blanks, single
@@ -381,6 +414,23 @@ mod tests {
     }
 
     #[test]
+    fn git_lfs_authenticate_names_a_repository_and_an_operation() {
+        let c = parse_command("git-lfs-authenticate 'alice/proj.git' upload").unwrap();
+        assert_eq!(c.service, GitService::LfsAuthenticate);
+        assert_eq!(c.need(), GitNeed::Push);
+        let c = parse_command("git-lfs-authenticate alice/proj download").unwrap();
+        assert_eq!(c.need(), GitNeed::Fetch);
+        for line in [
+            "git-lfs-authenticate 'alice/proj'",
+            "git-lfs-authenticate 'alice/proj' delete",
+            "git-lfs-authenticate 'alice/proj' upload extra",
+            "git-lfs-authenticate '../x/y' upload",
+        ] {
+            assert!(parse_command(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
     fn other_commands_are_refused_and_the_archive_is_a_service() {
         assert_eq!(ok("git-upload-archive 'alice/proj'").0, GitService::UploadArchive);
         assert_eq!(ok("git upload-archive 'alice/proj'").0, GitService::UploadArchive);
@@ -389,7 +439,6 @@ mod tests {
             "sh -c id",
             "git",
             "git status",
-            "git-lfs-authenticate 'alice/proj' download",
             "/usr/bin/git-upload-pack 'alice/proj'",
             "scp -t x",
             "",

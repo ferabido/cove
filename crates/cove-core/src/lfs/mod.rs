@@ -27,7 +27,7 @@ pub use objects::{
     remove_object, summary, verify_object,
 };
 pub use pointer::{Pointer, parse_pointer, pointer_text};
-pub use tokens::{IssuedToken, TOKEN_PREFIX, access, issue_token};
+pub use tokens::{IssuedToken, SshAuthentication, TOKEN_PREFIX, access, authenticate, issue_token};
 
 use crate::attachments::is_key;
 
