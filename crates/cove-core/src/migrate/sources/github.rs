@@ -251,3 +251,19 @@ pub(crate) fn client(ctx: &crate::ctx::Ctx, base: &str, token: String) -> Result
         "application/vnd.github+json",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::api_root;
+
+    #[test]
+    fn github_com_has_its_own_api_host_and_enterprise_a_path() {
+        assert_eq!(api_root("https://github.com"), "https://api.github.com");
+        assert_eq!(api_root("https://github.com/"), "https://api.github.com");
+        assert_eq!(
+            api_root("https://ghe.example.org"),
+            "https://ghe.example.org/api/v3"
+        );
+        assert_eq!(api_root("http://127.0.0.1:8080"), "http://127.0.0.1:8080/api/v3");
+    }
+}
