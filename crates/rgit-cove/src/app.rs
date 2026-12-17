@@ -278,6 +278,7 @@ impl Instance {
             routes = routes.merge(cove_transport::smart_http::router(ctx.clone()));
             // The package registry (generic packages, OCI container registry) shares the git interface switch.
             routes = routes.merge(cove_transport::packages::router(ctx.clone()));
+            routes = routes.merge(cove_transport::lfs::router(ctx.clone()));
         }
         // The runner protocol of Actions (E22.1): runners authenticate themselves, it is no interface that
         // can be switched off separately.
@@ -654,7 +655,8 @@ pub(crate) async fn build_ctx(
         .webhook_sender(sender)
         .ssh_dialer(Arc::new(ssh_dialer))
         .hook_policy(settings.webhooks.policy())
-        .mirror_policy(settings.mirrors.policy());
+        .mirror_policy(settings.mirrors.policy())
+        .lfs_policy(settings.lfs.policy());
     let ctx = builder.build().await?;
     notifier.bind(&ctx);
     languages.bind(&ctx);

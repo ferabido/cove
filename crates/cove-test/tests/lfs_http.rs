@@ -1,0 +1,528 @@
+//! Git LFS over HTTP (E19.1): the batch API and the basic transfer, driven the way the git-lfs client
+//! drives them (JSON of the specification, `Authorization` headers, the actions of the answer). Per-repository
+//! ownership of objects, the object and quota limits, short-lived tokens, and access (anonymous, wrong
+//! user, read-only token). The client tests with the real `git-lfs` live in `lfs_client.rs`.
+
+use cove_core::repos::{self, CreateRepository, Visibility};
+use cove_core::tokens::{self, CreateToken};
+use cove_core::users::{self, CreateUser, UserRef};
+use cove_core::{Actor, Scopes};
+use cove_test::TestServer;
+use serde_json::{Value, json};
+
+pub fn oid_of(bytes: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub struct Forge {
+    pub server: TestServer,
+    pub alice: String,
+    pub bob: String,
+    pub reader: String,
+}
+
+async fn token(server: &TestServer, user: &str, scopes: &str, read_only: bool, name: &str) -> String {
+    tokens::create_token(
+        server.services(),
+        &Actor::System,
+        CreateToken {
+            user: Some(UserRef::Name(user.into())),
+            name: name.into(),
+            scopes: Scopes::parse(scopes).expect("scopes"),
+            read_only,
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("create a token")
+    .secret
+    .expose()
+    .to_owned()
+}
+
+pub async fn repo(server: &TestServer, owner: &str, name: &str, visibility: Visibility) {
+    repos::create_repository(
+        server.services(),
+        &Actor::System,
+        CreateRepository {
+            owner: Some(UserRef::Name(owner.into())),
+            name: name.into(),
+            visibility,
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("create the repository");
+}
+
+/// A forge with alice (public repository `open`, private repository `closed`), bob and tokens.
+pub async fn forge(settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> Forge {
+    let server = TestServer::builder().settings(settings).start().await;
+    for user in ["alice", "bob"] {
+        users::create_user(
+            server.services(),
+            &Actor::System,
+            CreateUser {
+                name: user.into(),
+                email: format!("{user}@example.org"),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("create a user");
+    }
+    repo(&server, "alice", "open", Visibility::Public).await;
+    repo(&server, "alice", "closed", Visibility::Private).await;
+    repo(&server, "alice", "other", Visibility::Private).await;
+    let alice = token(&server, "alice", "write:repository", false, "write").await;
+    let reader = token(&server, "alice", "read:repository", true, "read").await;
+    let bob = token(&server, "bob", "write:repository", false, "bobs").await;
+    Forge {
+        server,
+        alice,
+        bob,
+        reader,
+    }
+}
+
+pub struct Reply {
+    pub status: u16,
+    pub json: Value,
+}
+
+impl Forge {
+    pub fn url(&self, path: &str) -> String {
+        self.server.url(path)
+    }
+
+    pub async fn request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        auth: Option<(&str, &str)>,
+        body: Option<Value>,
+    ) -> Reply {
+        let client = self.server.client();
+        let mut request = client.reqwest().request(method, self.url(path));
+        if let Some((user, secret)) = auth {
+            request = request.basic_auth(user, Some(secret));
+        }
+        if let Some(body) = body {
+            request = request
+                .header("content-type", "application/vnd.git-lfs+json")
+                .body(body.to_string());
+        }
+        let response = client.send(request).await;
+        let status = response.status();
+        let json = serde_json::from_slice(response.body()).unwrap_or(Value::Null);
+        Reply { status, json }
+    }
+
+    pub async fn batch(
+        &self,
+        repo: &str,
+        operation: &str,
+        objects: &[(&str, usize)],
+        auth: Option<(&str, &str)>,
+    ) -> Reply {
+        let objects: Vec<Value> = objects
+            .iter()
+            .map(|(oid, size)| json!({ "oid": oid, "size": size }))
+            .collect();
+        self.request(
+            reqwest::Method::POST,
+            &format!("/alice/{repo}.git/info/lfs/objects/batch"),
+            auth,
+            Some(json!({ "operation": operation, "transfers": ["basic"], "objects": objects })),
+        )
+        .await
+    }
+
+    /// Uploads `content` with the actions of a batch answer, as the client does: the upload, then the verify.
+    pub async fn upload(&self, repo: &str, content: &[u8], auth: (&str, &str)) {
+        let oid = oid_of(content);
+        let reply = self
+            .batch(repo, "upload", &[(&oid, content.len())], Some(auth))
+            .await;
+        assert_eq!(reply.status, 200, "{:?}", reply.json);
+        let object = &reply.json["objects"][0];
+        let upload = &object["actions"]["upload"];
+        let client = self.server.client();
+        let mut put = client
+            .reqwest()
+            .put(upload["href"].as_str().expect("an upload href"))
+            .body(content.to_vec());
+        for (name, value) in upload["header"].as_object().expect("headers") {
+            put = put.header(name, value.as_str().unwrap());
+        }
+        assert_eq!(client.send(put).await.status(), 200);
+        let verify = &object["actions"]["verify"];
+        let mut post = client
+            .reqwest()
+            .post(verify["href"].as_str().expect("a verify href"))
+            .header("content-type", "application/vnd.git-lfs+json")
+            .body(json!({ "oid": oid, "size": content.len() }).to_string());
+        for (name, value) in verify["header"].as_object().expect("headers") {
+            post = post.header(name, value.as_str().unwrap());
+        }
+        assert_eq!(client.send(post).await.status(), 200);
+    }
+}
+
+#[tokio::test]
+async fn an_object_goes_up_and_comes_down_with_the_actions_of_the_batch() {
+    let forge = forge(|_| {}).await;
+    let content = b"large file content\n".repeat(1000);
+    let oid = oid_of(&content);
+    let alice = ("alice", forge.alice.as_str());
+
+    // Not there yet: the upload is asked for, the download refused per object.
+    let reply = forge
+        .batch("open", "download", &[(&oid, content.len())], Some(alice))
+        .await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.json["objects"][0]["error"]["code"], 404);
+    forge.upload("open", &content, alice).await;
+
+    // A second upload of the same object needs no action.
+    let reply = forge
+        .batch("open", "upload", &[(&oid, content.len())], Some(alice))
+        .await;
+    assert_eq!(reply.json["objects"][0].get("actions"), None);
+    assert_eq!(reply.json["objects"][0].get("error"), None);
+
+    let reply = forge
+        .batch("open", "download", &[(&oid, content.len())], Some(alice))
+        .await;
+    let download = &reply.json["objects"][0]["actions"]["download"];
+    assert_eq!(reply.json["transfer"], "basic");
+    let client = forge.server.client();
+    let mut get = client.reqwest().get(download["href"].as_str().unwrap());
+    for (name, value) in download["header"].as_object().unwrap() {
+        get = get.header(name, value.as_str().unwrap());
+    }
+    let response = client.send(get).await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.body(), &content[..]);
+}
+
+#[tokio::test]
+async fn a_wrong_hash_or_size_is_refused_and_stores_nothing() {
+    let forge = forge(|_| {}).await;
+    let alice = ("alice", forge.alice.as_str());
+    let content = b"the real content".to_vec();
+    let oid = oid_of(&content);
+    let client = forge.server.client();
+    let put = |oid: &str, size: usize, body: &[u8]| {
+        client
+            .reqwest()
+            .put(forge.url(&format!("/alice/open.git/info/lfs/objects/{oid}/{size}")))
+            .basic_auth("alice", Some(&forge.alice))
+            .body(body.to_vec())
+    };
+    // The bytes are not the object the oid names.
+    assert_eq!(
+        client.send(put(&oid, 16, b"another content!")).await.status(),
+        422
+    );
+    // More or fewer bytes than announced.
+    assert_eq!(
+        client.send(put(&oid, 16, b"the real content!")).await.status(),
+        422
+    );
+    assert_eq!(client.send(put(&oid, 16, b"the real")).await.status(), 422);
+    // A malformed oid.
+    assert_eq!(client.send(put("xyz", 16, &content)).await.status(), 422);
+    let reply = forge
+        .batch("open", "download", &[(&oid, content.len())], Some(alice))
+        .await;
+    assert_eq!(reply.json["objects"][0]["error"]["code"], 404);
+    // Verify of what is not there.
+    let reply = forge
+        .request(
+            reqwest::Method::POST,
+            "/alice/open.git/info/lfs/verify",
+            Some(alice),
+            Some(json!({ "oid": oid, "size": content.len() })),
+        )
+        .await;
+    assert_eq!(reply.status, 404);
+}
+
+#[tokio::test]
+async fn objects_belong_to_their_repository() {
+    let forge = forge(|_| {}).await;
+    let alice = ("alice", forge.alice.as_str());
+    let content = b"private bytes".to_vec();
+    let oid = oid_of(&content);
+    forge.upload("closed", &content, alice).await;
+
+    // The other repository of the same owner does not have it, although the bytes are in the store.
+    let reply = forge
+        .batch("other", "download", &[(&oid, content.len())], Some(alice))
+        .await;
+    assert_eq!(reply.json["objects"][0]["error"]["code"], 404);
+    let get = forge
+        .request(
+            reqwest::Method::GET,
+            &format!("/alice/other.git/info/lfs/objects/{oid}"),
+            Some(alice),
+            None,
+        )
+        .await;
+    assert_eq!(get.status, 404);
+    // Claiming the oid takes the bytes: the upload there is asked for and checked against the hash.
+    let reply = forge
+        .batch("other", "upload", &[(&oid, content.len())], Some(alice))
+        .await;
+    assert!(reply.json["objects"][0]["actions"]["upload"].is_object());
+}
+
+#[tokio::test]
+async fn access_follows_the_repository() {
+    let forge = forge(|_| {}).await;
+    let alice = ("alice", forge.alice.as_str());
+    let content = b"public bytes".to_vec();
+    let oid = oid_of(&content);
+    forge.upload("open", &content, alice).await;
+    forge.upload("closed", &content, alice).await;
+
+    // Anonymous: reads a public repository, is asked to sign in for a private one and for any upload.
+    let reply = forge
+        .batch("open", "download", &[(&oid, content.len())], None)
+        .await;
+    assert_eq!(reply.status, 200);
+    assert!(reply.json["objects"][0]["actions"]["download"]["href"].is_string());
+    assert_eq!(reply.json["objects"][0]["authenticated"], false);
+    assert_eq!(
+        forge
+            .batch("closed", "download", &[(&oid, content.len())], None)
+            .await
+            .status,
+        401
+    );
+    assert_eq!(
+        forge
+            .batch("open", "upload", &[(&oid, content.len())], None)
+            .await
+            .status,
+        401
+    );
+    let get = forge
+        .request(
+            reqwest::Method::GET,
+            &format!("/alice/open.git/info/lfs/objects/{oid}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(get.status, 200);
+
+    // Bob sees the public repository and not the private one; he may not upload to alice's repository.
+    let bob = ("bob", forge.bob.as_str());
+    assert_eq!(
+        forge
+            .batch("open", "download", &[(&oid, content.len())], Some(bob))
+            .await
+            .status,
+        200
+    );
+    assert_eq!(
+        forge
+            .batch("closed", "download", &[(&oid, content.len())], Some(bob))
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        forge
+            .batch("open", "upload", &[(&oid, content.len())], Some(bob))
+            .await
+            .status,
+        403
+    );
+
+    // A read-only token downloads and does not upload.
+    let reader = ("alice", forge.reader.as_str());
+    assert_eq!(
+        forge
+            .batch("closed", "download", &[(&oid, content.len())], Some(reader))
+            .await
+            .status,
+        200
+    );
+    assert_eq!(
+        forge
+            .batch("closed", "upload", &[(&oid, content.len())], Some(reader))
+            .await
+            .status,
+        403
+    );
+
+    // Wrong credentials.
+    let wrong = ("alice", "cove_nope");
+    assert_eq!(
+        forge
+            .batch("open", "download", &[(&oid, content.len())], Some(wrong))
+            .await
+            .status,
+        401
+    );
+}
+
+#[tokio::test]
+async fn the_token_of_an_action_works_for_its_repository_and_operation_only() {
+    let forge = forge(|_| {}).await;
+    let alice = ("alice", forge.alice.as_str());
+    let content = b"token bytes".to_vec();
+    let oid = oid_of(&content);
+    forge.upload("closed", &content, alice).await;
+
+    let reply = forge
+        .batch("closed", "download", &[(&oid, content.len())], Some(alice))
+        .await;
+    let download = &reply.json["objects"][0]["actions"]["download"];
+    let bearer = download["header"]["Authorization"].as_str().unwrap().to_owned();
+    assert!(bearer.starts_with("Bearer lfs_"), "{bearer}");
+    assert!(download["expires_in"].as_u64().unwrap() > 0);
+    let client = forge.server.client();
+    let with = |method: reqwest::Method, path: &str| {
+        client
+            .reqwest()
+            .request(method, forge.url(path))
+            .header("authorization", &bearer)
+    };
+    // It downloads from the repository it was made for...
+    let path = format!("/alice/closed.git/info/lfs/objects/{oid}");
+    assert_eq!(client.send(with(reqwest::Method::GET, &path)).await.status(), 200);
+    // ... not from another one, and a download token does not upload.
+    let other = format!("/alice/other.git/info/lfs/objects/{oid}");
+    assert_eq!(
+        client.send(with(reqwest::Method::GET, &other)).await.status(),
+        401
+    );
+    let put = format!("/alice/closed.git/info/lfs/objects/{oid}/{}", content.len());
+    assert_eq!(
+        client
+            .send(with(reqwest::Method::PUT, &put).body(content.clone()))
+            .await
+            .status(),
+        401
+    );
+    // An unknown token.
+    let unknown = client
+        .reqwest()
+        .get(forge.url(&path))
+        .header("authorization", "Bearer lfs_0000");
+    assert_eq!(client.send(unknown).await.status(), 401);
+}
+
+#[tokio::test]
+async fn limits_are_answered_per_object() {
+    let forge = forge(|s| {
+        s.lfs.max_object_mb = 1;
+        s.lfs.repository_quota_mb = 2;
+    })
+    .await;
+    let alice = ("alice", forge.alice.as_str());
+    let big = vec![1_u8; 1024 * 1024 + 1];
+    let a = vec![2_u8; 900 * 1024];
+    let b = vec![3_u8; 900 * 1024];
+    let c = vec![4_u8; 900 * 1024];
+    let (oid_big, oid_a, oid_b, oid_c) = (oid_of(&big), oid_of(&a), oid_of(&b), oid_of(&c));
+
+    let reply = forge
+        .batch(
+            "open",
+            "upload",
+            &[
+                (&oid_big, big.len()),
+                (&oid_a, a.len()),
+                (&oid_b, b.len()),
+                (&oid_c, c.len()),
+            ],
+            Some(alice),
+        )
+        .await;
+    assert_eq!(reply.status, 200);
+    let objects = reply.json["objects"].as_array().unwrap();
+    assert_eq!(objects[0]["error"]["code"], 413, "the object is too large");
+    assert!(objects[1]["actions"]["upload"].is_object());
+    assert!(objects[2]["actions"]["upload"].is_object());
+    assert_eq!(
+        objects[3]["error"]["code"], 413,
+        "the quota is used up by the objects before"
+    );
+
+    // The transfer itself is checked too.
+    let client = forge.server.client();
+    let put = client
+        .reqwest()
+        .put(forge.url(&format!(
+            "/alice/open.git/info/lfs/objects/{oid_big}/{}",
+            big.len()
+        )))
+        .basic_auth("alice", Some(&forge.alice))
+        .body(big.clone());
+    assert_eq!(client.send(put).await.status(), 413);
+    forge.upload("open", &a, alice).await;
+    forge.upload("open", &b, alice).await;
+    let put = client
+        .reqwest()
+        .put(forge.url(&format!("/alice/open.git/info/lfs/objects/{oid_c}/{}", c.len())))
+        .basic_auth("alice", Some(&forge.alice))
+        .body(c.clone());
+    assert_eq!(client.send(put).await.status(), 413);
+}
+
+#[tokio::test]
+async fn a_bad_request_is_refused() {
+    let forge = forge(|_| {}).await;
+    let alice = ("alice", forge.alice.as_str());
+    let oid = "a".repeat(64);
+    let path = "/alice/open.git/info/lfs/objects/batch";
+    let post = |body: Value| forge.request(reqwest::Method::POST, path, Some(alice), Some(body));
+    assert_eq!(
+        post(json!({ "operation": "delete", "objects": [] })).await.status,
+        422
+    );
+    assert_eq!(
+        post(json!({ "operation": "download", "transfers": ["tus"], "objects": [] }))
+            .await
+            .status,
+        422
+    );
+    assert_eq!(
+        post(json!({ "operation": "download", "hash_algo": "sha1", "objects": [] }))
+            .await
+            .status,
+        409
+    );
+    // A malformed object is answered on its own, the rest goes on.
+    let reply = post(json!({ "operation": "download", "objects": [{ "oid": "nope", "size": 1 }, { "oid": oid, "size": 1 }] })).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.json["objects"][0]["error"]["code"], 422);
+    assert_eq!(reply.json["objects"][1]["error"]["code"], 404);
+    // The path without `.git` works too.
+    let reply = forge
+        .request(
+            reqwest::Method::POST,
+            "/alice/open/info/lfs/objects/batch",
+            Some(alice),
+            Some(json!({ "operation": "download", "objects": [] })),
+        )
+        .await;
+    assert_eq!(reply.status, 200);
+}
+
+#[tokio::test]
+async fn switched_off_it_answers_501() {
+    let forge = forge(|s| s.lfs.enabled = false).await;
+    let alice = ("alice", forge.alice.as_str());
+    let reply = forge.batch("open", "download", &[], Some(alice)).await;
+    assert_eq!(reply.status, 501);
+}

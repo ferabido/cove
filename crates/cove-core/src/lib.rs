@@ -54,6 +54,7 @@ pub mod issues;
 pub mod jobs;
 pub mod languages;
 pub mod last_commits;
+pub mod lfs;
 pub mod limits;
 pub mod mail;
 pub mod maintenance;

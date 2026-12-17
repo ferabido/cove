@@ -1,0 +1,26 @@
+# Git LFS (E19, M38)
+
+Code: `cove_core::lfs` (rules), `cove_transport::lfs` (HTTP), `cove_store::lfs` (tables `lfs_objects`,
+migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
+
+## Batch API and basic transfer (E19.1)
+
+- **Routes**, below `/{owner}/{repo}[.git]/info/lfs`: `POST objects/batch`, `GET objects/{oid}`,
+  `PUT objects/{oid}/{size}`, `POST verify`. Bodies and answers are `application/vnd.git-lfs+json`.
+- **Storage.** An object is named by its SHA-256 (the oid). The bytes are in the object store of the
+  attachments (equal content once); a row of `lfs_objects` says that a repository holds the object. A
+  repository reaches only objects it has a row for, so knowing an oid gives nothing: an upload must send the
+  bytes, and the server hashes them and checks size and oid before it writes the row. The cleanup job of the
+  attachments keeps every object some repository has a row for (`blob_in_use`).
+- **Access** is the access of git: download = read of the code, upload and verify = write; anonymous reads of
+  public repositories work. Credentials are those of `git_auth` (Basic with password or token, Bearer), or an
+  LFS bearer token.
+- **Tokens.** When somebody is signed in, every action of a batch answer carries
+  `Authorization: Bearer lfs_...`: short-lived (`lfs.token_ttl_secs`, default 15 minutes), bound to the actor,
+  the repository and the operation (an upload token also downloads), kept in memory as a hash. The same
+  tokens serve `git-lfs-authenticate` over SSH.
+- **Limits.** `lfs.max_object_mb` and `lfs.repository_quota_mb`: an object that does not fit is answered per
+  object (413) in the batch, and refused again at the transfer. `lfs.enabled = false` answers 501.
+- **Answers per object**: 404 (download of an unknown object), 422 (malformed oid, wrong size), 413 (limits);
+  an upload that is not needed has no actions.
+- The request timeout does not apply to `PUT .../info/lfs/objects/...` (the body streams as long as it takes).

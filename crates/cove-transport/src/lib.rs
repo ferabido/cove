@@ -3,11 +3,13 @@
 //!
 //! - [`auth`]: who is calling, and may they (E06.4).
 //! - [`smart_http`]: `GET /{owner}/{repo}[.git]/info/refs` and `POST .../git-upload-pack` (E06.2), and the same for `git-receive-pack` (E06.3).
+//! - [`lfs`]: Git LFS over HTTP (E19.1): the batch API and the basic transfer.
 //! - [`packages`]: the generic packages and the container registry (`/v2`) (E23.2, E23.3).
 //! - [`runner`]: the runner protocol of Actions (E22.1), `/api/actions/runner.v1.RunnerService/*`.
 //! - [`ssh`]: the built-in SSH server (E06.7); git over SSH follows in E06.9.
 
 pub mod auth;
+pub mod lfs;
 pub mod packages;
 pub mod runner;
 pub mod smart_http;

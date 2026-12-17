@@ -31,7 +31,6 @@ use tower_http::{
     catch_panic::CatchPanicLayer,
     compression::{CompressionLayer, DefaultPredicate, Predicate, predicate::NotForContentType},
     request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer},
-    timeout::TimeoutLayer,
     trace::TraceLayer,
 };
 
@@ -127,11 +126,29 @@ pub fn router_secured(
                     resp
                 },
             ))
-            .layer(TimeoutLayer::with_status_code(
-                StatusCode::SERVICE_UNAVAILABLE,
-                timeout,
-            )),
+            .layer(axum::middleware::from_fn_with_state(timeout, request_timeout)),
     )
+}
+
+/// The request timeout: a request that has no answer after `timeout` gets 503. The upload of an LFS object
+/// (`PUT .../info/lfs/objects/<oid>/<size>`) is a body that streams for as long as the transfer takes, so it
+/// has no timeout (the client's and the proxy's limits apply).
+async fn request_timeout(
+    axum::extract::State(timeout): axum::extract::State<Duration>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if request.method() == axum::http::Method::PUT && request.uri().path().contains("/info/lfs/objects/") {
+        return next.run(request).await;
+    }
+    match tokio::time::timeout(timeout, next.run(request)).await {
+        Ok(response) => response,
+        Err(_elapsed) => {
+            let mut response = axum::response::Response::new(axum::body::Body::empty());
+            *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+            response
+        }
+    }
 }
 
 pub(crate) async fn healthz() -> ([(HeaderName, &'static str); 2], &'static str) {
