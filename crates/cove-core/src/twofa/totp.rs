@@ -53,7 +53,7 @@ pub(crate) fn matching_step(secret: &[u8], code: &str, now_step: i64, last_step:
         return None;
     }
     let mut found = None;
-    for step in (now_step - SKEW_STEPS)..=(now_step + SKEW_STEPS) {
+    for step in now_step.saturating_sub(SKEW_STEPS)..=now_step.saturating_add(SKEW_STEPS) {
         let expected = code_at(secret, step);
         let equal: bool = expected.as_bytes().ct_eq(code.as_bytes()).into();
         if equal && step > last_step {

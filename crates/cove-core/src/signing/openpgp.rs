@@ -435,8 +435,8 @@ impl SigPacket {
             issuer_id: None,
             issuer_fpr: None,
         };
-        sig.subpackets(hashed)?;
-        sig.subpackets(unhashed)?;
+        sig.subpackets(hashed, true)?;
+        sig.subpackets(unhashed, false)?;
         match algorithm {
             1..=3 => sig.mpis.push(r.mpi()?.0.to_vec()),
             19 | 22 => {
@@ -449,7 +449,10 @@ impl SigPacket {
         Ok(sig)
     }
 
-    fn subpackets(&mut self, area: &[u8]) -> Result<()> {
+    /// Reads the subpackets of one area. Only the issuer hints are taken from the unhashed area (RFC 4880
+    /// section 5.2.3.2): it is not covered by the signature, so anyone can add to it. Times, expiry, key
+    /// flags and the revocation reason count only when they are hashed.
+    fn subpackets(&mut self, area: &[u8], hashed: bool) -> Result<()> {
         let mut r = Reader::new(area);
         let mut count = 0;
         while !r.rest().is_empty() {
@@ -475,6 +478,9 @@ impl SigPacket {
             let data = r.take(len)?;
             let (kind, data) = (data[0] & 0x7f, &data[1..]);
             let be32 = |d: &[u8]| (d.len() == 4).then(|| u32::from_be_bytes([d[0], d[1], d[2], d[3]]));
+            if !hashed && !matches!(kind, 16 | 33) {
+                continue;
+            }
             match kind {
                 2 => self.created = self.created.or(be32(data)),
                 3 => self.sig_expiry = self.sig_expiry.or(be32(data)),
@@ -958,4 +964,49 @@ pub(crate) fn hex_upper(bytes: &[u8]) -> String {
 
 pub(crate) fn hex_lower(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod subpacket_tests {
+    use super::SigPacket;
+
+    /// A version 4 signature body of type 0 (EdDSA, SHA-256) with the given hashed and unhashed areas.
+    fn body(hashed: &[u8], unhashed: &[u8]) -> Vec<u8> {
+        let mut out = vec![4, 0, 22, 8];
+        out.extend_from_slice(&(hashed.len() as u16).to_be_bytes());
+        out.extend_from_slice(hashed);
+        out.extend_from_slice(&(unhashed.len() as u16).to_be_bytes());
+        out.extend_from_slice(unhashed);
+        out.extend_from_slice(&[0xab, 0xcd]);
+        // Two one-byte MPIs.
+        out.extend_from_slice(&[0, 8, 1, 0, 8, 1]);
+        out
+    }
+
+    const CREATED_2020: [u8; 6] = [5, 2, 0x5e, 0x0b, 0xe1, 0x00];
+    const CREATED_2030: [u8; 6] = [5, 2, 0x7d, 0x2b, 0x75, 0x00];
+    const KEY_FLAGS_SIGN: [u8; 3] = [2, 27, 0x02];
+    const ISSUER: [u8; 10] = [9, 16, 1, 2, 3, 4, 5, 6, 7, 8];
+
+    #[test]
+    fn times_and_flags_count_only_when_they_are_hashed() {
+        // Only the unhashed area carries them: anyone could have put them there.
+        let unhashed = [CREATED_2030.as_slice(), &KEY_FLAGS_SIGN, &[5, 9, 0, 0, 0, 1]].concat();
+        let sig = SigPacket::parse(&body(&[], &unhashed)).unwrap();
+        assert_eq!(sig.created, None);
+        assert_eq!(sig.key_flags, None);
+        assert_eq!(sig.key_expiry, None);
+    }
+
+    #[test]
+    fn a_hashed_value_is_not_overridden_by_an_unhashed_one() {
+        let sig = SigPacket::parse(&body(&CREATED_2020, &CREATED_2030)).unwrap();
+        assert_eq!(sig.created, Some(0x5e0b_e100));
+    }
+
+    #[test]
+    fn the_issuer_hint_is_read_from_the_unhashed_area() {
+        let sig = SigPacket::parse(&body(&CREATED_2020, &ISSUER)).unwrap();
+        assert_eq!(sig.issuer_id, Some([1, 2, 3, 4, 5, 6, 7, 8]));
+    }
 }

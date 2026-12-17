@@ -4,6 +4,8 @@
 
 #![allow(dead_code)]
 
+pub mod schema_args;
+
 use std::time::Duration;
 
 use cove_core::tokens::{self, CreateToken};

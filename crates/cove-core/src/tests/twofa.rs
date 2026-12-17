@@ -46,7 +46,8 @@ async fn app_code(t: &TestCtx, user: &User) -> String {
         .await
         .unwrap()
         .unwrap();
-    totp::code_at(&row.secret, totp::step_of(t.ctx.now().as_unix_millis()))
+    let secret = crate::twofa::testing::totp_secret(&t.ctx, &row.secret).await;
+    totp::code_at(&secret, totp::step_of(t.ctx.now().as_unix_millis()))
 }
 
 /// Enrols TOTP and returns the recovery codes.
@@ -213,7 +214,8 @@ async fn a_code_one_step_off_is_accepted() {
         .unwrap()
         .unwrap();
     let step = totp::step_of(t.ctx.now().as_unix_millis());
-    let late = totp::code_at(&row.secret, step - 1);
+    let secret = crate::twofa::testing::totp_secret(&t.ctx, &row.secret).await;
+    let late = totp::code_at(&secret, step - 1);
     let waiting = pending(&t, "alice").await;
     sessions::complete_second_factor(
         &t.ctx,
@@ -227,7 +229,7 @@ async fn a_code_one_step_off_is_accepted() {
     .unwrap();
     // Two steps off is too far.
     let waiting = pending(&t, "alice").await;
-    let far = totp::code_at(&row.secret, step + 3);
+    let far = totp::code_at(&secret, step + 3);
     let refused = sessions::complete_second_factor(
         &t.ctx,
         waiting.secret.expose(),
@@ -966,5 +968,68 @@ async fn second_factor_failures_are_logged_backed_off_and_enrolment_is_recorded(
     assert!(
         kinds.iter().any(|(k, _)| *k == "user.two_factor_enabled"),
         "{kinds:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_totp_secret_is_sealed_at_rest() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    let enrolment = twofa::begin_totp(&t.ctx, &actor).await.unwrap();
+    let row = cove_store::twofa::get_totp(t.store.reader(), alice.id)
+        .await
+        .unwrap()
+        .unwrap();
+    // Sealed text, not the 20 raw bytes, and nothing of the secret in it.
+    assert!(row.secret.starts_with(b"enc:v1:"), "{:?}", row.secret);
+    let raw = crate::twofa::testing::totp_secret(&t.ctx, &row.secret).await;
+    assert_eq!(raw.len(), 20);
+    assert_eq!(totp::base32(&raw), enrolment.secret);
+    assert!(!row.secret.windows(raw.len()).any(|w| w == raw.as_slice()));
+    // Enrolment goes on with the sealed value: the page can show it again, a code confirms it.
+    let again = twofa::pending_totp(&t.ctx, &actor).await.unwrap().unwrap();
+    assert_eq!(again.secret, enrolment.secret);
+    let code = app_code(&t, &alice).await;
+    twofa::confirm_totp(&t.ctx, &actor, &code).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_secret_from_before_sealing_still_works_and_is_sealed_on_use() {
+    let t = TestCtx::new().await;
+    let (alice, actor) = user(&t, "alice").await;
+    enrol(&t, &alice, &actor).await;
+    // Put the row back into the legacy form: the 20 raw bytes.
+    let row = cove_store::twofa::get_totp(t.store.reader(), alice.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let raw = crate::twofa::testing::totp_secret(&t.ctx, &row.secret).await;
+    let mut tx = t.store.write().await.unwrap();
+    cove_store::twofa::replace_totp_secret(&mut tx, alice.id, &raw)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    t.clock.advance(Duration::from_secs(60));
+    let code = totp::code_at(&raw, totp::step_of(t.ctx.now().as_unix_millis()));
+    let waiting = pending(&t, "alice").await;
+    sessions::complete_second_factor(
+        &t.ctx,
+        waiting.secret.expose(),
+        SecondFactorAnswer::Code(code),
+        client(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let after = cove_store::twofa::get_totp(t.store.reader(), alice.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(after.secret.starts_with(b"enc:v1:"), "sealed after the first use");
+    assert_eq!(
+        crate::twofa::testing::totp_secret(&t.ctx, &after.secret).await,
+        raw
     );
 }

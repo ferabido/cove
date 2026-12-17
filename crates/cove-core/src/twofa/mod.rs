@@ -37,7 +37,7 @@
 //! to their security settings after sign-in. Whether both the user's own second factor and that policy also
 //! apply to sign-ins through authentication sources is the setting `two_factor_external` ([`applies_to`]).
 
-mod cbor;
+pub(crate) mod cbor;
 mod policy;
 pub(crate) mod totp;
 pub(crate) mod webauthn;
@@ -55,6 +55,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::actor::Actor;
+use crate::auth_sources::secrets as sealing;
 use crate::ctx::Ctx;
 use crate::error::{Error, Validation, codes};
 use crate::events::{Event, TwoFactorChange};
@@ -368,10 +369,38 @@ async fn store_new_recovery_codes(
     Ok(RecoveryCodes(codes))
 }
 
+/// What a sealed TOTP secret is bound to: a value sealed for another purpose does not open here.
+const TOTP_AAD: &[u8] = b"rgit-cove totp secret v1";
+
+/// The stored form of a TOTP secret: sealed with the instance key as text (`enc:v1:...`).
+fn seal_totp(key: &[u8; 32], secret: &[u8]) -> Result<Vec<u8>, Error> {
+    let text = Base64UrlUnpadded::encode_string(secret);
+    Ok(sealing::seal_for(key, TOTP_AAD, &text)?.into_bytes())
+}
+
+/// The secret of a stored row: opened when sealed; rows from before sealing hold the 20 raw bytes (they are
+/// sealed at the next successful use). `None` when the value does not open (instance key changed).
+pub(crate) fn open_totp(key: &[u8; 32], stored: &[u8]) -> Option<Vec<u8>> {
+    match std::str::from_utf8(stored) {
+        Ok(text) if sealing::is_sealed(text) => {
+            let encoded = sealing::open_for(key, TOTP_AAD, text).ok()?;
+            Base64UrlUnpadded::decode_vec(&encoded).ok()
+        }
+        _ => Some(stored.to_vec()),
+    }
+}
+
+/// Whether a stored secret is in the legacy, unsealed form.
+fn is_unsealed(stored: &[u8]) -> bool {
+    !std::str::from_utf8(stored).is_ok_and(sealing::is_sealed)
+}
+
 /// Checks a TOTP or recovery code for `user` and, when it is good, uses it up (the TOTP step is recorded, the
-/// recovery code marked) in `tx`. `false` for a wrong, replayed or used code.
+/// recovery code marked) in `tx`. `false` for a wrong, replayed or used code. `key` is the instance key
+/// (fetched before the transaction: making it needs the writer).
 async fn consume_code(
     tx: &mut cove_store::WriteTx,
+    key: &[u8; 32],
     user: UserId,
     code: &str,
     now: Timestamp,
@@ -385,10 +414,17 @@ async fn consume_code(
             return Ok(false);
         }
         let step = totp::step_of(now.as_unix_millis());
-        let Some(accepted) = totp::matching_step(&row.secret, &code, step, row.last_step) else {
+        let Some(secret) = open_totp(key, &row.secret) else {
             return Ok(false);
         };
-        return Ok(store::advance_totp_step(tx, user, accepted).await?);
+        let Some(accepted) = totp::matching_step(&secret, &code, step, row.last_step) else {
+            return Ok(false);
+        };
+        let fresh = store::advance_totp_step(tx, user, accepted).await?;
+        if fresh && is_unsealed(&row.secret) {
+            store::replace_totp_secret(tx, user, &seal_totp(key, &secret)?).await?;
+        }
+        return Ok(fresh);
     }
     if code.len() == 10 && code.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Ok(store::use_recovery_code(tx, user, &recovery_hash(&code), now).await?);
@@ -467,6 +503,11 @@ pub async fn status(ctx: &Ctx, actor: &Actor) -> Result<TwoFactorStatus, Error> 
 // ---------------------------------------------------------------------------------------------------
 // TOTP enrolment
 
+/// The instance key, for sealing and opening TOTP secrets.
+async fn totp_key(ctx: &Ctx) -> Result<[u8; 32], Error> {
+    sealing::instance_key(ctx).await
+}
+
 async fn enrolment_of(ctx: &Ctx, user: UserId, secret: &[u8]) -> Result<TotpEnrolment, Error> {
     let account = users::get_user(ctx, &Actor::System, UserRef::Id(user)).await?;
     let label = account
@@ -486,8 +527,9 @@ async fn enrolment_of(ctx: &Ctx, user: UserId, secret: &[u8]) -> Result<TotpEnro
 pub async fn begin_totp(ctx: &Ctx, actor: &Actor) -> Result<TotpEnrolment, Error> {
     let user = policy::own(actor)?;
     let secret = random_bytes::<{ totp::SECRET_BYTES }>()?;
+    let sealed = seal_totp(&totp_key(ctx).await?, &secret)?;
     let mut tx = ctx.store().write().await?;
-    if !store::put_pending_totp(&mut tx, user, &secret, ctx.now()).await? {
+    if !store::put_pending_totp(&mut tx, user, &sealed, ctx.now()).await? {
         return Err(Error::conflict(codes::TOTP_ENABLED));
     }
     tx.commit().await?;
@@ -500,7 +542,10 @@ pub async fn begin_totp(ctx: &Ctx, actor: &Actor) -> Result<TotpEnrolment, Error
 pub async fn pending_totp(ctx: &Ctx, actor: &Actor) -> Result<Option<TotpEnrolment>, Error> {
     let user = policy::own(actor)?;
     match store::get_totp(ctx.store().reader(), user).await? {
-        Some(row) if row.confirmed_at.is_none() => Ok(Some(enrolment_of(ctx, user, &row.secret).await?)),
+        Some(row) if row.confirmed_at.is_none() => {
+            let secret = open_totp(&totp_key(ctx).await?, &row.secret).ok_or(Error::Internal)?;
+            Ok(Some(enrolment_of(ctx, user, &secret).await?))
+        }
         _ => Ok(None),
     }
 }
@@ -513,6 +558,7 @@ pub async fn pending_totp(ctx: &Ctx, actor: &Actor) -> Result<Option<TotpEnrolme
 pub async fn confirm_totp(ctx: &Ctx, actor: &Actor, code: &str) -> Result<RecoveryCodes, Error> {
     let user = policy::own(actor)?;
     throttle_check(ctx, user, None)?;
+    let key = totp_key(ctx).await?;
     let mut uow = ctx.write(actor).await?;
     let row = store::get_totp(uow.tx(), user).await?.ok_or(Error::NotFound)?;
     if row.confirmed_at.is_some() {
@@ -520,7 +566,8 @@ pub async fn confirm_totp(ctx: &Ctx, actor: &Actor, code: &str) -> Result<Recove
     }
     let now = ctx.now();
     let code = totp::normalize(code);
-    let Some(step) = totp::matching_step(&row.secret, &code, totp::step_of(now.as_unix_millis()), 0) else {
+    let secret = open_totp(&key, &row.secret).ok_or(Error::Internal)?;
+    let Some(step) = totp::matching_step(&secret, &code, totp::step_of(now.as_unix_millis()), 0) else {
         drop(uow);
         ctx.sign_ins().failed(&throttle_key(user), None, now);
         return Err(Error::invalid("code", codes::INCORRECT));
@@ -547,8 +594,9 @@ async fn check_password_and_code(
     let password_ok = users::verify_password(ctx, user, password).await?;
     let mut code_ok = true;
     if let (Some(code), true) = (code, password_ok) {
+        let key = totp_key(ctx).await?;
         let mut tx = ctx.store().write().await?;
-        code_ok = consume_code(&mut tx, user, code, ctx.now()).await?;
+        code_ok = consume_code(&mut tx, &key, user, code, ctx.now()).await?;
         if code_ok {
             tx.commit().await?;
         }
@@ -715,8 +763,9 @@ pub(crate) async fn answer_challenge(
     throttle_check(ctx, user, client)?;
     let accepted = match &answer {
         SecondFactorAnswer::Code(code) => {
+            let key = totp_key(ctx).await?;
             let mut tx = ctx.store().write().await?;
-            let ok = consume_code(&mut tx, user, code, now).await?;
+            let ok = consume_code(&mut tx, &key, user, code, now).await?;
             if ok {
                 store::delete_challenge(&mut tx, row.id).await?;
                 tx.commit().await?;
@@ -1133,6 +1182,12 @@ pub(crate) mod testing {
     use sha2::{Digest, Sha256};
 
     use super::webauthn::b64;
+
+    /// The unsealed secret of a stored TOTP row, for tests that compute the code an app would show.
+    pub(crate) async fn totp_secret(ctx: &crate::ctx::Ctx, stored: &[u8]) -> Vec<u8> {
+        let key = super::totp_key(ctx).await.unwrap();
+        super::open_totp(&key, stored).unwrap()
+    }
 
     pub(crate) struct Authenticator {
         key: EcdsaKeyPair,
