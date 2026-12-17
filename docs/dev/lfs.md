@@ -71,3 +71,24 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
   object store's own cleanup then frees bytes no repository holds. rgit has no call that enumerates all
   stored objects of an existing repository, so reachability from refs is the definition of "referenced".
 - **Forks** copy the parent's object rows (`cove_store::lfs::copy_all`).
+
+## LFS in imports, mirrors and archives (E19.5)
+
+- **Remote LFS server.** For an `http(s)` remote the LFS endpoint is `<url>.git/info/lfs` (the git-lfs
+  rule), with the credentials of the import or mirror. The HTTP is the trait `cove_core::lfs::LfsTransfer`
+  (`CtxBuilder::lfs_transfer`); `rgit-cove` implements it on the webhook sender, so the same address guard
+  applies (`webhooks.allowed_hosts`), nothing follows redirects and no proxy is used. Downloads go through a
+  staging file and are hashed against the oid before the object is recorded.
+- **Import and pull mirror:** after the commits arrive, `RepoStorage::lfs_pointers` collects the pointers
+  of all refs; objects the repository does not hold are fetched (batch `download`, basic transfer). The scan
+  covers the whole history on every pull (trees and blobs seen once): cost grows with the history, not with
+  the change.
+- **Push mirror:** before the refs are pushed, the objects the repository holds and the remote lacks are
+  uploaded (batch `upload`, `PUT`, `verify`).
+- A failure of one object is logged and does not fail the import or synchronisation; the next one retries.
+  SSH remotes carry no LFS objects (the server does not speak `git-lfs-authenticate` as a client).
+- **Archives:** the instance setting `lfs.archive_include` (off by default) makes `.tar` and `.tar.gz`
+  archives carry the content of files whose object the repository holds. The library's archive is written
+  first and rewritten entry by entry (`lfs/archive.rs`); `.zip` archives keep the pointers (no zip writer,
+  and rgit's archive call has no content filter). The cache key includes the setting.
+- **Tests:** `crates/cove-test/tests/lfs_mirrors.rs` runs a second server as the remote LFS server.

@@ -401,6 +401,15 @@ pub async fn push_now(ctx: &Ctx, mirror: i64, reason: Reason) -> Result<Option<S
                 seen_host_key: seen.clone(),
             })
         };
+        // The Git LFS objects first, so the remote can resolve the pointers as soon as it has the commits
+        // (E19.5); a failure is logged, not the mirror's.
+        crate::lfs::push_before_transfer(
+            ctx,
+            row.repository_id,
+            &row.remote_url,
+            auth.as_ref().map(|a| (a.username.as_str(), a.password.as_str())),
+        )
+        .await;
         let remote = cove_git::Remote {
             url: row.remote_url.clone(),
             auth,

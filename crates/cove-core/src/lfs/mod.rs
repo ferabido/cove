@@ -14,15 +14,18 @@
 //!   tokens. An object that does not fit is answered per object (413), the rest of the batch goes on.
 //! - **Cleanup.** The object store's cleanup job keeps every object some repository has a row for.
 
+mod archive;
 mod batch;
 mod cleanup;
 mod locks;
 mod objects;
 mod pointer;
+mod remote;
 mod tokens;
 
 use std::time::Duration;
 
+pub(crate) use archive::include_in_tar;
 pub use batch::{BatchPlan, BatchRequest, ObjectAction, ObjectSpec, PlannedObject, batch};
 pub use cleanup::{CLEANUP_JOB, CleanupReport, GRACE, cleanup_objects, cleanup_older_than};
 pub use locks::{
@@ -34,8 +37,10 @@ pub use objects::{
     LfsObject, LfsSummary, ObjectDownload, ObjectUpload, begin_upload, list_objects, open_object,
     remove_object, summary, verify_object,
 };
-pub(crate) use objects::{holds, open_range, read_object_prefix};
+pub(crate) use objects::{holds, open_in_repository, open_range, read_object_prefix};
 pub use pointer::{Pointer, parse_pointer, pointer_text};
+pub use remote::{LfsTransfer, Moved, TransferRequest, TransferResponse};
+pub(crate) use remote::{fetch_after_transfer, push_before_transfer};
 pub use tokens::{IssuedToken, SshAuthentication, TOKEN_PREFIX, access, authenticate, issue_token};
 
 use crate::attachments::is_key;
@@ -68,6 +73,9 @@ pub struct LfsPolicy {
     pub repository_quota_bytes: u64,
     /// How long the bearer tokens of the actions and of `git-lfs-authenticate` live.
     pub token_ttl: Duration,
+    /// Tar archives (`.tar`, `.tar.gz`) carry the content of LFS files the repository holds in place of
+    /// their pointers (E19.5). Zip archives always carry the pointers.
+    pub archive_include: bool,
 }
 
 impl Default for LfsPolicy {
@@ -77,6 +85,7 @@ impl Default for LfsPolicy {
             max_object_bytes: 0,
             repository_quota_bytes: 0,
             token_ttl: Duration::from_secs(15 * 60),
+            archive_include: false,
         }
     }
 }

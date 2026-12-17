@@ -158,6 +158,7 @@ pub async fn import_repository_with_progress(
             total: None,
         });
     }
+    let lfs_credentials = auth.clone();
     let remote = cove_git::Remote {
         url: parsed.url.clone(),
         auth,
@@ -292,6 +293,16 @@ pub async fn import_repository_with_progress(
         }
         return Err(error.into());
     }
+    // The Git LFS objects the imported commits point to (E19.5); a failure is logged, not the import's.
+    crate::lfs::fetch_after_transfer(
+        ctx,
+        id,
+        &parsed.url,
+        lfs_credentials
+            .as_ref()
+            .map(|a| (a.username.as_str(), a.password.as_str())),
+    )
+    .await;
     let granted = resolver
         .authorize(Db::Reader(ctx.store()), Some(row), Wanted::REPOSITORY)
         .await?;

@@ -84,6 +84,35 @@ impl ReqwestWebhookSender {
         Ok(addrs)
     }
 
+    /// A client that connects to exactly the addresses checked for `url` (for the LFS transfers of mirrors).
+    async fn client_for(
+        &self,
+        url: &str,
+        timeout: Duration,
+    ) -> Result<(reqwest::Client, url::Url), WebhookError> {
+        let url = url::Url::parse(url).map_err(|_| WebhookError::permanent("not a URL"))?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(WebhookError::permanent("not an http(s) URL"));
+        }
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(WebhookError::permanent("credentials in the URL"));
+        }
+        let addrs = self.resolve(&url).await?;
+        let mut builder = reqwest::Client::builder()
+            .redirect(Policy::none())
+            .no_proxy()
+            .connect_timeout(Duration::from_secs(5).min(timeout))
+            .timeout(timeout)
+            .user_agent(concat!("rgit-cove/", env!("CARGO_PKG_VERSION")));
+        if let Some(domain) = url.domain() {
+            builder = builder.resolve_to_addrs(domain, &addrs);
+        }
+        let client = builder
+            .build()
+            .map_err(|_| WebhookError::permanent("cannot make an HTTP client"))?;
+        Ok((client, url))
+    }
+
     async fn run(&self, request: WebhookRequest) -> Result<WebhookResponse, WebhookError> {
         let url = url::Url::parse(&request.url).map_err(|_| WebhookError::permanent("not a URL"))?;
         if !matches!(url.scheme(), "http" | "https") {
@@ -165,5 +194,108 @@ impl WebhookSender for ReqwestWebhookSender {
             return Err("a non-public address (webhooks.allowed_hosts)".into());
         }
         Ok(())
+    }
+}
+
+fn failed(error: &reqwest::Error) -> WebhookError {
+    WebhookError::temporary(if error.is_timeout() {
+        "timeout"
+    } else if error.is_connect() {
+        "cannot connect"
+    } else {
+        "request failed"
+    })
+}
+
+impl cove_core::lfs::LfsTransfer for ReqwestWebhookSender {
+    fn request(
+        &self,
+        request: cove_core::lfs::TransferRequest,
+    ) -> BoxFuture<'_, Result<cove_core::lfs::TransferResponse, WebhookError>> {
+        Box::pin(async move {
+            let (client, url) = self.client_for(&request.url, request.timeout).await?;
+            let method = if request.method == "GET" {
+                reqwest::Method::GET
+            } else {
+                reqwest::Method::POST
+            };
+            let mut call = client.request(method, url).body(request.body);
+            for (name, value) in &request.headers {
+                call = call.header(name, value);
+            }
+            let mut response = call.send().await.map_err(|e| failed(&e))?;
+            let status = response.status().as_u16();
+            let mut body = Vec::new();
+            while body.len() < request.max_response_bytes {
+                match response.chunk().await {
+                    Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+                    Ok(None) | Err(_) => break,
+                }
+            }
+            body.truncate(request.max_response_bytes);
+            Ok(cove_core::lfs::TransferResponse { status, body })
+        })
+    }
+
+    fn download(
+        &self,
+        url: String,
+        headers: Vec<(String, String)>,
+        destination: std::path::PathBuf,
+        max_bytes: u64,
+        timeout: Duration,
+    ) -> BoxFuture<'_, Result<(), WebhookError>> {
+        Box::pin(async move {
+            use tokio::io::AsyncWriteExt;
+            let (client, url) = self.client_for(&url, timeout).await?;
+            let mut call = client.get(url);
+            for (name, value) in &headers {
+                call = call.header(name, value);
+            }
+            let mut response = call.send().await.map_err(|e| failed(&e))?;
+            if !response.status().is_success() {
+                return Err(WebhookError::temporary(format!(
+                    "the server answered {}",
+                    response.status().as_u16()
+                )));
+            }
+            let mut file = tokio::fs::File::create(&destination)
+                .await
+                .map_err(|_| WebhookError::temporary("cannot write the file"))?;
+            let mut total = 0_u64;
+            while let Some(chunk) = response.chunk().await.map_err(|e| failed(&e))? {
+                total += chunk.len() as u64;
+                if total > max_bytes {
+                    return Err(WebhookError::permanent("the object is larger than announced"));
+                }
+                file.write_all(&chunk)
+                    .await
+                    .map_err(|_| WebhookError::temporary("cannot write the file"))?;
+            }
+            file.flush()
+                .await
+                .map_err(|_| WebhookError::temporary("cannot write the file"))?;
+            Ok(())
+        })
+    }
+
+    fn upload(
+        &self,
+        url: String,
+        headers: Vec<(String, String)>,
+        source: cove_core::attachments::ObjectReader,
+        size: u64,
+        timeout: Duration,
+    ) -> BoxFuture<'_, Result<u16, WebhookError>> {
+        Box::pin(async move {
+            let (client, url) = self.client_for(&url, timeout).await?;
+            let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(source));
+            let mut call = client.put(url).header("Content-Length", size).body(body);
+            for (name, value) in &headers {
+                call = call.header(name, value);
+            }
+            let response = call.send().await.map_err(|e| failed(&e))?;
+            Ok(response.status().as_u16())
+        })
     }
 }

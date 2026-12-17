@@ -434,6 +434,8 @@ pub struct LfsSettings {
     pub repository_quota_mb: u64,
     /// How long the bearer tokens of LFS actions live, in seconds.
     pub token_ttl_secs: u64,
+    /// Put the content of LFS files into tar archives instead of their pointers.
+    pub archive_include: bool,
 }
 
 impl Default for LfsSettings {
@@ -443,6 +445,7 @@ impl Default for LfsSettings {
             max_object_mb: 0,
             repository_quota_mb: 0,
             token_ttl_secs: 900,
+            archive_include: false,
         }
     }
 }
@@ -456,6 +459,7 @@ impl LfsSettings {
             max_object_bytes: self.max_object_mb.saturating_mul(MEGABYTE),
             repository_quota_bytes: self.repository_quota_mb.saturating_mul(MEGABYTE),
             token_ttl: std::time::Duration::from_secs(self.token_ttl_secs.clamp(30, 24 * 3600)),
+            archive_include: self.archive_include,
         }
     }
 }
@@ -1038,6 +1042,12 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer (seconds)",
         "How long the bearer tokens in the actions of a batch response and from `git-lfs-authenticate` stay valid (30 to 86400)."
+    ),
+    key!(
+        "lfs.archive_include",
+        None,
+        "boolean",
+        "Put the content of Git LFS files the repository holds into `.tar` and `.tar.gz` archives instead of their pointer files (as Gitea's option does). `.zip` archives always contain the pointers. Off by default: an archive then stays small and is the same for every viewer."
     ),
     key!(
         "mail.enabled",

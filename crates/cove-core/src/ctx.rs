@@ -45,6 +45,7 @@ struct Inner {
     ui: UiPolicy,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+    lfs_transfer: Option<Arc<dyn crate::lfs::LfsTransfer>>,
     hook_policy: crate::hooks::HookPolicy,
     ssh_dialer: Option<Arc<dyn cove_git::SshDialer>>,
     mirror_policy: crate::mirrors::MirrorPolicy,
@@ -120,6 +121,7 @@ impl Ctx {
                 .collect(),
             external_http: None,
             webhook_sender: None,
+            lfs_transfer: None,
             hook_policy: crate::hooks::HookPolicy::default(),
             ssh_dialer: None,
             mirror_policy: crate::mirrors::MirrorPolicy::default(),
@@ -278,6 +280,11 @@ impl Ctx {
         self.inner.webhook_sender.as_ref()
     }
 
+    /// The HTTP of Git LFS transfers with other servers (E19.5), when the wiring supplies one.
+    pub(crate) fn lfs_transfer(&self) -> Option<&Arc<dyn crate::lfs::LfsTransfer>> {
+        self.inner.lfs_transfer.as_ref()
+    }
+
     /// The SSH client of push mirrors, when the wiring supplied one.
     pub(crate) fn ssh_dialer(&self) -> Option<&Arc<dyn cove_git::SshDialer>> {
         self.inner.ssh_dialer.as_ref()
@@ -384,6 +391,7 @@ pub struct CtxBuilder {
     draft_prefixes: Vec<String>,
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
+    lfs_transfer: Option<Arc<dyn crate::lfs::LfsTransfer>>,
     hook_policy: crate::hooks::HookPolicy,
     ssh_dialer: Option<Arc<dyn cove_git::SshDialer>>,
     mirror_policy: crate::mirrors::MirrorPolicy,
@@ -534,6 +542,13 @@ impl CtxBuilder {
         self
     }
 
+    /// The HTTP client of Git LFS transfers with other servers (mirrors, imports). Without one, objects are
+    /// not transferred.
+    pub fn lfs_transfer(mut self, transfer: Arc<dyn crate::lfs::LfsTransfer>) -> Self {
+        self.lfs_transfer = Some(transfer);
+        self
+    }
+
     /// The sender of webhook requests. Without one, hooks can be made but nothing is delivered (the jobs
     /// fail as permanent errors).
     pub fn webhook_sender(mut self, sender: Arc<dyn crate::hooks::WebhookSender>) -> Self {
@@ -647,6 +662,7 @@ impl CtxBuilder {
                 ui: self.ui,
                 external_http: self.external_http,
                 webhook_sender: self.webhook_sender,
+                lfs_transfer: self.lfs_transfer,
                 hook_policy: self.hook_policy,
                 ssh_dialer: self.ssh_dialer,
                 mirror_policy: self.mirror_policy,
