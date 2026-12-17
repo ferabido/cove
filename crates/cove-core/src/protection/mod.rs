@@ -88,6 +88,8 @@ pub mod codes {
     pub const STATUS_PENDING: &str = "status_pending";
     /// The head does not contain the base tip.
     pub const NOT_UP_TO_DATE: &str = "not_up_to_date";
+    /// Code owners (CODEOWNERS) of the changed files have not approved (E11.29).
+    pub const CODE_OWNER_REVIEW_REQUIRED: &str = "code_owner_review_required";
     /// A rule with this pattern exists.
     pub const RULE_EXISTS: &str = "rule_exists";
     /// The repository has the most rules a repository may have.

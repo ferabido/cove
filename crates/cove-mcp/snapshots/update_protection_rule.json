@@ -118,6 +118,10 @@
         "$ref": "#/$defs/RepositoryArg",
         "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
       },
+      "require_code_owner_reviews": {
+        "description": "See create_protection_rule.",
+        "type": "boolean"
+      },
       "require_pull_request": {
         "description": "See create_protection_rule.",
         "type": "boolean"
@@ -280,6 +284,10 @@
         "$ref": "#/$defs/AllowedView",
         "description": "Who may push directly."
       },
+      "require_code_owner_reviews": {
+        "description": "Code owners must approve before a merge.",
+        "type": "boolean"
+      },
       "require_pull_request": {
         "description": "Changes arrive through pull requests.",
         "type": "boolean"
@@ -328,6 +336,7 @@
       "required_contexts",
       "require_up_to_date",
       "enforce_admins",
+      "require_code_owner_reviews",
       "push_allow",
       "merge_allow",
       "created_at",

@@ -227,10 +227,17 @@ pub async fn update_pull_request(
         }
         changed.push("base");
     }
+    let ready_or_moved = changed.contains(&"draft") || changed.contains(&"base");
     uow.publish(Event::IssueEdited(IssueEdited::new(
         IssueChange::new(row.repository_id, row.id, row.number),
         changed,
     )));
     uow.commit().await?;
+    // The code owners are asked once the pull request is ready for review (E11.29), and again when it
+    // got a new base (the file is read from the base) or auto-merge may have become possible (E11.28).
+    if ready_or_moved {
+        super::codeowners::auto_request(ctx, current.issue.repository, current.issue.number).await;
+        super::auto_merge_after_change(ctx, vec![current.issue.id]).await;
+    }
     super::get_pull_request(ctx, actor, input.pull).await
 }

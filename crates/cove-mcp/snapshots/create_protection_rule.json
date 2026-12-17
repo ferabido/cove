@@ -142,6 +142,11 @@
         "$ref": "#/$defs/RepositoryArg",
         "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."
       },
+      "require_code_owner_reviews": {
+        "default": false,
+        "description": "Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge.",
+        "type": "boolean"
+      },
       "require_pull_request": {
         "default": false,
         "description": "Changes arrive through pull requests; direct pushes only for `push_allow`.",
@@ -307,6 +312,10 @@
         "$ref": "#/$defs/AllowedView",
         "description": "Who may push directly."
       },
+      "require_code_owner_reviews": {
+        "description": "Code owners must approve before a merge.",
+        "type": "boolean"
+      },
       "require_pull_request": {
         "description": "Changes arrive through pull requests.",
         "type": "boolean"
@@ -355,6 +364,7 @@
       "required_contexts",
       "require_up_to_date",
       "enforce_admins",
+      "require_code_owner_reviews",
       "push_allow",
       "merge_allow",
       "created_at",

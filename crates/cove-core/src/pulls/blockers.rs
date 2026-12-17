@@ -64,6 +64,13 @@ pub enum MergeBlocker {
     },
     /// The head does not contain the tip of the base branch.
     NotUpToDate,
+    /// Groups of code owners (CODEOWNERS) that cover changed files have not approved (E11.29).
+    CodeOwnerReviewRequired {
+        /// How many groups wait.
+        groups: u32,
+        /// The owners of the first groups: user names and `organization/team` names.
+        owners: Vec<String>,
+    },
 }
 
 impl MergeBlocker {
@@ -78,6 +85,7 @@ impl MergeBlocker {
             Self::StatusFailed { .. } => codes::STATUS_FAILED,
             Self::StatusPending { .. } => codes::STATUS_PENDING,
             Self::NotUpToDate => codes::NOT_UP_TO_DATE,
+            Self::CodeOwnerReviewRequired { .. } => codes::CODE_OWNER_REVIEW_REQUIRED,
         }
     }
 }
@@ -175,6 +183,33 @@ pub(crate) async fn evaluate(
         if rule.block_on_changes_requested && summary.changes_requested > 0 {
             blockers.push(MergeBlocker::ChangesRequested {
                 count: summary.changes_requested,
+            });
+        }
+    }
+
+    if rule.require_code_owner_reviews {
+        let waiting = super::codeowners::waiting_groups(
+            ctx,
+            actor,
+            repo,
+            issue,
+            base,
+            head,
+            rule.dismiss_stale_approvals,
+        )
+        .await?;
+        if !waiting.is_empty() {
+            let mut owners: Vec<String> = Vec::new();
+            for group in &waiting {
+                for name in group.users.iter().chain(group.teams.iter()) {
+                    if !owners.contains(name) && owners.len() < 10 {
+                        owners.push(name.clone());
+                    }
+                }
+            }
+            blockers.push(MergeBlocker::CodeOwnerReviewRequired {
+                groups: u32::try_from(waiting.len()).unwrap_or(u32::MAX),
+                owners,
             });
         }
     }

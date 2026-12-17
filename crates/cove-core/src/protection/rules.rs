@@ -179,6 +179,8 @@ pub struct ProtectionRule {
     pub require_up_to_date: bool,
     /// Administrators are bound as well.
     pub enforce_admins: bool,
+    /// Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge.
+    pub require_code_owner_reviews: bool,
     /// Who may push directly (branches), or change the tag (tags).
     pub push_allow: Allowed,
     /// Who may merge (branches).
@@ -223,6 +225,7 @@ impl ProtectionRule {
             restrict_merge: row.restrict_merge,
             require_up_to_date: row.require_up_to_date,
             enforce_admins: row.enforce_admins,
+            require_code_owner_reviews: row.require_code_owner_reviews,
             created_by: row.created_by,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -294,6 +297,8 @@ pub struct CreateProtectionRule {
     pub require_up_to_date: bool,
     /// See [`ProtectionRule`].
     pub enforce_admins: bool,
+    /// See [`ProtectionRule`].
+    pub require_code_owner_reviews: bool,
     /// Who may push directly (a tag rule: who may change the tag).
     pub push_allow: AllowList,
     /// Who may merge.
@@ -320,6 +325,7 @@ impl CreateProtectionRule {
             required_contexts: Vec::new(),
             require_up_to_date: false,
             enforce_admins: false,
+            require_code_owner_reviews: false,
             push_allow: AllowList::default(),
             merge_allow: AllowList::default(),
         }
@@ -357,6 +363,8 @@ pub struct UpdateProtectionRule {
     pub require_up_to_date: Option<bool>,
     /// See [`ProtectionRule`].
     pub enforce_admins: Option<bool>,
+    /// See [`ProtectionRule`].
+    pub require_code_owner_reviews: Option<bool>,
     /// Replaces the list.
     pub push_allow: Option<AllowList>,
     /// Replaces the list.
@@ -417,6 +425,7 @@ struct Settings {
     required_contexts: Vec<String>,
     require_up_to_date: bool,
     enforce_admins: bool,
+    require_code_owner_reviews: bool,
 }
 
 impl Settings {
@@ -441,6 +450,7 @@ impl Settings {
                 ("require_up_to_date", self.require_up_to_date),
                 ("required_contexts", !self.required_contexts.is_empty()),
                 ("required_approvals", self.required_approvals > 0),
+                ("require_code_owner_reviews", self.require_code_owner_reviews),
             ];
             for (field, set) in branch_only {
                 if set {
@@ -465,6 +475,7 @@ impl Settings {
             required_contexts: contexts,
             require_up_to_date: self.require_up_to_date,
             enforce_admins: self.enforce_admins,
+            require_code_owner_reviews: self.require_code_owner_reviews,
         }
     }
 }
@@ -584,6 +595,7 @@ pub async fn create_protection_rule(
         required_contexts: contexts.clone().unwrap_or_default(),
         require_up_to_date: input.require_up_to_date,
         enforce_admins: input.enforce_admins,
+        require_code_owner_reviews: input.require_code_owner_reviews,
     };
     let mut v = Validation::new();
     settings.validate(input.kind, &mut v);
@@ -666,6 +678,9 @@ pub async fn update_protection_rule(
         required_contexts: contexts.clone().unwrap_or_default(),
         require_up_to_date: input.require_up_to_date.unwrap_or(current.require_up_to_date),
         enforce_admins: input.enforce_admins.unwrap_or(current.enforce_admins),
+        require_code_owner_reviews: input
+            .require_code_owner_reviews
+            .unwrap_or(current.require_code_owner_reviews),
     };
     let mut v = Validation::new();
     settings.validate(current.kind, &mut v);

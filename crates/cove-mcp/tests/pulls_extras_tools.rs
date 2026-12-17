@@ -206,3 +206,88 @@ async fn auto_merge_waits_for_the_approval_and_the_check_and_can_be_cancelled() 
         .unwrap();
     assert_eq!(again["cancelled"], false);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn code_owners_are_listed_asked_and_enforced_by_the_protection_rule() {
+    let w = start().await;
+    w.alice
+        .call(
+            "add_collaborator",
+            json!({"repository": w.repo, "user": "bob", "role": "write"}),
+        )
+        .await
+        .unwrap();
+    w.commit(
+        "main",
+        None,
+        "Owners",
+        &[("CODEOWNERS", "# who owns what\nsrc/.* @bob\ndocs/.* @alice\n")],
+    )
+    .await;
+    w.alice
+        .call(
+            "create_protection_rule",
+            json!({"repository": w.repo, "kind": "branch", "pattern": "main",
+                   "require_code_owner_reviews": true}),
+        )
+        .await
+        .unwrap();
+    w.commit(
+        "feature",
+        Some("main"),
+        "Change",
+        &[("src/lib.rs", "pub fn f() {}\n"), ("docs/a.md", "# a\n")],
+    )
+    .await;
+    let n = w.open("feature").await;
+
+    let owners = w
+        .alice
+        .call("get_code_owners", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(owners["file"], "CODEOWNERS");
+    let groups = owners["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2, "{owners}");
+    assert_eq!(groups[0]["users"][0], "bob");
+    assert_eq!(groups[0]["state"], "waiting");
+    assert_eq!(groups[0]["files"][0]["text"], "src/lib.rs");
+    assert_eq!(groups[1]["state"], "exempt", "the author owns docs alone");
+
+    let pull = w
+        .alice
+        .call("get_pull_request", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(pull["blockers"][0]["code"], "code_owner_review_required");
+    assert_eq!(pull["blockers"][0]["owners"][0], "bob");
+
+    // Bob was asked when the pull request opened; asking again changes nothing.
+    let again = w
+        .alice
+        .call("request_code_owner_reviews", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert!(again["users"].as_array().unwrap().is_empty(), "{again}");
+
+    w.bob
+        .call(
+            "submit_review",
+            w.args(n, json!({"verdict": "approve", "body": "Mine."})),
+        )
+        .await
+        .unwrap();
+    let owners = w
+        .alice
+        .call("get_code_owners", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(owners["groups"][0]["state"], "approved");
+    assert_eq!(owners["groups"][0]["approved_by"], "bob");
+    let pull = w
+        .alice
+        .call("get_pull_request", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert!(pull["blockers"].as_array().is_none_or(Vec::is_empty), "{pull}");
+}

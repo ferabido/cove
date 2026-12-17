@@ -72,6 +72,9 @@ toml = "0.9"
 # YAML issue forms (E10.14); keeps aliases as references, so no alias bombs.
 yaml-rust2 = "0.13"
 strsim = "0.11"
+# CODEOWNERS patterns (E11.29): Gitea matches them as regular expressions; the crate has no look-around or
+# back-references, so a pattern cannot run away (a size limit is set where they are compiled).
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 # Form bodies of the sign-in pages and the CSRF check (already in the tree through axum and reqwest).
 serde_urlencoded = "0.7"
 

@@ -57,6 +57,7 @@ struct RuleForm {
     required_contexts: String,
     require_up_to_date: bool,
     enforce_admins: bool,
+    require_code_owner_reviews: bool,
     push_users: String,
     push_teams: String,
     push_write: bool,
@@ -83,6 +84,7 @@ impl RuleForm {
             required_contexts: String::new(),
             require_up_to_date: false,
             enforce_admins: false,
+            require_code_owner_reviews: false,
             push_users: String::new(),
             push_teams: String::new(),
             push_write: false,
@@ -110,6 +112,7 @@ impl RuleForm {
             required_contexts: rule.required_contexts.join("\n"),
             require_up_to_date: rule.require_up_to_date,
             enforce_admins: rule.enforce_admins,
+            require_code_owner_reviews: rule.require_code_owner_reviews,
             push_users: join(rule.push_allow.users.iter().map(|u| u.name.as_str()).collect()),
             push_teams: join(rule.push_allow.teams.iter().map(|t| t.name.as_str()).collect()),
             push_write: rule.push_allow.roles.contains(&AllowRole::Write),
@@ -140,6 +143,7 @@ impl RuleForm {
             required_contexts: fields.raw("required_contexts").to_owned(),
             require_up_to_date: fields.on("require_up_to_date"),
             enforce_admins: fields.on("enforce_admins"),
+            require_code_owner_reviews: fields.on("require_code_owner_reviews"),
             push_users: fields.raw("push_users").to_owned(),
             push_teams: fields.raw("push_teams").to_owned(),
             push_write: fields.on("push_write"),
@@ -231,6 +235,7 @@ fn summary(rule: &ProtectionRule) -> Vec<String> {
     add(rule.allow_deletion, "prot.s_allow_deletion");
     add(rule.restrict_merge, "prot.s_restrict_merge");
     add(rule.require_up_to_date, "prot.s_require_up_to_date");
+    add(rule.require_code_owner_reviews, "prot.s_code_owners");
     add(rule.enforce_admins, "prot.s_enforce_admins");
     if rule.required_approvals > 0 {
         parts.push(i18n::tf(
@@ -387,6 +392,7 @@ async fn create(
         input.required_contexts = form.contexts();
         input.require_up_to_date = form.require_up_to_date;
         input.enforce_admins = form.enforce_admins;
+        input.require_code_owner_reviews = form.require_code_owner_reviews;
         input.push_allow = form.push_allow();
         input.merge_allow = form.merge_allow();
         protection::create_protection_rule(&ctx, user.actor(), input).await
@@ -491,6 +497,7 @@ async fn edit(
             required_contexts: Some(form.contexts()),
             require_up_to_date: Some(form.require_up_to_date),
             enforce_admins: Some(form.enforce_admins),
+            require_code_owner_reviews: Some(form.require_code_owner_reviews),
             push_allow: Some(form.push_allow()),
             merge_allow: Some(form.merge_allow()),
         };

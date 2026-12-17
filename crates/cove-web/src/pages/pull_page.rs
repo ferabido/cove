@@ -701,6 +701,9 @@ fn protection_blocker(found: &pulls::MergeBlocker) -> Blocker {
         B::StatusFailed { context, .. } => i18n::tf("pulls.blocker_status_failed", "context", context),
         B::StatusPending { context, .. } => i18n::tf("pulls.blocker_status_pending", "context", context),
         B::NotUpToDate => i18n::t("pulls.blocker_not_up_to_date").into_owned(),
+        B::CodeOwnerReviewRequired { owners, .. } => {
+            i18n::tf("pulls.blocker_code_owners", "owners", &owners.join(", "))
+        }
         _ => i18n::t("pulls.blocker_merge_restricted").into_owned(),
     };
     Blocker {

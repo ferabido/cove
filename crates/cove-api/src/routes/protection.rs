@@ -295,6 +295,7 @@ async fn edit(
             required_contexts: contexts,
             require_up_to_date: input.block_on_outdated_branch,
             enforce_admins: input.block_admin_merge_override,
+            require_code_owner_reviews: None,
             push_allow: input.push_list(),
             merge_allow: input.merge_list(),
         },

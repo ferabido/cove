@@ -65,8 +65,12 @@ pub(crate) async fn track_push(ctx: &Ctx, actor: &Actor, repo: RepoId, refs: &[P
     };
     let mut touched = Vec::new();
     for pull in pulls {
-        if let Err(e) = sync_one(ctx, actor, repo, &pull).await {
-            tracing::error!(repo = %repo, number = pull.number, error = %e, "cannot track a pull request");
+        match sync_one(ctx, actor, repo, &pull).await {
+            Ok(true) => super::codeowners::auto_request(ctx, repo, pull.number).await,
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!(repo = %repo, number = pull.number, error = %e, "cannot track a pull request");
+            }
         }
         touched.push(pull.pull.issue_id);
     }

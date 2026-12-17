@@ -35,4 +35,5 @@
 <label class="checkbox"><input type="checkbox" name="merge_admin" value="1"{% if form.merge_admin %} checked{% endif %}> {{ crate::i18n::t("prot.role_admin") }}</label>
 {%- if let Some(error) = errors.get("merge_allow") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
 </fieldset>
+<div class="field"><label class="checkbox"><input type="checkbox" name="require_code_owner_reviews" value="1"{% if form.require_code_owner_reviews %} checked{% endif %}> {{ crate::i18n::t("prot.require_code_owner_reviews") }}</label></div>
 <div class="field"><label class="checkbox"><input type="checkbox" name="enforce_admins" value="1"{% if form.enforce_admins %} checked{% endif %}> {{ crate::i18n::t("prot.enforce_admins") }}</label></div>
