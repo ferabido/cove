@@ -98,6 +98,7 @@
 <div class="box-body blocker" data-code="{{ blocker.code }}" id="blocker-{{ blocker.code }}">{{ m::icon("circle-alert") }} <span>{{ blocker.text }}</span>
 {%- if blocker.code == "conflicts" %}
 <ul class="conflict-files" id="conflict-files">{% for f in b.conflicts %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+{%- if b.can_resolve %}<a class="btn btn-sm" id="resolve-conflicts-link" href="{{ b.base }}/conflicts">{{ crate::i18n::t("pulls.resolve_conflicts") }}</a>{% endif %}
 {%- endif %}
 {%- if blocker.code == "draft" && b.can_draft %}
 <form method="post" action="{{ b.base }}/draft" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ready"><button class="btn btn-sm btn-primary" type="submit" id="ready-for-review">{{ crate::i18n::t("pulls.ready_for_review") }}</button></form>

@@ -497,3 +497,90 @@ async fn a_change_is_proposed_through_a_fork_and_maintainers_may_edit_it() {
         .unwrap_err();
     assert_eq!(refused["code"], "forbidden", "{refused}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_conflicted_files_are_listed_and_resolved() {
+    let w = start().await;
+    w.commit(
+        "feature",
+        Some("main"),
+        "Feature edits",
+        &[
+            ("README.md", "# feature\n"),
+            ("src/lib.rs", "one\nFEATURE\nthree\n"),
+        ],
+    )
+    .await;
+    let n = w.open("feature").await;
+    w.commit(
+        "main",
+        None,
+        "Main edits",
+        &[("README.md", "# main\n"), ("src/lib.rs", "one\nMAIN\nthree\n")],
+    )
+    .await;
+    let found = w
+        .alice
+        .call("get_merge_conflicts", w.args(n, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(found["total"], 2, "{found}");
+    let files = found["files"].as_array().unwrap();
+    assert_eq!(files[0]["path"], "README.md");
+    assert!(
+        files[1]["merged"]["text"].as_str().unwrap().contains("<<<<<<<"),
+        "{found}"
+    );
+    let head = found["head"].as_str().unwrap().to_owned();
+
+    // One resolution is not enough.
+    let partial = w
+        .alice
+        .call(
+            "resolve_conflicts",
+            w.args(
+                n,
+                json!({"expected_head": head, "files": [{"path": "README.md", "choice": "base"}]}),
+            ),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(partial["code"], "conflict", "{partial}");
+    // Somebody without write access cannot.
+    let refused = w
+        .bob
+        .call(
+            "resolve_conflicts",
+            w.args(n, json!({"files": [{"path": "README.md", "choice": "base"}]})),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        ["forbidden", "not_found"].contains(&refused["code"].as_str().unwrap()),
+        "{refused}"
+    );
+
+    let done = w
+        .alice
+        .call(
+            "resolve_conflicts",
+            w.args(
+                n,
+                json!({"expected_head": head, "files": [
+                    {"path": "README.md", "choice": "base"},
+                    {"path": "src/lib.rs", "choice": "content", "content": "one\nBOTH\nthree\n"}]}),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(done["files"], 2, "{done}");
+    let read = |path: &str| json!({"repository": w.repo, "path": path, "rev": "feature"});
+    assert_eq!(
+        w.alice.call("read_file", read("src/lib.rs")).await.unwrap()["content"]["text"],
+        "one\nBOTH\nthree\n"
+    );
+    assert_eq!(
+        w.alice.call("read_file", read("README.md")).await.unwrap()["content"]["text"],
+        "# main\n"
+    );
+}

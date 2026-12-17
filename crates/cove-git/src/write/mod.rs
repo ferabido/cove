@@ -21,6 +21,7 @@ mod merge;
 mod patch;
 mod pick;
 mod refs;
+mod resolve;
 
 pub use commit::{
     ChangeKind, ChangedFile, CommitFiles, Committed, ConflictKind, Content, Expect, FileChange, FileMode,
@@ -32,6 +33,9 @@ pub use patch::{
 };
 pub use pick::{PickCommit, PickKind, Picked};
 pub use refs::{Annotation, CreateBranch, CreateTag, DeleteRef, RefChanged, RenameBranch};
+pub use resolve::{
+    ConflictSide, ConflictedFile, MAX_SIDE_BYTES, MergeConflicts, Resolution, ResolveConflicts, Resolved,
+};
 
 use crate::{GitError, ObjectId};
 

@@ -90,6 +90,10 @@ pub(crate) fn routes() -> Router<Ctx> {
             "/{owner}/{repo}/pulls/{number}/maintainer-edits",
             post(maintainer_edits),
         )
+        .route(
+            "/{owner}/{repo}/pulls/{number}/conflicts",
+            get(conflicts_page).post(resolve_conflicts),
+        )
         .route("/{owner}/{repo}/pulls/{number}/auto-merge", post(auto_merge))
         .route(
             "/{owner}/{repo}/pulls/{number}/auto-merge/cancel",
@@ -601,6 +605,8 @@ pub(crate) struct MergeBox {
     pub(crate) can_auto_merge: bool,
     /// The schedule, when the pull request has one.
     pub(crate) auto_merge: Option<AutoMergeNote>,
+    /// The viewer may resolve the conflicts in the browser (E11.35): a writer, a pull request inside one repository.
+    pub(crate) can_resolve: bool,
     /// For an open pull request from a fork the viewer may switch maintainer edits of: the current state
     /// (E11.32).
     pub(crate) maintainer_toggle: Option<bool>,
@@ -838,6 +844,7 @@ pub(crate) fn merge_box(
                 Mergeability::Conflict { .. } | Mergeability::Unrelated | Mergeability::Unavailable
             ),
         auto_merge: pull.auto_merge.as_ref().map(auto_merge_note),
+        can_resolve: open && rights.can_merge && pull.head_repository.is_none(),
         maintainer_toggle: (open && rights.can_triage && pull.head_repository.is_some())
             .then_some(pull.allow_maintainer_edits),
         can_revert: pull.pull_state == PullState::Merged && rights.can_merge && !header.archived,
@@ -1374,4 +1381,145 @@ async fn commits_tab(
         shell,
         repo: header,
     })
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Resolving conflicts (E11.35)
+
+/// One conflicted file of the resolver.
+struct ConflictView {
+    path: String,
+    binary: bool,
+    head_deleted: bool,
+    base_deleted: bool,
+    /// What the text box starts with: the merge's attempt with conflict markers.
+    edit: String,
+}
+
+#[derive(Template)]
+#[template(path = "pages/pulls/conflicts.html")]
+struct ConflictsPage {
+    shell: Shell,
+    repo: RepoHeader,
+    head: HeadView,
+    title: String,
+    action: String,
+    /// The head tip the page is about.
+    head_tip: String,
+    files: Vec<ConflictView>,
+    /// Why there is nothing to resolve (a code), or the reason the page cannot be used.
+    note: Option<String>,
+}
+
+async fn conflicts_page(
+    State(ctx): State<Ctx>,
+    viewer: Viewer,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let Some(number) = parse_number(&number) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let mut header = match repo_header::load(&ctx, &viewer, &owner, &name, "pulls", &path).await {
+        Ok(header) => header,
+        Err(response) => return response,
+    };
+    header.active = "pulls";
+    if !header.can_write || header.archived {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let reference = pull_ref(&owner, &name, number);
+    let pull = match pulls::get_pull_request(&ctx, viewer.actor(), reference.clone()).await {
+        Ok(pull) => pull,
+        Err(error) => return repo_header::failure(&error, &path),
+    };
+    let (files, head_tip, note) = match pulls::get_merge_conflicts(&ctx, viewer.actor(), reference).await {
+        Ok(found) => (
+            found
+                .files
+                .into_iter()
+                .map(|f| ConflictView {
+                    edit: f.merged.clone().or_else(|| f.head.clone()).unwrap_or_default(),
+                    path: f.path,
+                    binary: f.binary,
+                    head_deleted: f.head_deleted,
+                    base_deleted: f.base_deleted,
+                })
+                .collect(),
+            found.head,
+            None,
+        ),
+        Err(error @ cove_core::Error::Conflict { .. }) => (
+            Vec::new(),
+            String::new(),
+            Some(i18n::error_message(i18n::current(), &error)),
+        ),
+        Err(error) => return repo_header::failure(&error, &path),
+    };
+    let shell = Shell::new(&ctx, &viewer, &path, "").await;
+    render(&ConflictsPage {
+        title: i18n::tf2(
+            "issue.title",
+            "title",
+            &pull.issue.title,
+            "number",
+            &number.to_string(),
+        ),
+        head: head_view(&header, &pull, Tab::Conversation, false),
+        action: header.path(&format!("/pulls/{number}/conflicts")),
+        head_tip,
+        files,
+        note,
+        shell,
+        repo: header,
+    })
+}
+
+async fn resolve_conflicts(
+    State(ctx): State<Ctx>,
+    user: SignedInUser,
+    Path((owner, name, number)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    let (Some(number), Some(form)) = (parse_number(&number), Form::parse(&body)) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let path = path_of(&owner, &name, number);
+    let loc = Loc::new(&owner, &name, number, &path).wanting(Want::Pull);
+    let count = form.get("count").parse::<usize>().unwrap_or(0).min(1_000);
+    let mut files = Vec::new();
+    for i in 0..count {
+        let choice = match form.get(&format!("choice_{i}")) {
+            "head" => pulls::ResolutionChoice::Head,
+            "base" => pulls::ResolutionChoice::Base,
+            _ => pulls::ResolutionChoice::Content,
+        };
+        files.push(pulls::FileResolution {
+            path: form.get(&format!("path_{i}")).to_owned(),
+            choice,
+            // A browser sends the text area with CRLF line breaks.
+            content: Some(form.get(&format!("content_{i}")).replace("\r\n", "\n")),
+        });
+    }
+    let head = form.get("head").to_owned();
+    let result = pulls::resolve_conflicts(
+        &ctx,
+        user.actor(),
+        pulls::ResolveConflicts {
+            pull: pull_ref(&owner, &name, number),
+            expected_head: (!head.is_empty()).then_some(head),
+            files,
+            message: None,
+        },
+    )
+    .await;
+    finish(
+        &ctx,
+        &user,
+        &loc,
+        result.map(|_| Some("merge-box".to_owned())),
+        None,
+    )
+    .await
 }

@@ -130,6 +130,23 @@ spec!(
     WRITE_SCOPES
 );
 
+spec!(
+    GET_MERGE_CONFLICTS,
+    "get_merge_conflicts",
+    "List the conflicts of a pull request",
+    "Merge the base into the head of an open pull request (inside one repository) in memory and list the conflicted files: the ancestor's, the head's and the base's text, the merge's attempt with conflict markers (each up to 64 KiB). Pass head as expected_head to resolve_conflicts. up_to_date means nothing conflicts.",
+    Effect::Read,
+    READ_SCOPES
+);
+spec!(
+    RESOLVE_CONFLICTS,
+    "resolve_conflicts",
+    "Resolve the conflicts of a pull request",
+    "Commit a merge of the base into the head branch with one resolution for EVERY conflicted file: choice head (keep the head's text; a deleted file stays deleted), base, or content (the full text). Without a resolution for each file, or with one for a file that does not conflict, nothing happens (unresolved_conflicts). Pass expected_head from get_merge_conflicts (head_changed otherwise). Needs write access.",
+    Effect::Write { idempotent: false },
+    WRITE_SCOPES
+);
+
 /// Adds the tools.
 pub fn register(registry: &mut Registry) {
     registry
@@ -139,6 +156,8 @@ pub fn register(registry: &mut Registry) {
         .add(APPLY_SUGGESTIONS, apply_suggestions)
         .add(PROPOSE_CHANGE, propose_change)
         .add(SET_MAINTAINER_EDITS, set_maintainer_edits)
+        .add(GET_MERGE_CONFLICTS, get_merge_conflicts)
+        .add(RESOLVE_CONFLICTS, resolve_conflicts)
         .add(CHERRY_PICK_COMMIT, cherry_pick_commit)
         .add(REVERT_COMMIT, revert_commit)
         .add(REVERT_PULL_REQUEST, revert_pull_request)
@@ -799,4 +818,168 @@ async fn set_maintainer_edits(call: ToolCall, input: SetMaintainerEditsInput) ->
     .await
     .map_err(tool_error)?;
     view(&call, pull).await
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Conflict resolution (E11.35)
+
+/// The most bytes of one side returned.
+const SIDE_BYTES: usize = 64 * 1024;
+
+/// One conflicted file.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ConflictFileView {
+    /// The path.
+    pub path: String,
+    /// Binary or too large to show: only head and base can be chosen.
+    #[serde(skip_serializing_if = "is_false")]
+    pub binary: bool,
+    /// The head deleted the file.
+    #[serde(skip_serializing_if = "is_false")]
+    pub head_deleted: bool,
+    /// The base deleted the file.
+    #[serde(skip_serializing_if = "is_false")]
+    pub base_deleted: bool,
+    /// The common ancestor's text (user content).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ancestor: Option<Untrusted>,
+    /// The head's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<Untrusted>,
+    /// The base's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<Untrusted>,
+    /// The merge's attempt with conflict markers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merged: Option<Untrusted>,
+}
+
+/// Output of `get_merge_conflicts`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct MergeConflictsOutput {
+    /// The head tip: pass it as `expected_head`.
+    pub head: String,
+    /// The base tip that was looked at.
+    pub base: String,
+    /// How many files conflict.
+    pub total: u64,
+    /// The files (at most 1000).
+    pub files: Vec<ConflictFileView>,
+}
+
+impl ToolOutput for MergeConflictsOutput {}
+
+async fn get_merge_conflicts(call: ToolCall, input: PullRefInput) -> Result<MergeConflictsOutput, ToolError> {
+    let found =
+        pulls::get_merge_conflicts(call.ctx(), call.actor(), pull_ref(input.repository, input.number))
+            .await
+            .map_err(tool_error)?;
+    let text = |t: Option<String>| t.as_deref().map(|t| Untrusted::bounded(t, SIDE_BYTES));
+    Ok(MergeConflictsOutput {
+        head: found.head,
+        base: found.base,
+        total: found.total,
+        files: found
+            .files
+            .into_iter()
+            .map(|f| ConflictFileView {
+                path: f.path,
+                binary: f.binary,
+                head_deleted: f.head_deleted,
+                base_deleted: f.base_deleted,
+                ancestor: text(f.ancestor),
+                head: text(f.head),
+                base: text(f.base),
+                merged: text(f.merged),
+            })
+            .collect(),
+    })
+}
+
+/// The choice for one file.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FileResolutionInput {
+    /// The path of the conflicted file.
+    pub path: String,
+    /// `head`, `base` or `content`.
+    pub choice: String,
+    /// For `content`: the complete text of the file.
+    #[serde(default)]
+    pub content: Option<String>,
+}
+
+/// Input of `resolve_conflicts`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ResolveConflictsInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The pull request's number.
+    pub number: i64,
+    /// One entry for every conflicted file.
+    pub files: Vec<FileResolutionInput>,
+    /// The head tip from get_merge_conflicts.
+    #[serde(default)]
+    pub expected_head: Option<String>,
+    /// The commit message; default `Merge branch '<base>' into <head>`.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Output of `resolve_conflicts`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ResolveConflictsOutput {
+    /// The merge commit, the head tip now.
+    pub head: String,
+    /// The head tip before.
+    pub old_head: String,
+    /// The base tip that was merged.
+    pub base: String,
+    /// How many files were resolved.
+    pub files: u64,
+}
+
+impl ToolOutput for ResolveConflictsOutput {}
+
+async fn resolve_conflicts(
+    call: ToolCall,
+    input: ResolveConflictsInput,
+) -> Result<ResolveConflictsOutput, ToolError> {
+    let files = input
+        .files
+        .into_iter()
+        .map(|f| {
+            let choice = match f.choice.as_str() {
+                "head" => pulls::ResolutionChoice::Head,
+                "base" => pulls::ResolutionChoice::Base,
+                "content" => pulls::ResolutionChoice::Content,
+                _ => {
+                    return Err(ToolError::invalid("files", "invalid")
+                        .with_message("choice is head, base or content"));
+                }
+            };
+            Ok(pulls::FileResolution {
+                path: f.path,
+                choice,
+                content: f.content,
+            })
+        })
+        .collect::<Result<Vec<_>, ToolError>>()?;
+    let done = pulls::resolve_conflicts(
+        call.ctx(),
+        call.actor(),
+        pulls::ResolveConflicts {
+            pull: pull_ref(input.repository, input.number),
+            expected_head: input.expected_head,
+            files,
+            message: input.message,
+        },
+    )
+    .await
+    .map_err(tool_error)?;
+    Ok(ResolveConflictsOutput {
+        head: done.head,
+        old_head: done.old_head,
+        base: done.base,
+        files: done.files,
+    })
 }

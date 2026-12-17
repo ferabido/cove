@@ -360,6 +360,21 @@ commit (mainline 1 for a merge-style merge, none for squash and rebase results) 
 and the body `Reverts #<n>.`. Tools `cherry_pick_commit`, `revert_commit`, `revert_pull_request`; the web has a
 Revert button on a merged pull request and a "Cherry-pick or revert" form on the commit page (writers only).
 
+## Conflict resolution (E11.35)
+
+`pulls/conflicts.rs`, git side `cove-git/src/write/resolve.rs`. `get_merge_conflicts` merges the base into the head
+in memory (`merge_trees`, ours = head, theirs = base) and lists the conflicted files: the ancestor's, head's and
+base's text (a side over 256 KiB or not UTF-8 makes the file `binary`: head or base only) and the merge's attempt
+with conflict markers; it reads with read access. `resolve_conflicts` needs a resolution for **every** conflicted file
+(`head`, `base` or the complete `content`; a side that deleted the file deletes it) and refuses a resolution for a
+file that does not conflict (`unresolved_conflicts`), so nothing is half done. The result is a merge commit (parents
+head tip and base tip, as `update_branch` makes) on the head branch in one reference transaction with
+`expected_head` as the old value (`head_changed`), checked by the protection hook like any update of that branch and
+recorded as a push. Only pull requests inside one repository (`cross_repository` otherwise: the head branch of a fork
+is changed by pushing, and the fork may lack the base's objects). Tools `get_merge_conflicts`, `resolve_conflicts`;
+the web page `/{owner}/{repo}/pulls/{n}/conflicts` has one text box per file, filled with the merge's attempt, and
+radio buttons for the two sides; the merge box links to it for a writer.
+
 ## Merge message templates (E11.34)
 
 `pulls/merge_template.rs`. The merger reads `.gitea/default_merge_message/MERGE_TEMPLATE.md` (merge style) or
