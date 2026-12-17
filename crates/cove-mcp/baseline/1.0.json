@@ -1,0 +1,7509 @@
+{
+  "contract": 1,
+  "tools": {
+    "accept_transfer": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "organizations"
+    },
+    "add_collaborator": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "role": "RoleArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "repository_id": "integer",
+        "role": "RoleArg",
+        "updated_at": "string",
+        "user": "string",
+        "user_id": "integer"
+      },
+      "required": [
+        "repository",
+        "role",
+        "user"
+      ],
+      "toolset": "access"
+    },
+    "add_deploy_key": {
+      "effect": "write",
+      "input": {
+        "key": "string",
+        "repository": "RepositoryArg",
+        "title": "string",
+        "write": "boolean"
+      },
+      "output": {
+        "bits": "integer",
+        "created_at": "string",
+        "created_by": "integer",
+        "fingerprint": "string",
+        "id": "integer",
+        "key_type": "string",
+        "last_used_at": "string",
+        "public_key": "string",
+        "read_only": "boolean",
+        "repository_id": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "key",
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "add_email_address": {
+      "effect": "write",
+      "input": {
+        "email": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "email": "string",
+        "id": "integer",
+        "primary": "boolean",
+        "public": "boolean",
+        "verified": "boolean"
+      },
+      "required": [
+        "email"
+      ],
+      "toolset": "users"
+    },
+    "add_issue_dependency": {
+      "effect": "write",
+      "input": {
+        "blocked_by": "IssueTarget",
+        "blocks": "IssueTarget",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "blocked_by": "array<DependencyLink>",
+        "blocks": "array<DependencyLink>",
+        "hidden_blocked_by": "integer",
+        "hidden_blocks": "integer",
+        "open_blockers": "integer"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "add_project_card": {
+      "effect": "write",
+      "input": {
+        "after_card": "integer",
+        "before_card": "integer",
+        "column": "integer",
+        "number": "integer",
+        "position": "PositionArg",
+        "project": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "column": "integer",
+        "id": "integer",
+        "item": "string",
+        "number": "integer",
+        "project": "integer",
+        "repository": "string",
+        "state": "StateArg",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "project",
+        "repository"
+      ],
+      "toolset": "projects"
+    },
+    "add_project_column": {
+      "effect": "write",
+      "input": {
+        "after_column": "integer",
+        "before_column": "integer",
+        "color": "string",
+        "position": "PositionArg",
+        "project": "integer",
+        "title": "string"
+      },
+      "output": {
+        "color": "string",
+        "id": "integer",
+        "is_default": "boolean",
+        "project": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "project",
+        "title"
+      ],
+      "toolset": "projects"
+    },
+    "add_push_mirror": {
+      "effect": "write",
+      "input": {
+        "credentials": "CredentialsArg",
+        "interval_seconds": "integer",
+        "repository": "RepositoryArg",
+        "sync_on_push": "boolean",
+        "url": "string"
+      },
+      "output": {
+        "failures": "integer",
+        "has_password": "boolean",
+        "host_key": "string",
+        "id": "integer",
+        "interval_seconds": "integer",
+        "last_error": "Untrusted",
+        "last_synced_at": "string",
+        "public_key": "string",
+        "remote_url": "string",
+        "state": "MirrorStateView",
+        "sync_on_push": "boolean",
+        "username": "string"
+      },
+      "required": [
+        "repository",
+        "url"
+      ],
+      "toolset": "mirrors"
+    },
+    "add_reaction": {
+      "effect": "write",
+      "input": {
+        "comment": "integer",
+        "number": "integer",
+        "reaction": "ReactionArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "comment": "integer",
+        "issue_number": "integer",
+        "reactions": "array<ReactionView>"
+      },
+      "required": [
+        "number",
+        "reaction",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "add_review_comment": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "commit": "string",
+        "line": "integer",
+        "number": "integer",
+        "path": "string",
+        "repository": "RepositoryArg",
+        "side": "SideArg",
+        "start_line": "integer"
+      },
+      "output": {
+        "code": "Untrusted",
+        "code_first_line": "integer",
+        "comments": "array<CommentView>",
+        "id": "integer",
+        "line": "integer",
+        "outdated": "boolean",
+        "path": "string",
+        "resolved": "boolean",
+        "resolved_by": "string",
+        "side": "string",
+        "start_line": "integer"
+      },
+      "required": [
+        "body",
+        "line",
+        "number",
+        "path",
+        "repository"
+      ],
+      "toolset": "reviews"
+    },
+    "add_signing_key": {
+      "effect": "write",
+      "input": {
+        "key": "string",
+        "ssh_key": "integer",
+        "title": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "addresses": "array<AddressView>",
+        "bits": "integer",
+        "created_at": "string",
+        "fingerprint": "string",
+        "id": "integer",
+        "key_type": "string",
+        "kind": "string",
+        "ssh_key": "integer",
+        "title": "Untrusted",
+        "user_id": "integer"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "add_ssh_key": {
+      "effect": "write",
+      "input": {
+        "key": "string",
+        "title": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "bits": "integer",
+        "created_at": "string",
+        "fingerprint": "string",
+        "id": "integer",
+        "key_type": "string",
+        "last_used_at": "string",
+        "public_key": "string",
+        "title": "Untrusted",
+        "user_id": "integer"
+      },
+      "required": [
+        "key"
+      ],
+      "toolset": "users"
+    },
+    "add_team_member": {
+      "effect": "write",
+      "input": {
+        "team": "TeamArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "team_id": "integer",
+        "user": "string",
+        "user_id": "integer"
+      },
+      "required": [
+        "team",
+        "user"
+      ],
+      "toolset": "organizations"
+    },
+    "add_team_repository": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "team": "TeamArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "string",
+        "team": "string",
+        "team_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "repository",
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "adopt_repositories": {
+      "effect": "write",
+      "input": {
+        "mode": "AdoptModeArg",
+        "name": "string",
+        "owner": "string",
+        "source": "string",
+        "tree": "boolean",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "adopted": "array<string>",
+        "skipped": "array<AdoptSkippedView>"
+      },
+      "required": [
+        "source"
+      ],
+      "toolset": "admin"
+    },
+    "apply_patch": {
+      "effect": "write",
+      "input": {
+        "allow_empty": "boolean",
+        "allow_partial": "boolean",
+        "branch": "string",
+        "create_branch": "boolean",
+        "dry_run": "boolean",
+        "expected_tip": "string",
+        "message": "string",
+        "patch": "string",
+        "repository": "RepositoryArg",
+        "signoff": "boolean",
+        "start": "string",
+        "strip": "integer",
+        "three_way": "boolean"
+      },
+      "output": {
+        "applies_cleanly": "boolean",
+        "commit": "CommitView",
+        "files": "array<PatchFileView>",
+        "message": "string",
+        "status": "string"
+      },
+      "required": [
+        "branch",
+        "patch",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "apply_suggestions": {
+      "effect": "write",
+      "input": {
+        "comment_ids": "array<integer>",
+        "message": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "applied": "integer",
+        "commit": "string",
+        "files": "array<string>"
+      },
+      "required": [
+        "comment_ids",
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "approve_user": {
+      "effect": "write",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "users"
+    },
+    "archive_repository": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "blame_file": {
+      "effect": "read",
+      "input": {
+        "end_line": "integer",
+        "ignore_revs": "array<string>",
+        "ignore_whitespace": "boolean",
+        "path": "string",
+        "repository": "RepositoryArg",
+        "rev": "string",
+        "start_line": "integer"
+      },
+      "output": {
+        "commits": "array<BlameCommitView>",
+        "hint": "string",
+        "hunks": "array<BlameHunkView>",
+        "next_line": "integer",
+        "path": "string",
+        "repository": "string",
+        "revision": "RevisionView",
+        "total_lines": "integer"
+      },
+      "required": [
+        "path",
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "bulk_update_issues": {
+      "effect": "write",
+      "input": {
+        "add_assignees": "array<UserArg>",
+        "add_labels": "array<LabelArg>",
+        "add_to_project": "integer",
+        "clear_milestone": "boolean",
+        "issues": "array<IssueTarget>",
+        "milestone": "MilestoneArg",
+        "remove_assignees": "array<UserArg>",
+        "remove_from_project": "integer",
+        "remove_labels": "array<LabelArg>",
+        "state": "StateArg",
+        "state_reason": "ReasonArg"
+      },
+      "output": {
+        "applied": "integer",
+        "failed": "integer",
+        "results": "array<BulkItem>"
+      },
+      "required": [
+        "issues"
+      ],
+      "toolset": "issues"
+    },
+    "cancel_auto_merge": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "cancelled": "boolean"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "cancel_migration": {
+      "effect": "destructive",
+      "input": {
+        "migration": "integer"
+      },
+      "output": {
+        "assets": "CountView",
+        "comments": "CountView",
+        "created_at": "string",
+        "error": "Untrusted",
+        "finished_at": "string",
+        "id": "integer",
+        "issues": "CountView",
+        "labels": "CountView",
+        "milestones": "CountView",
+        "notes": "array<Untrusted>",
+        "page": "integer",
+        "pull_requests": "CountView",
+        "releases": "CountView",
+        "repository": "integer",
+        "service": "string",
+        "source": "string",
+        "state": "MigrationStateView",
+        "step": "string",
+        "users": "CountView"
+      },
+      "required": [
+        "migration"
+      ],
+      "toolset": "mirrors"
+    },
+    "cancel_transfer": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "full_name": "string",
+        "message": "string",
+        "repository_id": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "organizations"
+    },
+    "cancel_workflow_run": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "run": "integer"
+      },
+      "output": {
+        "commit": "string",
+        "created_at": "string",
+        "event": "string",
+        "failed_jobs": "array<integer>",
+        "git_ref": "string",
+        "id": "integer",
+        "jobs": "array<JobView>",
+        "needs_approval": "boolean",
+        "number": "integer",
+        "started_at": "string",
+        "status": "string",
+        "stopped_at": "string",
+        "title": "Untrusted",
+        "trigger_user_id": "integer",
+        "workflow_file": "string",
+        "workflow_name": "Untrusted"
+      },
+      "required": [
+        "repository",
+        "run"
+      ],
+      "toolset": "actions"
+    },
+    "change_repository_visibility": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "confirm",
+        "repository",
+        "visibility"
+      ],
+      "toolset": "access"
+    },
+    "check_repository_integrity": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "errors": "integer",
+        "objects": "integer",
+        "ok": "boolean",
+        "repository_id": "integer",
+        "warnings": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "admin"
+    },
+    "cherry_pick_commit": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "commit": "string",
+        "mainline": "integer",
+        "new_branch": "string",
+        "onto": "string",
+        "open_pull_request": "boolean",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "branch": "string",
+        "commit": "string",
+        "conflicts": "array<string>",
+        "message": "string",
+        "onto": "string",
+        "pull_request": "PullView",
+        "status": "string"
+      },
+      "required": [
+        "commit",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "close_pull_request": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "comment_on_issue": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "author": "string",
+        "body": "Untrusted",
+        "created_at": "string",
+        "edited_at": "string",
+        "id": "integer",
+        "issue_number": "integer"
+      },
+      "required": [
+        "body",
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "commit_files": {
+      "effect": "write",
+      "input": {
+        "allow_empty": "boolean",
+        "branch": "string",
+        "create_branch": "boolean",
+        "expected_tip": "string",
+        "files": "array<FileChangeInput>",
+        "message": "string",
+        "repository": "RepositoryArg",
+        "signoff": "boolean",
+        "start": "string"
+      },
+      "output": {
+        "commit": "CommitView",
+        "conflicts": "array<PathConflictView>",
+        "message": "string",
+        "status": "string"
+      },
+      "required": [
+        "branch",
+        "files",
+        "message",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "compare_refs": {
+      "effect": "read",
+      "input": {
+        "base": "string",
+        "commits": "integer",
+        "context": "integer",
+        "cursor": "string",
+        "detail": "DetailArg",
+        "files": "integer",
+        "head": "string",
+        "ignore_whitespace": "boolean",
+        "max_lines": "integer",
+        "mode": "CompareModeArg",
+        "paths": "array<string>",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "ahead": "integer",
+        "base": "RevisionView",
+        "behind": "integer",
+        "commits": "array<CommitView>",
+        "files": "array<DiffFileView>",
+        "head": "RevisionView",
+        "hint": "string",
+        "merge_base": "string",
+        "mode": "CompareModeArg",
+        "more_commits": "boolean",
+        "new": "string",
+        "next_cursor": "string",
+        "old": "string",
+        "rename_limit_needed": "integer",
+        "repository": "string",
+        "totals": "TotalsView",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "base",
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "compare_wiki_revisions": {
+      "effect": "read",
+      "input": {
+        "from": "string",
+        "name": "string",
+        "repository": "RepositoryArg",
+        "to": "string"
+      },
+      "output": {
+        "deletions": "integer",
+        "diff": "Untrusted",
+        "from": "string",
+        "insertions": "integer",
+        "name": "string",
+        "to": "string"
+      },
+      "required": [
+        "name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "create_auth_source": {
+      "effect": "write",
+      "input": {
+        "enabled": "boolean",
+        "ldap": "LdapSettings",
+        "name": "string",
+        "oidc": "OidcSettings",
+        "smtp": "SmtpSettings"
+      },
+      "output": {
+        "callback_url": "string",
+        "enabled": "boolean",
+        "id": "integer",
+        "kind": "string",
+        "last_sync": "TestView",
+        "last_test": "TestView",
+        "linked_accounts": "integer",
+        "name": "Untrusted",
+        "position": "integer",
+        "settings": "any"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "admin"
+    },
+    "create_backup": {
+      "effect": "write",
+      "input": {},
+      "output": {
+        "bytes": "integer",
+        "files": "integer",
+        "path": "Untrusted",
+        "repositories": "integer",
+        "schema_version": "integer",
+        "skipped": "integer"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "create_branch": {
+      "effect": "write",
+      "input": {
+        "name": "string",
+        "repository": "RepositoryArg",
+        "start": "string"
+      },
+      "output": {
+        "action": "string",
+        "commit": "string",
+        "kind": "string",
+        "message": "string",
+        "name": "string",
+        "reference": "string",
+        "tag_object": "string"
+      },
+      "required": [
+        "name",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "create_commit_status": {
+      "effect": "write",
+      "input": {
+        "context": "string",
+        "description": "string",
+        "repository": "RepositoryArg",
+        "revision": "string",
+        "state": "string",
+        "target_url": "string"
+      },
+      "output": {
+        "context": "Untrusted",
+        "created_at": "string",
+        "creator": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "sha": "string",
+        "state": "string",
+        "target_url": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "repository",
+        "revision",
+        "state"
+      ],
+      "toolset": "hooks"
+    },
+    "create_hook": {
+      "effect": "write",
+      "input": {
+        "active": "boolean",
+        "authorization_header": "string",
+        "branch_filter": "string",
+        "content_type": "string",
+        "events": "array<string>",
+        "format": "string",
+        "instance": "boolean",
+        "name": "string",
+        "organization": "string",
+        "repository": "RepositoryArg",
+        "secret": "string",
+        "url": "string"
+      },
+      "output": {
+        "active": "boolean",
+        "branch_filter": "Untrusted",
+        "content_type": "string",
+        "created_at": "string",
+        "events": "array<string>",
+        "format": "string",
+        "has_authorization_header": "boolean",
+        "has_secret": "boolean",
+        "id": "integer",
+        "name": "Untrusted",
+        "organization_id": "integer",
+        "repository_id": "integer",
+        "scope": "string",
+        "updated_at": "string",
+        "url": "Untrusted"
+      },
+      "required": [
+        "url"
+      ],
+      "toolset": "hooks"
+    },
+    "create_issue": {
+      "effect": "write",
+      "input": {
+        "assignees": "array<UserArg>",
+        "body": "string",
+        "idempotency_key": "string",
+        "labels": "array<LabelArg>",
+        "milestone": "MilestoneArg",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "body": "Untrusted",
+        "closed_at": "string",
+        "comment_count": "integer",
+        "created_at": "string",
+        "due_at": "string",
+        "id": "integer",
+        "labels": "array<LabelBrief>",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "milestone": "MilestoneBrief",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "projects": "array<ProjectBrief>",
+        "repository": "string",
+        "repository_id": "integer",
+        "state": "StateArg",
+        "state_reason": "ReasonArg",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "repository",
+        "title"
+      ],
+      "toolset": "issues"
+    },
+    "create_issue_from_template": {
+      "effect": "write",
+      "input": {
+        "answers": "object",
+        "body": "string",
+        "file": "string",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "assignees_set": "array<string>",
+        "labels_set": "array<string>",
+        "number": "integer",
+        "skipped": "array<string>",
+        "title": "Untrusted"
+      },
+      "required": [
+        "file",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "create_label": {
+      "effect": "write",
+      "input": {
+        "color": "string",
+        "description": "string",
+        "exclusive": "boolean",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "color": "string",
+        "description": "Untrusted",
+        "exclusive": "boolean",
+        "id": "integer",
+        "name": "string",
+        "open_issues": "integer",
+        "origin": "string",
+        "scope": "string"
+      },
+      "required": [
+        "color",
+        "name",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "create_milestone": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "due_at": "string",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "description": "Untrusted",
+        "due_at": "string",
+        "id": "integer",
+        "open_issues": "integer",
+        "overdue": "boolean",
+        "progress_percent": "integer",
+        "state": "StateArg",
+        "title": "Untrusted"
+      },
+      "required": [
+        "repository",
+        "title"
+      ],
+      "toolset": "issues"
+    },
+    "create_oauth_application": {
+      "effect": "write",
+      "input": {
+        "confidential": "boolean",
+        "idempotency_key": "string",
+        "name": "string",
+        "owner": "OwnerArg",
+        "redirect_uris": "array<string>"
+      },
+      "output": {
+        "already_created": "boolean",
+        "application": "ApplicationView",
+        "secret": "string"
+      },
+      "required": [
+        "name",
+        "redirect_uris"
+      ],
+      "toolset": "applications"
+    },
+    "create_org_label": {
+      "effect": "write",
+      "input": {
+        "color": "string",
+        "description": "string",
+        "exclusive": "boolean",
+        "name": "string",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "color": "string",
+        "description": "Untrusted",
+        "exclusive": "boolean",
+        "id": "integer",
+        "name": "string",
+        "open_issues": "integer",
+        "origin": "string",
+        "scope": "string"
+      },
+      "required": [
+        "color",
+        "name",
+        "organization"
+      ],
+      "toolset": "issues"
+    },
+    "create_organization": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "display_name": "string",
+        "idempotency_key": "string",
+        "name": "string",
+        "owner": "UserArg",
+        "visibility": "OrgVisibilityArg",
+        "website": "string"
+      },
+      "output": {
+        "created_at": "string",
+        "description": "Untrusted",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "is_owner": "boolean",
+        "name": "string",
+        "updated_at": "string",
+        "visibility": "OrgVisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "organizations"
+    },
+    "create_project": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "organization": "OrgArg",
+        "repository": "RepositoryArg",
+        "template": "TemplateArg",
+        "title": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "open_issues": "integer",
+        "owner": "string",
+        "repository": "string",
+        "scope": "string",
+        "state": "StateArg",
+        "template": "string",
+        "title": "Untrusted",
+        "updated_at": "string",
+        "version": "integer"
+      },
+      "required": [
+        "title"
+      ],
+      "toolset": "projects"
+    },
+    "create_protection_rule": {
+      "effect": "write",
+      "input": {
+        "allow_deletion": "boolean",
+        "allow_force_push": "boolean",
+        "block_on_changes_requested": "boolean",
+        "dismiss_stale_approvals": "boolean",
+        "enforce_admins": "boolean",
+        "kind": "KindArg",
+        "merge_allow": "ListArg",
+        "pattern": "string",
+        "push_allow": "ListArg",
+        "repository": "RepositoryArg",
+        "require_code_owner_reviews": "boolean",
+        "require_pull_request": "boolean",
+        "require_signed_commits": "boolean",
+        "require_up_to_date": "boolean",
+        "required_approvals": "integer",
+        "required_contexts": "array<string>",
+        "restrict_merge": "boolean",
+        "restrict_push": "boolean"
+      },
+      "output": {
+        "allow_deletion": "boolean",
+        "allow_force_push": "boolean",
+        "block_on_changes_requested": "boolean",
+        "created_at": "string",
+        "dismiss_stale_approvals": "boolean",
+        "enforce_admins": "boolean",
+        "id": "integer",
+        "kind": "string",
+        "merge_allow": "AllowedView",
+        "pattern": "Untrusted",
+        "push_allow": "AllowedView",
+        "require_code_owner_reviews": "boolean",
+        "require_pull_request": "boolean",
+        "require_signed_commits": "boolean",
+        "require_up_to_date": "boolean",
+        "required_approvals": "integer",
+        "required_contexts": "array<Untrusted>",
+        "restrict_merge": "boolean",
+        "restrict_push": "boolean",
+        "updated_at": "string"
+      },
+      "required": [
+        "kind",
+        "pattern",
+        "repository"
+      ],
+      "toolset": "protection"
+    },
+    "create_pull_request": {
+      "effect": "write",
+      "input": {
+        "base": "string",
+        "body": "string",
+        "draft": "boolean",
+        "head": "string",
+        "head_repository": "RepositoryArg",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "head",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "create_push_rule": {
+      "effect": "write",
+      "input": {
+        "actions": "array<string>",
+        "message": "string",
+        "name": "string",
+        "ref_glob": "string",
+        "repository": "RepositoryArg",
+        "require_push_option": "string"
+      },
+      "output": {
+        "actions": "array<string>",
+        "active": "boolean",
+        "created_at": "string",
+        "id": "integer",
+        "message": "Untrusted",
+        "name": "Untrusted",
+        "ref_glob": "Untrusted",
+        "repository_id": "integer",
+        "require_push_option": "string"
+      },
+      "required": [
+        "ref_glob"
+      ],
+      "toolset": "hooks"
+    },
+    "create_release": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "draft": "boolean",
+        "prerelease": "boolean",
+        "repository": "RepositoryArg",
+        "tag_name": "string",
+        "target": "string",
+        "title": "string"
+      },
+      "output": {
+        "assets": "array<AssetView>",
+        "author": "string",
+        "body": "Untrusted",
+        "commit": "string",
+        "created_at": "string",
+        "draft": "boolean",
+        "id": "integer",
+        "latest": "boolean",
+        "prerelease": "boolean",
+        "published_at": "string",
+        "tag_name": "string",
+        "tarball": "string",
+        "target": "string",
+        "title": "Untrusted",
+        "zipball": "string"
+      },
+      "required": [
+        "repository",
+        "tag_name"
+      ],
+      "toolset": "releases"
+    },
+    "create_repository": {
+      "effect": "write",
+      "input": {
+        "default_branch": "string",
+        "description": "string",
+        "idempotency_key": "string",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "UserArg",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "repositories"
+    },
+    "create_tag": {
+      "effect": "write",
+      "input": {
+        "message": "string",
+        "name": "string",
+        "repository": "RepositoryArg",
+        "target": "string"
+      },
+      "output": {
+        "action": "string",
+        "commit": "string",
+        "kind": "string",
+        "message": "string",
+        "name": "string",
+        "reference": "string",
+        "tag_object": "string"
+      },
+      "required": [
+        "name",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "create_team": {
+      "effect": "write",
+      "input": {
+        "can_create_repositories": "boolean",
+        "description": "string",
+        "idempotency_key": "string",
+        "includes_all_repositories": "boolean",
+        "name": "string",
+        "organization": "OrgArg",
+        "role": "RoleArg",
+        "units": "UnitsArg"
+      },
+      "output": {
+        "can_create_repositories": "boolean",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "includes_all_repositories": "boolean",
+        "is_member": "boolean",
+        "is_owners_team": "boolean",
+        "name": "string",
+        "organization": "string",
+        "organization_id": "integer",
+        "role": "RoleArg",
+        "units": "UnitsArg",
+        "updated_at": "string"
+      },
+      "required": [
+        "name",
+        "organization",
+        "role"
+      ],
+      "toolset": "organizations"
+    },
+    "create_token": {
+      "effect": "write",
+      "input": {
+        "expires_at": "string",
+        "idempotency_key": "string",
+        "name": "string",
+        "read_only": "boolean",
+        "repositories": "array<RepositoryArg>",
+        "scopes": "array<string>",
+        "user": "UserArg"
+      },
+      "output": {
+        "already_created": "boolean",
+        "secret": "string",
+        "token": "TokenView"
+      },
+      "required": [
+        "name",
+        "scopes"
+      ],
+      "toolset": "users"
+    },
+    "create_user": {
+      "effect": "write",
+      "input": {
+        "display_name": "string",
+        "email": "string",
+        "idempotency_key": "string",
+        "is_admin": "boolean",
+        "name": "string"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "email",
+        "name"
+      ],
+      "toolset": "users"
+    },
+    "decline_transfer": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "full_name": "string",
+        "message": "string",
+        "repository_id": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "organizations"
+    },
+    "delete_account": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "due_at": "string",
+        "message": "string",
+        "organizations": "array<BlockerView>",
+        "repositories": "array<BlockerView>",
+        "status": "string"
+      },
+      "required": [
+        "confirm"
+      ],
+      "toolset": "users"
+    },
+    "delete_action_secret": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "instance": "boolean",
+        "name": "string",
+        "owner": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "deleted": "boolean",
+        "name": "string"
+      },
+      "required": [
+        "confirm",
+        "name"
+      ],
+      "toolset": "actions"
+    },
+    "delete_action_variable": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "instance": "boolean",
+        "name": "string",
+        "owner": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "deleted": "boolean",
+        "name": "string"
+      },
+      "required": [
+        "confirm",
+        "name"
+      ],
+      "toolset": "actions"
+    },
+    "delete_auth_source": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "id": "integer"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "id"
+      ],
+      "toolset": "admin"
+    },
+    "delete_branch": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "expected_tip": "string",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "action": "string",
+        "commit": "string",
+        "kind": "string",
+        "message": "string",
+        "name": "string",
+        "reference": "string",
+        "tag_object": "string"
+      },
+      "required": [
+        "confirm",
+        "name",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "delete_comment": {
+      "effect": "destructive",
+      "input": {
+        "comment": "integer",
+        "confirm": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "comment",
+        "confirm",
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "delete_content_version": {
+      "effect": "destructive",
+      "input": {
+        "comment": "integer",
+        "confirm": "string",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "version": "integer"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "number",
+        "repository",
+        "version"
+      ],
+      "toolset": "issues"
+    },
+    "delete_deploy_key": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "key": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "key",
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "delete_hook": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "hook": "integer",
+        "instance": "boolean",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "delete_job": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "job": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "job"
+      ],
+      "toolset": "admin"
+    },
+    "delete_label": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "label": "LabelArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "label",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "delete_lfs_object": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "oid": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "oid",
+        "repository"
+      ],
+      "toolset": "lfs"
+    },
+    "delete_milestone": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "milestone": "MilestoneArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "milestone",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "delete_oauth_application": {
+      "effect": "destructive",
+      "input": {
+        "application": "integer",
+        "confirm": "string"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "application",
+        "confirm"
+      ],
+      "toolset": "applications"
+    },
+    "delete_org_label": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "label": "LabelArg",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "label",
+        "organization"
+      ],
+      "toolset": "issues"
+    },
+    "delete_organization": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "message": "string",
+        "organization": "string",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "delete_package": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "name": "string",
+        "owner": "string",
+        "package_type": "string",
+        "version": "string"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "name",
+        "owner",
+        "package_type"
+      ],
+      "toolset": "packages"
+    },
+    "delete_project": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "project": "integer"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "delete_project_column": {
+      "effect": "destructive",
+      "input": {
+        "column": "integer",
+        "confirm": "string",
+        "project": "integer"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "column",
+        "confirm",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "delete_protection_rule": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg",
+        "rule": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "repository",
+        "rule"
+      ],
+      "toolset": "protection"
+    },
+    "delete_push_mirror": {
+      "effect": "destructive",
+      "input": {
+        "mirror": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string",
+        "queued": "boolean"
+      },
+      "required": [
+        "mirror",
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "delete_push_rule": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "rule": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "rule"
+      ],
+      "toolset": "hooks"
+    },
+    "delete_release": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "delete_tag": "boolean",
+        "id": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "id",
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "delete_release_asset": {
+      "effect": "destructive",
+      "input": {
+        "asset": "integer",
+        "confirm": "string",
+        "release": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "asset",
+        "confirm",
+        "release",
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "delete_repository": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "full_name": "string",
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "delete_signing_key": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "key": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "key"
+      ],
+      "toolset": "users"
+    },
+    "delete_ssh_key": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "key": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "key"
+      ],
+      "toolset": "users"
+    },
+    "delete_tag": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "expected": "string",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "action": "string",
+        "commit": "string",
+        "kind": "string",
+        "message": "string",
+        "name": "string",
+        "reference": "string",
+        "tag_object": "string"
+      },
+      "required": [
+        "confirm",
+        "name",
+        "repository"
+      ],
+      "toolset": "code_write"
+    },
+    "delete_team": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "team": "TeamArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "string",
+        "team": "string",
+        "team_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "delete_time_entry": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "entry": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "entry",
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "delete_wiki_page": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "expected_sha": "string",
+        "message": "string",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "commit": "string",
+        "page": "WikiPageView"
+      },
+      "required": [
+        "confirm",
+        "name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "detach_pull_mirror": {
+      "effect": "destructive",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string",
+        "queued": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "disable_toolset": {
+      "effect": "read",
+      "input": {
+        "name": "string"
+      },
+      "output": {
+        "changed": "boolean",
+        "enabled": "boolean",
+        "name": "string",
+        "tools": "array<string>"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "instance"
+    },
+    "disable_user": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "confirm",
+        "user"
+      ],
+      "toolset": "users"
+    },
+    "dispatch_workflow": {
+      "effect": "write",
+      "input": {
+        "git_ref": "string",
+        "inputs": "object",
+        "repository": "RepositoryArg",
+        "workflow": "string"
+      },
+      "output": {
+        "run": "integer"
+      },
+      "required": [
+        "repository",
+        "workflow"
+      ],
+      "toolset": "actions"
+    },
+    "enable_auto_merge": {
+      "effect": "write",
+      "input": {
+        "delete_branch": "boolean",
+        "keep_on_push": "boolean",
+        "message": "string",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "style": "StyleArg",
+        "title": "string"
+      },
+      "output": {
+        "auto_merge": "AutoMergeView",
+        "commit": "string",
+        "message": "string",
+        "pull_request": "PullView",
+        "status": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "enable_toolset": {
+      "effect": "read",
+      "input": {
+        "name": "string"
+      },
+      "output": {
+        "changed": "boolean",
+        "enabled": "boolean",
+        "name": "string",
+        "tools": "array<string>"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "instance"
+    },
+    "enable_user": {
+      "effect": "write",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "users"
+    },
+    "explain_protection": {
+      "effect": "read",
+      "input": {
+        "action": "ActionArg",
+        "pull": "integer",
+        "reference": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "allowed": "boolean",
+        "blockers": "array<BlockerView>",
+        "may_override": "boolean",
+        "operation": "string",
+        "pattern": "Untrusted",
+        "protected": "boolean",
+        "refusal": "string",
+        "rule": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "protection"
+    },
+    "find_files": {
+      "effect": "read",
+      "input": {
+        "limit": "integer",
+        "query": "string",
+        "repository": "RepositoryArg",
+        "rev": "string",
+        "under": "string"
+      },
+      "output": {
+        "hint": "string",
+        "incomplete": "boolean",
+        "matches": "array<FoundFileView>",
+        "repository": "string",
+        "revision": "RevisionView"
+      },
+      "required": [
+        "query",
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "follow_user": {
+      "effect": "write",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "followed_by_you": "boolean",
+        "followers": "integer",
+        "following": "integer",
+        "user_id": "integer"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "fork_repository": {
+      "effect": "write",
+      "input": {
+        "name": "string",
+        "owner": "UserArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "generate_release_notes": {
+      "effect": "read",
+      "input": {
+        "previous_tag": "string",
+        "repository": "RepositoryArg",
+        "tag_name": "string",
+        "target": "string"
+      },
+      "output": {
+        "body": "Untrusted",
+        "entries": "integer",
+        "previous_tag": "string",
+        "title": "string",
+        "truncated": "boolean"
+      },
+      "required": [
+        "repository",
+        "tag_name"
+      ],
+      "toolset": "releases"
+    },
+    "generate_repository_from_template": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "git_content": "boolean",
+        "name": "string",
+        "owner": "UserArg",
+        "template": "RepositoryArg",
+        "topics": "boolean",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "name",
+        "template"
+      ],
+      "toolset": "repositories"
+    },
+    "get_auto_merge": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "auto_merge": "AutoMergeView",
+        "scheduled": "boolean"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "get_code_owners": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "file": "string",
+        "files_covered": "integer",
+        "files_total": "integer",
+        "groups": "array<OwnerGroupView>",
+        "problems": "array<ProblemView>"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "get_combined_status": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg",
+        "revision": "string"
+      },
+      "output": {
+        "sha": "string",
+        "state": "string",
+        "statuses": "array<StatusView>",
+        "total_count": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "hooks"
+    },
+    "get_commit": {
+      "effect": "read",
+      "input": {
+        "containing": "boolean",
+        "repository": "RepositoryArg",
+        "rev": "string"
+      },
+      "output": {
+        "author": "Untrusted",
+        "authored_at": "string",
+        "committed_at": "string",
+        "committer": "Untrusted",
+        "containing": "array<RefView>",
+        "containing_incomplete": "boolean",
+        "hint": "string",
+        "id": "string",
+        "message": "Untrusted",
+        "parents": "array<ParentView>",
+        "repository": "string",
+        "signature": "SignatureView",
+        "status": "string",
+        "tree": "string"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "get_contribution_heatmap": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "days": "array<HeatmapDayView>",
+        "total": "integer"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "get_deploy_key": {
+      "effect": "read",
+      "input": {
+        "key": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "bits": "integer",
+        "created_at": "string",
+        "created_by": "integer",
+        "fingerprint": "string",
+        "id": "integer",
+        "key_type": "string",
+        "last_used_at": "string",
+        "public_key": "string",
+        "read_only": "boolean",
+        "repository_id": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "key",
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "get_diff": {
+      "effect": "read",
+      "input": {
+        "context": "integer",
+        "cursor": "string",
+        "detail": "DetailArg",
+        "files": "integer",
+        "ignore_whitespace": "boolean",
+        "max_lines": "integer",
+        "parent": "integer",
+        "paths": "array<string>",
+        "repository": "RepositoryArg",
+        "rev": "string"
+      },
+      "output": {
+        "files": "array<DiffFileView>",
+        "hint": "string",
+        "merge_base": "string",
+        "new": "string",
+        "next_cursor": "string",
+        "old": "string",
+        "rename_limit_needed": "integer",
+        "repository": "string",
+        "totals": "TotalsView",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "get_event_feed": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "from_now": "boolean",
+        "kinds": "array<string>",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "thread": "integer",
+        "thread_kind": "string"
+      },
+      "output": {
+        "has_more": "boolean",
+        "items": "array<FeedEntryView>",
+        "next_cursor": "string"
+      },
+      "required": [],
+      "toolset": "hooks"
+    },
+    "get_follow_state": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "followed_by_you": "boolean",
+        "followers": "integer",
+        "following": "integer",
+        "user_id": "integer"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "get_hook": {
+      "effect": "read",
+      "input": {
+        "hook": "integer",
+        "instance": "boolean",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "active": "boolean",
+        "branch_filter": "Untrusted",
+        "content_type": "string",
+        "created_at": "string",
+        "events": "array<string>",
+        "format": "string",
+        "has_authorization_header": "boolean",
+        "has_secret": "boolean",
+        "id": "integer",
+        "name": "Untrusted",
+        "organization_id": "integer",
+        "repository_id": "integer",
+        "scope": "string",
+        "updated_at": "string",
+        "url": "Untrusted"
+      },
+      "required": [
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "get_hook_delivery": {
+      "effect": "read",
+      "input": {
+        "delivery": "integer",
+        "hook": "integer",
+        "instance": "boolean",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "attempts": "integer",
+        "created_at": "string",
+        "delivered_at": "string",
+        "duration_ms": "integer",
+        "error": "Untrusted",
+        "event": "string",
+        "hook_id": "integer",
+        "id": "integer",
+        "is_test": "boolean",
+        "payload": "Untrusted",
+        "redelivery_of": "integer",
+        "request_headers": "any",
+        "request_url": "Untrusted",
+        "response_body": "Untrusted",
+        "response_headers": "any",
+        "response_status": "integer",
+        "state": "string",
+        "uuid": "string"
+      },
+      "required": [
+        "delivery",
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "get_instance": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "base_url": "string",
+        "interfaces": "array<string>",
+        "mcp_url": "string",
+        "name": "string",
+        "require_sign_in": "boolean",
+        "version": "string"
+      },
+      "required": [],
+      "toolset": "instance"
+    },
+    "get_instance_settings": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "audit_retention_days": "integer",
+        "code_search_enabled": "boolean",
+        "discovery_requires_sign_in": "boolean",
+        "local_passwords_disabled": "boolean",
+        "max_push_file_size_mb": "integer",
+        "max_repositories_per_user": "integer",
+        "max_repository_size_mb": "integer",
+        "max_upload_size_mb": "integer",
+        "mcp_default_toolsets": "array<string>",
+        "oauth_dynamic_registration": "boolean",
+        "repository_trash_days": "integer",
+        "require_sign_in": "boolean",
+        "require_two_factor": "boolean",
+        "two_factor_external": "TwoFactorExternalArg",
+        "users_may_create_organizations": "boolean"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "get_issue": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "timeline_cursor": "string",
+        "timeline_limit": "integer"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "body": "Untrusted",
+        "closed_at": "string",
+        "comment_count": "integer",
+        "created_at": "string",
+        "due_at": "string",
+        "id": "integer",
+        "labels": "array<LabelBrief>",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "milestone": "MilestoneBrief",
+        "number": "integer",
+        "overdue": "boolean",
+        "participants": "array<string>",
+        "pin_position": "integer",
+        "projects": "array<ProjectBrief>",
+        "repository": "string",
+        "repository_id": "integer",
+        "state": "StateArg",
+        "state_reason": "ReasonArg",
+        "timeline": "Listing",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_issue_dependencies": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "blocked_by": "array<DependencyLink>",
+        "blocks": "array<DependencyLink>",
+        "hidden_blocked_by": "integer",
+        "hidden_blocks": "integer",
+        "open_blockers": "integer"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_issue_settings": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "block_close_with_open_blockers": "boolean",
+        "time_trackers": "TrackersArg",
+        "time_tracking": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_issue_template": {
+      "effect": "read",
+      "input": {
+        "file": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "about": "Untrusted",
+        "assignees": "array<string>",
+        "content": "Untrusted",
+        "fields": "array<FieldView>",
+        "file": "string",
+        "git_ref": "string",
+        "kind": "KindArg",
+        "labels": "array<string>",
+        "name": "Untrusted",
+        "text": "Untrusted",
+        "title": "Untrusted"
+      },
+      "required": [
+        "file",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_issue_time": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "by_user": "array<UserSeconds>",
+        "can_track": "boolean",
+        "enabled": "boolean",
+        "entries": "array<TimeEntryView>",
+        "entry_count": "integer",
+        "estimate_seconds": "integer",
+        "next_cursor": "string",
+        "running_since": "string",
+        "spent_seconds": "integer"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_job_counts": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "counts": "array<JobCountView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "get_job_log": {
+      "effect": "read",
+      "input": {
+        "from": "integer",
+        "job": "integer",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "run": "integer",
+        "search": "string",
+        "tail": "integer"
+      },
+      "output": {
+        "complete": "boolean",
+        "failed_steps": "array<Untrusted>",
+        "first_line": "integer",
+        "job": "JobView",
+        "last_line": "integer",
+        "log": "Untrusted",
+        "steps": "array<StepView>",
+        "total_lines": "integer"
+      },
+      "required": [
+        "job",
+        "repository",
+        "run"
+      ],
+      "toolset": "actions"
+    },
+    "get_lfs_usage": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "bytes": "integer",
+        "enabled": "boolean",
+        "max_object_bytes": "integer",
+        "objects": "integer",
+        "quota_bytes": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "lfs"
+    },
+    "get_mail_preferences": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "mentions": "boolean",
+        "participating": "boolean",
+        "watching": "boolean"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "get_merge_conflicts": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "base": "string",
+        "files": "array<ConflictFileView>",
+        "head": "string",
+        "total": "integer"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "get_migration": {
+      "effect": "read",
+      "input": {
+        "migration": "integer"
+      },
+      "output": {
+        "assets": "CountView",
+        "comments": "CountView",
+        "created_at": "string",
+        "error": "Untrusted",
+        "finished_at": "string",
+        "id": "integer",
+        "issues": "CountView",
+        "labels": "CountView",
+        "milestones": "CountView",
+        "notes": "array<Untrusted>",
+        "page": "integer",
+        "pull_requests": "CountView",
+        "releases": "CountView",
+        "repository": "integer",
+        "service": "string",
+        "source": "string",
+        "state": "MigrationStateView",
+        "step": "string",
+        "users": "CountView"
+      },
+      "required": [
+        "migration"
+      ],
+      "toolset": "mirrors"
+    },
+    "get_milestone_time": {
+      "effect": "read",
+      "input": {
+        "milestone": "MilestoneArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "enabled": "boolean",
+        "estimate_seconds": "integer",
+        "spent_seconds": "integer"
+      },
+      "required": [
+        "milestone",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "get_notification_counts": {
+      "effect": "read",
+      "input": {
+        "by_repository": "boolean"
+      },
+      "output": {
+        "pinned": "integer",
+        "repositories": "array<RepositoryCountView>",
+        "unread": "integer"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "get_organization": {
+      "effect": "read",
+      "input": {
+        "organization": "OrgArg"
+      },
+      "output": {
+        "created_at": "string",
+        "description": "Untrusted",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "is_owner": "boolean",
+        "name": "string",
+        "updated_at": "string",
+        "visibility": "OrgVisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "get_package": {
+      "effect": "read",
+      "input": {
+        "name": "string",
+        "owner": "string",
+        "package_type": "string",
+        "version": "string"
+      },
+      "output": {
+        "created_at": "string",
+        "creator": "string",
+        "download_count": "integer",
+        "files": "array<PackageFileView>",
+        "id": "integer",
+        "install": "string",
+        "name": "Untrusted",
+        "owner": "string",
+        "package_type": "string",
+        "path": "string",
+        "repository": "integer",
+        "size": "integer",
+        "version": "Untrusted"
+      },
+      "required": [
+        "name",
+        "owner",
+        "package_type"
+      ],
+      "toolset": "packages"
+    },
+    "get_package_storage": {
+      "effect": "read",
+      "input": {
+        "owner": "string"
+      },
+      "output": {
+        "quota": "integer",
+        "rules": "array<CleanupRuleView>",
+        "used": "integer"
+      },
+      "required": [
+        "owner"
+      ],
+      "toolset": "packages"
+    },
+    "get_preferences": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "german_address": "string",
+        "language": "string",
+        "theme": "ThemeArg"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "get_profile_readme": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "found": "boolean",
+        "path": "string",
+        "repository": "string",
+        "text": "Untrusted",
+        "truncated": "boolean"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "get_project": {
+      "effect": "read",
+      "input": {
+        "cards_per_column": "integer",
+        "project": "integer"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "columns": "array<BoardColumnView>",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "note": "string",
+        "open_issues": "integer",
+        "owner": "string",
+        "repository": "string",
+        "scope": "string",
+        "state": "StateArg",
+        "template": "string",
+        "title": "Untrusted",
+        "updated_at": "string",
+        "version": "integer"
+      },
+      "required": [
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "get_pull_mirror": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "enabled": "boolean",
+        "failures": "integer",
+        "has_password": "boolean",
+        "interval_seconds": "integer",
+        "last_error": "Untrusted",
+        "last_synced_at": "string",
+        "next_sync_at": "string",
+        "remote_url": "string",
+        "repository": "integer",
+        "state": "MirrorStateView",
+        "username": "string"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "get_pull_request": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "timeline_cursor": "string",
+        "timeline_limit": "integer"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "merge_styles": "MergeStylesView",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "timeline": "Listing",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "get_pull_request_diff": {
+      "effect": "read",
+      "input": {
+        "commit": "string",
+        "context": "integer",
+        "cursor": "string",
+        "detail": "DetailArg",
+        "files": "integer",
+        "from": "string",
+        "ignore_whitespace": "boolean",
+        "max_lines": "integer",
+        "number": "integer",
+        "paths": "array<string>",
+        "repository": "RepositoryArg",
+        "scope": "ScopeArg",
+        "to": "string"
+      },
+      "output": {
+        "base_commit": "string",
+        "files": "array<DiffFileView>",
+        "head_commit": "string",
+        "hint": "string",
+        "merge_base": "string",
+        "new": "string",
+        "next_cursor": "string",
+        "number": "integer",
+        "old": "string",
+        "rename_limit_needed": "integer",
+        "repository": "string",
+        "totals": "TotalsView",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "get_recent_log_entries": {
+      "effect": "read",
+      "input": {
+        "level": "LevelArg",
+        "limit": "integer"
+      },
+      "output": {
+        "entries": "array<LogEntryView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "get_release": {
+      "effect": "read",
+      "input": {
+        "id": "integer",
+        "latest": "boolean",
+        "repository": "RepositoryArg",
+        "tag": "string"
+      },
+      "output": {
+        "assets": "array<AssetView>",
+        "author": "string",
+        "body": "Untrusted",
+        "commit": "string",
+        "created_at": "string",
+        "draft": "boolean",
+        "id": "integer",
+        "latest": "boolean",
+        "prerelease": "boolean",
+        "published_at": "string",
+        "tag_name": "string",
+        "tarball": "string",
+        "target": "string",
+        "title": "Untrusted",
+        "zipball": "string"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "get_repository": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "get_repository_activity": {
+      "effect": "read",
+      "input": {
+        "period": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "active_users": "array<ActiveUserView>",
+        "issues_closed": "integer",
+        "issues_opened": "integer",
+        "period": "string",
+        "pulls_closed": "integer",
+        "pulls_merged": "integer",
+        "pulls_opened": "integer",
+        "pushes": "integer",
+        "since": "string",
+        "total": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "social"
+    },
+    "get_repository_features": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "default_merge_style": "string",
+        "is_template": "boolean",
+        "issues_enabled": "boolean",
+        "merge_styles": "array<string>",
+        "pull_requests_enabled": "boolean",
+        "releases_enabled": "boolean",
+        "repository_id": "integer",
+        "size_limit_mb": "integer",
+        "wiki_enabled": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "get_repository_insights": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "commit": "string",
+        "commits": "integer",
+        "contributors": "array<ContributorView>",
+        "diff_commits": "integer",
+        "graph": "array<GraphCommitView>",
+        "state": "string",
+        "truncated": "boolean",
+        "weeks": "array<WeekView>"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "social"
+    },
+    "get_signing_settings": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "allowed_signers": "string",
+        "instance_fingerprint": "string",
+        "instance_public_key": "string",
+        "instance_rule": "InstanceRuleArg",
+        "trust_model": "TrustModelArg"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "get_ssh_key": {
+      "effect": "read",
+      "input": {
+        "key": "integer"
+      },
+      "output": {
+        "bits": "integer",
+        "created_at": "string",
+        "fingerprint": "string",
+        "id": "integer",
+        "key_type": "string",
+        "last_used_at": "string",
+        "public_key": "string",
+        "title": "Untrusted",
+        "user_id": "integer"
+      },
+      "required": [
+        "key"
+      ],
+      "toolset": "users"
+    },
+    "get_system_overview": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "database_bytes": "integer",
+        "instance_name": "Untrusted",
+        "issues": "integer",
+        "jobs_dead": "integer",
+        "jobs_pending": "integer",
+        "jobs_running": "integer",
+        "organizations": "integer",
+        "repositories": "integer",
+        "repositories_bytes": "integer",
+        "started_at": "string",
+        "uptime_secs": "integer",
+        "users": "integer",
+        "version": "string"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "get_team": {
+      "effect": "read",
+      "input": {
+        "team": "TeamArg"
+      },
+      "output": {
+        "can_create_repositories": "boolean",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "includes_all_repositories": "boolean",
+        "is_member": "boolean",
+        "is_owners_team": "boolean",
+        "name": "string",
+        "organization": "string",
+        "organization_id": "integer",
+        "role": "RoleArg",
+        "units": "UnitsArg",
+        "updated_at": "string"
+      },
+      "required": [
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "get_transfer": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "pending": "boolean",
+        "transfer": "TransferView"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "organizations"
+    },
+    "get_user": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "users"
+    },
+    "get_watch_status": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "issue": "SubscriptionView",
+        "level": "string",
+        "owner": "string",
+        "repository": "string",
+        "repository_id": "integer",
+        "watchers": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "notifications"
+    },
+    "get_wiki_page": {
+      "effect": "read",
+      "input": {
+        "name": "string",
+        "repository": "RepositoryArg",
+        "revision": "string"
+      },
+      "output": {
+        "content": "Untrusted",
+        "last_revision": "RevisionView",
+        "name": "string",
+        "path": "string",
+        "revision": "string",
+        "sha": "string",
+        "size": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "get_workflow_run": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg",
+        "run": "integer"
+      },
+      "output": {
+        "commit": "string",
+        "created_at": "string",
+        "event": "string",
+        "failed_jobs": "array<integer>",
+        "git_ref": "string",
+        "id": "integer",
+        "jobs": "array<JobView>",
+        "needs_approval": "boolean",
+        "number": "integer",
+        "started_at": "string",
+        "status": "string",
+        "stopped_at": "string",
+        "title": "Untrusted",
+        "trigger_user_id": "integer",
+        "workflow_file": "string",
+        "workflow_name": "Untrusted"
+      },
+      "required": [
+        "repository",
+        "run"
+      ],
+      "toolset": "actions"
+    },
+    "import_repository": {
+      "effect": "write",
+      "input": {
+        "credentials": "CredentialsArg",
+        "description": "string",
+        "mirror": "boolean",
+        "mirror_interval_seconds": "integer",
+        "name": "string",
+        "owner": "UserArg",
+        "url": "string",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "toolset": "mirrors"
+    },
+    "leave_organization": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "message": "string",
+        "organization": "string",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "leave_repository": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "full_name": "string",
+        "message": "string",
+        "repository_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "leave_team": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "team": "TeamArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "string",
+        "team": "string",
+        "team_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "link_package": {
+      "effect": "write",
+      "input": {
+        "name": "string",
+        "owner": "string",
+        "package_type": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "created_at": "string",
+        "id": "integer",
+        "latest_version": "Untrusted",
+        "name": "Untrusted",
+        "owner": "string",
+        "package_type": "string",
+        "repository": "integer",
+        "version_count": "integer"
+      },
+      "required": [
+        "name",
+        "owner",
+        "package_type"
+      ],
+      "toolset": "packages"
+    },
+    "list_action_secrets": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "instance": "boolean",
+        "limit": "integer",
+        "owner": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<SecretView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "actions"
+    },
+    "list_action_variables": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "instance": "boolean",
+        "limit": "integer",
+        "owner": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<VariableView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "actions"
+    },
+    "list_activity": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kinds": "array<string>",
+        "limit": "integer",
+        "organization": "string",
+        "repository": "RepositoryArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<ActivityView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "social"
+    },
+    "list_auth_sources": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "sources": "array<AuthSourceView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_branches": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "divergence": "boolean",
+        "limit": "integer",
+        "query": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<BranchView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "list_collaborators": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<CollaboratorView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "list_commit_statuses": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "revision": "string"
+      },
+      "output": {
+        "items": "array<StatusView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "hooks"
+    },
+    "list_commits": {
+      "effect": "read",
+      "input": {
+        "author": "string",
+        "cursor": "string",
+        "exclude": "array<string>",
+        "first_parent": "boolean",
+        "follow": "boolean",
+        "limit": "integer",
+        "message": "string",
+        "path": "string",
+        "repository": "RepositoryArg",
+        "rev": "string",
+        "with_total": "boolean"
+      },
+      "output": {
+        "commits": "array<CommitView>",
+        "hint": "string",
+        "next_cursor": "string",
+        "path": "string",
+        "repository": "string",
+        "start": "string",
+        "total": "integer",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "list_content_history": {
+      "effect": "read",
+      "input": {
+        "comment": "integer",
+        "cursor": "string",
+        "limit": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<VersionView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_deploy_keys": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<DeployKeyView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "list_directory": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "last_commits": "boolean",
+        "limit": "integer",
+        "path": "string",
+        "repository": "RepositoryArg",
+        "rev": "string"
+      },
+      "output": {
+        "entries": "array<EntryView>",
+        "hint": "string",
+        "last_commits": "LastCommitsView",
+        "next_cursor": "string",
+        "path": "string",
+        "repository": "string",
+        "revision": "RevisionView",
+        "total_entries": "integer",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "list_email_addresses": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "addresses": "array<EmailAddressView>"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_fixed_settings": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "settings": "array<FixedSettingView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_followers": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<PersonView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "list_following": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<PersonView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "list_forks": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<RepositoryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "list_hook_deliveries": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "hook": "integer",
+        "instance": "boolean",
+        "limit": "integer",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<DeliveryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "list_hooks": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "instance": "boolean",
+        "limit": "integer",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<HookView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "hooks"
+    },
+    "list_incoming_transfers": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer"
+      },
+      "output": {
+        "items": "array<TransferView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "organizations"
+    },
+    "list_instance_security_log": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "string",
+        "limit": "integer",
+        "outcome": "OutcomeArg",
+        "since": "string",
+        "until": "string"
+      },
+      "output": {
+        "items": "array<SecurityLogItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_issue_attachments": {
+      "effect": "read",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<AssetView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "attachments"
+    },
+    "list_issue_templates": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "blank_issues_enabled": "boolean",
+        "branch": "string",
+        "contact_links": "array<ContactLinkView>",
+        "invalid": "array<TemplateProblemView>",
+        "templates": "array<TemplateBrief>"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_issues": {
+      "effect": "read",
+      "input": {
+        "assignee": "string",
+        "author": "string",
+        "created_from": "string",
+        "created_until": "string",
+        "cursor": "string",
+        "due_after": "string",
+        "due_before": "string",
+        "labels": "array<string>",
+        "limit": "integer",
+        "mentioned": "string",
+        "milestone": "string",
+        "no_assignee": "boolean",
+        "no_due_date": "boolean",
+        "no_milestone": "boolean",
+        "no_project": "boolean",
+        "order": "OrderArg",
+        "overdue": "boolean",
+        "project": "integer",
+        "repository": "RepositoryArg",
+        "sort": "SortArg",
+        "state": "StateFilterArg",
+        "text": "string",
+        "updated_from": "string",
+        "updated_until": "string"
+      },
+      "output": {
+        "items": "array<IssueItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "issues"
+    },
+    "list_jobs": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "name": "string",
+        "state": "StateArg"
+      },
+      "output": {
+        "items": "array<JobView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_labels": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<LabelView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_lfs_locks": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "path": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<LockView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "lfs"
+    },
+    "list_lfs_objects": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<ObjectView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "lfs"
+    },
+    "list_linked_accounts": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "accounts": "array<LinkedAccountView>"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_migrations": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer"
+      },
+      "output": {
+        "items": "array<MigrationView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "mirrors"
+    },
+    "list_milestones": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "state": "StateArg"
+      },
+      "output": {
+        "items": "array<MilestoneView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_notifications": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "state": "StateArg"
+      },
+      "output": {
+        "items": "array<NotificationView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "list_oauth_applications": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "owner": "OwnerArg"
+      },
+      "output": {
+        "items": "array<ApplicationView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "applications"
+    },
+    "list_oauth_grants": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<GrantView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "applications"
+    },
+    "list_oidc_signing_keys": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "keys": "array<KeyView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_org_labels": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "items": "array<LabelView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "issues"
+    },
+    "list_organization_members": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "items": "array<MemberView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "list_organization_security_log": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "string",
+        "limit": "integer",
+        "organization": "OrgArg",
+        "outcome": "OutcomeArg",
+        "since": "string",
+        "until": "string"
+      },
+      "output": {
+        "items": "array<SecurityLogItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "list_organizations": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "mine": "boolean",
+        "name_prefix": "string"
+      },
+      "output": {
+        "items": "array<OrganizationView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "organizations"
+    },
+    "list_package_versions": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "name": "string",
+        "owner": "string",
+        "package_type": "string",
+        "query": "string"
+      },
+      "output": {
+        "items": "array<PackageVersionView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "owner"
+      ],
+      "toolset": "packages"
+    },
+    "list_packages": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "owner": "string",
+        "package_type": "string",
+        "query": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<PackageView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "owner"
+      ],
+      "toolset": "packages"
+    },
+    "list_pinned_issues": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<IssueFlags>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_project_cards": {
+      "effect": "read",
+      "input": {
+        "column": "integer",
+        "cursor": "string",
+        "limit": "integer",
+        "project": "integer"
+      },
+      "output": {
+        "items": "array<CardView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "column",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "list_projects": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "organization": "OrgArg",
+        "repository": "RepositoryArg",
+        "state": "StateArg",
+        "text": "string",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<ProjectView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "projects"
+    },
+    "list_protection_rules": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "KindArg",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<RuleView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "protection"
+    },
+    "list_pull_request_commits": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "with_total": "boolean"
+      },
+      "output": {
+        "commits": "array<CommitView>",
+        "next_cursor": "string",
+        "number": "integer",
+        "repository": "string",
+        "total": "integer",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "list_pull_request_templates": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "invalid": "array<TemplateProblemView>",
+        "templates": "array<TemplateBrief>"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_pull_requests": {
+      "effect": "read",
+      "input": {
+        "assignee": "string",
+        "author": "string",
+        "base": "string",
+        "cursor": "string",
+        "draft": "boolean",
+        "head": "string",
+        "labels": "array<string>",
+        "limit": "integer",
+        "milestone": "string",
+        "repository": "RepositoryArg",
+        "review": "ReviewFilterArg",
+        "review_requested_from_me": "boolean",
+        "state": "StateFilterArg",
+        "text": "string"
+      },
+      "output": {
+        "items": "array<PullItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "pulls"
+    },
+    "list_push_mirrors": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<PushMirrorView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "list_push_rules": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<PushRuleView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "hooks"
+    },
+    "list_reactions": {
+      "effect": "read",
+      "input": {
+        "comment": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "comment": "integer",
+        "issue_number": "integer",
+        "reactions": "array<ReactionView>"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "list_releases": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "include_drafts": "boolean",
+        "limit": "integer",
+        "prerelease": "boolean",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<ReleaseView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "list_repositories": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "name_prefix": "string",
+        "owner": "string",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "items": "array<RepositoryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "repositories"
+    },
+    "list_repository_topics": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "topics": "array<string>"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "social"
+    },
+    "list_review_threads": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "filter": "ThreadFilterArg",
+        "limit": "integer",
+        "number": "integer",
+        "path": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<ThreadView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "reviews"
+    },
+    "list_scheduled_tasks": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "tasks": "array<ScheduledTaskView>"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_security_log": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "string",
+        "limit": "integer",
+        "outcome": "OutcomeArg",
+        "since": "string",
+        "until": "string"
+      },
+      "output": {
+        "items": "array<SecurityLogItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_sessions": {
+      "effect": "read",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "sessions": "array<SessionView>"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_signing_keys": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<SigningKeyView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_ssh_keys": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<SshKeyView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_stargazers": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<StargazerView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "stars"
+    },
+    "list_starred_repositories": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<StarredRepositoryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "stars"
+    },
+    "list_tags": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "query": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<TagView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "list_team_members": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "team": "TeamArg"
+      },
+      "output": {
+        "items": "array<TeamMemberView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "list_team_repositories": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "team": "TeamArg"
+      },
+      "output": {
+        "items": "array<RepositoryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "list_teams": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "mine": "boolean",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "items": "array<TeamView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "list_tokens": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "items": "array<TokenView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_tool_calls": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "outcome": "string",
+        "since": "string",
+        "tool": "string",
+        "until": "string",
+        "user_id": "integer"
+      },
+      "output": {
+        "items": "array<ToolCallItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "list_toolsets": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "toolsets": "array<ToolsetInfo>"
+      },
+      "required": [],
+      "toolset": "instance"
+    },
+    "list_unreleased_tags": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<TagView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "list_users": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "name_prefix": "string"
+      },
+      "output": {
+        "items": "array<UserItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "list_watched_repositories": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "level": "LevelArg",
+        "limit": "integer"
+      },
+      "output": {
+        "items": "array<WatchedView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "list_wiki_pages": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<WikiPageItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "list_wiki_revisions": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<RevisionItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "list_workflow_runs": {
+      "effect": "read",
+      "input": {
+        "commit": "string",
+        "cursor": "string",
+        "event": "string",
+        "git_ref": "string",
+        "limit": "integer",
+        "repository": "RepositoryArg",
+        "status": "string",
+        "workflow": "string"
+      },
+      "output": {
+        "items": "array<RunView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "actions"
+    },
+    "list_workflows": {
+      "effect": "read",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "workflows": "array<WorkflowView>"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "actions"
+    },
+    "lock_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "reason": "LockReasonArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "due_at": "string",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "state": "string",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "mark_notifications_read": {
+      "effect": "write",
+      "input": {
+        "all": "boolean",
+        "before": "string",
+        "ids": "array<integer>",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "marked": "integer"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "merge_pull_request": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "delete_branch": "boolean",
+        "expected_base": "string",
+        "expected_head": "string",
+        "message": "string",
+        "number": "integer",
+        "override_protection": "boolean",
+        "repository": "RepositoryArg",
+        "style": "StyleArg",
+        "title": "string"
+      },
+      "output": {
+        "closed_issues": "array<integer>",
+        "commit": "string",
+        "conflict_total": "integer",
+        "conflicts": "array<string>",
+        "head_branch_deleted": "boolean",
+        "message": "string",
+        "pull_request": "PullView",
+        "retargeted": "array<integer>",
+        "status": "string",
+        "style": "string"
+      },
+      "required": [
+        "confirm",
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "migrate_repository": {
+      "effect": "write",
+      "input": {
+        "api_url": "string",
+        "description": "string",
+        "issues": "boolean",
+        "labels": "boolean",
+        "map_users_by_name": "boolean",
+        "milestones": "boolean",
+        "name": "string",
+        "owner": "UserArg",
+        "pull_requests": "boolean",
+        "releases": "boolean",
+        "service": "string",
+        "token": "string",
+        "url": "string",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "assets": "CountView",
+        "comments": "CountView",
+        "created_at": "string",
+        "error": "Untrusted",
+        "finished_at": "string",
+        "id": "integer",
+        "issues": "CountView",
+        "labels": "CountView",
+        "milestones": "CountView",
+        "notes": "array<Untrusted>",
+        "page": "integer",
+        "pull_requests": "CountView",
+        "releases": "CountView",
+        "repository": "integer",
+        "service": "string",
+        "source": "string",
+        "state": "MigrationStateView",
+        "step": "string",
+        "users": "CountView"
+      },
+      "required": [
+        "service",
+        "url"
+      ],
+      "toolset": "mirrors"
+    },
+    "move_project_card": {
+      "effect": "write",
+      "input": {
+        "after_card": "integer",
+        "before_card": "integer",
+        "card": "integer",
+        "column": "integer",
+        "if_version": "integer",
+        "number": "integer",
+        "position": "PositionArg",
+        "project": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "column": "integer",
+        "id": "integer",
+        "item": "string",
+        "number": "integer",
+        "project": "integer",
+        "repository": "string",
+        "state": "StateArg",
+        "title": "Untrusted"
+      },
+      "required": [
+        "column",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "move_project_column": {
+      "effect": "write",
+      "input": {
+        "after_column": "integer",
+        "before_column": "integer",
+        "column": "integer",
+        "if_version": "integer",
+        "position": "PositionArg",
+        "project": "integer"
+      },
+      "output": {
+        "color": "string",
+        "id": "integer",
+        "is_default": "boolean",
+        "project": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "column",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "pin_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "position": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "due_at": "string",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "state": "string",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "pin_notification": {
+      "effect": "write",
+      "input": {
+        "id": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "pinned": "boolean"
+      },
+      "required": [
+        "id"
+      ],
+      "toolset": "notifications"
+    },
+    "preview_visibility_change": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "visibility": "VisibilityArg"
+      },
+      "output": {
+        "changes": "boolean",
+        "confirm": "string",
+        "from": "VisibilityArg",
+        "full_name": "string",
+        "gains_read": "array<AudienceView>",
+        "loses_read": "array<AudienceView>",
+        "repository_id": "integer",
+        "to": "VisibilityArg",
+        "tokens_losing_access": "integer"
+      },
+      "required": [
+        "repository",
+        "visibility"
+      ],
+      "toolset": "access"
+    },
+    "propose_change": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "branch": "string",
+        "files": "array<FileChangeInput>",
+        "message": "string",
+        "new_branch": "string",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "branch": "string",
+        "commit": "string",
+        "conflicts": "array<PathConflictView>",
+        "fork": "string",
+        "message": "string",
+        "pull_request": "PullView",
+        "status": "string"
+      },
+      "required": [
+        "files",
+        "message",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "read_file": {
+      "effect": "read",
+      "input": {
+        "end_line": "integer",
+        "max_bytes": "integer",
+        "path": "string",
+        "repository": "RepositoryArg",
+        "rev": "string",
+        "start_line": "integer"
+      },
+      "output": {
+        "content": "Untrusted",
+        "end_line": "integer",
+        "hint": "string",
+        "kind": "ContentKindView",
+        "lfs": "LfsView",
+        "next_line": "integer",
+        "path": "string",
+        "repository": "string",
+        "revision": "RevisionView",
+        "size": "integer",
+        "start_line": "integer",
+        "submodule_commit": "string",
+        "symlink_target": "Untrusted",
+        "total_lines": "integer"
+      },
+      "required": [
+        "path",
+        "repository"
+      ],
+      "toolset": "code"
+    },
+    "redeliver_hook_delivery": {
+      "effect": "write",
+      "input": {
+        "delivery": "integer",
+        "hook": "integer",
+        "instance": "boolean",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "attempts": "integer",
+        "created_at": "string",
+        "delivered_at": "string",
+        "duration_ms": "integer",
+        "error": "Untrusted",
+        "event": "string",
+        "hook_id": "integer",
+        "id": "integer",
+        "is_test": "boolean",
+        "redelivery_of": "integer",
+        "request_url": "Untrusted",
+        "response_status": "integer",
+        "state": "string",
+        "uuid": "string"
+      },
+      "required": [
+        "delivery",
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "remove_collaborator": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "full_name": "string",
+        "message": "string",
+        "repository_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "repository",
+        "user"
+      ],
+      "toolset": "access"
+    },
+    "remove_email_address": {
+      "effect": "write",
+      "input": {
+        "email": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "email"
+      ],
+      "toolset": "users"
+    },
+    "remove_issue_dependency": {
+      "effect": "write",
+      "input": {
+        "blocked_by": "IssueTarget",
+        "blocks": "IssueTarget",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "blocked_by": "array<DependencyLink>",
+        "blocks": "array<DependencyLink>",
+        "hidden_blocked_by": "integer",
+        "hidden_blocks": "integer",
+        "open_blockers": "integer"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "remove_organization_member": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "organization": "OrgArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string",
+        "organization": "string",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "organization",
+        "user"
+      ],
+      "toolset": "organizations"
+    },
+    "remove_project_card": {
+      "effect": "write",
+      "input": {
+        "card": "integer",
+        "number": "integer",
+        "project": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "remove_reaction": {
+      "effect": "write",
+      "input": {
+        "comment": "integer",
+        "number": "integer",
+        "reaction": "ReactionArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "comment": "integer",
+        "issue_number": "integer",
+        "reactions": "array<ReactionView>"
+      },
+      "required": [
+        "number",
+        "reaction",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "remove_team_member": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "team": "TeamArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "string",
+        "team": "string",
+        "team_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "team",
+        "user"
+      ],
+      "toolset": "organizations"
+    },
+    "remove_team_repository": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "repository": "RepositoryArg",
+        "team": "TeamArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "string",
+        "team": "string",
+        "team_id": "integer",
+        "user": "string"
+      },
+      "required": [
+        "confirm",
+        "repository",
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "rename_wiki_page": {
+      "effect": "write",
+      "input": {
+        "expected_sha": "string",
+        "message": "string",
+        "name": "string",
+        "new_name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "commit": "string",
+        "page": "WikiPageView"
+      },
+      "required": [
+        "name",
+        "new_name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "reopen_pull_request": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "reorder_auth_sources": {
+      "effect": "write",
+      "input": {
+        "ids": "array<integer>"
+      },
+      "output": {
+        "sources": "array<AuthSourceView>"
+      },
+      "required": [
+        "ids"
+      ],
+      "toolset": "admin"
+    },
+    "reply_to_thread": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "thread": "integer"
+      },
+      "output": {
+        "code": "Untrusted",
+        "code_first_line": "integer",
+        "comments": "array<CommentView>",
+        "id": "integer",
+        "line": "integer",
+        "outdated": "boolean",
+        "path": "string",
+        "resolved": "boolean",
+        "resolved_by": "string",
+        "side": "string",
+        "start_line": "integer"
+      },
+      "required": [
+        "body",
+        "number",
+        "repository",
+        "thread"
+      ],
+      "toolset": "reviews"
+    },
+    "request_code_owner_reviews": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "teams": "array<string>",
+        "users": "array<string>"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "request_reviewers": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "remove": "boolean",
+        "repository": "RepositoryArg",
+        "teams": "array<string>",
+        "users": "array<string>"
+      },
+      "output": {
+        "teams": "array<string>",
+        "users": "array<string>"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "reviews"
+    },
+    "rerun_workflow_run": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "run": "integer"
+      },
+      "output": {
+        "commit": "string",
+        "created_at": "string",
+        "event": "string",
+        "failed_jobs": "array<integer>",
+        "git_ref": "string",
+        "id": "integer",
+        "jobs": "array<JobView>",
+        "needs_approval": "boolean",
+        "number": "integer",
+        "started_at": "string",
+        "status": "string",
+        "stopped_at": "string",
+        "title": "Untrusted",
+        "trigger_user_id": "integer",
+        "workflow_file": "string",
+        "workflow_name": "Untrusted"
+      },
+      "required": [
+        "repository",
+        "run"
+      ],
+      "toolset": "actions"
+    },
+    "resend_email_verification": {
+      "effect": "write",
+      "input": {
+        "email": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "email"
+      ],
+      "toolset": "users"
+    },
+    "resolve_conflicts": {
+      "effect": "write",
+      "input": {
+        "expected_head": "string",
+        "files": "array<FileResolutionInput>",
+        "message": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "base": "string",
+        "files": "integer",
+        "head": "string",
+        "old_head": "string"
+      },
+      "required": [
+        "files",
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "resolve_thread": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "reopen": "boolean",
+        "repository": "RepositoryArg",
+        "thread": "integer"
+      },
+      "output": {
+        "code": "Untrusted",
+        "code_first_line": "integer",
+        "comments": "array<CommentView>",
+        "id": "integer",
+        "line": "integer",
+        "outdated": "boolean",
+        "path": "string",
+        "resolved": "boolean",
+        "resolved_by": "string",
+        "side": "string",
+        "start_line": "integer"
+      },
+      "required": [
+        "number",
+        "repository",
+        "thread"
+      ],
+      "toolset": "reviews"
+    },
+    "resume_migration": {
+      "effect": "write",
+      "input": {
+        "migration": "integer"
+      },
+      "output": {
+        "assets": "CountView",
+        "comments": "CountView",
+        "created_at": "string",
+        "error": "Untrusted",
+        "finished_at": "string",
+        "id": "integer",
+        "issues": "CountView",
+        "labels": "CountView",
+        "milestones": "CountView",
+        "notes": "array<Untrusted>",
+        "page": "integer",
+        "pull_requests": "CountView",
+        "releases": "CountView",
+        "repository": "integer",
+        "service": "string",
+        "source": "string",
+        "state": "MigrationStateView",
+        "step": "string",
+        "users": "CountView"
+      },
+      "required": [
+        "migration"
+      ],
+      "toolset": "mirrors"
+    },
+    "retry_job": {
+      "effect": "write",
+      "input": {
+        "job": "integer"
+      },
+      "output": {
+        "attempts": "integer",
+        "created_at": "string",
+        "id": "integer",
+        "last_error": "Untrusted",
+        "max_attempts": "integer",
+        "name": "string",
+        "payload": "Untrusted",
+        "priority": "integer",
+        "run_at": "string",
+        "state": "string",
+        "unique_key": "string",
+        "updated_at": "string"
+      },
+      "required": [
+        "job"
+      ],
+      "toolset": "admin"
+    },
+    "revert_commit": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "commit": "string",
+        "mainline": "integer",
+        "new_branch": "string",
+        "onto": "string",
+        "open_pull_request": "boolean",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "branch": "string",
+        "commit": "string",
+        "conflicts": "array<string>",
+        "message": "string",
+        "onto": "string",
+        "pull_request": "PullView",
+        "status": "string"
+      },
+      "required": [
+        "commit",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "revert_pull_request": {
+      "effect": "write",
+      "input": {
+        "new_branch": "string",
+        "number": "integer",
+        "onto": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "branch": "string",
+        "commit": "string",
+        "conflicts": "array<string>",
+        "message": "string",
+        "onto": "string",
+        "pull_request": "PullView",
+        "status": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "revert_wiki_page": {
+      "effect": "write",
+      "input": {
+        "expected_sha": "string",
+        "message": "string",
+        "name": "string",
+        "repository": "RepositoryArg",
+        "revision": "string"
+      },
+      "output": {
+        "commit": "string",
+        "page": "WikiPageView"
+      },
+      "required": [
+        "name",
+        "repository",
+        "revision"
+      ],
+      "toolset": "wiki"
+    },
+    "revoke_oauth_grant": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "grant": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "grant"
+      ],
+      "toolset": "applications"
+    },
+    "revoke_session": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "session": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "session"
+      ],
+      "toolset": "users"
+    },
+    "revoke_token": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "token": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "token"
+      ],
+      "toolset": "users"
+    },
+    "rotate_oauth_application_secret": {
+      "effect": "write",
+      "input": {
+        "application": "integer"
+      },
+      "output": {
+        "already_created": "boolean",
+        "application": "ApplicationView",
+        "secret": "string"
+      },
+      "required": [
+        "application"
+      ],
+      "toolset": "applications"
+    },
+    "rotate_oidc_signing_key": {
+      "effect": "write",
+      "input": {},
+      "output": {
+        "active": "boolean",
+        "algorithm": "string",
+        "created_at": "string",
+        "kid": "string",
+        "published": "boolean",
+        "retired_at": "string"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "run_doctor": {
+      "effect": "write",
+      "input": {
+        "repair": "boolean"
+      },
+      "output": {
+        "findings": "array<FindingView>",
+        "problems": "boolean",
+        "repositories_checked": "integer"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "run_repository_maintenance": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "task": "TaskArg"
+      },
+      "output": {
+        "failed": "integer",
+        "repositories": "integer",
+        "size_after_bytes": "integer",
+        "size_before_bytes": "integer",
+        "task": "string"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "run_scheduled_task": {
+      "effect": "write",
+      "input": {
+        "name": "string"
+      },
+      "output": {
+        "message": "string",
+        "name": "string"
+      },
+      "required": [
+        "name"
+      ],
+      "toolset": "admin"
+    },
+    "search": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "kind": "KindArg",
+        "limit": "integer",
+        "query": "string"
+      },
+      "output": {
+        "items": "array<SearchHit>",
+        "more": "array<HitKind>",
+        "next_cursor": "string"
+      },
+      "required": [
+        "query"
+      ],
+      "toolset": "search"
+    },
+    "search_code": {
+      "effect": "read",
+      "input": {
+        "case_sensitive": "boolean",
+        "context": "integer",
+        "cursor": "string",
+        "exclude": "array<string>",
+        "include": "array<string>",
+        "language": "string",
+        "max_matches": "integer",
+        "mode": "SearchModeArg",
+        "owner": "string",
+        "path": "string",
+        "query": "string",
+        "repository": "RepositoryArg",
+        "rev": "string",
+        "under": "string",
+        "whole_word": "boolean"
+      },
+      "output": {
+        "binary_files": "array<string>",
+        "files": "array<SearchFileView>",
+        "hint": "string",
+        "matches": "integer",
+        "next_cursor": "string",
+        "repository": "string",
+        "revision": "RevisionView",
+        "status": "SearchStatusView",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "query"
+      ],
+      "toolset": "code"
+    },
+    "search_organizations": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "order": "OrderArg",
+        "sort": "SortArg",
+        "text": "string"
+      },
+      "output": {
+        "items": "array<OrganizationView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "search"
+    },
+    "search_repositories": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "order": "OrderArg",
+        "owner": "string",
+        "sort": "SortArg",
+        "text": "string",
+        "topic": "string"
+      },
+      "output": {
+        "items": "array<RepositoryView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "search"
+    },
+    "search_topics": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "text": "string"
+      },
+      "output": {
+        "items": "array<TopicView>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "social"
+    },
+    "search_users": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "order": "OrderArg",
+        "sort": "SortArg",
+        "text": "string"
+      },
+      "output": {
+        "items": "array<UserItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [],
+      "toolset": "search"
+    },
+    "search_wiki": {
+      "effect": "read",
+      "input": {
+        "cursor": "string",
+        "limit": "integer",
+        "query": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "items": "array<WikiHitItem>",
+        "next_cursor": "string",
+        "truncated": "Truncation"
+      },
+      "required": [
+        "query",
+        "repository"
+      ],
+      "toolset": "wiki"
+    },
+    "send_test_mail": {
+      "effect": "write",
+      "input": {
+        "to": "string"
+      },
+      "output": {
+        "message": "string",
+        "to": "string"
+      },
+      "required": [
+        "to"
+      ],
+      "toolset": "admin"
+    },
+    "set_action_secret": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "instance": "boolean",
+        "name": "string",
+        "owner": "string",
+        "repository": "RepositoryArg",
+        "value": "string"
+      },
+      "output": {
+        "description": "Untrusted",
+        "name": "string",
+        "updated_at": "string"
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "toolset": "actions"
+    },
+    "set_action_variable": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "instance": "boolean",
+        "name": "string",
+        "owner": "string",
+        "repository": "RepositoryArg",
+        "value": "string"
+      },
+      "output": {
+        "description": "Untrusted",
+        "name": "string",
+        "updated_at": "string",
+        "value": "Untrusted"
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "toolset": "actions"
+    },
+    "set_activity_privacy": {
+      "effect": "write",
+      "input": {
+        "private": "boolean"
+      },
+      "output": {
+        "private": "boolean"
+      },
+      "required": [
+        "private"
+      ],
+      "toolset": "social"
+    },
+    "set_collaborator_role": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "role": "RoleArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "repository_id": "integer",
+        "role": "RoleArg",
+        "updated_at": "string",
+        "user": "string",
+        "user_id": "integer"
+      },
+      "required": [
+        "repository",
+        "role",
+        "user"
+      ],
+      "toolset": "access"
+    },
+    "set_due_date": {
+      "effect": "write",
+      "input": {
+        "clear": "boolean",
+        "due_at": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "due_at": "string",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "state": "string",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "set_email_address_visibility": {
+      "effect": "write",
+      "input": {
+        "email": "integer",
+        "public": "boolean",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "email",
+        "public"
+      ],
+      "toolset": "users"
+    },
+    "set_issue_estimate": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "seconds": "integer"
+      },
+      "output": {
+        "by_user": "array<UserSeconds>",
+        "can_track": "boolean",
+        "enabled": "boolean",
+        "entries": "array<TimeEntryView>",
+        "entry_count": "integer",
+        "estimate_seconds": "integer",
+        "next_cursor": "string",
+        "running_since": "string",
+        "spent_seconds": "integer"
+      },
+      "required": [
+        "number",
+        "repository",
+        "seconds"
+      ],
+      "toolset": "issues"
+    },
+    "set_local_password_policy": {
+      "effect": "write",
+      "input": {
+        "disabled": "boolean"
+      },
+      "output": {
+        "disabled": "boolean"
+      },
+      "required": [
+        "disabled"
+      ],
+      "toolset": "admin"
+    },
+    "set_maintainer_edits": {
+      "effect": "write",
+      "input": {
+        "allow": "boolean",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "allow",
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls_advanced"
+    },
+    "set_membership_visibility": {
+      "effect": "write",
+      "input": {
+        "organization": "OrgArg",
+        "public": "boolean",
+        "user": "UserArg"
+      },
+      "output": {
+        "is_public": "boolean",
+        "organization": "string"
+      },
+      "required": [
+        "organization",
+        "public"
+      ],
+      "toolset": "organizations"
+    },
+    "set_package_cleanup_rule": {
+      "effect": "write",
+      "input": {
+        "enabled": "boolean",
+        "keep_count": "integer",
+        "keep_pattern": "string",
+        "match_full_name": "boolean",
+        "owner": "string",
+        "package_type": "string",
+        "remove_days": "integer",
+        "remove_pattern": "string"
+      },
+      "output": {
+        "enabled": "boolean",
+        "keep_count": "integer",
+        "keep_pattern": "string",
+        "match_full_name": "boolean",
+        "package_type": "string",
+        "remove_days": "integer",
+        "remove_pattern": "string"
+      },
+      "required": [
+        "enabled",
+        "owner",
+        "package_type"
+      ],
+      "toolset": "packages"
+    },
+    "set_package_quota": {
+      "effect": "write",
+      "input": {
+        "bytes": "integer",
+        "owner": "string"
+      },
+      "output": {
+        "quota": "integer",
+        "rules": "array<CleanupRuleView>",
+        "used": "integer"
+      },
+      "required": [
+        "bytes",
+        "owner"
+      ],
+      "toolset": "packages"
+    },
+    "set_primary_email_address": {
+      "effect": "write",
+      "input": {
+        "email": "integer",
+        "user": "UserArg"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "email"
+      ],
+      "toolset": "users"
+    },
+    "set_repository_topics": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg",
+        "topics": "array<string>"
+      },
+      "output": {
+        "topics": "array<string>"
+      },
+      "required": [
+        "repository",
+        "topics"
+      ],
+      "toolset": "social"
+    },
+    "set_two_factor_policy": {
+      "effect": "write",
+      "input": {
+        "require": "boolean"
+      },
+      "output": {
+        "require_two_factor": "boolean"
+      },
+      "required": [
+        "require"
+      ],
+      "toolset": "admin"
+    },
+    "star_repository": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "repository_id": "integer",
+        "starred": "boolean",
+        "stars": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "stars"
+    },
+    "start_review": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "body": "Untrusted",
+        "comment_count": "integer",
+        "commit": "string",
+        "decision": "string",
+        "id": "integer",
+        "reviewer": "string",
+        "state": "string",
+        "submitted_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "reviews"
+    },
+    "start_transfer": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "new_owner": "UserArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string",
+        "repository": "RepositoryView",
+        "status": "string",
+        "transfer": "TransferView"
+      },
+      "required": [
+        "confirm",
+        "new_owner",
+        "repository"
+      ],
+      "toolset": "organizations"
+    },
+    "submit_review": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "verdict": "VerdictArg"
+      },
+      "output": {
+        "body": "Untrusted",
+        "comment_count": "integer",
+        "commit": "string",
+        "decision": "string",
+        "id": "integer",
+        "reviewer": "string",
+        "state": "string",
+        "submitted_at": "string"
+      },
+      "required": [
+        "number",
+        "repository",
+        "verdict"
+      ],
+      "toolset": "reviews"
+    },
+    "subscribe_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "notified": "boolean",
+        "number": "integer",
+        "source": "string",
+        "state": "string",
+        "watch": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "notifications"
+    },
+    "sync_auth_source": {
+      "effect": "write",
+      "input": {
+        "id": "integer"
+      },
+      "output": {
+        "at": "string",
+        "message": "string",
+        "ok": "boolean"
+      },
+      "required": [
+        "id"
+      ],
+      "toolset": "admin"
+    },
+    "sync_fork": {
+      "effect": "write",
+      "input": {
+        "branch": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "ahead": "integer",
+        "behind": "integer",
+        "branch": "string",
+        "commits": "integer",
+        "previous": "string",
+        "state": "SyncStateView",
+        "tip": "string"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "sync_pull_mirror": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string",
+        "queued": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "sync_push_mirror": {
+      "effect": "write",
+      "input": {
+        "mirror": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "message": "string",
+        "queued": "boolean"
+      },
+      "required": [
+        "mirror",
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "test_auth_source": {
+      "effect": "write",
+      "input": {
+        "id": "integer"
+      },
+      "output": {
+        "at": "string",
+        "message": "string",
+        "ok": "boolean"
+      },
+      "required": [
+        "id"
+      ],
+      "toolset": "admin"
+    },
+    "test_hook": {
+      "effect": "write",
+      "input": {
+        "hook": "integer",
+        "instance": "boolean",
+        "organization": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "attempts": "integer",
+        "created_at": "string",
+        "delivered_at": "string",
+        "duration_ms": "integer",
+        "error": "Untrusted",
+        "event": "string",
+        "hook_id": "integer",
+        "id": "integer",
+        "is_test": "boolean",
+        "redelivery_of": "integer",
+        "request_url": "Untrusted",
+        "response_status": "integer",
+        "state": "string",
+        "uuid": "string"
+      },
+      "required": [
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "track_time": {
+      "effect": "write",
+      "input": {
+        "action": "TrackAction",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "seconds": "integer"
+      },
+      "output": {
+        "entry": "TimeEntryView",
+        "message": "string",
+        "stopwatch": "StopwatchView"
+      },
+      "required": [
+        "action"
+      ],
+      "toolset": "issues"
+    },
+    "unarchive_repository": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "unfollow_user": {
+      "effect": "write",
+      "input": {
+        "user": "UserArg"
+      },
+      "output": {
+        "followed_by_you": "boolean",
+        "followers": "integer",
+        "following": "integer",
+        "user_id": "integer"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "social"
+    },
+    "unlink_linked_account": {
+      "effect": "destructive",
+      "input": {
+        "confirm": "string",
+        "id": "integer"
+      },
+      "output": {
+        "message": "string"
+      },
+      "required": [
+        "confirm",
+        "id"
+      ],
+      "toolset": "users"
+    },
+    "unlock_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "due_at": "string",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "state": "string",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "unlock_lfs_file": {
+      "effect": "destructive",
+      "input": {
+        "lock": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "id": "string",
+        "locked_at": "string",
+        "owner": "string",
+        "path": "string"
+      },
+      "required": [
+        "lock",
+        "repository"
+      ],
+      "toolset": "lfs"
+    },
+    "unpin_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "due_at": "string",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "state": "string",
+        "title": "Untrusted"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "unpin_notification": {
+      "effect": "write",
+      "input": {
+        "id": "integer"
+      },
+      "output": {
+        "id": "integer",
+        "pinned": "boolean"
+      },
+      "required": [
+        "id"
+      ],
+      "toolset": "notifications"
+    },
+    "unstar_repository": {
+      "effect": "write",
+      "input": {
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "repository_id": "integer",
+        "starred": "boolean",
+        "stars": "integer"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "stars"
+    },
+    "unsubscribe_issue": {
+      "effect": "write",
+      "input": {
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "notified": "boolean",
+        "number": "integer",
+        "source": "string",
+        "state": "string",
+        "watch": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "notifications"
+    },
+    "update_auth_source": {
+      "effect": "write",
+      "input": {
+        "enabled": "boolean",
+        "id": "integer",
+        "ldap": "LdapSettings",
+        "name": "string",
+        "oidc": "OidcSettings",
+        "smtp": "SmtpSettings"
+      },
+      "output": {
+        "callback_url": "string",
+        "enabled": "boolean",
+        "id": "integer",
+        "kind": "string",
+        "last_sync": "TestView",
+        "last_test": "TestView",
+        "linked_accounts": "integer",
+        "name": "Untrusted",
+        "position": "integer",
+        "settings": "any"
+      },
+      "required": [
+        "id"
+      ],
+      "toolset": "admin"
+    },
+    "update_comment": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "comment": "integer",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "author": "string",
+        "body": "Untrusted",
+        "created_at": "string",
+        "edited_at": "string",
+        "id": "integer",
+        "issue_number": "integer"
+      },
+      "required": [
+        "body",
+        "comment",
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "update_hook": {
+      "effect": "write",
+      "input": {
+        "active": "boolean",
+        "authorization_header": "string",
+        "branch_filter": "string",
+        "content_type": "string",
+        "events": "array<string>",
+        "format": "string",
+        "hook": "integer",
+        "instance": "boolean",
+        "name": "string",
+        "organization": "string",
+        "repository": "RepositoryArg",
+        "secret": "string",
+        "url": "string"
+      },
+      "output": {
+        "active": "boolean",
+        "branch_filter": "Untrusted",
+        "content_type": "string",
+        "created_at": "string",
+        "events": "array<string>",
+        "format": "string",
+        "has_authorization_header": "boolean",
+        "has_secret": "boolean",
+        "id": "integer",
+        "name": "Untrusted",
+        "organization_id": "integer",
+        "repository_id": "integer",
+        "scope": "string",
+        "updated_at": "string",
+        "url": "Untrusted"
+      },
+      "required": [
+        "hook"
+      ],
+      "toolset": "hooks"
+    },
+    "update_instance_settings": {
+      "effect": "write",
+      "input": {
+        "audit_retention_days": "integer",
+        "code_search_enabled": "boolean",
+        "discovery_requires_sign_in": "boolean",
+        "max_push_file_size_mb": "integer",
+        "max_repositories_per_user": "integer",
+        "max_repository_size_mb": "integer",
+        "max_upload_size_mb": "integer",
+        "mcp_default_toolsets": "array<string>",
+        "oauth_dynamic_registration": "boolean",
+        "repository_trash_days": "integer",
+        "require_sign_in": "boolean",
+        "require_two_factor": "boolean",
+        "two_factor_external": "TwoFactorExternalArg",
+        "users_may_create_organizations": "boolean"
+      },
+      "output": {
+        "audit_retention_days": "integer",
+        "code_search_enabled": "boolean",
+        "discovery_requires_sign_in": "boolean",
+        "local_passwords_disabled": "boolean",
+        "max_push_file_size_mb": "integer",
+        "max_repositories_per_user": "integer",
+        "max_repository_size_mb": "integer",
+        "max_upload_size_mb": "integer",
+        "mcp_default_toolsets": "array<string>",
+        "oauth_dynamic_registration": "boolean",
+        "repository_trash_days": "integer",
+        "require_sign_in": "boolean",
+        "require_two_factor": "boolean",
+        "two_factor_external": "TwoFactorExternalArg",
+        "users_may_create_organizations": "boolean"
+      },
+      "required": [],
+      "toolset": "admin"
+    },
+    "update_issue": {
+      "effect": "write",
+      "input": {
+        "add_assignees": "array<UserArg>",
+        "add_labels": "array<LabelArg>",
+        "body": "string",
+        "clear_milestone": "boolean",
+        "milestone": "MilestoneArg",
+        "number": "integer",
+        "remove_assignees": "array<UserArg>",
+        "remove_labels": "array<LabelArg>",
+        "repository": "RepositoryArg",
+        "state": "StateArg",
+        "state_reason": "ReasonArg",
+        "title": "string"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "body": "Untrusted",
+        "closed_at": "string",
+        "comment_count": "integer",
+        "created_at": "string",
+        "due_at": "string",
+        "id": "integer",
+        "labels": "array<LabelBrief>",
+        "lock_reason": "string",
+        "locked": "boolean",
+        "milestone": "MilestoneBrief",
+        "number": "integer",
+        "overdue": "boolean",
+        "pin_position": "integer",
+        "projects": "array<ProjectBrief>",
+        "repository": "string",
+        "repository_id": "integer",
+        "state": "StateArg",
+        "state_reason": "ReasonArg",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "update_issue_settings": {
+      "effect": "write",
+      "input": {
+        "block_close_with_open_blockers": "boolean",
+        "repository": "RepositoryArg",
+        "time_trackers": "TrackersArg",
+        "time_tracking": "boolean"
+      },
+      "output": {
+        "block_close_with_open_blockers": "boolean",
+        "time_trackers": "TrackersArg",
+        "time_tracking": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "update_label": {
+      "effect": "write",
+      "input": {
+        "color": "string",
+        "description": "string",
+        "exclusive": "boolean",
+        "label": "LabelArg",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "color": "string",
+        "description": "Untrusted",
+        "exclusive": "boolean",
+        "id": "integer",
+        "name": "string",
+        "open_issues": "integer",
+        "origin": "string",
+        "scope": "string"
+      },
+      "required": [
+        "label",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "update_mail_preferences": {
+      "effect": "write",
+      "input": {
+        "mentions": "boolean",
+        "participating": "boolean",
+        "watching": "boolean"
+      },
+      "output": {
+        "mentions": "boolean",
+        "participating": "boolean",
+        "watching": "boolean"
+      },
+      "required": [],
+      "toolset": "notifications"
+    },
+    "update_milestone": {
+      "effect": "write",
+      "input": {
+        "clear_due_at": "boolean",
+        "description": "string",
+        "due_at": "string",
+        "milestone": "MilestoneArg",
+        "repository": "RepositoryArg",
+        "state": "StateArg",
+        "title": "string"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "description": "Untrusted",
+        "due_at": "string",
+        "id": "integer",
+        "open_issues": "integer",
+        "overdue": "boolean",
+        "progress_percent": "integer",
+        "state": "StateArg",
+        "title": "Untrusted"
+      },
+      "required": [
+        "milestone",
+        "repository"
+      ],
+      "toolset": "issues"
+    },
+    "update_oauth_application": {
+      "effect": "write",
+      "input": {
+        "application": "integer",
+        "name": "string",
+        "redirect_uris": "array<string>"
+      },
+      "output": {
+        "client_id": "string",
+        "confidential": "boolean",
+        "created_at": "string",
+        "id": "integer",
+        "name": "Untrusted",
+        "owner_id": "integer",
+        "owner_kind": "string",
+        "redirect_uris": "array<string>",
+        "updated_at": "string"
+      },
+      "required": [
+        "application"
+      ],
+      "toolset": "applications"
+    },
+    "update_org_label": {
+      "effect": "write",
+      "input": {
+        "color": "string",
+        "description": "string",
+        "exclusive": "boolean",
+        "label": "LabelArg",
+        "name": "string",
+        "organization": "OrgArg"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "color": "string",
+        "description": "Untrusted",
+        "exclusive": "boolean",
+        "id": "integer",
+        "name": "string",
+        "open_issues": "integer",
+        "origin": "string",
+        "scope": "string"
+      },
+      "required": [
+        "label",
+        "organization"
+      ],
+      "toolset": "issues"
+    },
+    "update_organization": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "display_name": "string",
+        "name": "string",
+        "organization": "OrgArg",
+        "visibility": "OrgVisibilityArg",
+        "website": "string"
+      },
+      "output": {
+        "created_at": "string",
+        "description": "Untrusted",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "is_owner": "boolean",
+        "name": "string",
+        "updated_at": "string",
+        "visibility": "OrgVisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "organization"
+      ],
+      "toolset": "organizations"
+    },
+    "update_preferences": {
+      "effect": "write",
+      "input": {
+        "german_address": "string",
+        "language": "string",
+        "theme": "ThemeArg",
+        "user": "UserArg"
+      },
+      "output": {
+        "german_address": "string",
+        "language": "string",
+        "theme": "ThemeArg"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "update_project": {
+      "effect": "write",
+      "input": {
+        "description": "string",
+        "project": "integer",
+        "state": "StateArg",
+        "title": "string"
+      },
+      "output": {
+        "closed_issues": "integer",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "open_issues": "integer",
+        "owner": "string",
+        "repository": "string",
+        "scope": "string",
+        "state": "StateArg",
+        "template": "string",
+        "title": "Untrusted",
+        "updated_at": "string",
+        "version": "integer"
+      },
+      "required": [
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "update_project_column": {
+      "effect": "write",
+      "input": {
+        "color": "string",
+        "column": "integer",
+        "default": "boolean",
+        "project": "integer",
+        "title": "string"
+      },
+      "output": {
+        "color": "string",
+        "id": "integer",
+        "is_default": "boolean",
+        "project": "integer",
+        "title": "Untrusted"
+      },
+      "required": [
+        "column",
+        "project"
+      ],
+      "toolset": "projects"
+    },
+    "update_protection_rule": {
+      "effect": "write",
+      "input": {
+        "allow_deletion": "boolean",
+        "allow_force_push": "boolean",
+        "block_on_changes_requested": "boolean",
+        "dismiss_stale_approvals": "boolean",
+        "enforce_admins": "boolean",
+        "merge_allow": "ListArg",
+        "pattern": "string",
+        "push_allow": "ListArg",
+        "repository": "RepositoryArg",
+        "require_code_owner_reviews": "boolean",
+        "require_pull_request": "boolean",
+        "require_signed_commits": "boolean",
+        "require_up_to_date": "boolean",
+        "required_approvals": "integer",
+        "required_contexts": "array<string>",
+        "restrict_merge": "boolean",
+        "restrict_push": "boolean",
+        "rule": "integer"
+      },
+      "output": {
+        "allow_deletion": "boolean",
+        "allow_force_push": "boolean",
+        "block_on_changes_requested": "boolean",
+        "created_at": "string",
+        "dismiss_stale_approvals": "boolean",
+        "enforce_admins": "boolean",
+        "id": "integer",
+        "kind": "string",
+        "merge_allow": "AllowedView",
+        "pattern": "Untrusted",
+        "push_allow": "AllowedView",
+        "require_code_owner_reviews": "boolean",
+        "require_pull_request": "boolean",
+        "require_signed_commits": "boolean",
+        "require_up_to_date": "boolean",
+        "required_approvals": "integer",
+        "required_contexts": "array<Untrusted>",
+        "restrict_merge": "boolean",
+        "restrict_push": "boolean",
+        "updated_at": "string"
+      },
+      "required": [
+        "repository",
+        "rule"
+      ],
+      "toolset": "protection"
+    },
+    "update_pull_mirror": {
+      "effect": "write",
+      "input": {
+        "credentials": "CredentialsArg",
+        "enabled": "boolean",
+        "interval_seconds": "integer",
+        "repository": "RepositoryArg",
+        "url": "string"
+      },
+      "output": {
+        "enabled": "boolean",
+        "failures": "integer",
+        "has_password": "boolean",
+        "interval_seconds": "integer",
+        "last_error": "Untrusted",
+        "last_synced_at": "string",
+        "next_sync_at": "string",
+        "remote_url": "string",
+        "repository": "integer",
+        "state": "MirrorStateView",
+        "username": "string"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "mirrors"
+    },
+    "update_pull_request": {
+      "effect": "write",
+      "input": {
+        "base": "string",
+        "body": "string",
+        "draft": "boolean",
+        "number": "integer",
+        "repository": "RepositoryArg",
+        "title": "string"
+      },
+      "output": {
+        "assignees": "array<string>",
+        "author": "string",
+        "base": "BranchView",
+        "blockers": "array<BlockerView>",
+        "body": "Untrusted",
+        "checkout": "string",
+        "checks": "ChecksView",
+        "comment_count": "integer",
+        "created_at": "string",
+        "draft": "boolean",
+        "head": "BranchView",
+        "head_repository": "string",
+        "head_repository_deleted": "boolean",
+        "id": "integer",
+        "labels": "array<string>",
+        "maintainer_edits": "boolean",
+        "merge_base": "string",
+        "merge_commit": "string",
+        "mergeability": "MergeabilityView",
+        "merged_at": "string",
+        "number": "integer",
+        "reference": "string",
+        "repository": "string",
+        "state": "PullStateView",
+        "title": "Untrusted",
+        "updated_at": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "pulls"
+    },
+    "update_pull_request_branch": {
+      "effect": "write",
+      "input": {
+        "expected_head": "string",
+        "method": "MethodArg",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "conflict_total": "integer",
+        "conflicts": "array<string>",
+        "head": "string",
+        "method": "string",
+        "old_head": "string",
+        "status": "string"
+      },
+      "required": [
+        "number",
+        "repository"
+      ],
+      "toolset": "reviews"
+    },
+    "update_release": {
+      "effect": "write",
+      "input": {
+        "body": "string",
+        "draft": "boolean",
+        "id": "integer",
+        "prerelease": "boolean",
+        "repository": "RepositoryArg",
+        "tag_name": "string",
+        "target": "string",
+        "title": "string"
+      },
+      "output": {
+        "assets": "array<AssetView>",
+        "author": "string",
+        "body": "Untrusted",
+        "commit": "string",
+        "created_at": "string",
+        "draft": "boolean",
+        "id": "integer",
+        "latest": "boolean",
+        "prerelease": "boolean",
+        "published_at": "string",
+        "tag_name": "string",
+        "tarball": "string",
+        "target": "string",
+        "title": "Untrusted",
+        "zipball": "string"
+      },
+      "required": [
+        "id",
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "update_repository": {
+      "effect": "write",
+      "input": {
+        "default_branch": "string",
+        "description": "string",
+        "name": "string",
+        "repository": "RepositoryArg",
+        "website": "string"
+      },
+      "output": {
+        "archived": "boolean",
+        "archived_at": "string",
+        "clone_url_http": "string",
+        "clone_url_ssh": "string",
+        "created_at": "string",
+        "default_branch": "string",
+        "description": "Untrusted",
+        "empty": "boolean",
+        "fork": "boolean",
+        "full_name": "string",
+        "id": "integer",
+        "languages": "array<LanguageView>",
+        "mirror": "boolean",
+        "name": "string",
+        "object_format": "ObjectFormatArg",
+        "owner": "string",
+        "owner_id": "integer",
+        "permission": "Permission",
+        "size_bytes": "integer",
+        "stars": "integer",
+        "updated_at": "string",
+        "visibility": "VisibilityArg",
+        "website": "Untrusted"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "repositories"
+    },
+    "update_repository_features": {
+      "effect": "write",
+      "input": {
+        "default_merge_style": "string",
+        "is_template": "boolean",
+        "issues_enabled": "boolean",
+        "merge_styles": "array<string>",
+        "pull_requests_enabled": "boolean",
+        "releases_enabled": "boolean",
+        "repository": "RepositoryArg",
+        "size_limit_mb": "integer",
+        "wiki_enabled": "boolean"
+      },
+      "output": {
+        "default_merge_style": "string",
+        "is_template": "boolean",
+        "issues_enabled": "boolean",
+        "merge_styles": "array<string>",
+        "pull_requests_enabled": "boolean",
+        "releases_enabled": "boolean",
+        "repository_id": "integer",
+        "size_limit_mb": "integer",
+        "wiki_enabled": "boolean"
+      },
+      "required": [
+        "repository"
+      ],
+      "toolset": "access"
+    },
+    "update_signing_settings": {
+      "effect": "write",
+      "input": {
+        "instance_rule": "InstanceRuleArg",
+        "trust_model": "TrustModelArg"
+      },
+      "output": {
+        "allowed_signers": "string",
+        "instance_fingerprint": "string",
+        "instance_public_key": "string",
+        "instance_rule": "InstanceRuleArg",
+        "trust_model": "TrustModelArg"
+      },
+      "required": [],
+      "toolset": "users"
+    },
+    "update_team": {
+      "effect": "write",
+      "input": {
+        "can_create_repositories": "boolean",
+        "description": "string",
+        "includes_all_repositories": "boolean",
+        "name": "string",
+        "role": "RoleArg",
+        "team": "TeamArg",
+        "units": "UnitsArg"
+      },
+      "output": {
+        "can_create_repositories": "boolean",
+        "created_at": "string",
+        "description": "Untrusted",
+        "id": "integer",
+        "includes_all_repositories": "boolean",
+        "is_member": "boolean",
+        "is_owners_team": "boolean",
+        "name": "string",
+        "organization": "string",
+        "organization_id": "integer",
+        "role": "RoleArg",
+        "units": "UnitsArg",
+        "updated_at": "string"
+      },
+      "required": [
+        "team"
+      ],
+      "toolset": "organizations"
+    },
+    "update_user": {
+      "effect": "write",
+      "input": {
+        "display_name": "string",
+        "email": "string",
+        "is_admin": "boolean",
+        "user": "UserArg"
+      },
+      "output": {
+        "created_at": "string",
+        "display_name": "Untrusted",
+        "id": "integer",
+        "name": "string",
+        "private": "PrivateFields"
+      },
+      "required": [
+        "user"
+      ],
+      "toolset": "users"
+    },
+    "upload_issue_attachment": {
+      "effect": "write",
+      "input": {
+        "comment": "integer",
+        "content": "string",
+        "content_base64": "string",
+        "content_type": "string",
+        "name": "string",
+        "number": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "content_type": "string",
+        "created_at": "string",
+        "download_count": "integer",
+        "id": "integer",
+        "name": "Untrusted",
+        "path": "string",
+        "size": "integer",
+        "uuid": "string"
+      },
+      "required": [
+        "name",
+        "number",
+        "repository"
+      ],
+      "toolset": "attachments"
+    },
+    "upload_release_asset": {
+      "effect": "write",
+      "input": {
+        "content": "string",
+        "content_base64": "string",
+        "content_type": "string",
+        "name": "string",
+        "release": "integer",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "content_type": "string",
+        "created_at": "string",
+        "download_count": "integer",
+        "id": "integer",
+        "name": "Untrusted",
+        "path": "string",
+        "size": "integer",
+        "uuid": "string"
+      },
+      "required": [
+        "name",
+        "release",
+        "repository"
+      ],
+      "toolset": "releases"
+    },
+    "verify_signatures": {
+      "effect": "read",
+      "input": {
+        "objects": "array<string>",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "results": "array<SignatureView>"
+      },
+      "required": [
+        "objects",
+        "repository"
+      ],
+      "toolset": "protection"
+    },
+    "watch_repository": {
+      "effect": "write",
+      "input": {
+        "level": "LevelArg",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "issue": "SubscriptionView",
+        "level": "string",
+        "owner": "string",
+        "repository": "string",
+        "repository_id": "integer",
+        "watchers": "integer"
+      },
+      "required": [
+        "level",
+        "repository"
+      ],
+      "toolset": "notifications"
+    },
+    "whoami": {
+      "effect": "read",
+      "input": {},
+      "output": {
+        "actor": "ActorKind",
+        "is_admin": "boolean",
+        "token": "TokenSummary",
+        "user": "string",
+        "user_id": "integer"
+      },
+      "required": [],
+      "toolset": "instance"
+    },
+    "write_wiki_page": {
+      "effect": "write",
+      "input": {
+        "content": "string",
+        "create_only": "boolean",
+        "expected_sha": "string",
+        "message": "string",
+        "name": "string",
+        "repository": "RepositoryArg"
+      },
+      "output": {
+        "commit": "string",
+        "page": "WikiPageView"
+      },
+      "required": [
+        "content",
+        "name",
+        "repository"
+      ],
+      "toolset": "wiki"
+    }
+  }
+}

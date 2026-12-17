@@ -85,7 +85,7 @@ async fn packages_are_listed_inspected_linked_and_deleted() {
     let denied = bob
         .call(
             "delete_package",
-            json!({"owner": "alice", "package_type": "generic", "name": "tool", "version": "1.0"}),
+            json!({"owner": "alice", "package_type": "generic", "name": "tool", "version": "1.0", "confirm": "tool@1.0"}),
         )
         .await
         .unwrap_err();
@@ -143,14 +143,14 @@ async fn packages_are_listed_inspected_linked_and_deleted() {
     client
         .call(
             "delete_package",
-            json!({"owner": "alice", "package_type": "generic", "name": "tool", "version": "1.0"}),
+            json!({"owner": "alice", "package_type": "generic", "name": "tool", "version": "1.0", "confirm": "tool@1.0"}),
         )
         .await
         .unwrap();
     client
         .call(
             "delete_package",
-            json!({"owner": "alice", "package_type": "generic", "name": "tool"}),
+            json!({"owner": "alice", "package_type": "generic", "name": "tool", "confirm": "tool"}),
         )
         .await
         .unwrap();

@@ -238,3 +238,131 @@ fn type_name(schema: &Value, defs: Option<&Map<String, Value>>) -> String {
         _ => "any".to_owned(),
     }
 }
+
+/// The compatibility contract of the tool surface (E03.20): per tool its toolset, effect, the shape of
+/// every input and output property and the required inputs, as pretty JSON. `baseline/1.0.json` holds
+/// the frozen 1.0 contract; [`contract_breaks`] compares the registry with it.
+pub fn contract(registry: &Registry) -> String {
+    let mut tools = Map::new();
+    for tool in registry.tools() {
+        let spec = tool.spec();
+        let effect = match spec.effect {
+            Effect::Read => "read",
+            Effect::Write { .. } => "write",
+            Effect::Destructive { .. } => "destructive",
+        };
+        let mut entry = Map::new();
+        entry.insert("toolset".into(), spec.toolset.into());
+        entry.insert("effect".into(), effect.into());
+        entry.insert("required".into(), required_names(tool.input_schema()).into());
+        entry.insert("input".into(), shapes(tool.input_schema()).into());
+        entry.insert("output".into(), shapes(tool.output_schema()).into());
+        tools.insert(spec.name.to_owned(), Value::Object(entry));
+    }
+    let mut text = serde_json::to_string_pretty(&canonical(serde_json::json!({
+        "contract": 1,
+        "tools": Value::Object(tools),
+    })))
+    .unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+fn required_names(schema: &Map<String, Value>) -> Vec<String> {
+    let mut names: Vec<String> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+/// Property name to the shape of its schema.
+fn shapes(schema: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+        for (name, property) in properties {
+            out.insert(name.clone(), shape(property).into());
+        }
+    }
+    out
+}
+
+/// The shape of a schema: the type, the referenced definition or the sorted alternatives. Descriptions,
+/// bounds and enumerated values do not count, so adding a value or rewording is compatible.
+fn shape(schema: &Value) -> String {
+    if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+        return reference.rsplit('/').next().unwrap_or(reference).to_owned();
+    }
+    for key in ["anyOf", "oneOf"] {
+        if let Some(variants) = schema.get(key).and_then(Value::as_array) {
+            let mut parts: Vec<String> = variants.iter().map(shape).collect();
+            parts.sort();
+            parts.dedup();
+            return parts.join("|");
+        }
+    }
+    match schema.get("type") {
+        Some(Value::String(name)) if name == "array" => format!(
+            "array<{}>",
+            schema.get("items").map_or_else(|| "any".to_owned(), shape)
+        ),
+        Some(Value::String(name)) => name.clone(),
+        Some(Value::Array(names)) => {
+            let mut names: Vec<&str> = names.iter().filter_map(Value::as_str).collect();
+            names.sort_unstable();
+            names.join("|")
+        }
+        _ if schema.get("enum").is_some() || schema.get("const").is_some() => "enum".to_owned(),
+        _ => "any".to_owned(),
+    }
+}
+
+/// What breaks the frozen contract `baseline` (the text of `baseline/1.0.json`) in `current` (the output
+/// of [`contract`]): a removed tool, a moved toolset, a changed effect, a removed or retyped input or
+/// output property, an input that became required. New tools, new optional inputs and new output
+/// properties are compatible. Empty when nothing breaks.
+pub fn contract_breaks(baseline: &str, current: &str) -> Vec<String> {
+    let parse = |text: &str| serde_json::from_str::<Value>(text).unwrap_or(Value::Null);
+    let (baseline, current) = (parse(baseline), parse(current));
+    let mut breaks = Vec::new();
+    let empty = Map::new();
+    let base_tools = baseline["tools"].as_object().unwrap_or(&empty);
+    let now_tools = current["tools"].as_object().unwrap_or(&empty);
+    for (name, old) in base_tools {
+        let Some(new) = now_tools.get(name) else {
+            breaks.push(format!("{name}: the tool was removed or renamed"));
+            continue;
+        };
+        for key in ["toolset", "effect"] {
+            if old[key] != new[key] {
+                breaks.push(format!("{name}: {key} changed from {} to {}", old[key], new[key]));
+            }
+        }
+        let old_required: Vec<&Value> = old["required"].as_array().into_iter().flatten().collect();
+        for required in new["required"].as_array().into_iter().flatten() {
+            if !old_required.contains(&required) {
+                breaks.push(format!("{name}: input {required} became required"));
+            }
+        }
+        for side in ["input", "output"] {
+            for (property, old_shape) in old[side].as_object().unwrap_or(&empty) {
+                match new[side].get(property) {
+                    None => breaks.push(format!("{name}: {side} property {property} was removed")),
+                    Some(new_shape) if new_shape != old_shape => breaks.push(format!(
+                        "{name}: {side} property {property} changed from {old_shape} to {new_shape}"
+                    )),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    breaks
+}

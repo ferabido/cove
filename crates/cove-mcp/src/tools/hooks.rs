@@ -532,8 +532,10 @@ pub struct DeliveryView {
     /// The status of the receiver's answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_status: Option<u16>,
-    /// Why the last attempt failed (empty after a success).
-    pub error: String,
+    /// Why the last attempt failed (user content: it can carry text of the receiving server); absent
+    /// after a success.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<Untrusted>,
 }
 
 impl From<hooks::Delivery> for DeliveryView {
@@ -552,7 +554,7 @@ impl From<hooks::Delivery> for DeliveryView {
             duration_ms: d.duration_ms,
             request_url: Untrusted::new(d.request_url),
             response_status: d.response_status,
-            error: d.error,
+            error: Untrusted::non_empty(&d.error),
         }
     }
 }
@@ -794,7 +796,7 @@ pub struct CreateCommitStatusInput {
     pub description: Option<String>,
 }
 
-/// Input of `list_commit_statuses` and `get_combined_status`.
+/// Input of `list_commit_statuses`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CommitStatusesInput {
@@ -803,13 +805,24 @@ pub struct CommitStatusesInput {
     /// The commit, branch or tag; the default branch's head when omitted.
     #[serde(default)]
     pub revision: Option<String>,
-    /// The next_cursor of the previous page (`list_commit_statuses` only).
+    /// The next_cursor of the previous page.
     #[serde(default)]
     pub cursor: Option<String>,
-    /// The most statuses on the page, 1 to 100 (`list_commit_statuses` only).
+    /// The most statuses on the page, 1 to 100.
     #[serde(default)]
     #[schemars(range(min = 1, max = 100))]
     pub limit: Option<u32>,
+}
+
+/// Input of `get_combined_status`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CombinedStatusInput {
+    /// The repository: its numeric id, or `{"owner": ..., "name": ...}`.
+    pub repository: RepositoryArg,
+    /// The commit, branch or tag; the default branch's head when omitted.
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 /// A commit status.
@@ -906,7 +919,7 @@ async fn list_commit_statuses(
     .await
 }
 
-async fn get_combined_status(call: ToolCall, input: CommitStatusesInput) -> Result<CombinedView, ToolError> {
+async fn get_combined_status(call: ToolCall, input: CombinedStatusInput) -> Result<CombinedView, ToolError> {
     let revision = input.revision.unwrap_or_else(|| "HEAD".to_owned());
     let combined =
         statuses::get_combined_status(call.ctx(), call.actor(), input.repository.into(), &revision).await?;

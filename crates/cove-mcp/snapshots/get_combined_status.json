@@ -36,16 +36,6 @@
     },
     "additionalProperties": false,
     "properties": {
-      "cursor": {
-        "description": "The next_cursor of the previous page (`list_commit_statuses` only).",
-        "type": "string"
-      },
-      "limit": {
-        "description": "The most statuses on the page, 1 to 100 (`list_commit_statuses` only).",
-        "maximum": 100,
-        "minimum": 1,
-        "type": "integer"
-      },
       "repository": {
         "$ref": "#/$defs/RepositoryArg",
         "description": "The repository: its numeric id, or `{\"owner\": ..., \"name\": ...}`."

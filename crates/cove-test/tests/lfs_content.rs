@@ -343,14 +343,14 @@ async fn the_tools_read_the_content_and_manage_the_objects() {
 
     mcp.call(
         "delete_lfs_object",
-        json!({"repository": repo, "oid": oid_of(CONTENT)}),
+        json!({"repository": repo, "oid": oid_of(CONTENT), "confirm": oid_of(CONTENT)}),
     )
     .await
     .unwrap();
     assert!(
         mcp.call(
             "delete_lfs_object",
-            json!({"repository": repo, "oid": oid_of(CONTENT)})
+            json!({"repository": repo, "oid": oid_of(CONTENT), "confirm": oid_of(CONTENT)})
         )
         .await
         .is_err()

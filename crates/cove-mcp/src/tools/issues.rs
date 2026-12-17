@@ -85,14 +85,14 @@ spec!(
     COMMENT_ON_ISSUE,
     "comment_on_issue",
     "Comment on an issue",
-    "Add a comment to an issue. @name mentions notify nobody yet but make the issue show up in mentioned filters. Returns the comment with its id (for edit_comment and delete_comment).",
+    "Add a comment to an issue. @name mentions notify nobody yet but make the issue show up in mentioned filters. Returns the comment with its id (for update_comment and delete_comment).",
     Effect::Write { idempotent: false },
     WRITE_SCOPES
 );
 spec!(
-    EDIT_COMMENT,
-    "edit_comment",
-    "Edit a comment",
+    UPDATE_COMMENT,
+    "update_comment",
+    "Update a comment",
     "Replace the text of a comment of an issue: its author or a writer may. The earlier text is kept as a version. Returns the comment.",
     Effect::Write { idempotent: true },
     WRITE_SCOPES
@@ -178,7 +178,7 @@ pub fn register(registry: &mut Registry) {
         .add(CREATE_ISSUE, create_issue)
         .add(UPDATE_ISSUE, update_issue)
         .add(COMMENT_ON_ISSUE, comment_on_issue)
-        .add(EDIT_COMMENT, edit_comment)
+        .add(UPDATE_COMMENT, edit_comment)
         .add(DELETE_COMMENT, delete_comment)
         .add(LIST_LABELS, list_labels)
         .add(CREATE_LABEL, create_label)
@@ -1358,7 +1358,7 @@ pub struct CommentOnIssueInput {
     pub body: String,
 }
 
-/// Input of `edit_comment`.
+/// Input of `update_comment`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditCommentInput {

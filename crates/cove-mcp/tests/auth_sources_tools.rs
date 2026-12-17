@@ -185,7 +185,7 @@ async fn linked_accounts_are_listed_for_their_owner() {
     let listed = alice.call("list_linked_accounts", json!({})).await.unwrap();
     assert_eq!(listed["accounts"].as_array().unwrap().len(), 0);
     let missing = alice
-        .call("unlink_linked_account", json!({"id": 4711}))
+        .call("unlink_linked_account", json!({"id": 4711, "confirm": "4711"}))
         .await
         .unwrap_err();
     assert_eq!(missing["code"], "not_found");

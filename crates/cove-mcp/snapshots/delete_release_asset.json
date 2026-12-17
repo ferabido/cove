@@ -40,6 +40,10 @@
         "description": "The file id.",
         "type": "integer"
       },
+      "confirm": {
+        "description": "The file id as text, to confirm which file goes. A wrong value changes nothing.",
+        "type": "string"
+      },
       "release": {
         "description": "The release id.",
         "type": "integer"
@@ -52,7 +56,8 @@
     "required": [
       "repository",
       "release",
-      "asset"
+      "asset",
+      "confirm"
     ],
     "type": "object"
   },

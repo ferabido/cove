@@ -162,7 +162,7 @@ async fn triage_scenario() {
     let comment_id = comment["id"].as_i64().unwrap();
     let edited = owner
         .call(
-            "edit_comment",
+            "update_comment",
             json!({"repository": id, "number": 2, "comment": comment_id, "body": "Trivial fix"}),
         )
         .await

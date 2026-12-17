@@ -16,7 +16,7 @@ use crate::call::ToolCall;
 use crate::error::ToolError;
 use crate::output::{Listing, ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
-use crate::tools::shared::RepositoryArg;
+use crate::tools::shared::{RepositoryArg, check_confirm};
 
 const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Package)];
 const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Package)];
@@ -62,7 +62,7 @@ pub const LIST_PACKAGE_VERSIONS: ToolSpec = ToolSpec {
 pub const DELETE_PACKAGE: ToolSpec = ToolSpec {
     name: "delete_package",
     title: "Delete a package or one version",
-    description: "Delete one version of a package, or with no version the whole package with all versions. The files go; blobs that no other file uses are removed by the cleanup job. Needs the right to publish for the owner.",
+    description: "Delete one version of a package, or with no version the whole package with all versions. The files go; blobs that no other file uses are removed by the cleanup job. Give confirm with the name, or name@version. Needs the right to publish for the owner.",
     toolset: "packages",
     effect: Effect::Destructive { idempotent: false },
     open_world: false,
@@ -431,9 +431,17 @@ pub struct DeletePackageInput {
     /// The version to delete; omit to delete the whole package.
     #[serde(default)]
     pub version: Option<String>,
+    /// What goes, to confirm it: `name` for a whole package, `name@version` for one version. A wrong value
+    /// changes nothing.
+    pub confirm: String,
 }
 
 async fn delete_package(call: ToolCall, input: DeletePackageInput) -> Result<PackageDone, ToolError> {
+    let target = match &input.version {
+        Some(version) => format!("{}@{version}", input.name),
+        None => input.name.clone(),
+    };
+    check_confirm(&input.confirm, &target)?;
     let kind = kind_of(&input.package_type)?;
     let message = match input.version {
         Some(version) => {

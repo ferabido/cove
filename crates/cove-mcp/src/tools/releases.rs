@@ -20,7 +20,7 @@ use crate::error::ToolError;
 use crate::output::{Listing, ToolOutput, Untrusted};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
 use crate::tools::code::TagView;
-use crate::tools::shared::RepositoryArg;
+use crate::tools::shared::{RepositoryArg, check_confirm};
 
 const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Repository)];
 const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Repository)];
@@ -80,7 +80,7 @@ pub const UPDATE_RELEASE: ToolSpec = ToolSpec {
 pub const DELETE_RELEASE: ToolSpec = ToolSpec {
     name: "delete_release",
     title: "Delete a release",
-    description: "Delete a release and its files. The tag stays unless delete_tag is true.",
+    description: "Delete a release and its files. The tag stays unless delete_tag is true. Give confirm with the release id as text. Nothing restores it.",
     toolset: "releases",
     effect: Effect::Destructive { idempotent: false },
     open_world: false,
@@ -104,7 +104,7 @@ pub const UPLOAD_RELEASE_ASSET: ToolSpec = ToolSpec {
 pub const DELETE_RELEASE_ASSET: ToolSpec = ToolSpec {
     name: "delete_release_asset",
     title: "Delete a release file",
-    description: "Remove a file from a release.",
+    description: "Remove a file from a release. Give confirm with the file id as text. Nothing restores it.",
     toolset: "releases",
     effect: Effect::Destructive { idempotent: false },
     open_world: false,
@@ -454,9 +454,12 @@ pub struct DeleteReleaseInput {
     /// Delete the tag as well.
     #[serde(default)]
     pub delete_tag: bool,
+    /// The release id as text, to confirm which release goes. A wrong value changes nothing.
+    pub confirm: String,
 }
 
 async fn delete_release(call: ToolCall, input: DeleteReleaseInput) -> Result<ReleaseDeleted, ToolError> {
+    check_confirm(&input.confirm, &input.id.to_string())?;
     releases::delete_release(
         call.ctx(),
         call.actor(),
@@ -535,12 +538,15 @@ pub struct DeleteReleaseAssetInput {
     pub release: i64,
     /// The file id.
     pub asset: i64,
+    /// The file id as text, to confirm which file goes. A wrong value changes nothing.
+    pub confirm: String,
 }
 
 async fn delete_release_asset(
     call: ToolCall,
     input: DeleteReleaseAssetInput,
 ) -> Result<ReleaseDeleted, ToolError> {
+    check_confirm(&input.confirm, &input.asset.to_string())?;
     releases::delete_release_asset(
         call.ctx(),
         call.actor(),
