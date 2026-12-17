@@ -31,6 +31,8 @@ mod feeds;
 mod forks;
 mod forks_pulls;
 mod forks_sync;
+mod fuzz;
+mod fuzz_parsers;
 mod git_auth;
 mod hooks;
 mod insights;

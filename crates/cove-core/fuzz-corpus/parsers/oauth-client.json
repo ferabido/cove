@@ -1,0 +1,1 @@
+{"client_id":"https://c.example/m.json","client_name":"x","redirect_uris":["https://c.example/cb"],"token_endpoint_auth_method":"none"}

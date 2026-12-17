@@ -61,6 +61,8 @@ mod consent;
 mod cookies;
 mod external;
 mod extract;
+#[cfg(test)]
+mod fuzz_tests;
 mod layer;
 mod oauth;
 mod pages;
