@@ -49,3 +49,12 @@ switch). It translates HTTP into `cove_core::packages` and decides nothing.
   offer their credentials. Errors use the OCI JSON body.
 - Not done: the OCI conformance suite and real `docker` / `podman` runs (no binaries in the test
   environment); the tests drive the same requests with an HTTP client.
+
+## REST and webhooks (E23.4)
+
+`cove_api::routes::packages` serves Gitea's package operations under `/api/v1/packages/{owner}`: list
+(`type`, `q`), versions of a package, `-/latest`, one version (GET, DELETE), `.../files`, `-/link/{repo}` and
+`-/unlink`. As in Gitea, a "package" in these answers is one version. Publishing is done by the registry
+routes above. The webhook event `package` (`action` `created` or `deleted`, Gitea's `PackagePayload`) is
+sent for packages linked to a repository of the hook. Checked by `crates/cove-api/tests/contract/packages.rs`
+and the hooks test `a_package_event_has_giteas_package_payload_shape`.

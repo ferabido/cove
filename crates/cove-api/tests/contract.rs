@@ -17,6 +17,8 @@ mod issues;
 mod mirrors;
 #[path = "contract/orgs.rs"]
 mod orgs;
+#[path = "contract/packages.rs"]
+mod packages;
 #[path = "contract/pulls.rs"]
 mod pulls;
 #[path = "contract/releases.rs"]
@@ -878,6 +880,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;
+    packages::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];

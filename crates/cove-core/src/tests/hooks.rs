@@ -718,3 +718,91 @@ async fn a_release_event_has_giteas_release_payload_shape() {
     top.sort_unstable();
     assert_eq!(top, ["action", "release", "repository", "sender"]);
 }
+
+/// The package event (E23.4): `created` when a version is published and `deleted` when it goes, for a
+/// package linked to the repository, with the keys of Gitea's `PackagePayload` and `api.Package`.
+#[tokio::test]
+async fn a_package_event_has_giteas_package_payload_shape() {
+    use crate::packages::generic::{self, GenericFile};
+    use crate::packages::{PackageRef, PackageType, VersionRef};
+    let (f, fake, repo) = setup().await;
+    let alice = user(f.alice, false);
+    let made = hooks::create_hook(f.ctx(), &alice, hook(repo, &["package"]))
+        .await
+        .unwrap();
+    // A version of a package that is not linked sends nothing.
+    generic::upload_bytes(
+        f.ctx(),
+        &alice,
+        GenericFile::new("alice", "tool", "0.9", "a"),
+        None,
+        b"x",
+    )
+    .await
+    .unwrap();
+    crate::packages::link_package(
+        f.ctx(),
+        &alice,
+        PackageRef::new("alice", PackageType::Generic, "tool"),
+        Some(RepoRef::Id(repo)),
+    )
+    .await
+    .unwrap();
+    generic::upload_bytes(
+        f.ctx(),
+        &alice,
+        GenericFile::new("alice", "tool", "1.0", "a"),
+        None,
+        b"x",
+    )
+    .await
+    .unwrap();
+    crate::packages::delete_version(
+        f.ctx(),
+        &alice,
+        VersionRef::new("alice", PackageType::Generic, "tool", "1.0"),
+    )
+    .await
+    .unwrap();
+    dispatch_all(&f).await;
+    let list = deliveries(&f, repo, made.id).await;
+    assert_eq!(list.len(), 2, "created and deleted: {list:?}");
+    for delivery in &list {
+        assert_eq!(delivery.event, "package");
+        deliver(&f, delivery.id, false).await.unwrap();
+    }
+    let bodies: Vec<serde_json::Value> = fake
+        .sent()
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    let mut actions: Vec<&str> = bodies.iter().map(|b| b["action"].as_str().unwrap()).collect();
+    actions.sort_unstable();
+    assert_eq!(actions, ["created", "deleted"]);
+    for key in ["action", "repository", "package", "organization", "sender"] {
+        assert!(bodies[0].get(key).is_some(), "the payload lacks {key}");
+    }
+    let mut keys: Vec<&str> = bodies[0]["package"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "created_at",
+            "creator",
+            "html_url",
+            "id",
+            "name",
+            "owner",
+            "repository",
+            "type",
+            "version"
+        ]
+    );
+    assert_eq!(bodies[0]["package"]["version"], "1.0");
+    assert_eq!(bodies[0]["package"]["type"], "generic");
+}

@@ -12,6 +12,7 @@ mod mirrors;
 mod misc;
 mod oauth_apps;
 mod orgs;
+mod packages;
 mod protection;
 mod pulls;
 mod releases;
@@ -46,6 +47,7 @@ pub(crate) fn register(routes: &mut Routes) {
     pulls::register(routes);
     releases::register(routes);
     wiki::register(routes);
+    packages::register(routes);
     hooks::register(routes);
     statuses::register(routes);
     protection::register(routes);
