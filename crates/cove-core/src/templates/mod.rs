@@ -60,7 +60,7 @@ struct Collected {
     bytes: Vec<u8>,
 }
 
-async fn collect(mut stream: code::FileStream) -> Result<Vec<u8>, Error> {
+async fn collect(mut stream: code::RawStream) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
     while let Some(chunk) = std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx)).await {
         match chunk {

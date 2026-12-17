@@ -284,7 +284,7 @@ async fn fetch_one(
     let mut staged = begin_upload_for(ctx, repo, oid, size)
         .await
         .map_err(|e| e.to_string())?;
-    let temp = ctx.files().store().staging_path();
+    let temp = ctx.files().object_store().staging_path();
     if let Some(dir) = temp.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }

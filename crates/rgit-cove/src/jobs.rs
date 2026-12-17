@@ -204,6 +204,7 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
                     JobError::permanent(failure.message)
                 }
             })
+    });
     registry.register(cove_core::lfs::CLEANUP_JOB, |ctx: Ctx, _job: Job| async move {
         cove_core::lfs::cleanup_objects(&ctx, &cove_core::Actor::System)
             .await
