@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use cove_core::Scope;
 use rmcp::handler::server::tool::{schema_for_input, schema_for_output};
@@ -189,9 +189,58 @@ where
 #[derive(Clone)]
 pub struct RegisteredTool {
     spec: ToolSpec,
-    definition: Arc<Tool>,
+    /// The MCP definition with its JSON Schemas, built on first use: generating the schemas of every tool
+    /// at start cost about 25 ms and 25 MiB of resident memory (docs/perf/README.md).
+    definition: Arc<LazyDefinition>,
     handler: Arc<dyn Handler>,
-    secret_fields: Arc<[String]>,
+}
+
+/// The definition of a tool, built from its input and output types the first time it is needed.
+struct LazyDefinition {
+    build: fn(&ToolSpec) -> Built,
+    built: OnceLock<Built>,
+}
+
+/// What the schemas of a tool give: its definition and the input fields it declares secret.
+struct Built {
+    tool: Tool,
+    secret_fields: Vec<String>,
+}
+
+impl LazyDefinition {
+    fn get(&self, spec: &ToolSpec) -> &Built {
+        self.built.get_or_init(|| (self.build)(spec))
+    }
+}
+
+/// Generates the definition of a tool from the types of its handler.
+///
+/// # Panics
+/// When a schema does not meet the rules of the registry (programming errors, caught by the registry
+/// tests, which build every definition).
+fn build_definition<I, O>(spec: &ToolSpec) -> Built
+where
+    I: JsonSchema + 'static,
+    O: ToolOutput,
+{
+    let name = spec.name;
+    let mut input_schema = schema_for_input::<I>()
+        .unwrap_or_else(|error| panic!("the input schema of tool {name:?}: {error}"));
+    let mut output_schema = schema_for_output::<O>();
+    portable(Arc::make_mut(&mut input_schema));
+    portable(Arc::make_mut(&mut output_schema));
+    assert_eq!(
+        output_schema.get("type"),
+        Some(&Value::String("object".into())),
+        "the output of tool {name:?} must be a JSON object"
+    );
+    let mut secret_fields = Vec::new();
+    collect_secret_fields(&Value::Object((*input_schema).clone()), &mut secret_fields);
+    let tool = Tool::new(spec.name, spec.description, input_schema)
+        .with_title(spec.title)
+        .with_raw_output_schema(output_schema)
+        .with_annotations(spec.effect.annotations(spec.title, spec.open_world));
+    Built { tool, secret_fields }
 }
 
 impl std::fmt::Debug for RegisteredTool {
@@ -210,23 +259,23 @@ impl RegisteredTool {
 
     /// The definition as `tools/list` shows it (name, title, description, schemas, annotations).
     pub fn definition(&self) -> &Tool {
-        &self.definition
+        &self.definition.get(&self.spec).tool
     }
 
     /// The input fields the tool declares secret (`#[schemars(extend("x-secret" = true))]`), at any depth.
     /// The audit trail never stores their values, besides those of fields whose names say secret.
     pub fn secret_fields(&self) -> &[String] {
-        &self.secret_fields
+        &self.definition.get(&self.spec).secret_fields
     }
 
     /// The JSON Schema of the input.
     pub fn input_schema(&self) -> &JsonObject {
-        &self.definition.input_schema
+        &self.definition().input_schema
     }
 
     /// The JSON Schema of the structured output.
     pub fn output_schema(&self) -> &JsonObject {
-        self.definition
+        self.definition()
             .output_schema
             .as_deref()
             .expect("every registered tool has an output schema")
@@ -316,27 +365,13 @@ impl Registry {
             !spec.title.is_empty() && !spec.description.is_empty(),
             "tool {name:?} needs a title and a description"
         );
-        let mut input_schema = schema_for_input::<I>()
-            .unwrap_or_else(|error| panic!("the input schema of tool {name:?}: {error}"));
-        let mut output_schema = schema_for_output::<O>();
-        portable(Arc::make_mut(&mut input_schema));
-        portable(Arc::make_mut(&mut output_schema));
-        assert_eq!(
-            output_schema.get("type"),
-            Some(&Value::String("object".into())),
-            "the output of tool {name:?} must be a JSON object"
-        );
-        let mut secret_fields = Vec::new();
-        collect_secret_fields(&Value::Object((*input_schema).clone()), &mut secret_fields);
-        let definition = Tool::new(spec.name, spec.description, input_schema)
-            .with_title(spec.title)
-            .with_raw_output_schema(output_schema)
-            .with_annotations(spec.effect.annotations(spec.title, spec.open_world));
         self.by_name.insert(name, self.tools.len());
         self.tools.push(RegisteredTool {
-            secret_fields: secret_fields.into(),
             spec,
-            definition: Arc::new(definition),
+            definition: Arc::new(LazyDefinition {
+                build: build_definition::<I, O>,
+                built: OnceLock::new(),
+            }),
             handler: Arc::new(FnHandler {
                 f: handler,
                 types: PhantomData,
