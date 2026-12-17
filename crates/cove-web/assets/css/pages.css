@@ -45,7 +45,7 @@
   background: none;
   border: 0;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 
 .container-narrow .fieldset {
@@ -291,12 +291,12 @@ a.label-chip:hover {
 }
 
 .comment-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .comment-edit-form {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   z-index: var(--z-menu);
   width: min(640px, 90vw);
   padding: var(--space-5);
@@ -319,7 +319,7 @@ a.label-chip:hover {
   display: flex;
   gap: var(--space-3);
   align-items: baseline;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
@@ -369,7 +369,7 @@ a.label-chip:hover {
 
 .inline-form {
   display: inline;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .select-inline {
@@ -405,6 +405,11 @@ a.label-chip:hover {
   gap: var(--space-1);
 }
 
+/* Targets of at least 24 CSS px on both sides (WCAG 2.2, 2.5.8). */
+.editor-toolbar .btn {
+  min-width: var(--control-sm);
+}
+
 .editor-preview {
   min-height: 120px;
   padding: var(--space-4);
@@ -414,8 +419,8 @@ a.label-chip:hover {
 
 .editor-suggest {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   z-index: var(--z-menu);
   margin: 0;
   padding: var(--space-2);
@@ -595,7 +600,7 @@ span.reaction {
 /* Stars (E13.6): the star button and count in the repository header ------------------------------- */
 
 .repo-stars {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--text-md);
   font-weight: normal;
   gap: var(--space-2);
@@ -655,7 +660,7 @@ span.reaction {
 }
 
 .search-help {
-  padding-left: var(--space-6);
+  padding-inline-start: var(--space-6);
 }
 
 .search-section + .search-section {
@@ -668,7 +673,7 @@ span.reaction {
 .code-hit:first-child { border-top: 0; }
 .code-hit-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
 .code-hit-lines { width: 100%; border-collapse: collapse; margin-top: var(--space-2); font-family: var(--font-mono); font-size: 0.85em; }
-.code-hit-no { width: 1%; padding-right: var(--space-3); text-align: right; white-space: nowrap; }
+.code-hit-no { width: 1%; padding-inline-end: var(--space-3); text-align: end; white-space: nowrap; }
 .code-hit-no a { color: var(--color-text-muted); }
 .code-hit-text code { white-space: pre-wrap; word-break: break-all; }
 .code-hit-lines .is-context { color: var(--color-text-muted); }
