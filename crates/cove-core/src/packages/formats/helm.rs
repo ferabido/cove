@@ -4,42 +4,16 @@
 //! A package is the chart name, a version is the chart version; the file is `{name}-{version}.tgz`. The
 //! metadata of a version is the chart's `Chart.yaml` as JSON. `index.yaml` is generated on request.
 
-use serde_json::{Map, Value, json};
-use yaml_rust2::{Yaml, YamlLoader};
+use serde_json::{Value, json};
+use yaml_rust2::YamlLoader;
 
-use super::util::{MAX_MEMBER, compare_versions, multipart, rfc3339_millis, tar_gz_members};
+use super::util::{MAX_MEMBER, compare_versions, multipart, rfc3339_millis, tar_gz_members, yaml_to_json};
 use super::{Put, Registry, Ver, exists, invalid, registry_url};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::Error;
 use crate::packages::blobs::{Existing, StagedBlob};
 use crate::packages::{FileDownload, PackageType};
-
-fn yaml_to_json(yaml: &Yaml, depth: u32) -> Value {
-    if depth > 32 {
-        return Value::Null;
-    }
-    match yaml {
-        Yaml::String(s) | Yaml::Real(s) => json!(s),
-        Yaml::Integer(i) => json!(i.to_string()),
-        Yaml::Boolean(b) => json!(b),
-        Yaml::Array(items) => Value::Array(items.iter().map(|i| yaml_to_json(i, depth + 1)).collect()),
-        Yaml::Hash(map) => {
-            let mut out = Map::new();
-            for (k, v) in map {
-                let key = match k {
-                    Yaml::String(s) | Yaml::Real(s) => s.clone(),
-                    Yaml::Integer(i) => i.to_string(),
-                    Yaml::Boolean(b) => b.to_string(),
-                    _ => continue,
-                };
-                out.insert(key, yaml_to_json(v, depth + 1));
-            }
-            Value::Object(out)
-        }
-        _ => Value::Null,
-    }
-}
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty()

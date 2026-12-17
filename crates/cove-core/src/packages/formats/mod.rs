@@ -19,6 +19,7 @@
 //!   index never opens a file.
 
 pub mod alpine;
+pub mod arch;
 pub mod cargo;
 pub mod chef;
 pub mod composer;
@@ -31,9 +32,13 @@ pub mod helm;
 pub mod maven;
 pub mod npm;
 pub mod nuget;
+pub mod pub_dart;
 pub mod pypi;
 pub mod rpm;
+pub mod rubygems;
+pub mod swift;
 pub(crate) mod util;
+pub mod vagrant;
 
 use cove_store::Timestamp;
 use cove_store::packages::{self as store, FileRow};

@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 bin="${1:-target/debug/rgit-cove}"
 [ -x "$bin" ] || cargo build -p rgit-cove
 bin="$(realpath "$bin")"
-ALL="npm cargo pypi maven nuget go composer helm debian alpine rpm conan conda"
+ALL="npm cargo pypi maven nuget go composer helm debian alpine rpm conan conda rubygems arch"
 CLIENTS="${CLIENTS:-$ALL}"
 
 work="$(mktemp -d)"
@@ -506,6 +506,83 @@ PY
     test "$(cat "$d/env/share/hellobz.txt")" = hellobz-ok
     test "$(cat "$d/env/share/hellozst.txt")" = hellozst-ok
     curl -fsS -X DELETE --user "admin:$TOKEN" "$REG/conda/tools/noarch/hellobz-1.0-0.tar.bz2"
+}
+
+client_rubygems() {
+    skip_unless have gem
+    local d="$work/rubygems"; mkdir -p "$d/src/lib" "$d/home" "$d/bundle"
+    cat >"$d/src/cove_demo.gemspec" <<'T'
+Gem::Specification.new do |s|
+  s.name = "cove_demo"; s.version = "1.2.3"; s.summary = "round trip"; s.description = "round trip of the gem server"
+  s.authors = ["Admin"]; s.email = "admin@example.org"; s.homepage = "https://example.org/cove_demo"; s.licenses = ["MIT"]
+  s.required_ruby_version = ">= 2.5"
+  s.add_development_dependency "rake", ">= 1"
+  s.files = ["lib/cove_demo.rb"]
+end
+T
+    echo 'module CoveDemo; VALUE = "gem-ok"; end' >"$d/src/lib/cove_demo.rb"
+    (cd "$d/src" && gem build cove_demo.gemspec >/dev/null)
+    local syspath; syspath="$(gem env gempath)"
+    export GEM_HOME="$d/home" GEM_PATH="$d/home:$syspath" GEM_SPEC_CACHE="$d/spec-cache"
+    GEM_HOST_API_KEY="$TOKEN" gem push --host "$REG/rubygems" "$d/src/cove_demo-1.2.3.gem"
+    ! GEM_HOST_API_KEY="$TOKEN" gem push --host "$REG/rubygems" "$d/src/cove_demo-1.2.3.gem" 2>/dev/null
+    gem install cove_demo -v 1.2.3 --source "$REG/rubygems" --no-document --no-user-install --install-dir "$d/home"
+    [ "$(ruby -e 'require "cove_demo"; puts CoveDemo::VALUE')" = gem-ok ]
+    # Bundler reads the full index of the server.
+    mkdir -p "$d/app" && cat >"$d/app/Gemfile" <<T
+source "$REG/rubygems"
+gem "cove_demo", "1.2.3"
+T
+    (cd "$d/app" && BUNDLE_PATH="$d/bundle" BUNDLE_APP_CONFIG="$d/app/.bundle" BUNDLE_ALLOW_DEPRECATED_HTTP_SOURCES=true bundle install && bundle exec ruby -e 'require "cove_demo"; abort unless CoveDemo::VALUE == "gem-ok"')
+    GEM_HOST_API_KEY="$TOKEN" gem yank cove_demo -v 1.2.3 --host "$REG/rubygems"
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$REG/rubygems/gems/cove_demo-1.2.3.gem")" = 404 ]
+}
+
+client_arch() {
+    skip_unless have makepkg
+    skip_unless have pacman
+    skip_unless have unshare
+    local d="$work/arch"; mkdir -p "$d/build" "$d/out" "$d/root" "$d/db" "$d/cache" "$d/gpg" "$d/hooks"
+    cat >"$d/build/PKGBUILD" <<'T'
+pkgname=hello-arch
+pkgver=1.0
+pkgrel=1
+pkgdesc="round trip of the arch registry"
+arch=('any')
+license=('MIT')
+package() {
+    install -Dm755 /dev/stdin "$pkgdir/usr/bin/hello-arch" <<'S'
+#!/bin/sh
+echo arch-ok
+S
+}
+T
+    (cd "$d/build" && PKGDEST="$d/out" BUILDDIR="$d/build/b" SRCDEST="$d/build" makepkg -f --nodeps --skipinteg >/dev/null)
+    local pkg; pkg="$(ls "$d"/out/hello-arch-1.0-1-any.pkg.tar.*)"
+    curl -fsS --user "admin:$TOKEN" -T "$pkg" "$REG/arch/main"
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --user "admin:$TOKEN" -T "$pkg" "$REG/arch/main")" = 409 ]
+    cat >"$d/pacman.conf" <<T
+[options]
+RootDir = $d/root
+DBPath = $d/db
+CacheDir = $d/cache
+LogFile = $d/pacman.log
+GPGDir = $d/gpg
+HookDir = $d/hooks
+Architecture = x86_64
+DisableSandbox
+SigLevel = Never
+[cove]
+Server = $AUTHED/arch/main/\$arch
+T
+    # pacman wants to be root: a user namespace maps the caller to root without any privilege.
+    unshare -rm pacman --config "$d/pacman.conf" -Sy --noconfirm
+    unshare -rm pacman --config "$d/pacman.conf" -S --noconfirm hello-arch
+    [ "$("$d/root/usr/bin/hello-arch")" = arch-ok ]
+    unshare -rm pacman --config "$d/pacman.conf" -Fy
+    unshare -rm pacman --config "$d/pacman.conf" -F usr/bin/hello-arch | grep -q hello-arch
+    curl -fsS --user "admin:$TOKEN" -X DELETE "$REG/arch/main/hello-arch/1.0-1/any"
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$REG/arch/main/x86_64/hello-arch-1.0-1-any.pkg.tar.zst")" != 200 ]
 }
 
 for c in $ALL; do run_client "$c"; done

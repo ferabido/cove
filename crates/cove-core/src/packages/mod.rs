@@ -81,6 +81,8 @@ pub const MAX_FILES_LISTED: u32 = 1000;
 pub enum PackageType {
     /// Alpine packages.
     Alpine,
+    /// Arch Linux packages (pacman).
+    Arch,
     /// Cargo crates.
     Cargo,
     /// Chef cookbooks.
@@ -125,8 +127,9 @@ pub enum PackageType {
 
 impl PackageType {
     /// Every type.
-    pub const ALL: [PackageType; 21] = [
+    pub const ALL: [PackageType; 22] = [
         Self::Alpine,
+        Self::Arch,
         Self::Cargo,
         Self::Chef,
         Self::Composer,
@@ -153,6 +156,7 @@ impl PackageType {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Alpine => "alpine",
+            Self::Arch => "arch",
             Self::Cargo => "cargo",
             Self::Chef => "chef",
             Self::Composer => "composer",
@@ -203,6 +207,11 @@ impl PackageType {
                 | Self::Conda
                 | Self::Cran
                 | Self::Chef
+                | Self::Rubygems
+                | Self::Arch
+                | Self::Pub
+                | Self::Swift
+                | Self::Vagrant
         )
     }
 }
@@ -1026,12 +1035,45 @@ pub fn install_hint(version: &PackageVersion, base_url: &str) -> String {
             base_url.trim_end_matches('/'),
             version.owner.name
         ),
+        "rubygems" => format!(
+            "gem install {} -v {} --source {}/api/packages/{}/rubygems",
+            version.name,
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "arch" => format!(
+            "pacman -S {}  # pacman.conf: [{2}] SigLevel = Never, Server = {1}/api/packages/{2}/arch/REPOSITORY/$arch",
+            version.name,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
         "chef" => format!(
             "# Berksfile: source \"{}/api/packages/{}/chef\"; cookbook \"{}\", \"{}\"",
             base_url.trim_end_matches('/'),
             version.owner.name,
             version.name,
             version.version
+        ),
+        "pub" => format!(
+            "dart pub add {} --hosted-url {}/api/packages/{}/pub/",
+            version.name,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "swift" => format!(
+            "swift package-registry set {}/api/packages/{}/swift  # then depend on {} {}",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name,
+            version.version
+        ),
+        "vagrant" => format!(
+            "vagrant box add --box-version {} {}/api/packages/{}/vagrant/{}",
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name
         ),
         _ => String::new(),
     }

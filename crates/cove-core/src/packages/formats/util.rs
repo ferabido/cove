@@ -581,6 +581,38 @@ pub(crate) fn is_prerelease(version: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// YAML
+
+/// A YAML value as JSON (scalars other than booleans become strings; at most 32 levels deep).
+pub(crate) fn yaml_to_json(yaml: &yaml_rust2::Yaml, depth: u32) -> serde_json::Value {
+    if depth > 32 {
+        return serde_json::Value::Null;
+    }
+    match yaml {
+        yaml_rust2::Yaml::String(s) | yaml_rust2::Yaml::Real(s) => serde_json::json!(s),
+        yaml_rust2::Yaml::Integer(i) => serde_json::json!(i.to_string()),
+        yaml_rust2::Yaml::Boolean(b) => serde_json::json!(b),
+        yaml_rust2::Yaml::Array(items) => {
+            serde_json::Value::Array(items.iter().map(|i| yaml_to_json(i, depth + 1)).collect())
+        }
+        yaml_rust2::Yaml::Hash(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                let key = match k {
+                    yaml_rust2::Yaml::String(s) | yaml_rust2::Yaml::Real(s) => s.clone(),
+                    yaml_rust2::Yaml::Integer(i) => i.to_string(),
+                    yaml_rust2::Yaml::Boolean(b) => b.to_string(),
+                    _ => continue,
+                };
+                out.insert(key, yaml_to_json(v, depth + 1));
+            }
+            serde_json::Value::Object(out)
+        }
+        _ => serde_json::Value::Null,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Encodings
 
 /// Lowercase hexadecimal.
