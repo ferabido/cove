@@ -30,11 +30,7 @@ impl GiteaSource {
     pub(crate) fn new(client: ApiClient, base: &str, path: &str, page_size: usize, pulls: bool) -> Self {
         Self {
             client,
-            repo: format!(
-                "{}/api/v1/repos/{}",
-                base.trim_end_matches('/'),
-                path.trim_matches('/')
-            ),
+            repo: repo_url(base, path),
             page_size,
             pulls,
         }

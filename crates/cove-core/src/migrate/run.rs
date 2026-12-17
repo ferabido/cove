@@ -84,7 +84,7 @@ pub async fn run_migration_job(ctx: &Ctx, payload: &str) -> Result<(), JobFailur
                 format!("the user who started the migration cannot act: {e}"),
             )
         })?;
-    drive(ctx, &actor, row)
+    drive(ctx, &actor, row, None)
         .await
         .map(|_| ())
         .map_err(|e| fail(true, e.to_string()))
@@ -97,7 +97,21 @@ pub async fn run_migration_job(ctx: &Ctx, payload: &str) -> Result<(), JobFailur
 /// `Unauthenticated`, `NotFound`; `Internal` for a fault of the server.
 pub async fn run_migration(ctx: &Ctx, actor: &Actor, id: i64) -> Result<Migration, Error> {
     let row = super::load(ctx, actor, id).await?;
-    drive(ctx, actor, row).await
+    drive(ctx, actor, row, None).await
+}
+
+/// Runs a migration row with a source of the caller's (the import of a Gitea instance reads from its
+/// database, not over HTTP).
+pub(crate) async fn run_with_source(
+    ctx: &Ctx,
+    actor: &Actor,
+    id: ForgeMigrationId,
+    source: Box<dyn Source>,
+) -> Result<Migration, Error> {
+    let row = store::get(ctx.store().reader(), id)
+        .await?
+        .ok_or(Error::NotFound)?;
+    drive(ctx, actor, row, Some(source)).await
 }
 
 struct Run<'a> {
@@ -111,12 +125,21 @@ struct Run<'a> {
     users: HashMap<String, Option<UserId>>,
 }
 
-async fn drive(ctx: &Ctx, actor: &Actor, row: MigrationRow) -> Result<Migration, Error> {
+async fn drive(
+    ctx: &Ctx,
+    actor: &Actor,
+    row: MigrationRow,
+    source: Option<Box<dyn Source>>,
+) -> Result<Migration, Error> {
     if matches!(row.state.as_str(), "done" | "cancelled") {
         return Ok(Migration::from_row(&row));
     }
     let stored: StoredOptions = serde_json::from_str(&row.options).map_err(|_| Error::Internal)?;
-    let service = Service::parse(&row.service).ok_or(Error::Internal)?;
+    let service = if row.service == "gitea_instance" {
+        Service::GiteaInstance
+    } else {
+        Service::parse(&row.service).ok_or(Error::Internal)?
+    };
     let mut run = Run {
         ctx,
         actor,
@@ -128,7 +151,7 @@ async fn drive(ctx: &Ctx, actor: &Actor, row: MigrationRow) -> Result<Migration,
         users: HashMap::new(),
     };
     run.save("running", &row.step, row.cursor, "").await?;
-    let outcome = run.steps(&row, &stored).await;
+    let outcome = run.steps(&row, &stored, source).await;
     let (state, step, cursor, error, internal) = match outcome {
         Ok(()) => ("done", "done".to_owned(), 1, String::new(), false),
         Err(Stop::Cancelled) => {
@@ -202,7 +225,12 @@ impl Run<'_> {
         Ok(())
     }
 
-    async fn steps(&mut self, row: &MigrationRow, stored: &StoredOptions) -> Result<(), Stop> {
+    async fn steps(
+        &mut self,
+        row: &MigrationRow,
+        stored: &StoredOptions,
+        given: Option<Box<dyn Source>>,
+    ) -> Result<(), Stop> {
         let token = if row.token.is_empty() {
             String::new()
         } else {
@@ -211,21 +239,23 @@ impl Run<'_> {
         let page_size = stored.options.page_size.map(|n| n as usize);
         let base = row.base_url.clone();
         let client_err = |e: SrcError| Stop::Source(e);
-        let source: Box<dyn Source> = match self.service {
-            Service::Gitea | Service::Forgejo | Service::Gogs => Box::new(gitea::GiteaSource::new(
+        let source: Box<dyn Source> = match (given, self.service) {
+            (Some(given), _) => given,
+            (None, Service::GiteaInstance) => return Err(Stop::Core(Error::Internal)),
+            (None, Service::Gitea | Service::Forgejo | Service::Gogs) => Box::new(gitea::GiteaSource::new(
                 gitea::client(self.ctx, &base, token.clone()).map_err(client_err)?,
                 &base,
                 &row.source_path,
                 page_size.unwrap_or(50),
                 self.service != Service::Gogs,
             )),
-            Service::Github => Box::new(github::GithubSource::new(
+            (None, Service::Github) => Box::new(github::GithubSource::new(
                 github::client(self.ctx, &base, token.clone()).map_err(client_err)?,
                 &base,
                 &row.source_path,
                 page_size.unwrap_or(100),
             )),
-            Service::Gitlab => Box::new(gitlab::GitlabSource::new(
+            (None, Service::Gitlab) => Box::new(gitlab::GitlabSource::new(
                 gitlab::client(self.ctx, &base, token.clone()).map_err(client_err)?,
                 &base,
                 &row.source_path,

@@ -621,3 +621,22 @@ pub async fn table_counts<'e>(
         attachments,
     })
 }
+
+/// The migration of `service` into `target_owner` from `source_path`, if there is one (an import that ran
+/// before is found again and not repeated).
+pub async fn find<'e>(
+    executor: impl Executor<'e, Database = Sqlite>,
+    service: &str,
+    target_owner: UserId,
+    source_path: &str,
+) -> Result<Option<ForgeMigrationId>, StoreError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM forge_migrations WHERE service = $1 AND target_owner_id = $2 AND source_path = $3 \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(service)
+    .bind(target_owner)
+    .bind(source_path)
+    .fetch_optional(executor)
+    .await?)
+}

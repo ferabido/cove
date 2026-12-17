@@ -32,6 +32,7 @@
 //! records that it was skipped). `Progress::notes` lists what was skipped.
 
 mod api;
+pub(crate) mod gitea_hash;
 pub mod gitea_import;
 mod model;
 mod run;
@@ -85,6 +86,8 @@ pub enum Service {
     Github,
     /// GitLab.
     Gitlab,
+    /// A Gitea instance read from its database (E18.9); not a kind a user can name.
+    GiteaInstance,
 }
 
 impl Service {
@@ -96,6 +99,7 @@ impl Service {
             Service::Gogs => "gogs",
             Service::Github => "github",
             Service::Gitlab => "gitlab",
+            Service::GiteaInstance => "gitea_instance",
         }
     }
 

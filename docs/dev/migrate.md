@@ -56,3 +56,28 @@ GraphQL is not used: everything copied is in the REST APIs.
 `crates/cove-test/tests/migrate.rs`: the three fixtures against a fake API server and a second rgit-cove server
 for the git data, a second run that changes nothing, resume after a failure with paging, rate limits, the job,
 the guard and the input checks, switched-off parts, mapping users by name.
+
+## Gitea instance import (E18.9)
+
+`rgit-cove admin gitea-import <data-dir> [--database <file>] [--dry-run]` (administrator or CLI only). Offline:
+the Gitea SQLite database (`gitea.db`) is opened read-only by `cove_store::gitea_db`, repositories are
+**copied** from `gitea-repositories/` (the source stays), release files come from `attachments/`.
+PostgreSQL and MySQL Gitea databases are not read directly: convert them to SQLite first. A dump archive is
+not read either; unpack it and give the data directory.
+
+- Users keep name, e-mail, full name, administrator flag and state; organizations are created with the
+  members of their `owners` team as first owner. Existing names are reused, taken e-mail addresses are
+  replaced by `<name>@imported.invalid` (noted).
+- Passwords: PBKDF2-HMAC-SHA256 (`pbkdf2`, `pbkdf2$i$len`, `pbkdf2_v1/v2/hi`) and Argon2id hashes are stored as
+  `gitea:<algo>:<salt>:<hex>`; `users::password::verify` checks them and answers "rehash", so the next sign-in
+  replaces them by the instance's Argon2 hash. bcrypt and scrypt hashes are not supported: the user has no
+  password and needs a reset (the report names them).
+- Per repository one migration row (service `gitea_instance`) runs the framework with a source that reads the
+  dump, so labels, milestones, issues, pull requests, comments, releases with files and the idempotency are the
+  same as for the API sources. Stars are imported at the end. A repository imported before is found again
+  (`find` by owner and `owner/name`) and left alone.
+- Not imported (noted in the report): SSH keys, webhooks, watches, team structure and organization members,
+  reviews and line comments, wikis.
+- The dry run reads and checks and writes nothing; the report lists counts found and counts created, and notes.
+
+Test: `crates/cove-test/tests/gitea_import.rs` (fixture database, sign-in with the old password, second run).

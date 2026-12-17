@@ -29,6 +29,7 @@ pub mod feed;
 pub mod follows;
 pub mod forge_migrate;
 pub mod forks;
+pub mod gitea_db;
 mod id;
 pub mod idempotency;
 pub mod ids;

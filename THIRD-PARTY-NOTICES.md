@@ -434,3 +434,11 @@ The rules that move a blocked job to waiting or skipped, and the aggregation of 
 of a run (`crates/cove-core/src/actions/runs.rs`), follow the behaviour of Gitea's `services/actions`
 (`job_emitter.go`, `jobStatusResolver`) and `models/actions` (MIT License, Copyright The Gitea Authors).
 The code is written independently.
+### Gitea password hash formats (E18.9)
+
+- Origin: Gitea (https://github.com/go-gitea/gitea), `modules/auth/password/hash/{pbkdf2,argon2}.go`
+- License: MIT
+- Copyright: Copyright (c) 2016 The Gitea Authors, Copyright (c) 2015 The Gogs Authors
+- Used in: `crates/cove-core/src/migrate/gitea_hash.rs` (the parameter sets of the named algorithms; the
+  verification is written anew)
+- Changes: only the algorithm names and their default parameters are taken over.

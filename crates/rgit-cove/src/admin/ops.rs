@@ -227,6 +227,17 @@ pub enum AdminOp {
         /// `owner/name`.
         repository: String,
     },
+    /// Import a Gitea instance from its data directory (E18.9).
+    GiteaImport {
+        /// An absolute directory on the server.
+        data_dir: String,
+        /// The database file, when not `<data_dir>/gitea.db`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        database: Option<String>,
+        /// Check and report only.
+        #[serde(default)]
+        dry_run: bool,
+    },
     /// Adopt existing bare repositories from the server's disk (E18.4).
     RepoAdopt {
         /// An absolute directory on the server.
@@ -275,6 +286,7 @@ impl AdminOp {
             Self::Maintain { .. } => "maintain",
             Self::CheckRepository { .. } => "check_repository",
             Self::RepoAdopt { .. } => "repo_adopt",
+            Self::GiteaImport { .. } => "gitea_import",
         }
     }
 }
@@ -964,6 +976,61 @@ pub async fn execute(ctx: &Ctx, op: AdminOp) -> Result<AdminOutput, ErrorBody> {
                         problems: summary.failed > 0,
                     }
                 }
+            }
+        }
+        AdminOp::GiteaImport {
+            data_dir,
+            database,
+            dry_run,
+        } => {
+            let report = cove_core::migrate::gitea_import::import_gitea_instance(
+                ctx,
+                system,
+                cove_core::migrate::gitea_import::ImportGiteaInstance {
+                    data_dir,
+                    database,
+                    dry_run,
+                },
+            )
+            .await?;
+            let mut text = format!(
+                "{}users {}/{} (with password {}), organizations {}/{}, repositories {}/{}\n\
+                 issues {}/{}, pull requests {}/{}, comments {}/{}, labels {}/{}, milestones {}/{}, \
+                 releases {}/{} ({} files), stars {}\n",
+                if report.dry_run {
+                    "dry run, nothing written\n"
+                } else {
+                    ""
+                },
+                report.users_created,
+                report.users_found,
+                report.users_with_password,
+                report.organizations_created,
+                report.organizations_found,
+                report.repositories_created,
+                report.repositories_found,
+                report.issues_created,
+                report.in_dump.issues,
+                report.pulls_created,
+                report.in_dump.pulls,
+                report.comments_created,
+                report.in_dump.comments,
+                report.labels_created,
+                report.in_dump.labels,
+                report.milestones_created,
+                report.in_dump.milestones,
+                report.releases_created,
+                report.in_dump.releases,
+                report.assets_created,
+                report.stars_created,
+            );
+            for note in &report.notes {
+                text.push_str(&format!("note: {note}\n"));
+            }
+            AdminOutput::Report {
+                text,
+                data: serde_json::to_value(&report).unwrap_or_default(),
+                problems: false,
             }
         }
         AdminOp::RepoAdopt {

@@ -105,6 +105,17 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: RepoCommand,
     },
+    /// Import a Gitea instance from its data directory (SQLite database, repositories, attachments; E18.9).
+    GiteaImport {
+        /// Gitea's data directory (holds `gitea.db`, `gitea-repositories/`, `attachments/`).
+        data_dir: PathBuf,
+        /// The database file when it is not `<data-dir>/gitea.db`.
+        #[arg(long)]
+        database: Option<PathBuf>,
+        /// Read and check everything, write nothing, and print the report.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 /// `rgit-cove admin repo ...` (E18.4)
@@ -1020,6 +1031,24 @@ fn prepare(command: AdminCommand, stdin: &mut dyn Read) -> Result<(Planned, Opti
             repository,
         }),
         AdminCommand::Check { repository } => single(AdminOp::CheckRepository { repository }),
+        AdminCommand::GiteaImport {
+            data_dir,
+            database,
+            dry_run,
+        } => {
+            let abs = |p: &std::path::Path| -> Result<String, CliError> {
+                std::fs::canonicalize(p)
+                    .map_err(|e| CliError::other(format!("cannot read {}: {e}", p.display())))?
+                    .to_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| CliError::other("the path is not valid UTF-8"))
+            };
+            single(AdminOp::GiteaImport {
+                data_dir: abs(&data_dir)?,
+                database: database.as_deref().map(abs).transpose()?,
+                dry_run,
+            })
+        }
         AdminCommand::Repo {
             command:
                 RepoCommand::Adopt {
