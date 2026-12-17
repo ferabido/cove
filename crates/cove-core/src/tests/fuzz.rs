@@ -3,7 +3,7 @@
 //! `fuzz/README.md`. A parser never panics or hangs; the verifiers never accept a tampered input.
 
 #[path = "../../../../fuzz/kit.rs"]
-mod kit;
+pub(super) mod kit;
 
 use std::time::Duration;
 

@@ -103,7 +103,10 @@ async fn no_arguments_make_a_tool_fail_internally() {
             break;
         }
     }
-    println!("fuzz tool arguments: {cases} calls in {:?}", started.elapsed());
+    #[allow(clippy::print_stdout)] // the case count is the result of a run, shown with --nocapture
+    {
+        println!("fuzz tool arguments: {cases} calls in {:?}", started.elapsed());
+    }
     assert!(problems.is_empty(), "failures:\n  {}", problems.join("\n  "));
     // The server answers still.
     admin
