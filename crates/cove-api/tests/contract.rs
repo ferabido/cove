@@ -19,6 +19,8 @@ mod orgs;
 mod pulls;
 #[path = "contract/releases.rs"]
 mod releases;
+#[path = "contract/extras.rs"]
+mod extras;
 #[path = "contract/social.rs"]
 mod social;
 mod support;
@@ -874,6 +876,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     ci::run(&mut w).await;
     activity::run(&mut w).await;
     social::run(&mut w).await;
+    extras::run(&mut w).await;
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;

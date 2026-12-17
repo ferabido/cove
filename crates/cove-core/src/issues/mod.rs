@@ -107,7 +107,7 @@ pub use org_labels::{
 };
 pub use reactions::{
     REACTION_COMMENTS_MAX, REACTION_USERS_MAX, REACTIONS, Reaction, ReactionGroup, ReactionTarget,
-    TargetReactions, add_reaction, list_conversation_reactions, list_reactions, remove_reaction,
+    TargetReactions, add_reaction, comment_issue_ref, list_conversation_reactions, list_reactions, remove_reaction,
 };
 pub use settings::{
     IssueSettings, TimeTrackers, UpdateIssueSettings, get_issue_settings, update_issue_settings,
