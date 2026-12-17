@@ -15,7 +15,7 @@ use crate::error::ApiError;
 use crate::{API_PREFIX, Api, auth, gitea, openapi, routes};
 
 /// Path parameters that take the rest of the path, slashes included (Gitea's `*` routes).
-const WILDCARDS: &[&str] = &["filepath", "branch", "ref", "head"];
+const WILDCARDS: &[&str] = &["filepath", "branch", "ref", "head", "basehead"];
 
 /// One implemented operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +44,7 @@ impl Routes {
         let mut axum_path = format!(
             "{API_PREFIX}{}",
             path.replace("/pulls/{base}/", "/pulls/{index}/")
+                .replace("/repos/{template_owner}/{template_repo}/", "/repos/{owner}/{repo}/")
         );
         // A wildcard takes the rest of the path, so only a last segment can be one (a revision before
         // `/status` is a single segment: a branch with a slash must be percent-encoded there).

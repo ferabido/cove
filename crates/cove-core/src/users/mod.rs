@@ -14,7 +14,7 @@ pub(crate) mod deletion;
 mod export;
 pub(crate) mod password;
 pub(crate) mod policy;
-mod profile;
+pub(crate) mod profile;
 mod registration;
 pub mod reverse_proxy;
 pub(crate) mod rules;

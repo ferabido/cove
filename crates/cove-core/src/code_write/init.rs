@@ -428,3 +428,8 @@ mod tests {
         }
     }
 }
+
+/// The SPDX id and text of every license template, for the detection of a repository's license.
+pub(crate) fn license_texts() -> impl Iterator<Item = (&'static str, &'static str)> {
+    LICENSES.iter().map(|(spdx, _, text)| (*spdx, *text))
+}

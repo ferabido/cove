@@ -38,7 +38,10 @@
 mod blame;
 mod content;
 mod diff;
+mod editorconfig;
 mod history;
+mod licenses;
+mod objects;
 mod refs;
 mod resource;
 mod search;
@@ -47,6 +50,12 @@ mod tree;
 use std::time::Duration;
 
 pub use blame::{Blame, BlameFile, BlameHunk, BlameLine, DEFAULT_BLAME_LINES, MAX_BLAME_LINES, blame_file};
+pub use editorconfig::get_editorconfig;
+pub use licenses::detect_licenses;
+pub use objects::{
+    AnnotatedTag, Blob, CommitNote, Tagger, get_annotated_tag, get_blob, get_commit_note,
+    merged_pull_of_commit,
+};
 pub use content::{
     ContentKind, DEFAULT_TEXT_BYTES, FileContent, LfsInfo, LineRange, MAX_LINE_SCAN_BYTES, MAX_TEXT_BYTES,
     PathStat, RawFile, RawStream, ReadFile, ReadRaw, TextEncoding, read_file, read_raw, stat_path,

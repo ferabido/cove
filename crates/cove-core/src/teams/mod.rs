@@ -53,7 +53,10 @@
 //! - anything outside it (mail, caches): subscribe to [`Event::OrganizationMemberRemoved`].
 
 pub(crate) mod policy;
+mod repo_teams;
 pub(crate) mod rules;
+
+pub use repo_teams::{get_repository_team, list_repository_teams};
 
 use cove_store::ids::{RepoId, TeamId, UserId};
 use cove_store::orgs::{self as org_store, OrgRow};

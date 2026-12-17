@@ -57,6 +57,7 @@ mod reviews;
 mod state;
 mod suggestions;
 mod track;
+mod undismiss;
 mod update;
 mod update_branch;
 mod viewed;
@@ -122,6 +123,7 @@ pub use suggestions::{
 };
 pub use track::sync_pull_request;
 pub(crate) use track::track_push;
+pub use undismiss::{UndismissReview, undismiss_review};
 pub use update::{UpdatePullRequest, update_pull_request};
 pub use update_branch::{
     UpdateBranch, UpdateMethod, UpdateOutcome, UpdatedBranch, try_update_branch, update_branch,

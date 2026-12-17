@@ -131,3 +131,15 @@ pub(crate) fn take_part(
     }
     Ok(user)
 }
+
+/// Delete an issue or pull request with everything that hangs on it (Gitea: `DeleteIssue`): admins of the
+/// repository.
+///
+/// Errors: `Unauthenticated` (anonymous), `Forbidden`, `Conflict` [`codes::REPOSITORY_ARCHIVED`].
+pub(crate) fn delete_issue(actor: &Actor, granted: &Authorized, unit: Unit) -> Result<(), Error> {
+    may_change(actor, unit)?;
+    if granted.level() != RepoAccess::Admin {
+        return Err(Error::Forbidden);
+    }
+    not_archived(granted)
+}
