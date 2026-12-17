@@ -99,7 +99,7 @@ async fn a_release_with_a_file_is_created_published_and_listed() {
     owner
         .call(
             "delete_release_asset",
-            json!({"repository": repo, "release": id, "asset": extra["id"]}),
+            json!({"repository": repo, "release": id, "asset": extra["id"], "confirm": extra["id"].to_string()}),
         )
         .await
         .unwrap();
@@ -138,8 +138,22 @@ async fn a_release_with_a_file_is_created_published_and_listed() {
         "{forbidden}"
     );
 
+    let wrong = owner
+        .call(
+            "delete_release",
+            json!({"repository": repo, "id": id, "confirm": "nope"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        wrong["fields"][0]["field"], "confirm",
+        "a wrong confirmation changes nothing"
+    );
     owner
-        .call("delete_release", json!({"repository": repo, "id": id}))
+        .call(
+            "delete_release",
+            json!({"repository": repo, "id": id, "confirm": id.to_string()}),
+        )
         .await
         .unwrap();
     let tags = owner

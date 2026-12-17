@@ -12,7 +12,7 @@ use crate::call::ToolCall;
 use crate::error::ToolError;
 use crate::output::{Listing, ToolOutput};
 use crate::registry::{Budget, Effect, Registry, ToolSpec};
-use crate::tools::shared::RepositoryArg;
+use crate::tools::shared::{RepositoryArg, check_confirm};
 
 const READ_SCOPES: &[Scope] = &[Scope::Category(Access::Read, ScopeCategory::Repository)];
 const WRITE_SCOPES: &[Scope] = &[Scope::Category(Access::Write, ScopeCategory::Repository)];
@@ -69,7 +69,7 @@ pub const LIST_LFS_OBJECTS: ToolSpec = ToolSpec {
 pub const DELETE_LFS_OBJECT: ToolSpec = ToolSpec {
     name: "delete_lfs_object",
     title: "Delete a Git LFS object",
-    description: "Remove a Git LFS object from a repository. A pointer in the history that names it can no longer be resolved to content; the object can be uploaded again. Needs write access to the repository's settings.",
+    description: "Remove a Git LFS object from a repository. A pointer in the history that names it can no longer be resolved to content; the object can be uploaded again. Give confirm with the oid. Needs write access to the repository's settings.",
     toolset: "lfs",
     effect: Effect::Destructive { idempotent: false },
     open_world: false,
@@ -258,6 +258,8 @@ pub struct DeleteObjectInput {
     pub repository: RepositoryArg,
     /// The oid of the object, from `list_lfs_objects`.
     pub oid: String,
+    /// The oid again, to confirm which object goes. A wrong value changes nothing.
+    pub confirm: String,
 }
 
 /// The result of `delete_lfs_object`.
@@ -270,6 +272,7 @@ pub struct Deleted {
 impl ToolOutput for Deleted {}
 
 async fn delete_lfs_object(call: ToolCall, input: DeleteObjectInput) -> Result<Deleted, ToolError> {
+    check_confirm(&input.confirm, &input.oid)?;
     lfs::remove_object(call.ctx(), call.actor(), input.repository.into(), &input.oid).await?;
     Ok(Deleted {
         message: "The object is removed from the repository.".to_owned(),

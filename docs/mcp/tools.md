@@ -22,7 +22,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `access` | no | `list_collaborators`, `add_collaborator`, `set_collaborator_role`, `remove_collaborator`, `leave_repository`, `add_deploy_key`, `list_deploy_keys`, `get_deploy_key`, `delete_deploy_key`, `get_repository_features`, `update_repository_features`, `preview_visibility_change`, `change_repository_visibility`, `archive_repository`, `unarchive_repository` | Access to repositories: collaborators and their roles, deploy keys, leaving a repository, changing visibility with a preview of the consequences, archiving. |
 | `search` | no | `search_repositories`, `search_users`, `search`, `search_organizations` | Search repositories and users by text, sorted and paged; shows only what you may see. |
 | `organizations` | no | `list_organizations`, `get_organization`, `create_organization`, `update_organization`, `delete_organization`, `list_organization_members`, `remove_organization_member`, `leave_organization`, `set_membership_visibility`, `list_teams`, `get_team`, `create_team`, `update_team`, `delete_team`, `list_team_members`, `add_team_member`, `remove_team_member`, `leave_team`, `list_team_repositories`, `add_team_repository`, `remove_team_repository`, `start_transfer`, `accept_transfer`, `decline_transfer`, `cancel_transfer`, `get_transfer`, `list_incoming_transfers`, `list_organization_security_log` | Organizations and teams: create and change organizations, teams with their roles and units, members, the repositories of a team, and transfers of repositories between owners. |
-| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `edit_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
+| `issues` | no | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `comment_on_issue`, `update_comment`, `delete_comment`, `list_labels`, `create_label`, `update_label`, `delete_label`, `list_milestones`, `create_milestone`, `update_milestone`, `delete_milestone`, `get_issue_dependencies`, `add_issue_dependency`, `remove_issue_dependency`, `get_issue_settings`, `update_issue_settings`, `get_issue_time`, `track_time`, `set_issue_estimate`, `delete_time_entry`, `get_milestone_time`, `bulk_update_issues`, `list_content_history`, `delete_content_version`, `list_issue_templates`, `get_issue_template`, `list_pull_request_templates`, `create_issue_from_template`, `list_org_labels`, `create_org_label`, `update_org_label`, `delete_org_label`, `list_reactions`, `add_reaction`, `remove_reaction`, `list_pinned_issues`, `pin_issue`, `unpin_issue`, `lock_issue`, `unlock_issue`, `set_due_date` | Issues: list, read, open and change them with labels, assignees, milestones and comments; react, pin, lock, set due dates; manage labels and milestones. |
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
@@ -1002,7 +1002,7 @@ Schemas: [`snapshots/list_linked_accounts.json`](../../crates/cove-mcp/snapshots
 
 ### `unlink_linked_account`: Unlink an external account
 
-Remove the link between your account and an external account (id from list_linked_accounts). Refused with conflict last_sign_in_method when it is your last way to sign in: set a password or add a passkey first. Linking is done on the web interface.
+Remove the link between your account and an external account (id from list_linked_accounts). Refused with conflict last_sign_in_method when it is your last way to sign in: set a password or add a passkey first. Give confirm with the id as text. Linking is done on the web interface.
 
 - Effect: destructive
 - Token scopes: `write:user` or `write:admin`
@@ -1012,6 +1012,7 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `confirm` | string | yes | The id as text, to confirm which link goes. A wrong value changes nothing. |
 | `id` | integer | yes | The id from list_linked_accounts. |
 
 Result:
@@ -2042,7 +2043,7 @@ Schemas: [`snapshots/update_release.json`](../../crates/cove-mcp/snapshots/updat
 
 ### `delete_release`: Delete a release
 
-Delete a release and its files. The tag stays unless delete_tag is true.
+Delete a release and its files. The tag stays unless delete_tag is true. Give confirm with the release id as text. Nothing restores it.
 
 - Effect: destructive
 - Token scopes: `write:repository`
@@ -2052,6 +2053,7 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `confirm` | string | yes | The release id as text, to confirm which release goes. A wrong value changes nothing. |
 | `id` | integer | yes | The release id. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 | `delete_tag` | boolean | no | Delete the tag as well. |
@@ -2101,7 +2103,7 @@ Schemas: [`snapshots/upload_release_asset.json`](../../crates/cove-mcp/snapshots
 
 ### `delete_release_asset`: Delete a release file
 
-Remove a file from a release.
+Remove a file from a release. Give confirm with the file id as text. Nothing restores it.
 
 - Effect: destructive
 - Token scopes: `write:repository`
@@ -2112,6 +2114,7 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `asset` | integer | yes | The file id. |
+| `confirm` | string | yes | The file id as text, to confirm which file goes. A wrong value changes nothing. |
 | `release` | integer | yes | The release id. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 
@@ -2344,7 +2347,7 @@ Schemas: [`snapshots/list_package_versions.json`](../../crates/cove-mcp/snapshot
 
 ### `delete_package`: Delete a package or one version
 
-Delete one version of a package, or with no version the whole package with all versions. The files go; blobs that no other file uses are removed by the cleanup job. Needs the right to publish for the owner.
+Delete one version of a package, or with no version the whole package with all versions. The files go; blobs that no other file uses are removed by the cleanup job. Give confirm with the name, or name@version. Needs the right to publish for the owner.
 
 - Effect: destructive
 - Token scopes: `write:package`
@@ -2354,6 +2357,7 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `confirm` | string | yes | What goes, to confirm it: `name` for a whole package, `name@version` for one version. A wrong value changes nothing. |
 | `name` | string | yes | The package name. |
 | `owner` | string | yes | The owner: a user or organization name. |
 | `package_type` | string | yes | The type (`generic`, `container`, ...). |
@@ -4113,7 +4117,7 @@ Schemas: [`snapshots/update_issue.json`](../../crates/cove-mcp/snapshots/update_
 
 ### `comment_on_issue`: Comment on an issue
 
-Add a comment to an issue. @name mentions notify nobody yet but make the issue show up in mentioned filters. Returns the comment with its id (for edit_comment and delete_comment).
+Add a comment to an issue. @name mentions notify nobody yet but make the issue show up in mentioned filters. Returns the comment with its id (for update_comment and delete_comment).
 
 - Effect: writes
 - Token scopes: `write:issue`
@@ -4140,7 +4144,7 @@ Result:
 
 Schemas: [`snapshots/comment_on_issue.json`](../../crates/cove-mcp/snapshots/comment_on_issue.json)
 
-### `edit_comment`: Edit a comment
+### `update_comment`: Update a comment
 
 Replace the text of a comment of an issue: its author or a writer may. The earlier text is kept as a version. Returns the comment.
 
@@ -4168,7 +4172,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `edited_at` | string | no | The last edit (RFC 3339, UTC), when edited. |
 
-Schemas: [`snapshots/edit_comment.json`](../../crates/cove-mcp/snapshots/edit_comment.json)
+Schemas: [`snapshots/update_comment.json`](../../crates/cove-mcp/snapshots/update_comment.json)
 
 ### `delete_comment`: Delete a comment
 
@@ -8193,7 +8197,6 @@ Result:
 |---|---|---|---|
 | `attempts` | integer | yes | The attempts made. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
-| `error` | string | yes | Why the last attempt failed (empty after a success). |
 | `event` | string | yes | The event name. |
 | `hook_id` | integer | yes | The hook's id. |
 | `id` | integer | yes | The stable id. |
@@ -8205,6 +8208,7 @@ Result:
 | `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
 | `delivered_at` | string | no | When the last attempt ended. |
 | `duration_ms` | integer | no | How long the last attempt took. |
+| `error` | Untrusted | no | Why the last attempt failed (user content: it can carry text of the receiving server); absent after a success. |
 | `redelivery_of` | integer | no | The delivery this one repeats. |
 | `request_headers` | any | no | The request headers of the last attempt; the Authorization value is masked. |
 | `response_headers` | any | no | The answer's headers. |
@@ -8236,7 +8240,6 @@ Result:
 |---|---|---|---|
 | `attempts` | integer | yes | The attempts made. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
-| `error` | string | yes | Why the last attempt failed (empty after a success). |
 | `event` | string | yes | The event name. |
 | `hook_id` | integer | yes | The hook's id. |
 | `id` | integer | yes | The stable id. |
@@ -8246,6 +8249,7 @@ Result:
 | `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
 | `delivered_at` | string | no | When the last attempt ended. |
 | `duration_ms` | integer | no | How long the last attempt took. |
+| `error` | Untrusted | no | Why the last attempt failed (user content: it can carry text of the receiving server); absent after a success. |
 | `redelivery_of` | integer | no | The delivery this one repeats. |
 | `response_status` | integer | no | The status of the receiver's answer. |
 
@@ -8274,7 +8278,6 @@ Result:
 |---|---|---|---|
 | `attempts` | integer | yes | The attempts made. |
 | `created_at` | string | yes | When it was made (RFC 3339, UTC). |
-| `error` | string | yes | Why the last attempt failed (empty after a success). |
 | `event` | string | yes | The event name. |
 | `hook_id` | integer | yes | The hook's id. |
 | `id` | integer | yes | The stable id. |
@@ -8284,6 +8287,7 @@ Result:
 | `uuid` | string | yes | The id the receiver got in `X-Gitea-Delivery`. |
 | `delivered_at` | string | no | When the last attempt ended. |
 | `duration_ms` | integer | no | How long the last attempt took. |
+| `error` | Untrusted | no | Why the last attempt failed (user content: it can carry text of the receiving server); absent after a success. |
 | `redelivery_of` | integer | no | The delivery this one repeats. |
 | `response_status` | integer | no | The status of the receiver's answer. |
 
@@ -8337,8 +8341,8 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
-| `cursor` | string | no | The next_cursor of the previous page (`list_commit_statuses` only). |
-| `limit` | integer | no | The most statuses on the page, 1 to 100 (`list_commit_statuses` only). |
+| `cursor` | string | no | The next_cursor of the previous page. |
+| `limit` | integer | no | The most statuses on the page, 1 to 100. |
 | `revision` | string | no | The commit, branch or tag; the default branch's head when omitted. |
 
 Result:
@@ -8364,8 +8368,6 @@ Arguments:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
-| `cursor` | string | no | The next_cursor of the previous page (`list_commit_statuses` only). |
-| `limit` | integer | no | The most statuses on the page, 1 to 100 (`list_commit_statuses` only). |
 | `revision` | string | no | The commit, branch or tag; the default branch's head when omitted. |
 
 Result:
@@ -10240,7 +10242,7 @@ Schemas: [`snapshots/list_lfs_objects.json`](../../crates/cove-mcp/snapshots/lis
 
 ### `delete_lfs_object`: Delete a Git LFS object
 
-Remove a Git LFS object from a repository. A pointer in the history that names it can no longer be resolved to content; the object can be uploaded again. Needs write access to the repository's settings.
+Remove a Git LFS object from a repository. A pointer in the history that names it can no longer be resolved to content; the object can be uploaded again. Give confirm with the oid. Needs write access to the repository's settings.
 
 - Effect: destructive
 - Token scopes: `write:repository`
@@ -10250,6 +10252,7 @@ Arguments:
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `confirm` | string | yes | The oid again, to confirm which object goes. A wrong value changes nothing. |
 | `oid` | string | yes | The oid of the object, from `list_lfs_objects`. |
 | `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
 

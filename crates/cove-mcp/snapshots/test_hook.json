@@ -106,8 +106,8 @@
         "type": "integer"
       },
       "error": {
-        "description": "Why the last attempt failed (empty after a success).",
-        "type": "string"
+        "$ref": "#/$defs/Untrusted",
+        "description": "Why the last attempt failed (user content: it can carry text of the receiving server); absent\nafter a success."
       },
       "event": {
         "description": "The event name.",
@@ -157,8 +157,7 @@
       "is_test",
       "attempts",
       "created_at",
-      "request_url",
-      "error"
+      "request_url"
     ],
     "type": "object"
   }

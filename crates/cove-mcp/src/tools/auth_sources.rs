@@ -142,7 +142,7 @@ pub const LIST_LINKED_ACCOUNTS: ToolSpec = ToolSpec {
 pub const UNLINK_LINKED_ACCOUNT: ToolSpec = ToolSpec {
     name: "unlink_linked_account",
     title: "Unlink an external account",
-    description: "Remove the link between your account and an external account (id from list_linked_accounts). Refused with conflict last_sign_in_method when it is your last way to sign in: set a password or add a passkey first. Linking is done on the web interface.",
+    description: "Remove the link between your account and an external account (id from list_linked_accounts). Refused with conflict last_sign_in_method when it is your last way to sign in: set a password or add a passkey first. Give confirm with the id as text. Linking is done on the web interface.",
     toolset: "users",
     effect: Effect::Destructive { idempotent: false },
     open_world: false,
@@ -502,6 +502,8 @@ pub struct ListLinkedAccountsInput {
 pub struct UnlinkLinkedAccountInput {
     /// The id from list_linked_accounts.
     pub id: i64,
+    /// The id as text, to confirm which link goes. A wrong value changes nothing.
+    pub confirm: String,
 }
 
 // ---- Output --------------------------------------------------------------------------------------------
@@ -794,6 +796,7 @@ async fn unlink_linked_account(
     call: ToolCall,
     input: UnlinkLinkedAccountInput,
 ) -> Result<AuthChanged, ToolError> {
+    check_confirm(&input.confirm, &input.id.to_string())?;
     auth_sources::unlink_identity(call.ctx(), call.actor(), input.id).await?;
     Ok(AuthChanged {
         message: "The external account is unlinked.".to_owned(),

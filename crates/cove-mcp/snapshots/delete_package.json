@@ -2,6 +2,10 @@
   "input": {
     "additionalProperties": false,
     "properties": {
+      "confirm": {
+        "description": "What goes, to confirm it: `name` for a whole package, `name@version` for one version. A wrong value\nchanges nothing.",
+        "type": "string"
+      },
       "name": {
         "description": "The package name.",
         "type": "string"
@@ -22,7 +26,8 @@
     "required": [
       "owner",
       "package_type",
-      "name"
+      "name",
+      "confirm"
     ],
     "type": "object"
   },

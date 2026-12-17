@@ -2,13 +2,18 @@
   "input": {
     "additionalProperties": false,
     "properties": {
+      "confirm": {
+        "description": "The id as text, to confirm which link goes. A wrong value changes nothing.",
+        "type": "string"
+      },
       "id": {
         "description": "The id from list_linked_accounts.",
         "type": "integer"
       }
     },
     "required": [
-      "id"
+      "id",
+      "confirm"
     ],
     "type": "object"
   },

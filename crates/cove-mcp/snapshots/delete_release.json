@@ -36,6 +36,10 @@
     },
     "additionalProperties": false,
     "properties": {
+      "confirm": {
+        "description": "The release id as text, to confirm which release goes. A wrong value changes nothing.",
+        "type": "string"
+      },
       "delete_tag": {
         "default": false,
         "description": "Delete the tag as well.",
@@ -52,7 +56,8 @@
     },
     "required": [
       "repository",
-      "id"
+      "id",
+      "confirm"
     ],
     "type": "object"
   },

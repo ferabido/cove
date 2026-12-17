@@ -36,6 +36,10 @@
     },
     "additionalProperties": false,
     "properties": {
+      "confirm": {
+        "description": "The oid again, to confirm which object goes. A wrong value changes nothing.",
+        "type": "string"
+      },
       "oid": {
         "description": "The oid of the object, from `list_lfs_objects`.",
         "type": "string"
@@ -47,7 +51,8 @@
     },
     "required": [
       "repository",
-      "oid"
+      "oid",
+      "confirm"
     ],
     "type": "object"
   },
