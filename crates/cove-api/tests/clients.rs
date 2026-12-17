@@ -184,3 +184,63 @@ async fn a_tea_session_creates_an_issue_comments_and_merges_a_pull_request() {
     assert_eq!(r.text(), "topic\n");
     w.server.shutdown().await;
 }
+
+/// What Renovate's Gitea platform sends to find its repositories and read one (its documented call order:
+/// version, user, repository search, repository, branch, file, labels, pull request list), and what a Gitea
+/// IDE plugin (JetBrains, VS Code) asks first (user, organizations, repositories). Replayed in the test
+/// process; the real programs are not run here (docs/integrations.md lists what has been run).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn renovate_and_ide_plugins_find_and_read_a_repository() {
+    let w = World::start().await;
+    let c = &w.client;
+    let call = |method: &str, path: &str, payload: Option<serde_json::Value>, agent: &str| {
+        let mut request = c
+            .reqwest()
+            .request(method.parse().unwrap(), c.url(&format!("/api/v1{path}")))
+            .header("user-agent", agent)
+            .header("authorization", format!("token {}", w.alice));
+        if let Some(payload) = payload {
+            request = request.json(&payload);
+        }
+        c.send(request)
+    };
+    let renovate = "RenovateBot/39.0 (https://github.com/renovatebot/renovate)";
+    call(
+        "POST",
+        "/user/repos",
+        Some(json!({"name": "dep-app", "private": true, "auto_init": true, "default_branch": "main", "readme": "Default"})),
+        renovate,
+    )
+    .await;
+
+    let r = call("GET", "/version", None, renovate).await;
+    assert_eq!(r.status(), 200);
+    assert!(body(&r)["version"].as_str().unwrap().starts_with("1.24"));
+    let r = call("GET", "/user", None, renovate).await;
+    assert_eq!(body(&r)["login"], "alice");
+    // Autodiscovery: the search with the user's id, paged.
+    let uid = body(&r)["id"].as_i64().unwrap();
+    let r = call("GET", &format!("/repos/search?uid={uid}&archived=false&limit=50&page=1"), None, renovate).await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    assert!(body(&r)["data"].as_array().unwrap().iter().any(|x| x["full_name"] == "alice/dep-app"));
+    for path in [
+        "/repos/alice/dep-app",
+        "/repos/alice/dep-app/branches/main",
+        "/repos/alice/dep-app/contents/README.md?ref=main",
+        "/repos/alice/dep-app/labels?limit=50",
+        "/repos/alice/dep-app/pulls?state=open&sort=recentupdate&limit=50",
+        "/repos/alice/dep-app/issues?state=open&type=issues&limit=50",
+        "/repos/alice/dep-app/git/refs?limit=50",
+    ] {
+        let r = call("GET", path, None, renovate).await;
+        assert_eq!(r.status(), 200, "{path}: {}", r.text());
+    }
+
+    // An IDE plugin: the user, their organizations and their repositories.
+    let ide = "Gitea-IntelliJ-Plugin/1.0";
+    for path in ["/user", "/user/orgs", "/user/repos?limit=50&page=1", "/repos/alice/dep-app/issues?state=all"] {
+        let r = call("GET", path, None, ide).await;
+        assert_eq!(r.status(), 200, "{path}: {}", r.text());
+    }
+    w.server.shutdown().await;
+}
