@@ -319,6 +319,11 @@ last-match-wins). A rule that covers at least one changed file is a *group*: one
 (who may write; a stale approval counts unless the rule dismisses them) satisfies it; a group whose only owner
 is the author is `exempt`.
 
+**Provenance.** These semantics were written from memory of Gitea's documented behaviour; Gitea's sources were not
+read (no network access in the work session) and no Forgejo code was read. They are the **chosen semantics** of this
+forge; verify them against Gitea's MIT-licensed `modules/issue/template`/`models/issues/pull` code before relying on
+fine points (whole-path regex anchoring, handling of `!` rules).
+
 `get_code_owners` lists the groups with their files and state. Owners are **asked to review** (`request_reviews`
 as the system, owners who reviewed or were asked are skipped, the author never) when a pull request opens, when it
 leaves the draft state, when its head or base moves, and on `request_code_owner_reviews`. A branch rule with
