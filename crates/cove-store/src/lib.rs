@@ -54,6 +54,8 @@ pub mod oidc;
 pub mod org_labels;
 pub mod orgs;
 pub mod packages;
+#[cfg(feature = "postgres")]
+pub mod pg;
 pub mod profiles;
 pub mod projects;
 pub mod protection;

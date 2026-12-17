@@ -35,6 +35,11 @@ tokio-util.workspace = true
 futures-util.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 
+[features]
+# The PostgreSQL tests (M47, E14.15): `cargo test -p cove-test --features postgres`, opt-in at run time through
+# `COVE_TEST_POSTGRES_URL` (scripts/test-postgres.sh).
+postgres = ["cove-store/postgres"]
+
 [dev-dependencies]
 cove-s3.workspace = true
 cove-mail.workspace = true

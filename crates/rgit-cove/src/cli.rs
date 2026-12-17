@@ -87,6 +87,14 @@ pub enum Command {
         /// Only this repository, `owner/name`.
         repository: Option<String>,
     },
+    /// Move the instance's data between the SQLite database and a PostgreSQL database (built with the
+    /// `postgres` feature; the instance must be stopped).
+    #[cfg(feature = "postgres")]
+    Database {
+        /// What to do.
+        #[command(subcommand)]
+        command: DatabaseCommand,
+    },
     /// The object store: move the data between the local directory and an S3 bucket.
     Storage {
         /// What to do.
@@ -112,6 +120,42 @@ pub enum Command {
         /// The address to ask; default: the configured listen address on this machine.
         #[arg(long)]
         url: Option<String>,
+    },
+}
+
+/// `rgit-cove database ...`
+#[cfg(feature = "postgres")]
+#[derive(Debug, Subcommand)]
+pub enum DatabaseCommand {
+    /// Apply the schema to an empty PostgreSQL database and copy all data of this instance into it.
+    CopyToPostgres {
+        /// `postgres://user:password@host/database` (prefer the environment variable
+        /// `RGIT_COVE_DATABASE_URL`, so the password is not in the process list).
+        #[arg(long, env = "RGIT_COVE_DATABASE_URL")]
+        url: String,
+        /// The PostgreSQL schema to use (default: the database's `public`).
+        #[arg(long)]
+        schema: Option<String>,
+    },
+    /// Copy a PostgreSQL database back into a NEW SQLite database of this data directory (refused when the
+    /// directory already has a database).
+    CopyToSqlite {
+        /// As for `copy-to-postgres`.
+        #[arg(long, env = "RGIT_COVE_DATABASE_URL")]
+        url: String,
+        /// As for `copy-to-postgres`.
+        #[arg(long)]
+        schema: Option<String>,
+    },
+    /// Compare the SQLite database and the PostgreSQL database table by table (row counts and digests).
+    /// Exit code 1 when they differ.
+    Verify {
+        /// As for `copy-to-postgres`.
+        #[arg(long, env = "RGIT_COVE_DATABASE_URL")]
+        url: String,
+        /// As for `copy-to-postgres`.
+        #[arg(long)]
+        schema: Option<String>,
     },
 }
 

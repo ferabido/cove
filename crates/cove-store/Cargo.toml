@@ -11,8 +11,16 @@ publish.workspace = true
 workspace = true
 
 # The only crate that contains SQL (docs/dev/database.md).
+[features]
+# PostgreSQL (M47, E14.15): the dialect layer (migrations translated from the SQLite ones) and the copy
+# tool between the two databases. Off by default; SQLite is the only database the services run on.
+postgres = ["sqlx/postgres", "dep:regex", "dep:futures-util", "dep:sha2"]
+
 [dependencies]
 sqlx.workspace = true
+regex = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 futures-core.workspace = true
 tokio.workspace = true
 thiserror.workspace = true

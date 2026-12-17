@@ -36,6 +36,8 @@ fn main() -> ExitCode {
         Command::Doctor { repair } => admin(&loaded, AdminCommand::Doctor { repair }),
         Command::Maintain { task, repository } => admin(&loaded, AdminCommand::Maintain { task, repository }),
         Command::Restore { file } => restore(&loaded, &file),
+        #[cfg(feature = "postgres")]
+        Command::Database { command } => rgit_cove::database::main(&loaded, command),
         Command::Storage {
             command:
                 StorageCommand::Migrate {
