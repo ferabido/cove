@@ -13,7 +13,7 @@
 //!   it with the instance's own hash; bcrypt and scrypt hashes are not supported, those users have no password
 //!   and must reset it. A name that exists here already is reused (nothing of it is changed); a user with a name
 //!   this server does not allow, or whose e-mail address is taken, gets a note and a replacement address.
-//! - **Content** goes through the migration framework ([`super::run`]): one migration row per repository
+//! - **Content** goes through the migration framework (the runner of E18.5): one migration row per repository
 //!   (service `gitea_instance`) with a source that reads the dump. A repository imported before is found again
 //!   and left alone, so a second run changes nothing.
 //! - A **dry run** reads and checks everything and writes nothing: the report says what would be created and
@@ -191,11 +191,8 @@ pub async fn import_gitea_instance(
         if input.dry_run {
             continue;
         }
-        match create_user(ctx, actor, user, &mut report).await? {
-            Some(id) => {
-                local.insert(user.id, id);
-            }
-            None => {}
+        if let Some(id) = create_user(ctx, actor, user, &mut report).await? {
+            local.insert(user.id, id);
         }
     }
     let first_admin = plan

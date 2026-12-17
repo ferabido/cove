@@ -85,7 +85,7 @@ impl FakeApi {
         let mut state = api.state.lock().unwrap();
         for (path, value) in doc.as_object().expect("an object").iter() {
             let answer = match value.as_str() {
-                Some(s) if s.starts_with("file:") => Answer::File(s["file:".len()..].as_bytes().to_vec()),
+                Some(s) if s.starts_with("file:") => Answer::File(s.as_bytes()["file:".len()..].to_vec()),
                 Some(s) if s.starts_with("redirect:") => Answer::Redirect(s["redirect:".len()..].to_owned()),
                 _ => Answer::Json(value.clone()),
             };

@@ -263,8 +263,7 @@ impl Run<'_> {
             )),
         };
         let first = STEPS.iter().position(|s| *s == row.step).unwrap_or(0);
-        for index in first..STEPS.len() {
-            let step = STEPS[index];
+        for (index, step) in STEPS.iter().copied().enumerate().skip(first) {
             let start = if index == first {
                 u32::try_from(row.cursor).unwrap_or(1).max(1)
             } else {
