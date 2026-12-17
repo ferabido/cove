@@ -77,7 +77,14 @@ pub struct World {
 
 impl World {
     pub async fn start() -> World {
-        let server = TestServer::start().await;
+        let server = TestServer::builder()
+            .settings(|s| {
+                // The mirror tests import from a second server on this machine.
+                s.webhooks.allowed_hosts = vec!["127.0.0.1".into()];
+                s.jobs.poll_interval_ms = 50;
+            })
+            .start()
+            .await;
         let ctx = server.services().clone();
         for (name, admin) in [("root", true), ("alice", false), ("bob", false)] {
             create_user(&ctx, name, admin).await;

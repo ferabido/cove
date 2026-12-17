@@ -96,6 +96,13 @@ impl From<Error> for ApiError {
             Error::Conflict {
                 code: codes::REPOSITORY_ARCHIVED,
             } => Self::new(StatusCode::LOCKED, "the repository is archived"),
+            Error::Conflict {
+                code: codes::REPOSITORY_IS_MIRROR,
+            } => Self::new(StatusCode::LOCKED, "the repository is a mirror"),
+            // A remote that cannot be reached, refuses the login or is no repository: Gitea answers 422.
+            Error::Conflict { code } if code.starts_with("remote_") => {
+                Self::new(StatusCode::UNPROCESSABLE_ENTITY, code)
+            }
             Error::Conflict { code } => Self::new(StatusCode::CONFLICT, code),
             Error::DeadlineExceeded => Self::new(StatusCode::SERVICE_UNAVAILABLE, "busy, try again"),
             Error::RateLimited { retry_after } => Self {

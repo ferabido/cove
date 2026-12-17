@@ -11,6 +11,8 @@ mod activity;
 mod ci;
 #[path = "contract/issues.rs"]
 mod issues;
+#[path = "contract/mirrors.rs"]
+mod mirrors;
 #[path = "contract/orgs.rs"]
 mod orgs;
 #[path = "contract/pulls.rs"]
@@ -118,6 +120,11 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "post",
         "/repos/{owner}/{repo}/forks",
         "the fork is complete when the answer is written",
+    ),
+    (
+        "post",
+        "/repos/{owner}/{repo}/push_mirrors",
+        "a refused address, interval or login answers 422 like the rest of the API, not 400; the remote password and the key pair of an ssh remote are never shown (the public key is not part of Gitea's model)",
     ),
     (
         "put",
@@ -840,6 +847,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     ci::run(&mut w).await;
     activity::run(&mut w).await;
     releases::run(&mut w).await;
+    mirrors::run(&mut w).await;
 
     // The organization's repository goes last.
     let tools = [("owner", "acme"), ("repo", "tools")];
