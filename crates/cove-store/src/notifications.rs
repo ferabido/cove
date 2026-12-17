@@ -4,7 +4,7 @@
 //! finds rows. Everything that lists is keyset-paginated and bounded. Watching and subscriptions are in
 //! `crate::watching`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -32,7 +32,7 @@ pub struct ThreadRow {
 
 /// The thread of an issue id; `None` when it is gone.
 pub async fn thread<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Option<ThreadRow>, StoreError> {
     let row = sqlx::query_as("SELECT id, repository_id, number, kind FROM issues WHERE id = $1")
@@ -161,10 +161,10 @@ pub struct InboxFilter<'a> {
 
 /// The inbox, newest first, without the entries of repositories the viewer may not see (any more).
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &InboxFilter<'_>,
 ) -> Result<Vec<EntryRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT n.id, n.repository_id, u.name AS owner_name, r.name AS repository_name, n.issue_id, \
          i.number, i.kind AS issue_kind, i.title, i.is_closed, n.unread, n.pinned, n.kind, n.reason, \
          n.actor_id, a.name AS actor_name, n.comment_id, n.created_at, n.updated_at \
@@ -221,7 +221,7 @@ pub struct Counts {
 
 /// The counters of a user's inbox, in one query.
 pub async fn counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Counts, StoreError> {
     let counts = sqlx::query_as(
@@ -249,7 +249,7 @@ pub struct RepositoryCount {
 
 /// The repositories with the most unread entries of a user (at most `limit`), most first.
 pub async fn unread_by_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     limit: u32,
 ) -> Result<Vec<RepositoryCount>, StoreError> {
@@ -286,7 +286,7 @@ pub async fn mark_read(
     user: UserId,
     selection: &ReadSelection<'_>,
 ) -> Result<u64, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("UPDATE notifications SET unread = 0 WHERE user_id = ");
+    let mut query = QueryBuilder::<Db>::new("UPDATE notifications SET unread = 0 WHERE user_id = ");
     query.push_bind(user).push(" AND unread = 1");
     match selection {
         ReadSelection::Ids(ids) => {
@@ -332,7 +332,7 @@ pub async fn set_pinned(
 
 /// Whether the user has an unread entry for the thread.
 pub async fn has_unread_for_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     issue: IssueId,
 ) -> Result<bool, StoreError> {

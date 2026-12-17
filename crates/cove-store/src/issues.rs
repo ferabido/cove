@@ -6,7 +6,7 @@
 //! `cove-core`; this module only stores and finds rows. Rows are read together with the names of the
 //! users they point at (`None` when the account is gone).
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -155,7 +155,7 @@ pub async fn insert(tx: &mut WriteTx, issue: &NewIssue<'_>) -> Result<IssueId, S
 
 /// The issue (or pull request) `number` of `repo`.
 pub async fn get_by_number<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     number: i64,
 ) -> Result<Option<IssueRow>, StoreError> {
@@ -173,7 +173,7 @@ pub async fn get_by_number<'e>(
 
 /// The issue (or pull request) with this id.
 pub async fn get_by_id<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: IssueId,
 ) -> Result<Option<IssueRow>, StoreError> {
     let row = sqlx::query_as(concat!("SELECT ", issue_columns!(), " WHERE i.id = $1"))
@@ -185,7 +185,7 @@ pub async fn get_by_id<'e>(
 
 /// The pinned issues of `repo` in the order of their positions (E10.16).
 pub async fn pinned_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Vec<IssueRow>, StoreError> {
     let rows = sqlx::query_as(concat!(
@@ -385,7 +385,7 @@ pub async fn insert_entry(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<Time
 
 /// The entry `id` of the timeline of `issue`.
 pub async fn get_entry<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     id: TimelineId,
 ) -> Result<Option<TimelineRow>, StoreError> {
@@ -447,11 +447,11 @@ pub struct ListTimeline {
 
 /// The timeline of an issue, oldest first, ordered by `(created_at, id)`.
 pub async fn list_timeline<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListTimeline,
 ) -> Result<Vec<TimelineRow>, StoreError> {
     let mut query =
-        QueryBuilder::<Sqlite>::new(concat!("SELECT ", timeline_columns!(), " WHERE t.issue_id = "));
+        QueryBuilder::<Db>::new(concat!("SELECT ", timeline_columns!(), " WHERE t.issue_id = "));
     query.push_bind(filter.issue_id);
     if let Some((at, id)) = filter.after {
         query
@@ -500,7 +500,7 @@ pub struct NewVersion<'a> {
 }
 
 /// Pushes the condition "the versions of `comment` of `issue`" (`None`: the issue's body).
-fn push_content(query: &mut QueryBuilder<Sqlite>, issue: IssueId, comment: Option<CommentId>) {
+fn push_content(query: &mut QueryBuilder<Db>, issue: IssueId, comment: Option<CommentId>) {
     query.push(" WHERE v.issue_id = ").push_bind(issue);
     match comment {
         Some(comment) => {
@@ -514,11 +514,11 @@ fn push_content(query: &mut QueryBuilder<Sqlite>, issue: IssueId, comment: Optio
 
 /// Whether the content has any stored version (it was edited before).
 pub async fn has_versions<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     comment: Option<CommentId>,
 ) -> Result<bool, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT v.id FROM issue_content_versions v");
+    let mut query = QueryBuilder::<Db>::new("SELECT v.id FROM issue_content_versions v");
     push_content(&mut query, issue, comment);
     query.push(" LIMIT 1");
     let found: Option<i64> = query.build_query_scalar().fetch_optional(executor).await?;
@@ -543,11 +543,11 @@ pub async fn insert_version(tx: &mut WriteTx, version: &NewVersion<'_>) -> Resul
 
 /// The newest version of a content (the one that is its current text): its id, or `None` without versions.
 pub async fn newest_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     comment: Option<CommentId>,
 ) -> Result<Option<i64>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT v.id FROM issue_content_versions v");
+    let mut query = QueryBuilder::<Db>::new("SELECT v.id FROM issue_content_versions v");
     push_content(&mut query, issue, comment);
     query.push(" ORDER BY v.created_at DESC, v.id DESC LIMIT 1");
     Ok(query.build_query_scalar().fetch_optional(executor).await?)
@@ -560,7 +560,7 @@ pub async fn delete_version(
     comment: Option<CommentId>,
     id: i64,
 ) -> Result<bool, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM issue_content_versions WHERE id = ");
+    let mut query = QueryBuilder::<Db>::new("DELETE FROM issue_content_versions WHERE id = ");
     query
         .push_bind(id)
         .push(" AND issue_id = ")
@@ -593,10 +593,10 @@ pub struct ListVersions {
 
 /// The stored versions of a content, newest first, ordered by `(created_at, id)` descending.
 pub async fn list_versions<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListVersions,
 ) -> Result<Vec<VersionRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT v.id, v.editor_id, e.name AS editor_name, e.display_name AS editor_display_name, v.body, \
          v.created_at FROM issue_content_versions v LEFT JOIN users e ON e.id = v.editor_id",
     );
@@ -764,7 +764,7 @@ const LIST_FROM: &str = " FROM issues i JOIN repositories r ON r.id = i.reposito
     JOIN users u ON u.id = r.owner_id LEFT JOIN users a ON a.id = i.author_id \
     LEFT JOIN users c ON c.id = i.closed_by_id WHERE i.kind = ";
 
-fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_state: bool) {
+fn push_filter(query: &mut QueryBuilder<Db>, filter: &IssueFilter<'_>, with_state: bool) {
     query.push_bind(filter.kind.to_owned());
     match filter.scope {
         Where::Repository(repo) => {
@@ -889,10 +889,10 @@ fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &IssueFilter<'_>, with_
 /// One page of issues in the asked order, with their repositories: one query, served by the indexes of
 /// `0017_issue_queries.sql`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     list: &ListIssues<'_>,
 ) -> Result<Vec<ListedIssue>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         issue_fields!(),
         ", u.name AS owner_name, r.name AS repository_name"
@@ -920,10 +920,10 @@ pub async fn list<'e>(
 
 /// The numbers of open and closed issues that match the filter (its `closed` is ignored): one query.
 pub async fn count_by_state<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &IssueFilter<'_>,
 ) -> Result<(u64, u64), StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.is_closed, COUNT(*)");
+    let mut query = QueryBuilder::<Db>::new("SELECT i.is_closed, COUNT(*)");
     query.push(LIST_FROM);
     push_filter(&mut query, filter, false);
     query.push(" GROUP BY i.is_closed");
@@ -955,7 +955,7 @@ pub struct ParticipantRow {
 /// their first contribution (the author first), at most `limit`. One query; accounts that are gone have
 /// no row.
 pub async fn list_participants<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<ParticipantRow>, StoreError> {
@@ -1014,7 +1014,7 @@ pub async fn insert_reference(tx: &mut WriteTx, reference: &NewReference) -> Res
 /// The entries `(id, target issue)` that record the references of the body of `source` (`comment`
 /// `None`) or of one of its comments.
 pub async fn list_references_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: IssueId,
     comment: Option<CommentId>,
 ) -> Result<Vec<(TimelineId, IssueId)>, StoreError> {
@@ -1063,13 +1063,13 @@ pub struct SourceRow {
 
 /// The issues `ids` with their repositories (the sources of the references of one page).
 pub async fn sources<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ids: &[IssueId],
 ) -> Result<Vec<SourceRow>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT i.id, i.repository_id, u.name AS owner_name, r.name AS repository_name, i.number, i.kind, \
          i.title FROM issues i JOIN repositories r ON r.id = i.repository_id \
          JOIN users u ON u.id = r.owner_id WHERE i.id IN (",
@@ -1127,7 +1127,7 @@ pub async fn insert_commit_reference(
 
 /// The entry `(id, action)` that records `commit` of `repository` on `issue`, if there is one.
 pub async fn get_commit_reference<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     repository: RepoId,
     commit: &str,
@@ -1160,7 +1160,7 @@ pub async fn set_commit_reference_action(
 
 /// The issue a comment (a timeline entry of kind `comment`) belongs to.
 pub async fn issue_of_comment<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: CommentId,
 ) -> Result<Option<IssueId>, StoreError> {
     let row: Option<(IssueId,)> =

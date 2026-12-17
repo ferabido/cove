@@ -8,7 +8,7 @@
 //! except where it says otherwise: [`taken`] and [`name_taken`] look at the names of both kinds, and
 //! [`get_owner`] and [`get_owner_by_lower_name`] find owners of either kind.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -119,7 +119,7 @@ pub struct Taken {
 /// Whether `lower_name` is the name of a user or an organization, or `lower_email` the e-mail address of
 /// a user, other than `except`, and whether the name leads to a renamed owner, in one query.
 pub async fn taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
     lower_email: &str,
     except: Option<UserId>,
@@ -154,7 +154,7 @@ pub async fn taken<'e>(
 
 /// The user with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: UserId,
 ) -> Result<Option<UserRow>, StoreError> {
     let row = sqlx::query_as(
@@ -169,7 +169,7 @@ pub async fn get<'e>(
 
 /// The user with this lowercase name.
 pub async fn get_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
 ) -> Result<Option<UserRow>, StoreError> {
     let row = sqlx::query_as(
@@ -196,7 +196,7 @@ pub struct LoginRow {
 /// A name match wins (names cannot contain `@`, addresses must, so both cannot match different users of
 /// valid data).
 pub async fn find_login<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_login: &str,
 ) -> Result<Option<LoginRow>, StoreError> {
     let row = sqlx::query_as(
@@ -212,7 +212,7 @@ pub async fn find_login<'e>(
 
 /// The password hash of a user: `None` when there is no such user, `Some(None)` when it has no password.
 pub async fn password_hash<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: UserId,
 ) -> Result<Option<Option<String>>, StoreError> {
     let hash = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
@@ -300,7 +300,7 @@ pub async fn replace_password_hash(
 
 /// Whether an active administrator other than `except` exists.
 pub async fn other_active_admin_exists<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     except: UserId,
 ) -> Result<bool, StoreError> {
     let exists = sqlx::query_scalar(
@@ -314,7 +314,7 @@ pub async fn other_active_admin_exists<'e>(
 
 /// Whether any active administrator exists.
 pub async fn active_admin_exists<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<bool, StoreError> {
     let exists =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE is_admin = 1 AND state = 'active')")
@@ -325,7 +325,7 @@ pub async fn active_admin_exists<'e>(
 
 /// Whether a user other than `except` has the lowercase e-mail address.
 pub async fn email_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_email: &str,
     except: UserId,
 ) -> Result<bool, StoreError> {
@@ -343,7 +343,7 @@ pub async fn email_taken<'e>(
 /// Whether a user or an organization other than `except` has the lowercase name `lower_name` (the one
 /// namespace of owners).
 pub async fn name_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
     except: Option<UserId>,
 ) -> Result<bool, StoreError> {
@@ -376,7 +376,7 @@ pub struct OwnerRow {
 
 /// The owner (user or organization) with this id.
 pub async fn get_owner<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: UserId,
 ) -> Result<Option<OwnerRow>, StoreError> {
     let row = sqlx::query_as("SELECT id, name, lower_name, kind, visibility, state FROM users WHERE id = $1")
@@ -389,7 +389,7 @@ pub async fn get_owner<'e>(
 /// The owner (user or organization) with this lowercase name. Old names of renamed owners do not lead
 /// anywhere here.
 pub async fn get_owner_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
 ) -> Result<Option<OwnerRow>, StoreError> {
     let row = sqlx::query_as(
@@ -414,12 +414,12 @@ pub struct ListUsers<'a> {
 
 /// Users ordered by lowercase name.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListUsers<'_>,
 ) -> Result<Vec<UserRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
     let mut query =
-        QueryBuilder::<Sqlite>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
+        QueryBuilder::<Db>::new(format!("SELECT {USER_COLUMNS} FROM users WHERE kind = 'user'"));
     if let Some(prefix) = filter.lower_name_prefix {
         query
             .push(" AND lower_name LIKE ")

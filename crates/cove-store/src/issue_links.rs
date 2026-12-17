@@ -5,7 +5,7 @@
 //! Rules (who may be assigned, what counts as a mention, who may do what) live in `cove-core`; this
 //! module only stores and finds rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -67,7 +67,7 @@ pub struct PersonRow {
 
 /// The assignees of an issue ordered by lowercase name.
 pub async fn assignees<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<PersonRow>, StoreError> {
     let rows = sqlx::query_as(
@@ -111,11 +111,11 @@ pub async fn unassign(tx: &mut WriteTx, issue: IssueId, user: UserId) -> Result<
 
 /// The users mentioned in one text of an issue: its body (`comment` `None`) or a comment.
 pub async fn mentioned_in<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     comment: Option<CommentId>,
 ) -> Result<Vec<UserId>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT user_id FROM issue_mentions WHERE issue_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT user_id FROM issue_mentions WHERE issue_id = ");
     query.push_bind(issue);
     match comment {
         Some(comment) => {
@@ -134,7 +134,7 @@ pub async fn clear_mentions(
     issue: IssueId,
     comment: Option<CommentId>,
 ) -> Result<(), StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM issue_mentions WHERE issue_id = ");
+    let mut query = QueryBuilder::<Db>::new("DELETE FROM issue_mentions WHERE issue_id = ");
     query.push_bind(issue);
     match comment {
         Some(comment) => {
@@ -170,7 +170,7 @@ pub async fn add_mention(
 
 /// Pushes the condition "`user` is assigned" for a query over `issues i` (list filters of E10.2); `None`:
 /// "nobody is assigned".
-pub fn push_assigned_to(query: &mut QueryBuilder<Sqlite>, user: Option<UserId>) {
+pub fn push_assigned_to(query: &mut QueryBuilder<Db>, user: Option<UserId>) {
     match user {
         Some(user) => {
             query
@@ -186,7 +186,7 @@ pub fn push_assigned_to(query: &mut QueryBuilder<Sqlite>, user: Option<UserId>) 
 
 /// Pushes the condition "`user` is mentioned in the body or a comment" for a query over `issues i` (list
 /// filters of E10.2).
-pub fn push_mentioning(query: &mut QueryBuilder<Sqlite>, user: UserId) {
+pub fn push_mentioning(query: &mut QueryBuilder<Db>, user: UserId) {
     query
         .push(" AND EXISTS (SELECT 1 FROM issue_mentions fm WHERE fm.issue_id = i.id AND fm.user_id = ")
         .push_bind(user)
@@ -196,11 +196,11 @@ pub fn push_mentioning(query: &mut QueryBuilder<Sqlite>, user: UserId) {
 /// The ids of the issues of `repo` assigned to `user` (`None`: to nobody), in order (the filter
 /// [`push_assigned_to`] on its own).
 pub async fn issue_ids_assigned_to<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: crate::ids::RepoId,
     user: Option<UserId>,
 ) -> Result<Vec<IssueId>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
     query.push_bind(repo);
     push_assigned_to(&mut query, user);
     query.push(" ORDER BY i.id");
@@ -210,11 +210,11 @@ pub async fn issue_ids_assigned_to<'e>(
 /// The ids of the issues of `repo` that mention `user`, in order (the filter [`push_mentioning`] on its
 /// own).
 pub async fn issue_ids_mentioning<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: crate::ids::RepoId,
     user: UserId,
 ) -> Result<Vec<IssueId>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
+    let mut query = QueryBuilder::<Db>::new("SELECT i.id FROM issues i WHERE i.repository_id = ");
     query.push_bind(repo);
     push_mentioning(&mut query, user);
     query.push(" ORDER BY i.id");
@@ -233,13 +233,13 @@ pub struct AssigneeRow {
 
 /// The assignees of each of `issues` (one query), ordered by issue and lowercase name.
 pub async fn assignees_of_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issues: &[IssueId],
 ) -> Result<Vec<AssigneeRow>, StoreError> {
     if issues.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT a.issue_id, u.id, u.name, u.display_name FROM issue_assignees a \
          JOIN users u ON u.id = a.user_id WHERE a.issue_id IN (",
     );

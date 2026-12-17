@@ -3,7 +3,7 @@
 //! The bytes are not here: a row names its object by the SHA-256 of the content. Who may read a row is
 //! decided in `cove-core` from the parent; this module stores and finds rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -95,7 +95,7 @@ pub async fn insert(tx: &mut WriteTx, row: &NewAttachment<'_>) -> Result<Attachm
 
 /// The attachment with the public name `uuid`.
 pub async fn get_by_uuid<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     uuid: &str,
 ) -> Result<Option<AttachmentRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -111,7 +111,7 @@ pub async fn get_by_uuid<'e>(
 
 /// The attachment `id`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: AttachmentId,
 ) -> Result<Option<AttachmentRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -127,7 +127,7 @@ pub async fn get<'e>(
 
 /// The files of a release, oldest first; at most `limit`.
 pub async fn list_for_release<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     release: ReleaseId,
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
@@ -145,14 +145,14 @@ pub async fn list_for_release<'e>(
 
 /// The files of several releases, by release then id; at most `limit` in all.
 pub async fn list_for_releases<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     releases: &[ReleaseId],
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
     if releases.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         columns!(),
         " FROM attachments a WHERE a.release_id IN ("
@@ -169,7 +169,7 @@ pub async fn list_for_releases<'e>(
 
 /// How many files a release has.
 pub async fn count_for_release<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     release: ReleaseId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT count(*) FROM attachments WHERE release_id = $1")
@@ -181,7 +181,7 @@ pub async fn count_for_release<'e>(
 
 /// The files of an issue itself (not of its comments), oldest first; at most `limit`.
 pub async fn list_for_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
@@ -199,14 +199,14 @@ pub async fn list_for_issue<'e>(
 
 /// The files of several comments, by comment then id; at most `limit` in all.
 pub async fn list_for_comments<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     comments: &[CommentId],
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
     if comments.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         columns!(),
         " FROM attachments a WHERE a.comment_id IN ("
@@ -223,7 +223,7 @@ pub async fn list_for_comments<'e>(
 
 /// How many files an issue has itself.
 pub async fn count_for_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT count(*) FROM attachments WHERE issue_id = $1")
@@ -235,7 +235,7 @@ pub async fn count_for_issue<'e>(
 
 /// How many files a comment has.
 pub async fn count_for_comment<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     comment: CommentId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT count(*) FROM attachments WHERE comment_id = $1")
@@ -329,7 +329,7 @@ pub async fn delete_stale_unattached(
 
 /// Whether any row uses the object `sha256`.
 pub async fn blob_in_use<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     sha256: &str,
 ) -> Result<bool, StoreError> {
     // The object store is shared with attachments, package blobs, Git LFS and Actions artifacts and caches.
@@ -348,7 +348,7 @@ pub async fn blob_in_use<'e>(
 
 /// The total size of the rows of one repository, in bytes, for the quota.
 pub async fn repository_bytes<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT COALESCE(sum(size), 0) FROM attachments WHERE repository_id = $1")
@@ -360,7 +360,7 @@ pub async fn repository_bytes<'e>(
 
 /// The files of an issue and of its comments, by id; at most `limit`.
 pub async fn list_for_thread<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<AttachmentRow>, StoreError> {
@@ -379,7 +379,7 @@ pub async fn list_for_thread<'e>(
 
 /// The issue a comment belongs to.
 pub async fn issue_of_comment<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     comment: CommentId,
 ) -> Result<Option<IssueId>, StoreError> {
     let id = sqlx::query_scalar("SELECT issue_id FROM issue_timeline WHERE id = $1 AND kind = 'comment'")
@@ -392,7 +392,7 @@ pub async fn issue_of_comment<'e>(
 /// The author of an issue or of a comment (`None`: unknown or an account that is gone), for the rule that
 /// the author may change what they wrote.
 pub async fn comment_author<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     comment: CommentId,
 ) -> Result<Option<UserId>, StoreError> {
     let id: Option<Option<UserId>> =

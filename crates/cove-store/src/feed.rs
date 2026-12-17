@@ -4,7 +4,7 @@
 //! feed holds exactly what committed, in commit order. Who may read which rows is decided by the listing
 //! filter (the SQL twin of the repository access rules); the shape of `data` is `cove_core::events`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -88,10 +88,10 @@ pub async fn insert(tx: &mut WriteTx, entry: &NewEntry<'_>) -> Result<Option<(i6
 
 /// One entry by its `seq`, without a visibility check (the webhook dispatch).
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     seq: i64,
 ) -> Result<Option<FeedRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(SELECT);
+    let mut query = QueryBuilder::<Db>::new(SELECT);
     query.push(" WHERE f.seq = ").push_bind(seq);
     Ok(query.build_query_as().fetch_optional(executor).await?)
 }
@@ -123,10 +123,10 @@ const SELECT: &str = "SELECT f.seq, f.repository_id, u.name AS owner_name, r.nam
 /// Entries after a position, oldest first, of the repositories the reader may see (and only of units that
 /// are switched on). The issue and pull request events of a repository whose unit is off are hidden.
 pub async fn read<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<FeedRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(SELECT);
+    let mut query = QueryBuilder::<Db>::new(SELECT);
     query.push(" WHERE f.seq > ").push_bind(read.after);
     push_visibility(&mut query, read.visible, read.only);
     query.push(
@@ -160,7 +160,7 @@ pub async fn read<'e>(
 }
 
 /// The highest `seq` of the feed (0 when it is empty): where "from now on" starts.
-pub async fn last_seq<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn last_seq<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_feed")
         .fetch_one(executor)
         .await?)

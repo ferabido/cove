@@ -5,7 +5,7 @@
 //! this module only turns it into SQL.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -59,7 +59,7 @@ pub async fn delete(tx: &mut WriteTx, repo: RepoId, user: UserId) -> Result<bool
 
 /// Whether `user` starred `repo`.
 pub async fn is_starred<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -75,7 +75,7 @@ pub async fn is_starred<'e>(
 
 /// The star count of `repo`, as the counter holds it.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     let count = sqlx::query_scalar("SELECT star_count FROM repositories WHERE id = $1")
@@ -87,7 +87,7 @@ pub async fn count<'e>(
 
 /// The number of star rows of `repo` (what the counter must equal; for tests and checks).
 pub async fn count_rows<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     let count = sqlx::query_scalar("SELECT COUNT(*) FROM repository_stars WHERE repository_id = $1")
@@ -116,12 +116,12 @@ pub type After = (Timestamp, i64);
 /// The stargazers of `repo`, newest star first (then the larger user id first), after `after`; at most
 /// `limit`. One query.
 pub async fn list_stargazers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     after: Option<After>,
     limit: u32,
 ) -> Result<Vec<StargazerRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT s.user_id, u.name AS user_name, u.display_name, s.created_at AS starred_at \
          FROM repository_stars s JOIN users u ON u.id = s.user_id WHERE s.repository_id = ",
     );
@@ -169,7 +169,7 @@ pub struct ListStarred<'a> {
 
 /// The repositories `filter.user` starred and the viewer may see, newest star first. One query.
 pub async fn list_starred<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListStarred<'_>,
 ) -> Result<Vec<StarredRow>, StoreError> {
     let mut query = select_starred(filter.viewer, filter.user);

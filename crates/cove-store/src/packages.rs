@@ -6,7 +6,7 @@
 //! finds rows. The bytes of a blob are not here: a blob row names its object in the object store by the
 //! SHA-256 of the content. Lists are keyset-paginated.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -55,7 +55,7 @@ pub struct NewBlob<'a> {
 
 /// The blob with this SHA-256.
 pub async fn get_blob_by_sha256<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     sha256: &str,
 ) -> Result<Option<BlobRow>, StoreError> {
     let row = sqlx::query_as(
@@ -89,7 +89,7 @@ pub async fn insert_blob(tx: &mut WriteTx, blob: &NewBlob<'_>) -> Result<BlobRow
 
 /// Blobs no file uses, created before `before`; at most `limit`.
 pub async fn unused_blobs<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<BlobRow>, StoreError> {
@@ -119,7 +119,7 @@ pub async fn delete_blob(tx: &mut WriteTx, id: PackageBlobId) -> Result<bool, St
 
 /// Whether a blob row names the object `sha256`: the cleanup of the attachments must keep it.
 pub async fn blob_in_use<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     sha256: &str,
 ) -> Result<bool, StoreError> {
     let found = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM package_blobs WHERE sha256 = $1)")
@@ -154,7 +154,7 @@ pub struct PackageRow {
 
 /// The package `id`.
 pub async fn get_package<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: PackageId,
 ) -> Result<Option<PackageRow>, StoreError> {
     let row = sqlx::query_as(
@@ -169,7 +169,7 @@ pub async fn get_package<'e>(
 
 /// The package of an owner by type and lowercase name.
 pub async fn find_package<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
     kind: &str,
     lower_name: &str,
@@ -301,10 +301,10 @@ pub struct ListPackages<'a> {
 
 /// The packages of an owner by name; internal versions are not counted.
 pub async fn list_packages<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: ListPackages<'_>,
 ) -> Result<Vec<PackageEntry>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT p.id, p.owner_id, (SELECT u.name FROM users u WHERE u.id = p.owner_id) AS owner_name, \
          p.type, p.name, p.lower_name, p.repository_id, p.created_at, \
          (SELECT COUNT(*) FROM package_versions v WHERE v.package_id = p.id AND v.is_internal = 0) AS version_count, \
@@ -371,10 +371,10 @@ pub enum Visible {
 
 /// The packages of a type over all visible owners, ordered by `owner/name`.
 pub async fn catalog<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: CatalogFilter<'_>,
 ) -> Result<Vec<PackageEntry>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT p.id, p.owner_id, o.name AS owner_name, p.type, p.name, \
          (o.lower_name || '/' || p.lower_name) AS lower_name, p.repository_id, p.created_at, \
          (SELECT COUNT(*) FROM package_versions v WHERE v.package_id = p.id AND v.is_internal = 0) AS version_count, \
@@ -488,7 +488,7 @@ pub async fn insert_version(
 
 /// The version `id`.
 pub async fn get_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: PackageVersionId,
 ) -> Result<Option<VersionRow>, StoreError> {
     let row = sqlx::query_as(
@@ -503,7 +503,7 @@ pub async fn get_version<'e>(
 
 /// The version of a package by lowercase version.
 pub async fn find_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     lower_version: &str,
 ) -> Result<Option<VersionRow>, StoreError> {
@@ -521,7 +521,7 @@ pub async fn find_version<'e>(
 
 /// The newest public version of a package.
 pub async fn latest_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
 ) -> Result<Option<VersionRow>, StoreError> {
     let row = sqlx::query_as(
@@ -581,7 +581,7 @@ pub async fn delete_version(tx: &mut WriteTx, id: PackageVersionId) -> Result<()
 
 /// How many public versions a package has.
 pub async fn count_public_versions<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
 ) -> Result<i64, StoreError> {
     let n =
@@ -654,10 +654,10 @@ pub struct ListVersions<'a> {
 
 /// The public versions of an owner, newest first.
 pub async fn list_versions<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: ListVersions<'_>,
 ) -> Result<Vec<VersionEntry>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(ENTRY_SELECT);
+    let mut query = QueryBuilder::<Db>::new(ENTRY_SELECT);
     query.push(" WHERE p.owner_id = ").push_bind(filter.owner);
     query.push(" AND v.is_internal = 0");
     if let Some(kind) = filter.kind {
@@ -693,10 +693,10 @@ pub async fn list_versions<'e>(
 
 /// The version `id` as an entry.
 pub async fn get_entry<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: PackageVersionId,
 ) -> Result<Option<VersionEntry>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(ENTRY_SELECT);
+    let mut query = QueryBuilder::<Db>::new(ENTRY_SELECT);
     query.push(" WHERE v.id = ").push_bind(id);
     Ok(query.build_query_as().fetch_optional(executor).await?)
 }
@@ -718,7 +718,7 @@ pub struct CleanupCandidate {
 
 /// The public versions of one type of an owner, grouped by package then newest first; at most `limit`.
 pub async fn cleanup_candidates<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
     kind: &str,
     limit: u32,
@@ -818,12 +818,12 @@ pub async fn insert_file(tx: &mut WriteTx, file: &NewFile<'_>) -> Result<Package
 
 /// The file of a version by lowercase name and composite key.
 pub async fn find_file<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     version: PackageVersionId,
     lower_name: &str,
     composite_key: &str,
 ) -> Result<Option<FileRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(FILE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(FILE_SELECT);
     query
         .push(" WHERE f.version_id = ")
         .push_bind(version)
@@ -837,12 +837,12 @@ pub async fn find_file<'e>(
 /// The first file of a package (any version, newest first) with this lowercase name and composite key:
 /// a container manifest or blob by digest.
 pub async fn find_package_file<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     lower_name: &str,
     composite_key: &str,
 ) -> Result<Option<FileRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(FILE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(FILE_SELECT);
     query
         .push(" JOIN package_versions v ON v.id = f.version_id WHERE v.package_id = ")
         .push_bind(package)
@@ -856,21 +856,21 @@ pub async fn find_package_file<'e>(
 
 /// The file `id`.
 pub async fn get_file<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: PackageFileId,
 ) -> Result<Option<FileRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(FILE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(FILE_SELECT);
     query.push(" WHERE f.id = ").push_bind(id);
     Ok(query.build_query_as().fetch_optional(executor).await?)
 }
 
 /// The files of a version by name; at most `limit`.
 pub async fn list_files<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     version: PackageVersionId,
     limit: u32,
 ) -> Result<Vec<FileRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(FILE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(FILE_SELECT);
     query
         .push(" WHERE f.version_id = ")
         .push_bind(version)
@@ -895,7 +895,7 @@ pub async fn delete_file(tx: &mut WriteTx, id: PackageFileId) -> Result<bool, St
 /// Whether a file of another version of the package, other than internal ones, uses the same blob: a
 /// container blob is referenced by a manifest.
 pub async fn blob_referenced_by_public_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     blob: PackageBlobId,
 ) -> Result<bool, StoreError> {
@@ -912,7 +912,7 @@ pub async fn blob_referenced_by_public_version<'e>(
 
 /// The sum of the sizes of the distinct blobs the files of an owner use, in bytes.
 pub async fn owner_usage<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar(
@@ -928,7 +928,7 @@ pub async fn owner_usage<'e>(
 
 /// Whether the blob is used by a file of the owner (so adding it again costs no quota).
 pub async fn owner_has_blob<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
     blob: PackageBlobId,
 ) -> Result<bool, StoreError> {
@@ -946,7 +946,7 @@ pub async fn owner_has_blob<'e>(
 /// Internal files (container blobs of an image) older than `before` that no public version of their
 /// package references; at most `limit`: `(file id)`.
 pub async fn unreferenced_internal_files<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<PackageFileId>, StoreError> {
@@ -1019,7 +1019,7 @@ pub async fn delete_property(
 
 /// The properties of a package, version or file.
 pub async fn properties<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     ref_type: &str,
     ref_id: i64,
 ) -> Result<Vec<PropertyRow>, StoreError> {
@@ -1035,14 +1035,14 @@ pub async fn properties<'e>(
 
 /// The files of a package with the property `name` = `value` (a referrer's subject).
 pub async fn files_with_property<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     name: &str,
     value: &str,
     composite_key: &str,
     limit: u32,
 ) -> Result<Vec<FileRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(FILE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(FILE_SELECT);
     query
         .push(" JOIN package_versions v ON v.id = f.version_id WHERE v.package_id = ")
         .push_bind(package)
@@ -1066,12 +1066,12 @@ pub async fn files_with_property<'e>(
 /// The public versions of a package whose version has no `:` (the tags of an image), by name, after
 /// `after`; at most `limit`.
 pub async fn tag_versions<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<VersionRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT v.id, v.package_id, v.version, v.lower_version, v.creator_id, v.is_internal, \
          v.metadata, v.download_count, v.created_at FROM package_versions v WHERE v.package_id = ",
     );
@@ -1089,7 +1089,7 @@ pub async fn tag_versions<'e>(
 /// The versions of a package that hold the manifest file `lower_name` (a digest): its tags and the
 /// version named by the digest.
 pub async fn versions_with_file<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     package: PackageId,
     lower_name: &str,
     composite_key: &str,
@@ -1113,7 +1113,7 @@ pub async fn versions_with_file<'e>(
 
 /// The quota of an owner in bytes; 0 for no limit (also for an owner without a row).
 pub async fn quota<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT quota_bytes FROM package_owner_settings WHERE owner_id = $1")
@@ -1233,10 +1233,10 @@ pub async fn delete_rule(tx: &mut WriteTx, owner: UserId, kind: &str) -> Result<
 
 /// The rules of an owner by type.
 pub async fn list_rules<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner: UserId,
 ) -> Result<Vec<RuleRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(RULE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(RULE_SELECT);
     query
         .push(" WHERE owner_id = ")
         .push_bind(owner)
@@ -1246,10 +1246,10 @@ pub async fn list_rules<'e>(
 
 /// All enabled rules, by owner and type; at most `limit`.
 pub async fn enabled_rules<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     limit: u32,
 ) -> Result<Vec<RuleRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(RULE_SELECT);
+    let mut query = QueryBuilder::<Db>::new(RULE_SELECT);
     query
         .push(" WHERE enabled = 1 ORDER BY owner_id, type LIMIT ")
         .push_bind(i64::from(limit));
@@ -1308,10 +1308,10 @@ pub async fn insert_upload(
 
 /// The upload session with this name.
 pub async fn get_upload<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     uuid: &str,
 ) -> Result<Option<UploadRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(UPLOAD_SELECT);
+    let mut query = QueryBuilder::<Db>::new(UPLOAD_SELECT);
     query.push(" WHERE uuid = ").push_bind(uuid.to_owned());
     Ok(query.build_query_as().fetch_optional(executor).await?)
 }
@@ -1338,11 +1338,11 @@ pub async fn delete_upload(tx: &mut WriteTx, id: i64) -> Result<(), StoreError> 
 
 /// Sessions that got no bytes since `before`; at most `limit`.
 pub async fn stale_uploads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<UploadRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(UPLOAD_SELECT);
+    let mut query = QueryBuilder::<Db>::new(UPLOAD_SELECT);
     query
         .push(" WHERE updated_at <= ")
         .push_bind(before)
@@ -1390,7 +1390,7 @@ pub async fn insert_registry_token(
 
 /// The registry token with this hash.
 pub async fn find_registry_token<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     hash: &str,
 ) -> Result<Option<RegistryTokenRow>, StoreError> {
     let row = sqlx::query_as(
@@ -1417,7 +1417,7 @@ pub async fn delete_expired_registry_tokens(tx: &mut WriteTx, now: Timestamp) ->
 /// Whether `user` may write the packages of the organization `org`: an owner, or a member of a team with
 /// the role `write`, `admin` or `owner`.
 pub async fn org_writer<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -1434,7 +1434,7 @@ pub async fn org_writer<'e>(
 
 /// Whether `user` is a member of a team of the organization `org`.
 pub async fn org_member<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<bool, StoreError> {

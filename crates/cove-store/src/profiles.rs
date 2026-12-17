@@ -4,7 +4,7 @@
 //! `cove-core`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -30,7 +30,7 @@ pub struct ProfileRow {
 
 /// The profile of a user; `None` when the user never saved one.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<ProfileRow>, StoreError> {
     let row = sqlx::query_as(
@@ -76,7 +76,7 @@ pub struct AvatarRow {
 
 /// The avatar of a user, if they uploaded one.
 pub async fn get_avatar<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<AvatarRow>, StoreError> {
     let row = sqlx::query_as("SELECT content_type, data, updated_at FROM user_avatars WHERE user_id = $1")
@@ -88,7 +88,7 @@ pub async fn get_avatar<'e>(
 
 /// When the avatar was uploaded; `None` without an avatar. Does not load the picture.
 pub async fn avatar_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<Timestamp>, StoreError> {
     let version = sqlx::query_scalar("SELECT updated_at FROM user_avatars WHERE user_id = $1")

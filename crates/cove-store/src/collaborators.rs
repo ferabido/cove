@@ -4,7 +4,7 @@
 //! Rules (who may add whom, what a role allows) live in `cove-core`; this module only stores and finds
 //! rows. Rows are read together with the user's name.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -57,7 +57,7 @@ pub async fn insert(
 
 /// The collaborator `user` of `repo`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     user: UserId,
 ) -> Result<Option<CollaboratorRow>, StoreError> {
@@ -76,7 +76,7 @@ pub async fn get<'e>(
 
 /// The role of `user` on `repo`, if they are a collaborator.
 pub async fn role_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     user: UserId,
 ) -> Result<Option<String>, StoreError> {
@@ -140,10 +140,10 @@ pub struct ListCollaborators<'a> {
 
 /// The collaborators of a repository, ordered by the users' lowercase names, then id.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListCollaborators<'_>,
 ) -> Result<Vec<CollaboratorRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT c.repository_id, c.user_id, u.name AS user_name, u.lower_name AS user_lower_name, \
          u.display_name, c.role, c.created_at, c.updated_at \
          FROM repository_collaborators c JOIN users u ON u.id = c.user_id WHERE c.repository_id = ",

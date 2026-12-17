@@ -4,7 +4,7 @@
 //! stores and finds opaque `entries` text. Deleting a repository drops its rows (foreign key).
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -37,7 +37,7 @@ pub struct Evicted {
 
 /// The map of `dir` at `commit` in `repo`, if cached.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     commit: &str,
     dir: &str,
@@ -104,7 +104,7 @@ pub async fn touch(
 }
 
 /// The estimated size of all rows, in bytes. Reads one index only.
-pub async fn total_size<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn total_size<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT COALESCE(SUM(size_bytes), 0) FROM last_commit_cache")
             .fetch_one(executor)
@@ -114,7 +114,7 @@ pub async fn total_size<'e>(executor: impl Executor<'e, Database = Sqlite>) -> R
 
 /// The number of rows of `repo`, or of all repositories with `None`.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: Option<RepoId>,
 ) -> Result<i64, StoreError> {
     let query = match repo {

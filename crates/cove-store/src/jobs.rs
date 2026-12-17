@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -179,7 +179,7 @@ pub async fn enqueue(tx: &mut WriteTx, job: &NewJob, now: Timestamp) -> Result<E
 /// Whether a job is due: pending and not delayed, or running with an expired lease. A cheap read, so idle
 /// workers poll without taking the write lock.
 pub async fn due_exists<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
 ) -> Result<bool, StoreError> {
     let found: Option<i64> = sqlx::query_scalar(
@@ -356,10 +356,10 @@ pub struct ListJobs<'a> {
 
 /// Jobs, newest first.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListJobs<'_>,
 ) -> Result<Vec<JobRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query.push(COLUMNS).push(" FROM jobs WHERE 1 = 1");
     if let Some(state) = filter.state {
         query.push(" AND state = ").push_bind(state);
@@ -378,7 +378,7 @@ pub async fn list<'e>(
 
 /// One job.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<JobRow>, StoreError> {
     let query = format!("SELECT {COLUMNS} FROM jobs WHERE id = $1");
@@ -401,7 +401,7 @@ pub struct JobCount {
 }
 
 /// The number of jobs by name and state (small: names are few).
-pub async fn counts<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<Vec<JobCount>, StoreError> {
+pub async fn counts<'e>(executor: impl Executor<'e, Database = Db>) -> Result<Vec<JobCount>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT name, state, COUNT(*) AS count FROM jobs GROUP BY name, state ORDER BY name, state",
     )
@@ -452,7 +452,7 @@ pub struct ScheduleRow {
 
 /// The schedule of a periodic task.
 pub async fn schedule_get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     name: &str,
 ) -> Result<Option<ScheduleRow>, StoreError> {
     Ok(
@@ -485,7 +485,7 @@ pub async fn schedule_put(
 
 /// Forgets the schedules whose names are not in `keep` (tasks that no longer exist).
 pub async fn schedule_retain(tx: &mut WriteTx, keep: &[&str]) -> Result<(), StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM job_schedules WHERE name NOT IN (");
+    let mut query = QueryBuilder::<Db>::new("DELETE FROM job_schedules WHERE name NOT IN (");
     let mut list = query.separated(", ");
     for name in keep {
         list.push_bind(*name);

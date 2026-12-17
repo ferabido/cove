@@ -5,7 +5,7 @@
 //! sees a plain password or private key.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -97,7 +97,7 @@ pub async fn insert_pull(tx: &mut WriteTx, new: &NewPullMirror<'_>) -> Result<()
 
 /// The pull mirror of a repository.
 pub async fn get_pull<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Option<PullMirrorRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -143,7 +143,7 @@ pub async fn delete_pull(tx: &mut WriteTx, repository: RepoId) -> Result<bool, S
 
 /// The repositories whose pull mirror is due at `now`, longest overdue first.
 pub async fn due_pull<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
     limit: i64,
 ) -> Result<Vec<RepoId>, StoreError> {
@@ -296,7 +296,7 @@ pub async fn insert_push(tx: &mut WriteTx, new: &NewPushMirror<'_>) -> Result<i6
 
 /// One push mirror.
 pub async fn get_push<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<PushMirrorRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -311,7 +311,7 @@ pub async fn get_push<'e>(
 
 /// The push mirrors of a repository, oldest first.
 pub async fn list_push<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<PushMirrorRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -326,7 +326,7 @@ pub async fn list_push<'e>(
 
 /// How many push mirrors a repository has.
 pub async fn count_push<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -373,7 +373,7 @@ pub async fn delete_push(tx: &mut WriteTx, id: i64) -> Result<bool, StoreError> 
 
 /// The push mirrors whose interval push is due at `now`.
 pub async fn due_push<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
     limit: i64,
 ) -> Result<Vec<i64>, StoreError> {

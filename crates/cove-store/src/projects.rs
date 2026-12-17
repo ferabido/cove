@@ -6,7 +6,7 @@
 //! of `(position, id)`: [`Ordered`] names the two tables that have it, and the functions that go with
 //! it (neighbours, renumbering) work on both.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{AssertSqlSafe, Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -110,7 +110,7 @@ pub async fn insert(tx: &mut WriteTx, project: &NewProject<'_>) -> Result<Projec
 
 /// The project with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ProjectId,
 ) -> Result<Option<ProjectRow>, StoreError> {
     let row = sqlx::query_as(AssertSqlSafe(format!("{PROJECT_FROM} WHERE p.id = $1")))
@@ -146,10 +146,10 @@ pub struct ListProjects<'a> {
 
 /// The projects of an owner, newest first (by id).
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListProjects<'_>,
 ) -> Result<Vec<ProjectRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(PROJECT_FROM);
+    let mut query = QueryBuilder::<Db>::new(PROJECT_FROM);
     match filter.owner {
         Owner::Repository(repo) => {
             query.push(" WHERE p.repository_id = ").push_bind(repo);
@@ -166,7 +166,7 @@ pub async fn list<'e>(
 }
 
 fn push_project_filter(
-    query: &mut QueryBuilder<Sqlite>,
+    query: &mut QueryBuilder<Db>,
     closed: Option<bool>,
     text: Option<&str>,
     before: Option<ProjectId>,
@@ -188,12 +188,12 @@ fn push_project_filter(
 /// The projects an issue of `repository`, owned by `owner`, can be put on: the open projects of the
 /// repository and of its owner (organization or user), newest first, at most `limit`.
 pub async fn candidates<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     owner: UserId,
     limit: u32,
 ) -> Result<Vec<ProjectRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(PROJECT_FROM);
+    let mut query = QueryBuilder::<Db>::new(PROJECT_FROM);
     query
         .push(" WHERE p.is_closed = 0 AND (p.repository_id = ")
         .push_bind(repository)
@@ -333,7 +333,7 @@ pub async fn insert_column(tx: &mut WriteTx, column: &NewColumn<'_>) -> Result<P
 
 /// A column of a project.
 pub async fn get_column<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     project: ProjectId,
     id: ProjectColumnId,
 ) -> Result<Option<ColumnRow>, StoreError> {
@@ -349,7 +349,7 @@ pub async fn get_column<'e>(
 
 /// The columns of a project in order.
 pub async fn columns<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     project: ProjectId,
 ) -> Result<Vec<ColumnRow>, StoreError> {
     let rows = sqlx::query_as(AssertSqlSafe(format!(
@@ -363,7 +363,7 @@ pub async fn columns<'e>(
 
 /// The default column of a project.
 pub async fn default_column<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     project: ProjectId,
 ) -> Result<Option<ColumnRow>, StoreError> {
     let row = sqlx::query_as(AssertSqlSafe(format!(
@@ -488,7 +488,7 @@ pub struct BareCard {
 
 /// A card of a project by id.
 pub async fn get_card<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     project: ProjectId,
     id: ProjectCardId,
 ) -> Result<Option<BareCard>, StoreError> {
@@ -505,7 +505,7 @@ pub async fn get_card<'e>(
 
 /// The card of an issue in a project.
 pub async fn card_of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     project: ProjectId,
     issue: IssueId,
 ) -> Result<Option<BareCard>, StoreError> {
@@ -522,7 +522,7 @@ pub async fn card_of_issue<'e>(
 
 /// The cards of an issue (one per project it is in).
 pub async fn cards_of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<BareCard>, StoreError> {
     let rows = sqlx::query_as(
@@ -618,7 +618,7 @@ pub async fn move_all_cards(
 
 /// How many cards a column holds (all of them, visible or not).
 pub async fn card_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     column: ProjectColumnId,
 ) -> Result<i64, StoreError> {
     let n = sqlx::query_scalar("SELECT count(*) FROM project_cards WHERE column_id = $1")
@@ -630,13 +630,13 @@ pub async fn card_count<'e>(
 
 /// The cards of a column in order that `scope` shows, after the `(position, id)` of `after`.
 pub async fn cards<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     column: ProjectColumnId,
     scope: Where<'_>,
     after: Option<(i64, ProjectCardId)>,
     limit: u32,
 ) -> Result<Vec<CardRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(CARD_FROM);
+    let mut query = QueryBuilder::<Db>::new(CARD_FROM);
     query.push(" AND k.column_id = ").push_bind(column);
     push_card_scope(&mut query, scope);
     if let Some((position, id)) = after {
@@ -655,11 +655,11 @@ pub async fn cards<'e>(
 
 /// One card with its issue, if `scope` shows it.
 pub async fn card<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ProjectCardId,
     scope: Where<'_>,
 ) -> Result<Option<CardRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(CARD_FROM);
+    let mut query = QueryBuilder::<Db>::new(CARD_FROM);
     query.push(" AND k.id = ").push_bind(id);
     push_card_scope(&mut query, scope);
     Ok(query.build_query_as().fetch_optional(executor).await?)
@@ -667,7 +667,7 @@ pub async fn card<'e>(
 
 /// The conditions that limit cards to issues `scope` shows: one repository, or the repositories the actor
 /// sees (issues by the issues unit, pull requests by the pull request unit).
-fn push_card_scope(query: &mut QueryBuilder<Sqlite>, scope: Where<'_>) {
+fn push_card_scope(query: &mut QueryBuilder<Db>, scope: Where<'_>) {
     match scope {
         Where::Repository(repo) => {
             query.push(" AND i.repository_id = ").push_bind(repo);
@@ -684,14 +684,14 @@ fn push_card_scope(query: &mut QueryBuilder<Sqlite>, scope: Where<'_>) {
 
 /// The open and closed issues of the cards of each given project that `scope` shows.
 pub async fn counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     projects: &[ProjectId],
     scope: Where<'_>,
 ) -> Result<Vec<(ProjectId, bool, i64)>, StoreError> {
     if projects.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT k.project_id, i.is_closed, count(*) FROM project_cards k JOIN issues i ON i.id = k.issue_id \
          JOIN repositories r ON r.id = i.repository_id JOIN users u ON u.id = r.owner_id \
          WHERE k.project_id IN (",
@@ -708,7 +708,7 @@ pub async fn counts<'e>(
 
 /// Whether the repository of the issue is owned by `owner`.
 pub async fn issue_owned_by<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     owner: UserId,
 ) -> Result<bool, StoreError> {
@@ -725,7 +725,7 @@ pub async fn issue_owned_by<'e>(
 
 /// Whether a team of the organization that `user` is in has write access to the issues unit.
 pub async fn team_writes_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     user: UserId,
 ) -> Result<bool, StoreError> {
@@ -773,7 +773,7 @@ pub type Spot = (i64, i64);
 
 /// The `(position, id)` of a row, if it is in `parent`.
 pub async fn spot_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     table: Ordered,
     parent: i64,
     id: i64,
@@ -792,7 +792,7 @@ pub async fn spot_of<'e>(
 
 /// The first row of `parent` in order, leaving out the row `skip`.
 pub async fn first_spot<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     table: Ordered,
     parent: i64,
     skip: i64,
@@ -811,7 +811,7 @@ pub async fn first_spot<'e>(
 
 /// The last row of `parent` in order, leaving out the row `skip`.
 pub async fn last_spot<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     table: Ordered,
     parent: i64,
     skip: i64,
@@ -830,7 +830,7 @@ pub async fn last_spot<'e>(
 
 /// The row right after `spot` in order, leaving out the row `skip`.
 pub async fn spot_after<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     table: Ordered,
     parent: i64,
     spot: Spot,
@@ -853,7 +853,7 @@ pub async fn spot_after<'e>(
 
 /// The row right before `spot` in order, leaving out the row `skip`.
 pub async fn spot_before<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     table: Ordered,
     parent: i64,
     spot: Spot,

@@ -3,7 +3,7 @@
 //! Rules (what is recorded, who may read which view, what is kept) live in `cove-core`; this module only
 //! stores and finds rows. Rows are never changed, only inserted and purged by age.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -112,10 +112,10 @@ pub struct ListSecurityEvents<'a> {
 
 /// Events, newest first.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListSecurityEvents<'_>,
 ) -> Result<Vec<SecurityEventRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT id, at, kind, outcome, actor_kind, actor_user_id, token_id, subject_user_id, \
          organization_id, repository_id, address, details FROM security_events WHERE 1 = 1",
     );

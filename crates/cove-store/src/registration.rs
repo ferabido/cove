@@ -4,7 +4,7 @@
 //! rules around them live in `cove-core`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -35,7 +35,7 @@ pub async fn remove_pending(tx: &mut WriteTx, user: UserId) -> Result<bool, Stor
 
 /// Whether the user is waiting for approval.
 pub async fn is_pending<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<bool, StoreError> {
     let waiting =
@@ -48,7 +48,7 @@ pub async fn is_pending<'e>(
 
 /// The users waiting for approval, oldest first, at most `limit`.
 pub async fn list_pending<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     limit: u32,
 ) -> Result<Vec<UserId>, StoreError> {
     let ids =

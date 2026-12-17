@@ -1,7 +1,7 @@
 //! The `push_rules` table (migration `0171_push_rules.sql`). The rules about it live in
 //! `cove_core::push_rules`; this module stores and finds rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -99,10 +99,10 @@ pub async fn set_active(tx: &mut WriteTx, id: i64, active: bool) -> Result<bool,
 
 /// One rule.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<PushRuleRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM push_rules WHERE id = ")
@@ -113,12 +113,12 @@ pub async fn get<'e>(
 /// Rules, oldest first, after `after`. `repository`: `Some(None)` the global ones, `Some(Some(id))` those of
 /// one repository, `None` all.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: Option<Option<RepoId>>,
     after: Option<i64>,
     limit: u32,
 ) -> Result<Vec<PushRuleRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM push_rules WHERE id > ")
@@ -138,10 +138,10 @@ pub async fn list<'e>(
 
 /// The active rules that apply to a repository: its own and the global ones.
 pub async fn active_for<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<PushRuleRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM push_rules WHERE active = 1 AND (repository_id IS NULL OR repository_id = ")
@@ -151,7 +151,7 @@ pub async fn active_for<'e>(
 }
 
 /// The number of rules.
-pub async fn count<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn count<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar("SELECT COUNT(*) FROM push_rules")
         .fetch_one(executor)
         .await?)

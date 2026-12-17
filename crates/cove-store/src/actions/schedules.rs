@@ -2,7 +2,7 @@
 //! of a repository's default branch, with the next time each one is due.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -61,7 +61,7 @@ pub async fn replace(
 
 /// The entries due at `now`, oldest first.
 pub async fn due<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
     limit: i64,
 ) -> Result<Vec<ScheduleRow>, StoreError> {
@@ -77,7 +77,7 @@ pub async fn due<'e>(
 
 /// The entries of a repository.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<ScheduleRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -110,7 +110,7 @@ pub async fn clear(tx: &mut WriteTx, repository: RepoId) -> Result<(), StoreErro
 
 /// The text of a comment (a timeline entry of kind `comment`).
 pub async fn comment_body<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: crate::ids::CommentId,
 ) -> Result<Option<(String, Option<crate::ids::UserId>)>, StoreError> {
     Ok(

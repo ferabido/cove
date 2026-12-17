@@ -14,7 +14,7 @@ pub mod runs;
 pub mod schedules;
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -53,7 +53,7 @@ impl Scope {
 }
 
 /// The current `tasks_version`: it changes whenever a job may have become available to a runner.
-pub async fn tasks_version<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn tasks_version<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT version FROM action_versions WHERE name = 'tasks'")
             .fetch_one(executor)

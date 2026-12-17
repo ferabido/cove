@@ -4,7 +4,7 @@
 //! Rules (who may start, accept, decline or cancel; what happens on acceptance) live in
 //! `cove_core::repos::transfer`; this module only stores and finds rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -83,7 +83,7 @@ pub async fn insert(
 
 /// The pending transfer of `repository`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Option<TransferRow>, StoreError> {
     let row = sqlx::query_as(concat!(
@@ -121,10 +121,10 @@ pub struct IncomingTransfers {
 /// The pending transfers `filter.user` may accept: to themselves or to an organization they own, oldest
 /// first, then by repository id.
 pub async fn incoming<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &IncomingTransfers,
 ) -> Result<Vec<TransferRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         transfer_columns!(),
         transfer_joins!(),

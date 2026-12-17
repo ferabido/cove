@@ -4,7 +4,7 @@
 //! combine, who may report and what a commit is are rules of `cove_core::statuses`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{CommitStatusId, RepoId, UserId};
@@ -102,7 +102,7 @@ pub async fn upsert(tx: &mut WriteTx, status: &NewStatus<'_>) -> Result<(CommitS
 
 /// The number of contexts reported for a commit.
 pub async fn count_of_commit<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     sha: &str,
 ) -> Result<i64, StoreError> {
@@ -118,13 +118,13 @@ pub async fn count_of_commit<'e>(
 /// The statuses of a commit, ordered by context (the order is stable and the cursor is the last context),
 /// after `after_context`.
 pub async fn list_of_commit<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     sha: &str,
     after_context: Option<&str>,
     limit: u32,
 ) -> Result<Vec<StatusRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM commit_statuses s LEFT JOIN users u ON u.id = s.creator_id WHERE s.repository_id = ")
@@ -142,7 +142,7 @@ pub async fn list_of_commit<'e>(
 
 /// At most `limit` statuses of a commit, for the combined state (ordered by context).
 pub async fn all_of_commit<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     sha: &str,
     limit: u32,
@@ -152,10 +152,10 @@ pub async fn all_of_commit<'e>(
 
 /// The status of one context of a commit.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: CommitStatusId,
 ) -> Result<Option<StatusRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM commit_statuses s LEFT JOIN users u ON u.id = s.creator_id WHERE s.id = ")
@@ -166,7 +166,7 @@ pub async fn get<'e>(
 /// The states of several commits' statuses at once, as `(sha, state)` pairs ordered by commit and
 /// context: for the combined state of a page of commits or pull requests. At most `limit` pairs.
 pub async fn states_of_commits<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     shas: &[String],
     limit: u32,
@@ -175,7 +175,7 @@ pub async fn states_of_commits<'e>(
         return Ok(Vec::new());
     }
     let mut query =
-        sqlx::QueryBuilder::<Sqlite>::new("SELECT sha, state FROM commit_statuses WHERE repository_id = ");
+        sqlx::QueryBuilder::<Db>::new("SELECT sha, state FROM commit_statuses WHERE repository_id = ");
     query.push_bind(repository).push(" AND sha IN (");
     let mut list = query.separated(", ");
     for sha in shas {

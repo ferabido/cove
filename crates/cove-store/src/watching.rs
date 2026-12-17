@@ -3,7 +3,7 @@
 //! Rules (the levels, who is notified, who may watch what) live in `cove_core::notifications`; this module
 //! stores and finds rows. Lists are keyset-paginated and bounded.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -33,7 +33,7 @@ pub struct WatchRow {
 
 /// The stored level of a user on a repository (`all` or `ignoring`); `None`: the default.
 pub async fn watch_level<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     user: UserId,
 ) -> Result<Option<String>, StoreError> {
@@ -105,7 +105,7 @@ pub async fn watch_unless_chosen(
 /// The repositories a user has a stored level on, after `after` (a repository id), in id order. The
 /// caller filters what the viewer may see.
 pub async fn list_watches<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     visible: Visible,
     only: Option<&[RepoId]>,
@@ -113,7 +113,7 @@ pub async fn list_watches<'e>(
     after: Option<RepoId>,
     limit: u32,
 ) -> Result<Vec<WatchRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT w.repository_id, u.name AS owner_name, r.name, w.level, w.created_at \
          FROM repository_watches w JOIN repositories r ON r.id = w.repository_id \
          JOIN users u ON u.id = r.owner_id WHERE w.user_id = ",
@@ -134,7 +134,7 @@ pub async fn list_watches<'e>(
 
 /// The users who watch everything of a repository, or ignore it, at most `limit`, in id order.
 pub async fn repository_watchers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     limit: u32,
 ) -> Result<Vec<(UserId, String)>, StoreError> {
@@ -150,7 +150,7 @@ pub async fn repository_watchers<'e>(
 
 /// How many users watch a repository at the level `all`.
 pub async fn count_watchers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     let count = sqlx::query_scalar(
@@ -178,7 +178,7 @@ pub struct SubscriptionRow {
 
 /// The subscription of one user to one issue.
 pub async fn subscription<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     user: UserId,
 ) -> Result<Option<SubscriptionRow>, StoreError> {
@@ -194,7 +194,7 @@ pub async fn subscription<'e>(
 
 /// The subscriptions (following and muted) of an issue, at most `limit`, in user order.
 pub async fn subscriptions_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<SubscriptionRow>, StoreError> {
@@ -222,7 +222,7 @@ pub struct ThreadChoice {
 
 /// The choices of `user` about the thread `issue` of `repo`, in one query.
 pub async fn thread_choice<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     issue: IssueId,
     user: UserId,
@@ -242,7 +242,7 @@ pub async fn thread_choice<'e>(
 
 /// How many users follow an issue.
 pub async fn count_subscribers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<i64, StoreError> {
     let count =

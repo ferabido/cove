@@ -5,7 +5,7 @@
 //! this module only stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -32,7 +32,7 @@ pub struct OrganizationName {
 
 /// The repositories `user` owns, by name, at most `limit`.
 pub async fn owned_repositories<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     limit: u32,
 ) -> Result<Vec<RepositoryName>, StoreError> {
@@ -48,7 +48,7 @@ pub async fn owned_repositories<'e>(
 /// The organizations of which `user` is the only owner (the only member of the owners team), at most
 /// `limit`.
 pub async fn organizations_with_only_owner<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     limit: u32,
 ) -> Result<Vec<OrganizationName>, StoreError> {
@@ -68,7 +68,7 @@ pub async fn organizations_with_only_owner<'e>(
 
 /// When the deletion of `user` is due; `None` when none is pending (or the user does not exist).
 pub async fn deletion_due<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Option<Timestamp>, StoreError> {
     let due: Option<Option<Timestamp>> =
@@ -95,7 +95,7 @@ pub async fn set_deletion_due(
 
 /// The users whose deletion is due at `now`, oldest due first, at most `limit`.
 pub async fn due_for_deletion<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
     limit: u32,
 ) -> Result<Vec<(UserId, String)>, StoreError> {
@@ -162,7 +162,7 @@ pub struct AuthoredIssue {
 
 /// The issues `user` opened after the row id `after`, oldest first, at most `limit`.
 pub async fn authored_issues<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     after: i64,
     limit: u32,
@@ -201,7 +201,7 @@ pub struct AuthoredComment {
 
 /// The comments `user` wrote after the row id `after`, oldest first, at most `limit`.
 pub async fn authored_comments<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     after: i64,
     limit: u32,
@@ -234,7 +234,7 @@ pub struct TeamMembership {
 
 /// The teams `user` is in, by organization and team name, at most `limit`.
 pub async fn team_memberships<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     limit: u32,
 ) -> Result<Vec<TeamMembership>, StoreError> {
@@ -261,7 +261,7 @@ pub struct Collaboration {
 
 /// The repositories `user` collaborates on, at most `limit`.
 pub async fn collaborations<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     limit: u32,
 ) -> Result<Vec<Collaboration>, StoreError> {

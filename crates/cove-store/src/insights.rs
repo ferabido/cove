@@ -2,7 +2,7 @@
 //! repository as one JSON document. What it contains is decided in `cove-core` (`insights`).
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -24,7 +24,7 @@ pub struct InsightsRow {
 
 /// The cached statistics of a repository.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<InsightsRow>, StoreError> {
     Ok(sqlx::query_as(

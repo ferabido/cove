@@ -3,7 +3,7 @@
 //! Rules (formats, scopes, permissions) live in `cove-core`; this module only stores and finds rows. The
 //! token value is never seen here: only its hash and lookup prefix.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -105,7 +105,7 @@ pub async fn insert_repositories(
         return Ok(());
     }
     let mut query =
-        QueryBuilder::<Sqlite>::new("INSERT INTO access_token_repositories (token_id, repository_id) ");
+        QueryBuilder::<Db>::new("INSERT INTO access_token_repositories (token_id, repository_id) ");
     query.push_values(repositories, |mut row, repo| {
         row.push_bind(token).push_bind(*repo);
     });
@@ -115,7 +115,7 @@ pub async fn insert_repositories(
 
 /// Whether the user already has a token with this lowercase name.
 pub async fn name_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     lower_name: &str,
 ) -> Result<bool, StoreError> {
@@ -131,7 +131,7 @@ pub async fn name_taken<'e>(
 
 /// The token with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: TokenId,
 ) -> Result<Option<TokenRow>, StoreError> {
     let row = sqlx::query_as(
@@ -176,7 +176,7 @@ pub struct Candidate {
 
 /// The tokens with this prefix, with their hash and owner (the caller compares the hash).
 pub async fn find_by_prefix<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     prefix: &str,
 ) -> Result<Vec<Candidate>, StoreError> {
     let rows = sqlx::query_as(
@@ -194,7 +194,7 @@ pub async fn find_by_prefix<'e>(
 /// The repository rows of a token, ordered. Whether the token is restricted is [`TokenRow::restricted`],
 /// not whether rows exist.
 pub async fn repositories<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     token: TokenId,
 ) -> Result<Vec<RepoId>, StoreError> {
     let rows = sqlx::query_scalar(
@@ -241,11 +241,11 @@ pub struct ListTokens {
 
 /// A user's tokens ordered by id.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListTokens,
 ) -> Result<Vec<TokenRow>, StoreError> {
     // Only constants are formatted into the SQL; values are bound.
-    let mut query = QueryBuilder::<Sqlite>::new(format!(
+    let mut query = QueryBuilder::<Db>::new(format!(
         "SELECT {TOKEN_COLUMNS} FROM access_tokens WHERE oauth_grant_id IS NULL AND user_id = "
     ));
     query.push_bind(filter.user);
@@ -260,13 +260,13 @@ pub async fn list<'e>(
 
 /// The restrictions of several tokens at once: `(token, repository)` pairs.
 pub async fn repositories_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     tokens: &[TokenId],
 ) -> Result<Vec<(TokenId, RepoId)>, StoreError> {
     if tokens.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT token_id, repository_id FROM access_token_repositories WHERE token_id IN (",
     );
     let mut list = query.separated(", ");
@@ -296,7 +296,7 @@ pub struct RestrictedHolder {
 /// user id; at most `limit` users. For the preview of a visibility change: which of these tokens stop
 /// working is decided by `cove-core`.
 pub async fn restricted_to<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     now: Timestamp,
     limit: u32,

@@ -5,7 +5,7 @@
 //! finds rows. Secret values (client secrets, request ids, codes, refresh tokens) are never seen here:
 //! only their hashes.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -107,7 +107,7 @@ pub async fn set_redirect_uris(
         return Ok(());
     }
     let mut query =
-        QueryBuilder::<Sqlite>::new("INSERT INTO oauth_redirect_uris (application_id, position, uri) ");
+        QueryBuilder::<Db>::new("INSERT INTO oauth_redirect_uris (application_id, position, uri) ");
     query.push_values(uris.iter().enumerate(), |mut row, (position, uri)| {
         row.push_bind(application)
             .push_bind(i64::try_from(position).unwrap_or(i64::MAX))
@@ -119,7 +119,7 @@ pub async fn set_redirect_uris(
 
 /// The redirect URIs of an application, in order.
 pub async fn redirect_uris<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     application: ApplicationId,
 ) -> Result<Vec<String>, StoreError> {
     Ok(
@@ -132,13 +132,13 @@ pub async fn redirect_uris<'e>(
 
 /// The redirect URIs of several applications at once: `(application, uri)` pairs in order.
 pub async fn redirect_uris_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     applications: &[ApplicationId],
 ) -> Result<Vec<(ApplicationId, String)>, StoreError> {
     if applications.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT application_id, uri FROM oauth_redirect_uris WHERE application_id IN (",
     );
     let mut list = query.separated(", ");
@@ -151,7 +151,7 @@ pub async fn redirect_uris_of<'e>(
 
 /// The application with this id.
 pub async fn get_application<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: ApplicationId,
 ) -> Result<Option<ApplicationRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -166,7 +166,7 @@ pub async fn get_application<'e>(
 
 /// The application with this public client id, with its secret hash.
 pub async fn find_application<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     client_id: &str,
 ) -> Result<Option<ApplicationAuth>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -181,13 +181,13 @@ pub async fn find_application<'e>(
 
 /// Whether an application of this owner has this lowercase name already, other than `except`.
 pub async fn application_name_taken<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     owner_kind: &str,
     owner_id: Option<UserId>,
     lower_name: &str,
     except: Option<ApplicationId>,
 ) -> Result<bool, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT EXISTS (SELECT 1 FROM oauth_applications WHERE kind = 'manual' AND lower_name = ",
     );
     query
@@ -319,7 +319,7 @@ pub async fn insert_dynamic_client(
 
 /// The self-registered client with this client id; `None` for none and for a manual application.
 pub async fn find_dynamic_client<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     client_id: &str,
 ) -> Result<Option<DynamicClientRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -374,7 +374,7 @@ pub async fn touch_used(
 
 /// The self-registered clients not used since `cutoff` (at most `limit`).
 pub async fn unused_dynamic_clients<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     cutoff: Timestamp,
     limit: u32,
 ) -> Result<Vec<ApplicationId>, StoreError> {
@@ -390,7 +390,7 @@ pub async fn unused_dynamic_clients<'e>(
 
 /// How many self-registered clients of this kind exist.
 pub async fn count_dynamic_clients<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kind: &str,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -416,10 +416,10 @@ pub struct ListApplications<'a> {
 
 /// The applications of an owner, ordered by id.
 pub async fn list_applications<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListApplications<'_>,
 ) -> Result<Vec<ApplicationRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         application_columns!(),
         " FROM oauth_applications WHERE kind = 'manual' AND owner_kind = "
@@ -548,7 +548,7 @@ pub async fn insert_grant_repositories(
         return Ok(());
     }
     let mut query =
-        QueryBuilder::<Sqlite>::new("INSERT INTO oauth_grant_repositories (grant_id, repository_id) ");
+        QueryBuilder::<Db>::new("INSERT INTO oauth_grant_repositories (grant_id, repository_id) ");
     query.push_values(repositories, |mut row, repo| {
         row.push_bind(grant).push_bind(*repo);
     });
@@ -558,7 +558,7 @@ pub async fn insert_grant_repositories(
 
 /// The grant with this id.
 pub async fn get_grant<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: GrantId,
 ) -> Result<Option<GrantRow>, StoreError> {
     Ok(sqlx::query_as(concat!(
@@ -573,7 +573,7 @@ pub async fn get_grant<'e>(
 
 /// The repositories of a grant, ordered.
 pub async fn grant_repositories<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     grant: GrantId,
 ) -> Result<Vec<RepoId>, StoreError> {
     Ok(sqlx::query_scalar(
@@ -586,13 +586,13 @@ pub async fn grant_repositories<'e>(
 
 /// The restrictions of several grants at once: `(grant, repository)` pairs.
 pub async fn grant_repositories_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     grants: &[GrantId],
 ) -> Result<Vec<(GrantId, RepoId)>, StoreError> {
     if grants.is_empty() {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT grant_id, repository_id FROM oauth_grant_repositories WHERE grant_id IN (",
     );
     let mut list = query.separated(", ");
@@ -616,10 +616,10 @@ pub struct ListGrants {
 
 /// A user's grants ordered by id.
 pub async fn list_grants<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListGrants,
 ) -> Result<Vec<GrantRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         grant_columns!(),
         " FROM oauth_grants g JOIN oauth_applications a ON a.id = g.application_id WHERE g.user_id = "
@@ -693,7 +693,7 @@ pub async fn delete_expired_grant_tokens(
 
 /// The grant and application an access token was issued under; `None` for a token made by hand.
 pub async fn grant_of_token<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     token: TokenId,
 ) -> Result<Option<(GrantId, ApplicationId)>, StoreError> {
     Ok(sqlx::query_as(
@@ -804,7 +804,7 @@ pub async fn insert_request(tx: &mut WriteTx, request: &NewRequest<'_>) -> Resul
 
 /// The request with this id hash.
 pub async fn find_request<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     request_hash: &str,
 ) -> Result<Option<RequestRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -944,7 +944,7 @@ pub async fn insert_code(tx: &mut WriteTx, code: &NewCode<'_>) -> Result<(), Sto
 
 /// The code with this hash.
 pub async fn find_code<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     code_hash: &str,
 ) -> Result<Option<CodeRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -1023,7 +1023,7 @@ pub async fn insert_refresh(
 
 /// The refresh token with this hash.
 pub async fn find_refresh<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     token_hash: &str,
 ) -> Result<Option<RefreshRow>, StoreError> {
     Ok(sqlx::query_as(

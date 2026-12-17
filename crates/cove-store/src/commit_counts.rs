@@ -4,7 +4,7 @@
 //! `cove-core` (`code::history`); this module stores numbers.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -16,7 +16,7 @@ pub const MAX_ROWS: i64 = 200_000;
 
 /// The cached count of `commit` in `repo`, for `path` (`""`: the whole history).
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     commit: &str,
     path: &str,
@@ -67,7 +67,7 @@ pub async fn put(
 }
 
 /// The number of rows, for tests.
-pub async fn rows<'e>(executor: impl Executor<'e, Database = Sqlite>) -> Result<i64, StoreError> {
+pub async fn rows<'e>(executor: impl Executor<'e, Database = Db>) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar("SELECT COUNT(*) FROM commit_count_cache")
         .fetch_one(executor)
         .await?)

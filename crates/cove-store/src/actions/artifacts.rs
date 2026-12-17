@@ -1,7 +1,7 @@
 //! The `action_artifacts` and `action_artifact_chunks` tables (migration `0166_action_artifacts.sql`).
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{ActionRunId, ActionTaskId, RepoId};
@@ -97,11 +97,11 @@ pub async fn begin(
 
 /// One artifact of a run, by name.
 pub async fn get_by_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     run: ActionRunId,
     name: &str,
 ) -> Result<Option<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE run_id = ")
@@ -113,10 +113,10 @@ pub async fn get_by_name<'e>(
 
 /// One artifact by id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE id = ")
@@ -126,12 +126,12 @@ pub async fn get<'e>(
 
 /// The artifacts of a run, by name; only the finished ones when `available_only`.
 pub async fn list_for_run<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     run: ActionRunId,
     available_only: bool,
     limit: u32,
 ) -> Result<Vec<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE run_id = ")
@@ -145,13 +145,13 @@ pub async fn list_for_run<'e>(
 
 /// The finished artifacts of a repository, newest first (by id, below `before`).
 pub async fn list_for_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     name: Option<&str>,
     before: Option<i64>,
     limit: u32,
 ) -> Result<Vec<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE status = 'available' AND repository_id = ")
@@ -233,7 +233,7 @@ pub async fn add_chunk(
 
 /// The pieces of an upload, in the order they arrived.
 pub async fn chunks<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     artifact: i64,
 ) -> Result<Vec<ChunkRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -247,7 +247,7 @@ pub async fn chunks<'e>(
 
 /// The total size of the pieces of an upload.
 pub async fn chunk_bytes<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     artifact: i64,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -276,11 +276,11 @@ pub async fn delete_chunks(tx: &mut WriteTx, artifact: i64) -> Result<Vec<String
 
 /// The artifacts that expire before `now`, oldest first.
 pub async fn expired<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     now: Timestamp,
     limit: u32,
 ) -> Result<Vec<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE expires_at < ")
@@ -292,11 +292,11 @@ pub async fn expired<'e>(
 
 /// Uploads that were never finished and have not been touched since `before`.
 pub async fn stale_uploads<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     before: Timestamp,
     limit: u32,
 ) -> Result<Vec<ArtifactRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_artifacts WHERE status = 'uploading' AND updated_at < ")
@@ -308,10 +308,10 @@ pub async fn stale_uploads<'e>(
 
 /// The number and total size of the finished artifacts of a repository.
 pub async fn usage<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: Option<RepoId>,
 ) -> Result<(i64, i64), StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT count(*), COALESCE(sum(size), 0) FROM action_artifacts WHERE status = 'available'",
     );
     if let Some(repository) = repository {

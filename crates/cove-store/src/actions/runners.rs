@@ -1,7 +1,7 @@
 //! The `action_runners` and `action_registration_tokens` tables (migration `0140_action_runners.sql`).
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use super::Scope;
 use crate::error::StoreError;
@@ -104,10 +104,10 @@ pub async fn insert(tx: &mut WriteTx, runner: &NewRunner<'_>) -> Result<RunnerId
 
 /// The runner with this id.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: RunnerId,
 ) -> Result<Option<RunnerRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_runners WHERE id = ")
@@ -117,10 +117,10 @@ pub async fn get<'e>(
 
 /// The runner with this public identity.
 pub async fn get_by_uuid<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     uuid: &str,
 ) -> Result<Option<RunnerRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_runners WHERE uuid = ")
@@ -130,13 +130,13 @@ pub async fn get_by_uuid<'e>(
 
 /// The runners of a scope (only that scope, not the ones above it), by id after `after`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     scope: Scope,
     after: Option<RunnerId>,
     limit: u32,
 ) -> Result<Vec<RunnerRow>, StoreError> {
     let (kind, owner, repository) = scope.columns();
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_runners WHERE scope = ")
@@ -157,12 +157,12 @@ pub async fn list<'e>(
 /// The runners that may take jobs of a repository: instance runners, runners of its owner and runners of
 /// the repository itself. Disabled ones are included.
 pub async fn list_for_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     owner: UserId,
     limit: u32,
 ) -> Result<Vec<RunnerRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(COLUMNS)
         .push(" FROM action_runners WHERE scope = 'instance' OR (scope = 'owner' AND owner_id = ")
@@ -306,10 +306,10 @@ pub async fn replace_registration_token(
 
 /// The registration token with this hash.
 pub async fn find_registration_token<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     hash: &str,
 ) -> Result<Option<RegistrationTokenRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TOKEN_COLUMNS)
         .push(" FROM action_registration_tokens WHERE token_hash = ")
@@ -319,11 +319,11 @@ pub async fn find_registration_token<'e>(
 
 /// The registration token of a scope (not its value).
 pub async fn registration_token_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     scope: Scope,
 ) -> Result<Option<RegistrationTokenRow>, StoreError> {
     let (kind, owner, repository) = scope.columns();
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = sqlx::QueryBuilder::<Db>::new("SELECT ");
     query
         .push(TOKEN_COLUMNS)
         .push(" FROM action_registration_tokens WHERE scope = ")

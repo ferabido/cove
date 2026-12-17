@@ -3,7 +3,7 @@
 //! `cove-core`; this module stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};
@@ -41,7 +41,7 @@ macro_rules! columns {
 
 /// The issues that block `issue`, by repository and number. At most `limit` rows.
 pub async fn blockers_of<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<DependencyRow>, StoreError> {
@@ -58,7 +58,7 @@ pub async fn blockers_of<'e>(
 
 /// The issues `issue` blocks, by repository and number. At most `limit` rows.
 pub async fn blocked_by<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     limit: u32,
 ) -> Result<Vec<DependencyRow>, StoreError> {
@@ -75,7 +75,7 @@ pub async fn blocked_by<'e>(
 
 /// How many issues block `issue` (`blockers` true) or are blocked by it.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     blockers: bool,
 ) -> Result<i64, StoreError> {
@@ -89,7 +89,7 @@ pub async fn count<'e>(
 
 /// How many open issues block `issue`, whoever may see them.
 pub async fn open_blockers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar(
@@ -103,7 +103,7 @@ pub async fn open_blockers<'e>(
 
 /// Whether `blocker` blocks `issue` already.
 pub async fn exists<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     blocker: IssueId,
 ) -> Result<bool, StoreError> {
@@ -120,7 +120,7 @@ pub async fn exists<'e>(
 /// through other issues. The walk visits every issue once (a recursive query with `UNION`), so it ends
 /// also in data that already holds a cycle.
 pub async fn would_cycle<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     blocker: IssueId,
 ) -> Result<bool, StoreError> {
@@ -195,7 +195,7 @@ impl Default for SettingsRow {
 
 /// The settings of a repository; the defaults when none were stored.
 pub async fn settings<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<SettingsRow, StoreError> {
     let row = sqlx::query_as(

@@ -6,7 +6,7 @@
 //! issue's repository is owned by the label's organization: every query that reads `issue_org_labels`
 //! joins `issues` and `repositories` and checks it.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -96,7 +96,7 @@ pub async fn insert(tx: &mut WriteTx, label: &NewOrgLabel<'_>) -> Result<LabelId
 
 /// The label `id` of `organization`.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     organization: UserId,
     id: LabelId,
 ) -> Result<Option<OrgLabelRow>, StoreError> {
@@ -114,7 +114,7 @@ pub async fn get<'e>(
 
 /// The label of `organization` with this lowercase name.
 pub async fn get_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     organization: UserId,
     lower_name: &str,
 ) -> Result<Option<OrgLabelRow>, StoreError> {
@@ -183,12 +183,12 @@ pub async fn delete(tx: &mut WriteTx, id: LabelId) -> Result<(), StoreError> {
 
 /// The labels of an organization ordered by lowercase name, after `after` (a lowercase name).
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     organization: UserId,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<OrgLabelRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         org_label_columns!(),
         " WHERE l.organization_id = "
@@ -235,13 +235,13 @@ pub struct CombinedRow {
 /// organization, ordered by `(lowercase name, origin)` (a name in both comes twice, the repository's
 /// first), after `after`, at most `limit` rows. The counts are those of the repository's issues.
 pub async fn list_combined<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     organization: Option<UserId>,
     after: Option<(&str, i64)>,
     limit: u32,
 ) -> Result<Vec<CombinedRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT * FROM ( \
            SELECT 0 AS origin, l.id, l.name, l.lower_name, l.color, l.description, l.is_exclusive, \
                   l.created_at, l.updated_at, \
@@ -291,7 +291,7 @@ pub async fn list_combined<'e>(
 /// The organization labels on an issue ordered by lowercase name (those whose organization still owns the
 /// issue's repository), with the counts of the whole organization.
 pub async fn of_issue<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
 ) -> Result<Vec<OrgLabelRow>, StoreError> {
     let rows = sqlx::query_as(concat!(

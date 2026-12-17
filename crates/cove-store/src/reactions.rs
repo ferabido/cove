@@ -3,7 +3,7 @@
 //! Rules (the set of reactions, who may react) live in `cove-core`; this module stores and counts. A
 //! target is the issue itself (`None`) or one of its comments (`Some(comment)`).
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -103,7 +103,7 @@ pub async fn delete(
 }
 
 /// Pushes ` AND (r.comment_id IS NULL OR r.comment_id IN (...))` for the wanted targets.
-fn push_targets(query: &mut QueryBuilder<Sqlite>, targets: &[Option<CommentId>]) {
+fn push_targets(query: &mut QueryBuilder<Db>, targets: &[Option<CommentId>]) {
     query.push(" AND (");
     let mut first = true;
     if targets.iter().any(Option::is_none) {
@@ -131,11 +131,11 @@ fn push_targets(query: &mut QueryBuilder<Sqlite>, targets: &[Option<CommentId>])
 
 /// The number of every reaction on each of `targets` of the issue (rows only for reactions that exist).
 pub async fn counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     targets: &[Option<CommentId>],
 ) -> Result<Vec<CountRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT r.comment_id, r.reaction, COUNT(*) AS count FROM issue_reactions r WHERE r.issue_id = ",
     );
     query.push_bind(issue);
@@ -146,12 +146,12 @@ pub async fn counts<'e>(
 
 /// The first `per_group` users (by time) of every reaction on each of `targets`.
 pub async fn users<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     targets: &[Option<CommentId>],
     per_group: u32,
 ) -> Result<Vec<ReactionUserRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT x.comment_id, x.reaction, x.user_id, x.name, x.display_name FROM ( \
            SELECT r.comment_id, r.reaction, r.user_id, u.name, u.display_name, r.created_at, r.id, \
                   ROW_NUMBER() OVER (PARTITION BY r.comment_id, r.reaction ORDER BY r.created_at, r.id) AS n \
@@ -168,12 +168,12 @@ pub async fn users<'e>(
 
 /// What `user` reacted with on each of `targets`: `(comment, reaction)`.
 pub async fn of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     targets: &[Option<CommentId>],
     user: UserId,
 ) -> Result<Vec<(Option<CommentId>, String)>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT r.comment_id, r.reaction FROM issue_reactions r WHERE r.issue_id = ",
     );
     query.push_bind(issue);

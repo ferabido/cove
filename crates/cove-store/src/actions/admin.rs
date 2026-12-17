@@ -2,7 +2,7 @@
 //! switched off, old runs and the usage numbers.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -30,7 +30,7 @@ pub async fn set_enabled(
 
 /// The workflow files switched off in a repository.
 pub async fn disabled_workflows<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<String>, StoreError> {
     Ok(sqlx::query_scalar(
@@ -75,10 +75,10 @@ pub async fn delete_old_runs(tx: &mut WriteTx, cutoff: Timestamp, limit: i64) ->
 
 /// Run counts of a repository (or of the instance): all, not yet finished.
 pub async fn run_counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: Option<RepoId>,
 ) -> Result<(i64, i64), StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT count(*), COALESCE(sum(status IN ('blocked', 'waiting', 'running')), 0) FROM action_runs WHERE 1 = 1",
     );
     if let Some(repository) = repository {
@@ -90,7 +90,7 @@ pub async fn run_counts<'e>(
 /// The repositories with the most artifact and cache bytes, for the usage overview: (repository id,
 /// artifact bytes, cache bytes).
 pub async fn top_usage<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     limit: i64,
 ) -> Result<Vec<(RepoId, i64, i64)>, StoreError> {
     Ok(sqlx::query_as(

@@ -2,7 +2,7 @@
 //! `issues.pin_position`, `is_locked`, `lock_reason` and `due_at`. Rules (the limit of three pins, who may,
 //! the reasons) live in `cove-core`.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -12,7 +12,7 @@ use crate::time::Timestamp;
 
 /// The pinned issues of a repository with their positions, in order of position.
 pub async fn pinned<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Vec<(IssueId, i64)>, StoreError> {
     let rows = sqlx::query_as(
@@ -84,7 +84,7 @@ pub struct DueFilter {
 }
 
 /// Pushes the conditions of `filter` for a query over `issues i`.
-pub fn push_due_filter(query: &mut QueryBuilder<Sqlite>, filter: &DueFilter) {
+pub fn push_due_filter(query: &mut QueryBuilder<Db>, filter: &DueFilter) {
     if filter.none {
         query.push(" AND i.due_at IS NULL");
     }

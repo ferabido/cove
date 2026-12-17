@@ -4,7 +4,7 @@
 //! `cove_core::forks`; this module stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -57,7 +57,7 @@ pub async fn mark_fork(
 
 /// How many repositories belong to `network`.
 pub async fn member_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     network: i64,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -70,7 +70,7 @@ pub async fn member_count<'e>(
 
 /// How many forks `parent` has (direct ones).
 pub async fn fork_count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     parent: RepoId,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -83,7 +83,7 @@ pub async fn fork_count<'e>(
 
 /// The fork of `parent` that `owner` has, if any.
 pub async fn fork_of_owner<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     parent: RepoId,
     owner: UserId,
 ) -> Result<Option<RepoId>, StoreError> {
@@ -111,7 +111,7 @@ pub async fn delete_network_if_empty(tx: &mut WriteTx, network: i64) -> Result<b
 /// Cross-repository pull requests whose head repository is `repo` and are open: they stay as they
 /// are when it is deleted, this counts them for the event of the deletion.
 pub async fn open_pulls_from<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar(

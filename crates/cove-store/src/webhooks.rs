@@ -3,7 +3,7 @@
 //! Rules (who may manage hooks, event selection, signatures, the payloads) live in `cove_core::hooks`; this
 //! module stores and finds rows. Secrets arrive and leave sealed: the store never sees a plain secret.
 
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -151,10 +151,10 @@ pub async fn delete(tx: &mut WriteTx, id: WebhookId) -> Result<bool, StoreError>
 
 /// One hook.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: WebhookId,
 ) -> Result<Option<HookRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(HOOK_COLUMNS)
         .push(" FROM webhooks WHERE id = ")
@@ -175,12 +175,12 @@ pub enum HookScope {
 
 /// The hooks of a scope, oldest first, after `after`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     scope: HookScope,
     after: Option<WebhookId>,
     limit: u32,
 ) -> Result<Vec<HookRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query.push(HOOK_COLUMNS).push(" FROM webhooks WHERE ");
     match scope {
         HookScope::Repository(repo) => query
@@ -198,10 +198,10 @@ pub async fn list<'e>(
 
 /// The number of hooks of a scope.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     scope: HookScope,
 ) -> Result<i64, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT COUNT(*) FROM webhooks WHERE ");
+    let mut query = QueryBuilder::<Db>::new("SELECT COUNT(*) FROM webhooks WHERE ");
     match scope {
         HookScope::Repository(repo) => query
             .push("scope = 'repository' AND repository_id = ")
@@ -215,10 +215,10 @@ pub async fn count<'e>(
 /// The active hooks that may apply to events of `repository`: its own, those of its owner and the
 /// instance's. Whether an event matches is decided by the caller. At most 500.
 pub async fn active_for_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<HookRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(HOOK_COLUMNS)
         .push(
@@ -234,7 +234,7 @@ pub async fn active_for_repository<'e>(
 
 /// Whether any hook is active that could apply to `repository`: the cheap check of a commit.
 pub async fn any_active_for_repository<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<bool, StoreError> {
     Ok(sqlx::query_scalar(
@@ -357,10 +357,10 @@ pub async fn insert_delivery(
 
 /// One delivery.
 pub async fn get_delivery<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: DeliveryId,
 ) -> Result<Option<DeliveryRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(DELIVERY_COLUMNS)
         .push(" FROM webhook_deliveries WHERE id = ")
@@ -370,12 +370,12 @@ pub async fn get_delivery<'e>(
 
 /// The deliveries of a hook, newest first, before `before`.
 pub async fn list_deliveries<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     webhook: WebhookId,
     before: Option<DeliveryId>,
     limit: u32,
 ) -> Result<Vec<DeliveryRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
     query
         .push(DELIVERY_COLUMNS)
         .push(" FROM webhook_deliveries WHERE webhook_id = ")

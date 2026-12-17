@@ -5,7 +5,7 @@
 //! and which pushes the banner shows is decided in `cove_core::pulls`.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};
@@ -65,7 +65,7 @@ pub async fn clear_viewed(
 
 /// The marks of `user` on a pull request (at most `limit`).
 pub async fn list_viewed<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     user: UserId,
     limit: u32,
@@ -143,7 +143,7 @@ pub async fn prune_branch_pushes(
 
 /// The pushes of `user` to `repo` since `since`, newest first (at most `limit`).
 pub async fn recent_branch_pushes<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     user: UserId,
     since: Timestamp,

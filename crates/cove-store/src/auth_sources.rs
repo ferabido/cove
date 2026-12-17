@@ -4,7 +4,7 @@
 //! module only stores and finds rows. `config` is opaque JSON text here.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -142,7 +142,7 @@ pub async fn delete_source(tx: &mut WriteTx, id: i64) -> Result<bool, StoreError
 
 /// A source by id.
 pub async fn get_source<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<SourceRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -156,7 +156,7 @@ pub async fn get_source<'e>(
 
 /// A source by lowercase name.
 pub async fn get_source_by_lower_name<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     lower_name: &str,
 ) -> Result<Option<SourceRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -170,7 +170,7 @@ pub async fn get_source_by_lower_name<'e>(
 
 /// Every source in order (there are few: at most a few dozen).
 pub async fn list_sources<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<Vec<SourceRow>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT id, kind, name, lower_name, position, enabled, config, created_at, updated_at, tested_at, \
@@ -182,7 +182,7 @@ pub async fn list_sources<'e>(
 
 /// The enabled sources of one kind or all kinds (`None`), in order.
 pub async fn list_enabled<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kind: Option<&str>,
 ) -> Result<Vec<SourceRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -197,7 +197,7 @@ pub async fn list_enabled<'e>(
 
 /// How many sources of the given kinds (at most three) are enabled.
 pub async fn count_enabled<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     kinds: &[&str],
 ) -> Result<i64, StoreError> {
     let (a, b, c) = (
@@ -240,7 +240,7 @@ pub struct IdentityRow {
 
 /// The identity of `subject` at a source.
 pub async fn find_identity<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
     subject: &str,
 ) -> Result<Option<IdentityRow>, StoreError> {
@@ -256,7 +256,7 @@ pub async fn find_identity<'e>(
 
 /// An identity by id.
 pub async fn get_identity<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     id: i64,
 ) -> Result<Option<IdentityRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -270,7 +270,7 @@ pub async fn get_identity<'e>(
 
 /// The identities of a user, oldest first.
 pub async fn list_identities<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<IdentityRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -284,7 +284,7 @@ pub async fn list_identities<'e>(
 
 /// The identity of a user at one source.
 pub async fn identity_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
     user: UserId,
 ) -> Result<Option<IdentityRow>, StoreError> {
@@ -300,7 +300,7 @@ pub async fn identity_of_user<'e>(
 
 /// How many identities a source has.
 pub async fn count_identities<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
 ) -> Result<i64, StoreError> {
     Ok(
@@ -313,7 +313,7 @@ pub async fn count_identities<'e>(
 
 /// How many users would have no password and no other identity if `source` went away.
 pub async fn count_only_through_source<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
 ) -> Result<i64, StoreError> {
     Ok(sqlx::query_scalar(
@@ -382,7 +382,7 @@ pub async fn delete_identity(tx: &mut WriteTx, id: i64) -> Result<bool, StoreErr
 
 /// Whether the user has a password, and how many passkeys they registered.
 pub async fn sign_in_methods<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<(bool, i64), StoreError> {
     let row: (bool, i64) = sqlx::query_as(
@@ -509,7 +509,7 @@ pub struct SyncRow {
 
 /// The last synchronisation run of a source, if there was one.
 pub async fn get_sync<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
 ) -> Result<Option<SyncRow>, StoreError> {
     Ok(
@@ -545,7 +545,7 @@ pub async fn record_sync(
 
 /// The identities of a source with an id above `after`, oldest first, at most `limit`.
 pub async fn list_identities_of_source<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     source: i64,
     after: i64,
     limit: i64,
@@ -589,7 +589,7 @@ pub async fn take_sync_disabled(tx: &mut WriteTx, user: UserId, source: i64) -> 
 
 /// Whether the synchronisation of `source` disabled the account.
 pub async fn is_sync_disabled<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     source: i64,
 ) -> Result<bool, StoreError> {

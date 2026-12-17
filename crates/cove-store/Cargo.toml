@@ -14,6 +14,7 @@ workspace = true
 [features]
 # PostgreSQL (M47, E14.15): the dialect layer (migrations translated from the SQLite ones) and the copy
 # tool between the two databases. Off by default; SQLite is the only database the services run on.
+pg-store = ["postgres"]
 postgres = ["sqlx/postgres", "dep:regex", "dep:futures-util", "dep:sha2"]
 
 [dependencies]

@@ -1,7 +1,7 @@
 //! The `user_follows` table (migration `0126_follows.sql`): who follows whom.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -39,7 +39,7 @@ pub async fn delete(tx: &mut WriteTx, follower: UserId, followed: UserId) -> Res
 
 /// Whether `follower` follows `followed`.
 pub async fn is_following<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     follower: UserId,
     followed: UserId,
 ) -> Result<bool, StoreError> {
@@ -70,7 +70,7 @@ pub type After = (Timestamp, i64);
 
 /// The active users who follow `user` (`followers`) or whom `user` follows, newest first.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     followers: bool,
     after: Option<After>,
@@ -81,7 +81,7 @@ pub async fn list<'e>(
     } else {
         ("f.followed_id", "f.followed_id", "f.follower_id")
     };
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(format!(
+    let mut query = sqlx::QueryBuilder::<Db>::new(format!(
         "SELECT u.id AS user_id, u.name, u.display_name, f.created_at AS followed_at \
          FROM user_follows f JOIN users u ON u.id = {join} WHERE u.state = 'active' AND u.kind = 'user' \
          AND {own} = "
@@ -103,7 +103,7 @@ pub async fn list<'e>(
 
 /// How many active users follow `user` and how many `user` follows.
 pub async fn counts<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<(i64, i64), StoreError> {
     Ok(sqlx::query_as(

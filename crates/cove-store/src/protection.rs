@@ -4,7 +4,7 @@
 //! in `cove_core::protection`; this module stores and finds rows.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::{ProtectionRuleId, RepoId, TeamId, UserId};
@@ -215,7 +215,7 @@ pub async fn delete(tx: &mut WriteTx, repository: RepoId, id: ProtectionRuleId) 
 
 /// A rule of the repository.
 pub async fn get<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     id: ProtectionRuleId,
 ) -> Result<Option<RuleRow>, StoreError> {
@@ -233,7 +233,7 @@ pub async fn get<'e>(
 
 /// The rules of a repository (of one kind, or both), by id, at most `limit`, after `after`.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     kind: Option<&str>,
     after: Option<ProtectionRuleId>,
@@ -256,7 +256,7 @@ pub async fn list<'e>(
 
 /// How many rules of one kind a repository has.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
     kind: &str,
 ) -> Result<i64, StoreError> {
@@ -273,7 +273,7 @@ pub async fn count<'e>(
 
 /// The push and merge lists of every rule of a repository.
 pub async fn allows<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repository: RepoId,
 ) -> Result<Vec<AllowRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -324,7 +324,7 @@ pub async fn replace_allows(
 
 /// Whether `user` is in at least one of `teams`.
 pub async fn in_any_team<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     teams: &[TeamId],
 ) -> Result<bool, StoreError> {
@@ -332,7 +332,7 @@ pub async fn in_any_team<'e>(
         return Ok(false);
     }
     let mut query =
-        sqlx::QueryBuilder::<Sqlite>::new("SELECT EXISTS (SELECT 1 FROM team_members WHERE user_id = ");
+        sqlx::QueryBuilder::<Db>::new("SELECT EXISTS (SELECT 1 FROM team_members WHERE user_id = ");
     query.push_bind(user).push(" AND team_id IN (");
     let mut list = query.separated(", ");
     for team in teams {

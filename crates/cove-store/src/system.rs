@@ -1,7 +1,7 @@
 //! Counts and sizes for the administration dashboard (E14.13), and the stored schedules of periodic tasks.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::store::WriteTx;
@@ -25,7 +25,7 @@ pub struct Counts {
 }
 
 async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     sql: &'static str,
 ) -> Result<u64, StoreError> {
     let n: i64 = sqlx::query_scalar(sql).fetch_one(executor).await?;
@@ -62,7 +62,7 @@ pub struct ScheduleEntry {
 
 /// Every stored schedule, by name.
 pub async fn schedules<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
 ) -> Result<Vec<ScheduleEntry>, StoreError> {
     Ok(
         sqlx::query_as("SELECT name, last_run_at, next_run_at FROM job_schedules ORDER BY name")
