@@ -178,13 +178,10 @@ Deliberate differences and gaps:
 
 The README block counts the operations of Gitea's description that are missing. `NOT_APPLICABLE` in the
 contract test lists what is left out on purpose, with the reason (ActivityPub: ADR 0010; git hook scripts:
-push rules, E06.13). First group done in `routes/more.rs`: repository languages, the issue timeline,
-`/user/emails`, `/settings/{ui,repository,attachment}`. **Still missing** (most used first): comment
-operations on `/repos/{o}/{r}/issues/comments`, `DELETE issues/{index}`, `compare/{basehead}`, tag protections,
-`/repos/{o}/{r}/teams`, `/user/blocks`, `/user/hooks`, GPG keys, `/user/teams`, `/markdown` and `/markup`
-(needs the markup renderer behind a service in `cove-core`: the interfaces may not depend on `cove-markup`),
-`/orgs/{org}` extras, `/admin/*` extras and the Actions variable and secret operations under
-`/repos/{o}/{r}/actions` and `/user/actions`.
+push rules, E06.13). Nothing of Gitea's description is left unclassified: the first group is in
+`routes/more.rs` (repository languages, the issue timeline, `/user/emails`, `/settings/{ui,repository,attachment}`),
+the admin, organization and user half in `routes/user_surface.rs` and the repository half in
+`routes/repo_more.rs`, each described below.
 
 ### Admin, organization and user operations (E09.16, `routes/user_surface.rs`)
 
@@ -204,5 +201,28 @@ description and image; `PATCH /admin/users/{username}` is several service calls,
 the label templates are the sets "Default" and "Advanced".
 
 Not applicable (`NOT_APPLICABLE`, with reasons): `/admin/unadopted*` (adoption takes an explicit path, there
-is no scanned directory), `/signing-key.gpg` (the instance signs with an SSH key), `/user/gpg_key_token`
+is no scanned directory), `/signing-key.gpg` (the instance signs with an SSH key; the same for `/repos/{owner}/{repo}/signing-key.gpg`), `/user/gpg_key_token`
 and `/user/gpg_key_verify` (a key is verified through the owner's verified e-mail addresses).
+
+### Repository half of the remaining surface (E09.16)
+
+All operations below `/repos/{owner}/{repo}` that were missing are classified; the handlers are in
+`routes/repo_more.rs` (and `contents.rs`, `git_data.rs`, `pulls.rs` for the ones that belong there), the
+exchanges in `tests/contract/repo_more.rs`.
+
+- **Implemented:** assignees, reviewers, subscribers, issue subscriptions, the repository avatar (stored in
+  `repository_avatars`, served at `/-/repo-avatar/{owner}/{name}`, shown as `avatar_url`), branch rename,
+  `compare/{basehead}`, `diffpatch`, `editorconfig`, `file-contents` (GET and POST), `media` (same answer as
+  `raw`: LFS pointers are resolved there), blobs, notes and annotated tags by id, `git/commits/{sha}.diff|.patch`,
+  `commits/{sha}/pull`, `issue_config/validate`, comments by id (list, get, edit, delete), delete issue
+  (admins), `licenses` (SPDX ids by text overlap), `merge-upstream` (fast-forward only), auto-merge
+  cancellation (`DELETE pulls/{index}/merge`), review undismissal, tag protections (tag
+  protection rules), repository teams (405 for a user's repository), tracked time of the repository, transfers
+  (start, accept, reject) and `generate` from a template. `PATCH /repos/{owner}/{repo}` now applies `template`.
+- **Not applicable:** `branch_protections/priority` (rules have no priority, the most specific pattern wins) and `/repos/{owner}/{repo}/signing-key.gpg` (the instance signs with an SSH key, there is no OpenPGP key).
+- **MCP:** the `surface` toolset (`delete_issue`, `list_assignable_users`, `list_repository_time`,
+  `undismiss_review`); the other operations already have tools (compare, sync fork, transfers, tag rules,
+  auto merge, team repositories, templates).
+- **Known limits:** `generate` ignores `git_hooks`, `webhooks`,
+  `avatar`, `labels` and `protected_branch`. No gap in the rgit library was found: notes, blobs and tag
+  objects are all there.

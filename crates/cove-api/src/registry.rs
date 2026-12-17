@@ -43,8 +43,10 @@ impl Routes {
         // parameter with `/pulls/{index}/commits`.
         let mut axum_path = format!(
             "{API_PREFIX}{}",
-            path.replace("/pulls/{base}/", "/pulls/{index}/")
-                .replace("/repos/{template_owner}/{template_repo}/", "/repos/{owner}/{repo}/")
+            path.replace("/pulls/{base}/", "/pulls/{index}/").replace(
+                "/repos/{template_owner}/{template_repo}/",
+                "/repos/{owner}/{repo}/"
+            )
         );
         // A wildcard takes the rest of the path, so only a last segment can be one (a revision before
         // `/status` is a single segment: a branch with a slash must be percent-encoded there).

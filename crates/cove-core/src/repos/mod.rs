@@ -74,6 +74,9 @@ pub use self::access::{RepoAccess, Role, Unit, Visibility};
 pub use self::adopt::{
     ADOPT_TREE_MAX, AdoptMode, AdoptReport, AdoptRepositories, AdoptSkipped, adopt_repositories,
 };
+pub use self::avatar::{
+    remove_repository_avatar, repository_avatar, repository_avatar_version, set_repository_avatar,
+};
 pub use self::features::{
     RepositoryFeatures, UpdateRepositoryFeatures, get_repository_features, update_repository_features,
 };
@@ -82,15 +85,12 @@ pub use self::fork_sync::{ForkSync, SyncFork, SyncState, sync_fork};
 pub use self::import::{
     ImportProgress, ImportRepository, import_repository, import_repository_with_progress,
 };
-pub use self::avatar::{
-    remove_repository_avatar, repository_avatar, repository_avatar_version, set_repository_avatar,
-};
-pub use self::surface::{Candidacy, list_candidates, list_repository_subscribers};
 pub use self::rules::{BRANCH_MAX_LEN, DESCRIPTION_MAX_LEN, REPO_NAME_MAX_LEN, WEBSITE_MAX_LEN};
 pub use self::settings::{
     Audience, ChangeVisibility, VisibilityChange, archive_repository, change_visibility,
     preview_visibility_change, unarchive_repository,
 };
+pub use self::surface::{Candidacy, list_candidates, list_repository_subscribers};
 pub use self::transfer::{
     RepositoryTransfer, StartTransfer, TransferParty, TransferStarted, accept_transfer, cancel_transfer,
     decline_transfer, get_transfer, list_incoming_transfers, start_transfer,

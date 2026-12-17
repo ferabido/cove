@@ -19,8 +19,6 @@ mod issues;
 mod mirrors;
 #[path = "contract/more.rs"]
 mod more;
-#[path = "contract/repo_more.rs"]
-mod repo_more;
 #[path = "contract/orgs.rs"]
 mod orgs;
 #[path = "contract/packages.rs"]
@@ -29,6 +27,8 @@ mod packages;
 mod pulls;
 #[path = "contract/releases.rs"]
 mod releases;
+#[path = "contract/repo_more.rs"]
+mod repo_more;
 #[path = "contract/social.rs"]
 mod social;
 mod support;
@@ -62,6 +62,10 @@ const NOT_APPLICABLE: &[(&str, &str)] = &[
     (
         "/admin/unadopted",
         "Adoption takes an explicit source path (`adopt_repositories`); the forge has no directory it scans for unadopted repositories (E09.16)",
+    ),
+    (
+        "/repos/{owner}/{repo}/signing-key.gpg",
+        "The instance signs with an SSH key (signing settings), there is no OpenPGP key to publish (E09.16)",
     ),
     (
         "/signing-key.gpg",
@@ -288,11 +292,6 @@ const DIFFERENT: &[(&str, &str, &str)] = &[
         "get",
         "/repos/{owner}/{repo}/subscribers",
         "the users who watch the repository at level `all`; users who only follow what concerns them are not listed",
-    ),
-    (
-        "get",
-        "/repos/{owner}/{repo}/signing-key.gpg",
-        "the server signs with SSH keys: the text is the public key line, not an OpenPGP armor",
     ),
     (
         "post",

@@ -249,7 +249,7 @@ async fn the_description_and_viewer_are_served() {
     assert_eq!(doc["info"]["version"], "1.24.5");
     let paths = doc["paths"].as_object().unwrap();
     assert!(
-        paths.contains_key("/repos/{owner}/{repo}") && !paths.contains_key("/repos/{owner}/{repo}/times")
+        paths.contains_key("/repos/{owner}/{repo}") && !paths.contains_key("/activitypub/user-id/{user-id}")
     );
     assert_eq!(
         paths.len(),

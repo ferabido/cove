@@ -4,7 +4,7 @@
 use cove_git::GitError;
 use cove_git::code::{TagObject, TagPerson};
 
-use super::{Commit, GetCommit, GIT_TIMEOUT, authorize, get_commit, git_error};
+use super::{Commit, GIT_TIMEOUT, GetCommit, authorize, get_commit, git_error};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::deadline::library_deadline;
@@ -139,7 +139,12 @@ pub async fn get_annotated_tag(
 /// The note of a commit (default notes ref) with the commit.
 ///
 /// Errors: `NotFound` (no commit, or no note), `Unauthenticated`, `Forbidden`; `DeadlineExceeded`.
-pub async fn get_commit_note(ctx: &Ctx, actor: &Actor, repo: RepoRef, sha: &str) -> Result<CommitNote, Error> {
+pub async fn get_commit_note(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoRef,
+    sha: &str,
+) -> Result<CommitNote, Error> {
     let granted = authorize(ctx, actor, &repo).await?;
     let id = granted.row().id;
     let sha = sha.trim().to_ascii_lowercase();
@@ -180,12 +185,9 @@ pub async fn merged_pull_of_commit(
     if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(Error::invalid("sha", base_codes::INVALID));
     }
-    let number = cove_store::repo_surface::pull_number_by_merge_commit(
-        ctx.store().reader(),
-        granted.row().id,
-        &sha,
-    )
-    .await?
-    .ok_or(Error::NotFound)?;
+    let number =
+        cove_store::repo_surface::pull_number_by_merge_commit(ctx.store().reader(), granted.row().id, &sha)
+            .await?
+            .ok_or(Error::NotFound)?;
     Ok(IssueRef::new(RepoRef::Id(granted.row().id), number))
 }

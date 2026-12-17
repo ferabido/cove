@@ -68,14 +68,14 @@ mod template_parse;
 mod templates;
 mod time_tracking;
 
-pub use surface::{
-    ListRepositoryTime, RepositoryComment, RepositoryTime, delete_issue, get_repository_comment,
-    list_issue_subscribers, list_repository_comments, list_repository_time,
-};
 pub(crate) use query::PullConditions;
 pub use query::{
     DetailedIssue, IssueCounts, IssueQuery, IssueRepository, IssueSort, ListedIssue, ListedLabel,
     StateFilter, TEXT_MAX_LEN, count_issues, list_issues, list_issues_detailed,
+};
+pub use surface::{
+    ListRepositoryTime, RepositoryComment, RepositoryTime, delete_issue, get_repository_comment,
+    list_issue_subscribers, list_repository_comments, list_repository_time,
 };
 
 pub use assignees::{AssigneeChange, add_assignee, list_assignees, remove_assignee};

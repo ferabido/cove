@@ -357,7 +357,9 @@ mod tests {
     use super::*;
 
     fn files(list: &[(&str, &str)]) -> Vec<(String, String)> {
-        list.iter().map(|(d, t)| ((*d).to_owned(), (*t).to_owned())).collect()
+        list.iter()
+            .map(|(d, t)| ((*d).to_owned(), (*t).to_owned()))
+            .collect()
     }
 
     #[test]
@@ -375,7 +377,10 @@ mod tests {
 
     #[test]
     fn nearer_files_win_and_tab_sizes_follow() {
-        let list = files(&[("", "[*]\nindent_style = tab\n"), ("sub", "[*.c]\nindent_style = space\nindent_size = 3\n")]);
+        let list = files(&[
+            ("", "[*]\nindent_style = tab\n"),
+            ("sub", "[*.c]\nindent_style = space\nindent_size = 3\n"),
+        ]);
         let top = properties_for(&list, "a.c");
         assert_eq!(top["indent_style"], "tab");
         assert_eq!(top["indent_size"], "tab");
@@ -383,7 +388,7 @@ mod tests {
         assert_eq!(sub["indent_style"], "space");
         assert_eq!(sub["indent_size"], "3");
         assert_eq!(sub["tab_width"], "3");
-        assert!(properties_for(&list, "other/sub/a.c").get("indent_size").is_some());
+        assert!(properties_for(&list, "other/sub/a.c").contains_key("indent_size"));
     }
 
     #[test]

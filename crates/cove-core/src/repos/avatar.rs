@@ -5,8 +5,8 @@
 use cove_store::Timestamp;
 use cove_store::repo_surface as store;
 
-use super::access::{self, Db, Wanted};
 use super::RepoRef;
+use super::access::{self, Db, Wanted};
 use crate::actor::Actor;
 use crate::ctx::Ctx;
 use crate::error::{Error, codes};
