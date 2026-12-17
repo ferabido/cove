@@ -1,0 +1,19 @@
+name: Publish
+on:
+  release:
+    types: [published]
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [x86_64, aarch64]
+    name: package ${{ matrix.target }}
+    steps:
+      - run: ./package.sh ${{ matrix.target }}
+  upload:
+    needs: [package]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./upload.sh ${{ github.ref_name }}

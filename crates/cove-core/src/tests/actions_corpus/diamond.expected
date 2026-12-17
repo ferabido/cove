@@ -1,0 +1,5 @@
+prepare | - | linux
+left | prepare | linux
+right | prepare | linux
+report | left,right | linux
+deploy | report | linux | skipped

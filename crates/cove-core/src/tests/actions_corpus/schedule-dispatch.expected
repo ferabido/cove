@@ -1,0 +1,4 @@
+# event: workflow_dispatch refs/heads/main
+nightly | - | linux | skipped
+manual | - | linux
+always | - | linux

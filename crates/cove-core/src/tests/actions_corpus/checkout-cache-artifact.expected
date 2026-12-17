@@ -1,0 +1,2 @@
+build | - | ubuntu-latest
+test | build | ubuntu-latest

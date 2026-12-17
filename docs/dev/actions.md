@@ -307,3 +307,14 @@ others). One handler per resource serves every scope: `scope_of` reads it from t
 Deviations are named in the `DIFFERENT` list of `crates/cove-api/tests/contract.rs`. Not served because
 Gitea 1.24.5's description has no such operation: a run's jobs, cancel and rerun (use MCP or the web UI).
 
+
+## Compatibility suite (E22.14)
+
+`crates/cove-core/src/tests/actions_corpus/*.yml` with `*.expected`: workflow files shaped like real
+repositories (checkout, cache and artifact steps, matrices with exclude, `needs` chains and diamonds,
+`if: always()`, schedule/dispatch/release/pull-request events, containers and services, defaults and
+environment). The expected file is `name | needs | runs-on [| skipped]` per planned job, written by
+hand from what Gitea's job planner produces (job naming `key (cell values)`, `needs` as keys, an `if` that is
+false at planning time is skipped), with an optional first line `# event: <event> <ref>`. The
+`end_to_end` tests in `actions_workflows.rs` run corpus files through a fake runner (no network, no
+`act_runner`): order of the jobs by `needs`, `always()` after a failure, label matching of matrix cells.

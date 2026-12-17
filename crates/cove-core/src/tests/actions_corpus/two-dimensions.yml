@@ -1,0 +1,11 @@
+name: Grid
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
+        django: ['4.2']
+    steps:
+      - run: pytest
