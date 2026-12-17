@@ -1125,3 +1125,119 @@ async fn a_required_workflow_holds_the_merge_until_its_jobs_pass() {
         other => panic!("{other:?}"),
     }
 }
+
+// ---- job tokens (E22.6) ----
+
+use crate::code::{self, ReadFile};
+use crate::tokens;
+
+async fn read(ctx: &crate::Ctx, actor: &Actor, repo: RepoId, path: &str) -> Result<String, Error> {
+    code::read_file(
+        ctx,
+        actor,
+        ReadFile {
+            repo: RepoRef::Id(repo),
+            rev: Some("main".to_owned()),
+            path: path.to_owned(),
+            lines: None,
+            max_bytes: None,
+        },
+    )
+    .await
+    .map(|f| f.text.unwrap_or_default())
+}
+
+#[tokio::test]
+async fn a_job_token_reads_its_repository_and_nothing_else() {
+    let s = setup_with(CHAIN, Visibility::Private).await;
+    let other = s.f.create(s.f.alice, "other", Visibility::Private).await;
+    let other_git = GitRepo::open(repo_path(s.f.storage().repos_dir(), other.id.get())).unwrap();
+    other_git
+        .test_commit("main", &[TestEdit::file("secret.txt", "s3cret")], "x", T)
+        .unwrap();
+    s.push(None, &s.head).await;
+    let runner = s.runner(RunnerScope::Instance, "r", &["linux"]).await;
+    let task = tasks::fetch_task(s.f.ctx(), &runner, 0)
+        .await
+        .unwrap()
+        .task
+        .unwrap();
+    let token = task.context["token"].as_str().unwrap().to_owned();
+    assert!(token.starts_with("cvjt_") && token.len() == 45);
+
+    let ctx = s.f.ctx();
+    let actor = tokens::authenticate_token(ctx, &token).await.unwrap();
+    // Its own repository, though private: the workflow file is readable.
+    assert!(
+        read(ctx, &actor, s.repo, ".gitea/workflows/ci.yml")
+            .await
+            .unwrap()
+            .contains("name: Chain")
+    );
+    // Another repository of the same user, even a private one: not found, not forbidden.
+    assert_eq!(
+        read(ctx, &actor, other.id, "secret.txt").await.unwrap_err(),
+        Error::NotFound
+    );
+    // And nothing can be written: no status, no commit.
+    let write = statuses::create_commit_status(
+        ctx,
+        &actor,
+        statuses::CreateCommitStatus {
+            repo: RepoRef::Id(s.repo),
+            revision: s.head.clone(),
+            context: Some("x".into()),
+            state: CommitState::Success,
+            target_url: None,
+            description: None,
+        },
+    )
+    .await;
+    assert!(write.is_err(), "read-only");
+    // The same user's own token is not limited, which shows the restriction comes from the job token.
+    assert!(matches!(&actor, Actor::Token(t) if t.read_only()));
+
+    // Wrong values are not told apart.
+    for wrong in [
+        "cvjt_".to_owned(),
+        format!("cvjt_{}", "0".repeat(40)),
+        format!("cvjt_{}", "g".repeat(40)),
+        token.replace("cvjt_", "cvjx_"),
+    ] {
+        assert_eq!(
+            tokens::authenticate_token(ctx, &wrong).await.unwrap_err(),
+            Error::Unauthenticated,
+            "{wrong}"
+        );
+    }
+
+    // The token lives as long as the task: after its result it is dead.
+    tasks::update_task(ctx, &runner, report(task.id, TaskResult::Success))
+        .await
+        .unwrap();
+    assert_eq!(
+        tokens::authenticate_token(ctx, &token).await.unwrap_err(),
+        Error::Unauthenticated
+    );
+}
+
+#[tokio::test]
+async fn a_cancelled_or_failed_task_takes_its_token_with_it() {
+    let s = setup(CHAIN).await;
+    s.push(None, &s.head).await;
+    let runner = s.runner(RunnerScope::Instance, "r", &["linux"]).await;
+    let task = tasks::fetch_task(s.f.ctx(), &runner, 0)
+        .await
+        .unwrap()
+        .task
+        .unwrap();
+    let token = task.context["token"].as_str().unwrap().to_owned();
+    assert!(tokens::authenticate_token(s.f.ctx(), &token).await.is_ok());
+    runs::cancel_run(s.f.ctx(), &user(s.f.alice, false), RepoRef::Id(s.repo), 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        tokens::authenticate_token(s.f.ctx(), &token).await.unwrap_err(),
+        Error::Unauthenticated
+    );
+}

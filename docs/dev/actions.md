@@ -137,3 +137,22 @@ success `success`, failure and cancelled `failure`, skipped `skipped`. The targe
 (`/actions/runs/{n}?job=ID`). A rerun reports the same context again and replaces the state. A failing
 report is logged and never undoes the job. Pull request data (`status`, `blockers`) and the merge box read
 these statuses like any other; for a pull request the workflow files are read from its head commit.
+
+## Job tokens and contexts (E22.6)
+
+- Job token: `cvjt_` plus 40 hex characters, made when a task is handed to its runner (`tasks::fetch_task`),
+  given to the job as `github.token` (and `gitea.token`), stored only as its SHA-256 in
+  `action_tasks.token_hash`. `tokens::authenticate_token` (so git over HTTP, REST and MCP) hands it to
+  `tasks::authenticate_job_token`, which makes a read-only `TokenActor` with the scope `read:repository`,
+  restricted to the repository of the run. Its user is whoever caused the run (the repository owner when
+  there is none), so it never reads more than that user may; a private repository is readable, any other
+  repository is `NotFound`, nothing can be written (no push, no status, no comment). The token works only
+  while the task runs: finishing, cancelling or failing the task clears the hash. It is not an access
+  token row (no listing, no revoking, no audit entry of its own) and the token id on its actor is 0.
+- Contexts the runner gets in the task: `context` is the `github` object (also read as `gitea`): event
+  name and payload, ref, ref name and type, sha, repository, owner, actor, run id, number and attempt,
+  workflow, job, `server_url`, `api_url`, base and head ref of a pull request and the token. `needs` carries
+  the result and outputs of the needed jobs (matrix siblings merged). `vars` and `secrets` are the maps of
+  the task and empty until E22.7 adds their storage; `env` and `matrix`/`strategy` are the runner's own,
+  read from the workflow file (the server evaluates `matrix`, `strategy`, `github`, `gitea`, `vars` and
+  `inputs` when planning).
