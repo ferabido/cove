@@ -58,3 +58,55 @@ switch). It translates HTTP into `cove_core::packages` and decides nothing.
 routes above. The webhook event `package` (`action` `created` or `deleted`, Gitea's `PackagePayload`) is
 sent for packages linked to a repository of the hook. Checked by `crates/cove-api/tests/contract/packages.rs`
 and the hooks test `a_package_event_has_giteas_package_payload_shape`.
+
+## Package formats (E23.5 to E23.12)
+
+Eleven client protocols are served below `/api/packages/{owner}/{format}` by one dispatcher
+(`crates/cove-transport/src/formats.rs`). The protocol logic lives in `crates/cove-core/src/packages/formats/`,
+one module per format on top of a shared `Registry` helper (permission checks, put, download, delete,
+properties). The behaviour follows Gitea; only the paths and wire details clients check are copied, the
+implementation is our own. Package blobs are stored like generic ones (shared content-addressed store, quota,
+`package.created` events).
+
+| Format | Mapping | Notes |
+| --- | --- | --- |
+| npm | package = name, version = semver | dist-tags are package properties `tag.<name>`; unpublish needs `-rev` |
+| Cargo | package = crate | sparse index `sparse+{base}/api/packages/{owner}/cargo/`; the publish body is length-prefixed JSON plus crate; yank is in the version metadata; a bare token is accepted in `Authorization` |
+| PyPI | package = normalised name | twine multipart upload, PEP 503 simple pages |
+| Maven | package = `groupId:artifactId` | metadata and checksum files are generated; snapshots get version metadata |
+| NuGet | package = id, version normalised | v3 service index, push (`X-NuGet-ApiKey`), flat container, registration, search; the nuspec is read from the nupkg |
+| Go | package = module path | GOPROXY protocol, `!` case encoding; modules are uploaded as zip |
+| Composer | package = `vendor/name` | `packages.json` with `metadata-url`; dist `shasum` is the SHA-1 Composer verifies |
+| Helm | package = chart | `index.yaml` is generated; push is a multipart field `chart` |
+| Debian | package = name, file per distribution and component | `PUT pool/{dist}/{comp}/upload`; `Release` and `Packages(.gz)` are generated |
+| Alpine | package = pkgname | `PUT {branch}/{repo}`; `APKINDEX.tar.gz` generated per architecture, `noarch` in all |
+| RPM | package = name, version = `{ver}-{rel}` | `PUT [{group}/]upload`; `repodata/repomd.xml`, primary, filelists, other generated; `/rpm.repo` and `/{group}.repo` give client files |
+
+Common rules:
+
+- Credentials are Basic or Bearer; Cargo also takes a bare token and NuGet `X-NuGet-ApiKey`. A private owner
+  answers 404 to outsiders, a missing login 401 with a challenge.
+- Uploads are read into memory up to the quota limit (`formats::body_limit`); large artifacts therefore need
+  memory of that size. Streaming uploads are an open point.
+- Own minimal readers (zip, tar, ar, RPM headers, multipart, XML) are in `formats/util.rs`. `lzma-rs` (MIT)
+  and `zstd` (MIT/Apache-2.0) decompress Debian control archives.
+
+### Limits and open points
+
+- Debian, Alpine and RPM indexes are not signed: `InRelease`, `Release.gpg` and `repository.key` answer 404.
+  Clients need `[trusted=yes]`, `apk --allow-untrusted` and `gpgcheck=0`. Signing needs OpenPGP or RSA
+  signatures with a server key; not done.
+- RPM: only the tags the repository metadata needs are read; the file list in `primary` is limited to
+  `bin/` and `/etc/` paths, as in createrepo.
+- npm search is protocol-tested only; the npm client does not call it against this registry.
+- Formats of #332 not done: Conan, Chef, Conda, CRAN, Pub, RubyGems, Swift, Vagrant. #332 stays open.
+- No MCP, web or REST changes for formats: the shared package tools list and delete format packages.
+
+### Client round trips
+
+`scripts/packages-clients.sh [path to rgit-cove]` starts a server on a temporary data directory and runs real
+clients against it (opt-in, never part of the normal test suite): npm, cargo, dotnet, go, and, from docker
+images, pip/twine, Maven, Composer, Helm, apt, apk and dnf. A client that is not installed is skipped.
+`CLIENTS="npm go"` selects clients, `KEEP_WORK=1` keeps the work directory, `PACKAGES_CLIENTS_NO_DOCKER=1`
+skips the docker clients. The protocol tests in `crates/cove-transport/tests/packages_formats/` cover the same
+requests without any client.

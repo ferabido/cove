@@ -76,6 +76,11 @@ sha1 = { version = "0.11", default-features = false }
 # The `Verifier` trait of the keys (already in the tree).
 signature = { version = "3", default-features = false }
 
+# Package formats (E23.12): the control archive of a Debian package is xz or zstd compressed (pure-Rust xz
+# decoder, MIT; the zstd binding is in the tree already through tower-http).
+lzma-rs = { version = "0.3", default-features = false }
+zstd = { version = "0.14", default-features = false }
+
 # Configuration, command line, serialisation
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }

@@ -1000,6 +1000,23 @@ pub async fn set_property(
     Ok(())
 }
 
+/// Removes a property; whether there was one.
+pub async fn delete_property(
+    tx: &mut WriteTx,
+    ref_type: &str,
+    ref_id: i64,
+    name: &str,
+) -> Result<bool, StoreError> {
+    let done =
+        sqlx::query("DELETE FROM package_properties WHERE ref_type = $1 AND ref_id = $2 AND name = $3")
+            .bind(ref_type)
+            .bind(ref_id)
+            .bind(name)
+            .execute(tx)
+            .await?;
+    Ok(done.rows_affected() > 0)
+}
+
 /// The properties of a package, version or file.
 pub async fn properties<'e>(
     executor: impl Executor<'e, Database = Sqlite>,

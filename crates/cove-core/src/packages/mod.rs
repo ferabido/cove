@@ -39,6 +39,7 @@
 mod blobs;
 mod cleanup;
 pub mod container;
+pub mod formats;
 pub mod generic;
 mod owners;
 mod token;
@@ -183,7 +184,22 @@ impl PackageType {
 
     /// Whether this server serves the type.
     pub fn is_served(self) -> bool {
-        matches!(self, Self::Generic | Self::Container)
+        matches!(
+            self,
+            Self::Generic
+                | Self::Container
+                | Self::Npm
+                | Self::Cargo
+                | Self::Pypi
+                | Self::Maven
+                | Self::Nuget
+                | Self::Go
+                | Self::Composer
+                | Self::Helm
+                | Self::Debian
+                | Self::Alpine
+                | Self::Rpm
+        )
     }
 }
 
@@ -906,6 +922,81 @@ pub fn install_hint(version: &PackageVersion, base_url: &str) -> String {
             version.owner.name,
             encode_segment(&version.name),
             encode_segment(&version.version)
+        ),
+        "npm" => format!(
+            "npm install {} --registry={}/api/packages/{}/npm/",
+            version.name,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "cargo" => format!(
+            "cargo add {} --registry {}  # index: sparse+{}/api/packages/{}/cargo/",
+            version.name,
+            version.owner.name,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "pypi" => format!(
+            "pip install --index-url {}/api/packages/{}/pypi/simple/ {}",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name
+        ),
+        "maven" => format!(
+            "<repository><url>{}/api/packages/{}/maven</url></repository>  <!-- {}:{} -->",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name,
+            version.version
+        ),
+        "nuget" => format!(
+            "dotnet add package {} --version {} --source {}/api/packages/{}/nuget/index.json",
+            version.name,
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "go" => format!(
+            "GOPROXY={}/api/packages/{}/go go get {}@{}",
+            base_url.trim_end_matches('/'),
+            version.owner.name,
+            version.name,
+            version.version
+        ),
+        "composer" => format!(
+            "composer config repositories.{0} composer {1}/api/packages/{0}/composer && composer require {2}:{3}",
+            version.owner.name,
+            base_url.trim_end_matches('/'),
+            version.name,
+            version.version
+        ),
+        "helm" => format!(
+            "helm repo add {0} {1}/api/packages/{0}/helm && helm install {2} {0}/{2} --version {3}",
+            version.owner.name,
+            base_url.trim_end_matches('/'),
+            version.name,
+            version.version
+        ),
+        "debian" => format!(
+            "apt install {}={}  # deb {}/api/packages/{}/debian DISTRIBUTION COMPONENT",
+            version.name,
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "alpine" => format!(
+            "apk add {}={}  # repository {}/api/packages/{}/alpine/BRANCH/REPOSITORY",
+            version.name,
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name
+        ),
+        "rpm" => format!(
+            "dnf install {}-{}  # baseurl {}/api/packages/{}/rpm",
+            version.name,
+            version.version,
+            base_url.trim_end_matches('/'),
+            version.owner.name
         ),
         _ => String::new(),
     }

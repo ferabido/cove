@@ -1,0 +1,17 @@
+//! The package formats of M46 over HTTP: the requests the real clients send (recorded or written by hand
+//! after the protocols Gitea implements), against a test server. Real client runs are in
+//! `scripts/packages-clients.sh`.
+
+mod formats;
+
+mod alpine;
+mod cargo;
+mod composer;
+mod debian;
+mod go;
+mod helm;
+mod maven;
+mod npm;
+mod nuget;
+mod pypi;
+mod rpm;

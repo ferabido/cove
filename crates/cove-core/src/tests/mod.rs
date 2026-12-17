@@ -53,6 +53,7 @@ mod oauth;
 mod oidc;
 mod operations;
 mod orgs;
+mod package_formats;
 mod packages;
 mod passwords;
 mod profile;

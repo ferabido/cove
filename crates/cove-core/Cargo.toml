@@ -41,6 +41,8 @@ futures-core.workspace = true
 bytes.workspace = true
 tar.workspace = true
 flate2.workspace = true
+lzma-rs.workspace = true
+zstd.workspace = true
 ssh-key.workspace = true
 signature.workspace = true
 

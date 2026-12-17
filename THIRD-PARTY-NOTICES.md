@@ -456,3 +456,10 @@ Copyright The Gitea Authors). The code is written independently.
 The routes, request bodies and answers of the cache service (`crates/cove-core/src/actions/cache.rs`)
 follow the cache handler of `github.com/nektos/act` as Gitea uses it (`pkg/artifactcache/handler.go`, MIT
 License, Copyright (c) 2022 The Gitea Authors and nektos). The code is written independently.
+
+### Package registry protocols (Gitea)
+
+- Origin: Gitea, https://github.com/go-gitea/gitea (MIT): `routers/api/packages/*` and `modules/packages/*`.
+- Use: request paths, response shapes and status codes of the npm, Cargo, PyPI, Maven, NuGet, Go, Composer,
+  Helm, Debian, Alpine and RPM registries were followed; the code is our own Rust.
+- Used in: `crates/cove-core/src/packages/formats/`, `crates/cove-transport/src/formats.rs`.

@@ -54,7 +54,8 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/v2/token", get(token))
         .route("/v2/_catalog", get(catalog))
         .route("/v2/{*rest}", any(registry))
-        .with_state(ctx)
+        .with_state(ctx.clone())
+        .merge(crate::formats::router(ctx))
 }
 
 fn client(peer: SocketAddr) -> Option<IpAddr> {
@@ -136,6 +137,32 @@ async fn generic_upload(
     }
 }
 
+/// The response for a stored file: its media type and size, as an attachment.
+pub(crate) fn file_response(download: cove_core::packages::FileDownload) -> Response {
+    let file = download.file.clone();
+    let mut response = Response::new(Body::from_stream(download.into_stream()));
+    let h = response.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&file.content_type)
+            .unwrap_or(HeaderValue::from_static("application/octet-stream")),
+    );
+    h.insert(header::CONTENT_LENGTH, HeaderValue::from(file.size));
+    let name: String = file
+        .name
+        .chars()
+        .filter(|c| c.is_ascii() && !c.is_control() && *c != '"' && *c != '\\')
+        .collect();
+    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, value);
+    }
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response
+}
+
 async fn generic_download(
     State(ctx): State<Ctx>,
     Path((owner, package, version, filename)): Path<(String, String, String, String)>,
@@ -148,30 +175,7 @@ async fn generic_download(
     };
     let target = GenericFile::new(owner, package, version, filename);
     match generic::download(&ctx, &actor, target).await {
-        Ok(download) => {
-            let file = download.file.clone();
-            let mut response = Response::new(Body::from_stream(download.into_stream()));
-            let h = response.headers_mut();
-            h.insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_str(&file.content_type)
-                    .unwrap_or(HeaderValue::from_static("application/octet-stream")),
-            );
-            h.insert(header::CONTENT_LENGTH, HeaderValue::from(file.size));
-            let name: String = file
-                .name
-                .chars()
-                .filter(|c| c.is_ascii() && !c.is_control() && *c != '"' && *c != '\\')
-                .collect();
-            if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
-                h.insert(header::CONTENT_DISPOSITION, value);
-            }
-            h.insert(
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            );
-            response
-        }
+        Ok(download) => file_response(download),
         Err(error) => generic_error(&ctx, &error),
     }
 }
