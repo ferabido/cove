@@ -10,6 +10,8 @@
 //!
 //! - **No redirects.** The library follows redirects of the first request by default; a redirect could lead
 //!   to an address the service did not check, so every handle used here sets `http.followRedirects=false`.
+//!   A transfer that stalls (less than a byte a second for 15 s) is given up, so a remote that accepts and
+//!   never answers does not hold a worker until the deadline.
 //!   Neither a proxy nor any proxy variable is used (`http_proxy("")`).
 //! - **Credentials go to one host.** A user name and password are handed out only to the host of the remote's
 //!   URL; they appear in no error text of this module and no `Debug` output.
@@ -23,7 +25,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::executor::Deadline;
-use crate::{GitError, RepoKey, RepoStorage};
+use crate::{GitError, RemoteFailure, RepoFacts, RepoKey, RepoStorage};
 
 /// A user name and a password (or token) for the remote. Never shown by `Debug`.
 #[derive(Clone, PartialEq, Eq)]
@@ -156,17 +158,6 @@ pub struct TransferProgress {
 /// Receives the progress of a transfer; called on the blocking thread of the transfer, so it must be cheap.
 pub type ProgressSink = Arc<dyn Fn(&TransferProgress) + Send + Sync>;
 
-/// One reference a pull changed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RefChange {
-    /// The full name.
-    pub name: String,
-    /// The value before; `None`: the reference is new.
-    pub old: Option<String>,
-    /// The value after; `None`: the reference was deleted (pruned).
-    pub new: Option<String>,
-}
-
 /// What an import found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportResult {
@@ -174,13 +165,15 @@ pub struct ImportResult {
     pub default_branch: Option<String>,
     /// The remote has no references at all.
     pub empty: bool,
+    /// The branches and tags the import created (at most 500), as pushes see them.
+    pub refs: Vec<crate::receive::RefUpdate>,
 }
 
 /// What a synchronisation of a pull mirror did.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct PullResult {
     /// The references that changed (new, moved, forced, deleted).
-    pub changes: Vec<RefChange>,
+    pub changes: Vec<crate::receive::RefUpdate>,
     /// The branch `HEAD` follows now, when it moved.
     pub default_branch: Option<String>,
 }
@@ -286,31 +279,54 @@ fn check_remote(remote: &Remote) -> Result<(), GitError> {
     }
     if is_ssh_url(&remote.url) {
         if remote.ssh.is_none() {
-            return Err(GitError::Library(
-                "ssh remotes are not supported by this server".to_owned(),
+            return Err(remote_error(
+                RemoteFailure::Unsupported,
+                "ssh remotes are not supported by this server",
             ));
         }
         return Ok(());
     }
-    Err(GitError::Library(
-        "only http, https and ssh remotes are supported".to_owned(),
+    Err(remote_error(
+        RemoteFailure::Unsupported,
+        "only http, https and ssh remotes are supported",
     ))
 }
 
-/// The error text of a failed transfer: the library's message, without anything that could carry a secret
-/// (the URL, the credentials) and in one line.
+fn remote_error(kind: RemoteFailure, detail: impl Into<String>) -> GitError {
+    GitError::Remote {
+        kind,
+        detail: detail.into(),
+    }
+}
+
+/// The error of a failed transfer: the library's message in one short line (the URLs of this module carry no
+/// credentials) and the kind of failure. A refused login is the fixed text "the remote refused the credentials".
 fn transfer_error(what: &str, error: &rgit::Error) -> GitError {
     use rgit::Error as E;
-    let reason = match error {
-        E::Cancelled => return GitError::Cancelled,
-        E::Authentication { .. } => "the remote refused the credentials".to_owned(),
-        other => {
-            let text = other.to_string();
-            let line = text.lines().next().unwrap_or("").trim();
-            line.chars().take(300).collect()
-        }
+    let line = |text: String| -> String {
+        text.lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(300)
+            .collect()
     };
-    GitError::Library(format!("{what}: {reason}"))
+    match error {
+        E::Cancelled => GitError::Cancelled,
+        E::Authentication { .. } => remote_error(
+            RemoteFailure::LoginRefused,
+            format!("{what}: the remote refused the credentials"),
+        ),
+        E::Network { message } => remote_error(
+            RemoteFailure::Unreachable,
+            format!("{what}: {}", line(message.clone())),
+        ),
+        other => remote_error(
+            RemoteFailure::Failed,
+            format!("{what}: {}", line(other.to_string())),
+        ),
+    }
 }
 
 /// `with` applied to every kind of transfer options (they share the setters through a macro, not a trait).
@@ -371,6 +387,8 @@ impl rgit::Progress for ProgressAdapter {
 fn open_for_transfer(path: &std::path::Path) -> Result<rgit::Repository, GitError> {
     rgit::OpenOptions::isolated()
         .config_override("http.followRedirects", Some("false"))
+        .config_override("http.lowSpeedLimit", Some("1"))
+        .config_override("http.lowSpeedTime", Some("15"))
         .open(path)
         .map_err(|e| match e {
             rgit::Error::NotARepository { .. } => GitError::NotFound,
@@ -444,7 +462,10 @@ fn fetch_into(
             .first()
             .map_or("a reference was refused", String::as_str);
         let line: String = text.lines().next().unwrap_or("").chars().take(300).collect();
-        return Err(GitError::Library(format!("cannot fetch: {line}")));
+        return Err(remote_error(
+            RemoteFailure::Failed,
+            format!("cannot fetch: {line}"),
+        ));
     }
     Ok(outcome)
 }
@@ -549,6 +570,35 @@ impl RepoStorage {
             .await
     }
 
+    /// Brings an existing bare repository into the staging directory `token` (E18.4): `Move` renames it (a
+    /// copy and removal across file systems), `Copy` copies it, `Hardlink` links its files (same file system
+    /// only; the content then exists once). The source must be a bare repository without symbolic links and
+    /// must not lie inside the server's data. Returns what the repository holds, read from the staged copy.
+    /// Install it with [`RepoStorage::install_import`]; on any error nothing of it is left in staging.
+    ///
+    /// # Errors
+    /// [`GitError::Library`] (not a bare repository, links inside, source inside the data directory, a copy
+    /// that fails), [`GitError::DeadlineExceeded`], [`GitError::Closed`].
+    pub async fn adopt_stage(
+        &self,
+        token: &str,
+        source: PathBuf,
+        mode: AdoptMode,
+        deadline: impl Into<Deadline>,
+    ) -> Result<RepoFacts, GitError> {
+        let to = self.staging_path(token)?;
+        let data = self.repos_dir().parent().map(std::path::Path::to_path_buf);
+        self.executor()
+            .run("adopt_stage", deadline, move |cancel| {
+                let result = adopt_stage_blocking(&source, &to, mode, data.as_deref(), cancel);
+                if result.is_err() && mode != AdoptMode::Move {
+                    let _ = std::fs::remove_dir_all(&to);
+                }
+                result
+            })
+            .await
+    }
+
     /// Removes the staging directory `token`; missing is fine.
     ///
     /// # Errors
@@ -556,11 +606,17 @@ impl RepoStorage {
     pub async fn discard_import(&self, token: &str, deadline: impl Into<Deadline>) -> Result<(), GitError> {
         let path = self.staging_path(token)?;
         self.executor()
-            .run("discard_import", deadline, move |_| match std::fs::remove_dir_all(&path) {
-                Ok(()) => Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(GitError::Library(format!("cannot remove the staging directory: {e}"))),
-            })
+            .run(
+                "discard_import",
+                deadline,
+                move |_| match std::fs::remove_dir_all(&path) {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                    Err(e) => Err(GitError::Library(format!(
+                        "cannot remove the staging directory: {e}"
+                    ))),
+                },
+            )
             .await
     }
 
@@ -591,18 +647,21 @@ impl RepoStorage {
                     .iter()
                     .filter_map(|u| {
                         use rgit::FetchStatus as S;
-                        let name = u.local.as_ref().map(|n| String::from_utf8_lossy(n).into_owned())?;
+                        let name = u
+                            .local
+                            .as_ref()
+                            .map(|n| String::from_utf8_lossy(n).into_owned())?;
                         match u.status {
                             S::UpToDate | S::FetchHead => None,
-                            S::Pruned => Some(RefChange {
+                            S::Pruned => Some(crate::receive::RefUpdate {
                                 name,
-                                old: Some(u.new.to_hex()),
+                                old: Some(crate::ObjectId::from_rgit(u.new)),
                                 new: None,
                             }),
-                            _ => Some(RefChange {
+                            _ => Some(crate::receive::RefUpdate {
                                 name,
-                                old: u.old.map(|o| o.to_hex()),
-                                new: Some(u.new.to_hex()),
+                                old: u.old.map(crate::ObjectId::from_rgit),
+                                new: Some(crate::ObjectId::from_rgit(u.new)),
                             }),
                         }
                     })
@@ -665,7 +724,10 @@ impl RepoStorage {
                     .map_err(|e| transfer_error("cannot push", &e))?;
                 if let Some(reason) = &outcome.unpack_error {
                     let line: String = reason.lines().next().unwrap_or("").chars().take(200).collect();
-                    return Err(GitError::Library(format!("the remote could not unpack: {line}")));
+                    return Err(remote_error(
+                        RemoteFailure::Failed,
+                        format!("the remote could not unpack: {line}"),
+                    ));
                 }
                 let rejected: Vec<String> = outcome
                     .updates
@@ -682,11 +744,14 @@ impl RepoStorage {
                     .collect();
                 if !rejected.is_empty() {
                     let shown: Vec<&str> = rejected.iter().take(3).map(String::as_str).collect();
-                    return Err(GitError::Library(format!(
-                        "the remote refused {} reference(s): {}",
-                        rejected.len(),
-                        shown.join("; ")
-                    )));
+                    return Err(remote_error(
+                        RemoteFailure::Failed,
+                        format!(
+                            "the remote refused {} reference(s): {}",
+                            rejected.len(),
+                            shown.join("; ")
+                        ),
+                    ));
                 }
                 let up_to_date = outcome
                     .updates
@@ -717,7 +782,12 @@ fn import_into(
         .initial_branch("main")
         .object_format(rgit::HashKind::Sha1)
         .ref_format(rgit::RefFormat::Files)
-        .open_options(rgit::OpenOptions::isolated().config_override("http.followRedirects", Some("false")));
+        .open_options(
+            rgit::OpenOptions::isolated()
+                .config_override("http.followRedirects", Some("false"))
+                .config_override("http.lowSpeedLimit", Some("1"))
+                .config_override("http.lowSpeedTime", Some("15")),
+        );
     let repo = rgit::Repository::init(path, init).map_err(|e| GitError::Init(e.to_string()))?;
     cancel.check().map_err(|_| GitError::Cancelled)?;
     let refs = ls_remote(&repo, remote, cancel)?;
@@ -725,6 +795,7 @@ fn import_into(
         return Ok(ImportResult {
             default_branch: None,
             empty: true,
+            refs: Vec::new(),
         });
     }
     fetch_into(&repo, remote, cancel, progress, false)?;
@@ -736,8 +807,141 @@ fn import_into(
             .commit()
             .map_err(|e| GitError::Reference(e.to_string()))?;
     }
+    let refs = repo
+        .references("refs/")?
+        .filter_map(|r| {
+            let name = String::from_utf8_lossy(&r.name).into_owned();
+            (name.starts_with("refs/heads/") || name.starts_with("refs/tags/")).then_some(())?;
+            Some(crate::receive::RefUpdate {
+                name,
+                old: None,
+                new: r.id.map(crate::ObjectId::from_rgit),
+            })
+        })
+        .take(500)
+        .collect();
     Ok(ImportResult {
         default_branch: branch,
         empty: false,
+        refs,
     })
+}
+
+/// How an existing repository is brought in (E18.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdoptMode {
+    /// Rename the directory (a copy and a removal across file systems); the source is gone afterwards.
+    Move,
+    /// Copy the files; the source stays.
+    Copy,
+    /// Link the files of the source; the source stays and both share the content.
+    Hardlink,
+}
+
+fn adopt_err(text: impl Into<String>) -> GitError {
+    GitError::Library(text.into())
+}
+
+fn adopt_stage_blocking(
+    source: &std::path::Path,
+    to: &std::path::Path,
+    mode: AdoptMode,
+    data: Option<&std::path::Path>,
+    cancel: &rgit::Cancel,
+) -> Result<RepoFacts, GitError> {
+    let source = source
+        .canonicalize()
+        .map_err(|_| adopt_err("the source directory does not exist"))?;
+    if let Some(data) = data.and_then(|d| d.canonicalize().ok())
+        && source.starts_with(&data)
+    {
+        return Err(adopt_err(
+            "the source lies inside the data directory of the server",
+        ));
+    }
+    if !source.join("HEAD").is_file() || !source.join("objects").is_dir() || !source.join("refs").is_dir() {
+        return Err(adopt_err("the source is not a bare repository"));
+    }
+    if to.symlink_metadata().is_ok() {
+        return Err(adopt_err("the staging directory exists"));
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| adopt_err(format!("cannot create the staging directory: {e}")))?;
+    }
+    // Links inside could point anywhere: refuse them before anything is touched.
+    check_tree(&source, cancel)?;
+    match mode {
+        AdoptMode::Move => {
+            if std::fs::rename(&source, to).is_err() {
+                copy_tree(&source, to, false, cancel)?;
+                std::fs::remove_dir_all(&source).map_err(|e| {
+                    adopt_err(format!("the copy is made but the source cannot be removed: {e}"))
+                })?;
+            }
+        }
+        AdoptMode::Copy => copy_tree(&source, to, false, cancel)?,
+        AdoptMode::Hardlink => copy_tree(&source, to, true, cancel)?,
+    }
+    let repo = rgit::Repository::open(to).map_err(|e| {
+        let _ = std::fs::remove_dir_all(to);
+        adopt_err(format!("the directory is not a usable repository: {e}"))
+    })?;
+    let head = repo.head()?;
+    let counts = repo.count_objects()?;
+    Ok(RepoFacts {
+        empty: repo.references("refs/")?.next().is_none(),
+        head_branch: head.shorthand().map(|n| n.to_string()),
+        head_unborn: matches!(head, rgit::Head::Branch { id: None, .. }),
+        size_bytes: counts.loose_size.saturating_add(counts.pack_size),
+        object_format: crate::ObjectFormat::from_rgit(repo.object_format()),
+    })
+}
+
+fn check_tree(dir: &std::path::Path, cancel: &rgit::Cancel) -> Result<(), GitError> {
+    for entry in
+        std::fs::read_dir(dir).map_err(|e| adopt_err(format!("cannot read {}: {e}", dir.display())))?
+    {
+        cancel.check().map_err(|_| GitError::Cancelled)?;
+        let entry = entry.map_err(|e| adopt_err(e.to_string()))?;
+        let kind = entry.file_type().map_err(|e| adopt_err(e.to_string()))?;
+        if kind.is_symlink() {
+            return Err(adopt_err("the repository contains symbolic links"));
+        }
+        if kind.is_dir() {
+            check_tree(&entry.path(), cancel)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_tree(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    link: bool,
+    cancel: &rgit::Cancel,
+) -> Result<(), GitError> {
+    std::fs::create_dir_all(to).map_err(|e| adopt_err(format!("cannot create {}: {e}", to.display())))?;
+    for entry in
+        std::fs::read_dir(from).map_err(|e| adopt_err(format!("cannot read {}: {e}", from.display())))?
+    {
+        cancel.check().map_err(|_| GitError::Cancelled)?;
+        let entry = entry.map_err(|e| adopt_err(e.to_string()))?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().map_err(|e| adopt_err(e.to_string()))?;
+        if kind.is_dir() {
+            copy_tree(&src, &dst, link, cancel)?;
+        } else if link {
+            std::fs::hard_link(&src, &dst).map_err(|e| {
+                adopt_err(format!(
+                    "cannot link {}: {e} (the source must be on the same file system)",
+                    src.display()
+                ))
+            })?;
+        } else {
+            std::fs::copy(&src, &dst)
+                .map_err(|e| adopt_err(format!("cannot copy {}: {e}", src.display())))?;
+        }
+    }
+    Ok(())
 }

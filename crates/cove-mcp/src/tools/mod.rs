@@ -20,6 +20,7 @@ pub mod issue_templates;
 pub mod issues;
 pub mod jobs;
 pub mod mail;
+pub mod mirrors;
 pub mod notifications;
 pub mod oidc;
 pub mod operations;
@@ -193,6 +194,13 @@ pub const PROTECTION: Toolset = Toolset {
     description: "Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused.",
 };
 
+/// `mirrors`: import by URL, pull mirrors and push mirrors (E18).
+pub const MIRRORS: Toolset = Toolset {
+    name: "mirrors",
+    title: "Mirrors and import",
+    description: "Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).",
+};
+
 /// The bytes of serialized JSON per token in [`estimated_tokens`], the ratio the output budgets use too
 /// (`Budget::DEFAULT`: 24 KiB, about 6,000 tokens).
 pub const BYTES_PER_TOKEN: usize = 4;
@@ -225,7 +233,8 @@ pub fn registry() -> Registry {
         .toolset(PULLS)
         .toolset(REVIEWS)
         .toolset(HOOKS)
-        .toolset(PROTECTION);
+        .toolset(PROTECTION)
+        .toolset(MIRRORS);
     instance::register(&mut registry);
     discovery::register(&mut registry);
     users::register(&mut registry);
@@ -234,6 +243,7 @@ pub fn registry() -> Registry {
     ssh_keys::register(&mut registry);
     repositories::register(&mut registry);
     forks::register(&mut registry);
+    mirrors::register(&mut registry);
     code::register(&mut registry);
     stars::register(&mut registry);
     releases::register(&mut registry);

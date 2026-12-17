@@ -176,12 +176,27 @@ async fn import_pull_and_push_run_over_a_connector_backed_by_a_pipe() {
     let pulled = s.pull_remote(2, r.clone(), None, LONG).await.unwrap();
     assert_eq!(tip(&s.path(2.into()), "main"), Some(main2.clone()));
     assert_eq!(tip(&s.path(2.into()), "side"), None);
-    assert!(pulled.changes.iter().any(|c| c.name == "refs/heads/main" && c.new.as_deref() == Some(&main2)));
-    assert!(pulled.changes.iter().any(|c| c.name == "refs/heads/side" && c.new.is_none()));
+    assert!(
+        pulled
+            .changes
+            .iter()
+            .any(|c| c.name == "refs/heads/main" && c.new.as_ref().map(|n| n.to_hex()) == Some(main2.clone()))
+    );
+    assert!(
+        pulled
+            .changes
+            .iter()
+            .any(|c| c.name == "refs/heads/side" && c.new.is_none())
+    );
     // Rewritten history: main moves to a commit that is not a descendant.
     let forced = {
         let repo = rgit::OpenOptions::isolated().open(&upstream).unwrap();
-        let old = repo.find_reference("refs/heads/main").unwrap().unwrap().id.unwrap();
+        let old = repo
+            .find_reference("refs/heads/main")
+            .unwrap()
+            .unwrap()
+            .id
+            .unwrap();
         let base = repo.find_commit(&old).unwrap();
         let _ = base;
         let blob = repo.write_blob(b"rewritten").unwrap();
@@ -202,7 +217,11 @@ async fn import_pull_and_push_run_over_a_connector_backed_by_a_pipe() {
 
     // Push: a second repository receives everything through the connector.
     init(&s, 3).await;
-    let target_path = s.path(3.into()).to_string_lossy().trim_start_matches('/').to_owned();
+    let target_path = s
+        .path(3.into())
+        .to_string_lossy()
+        .trim_start_matches('/')
+        .to_owned();
     let to = remote(&server, &target_path);
     let pushed = s.push_remote(2, to.clone(), LONG).await.unwrap();
     assert!(pushed.updated >= 1);
@@ -232,7 +251,10 @@ async fn ssh_without_a_dialer_and_other_schemes_are_refused() {
             )
             .await
             .unwrap_err();
-        assert!(matches!(&err, GitError::Library(m) if m.contains("ssh remotes are not supported")), "{err}");
+        assert!(
+            matches!(&err, GitError::Remote { kind: crate::RemoteFailure::Unsupported, detail } if detail.contains("ssh remotes are not supported")),
+            "{err}"
+        );
     }
     for url in ["file:///tmp/x", "/tmp/x", "git://example.org/x.git"] {
         let err = s
@@ -248,7 +270,10 @@ async fn ssh_without_a_dialer_and_other_schemes_are_refused() {
             )
             .await
             .unwrap_err();
-        assert!(matches!(&err, GitError::Library(m) if m.contains("only http")), "{err}");
+        assert!(
+            matches!(&err, GitError::Remote { kind: crate::RemoteFailure::Unsupported, detail } if detail.contains("only http")),
+            "{err}"
+        );
     }
     assert!(!s.staging_exists("x1"));
 }

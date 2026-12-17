@@ -61,15 +61,15 @@ async fn the_scheduler_queues_the_purges_on_their_interval_and_a_restart_does_no
 fn an_interval_of_zero_schedules_no_maintenance() {
     let mut settings = rgit_cove::config::Settings::default();
     // The two maintenance tasks (sessions, repositories), the attachment cleanup (E15.1), the LDAP
-    // synchronisation tick (E04.13) and the daily pass of the code index (E16.2).
-    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 5);
+    // synchronisation tick (E04.13), the daily pass of the code index (E16.2) and the mirror tick (E18.2).
+    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 6);
     settings.maintenance.interval_secs = 0;
-    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 4);
+    assert_eq!(rgit_cove::jobs::schedules(&settings).len(), 5);
     settings.maintenance.repository_interval_secs = 0;
     let rest = rgit_cove::jobs::schedules(&settings);
     assert_eq!(
         rest.len(),
-        3,
-        "the attachment cleanup, the LDAP tick and the code index pass are left"
+        4,
+        "the attachment cleanup, the LDAP tick, the code index pass and the mirror tick are left"
     );
 }

@@ -41,6 +41,8 @@ pub struct Settings {
     pub mail: MailSettings,
     /// Webhooks (E12.1).
     pub webhooks: WebhookSettings,
+    /// Mirrors and imports (M36).
+    pub mirrors: MirrorSettings,
     /// Git serving (E06).
     pub git: GitSettings,
     /// The built-in SSH server (E06.7).
@@ -73,6 +75,7 @@ impl Default for Settings {
             jobs: JobsSettings::default(),
             mail: MailSettings::default(),
             webhooks: WebhookSettings::default(),
+            mirrors: MirrorSettings::default(),
             git: GitSettings::default(),
             ssh: SshSettings::default(),
             rate_limit: RateLimitSettings::default(),
@@ -378,6 +381,40 @@ impl Default for JobsSettings {
             backoff_base_secs: 10,
             backoff_max_secs: 3600,
             dead_retention_days: 30,
+        }
+    }
+}
+
+/// Mirrors and imports (E18; docs/dev/mirrors.md). The hosts they may reach follow `webhooks.allowed_hosts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MirrorSettings {
+    /// The shortest interval, in seconds, a pull mirror or a push mirror may be set to.
+    pub min_interval_secs: u64,
+    /// The interval of a pull mirror made without one, in seconds.
+    pub default_interval_secs: u64,
+    /// How long an import or one synchronisation may take, in seconds.
+    pub timeout_secs: u64,
+}
+
+impl Default for MirrorSettings {
+    fn default() -> Self {
+        Self {
+            min_interval_secs: 600,
+            default_interval_secs: 8 * 3600,
+            timeout_secs: 3600,
+        }
+    }
+}
+
+impl MirrorSettings {
+    /// The policy the services use.
+    pub fn policy(&self) -> cove_core::mirrors::MirrorPolicy {
+        let min = self.min_interval_secs.max(1);
+        cove_core::mirrors::MirrorPolicy {
+            min_interval: std::time::Duration::from_secs(min),
+            default_interval: std::time::Duration::from_secs(self.default_interval_secs.max(min)),
+            timeout: std::time::Duration::from_secs(self.timeout_secs.clamp(10, 24 * 3600)),
         }
     }
 }
@@ -918,6 +955,24 @@ pub const KEYS: &[KeyInfo] = &[
         None,
         "integer",
         "How often one webhook delivery is tried, the first attempt included, before it is marked failed (1 to 20). The wait between attempts follows `jobs.backoff_*`."
+    ),
+    key!(
+        "mirrors.min_interval_secs",
+        None,
+        "integer (seconds)",
+        "The shortest interval a pull mirror or a push mirror may have (at least 1). Mirrors reach hosts under the same rules as webhooks: `webhooks.allowed_hosts` lists the non-public hosts they may use."
+    ),
+    key!(
+        "mirrors.default_interval_secs",
+        None,
+        "integer (seconds)",
+        "The interval of a pull mirror that is made without one (8 hours)."
+    ),
+    key!(
+        "mirrors.timeout_secs",
+        None,
+        "integer (seconds)",
+        "How long an import by URL or one synchronisation of a mirror may take (10 to 86400). A transfer that is not finished by then is cancelled."
     ),
     key!(
         "mail.enabled",

@@ -40,6 +40,7 @@ pub mod mail;
 pub mod meta;
 mod migrate;
 pub mod milestones;
+pub mod mirrors;
 pub mod notifications;
 pub mod oauth;
 pub mod oidc;

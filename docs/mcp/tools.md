@@ -25,12 +25,13 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `projects` | no | `list_projects`, `get_project`, `list_project_cards`, `create_project`, `update_project`, `delete_project`, `add_project_column`, `update_project_column`, `move_project_column`, `delete_project_column`, `add_project_card`, `move_project_card`, `remove_project_card` | Kanban projects of repositories, organizations and users: list, read, create, change and delete projects; add, change, move and delete columns; put issues on a board, move and remove cards. |
 | `notifications` | no | `list_notifications`, `get_notification_counts`, `mark_notifications_read`, `pin_notification`, `unpin_notification`, `watch_repository`, `get_watch_status`, `list_watched_repositories`, `subscribe_issue`, `unsubscribe_issue`, `get_mail_preferences`, `update_mail_preferences` | Your notification inbox and what you follow: list, count, mark as read and pin notifications; watch repositories at a level; subscribe to or mute issues. |
 | `applications` | no | `list_oauth_applications`, `create_oauth_application`, `update_oauth_application`, `rotate_oauth_application_secret`, `delete_oauth_application`, `list_oauth_grants`, `revoke_oauth_grant` | OAuth applications and connected applications: register, change and delete the OAuth clients of a user, an organization or the instance; list and revoke the grants users gave them. |
-| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `get_instance_settings`, `update_instance_settings`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `get_system_overview`, `list_scheduled_tasks`, `run_scheduled_task`, `list_fixed_settings`, `get_recent_log_entries`, `run_repository_maintenance`, `check_repository_integrity`, `create_backup`, `run_doctor`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
+| `admin` | no | `list_tool_calls`, `set_two_factor_policy`, `adopt_repositories`, `get_instance_settings`, `update_instance_settings`, `list_instance_security_log`, `list_jobs`, `get_job_counts`, `retry_job`, `delete_job`, `get_system_overview`, `list_scheduled_tasks`, `run_scheduled_task`, `list_fixed_settings`, `get_recent_log_entries`, `run_repository_maintenance`, `check_repository_integrity`, `create_backup`, `run_doctor`, `send_test_mail`, `list_oidc_signing_keys`, `rotate_oidc_signing_key`, `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source`, `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` | Administration of the instance, for administrators: the audit trail of tool calls and the security log of the instance. |
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
 | `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 | `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
 | `protection` | no | `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
+| `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 
 ## Toolset `instance`: Instance
 
@@ -917,6 +918,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -988,6 +990,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -1035,6 +1038,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -1105,6 +1109,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -2436,6 +2441,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -2479,6 +2485,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -2522,6 +2529,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -3325,6 +3333,7 @@ Result:
 | `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
 | `full_name` | string | yes | `owner/name`. |
 | `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
 | `name` | string | yes | The repository's name. |
 | `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
 | `owner` | string | yes | The owner's name. |
@@ -5812,6 +5821,34 @@ Result:
 
 Schemas: [`snapshots/set_two_factor_policy.json`](../../crates/cove-mcp/snapshots/set_two_factor_policy.json)
 
+### `adopt_repositories`: Adopt existing repositories
+
+Take bare git repositories that already lie on the server into the forge (administrators only): one repository, or with tree true a tree of owner/name.git directories. Modes: move (default, the source is gone), copy, hardlink (same file system). Sources with symbolic links or inside the data directory are refused; a taken name is skipped and its source left alone. Adopted repositories are private unless visibility says otherwise. Returns what was adopted and skipped.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `source` | string | yes | The absolute directory on the server: one bare repository, or the root of a tree. |
+| `mode` | `"move"`, `"copy"`, `"hardlink"` | no | `move` (default), `copy` or `hardlink`. |
+| `name` | string | no | The name of a single repository; the directory's name without `.git` when omitted. |
+| `owner` | string | no | The owner (user or organization name) of a single repository or of flat entries. |
+| `tree` | boolean | no | Read the directory as a tree of `owner/name.git`; default false. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | `public`, `internal` or `private` (default). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `adopted` | array of string | yes | The adopted repositories as `owner/name`. |
+| `skipped` | array of AdoptSkippedView | yes | What was left alone. |
+
+Schemas: [`snapshots/adopt_repositories.json`](../../crates/cove-mcp/snapshots/adopt_repositories.json)
+
 ### `get_instance_settings`: Get the instance settings
 
 Show the settings administrators change at run time: whether signing in is required, discovery, how long deleted repositories and the audit trail are kept, who may create organizations, OAuth registration, the second-factor policy (require_two_factor, two_factor_external), local passwords, the toolsets new MCP sessions start with (mcp_default_toolsets) and the instance limits (0 means no limit). Administrators only.
@@ -8039,3 +8076,281 @@ Result:
 | `rule` | integer | no | The rule that decided. |
 
 Schemas: [`snapshots/explain_protection.json`](../../crates/cove-mcp/snapshots/explain_protection.json)
+
+## Toolset `mirrors`: Mirrors and import
+
+Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key).
+
+### `import_repository`: Import a repository by URL
+
+Create a repository from the branches and tags of a remote repository over http or https. Give credentials for a private source; they are stored, sealed, only when mirror is true. Non-public hosts are refused unless the administrator allows them. With mirror true the repository becomes a read-only pull mirror that follows the remote on an interval. Reports progress; cancelling stops the transfer and leaves nothing behind. Returns the new repository.
+
+- Effect: writes, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The name of the new repository. |
+| `url` | string | yes | The address of the remote repository: `http://` or `https://`. |
+| `credentials` | CredentialsArg | no | Credentials for a private source. |
+| `description` | string | no | The description. |
+| `mirror` | boolean | no | Keep it up to date with the remote (a pull mirror); default false. |
+| `mirror_interval_seconds` | integer | no | For a mirror: seconds between synchronisations; the instance default when omitted. |
+| `owner` | integer or string | no | The owner: a user or organization, by name or id; default yourself. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | `public`, `internal` or `private` (default private). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `mirror` | boolean | yes | It is a pull mirror: its content follows a remote and cannot be changed here (`get_pull_mirror`). |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/import_repository.json`](../../crates/cove-mcp/snapshots/import_repository.json)
+
+### `get_pull_mirror`: Show a pull mirror
+
+Show how a pull mirror is set up and doing: the remote (without credentials), the interval, the state (ok, failing, paused), the last success and the last error. Needs read access to the repository's settings.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Synchronised on schedule. |
+| `failures` | integer | yes | Synchronisations that failed in a row. |
+| `has_password` | boolean | yes | A password or token is stored (it is never shown). |
+| `interval_seconds` | integer | yes | Seconds between synchronisations. |
+| `next_sync_at` | string | yes | When the next scheduled synchronisation is due (RFC 3339, UTC). |
+| `remote_url` | string | yes | The remote, without credentials. |
+| `repository` | integer | yes | The mirror repository's id. |
+| `state` | `"ok"`, `"failing"`, `"paused"` | yes | `ok`, `failing` or `paused`. |
+| `last_error` | Untrusted | no | What went wrong last time (the remote's words): absent when it worked. |
+| `last_synced_at` | string | no | When a synchronisation last succeeded; absent before the first. |
+| `username` | string | no | The user name; absent when none. |
+
+Schemas: [`snapshots/get_pull_mirror.json`](../../crates/cove-mcp/snapshots/get_pull_mirror.json)
+
+### `update_pull_mirror`: Change a pull mirror
+
+Change the remote, the credentials, the interval or the schedule of a pull mirror; omitted fields stay. Empty credentials remove the stored ones. Needs write access to the repository's settings.
+
+- Effect: writes, idempotent, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The mirror repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `credentials` | CredentialsArg | no | New credentials; an empty user name and password remove the stored ones. |
+| `enabled` | boolean | no | Switch the schedule on or off. |
+| `interval_seconds` | integer | no | Seconds between synchronisations. |
+| `url` | string | no | A new remote address (`http` or `https`). |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enabled` | boolean | yes | Synchronised on schedule. |
+| `failures` | integer | yes | Synchronisations that failed in a row. |
+| `has_password` | boolean | yes | A password or token is stored (it is never shown). |
+| `interval_seconds` | integer | yes | Seconds between synchronisations. |
+| `next_sync_at` | string | yes | When the next scheduled synchronisation is due (RFC 3339, UTC). |
+| `remote_url` | string | yes | The remote, without credentials. |
+| `repository` | integer | yes | The mirror repository's id. |
+| `state` | `"ok"`, `"failing"`, `"paused"` | yes | `ok`, `failing` or `paused`. |
+| `last_error` | Untrusted | no | What went wrong last time (the remote's words): absent when it worked. |
+| `last_synced_at` | string | no | When a synchronisation last succeeded; absent before the first. |
+| `username` | string | no | The user name; absent when none. |
+
+Schemas: [`snapshots/update_pull_mirror.json`](../../crates/cove-mcp/snapshots/update_pull_mirror.json)
+
+### `sync_pull_mirror`: Synchronise a pull mirror now
+
+Queue a synchronisation of a pull mirror now, also when its schedule is off. It runs in the background; get_pull_mirror shows the result. Branches and tags become equal to the remote's, forced updates included, and references the remote dropped are deleted.
+
+- Effect: writes, idempotent, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+| `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
+
+Schemas: [`snapshots/sync_pull_mirror.json`](../../crates/cove-mcp/snapshots/sync_pull_mirror.json)
+
+### `detach_pull_mirror`: End mirroring
+
+End a pull mirror: the repository keeps everything it has and can be pushed to like any other. The stored credentials are deleted.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+| `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
+
+Schemas: [`snapshots/detach_pull_mirror.json`](../../crates/cove-mcp/snapshots/detach_pull_mirror.json)
+
+### `add_push_mirror`: Add a push mirror
+
+Copy a repository to another server: all branches and tags are pushed (forced, extra references there deleted) after every change, on an interval and on request. Use an http(s) URL with credentials, or an ssh URL (ssh://git@host/path.git or git@host:path.git): for ssh a key pair is made and the result shows the public key to add to the remote as a deploy key with write access. At most 10 per repository.
+
+- Effect: writes, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository to copy: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `url` | string | yes | The remote: `https://host/path.git`, `ssh://git@host/path.git` or `git@host:path.git`. |
+| `credentials` | CredentialsArg | no | User name and password or token for an http(s) remote. |
+| `interval_seconds` | integer | no | Seconds between pushes; omitted or 0: only after changes and on request. |
+| `sync_on_push` | boolean | no | Push after every change; default true. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `failures` | integer | yes | Pushes that failed in a row. |
+| `has_password` | boolean | yes | A password or token is stored (it is never shown). |
+| `id` | integer | yes | The id of the push mirror. |
+| `interval_seconds` | integer | yes | Seconds between pushes; 0: only after changes and on request. |
+| `remote_url` | string | yes | The remote, without credentials. |
+| `state` | `"ok"`, `"failing"`, `"paused"` | yes | `ok` or `failing`. |
+| `sync_on_push` | boolean | yes | Pushed after every change. |
+| `host_key` | string | no | For an ssh remote: the fingerprint of the host key seen at the first connection; absent before. |
+| `last_error` | Untrusted | no | What went wrong last time (the remote's words): absent when it worked. |
+| `last_synced_at` | string | no | When a push last succeeded; absent before the first. |
+| `public_key` | string | no | For an ssh remote: the public key to add to the remote as a deploy key with write access. |
+| `username` | string | no | The user name; absent when none. |
+
+Schemas: [`snapshots/add_push_mirror.json`](../../crates/cove-mcp/snapshots/add_push_mirror.json)
+
+### `list_push_mirrors`: List the push mirrors of a repository
+
+List the push mirrors of a repository (at most 10) with their state, last success and last error. Needs read access to the repository's settings.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PushMirrorView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_push_mirrors.json`](../../crates/cove-mcp/snapshots/list_push_mirrors.json)
+
+### `delete_push_mirror`: Delete a push mirror
+
+Delete a push mirror and its stored credentials and key. What was pushed stays at the remote.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `mirror` | integer | yes | The id of the push mirror, from `add_push_mirror` or `list_push_mirrors`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+| `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
+
+Schemas: [`snapshots/delete_push_mirror.json`](../../crates/cove-mcp/snapshots/delete_push_mirror.json)
+
+### `sync_push_mirror`: Push a mirror now
+
+Queue a push to a push mirror now. It runs in the background; list_push_mirrors shows the result.
+
+- Effect: writes, idempotent, open world
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `mirror` | integer | yes | The id of the push mirror, from `add_push_mirror` or `list_push_mirrors`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+| `queued` | boolean | no | For a synchronisation: it was queued (false: one is queued or running already). |
+
+Schemas: [`snapshots/sync_push_mirror.json`](../../crates/cove-mcp/snapshots/sync_push_mirror.json)

@@ -287,6 +287,8 @@ pub(crate) struct Subject {
     pub(crate) owner_visibility: OrgVisibility,
     pub(crate) visibility: Visibility,
     pub(crate) archived: bool,
+    /// A pull mirror (E18.2): the content follows a remote and is read-only for everyone.
+    pub(crate) mirror: bool,
     /// The issues unit is on (E10.1).
     pub(crate) issues_enabled: bool,
     /// The pull requests unit is on (E11.1).
@@ -305,6 +307,7 @@ impl Subject {
             owner_visibility: OrgVisibility::from_db(&row.owner_visibility)?,
             visibility: Visibility::from_db(&row.visibility)?,
             archived: row.archived,
+            mirror: row.mirror,
             issues_enabled: row.issues_enabled,
             pull_requests_enabled: row.pull_requests_enabled,
             releases_enabled: row.releases_enabled,
@@ -467,6 +470,9 @@ pub(crate) fn decide(
     {
         if repo.archived && wanted.access == Access::Write && wanted.unit.is_content() {
             return Err(Error::conflict(codes::REPOSITORY_ARCHIVED));
+        }
+        if repo.mirror && wanted.access == Access::Write && wanted.unit.is_content() {
+            return Err(Error::conflict(codes::REPOSITORY_IS_MIRROR));
         }
         return Ok(match most {
             Access::Read => own.min(RepoAccess::Read),
@@ -975,6 +981,7 @@ mod tests {
             owner_visibility: OrgVisibility::Public,
             visibility,
             archived: false,
+            mirror: false,
             issues_enabled: true,
             pull_requests_enabled: true,
             releases_enabled: true,
@@ -1372,6 +1379,7 @@ mod tests {
                             owner_visibility,
                             visibility,
                             archived: false,
+                            mirror: false,
                             issues_enabled: true,
                             pull_requests_enabled: true,
                             releases_enabled: true,

@@ -46,6 +46,8 @@ struct Inner {
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
     hook_policy: crate::hooks::HookPolicy,
+    ssh_dialer: Option<Arc<dyn cove_git::SshDialer>>,
+    mirror_policy: crate::mirrors::MirrorPolicy,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     auth_caches: crate::auth_sources::Caches,
@@ -119,6 +121,8 @@ impl Ctx {
             external_http: None,
             webhook_sender: None,
             hook_policy: crate::hooks::HookPolicy::default(),
+            ssh_dialer: None,
+            mirror_policy: crate::mirrors::MirrorPolicy::default(),
             ldap: None,
             smtp_auth: None,
             protection: None,
@@ -273,6 +277,16 @@ impl Ctx {
         self.inner.webhook_sender.as_ref()
     }
 
+    /// The SSH client of push mirrors, when the wiring supplied one.
+    pub(crate) fn ssh_dialer(&self) -> Option<&Arc<dyn cove_git::SshDialer>> {
+        self.inner.ssh_dialer.as_ref()
+    }
+
+    /// The intervals and the time limit of mirrors and imports.
+    pub(crate) fn mirror_policy(&self) -> crate::mirrors::MirrorPolicy {
+        self.inner.mirror_policy
+    }
+
     /// How webhooks are delivered (timeout, attempts).
     pub(crate) fn hook_policy(&self) -> crate::hooks::HookPolicy {
         self.inner.hook_policy
@@ -370,6 +384,8 @@ pub struct CtxBuilder {
     external_http: Option<Arc<dyn crate::auth_sources::ExternalHttp>>,
     webhook_sender: Option<Arc<dyn crate::hooks::WebhookSender>>,
     hook_policy: crate::hooks::HookPolicy,
+    ssh_dialer: Option<Arc<dyn cove_git::SshDialer>>,
+    mirror_policy: crate::mirrors::MirrorPolicy,
     ldap: Option<Arc<dyn crate::auth_sources::LdapConnector>>,
     smtp_auth: Option<Arc<dyn crate::auth_sources::SmtpAuthenticator>>,
     protection: Option<Arc<dyn crate::code_write::RefProtection>>,
@@ -517,6 +533,19 @@ impl CtxBuilder {
         self
     }
 
+    /// The SSH client of push mirrors (and the generator of their key pairs). Without one, `ssh://` push
+    /// mirrors are refused.
+    pub fn ssh_dialer(mut self, dialer: Arc<dyn cove_git::SshDialer>) -> Self {
+        self.ssh_dialer = Some(dialer);
+        self
+    }
+
+    /// The intervals and the time limit of mirrors and imports.
+    pub fn mirror_policy(mut self, policy: crate::mirrors::MirrorPolicy) -> Self {
+        self.mirror_policy = policy;
+        self
+    }
+
     /// The timeout and the number of attempts of webhook deliveries.
     pub fn hook_policy(mut self, policy: crate::hooks::HookPolicy) -> Self {
         self.hook_policy = policy;
@@ -606,6 +635,8 @@ impl CtxBuilder {
                 external_http: self.external_http,
                 webhook_sender: self.webhook_sender,
                 hook_policy: self.hook_policy,
+                ssh_dialer: self.ssh_dialer,
+                mirror_policy: self.mirror_policy,
                 ldap: self.ldap,
                 smtp_auth: self.smtp_auth,
                 auth_caches: crate::auth_sources::Caches::default(),
