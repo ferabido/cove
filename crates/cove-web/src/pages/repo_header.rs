@@ -56,6 +56,10 @@ pub(crate) struct RepoHeader {
     pub(crate) issues_enabled: bool,
     /// The releases unit is on: the header shows its tab.
     pub(crate) releases_enabled: bool,
+    /// Actions are on: the header shows its tab and the pages exist.
+    pub(crate) actions_enabled: bool,
+    /// The id of the repository.
+    pub(crate) repo_id: cove_core::RepoId,
     /// The viewer writes the releases (set by the release pages only).
     pub(crate) releases_write: bool,
     /// The wiki unit is on: the header shows its tab.
@@ -102,6 +106,9 @@ pub(crate) async fn load(
     let repo = repos::get_repository(ctx, viewer.actor(), RepoRef::name(owner, name))
         .await
         .map_err(|error| failure(&error, path))?;
+    if active == "actions" && !repo.actions_enabled {
+        return Err(StatusCode::NOT_FOUND.into_response());
+    }
     let (label, class) = match repo.visibility {
         Visibility::Public => ("repo.visibility_public", "public"),
         Visibility::Internal => ("repo.visibility_internal", "internal"),
@@ -153,6 +160,8 @@ pub(crate) async fn load(
         pulls_enabled: repo.pull_requests_enabled,
         issues_enabled: repo.issues_enabled,
         releases_enabled: repo.releases_enabled,
+        actions_enabled: repo.actions_enabled,
+        repo_id: repo.id,
         releases_write: false,
         wiki_enabled: repo.wiki_enabled,
         can_admin: repo.permission >= RepoAccess::Admin && viewer.is_signed_in(),

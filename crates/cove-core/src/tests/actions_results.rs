@@ -502,7 +502,7 @@ async fn the_cache_has_a_size_limit_and_a_retention() {
     assert!(find("second").await);
     // Unused for longer than the retention: gone.
     j.s.f.t.clock.advance(Duration::from_secs(3 * 24 * 3600));
-    let (_, caches) = cleanup::run(ctx).await.unwrap();
+    let (_, caches, _) = cleanup::run(ctx).await.unwrap();
     assert_eq!(caches, 1);
     assert!(!find("second").await);
     // A reservation nobody wrote to is dropped too, after an hour.

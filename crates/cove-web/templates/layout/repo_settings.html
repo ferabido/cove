@@ -12,6 +12,7 @@
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators"{% if section == "collaborators" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("rs.collaborators") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/branches"{% if section == "branches" %} aria-current="page"{% endif %}>{{ m::icon("shield-check") }}{{ crate::i18n::t("rs.branches") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks"{% if section == "hooks" %} aria-current="page"{% endif %}>{{ m::icon("globe") }}{{ crate::i18n::t("rs.hooks") }}</a>
+<a href="/{{ repo.owner }}/{{ repo.name }}/settings/actions"{% if section == "actions" %} aria-current="page"{% endif %}>{{ m::icon("terminal") }}{{ crate::i18n::t("rs.actions") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/keys"{% if section == "keys" %} aria-current="page"{% endif %}>{{ m::icon("key-round") }}{{ crate::i18n::t("rs.keys") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors"{% if section == "mirrors" %} aria-current="page"{% endif %}>{{ m::icon("download") }}{{ crate::i18n::t("rs.mirrors") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/lfs"{% if section == "lfs" %} aria-current="page"{% endif %}>{{ m::icon("inbox") }}{{ crate::i18n::t("rs.lfs") }}</a>

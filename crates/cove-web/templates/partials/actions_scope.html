@@ -1,0 +1,50 @@
+{#- Secrets, variables and runners of one scope (E22.11). `scope` is a ScopeView; `shell.csrf` the token. -#}
+<section class="box box-body" id="action-secrets">
+<h2>{{ crate::i18n::t("actions_admin.secrets") }}</h2>
+<p class="muted">{{ crate::i18n::t("actions_admin.secrets_text") }}</p>
+{%- if scope.secrets.is_empty() %}<p class="muted" id="secrets-none">{{ crate::i18n::t("actions_admin.none") }}</p>{%- endif %}
+<ul class="list">
+{%- for item in scope.secrets %}
+<li class="cluster"><code>{{ item.name }}</code><span class="muted">{{ item.note }}</span>
+<form method="post" action="{{ scope.base }}/secrets/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="name" value="{{ item.name }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("actions_admin.delete") }}</button></form></li>
+{%- endfor %}
+</ul>
+<form class="form" method="post" action="{{ scope.base }}/secrets" id="secret-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label>{{ crate::i18n::t("actions_admin.name") }}<input class="input" name="name" maxlength="255" required></label>
+<label>{{ crate::i18n::t("actions_admin.value") }}<textarea class="input" name="value" rows="3" required></textarea></label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("actions_admin.save") }}</button></div>
+</form>
+</section>
+<section class="box box-body" id="action-variables">
+<h2>{{ crate::i18n::t("actions_admin.variables") }}</h2>
+{%- if scope.variables.is_empty() %}<p class="muted" id="variables-none">{{ crate::i18n::t("actions_admin.none") }}</p>{%- endif %}
+<ul class="list">
+{%- for item in scope.variables %}
+<li class="cluster"><code>{{ item.name }}</code><span class="mono">{{ item.note }}</span>
+<form method="post" action="{{ scope.base }}/variables/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="name" value="{{ item.name }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("actions_admin.delete") }}</button></form></li>
+{%- endfor %}
+</ul>
+<form class="form" method="post" action="{{ scope.base }}/variables" id="variable-form">
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<label>{{ crate::i18n::t("actions_admin.name") }}<input class="input" name="name" maxlength="255" required></label>
+<label>{{ crate::i18n::t("actions_admin.value") }}<textarea class="input" name="value" rows="2" required></textarea></label>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("actions_admin.save") }}</button></div>
+</form>
+</section>
+<section class="box box-body" id="action-runners">
+<h2>{{ crate::i18n::t("actions_admin.runners") }}</h2>
+{%- if scope.runners.is_empty() %}<p class="muted" id="runners-none">{{ crate::i18n::t("actions_admin.no_runners") }}</p>{%- endif %}
+<ul class="list">
+{%- for runner in scope.runners %}
+<li class="cluster" id="runner-{{ runner.id }}"><strong>{{ runner.name }}</strong> <span class="badge">{{ runner.status }}</span> <span class="muted">{{ runner.labels }}</span>
+<form method="post" action="{{ scope.base }}/runners/{{ runner.id }}/{% if runner.disabled %}enable{% else %}disable{% endif %}"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm" type="submit">{% if runner.disabled %}{{ crate::i18n::t("actions_admin.enable") }}{% else %}{{ crate::i18n::t("actions_admin.disable") }}{% endif %}</button></form>
+<form method="post" action="{{ scope.base }}/runners/{{ runner.id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-sm btn-danger" type="submit">{{ crate::i18n::t("actions_admin.delete") }}</button></form></li>
+{%- endfor %}
+</ul>
+{%- if let Some(token) = scope.new_token %}
+<div class="alert alert-success" role="status" id="new-token"><div>{{ crate::i18n::t("actions_admin.token_once") }} <code id="registration-token">{{ token }}</code></div></div>
+{%- endif %}
+<p class="muted">{% if scope.token_set %}{{ crate::i18n::t("actions_admin.token_exists") }}{% else %}{{ crate::i18n::t("actions_admin.token_none") }}{% endif %}</p>
+<form method="post" action="{{ scope.base }}/runners/token"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="reset-token">{{ crate::i18n::t("actions_admin.token_reset") }}</button></form>
+</section>

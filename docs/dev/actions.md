@@ -250,3 +250,40 @@ lists, ranges, steps, month and weekday names, `@daily` and friends (`Cron::pars
 than ten minutes late when the job sees it (the instance was down) is moved on, not run, and a cron entry
 the parser rejects never fires. Not supported: the `label` event (label definitions) and `workflow_run`;
 reusable workflows (`workflow_call`) are not expanded: a job with `uses:` is left out of the plan (open point).
+
+## Administration (E22.11)
+
+`actions/admin.rs` (switches, workflow list, usage, `resolve_scope`), `actions/settings.rs` (limits),
+`actions/cleanup.rs`, `cove-web/src/pages/actions_admin.rs`.
+
+- **Actions as a unit.** `repositories.actions_enabled` (migration 0168, default on) is switched with
+  `admin::set_repository_enabled` (those who change the repository's settings; it publishes
+  `RepositoryUpdated` with `actions_enabled`). With it off `start_runs` plans nothing (push, pull request,
+  schedule), `dispatch_workflow` and `rerun` answer `Conflict` `disabled`, the Actions tab is not shown and
+  the pages under `/{owner}/{repo}/actions` answer 404. It is not a `Unit` of the access rules: the
+  permission model is unchanged, so a repository's collaborators keep their rights.
+- **Single workflows.** `action_disabled_workflows`; `set_workflow_disabled` (settings access),
+  `list_workflows` (read access: file, name, events, dispatchable, disabled, problem).
+- **Usage.** `repository_usage` (runs, artifacts, cache) for readers, `instance_usage` with the ten
+  largest repositories for administrators.
+- **Retention.** `run_retention_days` (default 365, `settings`) deletes finished runs (with their jobs,
+  logs and artifact rows) that ended before the cutoff, at most 1000 per pass of `actions.cleanup`; the
+  objects follow through the attachment cleanup.
+- **Runners and their tokens per scope** are `actions::runners` (E22.1); `ScopeRef` names a scope as
+  an interface does (instance, owner by name, repository) and `resolve_scope` turns it into a
+  `RunnerScope` after the visibility check.
+- **Pages.** `/{owner}/{repo}/settings/actions`: the switch, usage, workflows (switch off, start by hand
+  with `name=value` inputs), secrets, variables, runners and the registration token (shown once on the
+  answer to its reset). `/-/admin/actions`: limits, instance usage, instance secrets, variables and runners.
+  Pages for the runners and secrets of an owner (user or organization) are not built; the MCP tools and the
+  REST routes serve that scope.
+
+## MCP toolset `actions` (E22.12)
+
+`cove-mcp/src/tools/actions.rs`; not on by default. Tools: `list_workflow_runs`, `get_workflow_run`
+(with `failed_jobs`), `get_job_log` (steps with state and line range, `failed_steps`; `tail`, `from`/`limit`
+or `search`; the text is one delimited block of `NUMBER: line`), `list_workflows`, `dispatch_workflow`,
+`cancel_workflow_run`, `rerun_workflow_run`, and `list`/`set`/`delete` for `action_secrets` and
+`action_variables` (scope: `repository`, `owner` or `instance`; the secret's value argument is marked
+`x-secret` and never returned). The scripted scenario in `crates/cove-mcp/tests/actions_tools.rs` pushes a
+workflow, lets a fake runner fail the second step and finds that step and its log lines through the tools.

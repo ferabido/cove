@@ -29,7 +29,7 @@ macro_rules! repo_columns {
     () => {
         "r.id, r.owner_id, u.name AS owner_name, u.kind AS owner_kind, u.visibility AS owner_visibility, \
          r.name, r.lower_name, r.description, r.website, r.visibility, r.default_branch, r.object_format, \
-         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.pull_requests_enabled, r.releases_enabled, r.wiki_enabled, r.is_template, r.size_limit_mb, r.created_at, r.updated_at, \
+         r.is_empty, r.git_size, r.is_archived, r.archived_at, r.issues_enabled, r.pull_requests_enabled, r.releases_enabled, r.actions_enabled, r.wiki_enabled, r.is_template, r.size_limit_mb, r.created_at, r.updated_at, \
          r.pushed_at, r.star_count, r.languages, r.is_fork, r.fork_parent_id, r.fork_network_id, \
          EXISTS (SELECT 1 FROM pull_mirrors pm WHERE pm.repository_id = r.id) AS is_mirror"
     };
@@ -105,6 +105,8 @@ pub struct RepoRow {
     pub pull_requests_enabled: bool,
     /// The releases unit is on (`0089_repository_features.sql`).
     pub releases_enabled: bool,
+    /// Actions are on (`0168_action_admin.sql`).
+    pub actions_enabled: bool,
     /// The wiki unit is on.
     pub wiki_enabled: bool,
     /// The repository is a template.
