@@ -11,6 +11,7 @@ mod issues;
 mod keys;
 mod mirrors;
 mod misc;
+mod more;
 mod oauth_apps;
 mod orgs;
 mod packages;
@@ -57,6 +58,7 @@ pub(crate) fn register(routes: &mut Routes) {
     activity::register(routes);
     social::register(routes);
     actions::register(routes);
+    more::register(routes);
 }
 
 /// A JSON response with a status.
