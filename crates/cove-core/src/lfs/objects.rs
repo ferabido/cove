@@ -188,7 +188,11 @@ impl ObjectUpload {
                 return Err(Error::conflict(lfs_codes::QUOTA_EXCEEDED));
             }
         }
-        files.object_store().put(&self.oid, &self.path).await.map_err(io_error)?;
+        files
+            .object_store()
+            .put(&self.oid, &self.path)
+            .await
+            .map_err(io_error)?;
         let now = uow.now();
         store::insert(
             uow.tx(),

@@ -36,6 +36,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
 | `social` | no | `get_contribution_heatmap`, `get_profile_readme`, `list_activity`, `get_repository_activity`, `set_activity_privacy`, `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`, `list_following`, `list_repository_topics`, `set_repository_topics`, `get_repository_insights`, `search_topics` | What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights. |
 | `pulls_advanced` | no | `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge`, `apply_suggestions`, `propose_change`, `set_maintainer_edits`, `get_merge_conflicts`, `resolve_conflicts`, `cherry_pick_commit`, `revert_commit`, `revert_pull_request`, `get_code_owners`, `request_code_owner_reviews` | Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts. |
+| `lfs` | no | `list_lfs_locks`, `unlock_lfs_file`, `get_lfs_usage`, `list_lfs_objects`, `delete_lfs_object` | Git LFS of a repository: the file locks (list, break a lock), and the stored large objects with their sizes and the quota. |
 
 ## Toolset `instance`: Instance
 
@@ -10036,3 +10037,135 @@ Result:
 | `users` | array of string | yes | The users that were asked. |
 
 Schemas: [`snapshots/request_code_owner_reviews.json`](../../crates/cove-mcp/snapshots/request_code_owner_reviews.json)
+
+## Toolset `lfs`: Git LFS
+
+Git LFS of a repository: the file locks (list, break a lock), and the stored large objects with their sizes and the quota.
+
+### `list_lfs_locks`: List the file locks of a repository
+
+List the Git LFS file locks of a repository: the locked path, who holds the lock and since when. A push that changes a locked path is refused unless the holder pushes. Needs read access to the repository's settings.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most locks on the page, 1 to 100; 100 when omitted. |
+| `path` | string | no | Only the lock on this path. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of LockView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_lfs_locks.json`](../../crates/cove-mcp/snapshots/list_lfs_locks.json)
+
+### `unlock_lfs_file`: Remove a file lock
+
+Remove a Git LFS file lock of a repository, whoever holds it (breaking somebody else's lock). The holder may push the file again afterwards and so may everyone else. Needs write access to the repository's settings.
+
+- Effect: destructive, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `lock` | string | yes | The id of the lock, from `list_lfs_locks`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The id of the lock. |
+| `locked_at` | string | yes | When it was locked (RFC 3339, UTC). |
+| `owner` | string | yes | The user who holds the lock; empty when the account is gone. |
+| `path` | string | yes | The locked path. |
+
+Schemas: [`snapshots/unlock_lfs_file.json`](../../crates/cove-mcp/snapshots/unlock_lfs_file.json)
+
+### `get_lfs_usage`: Show the Git LFS usage of a repository
+
+Show how many Git LFS objects and bytes a repository holds, with the quota and the largest object size this instance allows. Needs read access to the repository's settings.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `bytes` | integer | yes | Their size in bytes. |
+| `enabled` | boolean | yes | Whether this instance serves Git LFS. |
+| `objects` | integer | yes | How many objects. |
+| `max_object_bytes` | integer | no | The largest object in bytes; absent: unlimited. |
+| `quota_bytes` | integer | no | The quota of the repository in bytes; absent: unlimited. |
+
+Schemas: [`snapshots/get_lfs_usage.json`](../../crates/cove-mcp/snapshots/get_lfs_usage.json)
+
+### `list_lfs_objects`: List the Git LFS objects of a repository
+
+List the Git LFS objects a repository holds (oid and size), ordered by oid. A file that holds an LFS pointer is read as its real content by read_file when its object is listed here. Needs read access to the repository's settings.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most objects on the page, 1 to 100; 50 when omitted. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of ObjectView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_lfs_objects.json`](../../crates/cove-mcp/snapshots/list_lfs_objects.json)
+
+### `delete_lfs_object`: Delete a Git LFS object
+
+Remove a Git LFS object from a repository. A pointer in the history that names it can no longer be resolved to content; the object can be uploaded again. Needs write access to the repository's settings.
+
+- Effect: destructive
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `oid` | string | yes | The oid of the object, from `list_lfs_objects`. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_lfs_object.json`](../../crates/cove-mcp/snapshots/delete_lfs_object.json)
