@@ -4,6 +4,7 @@
 //! rows. Lists are keyset-paginated, newest first by `(created_at, id)`.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -36,8 +37,10 @@ pub struct ReleaseRow {
     /// The notes (Markdown, user content).
     pub body: String,
     /// A draft is not public and has no tag yet, maybe.
+    #[sqlx(try_from = "Flag")]
     pub is_draft: bool,
     /// Marked as a pre-release.
+    #[sqlx(try_from = "Flag")]
     pub is_prerelease: bool,
     /// Who made it.
     pub author_id: Option<UserId>,

@@ -7,6 +7,7 @@
 //! it (neighbours, renumbering) work on both.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{AssertSqlSafe, Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -46,6 +47,7 @@ pub struct ProjectRow {
     /// `none` or `basic_kanban`.
     pub template: String,
     /// Closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
     /// When it was closed.
     pub closed_at: Option<Timestamp>,
@@ -287,6 +289,7 @@ pub struct ColumnRow {
     /// The sort key inside the project.
     pub position: i64,
     /// The default column.
+    #[sqlx(try_from = "Flag")]
     pub is_default: bool,
     /// Creation time.
     pub created_at: Timestamp,
@@ -463,6 +466,7 @@ pub struct CardRow {
     /// Its title.
     pub title: String,
     /// Closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
 }
 

@@ -5,6 +5,7 @@
 //! `crate::watching`.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -115,10 +116,13 @@ pub struct EntryRow {
     /// The title (user content).
     pub title: String,
     /// The issue is closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
     /// Not read yet.
+    #[sqlx(try_from = "Flag")]
     pub unread: bool,
     /// Pinned by the user.
+    #[sqlx(try_from = "Flag")]
     pub pinned: bool,
     /// The kind of the latest event.
     pub kind: String,

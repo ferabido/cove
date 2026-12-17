@@ -173,9 +173,8 @@ pub async fn of_user<'e>(
     targets: &[Option<CommentId>],
     user: UserId,
 ) -> Result<Vec<(Option<CommentId>, String)>, StoreError> {
-    let mut query = QueryBuilder::<Db>::new(
-        "SELECT r.comment_id, r.reaction FROM issue_reactions r WHERE r.issue_id = ",
-    );
+    let mut query =
+        QueryBuilder::<Db>::new("SELECT r.comment_id, r.reaction FROM issue_reactions r WHERE r.issue_id = ");
     query.push_bind(issue);
     query.push(" AND r.user_id = ").push_bind(user);
     push_targets(&mut query, targets);

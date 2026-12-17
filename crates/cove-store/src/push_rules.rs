@@ -2,6 +2,7 @@
 //! `cove_core::push_rules`; this module stores and finds rows.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -29,6 +30,7 @@ pub struct PushRuleRow {
     /// The sentence for the client.
     pub message: String,
     /// Switched on.
+    #[sqlx(try_from = "Flag")]
     pub active: bool,
     /// Who made it.
     pub created_by: Option<UserId>,

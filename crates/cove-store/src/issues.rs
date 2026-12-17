@@ -7,6 +7,7 @@
 //! users they point at (`None` when the account is gone).
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -72,6 +73,7 @@ pub struct IssueRow {
     /// The author's display name.
     pub author_display_name: Option<String>,
     /// Closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
     /// When it was closed; `None` while open.
     pub closed_at: Option<Timestamp>,
@@ -94,6 +96,7 @@ pub struct IssueRow {
     /// The position among the pinned issues of the repository; `None`: not pinned.
     pub pin_position: Option<i64>,
     /// Locked: only collaborators may comment or react.
+    #[sqlx(try_from = "Flag")]
     pub is_locked: bool,
     /// Why it is locked (`off_topic`, `too_heated`, `resolved`, `spam`); `None`: no reason or not locked.
     pub lock_reason: Option<String>,
@@ -450,8 +453,7 @@ pub async fn list_timeline<'e>(
     executor: impl Executor<'e, Database = Db>,
     filter: &ListTimeline,
 ) -> Result<Vec<TimelineRow>, StoreError> {
-    let mut query =
-        QueryBuilder::<Db>::new(concat!("SELECT ", timeline_columns!(), " WHERE t.issue_id = "));
+    let mut query = QueryBuilder::<Db>::new(concat!("SELECT ", timeline_columns!(), " WHERE t.issue_id = "));
     query.push_bind(filter.issue_id);
     if let Some((at, id)) = filter.after {
         query
@@ -927,11 +929,11 @@ pub async fn count_by_state<'e>(
     query.push(LIST_FROM);
     push_filter(&mut query, filter, false);
     query.push(" GROUP BY i.is_closed");
-    let rows: Vec<(bool, i64)> = query.build_query_as().fetch_all(executor).await?;
+    let rows: Vec<(Flag, i64)> = query.build_query_as().fetch_all(executor).await?;
     let mut counts = (0, 0);
     for (closed, count) in rows {
         let count = u64::try_from(count).unwrap_or(0);
-        if closed {
+        if closed.0 {
             counts.1 = count;
         } else {
             counts.0 = count;

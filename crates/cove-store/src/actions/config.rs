@@ -2,8 +2,8 @@
 //!
 //! Both have the same shape; `Kind` picks the table. A secret's `value` is sealed by the caller.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use super::Scope;
 use crate::error::StoreError;

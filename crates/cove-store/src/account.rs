@@ -4,8 +4,9 @@
 //! The rules (who may delete, the grace period, what the export contains) live in `cove_core::users`;
 //! this module only stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -153,6 +154,7 @@ pub struct AuthoredIssue {
     /// The latest body.
     pub body: String,
     /// Whether it is closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
     /// When it was opened.
     pub created_at: Timestamp,

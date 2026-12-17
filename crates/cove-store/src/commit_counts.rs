@@ -3,8 +3,8 @@
 //! most [`MAX_ROWS`] rows; an insert deletes the oldest ones above that. What a count means is decided in
 //! `cove-core` (`code::history`); this module stores numbers.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;

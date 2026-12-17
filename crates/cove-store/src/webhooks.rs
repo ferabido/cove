@@ -4,6 +4,7 @@
 //! module stores and finds rows. Secrets arrive and leave sealed: the store never sees a plain secret.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -36,12 +37,14 @@ pub struct HookRow {
     /// The sealed Authorization header value; empty: none.
     pub authorization_header: String,
     /// Every event.
+    #[sqlx(try_from = "Flag")]
     pub send_everything: bool,
     /// The chosen events, comma separated.
     pub events: String,
     /// The branch filter glob; empty: all branches.
     pub branch_filter: String,
     /// Switched on.
+    #[sqlx(try_from = "Flag")]
     pub active: bool,
     /// Who made it.
     pub created_by: Option<UserId>,
@@ -271,6 +274,7 @@ pub struct DeliveryRow {
     /// The delivery this one repeats.
     pub redelivery_of: Option<DeliveryId>,
     /// A test delivery.
+    #[sqlx(try_from = "Flag")]
     pub is_test: bool,
     /// `pending`, `succeeded` or `failed`.
     pub state: String,

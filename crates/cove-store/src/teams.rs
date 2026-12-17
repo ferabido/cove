@@ -7,6 +7,7 @@
 //! team grants is read by the macros of `grants.rs`; the rules are in `cove_core::teams`.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -52,8 +53,10 @@ pub struct TeamRow {
     /// The access to the wiki unit.
     pub unit_wiki: i64,
     /// It covers every repository of the organization (else those of its list).
+    #[sqlx(try_from = "Flag")]
     pub includes_all_repositories: bool,
     /// Its members may create repositories owned by the organization.
+    #[sqlx(try_from = "Flag")]
     pub can_create_repositories: bool,
     /// Creation time.
     pub created_at: Timestamp,

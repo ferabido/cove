@@ -4,8 +4,9 @@
 //! `cove_core::mirrors`; this module stores and finds rows. Secrets arrive and leave sealed: the store never
 //! sees a plain password or private key.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;
@@ -33,6 +34,7 @@ pub struct PullMirrorRow {
     /// Seconds between synchronisations.
     pub interval_seconds: i64,
     /// Synchronised on schedule.
+    #[sqlx(try_from = "Flag")]
     pub enabled: bool,
     /// When the next synchronisation is due.
     pub next_sync_at: Timestamp,
@@ -219,6 +221,7 @@ pub struct PushMirrorRow {
     /// The host key fingerprint seen at the first connection; empty: not seen yet.
     pub ssh_host_key: String,
     /// Pushed after every push to the repository.
+    #[sqlx(try_from = "Flag")]
     pub sync_on_push: bool,
     /// The repository's references changed at this time and the mirror has not been pushed since.
     pub dirty_since: Option<Timestamp>,

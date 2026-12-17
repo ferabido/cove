@@ -241,9 +241,8 @@ pub async fn heatmap<'e>(
     executor: impl Executor<'e, Database = Db>,
     read: &Read<'_>,
 ) -> Result<Vec<DayRow>, StoreError> {
-    let mut query = QueryBuilder::<Db>::new(
-        "SELECT (a.created_at / 86400000) * 86400 AS day, COUNT(*) AS contributions",
-    );
+    let mut query =
+        QueryBuilder::<Db>::new("SELECT (a.created_at / 86400000) * 86400 AS day, COUNT(*) AS contributions");
     query.push(FROM).push(" WHERE 1 = 1");
     push_filter(&mut query, read);
     query.push(" GROUP BY day ORDER BY day");

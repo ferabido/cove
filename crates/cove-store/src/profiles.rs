@@ -3,8 +3,8 @@
 //! A user without a row has the defaults; the rules (lengths, languages, the avatar's form) are in
 //! `cove-core`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;

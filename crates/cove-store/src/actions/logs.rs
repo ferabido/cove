@@ -1,7 +1,7 @@
 //! The table `action_task_logs` (migration `0143`): the lines of a task's log.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::ActionTaskId;

@@ -4,6 +4,7 @@
 //! token value is never seen here: only its hash and lookup prefix.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -29,9 +30,11 @@ pub struct TokenRow {
     /// The scopes in their text form.
     pub scopes: String,
     /// Whether the token may only read.
+    #[sqlx(try_from = "Flag")]
     pub read_only: bool,
     /// Whether the token is restricted to the repositories of `access_token_repositories`. A restricted
     /// token with no row left admits no repository.
+    #[sqlx(try_from = "Flag")]
     pub restricted: bool,
     /// When it expires; `None` never.
     pub expires_at: Option<Timestamp>,
@@ -167,6 +170,7 @@ pub struct Candidate {
     /// The lowercase hex SHA-256 of the value.
     pub token_hash: String,
     /// Whether the owner is an administrator.
+    #[sqlx(try_from = "Flag")]
     pub owner_is_admin: bool,
     /// The owner's state (`active` or `disabled`).
     pub owner_state: String,
@@ -283,6 +287,7 @@ pub struct RestrictedHolder {
     /// The user.
     pub user_id: UserId,
     /// Whether the user is an administrator.
+    #[sqlx(try_from = "Flag")]
     pub is_admin: bool,
     /// How many of the user's tokens are restricted to the repository.
     pub tokens: i64,

@@ -2,8 +2,9 @@
 //! `0042_issue_dependencies.sql`). Rules (who may, cycles refused, the closing rule) live in
 //! `cove-core`; this module stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};
@@ -28,6 +29,7 @@ pub struct DependencyRow {
     /// The title.
     pub title: String,
     /// Closed.
+    #[sqlx(try_from = "Flag")]
     pub is_closed: bool,
 }
 
@@ -176,10 +178,13 @@ pub async fn delete(tx: &mut WriteTx, issue: IssueId, blocker: IssueId) -> Resul
 #[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::FromRow)]
 pub struct SettingsRow {
     /// An issue with open blockers cannot be closed.
+    #[sqlx(try_from = "Flag")]
     pub block_close_with_open_blockers: bool,
     /// Time tracking is on.
+    #[sqlx(try_from = "Flag")]
     pub time_tracking_enabled: bool,
     /// Only writers of the issues unit track time.
+    #[sqlx(try_from = "Flag")]
     pub time_tracking_writers_only: bool,
 }
 

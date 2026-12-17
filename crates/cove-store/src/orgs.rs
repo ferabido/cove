@@ -8,6 +8,7 @@
 //! what one user (the viewer) holds on the organization: owning it, being a member.
 
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -53,8 +54,10 @@ pub struct OrgRow {
     /// Time of the last change.
     pub updated_at: Timestamp,
     /// The viewer owns it.
+    #[sqlx(try_from = "Flag")]
     pub viewer_owner: bool,
     /// The viewer is a member (in one of its teams).
+    #[sqlx(try_from = "Flag")]
     pub viewer_member: bool,
 }
 
@@ -237,10 +240,13 @@ pub async fn is_owner<'e>(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, sqlx::FromRow)]
 pub struct Membership {
     /// They own it.
+    #[sqlx(try_from = "Flag")]
     pub owner: bool,
     /// They are a member (in one of its teams).
+    #[sqlx(try_from = "Flag")]
     pub member: bool,
     /// One of their teams may create repositories owned by it (the owners team may).
+    #[sqlx(try_from = "Flag")]
     pub may_create: bool,
 }
 
@@ -402,8 +408,10 @@ pub struct OrgMemberRow {
     /// Their display name.
     pub display_name: String,
     /// Everyone who sees the organization may see the membership.
+    #[sqlx(try_from = "Flag")]
     pub is_public: bool,
     /// They own the organization.
+    #[sqlx(try_from = "Flag")]
     pub is_owner: bool,
     /// When they became a member.
     pub created_at: Timestamp,

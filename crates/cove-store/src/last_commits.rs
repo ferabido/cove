@@ -3,8 +3,8 @@
 //! the least recently used rows. What the maps mean is decided in `cove-core` (`last_commits`); this module
 //! stores and finds opaque `entries` text. Deleting a repository drops its rows (foreign key).
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::RepoId;

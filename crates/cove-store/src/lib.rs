@@ -29,6 +29,7 @@ pub(crate) mod db;
 pub mod discovery;
 mod error;
 pub mod feed;
+mod flag;
 pub mod follows;
 pub mod forge_migrate;
 pub mod forks;
@@ -92,6 +93,7 @@ pub mod webhooks;
 
 pub use count::{QueryCounter, background, count_queries, propagate_query_scope};
 pub use error::StoreError;
+pub use flag::{Flag, OptFlag, flag};
 pub use id::Id;
 pub use migrate::MigrationReport;
 pub use store::{ReadTx, Reader, Store, StoreOptions, WriteTx};

@@ -3,8 +3,9 @@
 //! Rules of protected branches and tags per repository and who may push or merge. What the rules mean is
 //! in `cove_core::protection`; this module stores and finds rows.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{ProtectionRuleId, RepoId, TeamId, UserId};
@@ -31,30 +32,41 @@ pub struct RuleRow {
     /// The glob.
     pub pattern: String,
     /// Only the push list pushes directly.
+    #[sqlx(try_from = "Flag")]
     pub restrict_push: bool,
     /// Changes arrive through pull requests only.
+    #[sqlx(try_from = "Flag")]
     pub require_pull_request: bool,
     /// Force pushes are allowed.
+    #[sqlx(try_from = "Flag")]
     pub allow_force_push: bool,
     /// Deleting is allowed.
+    #[sqlx(try_from = "Flag")]
     pub allow_deletion: bool,
     /// Approvals a merge needs.
     pub required_approvals: i64,
     /// Approvals about an earlier head do not count.
+    #[sqlx(try_from = "Flag")]
     pub dismiss_stale_approvals: bool,
     /// A live change request blocks the merge.
+    #[sqlx(try_from = "Flag")]
     pub block_on_changes_requested: bool,
     /// Only the merge list merges.
+    #[sqlx(try_from = "Flag")]
     pub restrict_merge: bool,
     /// The required status contexts, one pattern per line.
     pub required_contexts: String,
     /// The head must contain the base tip.
+    #[sqlx(try_from = "Flag")]
     pub require_up_to_date: bool,
     /// Administrators are bound as well.
+    #[sqlx(try_from = "Flag")]
     pub enforce_admins: bool,
     /// Every group of code owners that covers a changed file must approve (E11.29).
+    #[sqlx(try_from = "Flag")]
     pub require_code_owner_reviews: bool,
     /// Every new commit of a push needs a verified signature (E20.7).
+    #[sqlx(try_from = "Flag")]
     pub require_signed_commits: bool,
     /// Who made it.
     pub created_by: Option<UserId>,

@@ -2,8 +2,9 @@
 //!
 //! The rows only. When a schedule is due and what a merge needs is decided in `cove_core::pulls`.
 
-use sqlx::Executor;
 use crate::db::Db;
+use crate::flag::Flag;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{IssueId, RepoId, UserId};
@@ -24,8 +25,10 @@ pub struct AutoMergeRow {
     /// The body of the merge commit.
     pub message: Option<String>,
     /// Delete the head branch with the merge.
+    #[sqlx(try_from = "Flag")]
     pub delete_branch: bool,
     /// A push to the head does not cancel the schedule.
+    #[sqlx(try_from = "Flag")]
     pub keep_on_push: bool,
     /// The head the schedule was made for.
     pub head_commit: String,

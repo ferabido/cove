@@ -4,8 +4,8 @@
 //! counts once. Which stars a viewer may see is decided in `cove-core` and passed in as [`Visible`];
 //! this module only turns it into SQL.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::{RepoId, UserId};
@@ -74,10 +74,7 @@ pub async fn is_starred<'e>(
 }
 
 /// The star count of `repo`, as the counter holds it.
-pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Db>,
-    repo: RepoId,
-) -> Result<i64, StoreError> {
+pub async fn count<'e>(executor: impl Executor<'e, Database = Db>, repo: RepoId) -> Result<i64, StoreError> {
     let count = sqlx::query_scalar("SELECT star_count FROM repositories WHERE id = $1")
         .bind(repo)
         .fetch_optional(executor)
