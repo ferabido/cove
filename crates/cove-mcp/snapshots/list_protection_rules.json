@@ -182,6 +182,10 @@
             "description": "Changes arrive through pull requests.",
             "type": "boolean"
           },
+          "require_signed_commits": {
+            "description": "New commits of a push need a verified signature.",
+            "type": "boolean"
+          },
           "require_up_to_date": {
             "description": "The head must contain the base tip.",
             "type": "boolean"
@@ -227,6 +231,7 @@
           "require_up_to_date",
           "enforce_admins",
           "require_code_owner_reviews",
+          "require_signed_commits",
           "push_allow",
           "merge_allow",
           "created_at",

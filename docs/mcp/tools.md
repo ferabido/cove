@@ -12,7 +12,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | Toolset | Default | Tools | Description |
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
-| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
+| `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `add_signing_key`, `list_signing_keys`, `delete_signing_key`, `get_signing_settings`, `update_signing_settings`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
 | `repositories` | yes | `create_repository`, `generate_repository_from_template`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository`, `fork_repository`, `list_forks`, `sync_fork` | Repositories: list, look up, create, change and delete them. |
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
@@ -31,7 +31,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
 | `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
-| `protection` | no | `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
+| `protection` | no | `verify_signatures`, `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
 | `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
 | `social` | no | `get_contribution_heatmap`, `get_profile_readme`, `list_activity`, `get_repository_activity`, `set_activity_privacy`, `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`, `list_following`, `list_repository_topics`, `set_repository_topics`, `get_repository_insights`, `search_topics` | What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights. |
@@ -669,6 +669,141 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/delete_ssh_key.json`](../../crates/cove-mcp/snapshots/delete_ssh_key.json)
+
+### `add_signing_key`: Add a signing key
+
+Register a public key that signs your commits and tags: an armored OpenPGP public key block (`-----BEGIN PGP PUBLIC KEY BLOCK-----`) or one SSH public key line, or `ssh_key`: the id of a key of your SSH key store (list_ssh_keys) to mark for signing. Never a secret key (refused as secret_key). The addresses of an OpenPGP key's user IDs are checked against your verified e-mail addresses. Adding a key you registered already refreshes it (a new expiry date or a revocation takes effect). A key can belong to one account only (conflict key_taken).
+
+- Effect: writes, idempotent
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `key` | string | no | An armored OpenPGP public key block, or one SSH public key line. Give this or `ssh_key`. |
+| `ssh_key` | integer | no | The id of a key of your SSH key store to mark for signing. |
+| `title` | string | no | The title, at most 100 characters; default the primary user ID or the comment of the key line. |
+| `user` | integer or string | no | The owner: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `addresses` | array of AddressView | yes | The addresses of an OpenPGP key's user IDs. |
+| `bits` | integer | yes | The size in bits. |
+| `created_at` | string | yes | When it was added (RFC 3339, UTC). |
+| `fingerprint` | string | yes | The fingerprint. |
+| `id` | integer | yes | The stable id. |
+| `key_type` | string | yes | The key type. |
+| `kind` | string | yes | `openpgp` or `ssh`. |
+| `title` | Untrusted | yes | The title (user content). |
+| `user_id` | integer | yes | The owner's user id. |
+| `ssh_key` | integer | no | The id of the SSH key store key this was marked from. |
+
+Schemas: [`snapshots/add_signing_key.json`](../../crates/cove-mcp/snapshots/add_signing_key.json)
+
+### `list_signing_keys`: List signing keys
+
+List signing keys (OpenPGP and SSH), oldest first: your own, or another user's as an administrator. Shows fingerprint, type and the addresses of the user IDs with whether each is verified.
+
+- Effect: read-only
+- Token scopes: `read:user` or `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most keys on the page, 1 to 100; 50 when omitted. |
+| `user` | integer or string | no | Whose keys: a user name or id. Administrators only; default yourself. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of SigningKeyView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_signing_keys.json`](../../crates/cove-mcp/snapshots/list_signing_keys.json)
+
+### `delete_signing_key`: Delete a signing key
+
+Delete a signing key by id: signatures made with it stop verifying at once. Give confirm with the key's fingerprint. The key can be added again.
+
+- Effect: destructive
+- Token scopes: `write:user` or `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The key's fingerprint, to confirm which key is deleted. A wrong value changes nothing. |
+| `key` | integer | yes | The key's id, from list_signing_keys. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted key. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_signing_key.json`](../../crates/cove-mcp/snapshots/delete_signing_key.json)
+
+### `get_signing_settings`: Get the signing settings
+
+Show the trust model (collaborator or committer) and the rule for signing the commits the instance creates (never, always, verified_users), with the instance's public signing key. Administrators only.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+(none)
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `allowed_signers` | string | yes | A line for git's `gpg.ssh.allowedSignersFile`. |
+| `instance_fingerprint` | string | yes | Its SHA-256 fingerprint. |
+| `instance_public_key` | string | yes | The instance's public signing key line (made on first use). |
+| `instance_rule` | `"never"` or `"always"` or `"verified_users"` | yes | The rule for the instance's own signatures. |
+| `trust_model` | `"collaborator"` or `"committer"` | yes | The trust model. |
+
+Schemas: [`snapshots/get_signing_settings.json`](../../crates/cove-mcp/snapshots/get_signing_settings.json)
+
+### `update_signing_settings`: Change the signing settings
+
+Set the trust model (`collaborator`: a valid signature of any registered key of an active user; `committer`: the committer's address must also be a verified address of the key's owner) and/or the rule for the commits the instance creates (`never`, `always`, `verified_users`: only for users with a verified address). The instance key is made on first use; its public part is in get_signing_settings. Administrators only.
+
+- Effect: writes, idempotent
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `instance_rule` | `"never"` or `"always"` or `"verified_users"` | no | `never`, `always` or `verified_users`. |
+| `trust_model` | `"collaborator"` or `"committer"` | no | `collaborator` or `committer`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `allowed_signers` | string | yes | A line for git's `gpg.ssh.allowedSignersFile`. |
+| `instance_fingerprint` | string | yes | Its SHA-256 fingerprint. |
+| `instance_public_key` | string | yes | The instance's public signing key line (made on first use). |
+| `instance_rule` | `"never"` or `"always"` or `"verified_users"` | yes | The rule for the instance's own signatures. |
+| `trust_model` | `"collaborator"` or `"committer"` | yes | The trust model. |
+
+Schemas: [`snapshots/update_signing_settings.json`](../../crates/cove-mcp/snapshots/update_signing_settings.json)
 
 ### `list_security_log`: List your security log
 
@@ -1514,6 +1649,7 @@ Result:
 | `committed_at` | string | no | When it was committed (RFC 3339, UTC). |
 | `containing` | array of RefView | no | The branches and tags that contain the commit, when asked for. |
 | `containing_incomplete` | boolean | no | The list of `containing` stopped at a limit; more may exist. |
+| `signature` | SignatureView | no | Whether the commit is signed and the signature verified (see verify_signatures). |
 | `status` | string | no | The combined commit status: `pending`, `success` or `failure`; absent when nothing was reported. |
 
 Schemas: [`snapshots/get_commit.json`](../../crates/cove-mcp/snapshots/get_commit.json)
@@ -8185,6 +8321,29 @@ Schemas: [`snapshots/get_event_feed.json`](../../crates/cove-mcp/snapshots/get_e
 
 Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused.
 
+### `verify_signatures`: Verify signatures
+
+Check the signatures of commits (and annotated tags) of a repository against the registered signing keys, in-process. Give object ids (commit ids or tag object ids, at most 100). Each result says verified, unverified or unsigned and why (reason: valid, instance_key, unknown_key, bad_signature, expired_key, revoked_key, email_mismatch, ...). get_commit shows the same for one commit.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `objects` | array of string | yes | Commit ids or annotated-tag object ids (full hexadecimal), 1 to 100. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `results` | array of SignatureView | yes | One result per object that is a commit or a tag, in the order asked. |
+
+Schemas: [`snapshots/verify_signatures.json`](../../crates/cove-mcp/snapshots/verify_signatures.json)
+
 ### `list_protection_rules`: List protection rules
 
 List the protection rules of a repository's branches and tags, oldest first, one page at a time, with who may push and merge. Needs administrator access to the repository. When several rules match a name the most specific governs: a pattern without wildcards, then the longer literal part, then the older rule.
@@ -8236,6 +8395,7 @@ Arguments:
 | `push_allow` | ListArg | no | Who may push directly (a tag rule: who may change the tags). |
 | `require_code_owner_reviews` | boolean | no | Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge. |
 | `require_pull_request` | boolean | no | Changes arrive through pull requests; direct pushes only for `push_allow`. |
+| `require_signed_commits` | boolean | no | Every new commit of a push must carry a verified signature (branch rules; see add_signing_key). Checked when the push arrives; pushes with unsigned or unverified commits are refused (signed_commits_required). |
 | `require_up_to_date` | boolean | no | The head must contain the tip of the base branch. |
 | `required_approvals` | integer | no | Approvals of reviewers who may write that a merge needs, 0 to 20. |
 | `required_contexts` | array of string | no | Patterns of status contexts that must be successful on the head commit (`ci/*`). |
@@ -8259,6 +8419,7 @@ Result:
 | `push_allow` | AllowedView | yes | Who may push directly. |
 | `require_code_owner_reviews` | boolean | yes | Code owners must approve before a merge. |
 | `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
+| `require_signed_commits` | boolean | yes | New commits of a push need a verified signature. |
 | `require_up_to_date` | boolean | yes | The head must contain the base tip. |
 | `required_approvals` | integer | yes | Approvals a merge needs. |
 | `required_contexts` | array of Untrusted | yes | The patterns of the required status contexts (user content). |
@@ -8292,6 +8453,7 @@ Arguments:
 | `push_allow` | ListArg | no | Replaces the push list. |
 | `require_code_owner_reviews` | boolean | no | See create_protection_rule. |
 | `require_pull_request` | boolean | no | See create_protection_rule. |
+| `require_signed_commits` | boolean | no |  |
 | `require_up_to_date` | boolean | no | See create_protection_rule. |
 | `required_approvals` | integer | no | See create_protection_rule. |
 | `required_contexts` | array of string | no | Replaces the required contexts. |
@@ -8315,6 +8477,7 @@ Result:
 | `push_allow` | AllowedView | yes | Who may push directly. |
 | `require_code_owner_reviews` | boolean | yes | Code owners must approve before a merge. |
 | `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
+| `require_signed_commits` | boolean | yes | New commits of a push need a verified signature. |
 | `require_up_to_date` | boolean | yes | The head must contain the base tip. |
 | `required_approvals` | integer | yes | Approvals a merge needs. |
 | `required_contexts` | array of Untrusted | yes | The patterns of the required status contexts (user content). |
