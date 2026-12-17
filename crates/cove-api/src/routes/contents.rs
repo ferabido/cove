@@ -46,6 +46,60 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.put("/repos/{owner}/{repo}/contents/{filepath}", update_file);
     routes.delete("/repos/{owner}/{repo}/contents/{filepath}", delete_file);
     routes.get("/repos/{owner}/{repo}/raw/{filepath}", raw);
+    // The server resolves LFS pointers in `raw` already, so `media` is the same answer.
+    routes.get("/repos/{owner}/{repo}/media/{filepath}", raw);
+    routes.get("/repos/{owner}/{repo}/file-contents", get_files);
+    routes.post("/repos/{owner}/{repo}/file-contents", post_files);
+}
+
+/// The most files one `file-contents` request asks for.
+const MAX_FILES: usize = 100;
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct GetFilesOptions {
+    files: Vec<String>,
+}
+
+async fn files_of(api: &Api, actor: &Actor, owner: &str, repo: &str, rev: Option<&str>, options: GetFilesOptions) -> ApiResult {
+    if options.files.len() > MAX_FILES {
+        return Err(ApiError::invalid("files", "too_many"));
+    }
+    let mut out = Vec::new();
+    for path in &options.files {
+        match contents_value(api, actor, owner, repo, path, rev).await {
+            Ok(Value::Array(_)) => {}
+            Ok(value) => out.push(value),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(super::json(&out))
+}
+
+/// `GET /repos/{owner}/{repo}/file-contents?body={"files":[...]}`: the metadata and content of several files.
+async fn get_files(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo)): Path<(String, String)>,
+    params: Params,
+) -> ApiResult {
+    let options: GetFilesOptions = match params.get("body") {
+        Some(text) => json_body(text.as_bytes())?,
+        None => GetFilesOptions::default(),
+    };
+    files_of(&api, &actor, &owner, &repo, params.get("ref"), options).await
+}
+
+/// `POST /repos/{owner}/{repo}/file-contents`: the same with the list in the body.
+async fn post_files(
+    State(api): State<Api>,
+    Caller(actor): Caller,
+    Path((owner, repo)): Path<(String, String)>,
+    params: Params,
+    body: bytes::Bytes,
+) -> ApiResult {
+    let options: GetFilesOptions = json_body(&body)?;
+    files_of(&api, &actor, &owner, &repo, params.get("ref"), options).await
 }
 
 /// How a revision is named in links: `src/branch/main`, `src/tag/v1`, `src/commit/<sha>`.
@@ -188,6 +242,17 @@ async fn contents(
     path: &str,
     rev: Option<&str>,
 ) -> ApiResult {
+    Ok(super::json(&contents_value(api, actor, owner, repo, path, rev).await?))
+}
+
+async fn contents_value(
+    api: &Api,
+    actor: &Actor,
+    owner: &str,
+    repo: &str,
+    path: &str,
+    rev: Option<&str>,
+) -> ApiResult<Value> {
     let target = repo_ref(owner.to_owned(), repo.to_owned());
     let urls = Urls::new(api);
     let repo_path = format!("{owner}/{repo}");
@@ -236,7 +301,7 @@ async fn contents(
                 _ => break,
             }
         }
-        return Ok(super::json(&out));
+        return Ok(Value::Array(out));
     }
     let content = if stat.kind != EntryKind::Symlink
         && stat.kind != EntryKind::Submodule
@@ -257,7 +322,7 @@ async fn contents(
         last_commit: last.as_ref().map(|(id, time)| (id.as_str(), *time)),
         content,
     };
-    Ok(super::json(&contents_json(&urls, &repo_path, &anchor, &entry)))
+    Ok(contents_json(&urls, &repo_path, &anchor, &entry))
 }
 
 /// The last commit that changed the path, when it can be found.

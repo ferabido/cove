@@ -213,7 +213,14 @@ async fn update_branch(
             expected_tip: None,
         },
     )
-    .await?;
+    .await
+    .map_err(|error| match &error {
+        // The branch to rename does not exist.
+        Error::Invalid { fields } if fields.iter().any(|f| f.field == "name" && f.code == "unknown") => {
+            ApiError::not_found()
+        }
+        _ => error.into(),
+    })?;
     Ok(no_content())
 }
 

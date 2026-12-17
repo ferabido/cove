@@ -287,10 +287,11 @@ struct EditRepoOption {
     default_branch: Option<String>,
     private: Option<bool>,
     archived: Option<bool>,
+    template: Option<bool>,
 }
 
-/// `PATCH /repos/{owner}/{repo}`: name, description, website, default branch, visibility and the archive.
-/// The other settings of Gitea's options (merge styles, units, mirrors, templates) are not applied.
+/// `PATCH /repos/{owner}/{repo}`: name, description, website, default branch, visibility, the archive and
+/// the template flag. The other settings of Gitea's options (merge styles, units, mirrors) are not applied.
 async fn edit(
     State(api): State<Api>,
     Caller(actor): Caller,
@@ -337,6 +338,18 @@ async fn edit(
             )
             .await?;
         }
+    }
+    if let Some(template) = input.template {
+        repos::update_repository_features(
+            ctx,
+            &actor,
+            RepoRef::Id(current.id),
+            repos::UpdateRepositoryFeatures {
+                is_template: Some(template),
+                ..Default::default()
+            },
+        )
+        .await?;
     }
     match input.archived {
         Some(true) => current = repos::archive_repository(ctx, &actor, by_id).await?,
