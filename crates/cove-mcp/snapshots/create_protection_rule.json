@@ -152,6 +152,11 @@
         "description": "Changes arrive through pull requests; direct pushes only for `push_allow`.",
         "type": "boolean"
       },
+      "require_signed_commits": {
+        "default": false,
+        "description": "Every new commit of a push must carry a verified signature (branch rules; see add_signing_key). Checked when the push arrives; pushes with unsigned or unverified commits are refused (signed_commits_required).",
+        "type": "boolean"
+      },
       "require_up_to_date": {
         "default": false,
         "description": "The head must contain the tip of the base branch.",
@@ -320,6 +325,10 @@
         "description": "Changes arrive through pull requests.",
         "type": "boolean"
       },
+      "require_signed_commits": {
+        "description": "New commits of a push need a verified signature.",
+        "type": "boolean"
+      },
       "require_up_to_date": {
         "description": "The head must contain the base tip.",
         "type": "boolean"
@@ -365,6 +374,7 @@
       "require_up_to_date",
       "enforce_admins",
       "require_code_owner_reviews",
+      "require_signed_commits",
       "push_allow",
       "merge_allow",
       "created_at",

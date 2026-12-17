@@ -1,5 +1,5 @@
 //! The signing tools (E20.4 to E20.7): users register OpenPGP and SSH signing keys (`users` toolset),
-//! `verify_signatures` reports whether commits and tags are signed with a registered key (`code`),
+//! `verify_signatures` reports whether commits and tags are signed with a registered key (`protection`, off by default),
 //! administrators read and change the trust model and the instance's own signing (`users`).
 //!
 //! Public keys only: a secret key is refused. Titles and logins are user content and come back as
@@ -75,7 +75,7 @@ pub const VERIFY_SIGNATURES: ToolSpec = ToolSpec {
     name: "verify_signatures",
     title: "Verify signatures",
     description: "Check the signatures of commits (and annotated tags) of a repository against the registered signing keys, in-process. Give object ids (commit ids or tag object ids, at most 100). Each result says verified, unverified or unsigned and why (reason: valid, instance_key, unknown_key, bad_signature, expired_key, revoked_key, email_mismatch, ...). get_commit shows the same for one commit.",
-    toolset: "code",
+    toolset: "protection",
     effect: Effect::Read,
     open_world: false,
     scopes: REPO_READ,
