@@ -17,7 +17,7 @@ in the services; the API maps their errors to HTTP.
 | `paging.rs` | `PageCx`: page and limit, Link and `X-Total-Count` |
 | `model.rs` | Gitea's JSON shapes (`User`, `Repository`, time rules) |
 | `openapi.rs` | The generated description and the viewer |
-| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching), social (activity feeds, heatmap, following, topics) |
+| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching), social (activity feeds, heatmap, following, topics), more (E09.16: languages, issue timeline, `/user/emails`, `/settings/*`) |
 | `gitea/` | The vendored description (MIT, pinned) |
 
 To add an operation: register it in a module of `routes/` with the path template of Gitea's description
@@ -173,3 +173,15 @@ Deliberate differences and gaps:
 - A user has one stopwatch, so `/user/stopwatches` lists at most one.
 - The pin limit (3) counts issues and pull requests together, so `new_pin_allowed` reports one value for both.
 - Not done: `/repos/{owner}/{repo}/times`, `/times/{user}`, `/user/times` and `/issue_config/validate`.
+
+## Remaining surface (E09.16)
+
+The README block counts the operations of Gitea's description that are missing. `NOT_APPLICABLE` in the
+contract test lists what is left out on purpose, with the reason (ActivityPub: ADR 0010; git hook scripts:
+push rules, E06.13). First group done in `routes/more.rs`: repository languages, the issue timeline,
+`/user/emails`, `/settings/{ui,repository,attachment}`. **Still missing** (most used first): comment
+operations on `/repos/{o}/{r}/issues/comments`, `DELETE issues/{index}`, `compare/{basehead}`, tag protections,
+`/repos/{o}/{r}/teams`, `/user/blocks`, `/user/hooks`, GPG keys, `/user/teams`, `/markdown` and `/markup`
+(needs the markup renderer behind a service in `cove-core`: the interfaces may not depend on `cove-markup`),
+`/orgs/{org}` extras, `/admin/*` extras and the Actions variable and secret operations under
+`/repos/{o}/{r}/actions` and `/user/actions`.

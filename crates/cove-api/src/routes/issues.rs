@@ -84,7 +84,7 @@ pub(crate) fn issue_user(urls: &Urls, user: &IssueUser) -> GUser {
     GUser::named(urls, user.id, &user.name, &user.display_name)
 }
 
-fn author_json(urls: &Urls, user: Option<&IssueUser>) -> Value {
+pub(crate) fn author_json(urls: &Urls, user: Option<&IssueUser>) -> Value {
     match user {
         Some(user) => json!(issue_user(urls, user)),
         // The account is gone: Gitea shows the ghost user.

@@ -205,6 +205,11 @@ impl Ctx {
         &self.inner.ui
     }
 
+    /// The largest upload in MiB (`limits.max_upload_size_mb`); 0: no limit.
+    pub fn max_upload_size_mb(&self) -> u64 {
+        self.instance().max_upload_size_mb
+    }
+
     /// Whether the instance sends e-mail (`mail.enabled`). Without it nothing is queued and the pages for
     /// password reset and address verification are not offered.
     pub fn mail_enabled(&self) -> bool {

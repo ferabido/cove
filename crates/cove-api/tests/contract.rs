@@ -17,6 +17,8 @@ mod extras;
 mod issues;
 #[path = "contract/mirrors.rs"]
 mod mirrors;
+#[path = "contract/more.rs"]
+mod more;
 #[path = "contract/orgs.rs"]
 mod orgs;
 #[path = "contract/packages.rs"]
@@ -40,10 +42,16 @@ use support::{Auth, World, body};
 
 /// Operations of Gitea's description that rgit-cove does not implement on purpose: the reason, by path
 /// prefix. Everything else that is missing is simply not done yet (M48 classifies it).
-const NOT_APPLICABLE: &[(&str, &str)] = &[(
-    "/activitypub/",
-    "Federation (ActivityPub) is a non-goal (concept 00, E17.11)",
-)];
+const NOT_APPLICABLE: &[(&str, &str)] = &[
+    (
+        "/activitypub/",
+        "Federation (ActivityPub) is a non-goal (ADR 0010, E17.11)",
+    ),
+    (
+        "/repos/{owner}/{repo}/hooks/git",
+        "Git hook scripts never run: the server starts no programs; push rules replace them (E06.13)",
+    ),
+];
 
 /// Operations whose answer deliberately differs from Gitea's description: `(method, path, what)`. The
 /// contract check accepts the status named in [`extra_status`].
@@ -927,6 +935,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
     activity::run(&mut w).await;
     social::run(&mut w).await;
     extras::run(&mut w).await;
+    more::run(&mut w).await;
     releases::run(&mut w).await;
     mirrors::run(&mut w).await;
     wiki::run(&mut w).await;
