@@ -17,7 +17,7 @@ in the services; the API maps their errors to HTTP.
 | `paging.rs` | `PageCx`: page and limit, Link and `X-Total-Count` |
 | `model.rs` | Gitea's JSON shapes (`User`, `Repository`, time rules) |
 | `openapi.rs` | The generated description and the viewer |
-| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching) |
+| `routes/` | One module per area: misc, users, keys, tokens, repos, git_data, contents, collaborators (with deploy keys), orgs (members, teams), issues (comments, labels, milestones, subscriptions), pulls (reviews, review requests), hooks, statuses, protection, activity (notifications, stars, watching), social (activity feeds, heatmap, following, topics) |
 | `gitea/` | The vendored description (MIT, pinned) |
 
 To add an operation: register it in a module of `routes/` with the path template of Gitea's description
@@ -100,6 +100,10 @@ Deliberate, and listed in `DIFFERENT` of `tests/contract.rs` (the longer ones ar
   `confidential_client` is true.
 - Woodpecker's Gitea driver is replayed by `tests/woodpecker.rs` (`/repositories/{id}`,
   `/users/{u}/orgs/{o}/permissions` and the other calls it makes).
+- Social (E09.14): activity feeds map the activity kinds to Gitea's `op_type` (`branch_created` is `commit_repo`,
+  `repository_forked` is `create_repo`, `pull_reviewed` is `approve_pull_request`); `only-performed-by` is
+  ignored. `/topics/search` has `id` 0 and epoch times. Following oneself is 403; an invalid topic is 422. The
+  topics of a repository are in `GET` and `PATCH /repos/{owner}/{repo}` only, not in lists.
 - Notifications are read per user; `PUT` can only mark as read. `/notifications/threads/{id}` finds the
   thread in the first 5,000 of the user's notifications.
 

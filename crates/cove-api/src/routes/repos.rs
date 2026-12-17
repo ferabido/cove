@@ -30,7 +30,6 @@ pub(crate) fn register(routes: &mut Routes) {
     routes.get("/repositories/{id}", get_by_id);
     routes.patch("/repos/{owner}/{repo}", edit);
     routes.delete("/repos/{owner}/{repo}", delete_one);
-    routes.get("/repos/{owner}/{repo}/topics", topics);
     routes.get("/repos/{owner}/{repo}/forks", list_forks);
     routes.post("/repos/{owner}/{repo}/forks", create_fork);
     routes.get("/users/{username}/repos", list_of);
@@ -224,6 +223,8 @@ async fn get_one(
     let found = repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
     let urls = Urls::new(&api);
     let mut out = repository(&urls, &found);
+    out["topics"] =
+        json!(cove_core::topics::list_repository_topics(&api.ctx, &actor, RepoRef::Id(found.id)).await?);
     // A fork shows its parent, and every repository its number of forks.
     let info = repos::get_fork_info(&api.ctx, &actor, RepoRef::Id(found.id)).await?;
     out["forks_count"] = json!(info.fork_count);
@@ -285,17 +286,6 @@ async fn create_fork(
         http::StatusCode::ACCEPTED,
         &repository(&Urls::new(&api), &made),
     ))
-}
-
-/// `GET /repos/{owner}/{repo}/topics`: repositories have no topics yet, so the list is empty. `tea repos
-/// create` reads it after creating a repository.
-async fn topics(
-    State(api): State<Api>,
-    Caller(actor): Caller,
-    Path((owner, repo)): Path<(String, String)>,
-) -> ApiResult {
-    repos::get_repository(&api.ctx, &actor, repo_ref(owner, repo)).await?;
-    Ok(json(&json!({ "topics": [] })))
 }
 
 #[derive(Deserialize, Default)]
@@ -363,7 +353,10 @@ async fn edit(
         Some(false) => current = repos::unarchive_repository(ctx, &actor, by_id).await?,
         None => {}
     }
-    Ok(json(&repository(&Urls::new(&api), &current)))
+    let mut out = repository(&Urls::new(&api), &current);
+    out["topics"] =
+        json!(cove_core::topics::list_repository_topics(ctx, &actor, RepoRef::Id(current.id)).await?);
+    Ok(json(&out))
 }
 
 /// `DELETE /repos/{owner}/{repo}`: the repository goes to the trash (see the repository service).
