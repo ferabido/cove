@@ -27,7 +27,7 @@ use cove_core::users::{
     DISPLAY_NAME_MAX_LEN, EMAIL_MAX_LEN, NAME_MAX_LEN, PASSWORD_MAX_LEN, PASSWORD_MIN_LEN,
 };
 use cove_core::{Ctx, Scopes, Timestamp, TokenId};
-use cove_store::{Store, StoreOptions};
+use cove_store::Store;
 use serde_json::{Value, json};
 
 use self::ops::{AdminOp, AdminOutput, ErrorBody, Secret, TokenView, UserInfo};
@@ -1247,7 +1247,9 @@ impl Target {
     }
 
     async fn open_local(settings: &Settings, data_dir: DataDir) -> Result<Target, CliError> {
-        let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir()))
+        let options =
+            crate::app::store_options(settings, &data_dir).map_err(|e| CliError::other(e.to_string()))?;
+        let store = Store::open(options)
             .await
             .map_err(|e| CliError::other(chain(&e)))?;
         if let Some(backup) = &store.migration_report().backup {

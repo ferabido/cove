@@ -172,7 +172,7 @@ pub async fn spent_by_user<'e>(
 ) -> Result<Vec<(Option<UserId>, Option<String>, Option<String>, i64)>, StoreError> {
     Ok(sqlx::query_as(
         "SELECT t.user_id, u.name, u.display_name, sum(t.seconds) AS total FROM issue_tracked_times t \
-         LEFT JOIN users u ON u.id = t.user_id WHERE t.issue_id = $1 GROUP BY t.user_id \
+         LEFT JOIN users u ON u.id = t.user_id WHERE t.issue_id = $1 GROUP BY t.user_id, u.name, u.display_name \
          ORDER BY total DESC, t.user_id LIMIT $2",
     )
     .bind(issue)

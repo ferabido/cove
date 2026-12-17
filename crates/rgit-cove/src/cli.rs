@@ -89,7 +89,7 @@ pub enum Command {
     },
     /// Move the instance's data between the SQLite database and a PostgreSQL database (built with the
     /// `postgres` feature; the instance must be stopped).
-    #[cfg(feature = "postgres")]
+    #[cfg(all(feature = "postgres", not(feature = "pg-store")))]
     Database {
         /// What to do.
         #[command(subcommand)]
@@ -124,7 +124,7 @@ pub enum Command {
 }
 
 /// `rgit-cove database ...`
-#[cfg(feature = "postgres")]
+#[cfg(all(feature = "postgres", not(feature = "pg-store")))]
 #[derive(Debug, Subcommand)]
 pub enum DatabaseCommand {
     /// Apply the schema to an empty PostgreSQL database and copy all data of this instance into it.

@@ -1,12 +1,24 @@
 # PostgreSQL (E14.15)
 
-**Status: partly done.** The schema, the dialect layer and the copy tool between the two databases are
-built and tested against PostgreSQL 17. The services (the query layer of `cove-store`) still run on
-SQLite only, so an instance cannot be *run* on PostgreSQL yet. SQLite stays the default and the only
-database the normal build, the normal suite and the shipped binary use.
+**Status: the services run on PostgreSQL.** The schema, the dialect layer, the copy tool between the two
+databases and the query layer of `cove-store` are built and tested against PostgreSQL 17. SQLite stays
+the default: the normal build, the normal suite and the shipped binary use it and nothing of PostgreSQL is
+compiled in.
 
-Everything is behind the cargo feature `postgres` (`cove-store/postgres`, forwarded by `rgit-cove/postgres`
-and `cove-test/postgres`), so the default build has no PostgreSQL code and no extra dependency.
+Two cargo features:
+
+- `postgres` (`cove-store/postgres`, forwarded by `rgit-cove/postgres` and `cove-test/postgres`): the
+  dialect layer, the copy tool and the PostgreSQL tests of the schema. Additive; the services still run on
+  SQLite.
+- `pg-store` (`cove-store/pg-store`, forwarded by `rgit-cove/pg-store`; implies `postgres`): **the services
+  run on PostgreSQL.** The database type is chosen at compile time (`cove_store::db::Db` is
+  `sqlx::Postgres` instead of `sqlx::Sqlite`), so a binary is either a SQLite or a PostgreSQL build. The
+  copy tool is not part of a `pg-store` build (it reads the SQLite file).
+
+```
+cargo build --release -p rgit-cove --features pg-store
+# database.url / COVE_DATABASE_URL (or database.url_file) is required, see docs/config.md
+```
 
 ## What is done
 
@@ -46,44 +58,79 @@ RGIT_COVE_DATABASE_URL=postgres://user:password@host/db \
   rgit-cove --data-dir ./data database copy-to-postgres [--schema cove]
 ```
 
-## What is open (the rest of E14.15, the reason the issue stays open)
+## How the query layer runs on both databases
 
-The services do not run on PostgreSQL. What a port of `cove-store` has to change, from reading its 79 files
-(about 24,000 lines, about 735 queries) against the portable subset:
+One source of SQL serves both databases. What is portable is written once; the rest is handled in a few
+places, each named here so a new query can be written without knowing PostgreSQL.
 
-1. **The database type.** Every function takes `impl Executor<'_, Database = Sqlite>`, `Id` and `Timestamp`
-   implement `Type<Sqlite>`/`Encode`/`Decode` for SQLite, `Store` owns a writer pool of one connection and a
-   read-only pool (`BEGIN IMMEDIATE`, WAL, `PRAGMA`s). A PostgreSQL store needs one pool, `BEGIN` with
-   `READ COMMITTED` (or `REPEATABLE READ` for `ReadTx`), the counting executors for it, and either a
-   compile-time alias (`type Db = Sqlite | Postgres`, `Id`/`Timestamp` generic over `Database`) or the
-   `Any` driver. Estimate: the signatures are a mechanical replacement; the executors and `store.rs` are
-   about 600 lines.
-2. **Booleans.** The schema stores flags as `INTEGER` 0/1 and the code binds and reads Rust `bool`
-   (about 370 occurrences of `bool` in the store's row types and arguments). SQLite coerces; PostgreSQL's
-   driver does not (`bool` is `BOOL`, the column is `BIGINT`). Options: columns as `BOOLEAN` in the
-   PostgreSQL dialect plus `= 1` rewritten, or a `Flag` newtype that encodes as `i64` on both. The
-   newtype is the smaller change.
-3. **Full-text search.** `issues::search_expression` builds an FTS5 `MATCH` for `issue_search` and
-   `issue_comment_search`, `code_index` for `code_index_fts` (3 call sites). They need a PostgreSQL branch
-   (`search @@ to_tsquery('simple', ...)`, `ILIKE`/`%` on trigrams); the schema side is done.
-4. **Small SQLite-isms** in the sources: `INSERT OR IGNORE/REPLACE` (5), `instr()` (4), `typeof()` (1),
-   `rowid` (9), `VACUUM INTO` and `PRAGMA` in `store.rs`, `migrate.rs` and `backup` (the backup of a
-   PostgreSQL instance is `pg_dump`'s job; `rgit-cove backup` must say so), `sqlite_schema` in `doctor` (12).
-5. **Typing.** PostgreSQL is stricter: `SUM()` of a `BIGINT` is `NUMERIC` (19 `SUM(` sites need a cast),
-   `LIKE` is case sensitive (the subset already says lowercase columns), `NULL` sorts last in `ASC`
-   (SQLite: first), `GROUP BY` must list the non-aggregated columns, integer division, a `LIMIT` parameter
-   is typed.
-6. **Concurrency model.** SQLite serializes writers in the process; PostgreSQL does not. Code that relied
-   on `BEGIN IMMEDIATE` to read-then-write safely (counters such as issue numbers `issue_indexes`, package
-   quotas, the job claim) needs `SELECT ... FOR UPDATE`, `ON CONFLICT` or a serializable retry. Each
-   read-modify-write has to be found and checked; the job claim and the scheduler are already
-   single-statement `UPDATE ... RETURNING` and carry over.
-7. **The suite on PostgreSQL.** `Store::open` for tests must create a schema per test (the tool has it),
-   then `cargo test` for each crate with the feature, to find what 1 to 6 missed. The CI workflow on both
-   databases comes after (`docs/dev/ci.md`; CI is disabled, so a local script `scripts/test-postgres.sh`
-   per crate).
-8. **Operations.** Settings (`database.url`), `rgit-cove doctor` against PostgreSQL, the backup archive
-   (database dump instead of `VACUUM INTO`), the restore, the metrics of the pool.
+1. **The database type.** Every query function takes `impl Executor<'_, Database = Db>`. `Db`, `Pool` and
+   `Conn` are aliases in `crates/cove-store/src/db.rs`. `Id` and `Timestamp` are generic over the database
+   (they encode and decode as `i64`). The mechanical part of the port is
+   `scripts/dev/pg-port-db-alias.py` (idempotent; re-run it after a rebase that brings new queries).
+2. **The store.** `Store::open` on PostgreSQL opens one pool for readers and writers, applies the
+   translated migrations (`pg::migrate`, bookkeeping in `_cove_migrations`), and makes no copy before
+   migrating (that is `pg_dump`'s job). `StoreOptions` has `database_url` and `pg_schema`; the tests take
+   the URL from `COVE_TEST_POSTGRES_URL` and create a new schema (`COVE_TEST_POSTGRES_SCHEMA_PREFIX`,
+   default `cove_test_`) per store, so tests do not see each other.
+3. **Booleans.** The schema keeps flags as integers 0/1. `Flag`/`OptFlag` (`flag.rs`) decode both an
+   integer column and PostgreSQL's `BOOLEAN` expressions; row structs write
+   `#[sqlx(try_from = "Flag")] field: bool` (script `scripts/dev/pg-port-flags.py`). A flag is bound with
+   `flag(x)` (an integer; `x` may be `bool`, `&bool` or `Option<bool>`; script
+   `scripts/dev/pg-port-bool-binds.py`, which also undoes the rewrites the compiler rejects). A single
+   flag column read with `query_scalar` is read as `Option<Flag>`. Write `COALESCE(a = b, FALSE)`, not `0`.
+4. **SQL spelling.** `pg::dialect::translate_query` rewrites the statement text when it is sent
+   (cached per text, literals untouched): `INSERT OR IGNORE` to `ON CONFLICT DO NOTHING`, `LIKE` to `ILIKE`
+   (SQLite's `LIKE` is case-insensitive), `instr` to `strpos`, `ifnull` to `coalesce`, scalar `MAX(a, b)` and
+   `MIN(a, b)` to `GREATEST`/`LEAST`, `SUM(x)` to `CAST(SUM(x) AS BIGINT)` (PostgreSQL returns
+   `NUMERIC`), `x IS y` to `IS NOT DISTINCT FROM`, `SELECT 1 FROM ...` and `<n> AS name` to a `BIGINT`
+   (an integer literal is `INT4`, the driver does not widen), `AS INTEGER` to `AS BIGINT`. What cannot be
+   spelled portably is written twice behind `cfg(feature = "pg-store")`: full-text search
+   (`issues::search_expression`, tsquery on the generated `search` columns; code search with `LIKE` on the
+   trigram index), `pragma` and `rowid` uses (`system.rs`, `commit_counts.rs`). New queries: stay in the
+   portable subset of `docs/dev/database.md`; add a rule to `translate_query` only for a spelling that
+   many queries share.
+5. **Typing.** PostgreSQL is stricter, and the test suite finds the places: a `GROUP BY` lists every
+   selected column, a parameter whose type cannot be inferred (`$1 IS NULL`) needs a `CAST`, `log OR $1`
+   on integers is a `CASE`, an integer literal in a result column needs a cast (done by the translator).
+6. **Concurrency model.** SQLite has one writer; PostgreSQL has many. `Store::write` starts a transaction
+   and takes `pg_advisory_xact_lock` for the schema, so write transactions of an instance run one after
+   another exactly as on SQLite. Every read-modify-write in the store (issue numbers, quotas, job claims)
+   therefore keeps working without a per-query review, at the price of the write concurrency SQLite had
+   anyway. Reads (`Store::read`) are `REPEATABLE READ READ ONLY` snapshots and never wait. Per-row locking
+   (`SELECT ... FOR UPDATE`, `ON CONFLICT`) is the way to more write parallelism later.
+7. **A failed statement aborts the PostgreSQL transaction**, SQLite undoes the statement only. Code that
+   expects an error and goes on in the same transaction sets `tx.savepoint()` first and calls
+   `tx.rollback_to_savepoint()` after the error (works on both).
 
-The copy tool does not depend on any of this: it works on the schema only. When the services run on
-PostgreSQL it becomes the supported way to move an instance.
+## Tests on PostgreSQL
+
+`scripts/test-postgres.sh` runs the suite with `cove-store/pg-store`, one cargo call per crate (with
+`COVE_TEST_POSTGRES_URL` set it uses that server, otherwise it starts a `postgres:17` container). The tests
+that need SQLite itself (the pragmas, the migration copy, the copy tool) are compiled out under the
+feature. `scripts/test-postgres.sh --dialect` runs the tests of the dialect layer and the round trip of the
+copy tool in the normal (SQLite) build.
+
+Run PostgreSQL with `shm_size` of at least 256 MB (Docker's default of 64 MB is too small for many parallel
+index builds; the pool disables parallel workers for that reason).
+
+## Operations
+
+- Settings: `database.url` / `database.url_file` / `database.schema` (docs/config.md). A SQLite binary
+  refuses `database.url`; a `pg-store` binary refuses to start without it.
+- Backup: `rgit-cove backup` of a PostgreSQL instance says so and stops: the database is backed up with
+  `pg_dump` (docs/operations/backup.md); the repositories and other files in the data directory with the
+  archive as before.
+- `rgit-cove doctor` skips SQLite's `quick_check`; PostgreSQL enforces its constraints itself
+  (`pg_amcheck` is the operator's tool). The database size is `pg_database_size`.
+- Moving an existing instance: stop it, `rgit-cove database copy-to-postgres` with a SQLite build, then
+  start a `pg-store` build with `database.url`.
+
+## What is open
+
+- **Runtime choice.** The database is chosen when the binary is built. A single binary that picks SQLite
+  or PostgreSQL from `database.url` needs the `Any` driver or a generic `Store<DB>`; the compile-time alias
+  was the smaller and safer change (every query is checked against the real driver by the compiler).
+- **Write concurrency.** One write transaction at a time per instance, see "Concurrency model".
+- **The suite** passes on PostgreSQL for the crates listed in the report of the last run (see
+  `docs/dev/ci.md`; CI is disabled, run `scripts/test-postgres.sh`).
+- **Metrics of the pool** (connections in use, waits) are not exported yet.

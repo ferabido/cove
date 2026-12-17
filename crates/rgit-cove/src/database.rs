@@ -1,6 +1,6 @@
 //! `rgit-cove database ...` (feature `postgres`): the copy tool between SQLite and PostgreSQL.
 
-#![cfg(feature = "postgres")]
+#![cfg(all(feature = "postgres", not(feature = "pg-store")))]
 
 use std::io::Write;
 use std::process::ExitCode;

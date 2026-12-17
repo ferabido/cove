@@ -31,3 +31,17 @@ run `rgit-cove doctor`, then start the server.
 
 `rgit-cove service install --with-backup-timer` adds a systemd timer for a daily backup. Keep the archives somewhere other than
 the machine, and test a restore now and then.
+
+## PostgreSQL
+
+A PostgreSQL build (`--features pg-store`, `database.url` set, see [dev/postgres.md](../dev/postgres.md)) keeps
+the database outside the data directory. `rgit-cove backup` cannot take it into the archive and stops with a
+message that names `pg_dump`. Back the database up with the tools of PostgreSQL, at the same time as the
+data directory (repositories, attachments, keys):
+
+```
+pg_dump --format=custom --file=cove.dump "$DATABASE_URL"      # restore: pg_restore --clean --dbname=...
+```
+
+If `database.schema` is set, add `--schema=<name>`. Restore the dump before starting the instance, then run
+`rgit-cove doctor`.

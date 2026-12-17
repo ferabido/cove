@@ -451,14 +451,14 @@ pub async fn member_is_public<'e>(
     org: UserId,
     user: UserId,
 ) -> Result<Option<bool>, StoreError> {
-    let row = sqlx::query_scalar(
+    let row: Option<Flag> = sqlx::query_scalar(
         "SELECT is_public FROM organization_members WHERE organization_id = $1 AND user_id = $2",
     )
     .bind(org)
     .bind(user)
     .fetch_optional(executor)
     .await?;
-    Ok(row)
+    Ok(row.map(|flag| flag.0))
 }
 
 /// Makes the membership of `user` in `org` public or concealed. [`StoreError::NotFound`] when they are

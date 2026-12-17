@@ -30,7 +30,7 @@ use std::time::Duration;
 use clap::{ArgGroup, Args};
 use cove_core::Actor;
 use cove_mcp::{Caller, MCP_PATH, StreamError};
-use cove_store::{Store, StoreOptions};
+use cove_store::Store;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::admin::ops::{BAD_REQUEST, Secret};
@@ -158,9 +158,8 @@ async fn local_stopped(
     data_dir: DataDir,
     signal: impl Future<Output = ()>,
 ) -> Result<(), String> {
-    let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir()))
-        .await
-        .map_err(|e| chain(&e))?;
+    let options = crate::app::store_options(settings, &data_dir).map_err(|e| e.to_string())?;
+    let store = Store::open(options).await.map_err(|e| chain(&e))?;
     if let Some(backup) = &store.migration_report().backup {
         let _ = writeln!(
             std::io::stderr(),

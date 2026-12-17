@@ -63,6 +63,9 @@ pub enum StartError {
     /// The database could not be opened or migrated.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// The `database.*` settings do not fit this build (SQLite or PostgreSQL).
+    #[error("database settings: {0}")]
+    Database(String),
     /// The service context could not be built (its instance parameters could not be read).
     #[error("cannot set up the services")]
     Services(#[from] CtxError),
@@ -183,7 +186,7 @@ impl Instance {
     pub async fn start_with(settings: &Settings, options: StartOptions) -> Result<Instance, StartError> {
         let started = std::time::Instant::now();
         let data_dir = DataDir::open(&settings.data_dir)?;
-        let store = Store::open(StoreOptions::new(data_dir.db_path(), data_dir.backups_dir())).await?;
+        let store = Store::open(store_options(settings, &data_dir)?).await?;
 
         let server = match http::Server::bind(&settings.http).await {
             Ok(server) => server,
@@ -926,4 +929,41 @@ mod tests {
             .await
             .unwrap();
     }
+}
+
+/// The store options of this build from the `database.*` settings. SQLite builds use the data
+/// directory's file and refuse a PostgreSQL URL; PostgreSQL builds (feature `pg-store`) need one.
+pub(crate) fn store_options(settings: &Settings, data_dir: &DataDir) -> Result<StoreOptions, StartError> {
+    #[allow(unused_mut)]
+    let mut options = StoreOptions::new(data_dir.db_path(), data_dir.backups_dir());
+    let database = &settings.database;
+    #[cfg(not(feature = "pg-store"))]
+    {
+        if database.url.is_some() || database.url_file.is_some() {
+            return Err(StartError::Database(
+                "database.url is set, but this binary uses SQLite; build with the cargo feature pg-store"
+                    .to_owned(),
+            ));
+        }
+    }
+    #[cfg(feature = "pg-store")]
+    {
+        let url = match (&database.url, &database.url_file) {
+            (Some(url), _) => url.clone(),
+            (None, Some(file)) => std::fs::read_to_string(file)
+                .map_err(|e| {
+                    StartError::Database(format!("cannot read database.url_file {}: {e}", file.display()))
+                })?
+                .trim()
+                .to_owned(),
+            (None, None) => {
+                return Err(StartError::Database(
+                    "this binary runs on PostgreSQL: set database.url or database.url_file".to_owned(),
+                ));
+            }
+        };
+        options.database_url = Some(url);
+        options.pg_schema = database.schema.clone();
+    }
+    Ok(options)
 }

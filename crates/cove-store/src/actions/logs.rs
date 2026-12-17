@@ -51,7 +51,7 @@ pub async fn set_length(
     now: Timestamp,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "UPDATE action_tasks SET log_length = $2, log_complete = log_complete OR $3, last_seen_at = $4, \
+        "UPDATE action_tasks SET log_length = $2, log_complete = CASE WHEN $3 = 1 THEN 1 ELSE log_complete END, last_seen_at = $4, \
          updated_at = $4 WHERE id = $1",
     )
     .bind(task)

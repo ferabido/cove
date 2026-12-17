@@ -25,7 +25,7 @@ pub mod code_index;
 pub mod collaborators;
 pub mod commit_counts;
 mod count;
-pub(crate) mod db;
+pub mod db;
 pub mod discovery;
 mod error;
 pub mod feed;

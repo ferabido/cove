@@ -164,6 +164,7 @@ pub fn translate_query(sql: &str) -> String {
     static CAST_INT: OnceLock<Regex> = OnceLock::new();
     static CAST_REAL: OnceLock<Regex> = OnceLock::new();
     static RETURNING: OnceLock<Regex> = OnceLock::new();
+    static SELECT_ONE: OnceLock<Regex> = OnceLock::new();
     static IS_NOT: OnceLock<Regex> = OnceLock::new();
     static IS_EQ: OnceLock<Regex> = OnceLock::new();
     static INT_LITERAL: OnceLock<Regex> = OnceLock::new();
@@ -232,6 +233,9 @@ pub fn translate_query(sql: &str) -> String {
             .into_owned();
         out.push_str(&text);
     }
+    out = re(&SELECT_ONE, r"(?i)^(\s*)SELECT\s+1(\s+FROM\b)")
+        .replace(&out, "${1}SELECT CAST(1 AS BIGINT)${2}")
+        .into_owned();
     out = scalar_min_max(&out);
     out = wrap_sums(&out);
     out = re(&IS_NOT, r"(?i)\bIS\s+NOT\s+(\$\d+|[A-Za-z_][\w.]*\b)")
@@ -244,7 +248,7 @@ pub fn translate_query(sql: &str) -> String {
             }
         })
         .into_owned();
-    out = re(&IS_EQ, r"(?i)\bIS\s+(\$\d+|[A-Za-z_][\w.]*\b)")
+    out = re(&IS_EQ, r"(?i)\bIS\s+(\$\d+|\(|[A-Za-z_][\w.]*\b)")
         .replace_all(&out, |caps: &regex::Captures<'_>| {
             let word = caps[1].to_ascii_uppercase();
             if matches!(

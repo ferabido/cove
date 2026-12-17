@@ -262,13 +262,12 @@ pub async fn get_dismiss_stale<'e>(
     executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<bool, StoreError> {
-    Ok(
+    let flag: Option<Flag> =
         sqlx::query_scalar("SELECT pull_dismiss_stale_approvals FROM repositories WHERE id = $1")
             .bind(repo)
             .fetch_optional(executor)
-            .await?
-            .unwrap_or(false),
-    )
+            .await?;
+    Ok(flag.is_some_and(|flag| flag.0))
 }
 
 /// Stores the setting "dismiss stale approvals" as a change at `now`.
@@ -621,7 +620,7 @@ pub async fn set_resolved(
 
 const COMMENT_SELECT: &str = "SELECT c.id, c.issue_id, c.thread_id, c.review_id, c.author_id, \
      u.name AS author_name, u.display_name AS author_display_name, c.body, c.commit_id, c.created_at, \
-     c.updated_at, c.edited_at, COALESCE(rv.state = 'pending', 0) AS pending \
+     c.updated_at, c.edited_at, COALESCE(rv.state = 'pending', FALSE) AS pending \
      FROM pull_review_comments c LEFT JOIN users u ON u.id = c.author_id \
      LEFT JOIN pull_reviews rv ON rv.id = c.review_id";
 

@@ -229,7 +229,7 @@ pub async fn find_open_pair<'e>(
     Ok(sqlx::query_scalar(
         "SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
          WHERE p.repository_id = $1 AND p.head_branch = $2 AND p.base_branch = $3 AND i.is_closed = 0 \
-         AND p.head_repository_id IS $4 AND ((p.head_repository_label IS NULL) = ($4 IS NULL)) \
+         AND p.head_repository_id IS $4 AND ((p.head_repository_label IS NULL) = (CAST($4 AS BIGINT) IS NULL)) \
          ORDER BY i.number LIMIT 1",
     )
     .bind(repo)

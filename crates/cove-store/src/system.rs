@@ -38,11 +38,7 @@ pub async fn counts(store: &crate::Store) -> Result<Counts, StoreError> {
         repositories: count(reader(), "SELECT COUNT(*) FROM repositories").await?,
         issues: count(reader(), "SELECT COUNT(*) FROM issues").await?,
         repositories_bytes: count(reader(), "SELECT COALESCE(SUM(git_size), 0) FROM repositories").await?,
-        database_bytes: count(
-            reader(),
-            "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
-        )
-        .await?,
+        database_bytes: count(reader(), DATABASE_BYTES).await?,
     })
 }
 
@@ -67,6 +63,11 @@ pub async fn schedules<'e>(
             .await?,
     )
 }
+
+#[cfg(not(feature = "pg-store"))]
+const DATABASE_BYTES: &str = "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()";
+#[cfg(feature = "pg-store")]
+const DATABASE_BYTES: &str = "SELECT pg_database_size(current_database())";
 
 /// Makes a task due now (the scheduler queues it at its next pass). Returns whether the task exists.
 pub async fn schedule_due_now(tx: &mut WriteTx, name: &str, now: Timestamp) -> Result<bool, StoreError> {
