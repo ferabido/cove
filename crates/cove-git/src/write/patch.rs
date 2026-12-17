@@ -303,13 +303,14 @@ impl RepoStorage {
         deadline: impl Into<Deadline>,
     ) -> Result<Patched, WriteError> {
         let key = id.into();
+        let signer = self.signer.clone();
         self.executor()
             .with_repo(
                 key,
                 self.path(key),
                 "apply_patch",
                 deadline,
-                move |repo, cancel| Ok(patched(repo, cancel, &request)),
+                move |repo, cancel| Ok(patched(repo, cancel, &request, signer.as_ref())),
             )
             .await?
     }
@@ -339,6 +340,7 @@ fn patched(
     repo: &rgit::Repository,
     cancel: &rgit::Cancel,
     request: &ApplyPatch,
+    signer: Option<&crate::signature::SignFn>,
 ) -> Result<Patched, WriteError> {
     let message = finish_message(&request.message, request.signoff.then_some(&request.committer));
     if message.is_empty() {
@@ -352,6 +354,7 @@ fn patched(
         author: &request.author,
         committer: &request.committer,
         allow_empty: request.allow_empty,
+        signer,
     };
     let (made, report) = commit_onto(repo, cancel, &target, |base| {
         let tried = apply(repo, cancel, base, &request.patch, request.allow_partial)?;

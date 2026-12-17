@@ -282,9 +282,10 @@ impl RepoStorage {
     ) -> Result<Committed, WriteError> {
         let key = id.into();
         let path: PathBuf = self.path(key);
+        let signer = self.signer.clone();
         self.executor()
             .with_repo(key, path, "commit_files", deadline, move |repo, cancel| {
-                Ok(commit(repo, cancel, &request))
+                Ok(commit(repo, cancel, &request, signer.as_ref()))
             })
             .await?
     }
@@ -318,6 +319,8 @@ pub(super) struct Target<'a> {
     pub author: &'a Identity,
     pub committer: &'a Identity,
     pub allow_empty: bool,
+    /// Signs the new commit (E20.6).
+    pub signer: Option<&'a crate::signature::SignFn>,
 }
 
 /// The commit a [`Target`] got.
@@ -394,6 +397,7 @@ pub(super) fn commit_onto<T>(
         if let Some(parent) = base_commit {
             new = new.parent(parent);
         }
+        let new = crate::signature::sign_new(new, target.signer);
         let new_id = repo.commit_tree(new).map_err(|e| match e {
             rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
             e => e.into(),
@@ -438,6 +442,7 @@ fn commit(
     repo: &rgit::Repository,
     cancel: &rgit::Cancel,
     request: &CommitFiles,
+    signer: Option<&crate::signature::SignFn>,
 ) -> Result<Committed, WriteError> {
     let message = finish_message(&request.message, request.signoff.then_some(&request.committer));
     if message.is_empty() {
@@ -451,6 +456,7 @@ fn commit(
         author: &request.author,
         committer: &request.committer,
         allow_empty: request.allow_empty,
+        signer,
     };
     let (made, files) = commit_onto(repo, cancel, &target, |base_tree| {
         let edits = plan(repo, base_tree, request, cancel)?;

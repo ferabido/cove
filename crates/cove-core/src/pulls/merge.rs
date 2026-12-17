@@ -635,8 +635,8 @@ pub async fn merge_pull_request(
         _ => String::new(),
     };
 
-    let merged = match ctx
-        .repos()
+    let storage = crate::signing::signing_storage(ctx, actor).await;
+    let merged = match storage
         .merge_branches(
             repo_id.get(),
             git::MergeBranches {

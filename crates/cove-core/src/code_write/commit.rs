@@ -316,8 +316,8 @@ pub async fn commit_files(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> Resul
         signoff: input.signoff,
         allow_empty: input.allow_empty,
     };
-    let mut result = ctx
-        .repos()
+    let storage = crate::signing::signing_storage(ctx, actor).await;
+    let mut result = storage
         .commit_files(repo_id.get(), request.clone(), library_deadline(GIT_TIMEOUT))
         .await;
     // A repository without commits takes its first commit on whatever branch is named.
@@ -329,8 +329,7 @@ pub async fn commit_files(ctx: &Ctx, actor: &Actor, input: CommitFiles) -> Resul
             .map_err(|e| write_error(repo_id, "commit_files", e.into()))?;
         if facts.empty {
             request.new_branch = Some(NewBranch { start: None });
-            result = ctx
-                .repos()
+            result = storage
                 .commit_files(repo_id.get(), request, library_deadline(GIT_TIMEOUT))
                 .await;
         }
