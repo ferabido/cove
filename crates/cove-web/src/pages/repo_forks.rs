@@ -27,9 +27,9 @@ pub(crate) fn routes() -> Router<Ctx> {
         .route("/{owner}/{repo}/forks", get(list))
 }
 
-struct OwnerOption {
-    name: String,
-    selected: bool,
+pub(super) struct OwnerOption {
+    pub(super) name: String,
+    pub(super) selected: bool,
 }
 
 #[derive(Template)]
@@ -42,7 +42,7 @@ struct ForkPage {
     name: String,
 }
 
-async fn owners(ctx: &Ctx, user: &SignedInUser, chosen: &str) -> Vec<OwnerOption> {
+pub(super) async fn owners(ctx: &Ctx, user: &SignedInUser, chosen: &str) -> Vec<OwnerOption> {
     let me = match &user.viewer().user_id() {
         Some(_) => Shell::new(ctx, user.viewer(), "/", "").await.user.map(|u| u.name),
         None => None,

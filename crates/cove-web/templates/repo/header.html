@@ -11,6 +11,7 @@
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
 </span>
 <span class="repo-forks cluster" id="repo-forks">
+{%- if repo.signed_in && repo.is_template %}<a class="btn btn-sm btn-primary" href="/{{ repo.owner }}/{{ repo.name }}/generate" id="template-button">{{ m::icon_sm("book-marked") }}{{ crate::i18n::t("template.use") }}</a>{%- endif %}
 {%- if repo.signed_in %}<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-button">{{ m::icon_sm("git-fork") }}{{ crate::i18n::t("fork.button") }}</a>{%- endif %}
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/forks" id="forks-link">{% if !repo.signed_in %}{{ m::icon_sm("git-fork") }}{% endif %}{{ crate::i18n::t("fork.list_link") }}</a>
 <a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/search" id="code-search-link">{{ m::icon_sm("search") }}{{ crate::i18n::t("search.repo_link") }}</a>

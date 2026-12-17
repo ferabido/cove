@@ -13,7 +13,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 |---|---|---|---|
 | `instance` | yes | `get_instance`, `whoami`, `list_toolsets`, `enable_toolset`, `disable_toolset` | The instance and this connection: who you are, what the server offers, which toolsets exist and how to enable them. |
 | `users` | no | `list_users`, `get_user`, `create_user`, `update_user`, `disable_user`, `enable_user`, `approve_user`, `get_preferences`, `update_preferences`, `create_token`, `list_tokens`, `revoke_token`, `list_sessions`, `revoke_session`, `delete_account`, `add_ssh_key`, `list_ssh_keys`, `get_ssh_key`, `delete_ssh_key`, `list_security_log`, `list_email_addresses`, `add_email_address`, `remove_email_address`, `set_primary_email_address`, `set_email_address_visibility`, `resend_email_verification`, `list_linked_accounts`, `unlink_linked_account` | User accounts and access tokens: look up users; create, list and revoke tokens; administrators create, change and disable users. |
-| `repositories` | yes | `create_repository`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository`, `fork_repository`, `list_forks`, `sync_fork` | Repositories: list, look up, create, change and delete them. |
+| `repositories` | yes | `create_repository`, `generate_repository_from_template`, `list_repositories`, `get_repository`, `update_repository`, `delete_repository`, `fork_repository`, `list_forks`, `sync_fork` | Repositories: list, look up, create, change and delete them. |
 | `code` | yes | `list_branches`, `list_tags`, `list_directory`, `find_files`, `read_file`, `search_code`, `list_commits`, `get_commit`, `get_diff`, `compare_refs`, `blame_file` | Read the code of a repository: branches, tags, directories, files, search, commits, diffs, comparisons and blame, with results sized for a model's context. |
 | `stars` | no | `star_repository`, `unstar_repository`, `list_stargazers`, `list_starred_repositories` | Star and unstar repositories, list who starred one and which repositories a user starred. |
 | `releases` | no | `list_releases`, `get_release`, `create_release`, `update_release`, `delete_release`, `upload_release_asset`, `delete_release_asset`, `list_unreleased_tags`, `generate_release_notes` | Create and manage releases of a repository: notes, files, drafts, tags without a release, and generated release notes. |
@@ -935,6 +935,55 @@ Result:
 | `website` | Untrusted | no | The website (user content); absent when none. |
 
 Schemas: [`snapshots/create_repository.json`](../../crates/cove-mcp/snapshots/create_repository.json)
+
+### `generate_repository_from_template`: Generate a repository from a template
+
+Create a repository from one marked as a template. Files listed in the template's .gitea/template have $REPO_NAME, $REPO_OWNER, $REPO_DESCRIPTION, $TEMPLATE_NAME (and _CAMEL, _KEBAB, _LOWER, _PASCAL, _SNAKE, _TITLE, _UPPER forms) replaced in content and path. Private unless visibility says otherwise.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The new repository's name (as for create_repository). |
+| `template` | integer or RepositoryName | yes | The template: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `description` | string | no | The description; the template's when omitted. |
+| `git_content` | boolean | no | Copy the files of the default branch; default true. |
+| `owner` | integer or string | no | The owner of the new repository; default yourself. |
+| `topics` | boolean | no | Copy the topics; default false. |
+| `visibility` | `"public"`, `"internal"`, `"private"` | no | `private` (default), `internal` or `public`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `archived` | boolean | yes | Archived: read-only until it is taken out of the archive. |
+| `clone_url_http` | string | yes | The URL to clone from over HTTP. |
+| `clone_url_ssh` | string | yes | The URL to clone from over SSH (`git@host:owner/name.git`, or `ssh://git@host:port/owner/name.git` when the port is not 22); empty when SSH is switched off. |
+| `created_at` | string | yes | When it was created (RFC 3339, UTC). |
+| `default_branch` | string | yes | The branch HEAD points at. |
+| `empty` | boolean | yes | Nothing was pushed yet. |
+| `fork` | boolean | yes | It is a fork (`list_forks` of its parent lists it; the parent may be deleted since). |
+| `full_name` | string | yes | `owner/name`. |
+| `id` | integer | yes | The stable id. |
+| `name` | string | yes | The repository's name. |
+| `object_format` | `"sha1"`, `"sha256"` | yes | `sha1` or `sha256`. |
+| `owner` | string | yes | The owner's name. |
+| `owner_id` | integer | yes | The owner's user id. |
+| `permission` | `"read"`, `"write"`, `"admin"` | yes | What you may do with it. |
+| `size_bytes` | integer | yes | Bytes of the object storage, as last measured. |
+| `stars` | integer | yes | How many users starred it. |
+| `updated_at` | string | yes | When its settings last changed (RFC 3339, UTC). |
+| `visibility` | `"public"`, `"internal"`, `"private"` | yes | `public`, `internal` or `private`. |
+| `archived_at` | string | no | When it was archived (RFC 3339, UTC); absent when it is not. |
+| `description` | Untrusted | no | The description (user content); absent when none. |
+| `languages` | array of LanguageView | no | The languages of the default branch, largest first (at most 8); absent until they are computed (after the first push, within seconds). |
+| `website` | Untrusted | no | The website (user content); absent when none. |
+
+Schemas: [`snapshots/generate_repository_from_template.json`](../../crates/cove-mcp/snapshots/generate_repository_from_template.json)
 
 ### `list_repositories`: List repositories
 

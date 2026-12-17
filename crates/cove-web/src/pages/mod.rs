@@ -51,6 +51,7 @@ mod repo_mirrors;
 mod repo_new;
 mod repo_protection;
 mod repo_settings;
+mod repo_template;
 mod sample;
 mod search;
 mod search_code;
@@ -113,6 +114,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(projects::routes())
         .merge(repo_collaborators::routes())
         .merge(repo_forks::routes())
+        .merge(repo_template::routes())
         .merge(repo_general::routes())
         .merge(repo_hooks::routes())
         .merge(repo_keys::routes())

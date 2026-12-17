@@ -2232,3 +2232,11 @@ latest = "Letzter Commit"
 commit_frequency = "Commits pro Woche"
 code_frequency = "Hinzugefügte und entfernte Zeilen pro Woche"
 graph = "Commit-Graph"
+
+[template]
+use = "Diese Vorlage verwenden"
+title = "Repository aus dieser Vorlage erstellen"
+text = "Das neue Repository erhält die Dateien der Vorlage. Variablen wie $REPO_NAME in den Dateien, die .gitea/template nennt, werden ersetzt."
+git_content = "Dateien des Standardbranches kopieren"
+topics = "Themen kopieren"
+create = "Repository erstellen"

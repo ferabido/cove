@@ -1,0 +1,34 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("template.title") }}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/generate" id="generate-form">
+<h2>{{ crate::i18n::t("template.title") }}</h2>
+<p class="muted">{{ crate::i18n::t("template.text") }}</p>
+{%- if let Some(error) = errors.general %}
+<div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
+{%- endif %}
+<input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field"><label class="label" for="t-owner">{{ crate::i18n::t("fork.owner") }}</label>
+<select class="select" id="t-owner" name="owner">
+{%- for option in owners %}<option value="{{ option.name }}"{% if option.selected %} selected{% endif %}>{{ option.name }}</option>{%- endfor %}
+</select>
+{%- if let Some(error) = errors.get("owner") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="t-name">{{ crate::i18n::t("fork.name") }}</label>
+<input class="input" id="t-name" name="name" value="{{ name }}" maxlength="100" required>
+{%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field"><label class="label" for="t-description">{{ crate::i18n::t("rs.description") }}</label>
+<input class="input" id="t-description" name="description" value="{{ description }}" maxlength="2048"></div>
+<div class="field"><label class="label" for="t-visibility">{{ crate::i18n::t("repo_new.visibility") }}</label>
+<select class="select" id="t-visibility" name="visibility">
+<option value="private"{% if visibility == "private" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_private") }}</option>
+<option value="internal"{% if visibility == "internal" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_internal") }}</option>
+<option value="public"{% if visibility == "public" %} selected{% endif %}>{{ crate::i18n::t("repo.visibility_public") }}</option>
+</select></div>
+<div class="field"><label><input type="checkbox" name="git_content" value="1"{% if git_content %} checked{% endif %}> {{ crate::i18n::t("template.git_content") }}</label></div>
+<div class="field"><label><input type="checkbox" name="topics" value="1"{% if topics %} checked{% endif %}> {{ crate::i18n::t("template.topics") }}</label></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("template.create") }}</button>
+<a class="btn" href="/{{ repo.owner }}/{{ repo.name }}">{{ crate::i18n::t("rs.cancel") }}</a></div>
+</form>
+{% endblock %}

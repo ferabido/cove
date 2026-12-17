@@ -62,6 +62,8 @@ pub(crate) struct RepoHeader {
     pub(crate) wiki_enabled: bool,
     /// The viewer administers the repository (the settings tab).
     pub(crate) can_admin: bool,
+    /// The repository is a template (the "use this template" button).
+    pub(crate) is_template: bool,
     /// The parent of a fork the viewer may see: `owner/name`.
     pub(crate) fork_parent: Option<String>,
 }
@@ -154,6 +156,7 @@ pub(crate) async fn load(
         releases_write: false,
         wiki_enabled: repo.wiki_enabled,
         can_admin: repo.permission >= RepoAccess::Admin && viewer.is_signed_in(),
+        is_template: repo.is_template,
         fork_parent,
     })
 }
