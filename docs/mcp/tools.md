@@ -35,6 +35,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror` | Import a repository from a URL; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
 | `social` | no | `get_contribution_heatmap`, `get_profile_readme`, `list_activity`, `get_repository_activity`, `set_activity_privacy`, `follow_user`, `unfollow_user`, `get_follow_state`, `list_followers`, `list_following`, `list_repository_topics`, `set_repository_topics`, `get_repository_insights`, `search_topics` | What people do and what repositories show: activity feeds and summaries, the contribution heatmap, following users, topics of repositories and insights. |
+| `pulls_advanced` | no | `enable_auto_merge`, `cancel_auto_merge`, `get_auto_merge`, `apply_suggestions`, `propose_change`, `set_maintainer_edits`, `get_merge_conflicts`, `resolve_conflicts`, `cherry_pick_commit`, `revert_commit`, `revert_pull_request`, `get_code_owners`, `request_code_owner_reviews` | Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts. |
 
 ## Toolset `instance`: Instance
 
@@ -7137,6 +7138,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -7266,6 +7268,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -7317,6 +7320,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -7404,6 +7408,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -7451,6 +7456,7 @@ Result:
 | `author` | string | no | The author's user name; absent when the account is gone. |
 | `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
 | `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
 | `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
 | `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
 | `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
@@ -8228,6 +8234,7 @@ Arguments:
 | `enforce_admins` | boolean | no | Administrators are bound by the rule as well. |
 | `merge_allow` | ListArg | no | Who may merge when `restrict_merge`. |
 | `push_allow` | ListArg | no | Who may push directly (a tag rule: who may change the tags). |
+| `require_code_owner_reviews` | boolean | no | Every group of code owners (CODEOWNERS) that covers a changed file must approve before a merge. |
 | `require_pull_request` | boolean | no | Changes arrive through pull requests; direct pushes only for `push_allow`. |
 | `require_up_to_date` | boolean | no | The head must contain the tip of the base branch. |
 | `required_approvals` | integer | no | Approvals of reviewers who may write that a merge needs, 0 to 20. |
@@ -8250,6 +8257,7 @@ Result:
 | `merge_allow` | AllowedView | yes | Who may merge. |
 | `pattern` | Untrusted | yes | The glob (user content). |
 | `push_allow` | AllowedView | yes | Who may push directly. |
+| `require_code_owner_reviews` | boolean | yes | Code owners must approve before a merge. |
 | `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
 | `require_up_to_date` | boolean | yes | The head must contain the base tip. |
 | `required_approvals` | integer | yes | Approvals a merge needs. |
@@ -8282,6 +8290,7 @@ Arguments:
 | `merge_allow` | ListArg | no | Replaces the merge list. |
 | `pattern` | string | no | A new pattern. |
 | `push_allow` | ListArg | no | Replaces the push list. |
+| `require_code_owner_reviews` | boolean | no | See create_protection_rule. |
 | `require_pull_request` | boolean | no | See create_protection_rule. |
 | `require_up_to_date` | boolean | no | See create_protection_rule. |
 | `required_approvals` | integer | no | See create_protection_rule. |
@@ -8304,6 +8313,7 @@ Result:
 | `merge_allow` | AllowedView | yes | Who may merge. |
 | `pattern` | Untrusted | yes | The glob (user content). |
 | `push_allow` | AllowedView | yes | Who may push directly. |
+| `require_code_owner_reviews` | boolean | yes | Code owners must approve before a merge. |
 | `require_pull_request` | boolean | yes | Changes arrive through pull requests. |
 | `require_up_to_date` | boolean | yes | The head must contain the base tip. |
 | `required_approvals` | integer | yes | Approvals a merge needs. |
@@ -9265,3 +9275,403 @@ Result:
 | `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
 
 Schemas: [`snapshots/search_topics.json`](../../crates/cove-mcp/snapshots/search_topics.json)
+
+## Toolset `pulls_advanced`: Pull request workflow
+
+Go further with pull requests: merge when ready (auto-merge), code owners, suggested changes in reviews, revert and cherry-pick into a new pull request, edits by maintainers and from a fork, default merge messages, and resolving conflicts.
+
+### `enable_auto_merge`: Merge a pull request when it is ready
+
+Schedule the merge of an open pull request for the moment every requirement of the base branch's protection rule is met (approvals, checks, changes requested, up to date). It is merged at once when nothing is in the way. The merge uses your permissions. A new push to the head branch cancels the schedule unless keep_on_push is set; a merge that conflicts cancels it. style, title, message and delete_branch are those of merge_pull_request. Read the state with get_auto_merge, cancel with cancel_auto_merge.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `delete_branch` | boolean | no | Delete the head branch with the merge. |
+| `keep_on_push` | boolean | no | A push to the head branch does not cancel the schedule. |
+| `message` | string | no | Replaces the body of a merge or squash commit. |
+| `style` | `"merge"`, `"squash"`, `"rebase"`, `"fast_forward_only"` | no | `merge`, `squash`, `rebase` or `fast_forward_only`; the repository's default when omitted. |
+| `title` | string | no | Replaces the subject line of a merge or squash commit. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do next. |
+| `status` | string | yes | `scheduled`: it is merged when ready; `merged`: nothing was in the way, it is merged. |
+| `auto_merge` | AutoMergeView | no | When scheduled: the schedule. |
+| `commit` | string | no | When merged: the commit that is the tip of the base branch now. |
+| `pull_request` | PullView | no | When merged: the pull request as it is now. |
+
+Schemas: [`snapshots/enable_auto_merge.json`](../../crates/cove-mcp/snapshots/enable_auto_merge.json)
+
+### `cancel_auto_merge`: Cancel auto-merge
+
+Take the scheduled merge off a pull request. Needs write access. Cancelling a pull request that has none changes nothing.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `cancelled` | boolean | yes | There was a schedule and it is gone now. |
+
+Schemas: [`snapshots/cancel_auto_merge.json`](../../crates/cove-mcp/snapshots/cancel_auto_merge.json)
+
+### `get_auto_merge`: Get the auto-merge of a pull request
+
+Whether a pull request is scheduled to be merged when ready: who scheduled it, the style, and what the last attempt found in the way (blocker: approvals_required, status_pending, draft, ...).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `scheduled` | boolean | yes | The pull request is scheduled. |
+| `auto_merge` | AutoMergeView | no | The schedule, when there is one. |
+
+Schemas: [`snapshots/get_auto_merge.json`](../../crates/cove-mcp/snapshots/get_auto_merge.json)
+
+### `apply_suggestions`: Apply suggested changes
+
+Apply the suggestions of review comments (a ```suggestion block in the comment replaces the lines the thread is about) in ONE commit on the head branch, authored by you. Needs write access to the head branch. Only published comments of threads that are not outdated and refer to the current head apply; overlapping suggestions and a head that moved are refused and nothing is committed. Read comment ids from list_review_threads (comments with suggestion true).
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `comment_ids` | array of integer | yes | The ids of the comments whose suggestions are applied (1 to 100). |
+| `number` | integer | yes | The pull request's number. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `message` | string | no | The commit message; default `Apply suggestion` or `Apply suggestions from code review`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `applied` | integer | yes | How many suggestions were applied. |
+| `commit` | string | yes | The new head commit. |
+| `files` | array of string | yes | The files that changed. |
+
+Schemas: [`snapshots/apply_suggestions.json`](../../crates/cove-mcp/snapshots/apply_suggestions.json)
+
+### `propose_change`: Propose a change as a pull request
+
+Commit file changes (the shapes of commit_files) to a NEW branch patch-<n> and open a pull request for them. With write access the branch is made in the repository; without it, in your own fork, which is made when you have none and brought up to date with the repository first (fork_diverged when its branch has commits of its own the repository lacks), and the pull request comes from the fork with maintainer edits allowed. Stale expected_blob values are status conflict and change nothing. branch is the base branch (default: the default branch).
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `files` | array of object or object or object | yes | The changes, as in commit_files; a path appears once. 1 to 1000. |
+| `message` | string | yes | The commit message. |
+| `repository` | integer or RepositoryName | yes | The repository the change is for: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `body` | string | no | The body of the pull request. |
+| `branch` | string | no | The branch the change is based on and merged into; default the default branch. |
+| `new_branch` | string | no | The name of the new branch; default `patch-N`. |
+| `title` | string | no | The title of the pull request; default the first line of the message. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do. |
+| `status` | string | yes | `proposed` or `conflict` (nothing was committed). |
+| `branch` | string | no | The new branch. |
+| `commit` | string | no | The commit. |
+| `conflicts` | array of PathConflictView | no | For `conflict`: the paths that do not fit. |
+| `fork` | string | no | The fork the branch is in, `owner/name`; absent when it is in the repository itself. |
+| `pull_request` | PullView | no | The pull request. |
+
+Schemas: [`snapshots/propose_change.json`](../../crates/cove-mcp/snapshots/propose_change.json)
+
+### `set_maintainer_edits`: Allow or forbid maintainer edits
+
+For a pull request from a fork: allow (default for new ones) or forbid people with write access to the base repository to commit and push to its head branch in the fork. Only the author or a writer of the fork may change it. Pull requests inside one repository have nothing to switch.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `allow` | boolean | yes | Allow (true) or forbid (false). |
+| `number` | integer | yes | The pull request's number. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `assignees` | array of string | yes | Assignee user names. |
+| `base` | BranchView | yes | The base branch. |
+| `body` | Untrusted | yes | The body (user content), cut when long. |
+| `checkout` | string | yes | How to check the pull request out: `git fetch origin pull/<n>/head:pr-<n>` then `git switch pr-<n>`. |
+| `checks` | ChecksView | yes | The commit statuses of the head commit. |
+| `comment_count` | integer | yes | The number of comments. |
+| `created_at` | string | yes | When it was opened (RFC 3339, UTC). |
+| `draft` | boolean | yes | A draft: cannot be merged. |
+| `head` | BranchView | yes | The head branch. |
+| `head_repository_deleted` | boolean | yes | The head repository was deleted; the pull request stays at its last head. |
+| `id` | integer | yes | The id (the issue's id). |
+| `labels` | array of string | yes | Label names. |
+| `mergeability` | MergeabilityView | yes | Whether it merges, from the background check; the merge re-checks. |
+| `number` | integer | yes | The number in the repository (shared with issues). |
+| `reference` | string | yes | The reference that follows the head: `refs/pull/<number>/head`. |
+| `repository` | string | yes | `owner/name` of the repository. |
+| `state` | `"open"`, `"merged"`, `"closed"` | yes | `open`, `merged` or `closed` (not merged). |
+| `title` | Untrusted | yes | The title (user content). |
+| `updated_at` | string | yes | The last change (RFC 3339, UTC). |
+| `author` | string | no | The author's user name; absent when the account is gone. |
+| `blockers` | array of BlockerView | no | What the protection rules of the base branch say stops a merge now (for you); `explain_protection` gives the details. Only get_pull_request fills it. |
+| `head_repository` | string | no | The fork the head branch is in as `owner/name`; absent when it is in this repository. |
+| `maintainer_edits` | boolean | no | For a pull request from a fork: people with write access here may change the head branch (set_maintainer_edits). |
+| `merge_base` | string | no | The merge base of the tracked tips; absent for unrelated histories. |
+| `merge_commit` | string | no | The commit that holds the work on the base branch, once merged. |
+| `merged_at` | string | no | When it was merged (RFC 3339, UTC). |
+
+Schemas: [`snapshots/set_maintainer_edits.json`](../../crates/cove-mcp/snapshots/set_maintainer_edits.json)
+
+### `get_merge_conflicts`: List the conflicts of a pull request
+
+Merge the base into the head of an open pull request (inside one repository) in memory and list the conflicted files: the ancestor's, the head's and the base's text, the merge's attempt with conflict markers (each up to 64 KiB). Pass head as expected_head to resolve_conflicts. up_to_date means nothing conflicts.
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `base` | string | yes | The base tip that was looked at. |
+| `files` | array of ConflictFileView | yes | The files (at most 1000). |
+| `head` | string | yes | The head tip: pass it as `expected_head`. |
+| `total` | integer | yes | How many files conflict. |
+
+Schemas: [`snapshots/get_merge_conflicts.json`](../../crates/cove-mcp/snapshots/get_merge_conflicts.json)
+
+### `resolve_conflicts`: Resolve the conflicts of a pull request
+
+Commit a merge of the base into the head branch with one resolution for EVERY conflicted file: choice head (keep the head's text; a deleted file stays deleted), base, or content (the full text). Without a resolution for each file, or with one for a file that does not conflict, nothing happens (unresolved_conflicts). Pass expected_head from get_merge_conflicts (head_changed otherwise). Needs write access.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `files` | array of FileResolutionInput | yes | One entry for every conflicted file. |
+| `number` | integer | yes | The pull request's number. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `expected_head` | string | no | The head tip from get_merge_conflicts. |
+| `message` | string | no | The commit message; default `Merge branch '<base>' into <head>`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `base` | string | yes | The base tip that was merged. |
+| `files` | integer | yes | How many files were resolved. |
+| `head` | string | yes | The merge commit, the head tip now. |
+| `old_head` | string | yes | The head tip before. |
+
+Schemas: [`snapshots/resolve_conflicts.json`](../../crates/cove-mcp/snapshots/resolve_conflicts.json)
+
+### `cherry_pick_commit`: Cherry-pick a commit onto a branch
+
+Apply the changes of a commit on the tip of a branch (onto, default: the default branch) and store the result as a NEW branch with one commit; by default a pull request is opened for it (open_pull_request). Nothing existing moves. A merge commit needs mainline (the parent, from 1, the changes are measured against). Conflicts come back as status conflict with the files and change nothing. Needs write access.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `commit` | string | yes | The commit: a hexadecimal id or a name that resolves to a commit. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `body` | string | no | The body of the pull request. |
+| `mainline` | integer | no | For a merge commit: the parent (from 1) the changes are measured against. |
+| `new_branch` | string | no | The name of the new branch; default `cherry-pick-<7 hex>-<onto>` / `revert-<7 hex>-<onto>`. |
+| `onto` | string | no | The branch the change is applied on; default: the default branch. |
+| `open_pull_request` | boolean | no | Open a pull request for the new branch (default true). |
+| `title` | string | no | The title of the commit and the pull request. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do. |
+| `status` | string | yes | `picked` or `conflict` (nothing was made). |
+| `branch` | string | no | The new branch. |
+| `commit` | string | no | The new commit. |
+| `conflicts` | array of string | no | For `conflict`: the files that conflict (at most 30). |
+| `onto` | string | no | The branch the change is based on. |
+| `pull_request` | PullView | no | The pull request that was opened. |
+
+Schemas: [`snapshots/cherry_pick_commit.json`](../../crates/cove-mcp/snapshots/cherry_pick_commit.json)
+
+### `revert_commit`: Revert a commit on a branch
+
+Undo the changes of a commit on the tip of a branch (onto, default: the default branch) as a NEW branch with one commit and, by default, a pull request. A merge commit needs mainline. status conflict lists the files and changes nothing; nothing_to_commit means the branch does not have the change. Needs write access.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `commit` | string | yes | The commit: a hexadecimal id or a name that resolves to a commit. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `body` | string | no | The body of the pull request. |
+| `mainline` | integer | no | For a merge commit: the parent (from 1) the changes are measured against. |
+| `new_branch` | string | no | The name of the new branch; default `cherry-pick-<7 hex>-<onto>` / `revert-<7 hex>-<onto>`. |
+| `onto` | string | no | The branch the change is applied on; default: the default branch. |
+| `open_pull_request` | boolean | no | Open a pull request for the new branch (default true). |
+| `title` | string | no | The title of the commit and the pull request. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do. |
+| `status` | string | yes | `picked` or `conflict` (nothing was made). |
+| `branch` | string | no | The new branch. |
+| `commit` | string | no | The new commit. |
+| `conflicts` | array of string | no | For `conflict`: the files that conflict (at most 30). |
+| `onto` | string | no | The branch the change is based on. |
+| `pull_request` | PullView | no | The pull request that was opened. |
+
+Schemas: [`snapshots/revert_commit.json`](../../crates/cove-mcp/snapshots/revert_commit.json)
+
+### `revert_pull_request`: Revert a merged pull request
+
+Undo a merged pull request (any merge style) on its base branch or on onto, as a new branch and a pull request that says what it reverts. status conflict lists the files. Needs write access.
+
+- Effect: writes
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The merged pull request's number. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+| `new_branch` | string | no | The name of the new branch. |
+| `onto` | string | no | The branch the revert is applied on; default: the pull request's base branch. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | yes | What happened and what to do. |
+| `status` | string | yes | `picked` or `conflict` (nothing was made). |
+| `branch` | string | no | The new branch. |
+| `commit` | string | no | The new commit. |
+| `conflicts` | array of string | no | For `conflict`: the files that conflict (at most 30). |
+| `onto` | string | no | The branch the change is based on. |
+| `pull_request` | PullView | no | The pull request that was opened. |
+
+Schemas: [`snapshots/revert_pull_request.json`](../../crates/cove-mcp/snapshots/revert_pull_request.json)
+
+### `get_code_owners`: Get the code owners of a pull request
+
+Read the CODEOWNERS file of the base branch (CODEOWNERS, docs/CODEOWNERS or .gitea/CODEOWNERS; Gitea syntax: a regular expression for the whole path, ! negates, @user and @organization/team) and list, for the files the pull request changes, the groups of owners: the rule, its owners, the files it covers (first 20) and its state (approved by someone, waiting, exempt when the author owns it alone). Every rule that applies adds its owners. A branch rule with require_code_owner_reviews blocks the merge while a group waits (blocker code_owner_review_required).
+
+- Effect: read-only
+- Token scopes: `read:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `files_covered` | integer | yes | How many of them some group covers. |
+| `files_total` | integer | yes | The files the pull request changes. |
+| `groups` | array of OwnerGroupView | yes | The groups, in file order. |
+| `problems` | array of ProblemView | yes | Lines of the file that were skipped: `{line, code}` with code `no_owner`, `invalid_pattern`, `too_long` or `too_many_rules`. |
+| `file` | string | no | The file the rules come from; absent when the base branch has none. |
+
+Schemas: [`snapshots/get_code_owners.json`](../../crates/cove-mcp/snapshots/get_code_owners.json)
+
+### `request_code_owner_reviews`: Ask the code owners to review
+
+Ask the owners of the groups that still wait to review the pull request (users and teams, as request_reviewers does). Owners who reviewed or were asked already, and the author, are skipped. This happens automatically when a pull request is opened or its head moves; use the tool after the CODEOWNERS file changed. Needs to be the author or a writer.
+
+- Effect: writes, idempotent
+- Token scopes: `write:repository`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `number` | integer | yes | The pull request's number in the repository. |
+| `repository` | integer or RepositoryName | yes | The repository: its numeric id, or `{"owner": ..., "name": ...}`. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `teams` | array of string | yes | The teams that were asked, as `organization/team`. |
+| `users` | array of string | yes | The users that were asked. |
+
+Schemas: [`snapshots/request_code_owner_reviews.json`](../../crates/cove-mcp/snapshots/request_code_owner_reviews.json)
