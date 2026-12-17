@@ -9,8 +9,11 @@ use super::actions_runs::{Setup, fetch_task_payload, setup};
 use super::repos::user;
 use crate::actions::RunnerScope;
 use crate::actions::artifacts;
+use crate::actions::cache;
+use crate::actions::cleanup;
 use crate::actions::results::{self, ResultsAuth, SignedQuery};
 use crate::actions::runners::RunnerAuth;
+use crate::actions::settings::{self, ActionsSettings};
 use crate::actions::tasks::{self, TaskPayload, TaskReport, TaskResult};
 use crate::repos::RepoRef;
 use crate::{Actor, Error};
@@ -361,4 +364,149 @@ async fn artifacts_expire_and_their_objects_go_when_no_row_uses_them() {
         .unwrap();
     assert_eq!(report.objects, 1);
     assert!(!exists().await);
+}
+
+// ---- cache ----
+
+async fn store_cache(j: &Job, key: &str, version: &str, data: &[u8]) -> Result<i64, Error> {
+    let ctx = j.s.f.ctx();
+    let id = cache::reserve(ctx, &j.auth, key, version, data.len() as i64).await?;
+    // Two pieces, the second written first, as parallel uploads arrive.
+    let half = data.len() / 2;
+    for (start, bytes) in [(half, &data[half..]), (0, &data[..half])] {
+        let mut writer = cache::begin_write(ctx, &j.auth, id, start as u64).await?;
+        writer.write(bytes).await?;
+        writer.finish().await?;
+    }
+    cache::commit(ctx, &j.auth, id, data.len() as i64).await?;
+    Ok(id)
+}
+
+fn archive_parts(url: &str) -> (i64, i64, i64, String) {
+    let (path, query) = url.split_once('?').unwrap();
+    let id = path.rsplit('/').next().unwrap().parse().unwrap();
+    let pick = |name: &str| {
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix(&format!("{name}=")))
+            .unwrap()
+            .to_owned()
+    };
+    (
+        pick("repository").parse().unwrap(),
+        id,
+        pick("expires").parse().unwrap(),
+        pick("sig"),
+    )
+}
+
+#[tokio::test]
+async fn a_cache_entry_is_reserved_written_in_pieces_committed_and_found() {
+    let j = running().await;
+    let ctx = j.s.f.ctx();
+    let data = b"node_modules content, long enough to cut in two";
+    let id = store_cache(&j, "Linux-Npm-abc123", "v1", data).await.unwrap();
+
+    let keys = |k: &[&str]| k.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    // Exact (the lookup lower-cases), then the prefix of a restore key; another version misses.
+    let hit = cache::find(ctx, &j.auth, &keys(&["linux-npm-abc123"]), "v1")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(hit.key, "linux-npm-abc123");
+    let prefix = cache::find(ctx, &j.auth, &keys(&["nothing", "Linux-Npm-"]), "v1")
+        .await
+        .unwrap();
+    assert_eq!(prefix.unwrap().key, "linux-npm-abc123");
+    assert!(
+        cache::find(ctx, &j.auth, &keys(&["linux-npm-abc123"]), "v2")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        cache::find(ctx, &j.auth, &keys(&["win"]), "v1")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // The signed archive URL gives the content, only with its signature.
+    let (repository, archive, expires, sig) = archive_parts(&hit.archive_location);
+    assert_eq!(archive, id);
+    let content = cache::open_archive(ctx, repository, archive, expires, &sig)
+        .await
+        .unwrap();
+    assert_eq!(read_all(content).await, data);
+    assert_eq!(
+        cache::open_archive(ctx, repository, archive, expires, "AAAA")
+            .await
+            .unwrap_err(),
+        Error::Unauthenticated
+    );
+
+    // The same key and version cannot be reserved again; a new version can.
+    assert!(matches!(
+        cache::reserve(ctx, &j.auth, "linux-npm-abc123", "v1", 1)
+            .await
+            .unwrap_err(),
+        Error::Conflict { .. }
+    ));
+    store_cache(&j, "linux-npm-abc123", "v2", b"other").await.unwrap();
+    // A commit with a wrong size is refused.
+    let bad = cache::reserve(ctx, &j.auth, "k2", "v1", 4).await.unwrap();
+    let mut writer = cache::begin_write(ctx, &j.auth, bad, 0).await.unwrap();
+    writer.write(b"abcd").await.unwrap();
+    writer.finish().await.unwrap();
+    assert!(matches!(
+        cache::commit(ctx, &j.auth, bad, 9).await.unwrap_err(),
+        Error::Invalid { .. }
+    ));
+}
+
+#[tokio::test]
+async fn the_cache_has_a_size_limit_and_a_retention() {
+    let j = running().await;
+    let ctx = j.s.f.ctx();
+    let admin = user(j.s.f.admin, true);
+    settings::set_settings(
+        ctx,
+        &admin,
+        ActionsSettings {
+            cache_limit_mb: 1,
+            cache_retention_days: 2,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // One entry larger than the limit is refused at once.
+    assert!(matches!(
+        cache::reserve(ctx, &j.auth, "huge", "v", 2 * 1024 * 1024)
+            .await
+            .unwrap_err(),
+        Error::Invalid { .. }
+    ));
+    // Entries that together would not fit push out the least recently used one.
+    let first = vec![1_u8; 600 * 1024];
+    let second = vec![2_u8; 600 * 1024];
+    store_cache(&j, "first", "v", &first).await.unwrap();
+    j.s.f.t.clock.advance(Duration::from_secs(60));
+    store_cache(&j, "second", "v", &second).await.unwrap();
+    let find = |k: &str| {
+        let k = vec![k.to_owned()];
+        let auth = j.auth;
+        async move { cache::find(ctx, &auth, &k, "v").await.unwrap().is_some() }
+    };
+    assert!(!find("first").await);
+    assert!(find("second").await);
+    // Unused for longer than the retention: gone.
+    j.s.f.t.clock.advance(Duration::from_secs(3 * 24 * 3600));
+    let (_, caches) = cleanup::run(ctx).await.unwrap();
+    assert_eq!(caches, 1);
+    assert!(!find("second").await);
+    // A reservation nobody wrote to is dropped too, after an hour.
+    cache::reserve(ctx, &j.auth, "never", "v", 10).await.unwrap();
+    j.s.f.t.clock.advance(Duration::from_secs(2 * 3600));
+    assert_eq!(cleanup::run(ctx).await.unwrap().1, 1);
 }

@@ -19,6 +19,7 @@
 //! `THIRD-PARTY-NOTICES.md`.
 
 pub mod artifacts;
+pub mod cache;
 pub mod checks;
 pub mod cleanup;
 pub mod contexts;

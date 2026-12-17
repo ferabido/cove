@@ -10,6 +10,6 @@ pub const CLEANUP_JOB: &str = "actions.cleanup";
 /// Runs the cleanup. Returns how many artifacts and cache entries it removed.
 pub async fn run(ctx: &Ctx) -> Result<(u32, u32), Error> {
     let artifacts = super::results::cleanup_artifacts(ctx).await?;
-    let caches = 0;
+    let caches = super::cache::cleanup_caches(ctx).await?;
     Ok((artifacts, caches))
 }

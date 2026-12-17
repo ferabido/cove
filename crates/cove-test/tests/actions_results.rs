@@ -240,3 +240,88 @@ async fn upload_artifact_and_download_artifact_work_over_http() {
     job.server.assert_no_child_processes();
     job.server.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn actions_cache_saves_and_restores_over_http() {
+    let Some(job) = start().await else { return };
+    let auth = format!("Bearer {}", job.bearer);
+    let get = |path: String| {
+        let request = job
+            .client
+            .reqwest()
+            .get(job.client.url(&path))
+            .header("authorization", auth.clone());
+        job.client.send(request)
+    };
+    // A miss is 204.
+    get("/_apis/artifactcache/cache?keys=npm-1&version=v1".into())
+        .await
+        .assert_status(204);
+    // Save: reserve, patch two ranges, commit.
+    let reserved = job
+        .client
+        .send(
+            job.client
+                .reqwest()
+                .post(job.client.url("/api/actions_pipeline/_apis/artifactcache/caches"))
+                .header("authorization", auth.clone())
+                .header("content-type", "application/json")
+                .body(r#"{"key":"npm-1","version":"v1","cacheSize":10}"#),
+        )
+        .await;
+    reserved.assert_status(200);
+    let id = reserved.json::<serde_json::Value>()["cacheId"].as_i64().unwrap();
+    for (range, data) in [("bytes 5-9/*", "world"), ("bytes 0-4/*", "hello")] {
+        job.client
+            .send(
+                job.client
+                    .reqwest()
+                    .patch(
+                        job.client
+                            .url(&format!("/api/actions_pipeline/_apis/artifactcache/caches/{id}")),
+                    )
+                    .header("authorization", auth.clone())
+                    .header("content-type", "application/octet-stream")
+                    .header("content-range", range)
+                    .body(data),
+            )
+            .await
+            .assert_status(200);
+    }
+    job.client
+        .send(
+            job.client
+                .reqwest()
+                .post(
+                    job.client
+                        .url(&format!("/api/actions_pipeline/_apis/artifactcache/caches/{id}")),
+                )
+                .header("authorization", auth.clone())
+                .header("content-type", "application/json")
+                .body(r#"{"size":10}"#),
+        )
+        .await
+        .assert_status(200);
+    // Restore: the lookup answers a signed URL that needs no authorization.
+    let hit = get("/_apis/artifactcache/cache?keys=npm-2,npm-&version=v1".into()).await;
+    hit.assert_status(200);
+    let hit: serde_json::Value = hit.json();
+    assert_eq!(hit["cacheKey"], "npm-1");
+    let archive = job.local(hit["archiveLocation"].as_str().unwrap());
+    let download = job.client.get(&archive).await;
+    download.assert_status(200);
+    assert_eq!(download.body(), b"helloworld");
+    // The same key and version again: the toolkit is told it exists.
+    job.client
+        .send(
+            job.client
+                .reqwest()
+                .post(job.client.url("/_apis/artifactcache/caches"))
+                .header("authorization", auth.clone())
+                .header("content-type", "application/json")
+                .body(r#"{"key":"npm-1","version":"v1","cacheSize":10}"#),
+        )
+        .await
+        .assert_status(409);
+    job.server.shutdown().await;
+}

@@ -10,6 +10,7 @@ starts a process; the runner executes everything. Code: `cove_core::actions` (ru
 |---|---|---|
 | E22.1 | Runner registration and protocol | `actions/runners.rs`, `actions/proto.rs`, `cove-transport/src/runner.rs` |
 | E22.8 | Artifacts | `actions/results.rs`, `actions/artifacts.rs`, `cove-transport/src/results.rs` |
+| E22.9 | Cache service | `actions/cache.rs`, `cove-transport/src/results.rs` |
 | E22.7 | Secrets and variables | `actions/secrets.rs`, `cove-store/src/actions/config.rs` |
 
 ## Runner protocol (E22.1)
@@ -210,3 +211,20 @@ What the toolkit's `actions/upload-artifact@v4` and `download-artifact@v4` speak
   access to delete). The run page lists them with download and delete; `GET .../runs/{n}/artifacts/{id}` is the
   zip.
 - Not supported: the older artifact protocol (v1 to v3, `actions/upload-artifact@v3`).
+
+## Cache service (E22.9)
+
+The toolkit's `actions/cache` talks to `ACTIONS_CACHE_URL`. `act_runner` runs its own cache server by
+default; a runner with `cache.external_server` set to `https://<forge>/api/actions_pipeline` (or just the
+forge's address) uses this one. Routes (`actions/cache.rs`, below `/_apis/artifactcache` and again below
+`/api/actions_pipeline`): `GET cache?keys=&version=`, `POST caches`, `PATCH caches/{id}` (`Content-Range`),
+`POST caches/{id}`, `GET artifacts/{id}`, `POST clean`. Calls carry the runtime token; the archive URL a hit
+returns is signed (the toolkit downloads it without headers).
+
+- Entries belong to the repository; a key and version exist once (a second `reserve` is `409`, the toolkit
+  then skips the save, as with GitHub). Lookups compare lower-case keys: exact, then prefix, newest first.
+- A run that waits for approval (a fork's pull request) cannot write the cache.
+- Limits and retention: `cache_limit_mb` per repository (default 10 GiB; the least recently used entries go
+  first, also when a reservation would not fit; one entry above the limit is refused), `cache_retention_days`
+  without use (default 7), reservations not committed within an hour. The scheduled job `actions.cleanup`
+  does it.

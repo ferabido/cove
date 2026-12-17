@@ -337,7 +337,8 @@ pub async fn blob_in_use<'e>(
         "SELECT EXISTS (SELECT 1 FROM attachments WHERE blob_sha256 = $1) \
          OR EXISTS (SELECT 1 FROM package_blobs WHERE sha256 = $1) \
          OR EXISTS (SELECT 1 FROM lfs_objects WHERE oid = $1) \
-         OR EXISTS (SELECT 1 FROM action_artifacts WHERE blob_sha256 = $1)",
+         OR EXISTS (SELECT 1 FROM action_artifacts WHERE blob_sha256 = $1) \
+         OR EXISTS (SELECT 1 FROM action_caches WHERE blob_sha256 = $1)",
     )
     .bind(sha256)
     .fetch_one(executor)

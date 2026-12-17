@@ -5,6 +5,7 @@
 //! `cove_core::actions`; these modules store and find rows.
 
 pub mod artifacts;
+pub mod caches;
 pub mod config;
 pub mod logs;
 pub mod runners;

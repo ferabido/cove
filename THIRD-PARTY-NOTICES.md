@@ -450,3 +450,9 @@ The calls of the artifact service (`CreateArtifact`, `FinalizeArtifact`, `ListAr
 block lists) and the claims of the runtime token (`crates/cove-core/src/actions/results.rs`) follow the
 behaviour of Gitea's `routers/api/actions/artifactsv4.go` and `services/actions/auth.go` (MIT License,
 Copyright The Gitea Authors). The code is written independently.
+
+## Actions cache service (act)
+
+The routes, request bodies and answers of the cache service (`crates/cove-core/src/actions/cache.rs`)
+follow the cache handler of `github.com/nektos/act` as Gitea uses it (`pkg/artifactcache/handler.go`, MIT
+License, Copyright (c) 2022 The Gitea Authors and nektos). The code is written independently.
