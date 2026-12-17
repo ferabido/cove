@@ -3,6 +3,7 @@
 mod account_deletion;
 mod activity;
 mod actions_runners;
+mod actions_runs;
 mod actions_workflows;
 mod archives;
 mod attachments;

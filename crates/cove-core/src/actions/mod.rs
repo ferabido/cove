@@ -6,6 +6,8 @@
 //! |---|---|
 //! | [`runners`] (E22.1) | registration tokens, runner registration, runner management for the instance, an owner or a repository, labels |
 //! | [`workflow`] (E22.2) | reading workflow files, trigger filters, expressions, matrix expansion and planning into jobs |
+//! | [`runs`] (E22.3) | runs, jobs, the state machine, concurrency groups, approval, cancel, rerun, the reaper |
+//! | [`tasks`] (E22.1, E22.3) | what a runner fetches and reports: assignment of jobs to runners, task state |
 //! | [`proto`] (E22.1) | the runner protocol: protobuf messages over the Connect protocol, as `act_runner` speaks it |
 //!
 //! # Runner protocol (provenance)
@@ -16,10 +18,12 @@
 //! the field numbers are the contract with the runner. The codec is written here. See
 //! `THIRD-PARTY-NOTICES.md`.
 
+pub mod checks;
 pub mod contexts;
 pub mod discover;
 pub mod proto;
 pub mod runners;
+pub mod runs;
 pub mod workflow;
 
 use cove_store::actions::Scope as StoreScope;
@@ -117,8 +121,14 @@ pub(crate) fn new_uuid() -> Result<String, Error> {
 
 /// The runners among `ids` that are running a task now.
 pub(crate) async fn runs_busy(
-    _ctx: &crate::ctx::Ctx,
-    _ids: impl IntoIterator<Item = cove_store::ids::RunnerId>,
+    ctx: &crate::ctx::Ctx,
+    ids: impl IntoIterator<Item = cove_store::ids::RunnerId>,
 ) -> Result<std::collections::HashSet<cove_store::ids::RunnerId>, Error> {
-    Ok(std::collections::HashSet::new())
+    let ids: Vec<_> = ids.into_iter().collect();
+    Ok(
+        cove_store::actions::runs::busy_runners(ctx.store().reader(), &ids)
+            .await?
+            .into_iter()
+            .collect(),
+    )
 }

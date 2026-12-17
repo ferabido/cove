@@ -300,6 +300,10 @@ pub mod codes {
     pub const UNVERIFIED_EMAIL: &str = "unverified_email";
     /// The kind of authentication source is not implemented yet.
     pub const NOT_IMPLEMENTED: &str = "not_implemented";
+    /// The run is not done yet, so it cannot run again (E22.3).
+    pub const NOT_DONE: &str = "not_done";
+    /// The run does not wait for an approval (E22.3).
+    pub const NOT_WAITING: &str = "not_waiting";
     /// This would leave the user no way to sign in (the last identity of an account without a password
     /// or passkey), or the instance no enabled source while local passwords are off.
     pub const LAST_SIGN_IN_METHOD: &str = "last_sign_in_method";

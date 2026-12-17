@@ -427,3 +427,10 @@ The license text is the MIT text of the entry "User name rules, reserved names a
 
 The license text is the MIT text of the entry "User name rules, reserved names and e-mail address form
 (Gitea)" above, with the copyright line given here.
+
+## Actions job state resolution (Gitea)
+
+The rules that move a blocked job to waiting or skipped, and the aggregation of job states into the state
+of a run (`crates/cove-core/src/actions/runs.rs`), follow the behaviour of Gitea's `services/actions`
+(`job_emitter.go`, `jobStatusResolver`) and `models/actions` (MIT License, Copyright The Gitea Authors).
+The code is written independently.

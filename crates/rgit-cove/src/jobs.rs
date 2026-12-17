@@ -58,6 +58,12 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
             match cove_core::packages::cleanup_packages(&ctx, &cove_core::Actor::System).await {
                 Ok(report) => {
                     tracing::info!(?report, "package cleanup finished");
+        cove_core::actions::runs::REAP_JOB,
+        |ctx: Ctx, _job: Job| async move {
+            // Tasks whose runner went silent, endless tasks, jobs nobody takes.
+            match cove_core::actions::runs::reap(&ctx).await {
+                Ok(ended) => {
+                    tracing::debug!(?ended, "actions reaper finished");
                     Ok(())
                 }
                 Err(error) => Err(JobError::retryable(error.to_string())),
@@ -235,6 +241,12 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     schedules.push(Schedule::every(
         NewJob::new(cove_core::packages::CLEANUP_JOB).max_attempts(1),
         PACKAGE_CLEANUP_INTERVAL,
+    // Actions (E22.3): tasks whose runner went silent fail, jobs nobody takes are cancelled.
+    schedules.push(Schedule::every(
+        NewJob::new(cove_core::actions::runs::REAP_JOB)
+            .unique(cove_core::actions::runs::REAP_JOB)
+            .max_attempts(1),
+        ACTIONS_REAP_TICK,
     ));
     // LDAP synchronisation (E04.13): a short tick; the interval of each source decides what runs.
     schedules.push(Schedule::every(
@@ -256,6 +268,9 @@ pub fn schedules(settings: &Settings) -> Vec<Schedule> {
     ));
     schedules
 }
+
+/// How often the Actions reaper looks for abandoned tasks.
+const ACTIONS_REAP_TICK: Duration = Duration::from_secs(60);
 
 /// How often stale attachments are cleaned up.
 const ATTACHMENT_CLEANUP_INTERVAL: Duration = Duration::from_secs(3600);
