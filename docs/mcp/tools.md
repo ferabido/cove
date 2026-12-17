@@ -30,7 +30,7 @@ the same JSON as text); errors are results with `isError: true` and the text
 | `code_write` | no | `commit_files`, `apply_patch`, `create_branch`, `delete_branch`, `create_tag`, `delete_tag` | Write code: commit file changes, apply patches, create and delete branches and tags. Every change is one commit or one reference change authored by you. |
 | `pulls` | yes | `list_pull_requests`, `get_pull_request`, `get_pull_request_diff`, `list_pull_request_commits`, `create_pull_request`, `update_pull_request`, `merge_pull_request`, `close_pull_request`, `reopen_pull_request` | Pull requests: list and read them with mergeability, commits and diffs; open, change, close and reopen them; merge them with merge, squash, rebase or fast-forward. |
 | `reviews` | no | `start_review`, `add_review_comment`, `submit_review`, `list_review_threads`, `reply_to_thread`, `resolve_thread`, `request_reviewers`, `update_pull_request_branch` | Review pull requests: comment on lines of the diff, submit a review (approve, request changes, comment), answer and resolve threads, request reviewers, and update a pull request's branch. |
-| `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
+| `hooks` | no | `create_hook`, `update_hook`, `list_hooks`, `get_hook`, `delete_hook`, `create_push_rule`, `list_push_rules`, `delete_push_rule`, `list_hook_deliveries`, `get_hook_delivery`, `redeliver_hook_delivery`, `test_hook`, `create_commit_status`, `list_commit_statuses`, `get_combined_status`, `get_event_feed` | Webhooks and automation: create, change, test and delete webhooks, inspect and redeliver their deliveries; report and read commit statuses with the combined state; follow the event feed of what happens in repositories. |
 | `protection` | no | `verify_signatures`, `list_protection_rules`, `create_protection_rule`, `update_protection_rule`, `delete_protection_rule`, `explain_protection` | Protect branches and tags: rules by pattern for who may push, force pushes and deletion, approvals, status checks and who may merge; list, create, change and delete them, and explain why a push or merge would be refused. |
 | `mirrors` | no | `import_repository`, `get_pull_mirror`, `update_pull_mirror`, `sync_pull_mirror`, `detach_pull_mirror`, `add_push_mirror`, `list_push_mirrors`, `delete_push_mirror`, `sync_push_mirror`, `migrate_repository`, `get_migration`, `list_migrations`, `cancel_migration`, `resume_migration` | Import a repository from a URL; migrate a project with its issues, pull requests and releases from Gitea, Forgejo, Gogs, GitHub or GitLab; keep a repository up to date with a remote (pull mirror: interval, synchronise now, end mirroring); copy a repository to other servers over http or ssh (push mirrors with their own deploy key). |
 | `wiki` | no | `list_wiki_pages`, `get_wiki_page`, `write_wiki_page`, `rename_wiki_page`, `delete_wiki_page`, `list_wiki_revisions`, `compare_wiki_revisions`, `revert_wiki_page`, `search_wiki` | Read and write the wiki of a repository: list, read, write, rename and delete pages, with checks against concurrent changes. |
@@ -8054,6 +8054,91 @@ Result:
 | `message` | string | yes | What happened. |
 
 Schemas: [`snapshots/delete_hook.json`](../../crates/cove-mcp/snapshots/delete_hook.json)
+
+### `create_push_rule`: Create a push rule
+
+Create a declarative push rule (administrators only; the server never runs hook scripts). It refuses changes to references matching `ref_glob` (full name, such as `refs/heads/release/*`; `*` and `?` wildcards) for the `actions` (`create`, `update`, `force_update`, `delete`; all when empty). With `require_push_option` a push passes when the client sent `git push -o <option>`. With `repository` it applies to that repository, else to all. Applies to administrators too; cannot inspect commit contents.
+
+- Effect: writes
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `ref_glob` | string | yes | The glob of the full reference names, for example `refs/heads/release/*`. |
+| `actions` | array of string | no | The actions: `create`, `update`, `force_update`, `delete`; all when empty or omitted. |
+| `message` | string | no | The sentence the client sees when a push is refused. |
+| `name` | string | no | A name for people. |
+| `repository` | integer or RepositoryName | no | A repository (id or `{"owner": ..., "name": ...}`); omit for a rule of every repository. |
+| `require_push_option` | string | no | A push option that lets a change pass (`git push -o <option>`); without it the change is refused. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `actions` | array of string | yes | The actions it covers. |
+| `active` | boolean | yes | Switched on. |
+| `created_at` | string | yes | When it was made (RFC 3339, UTC). |
+| `id` | integer | yes | The stable id. |
+| `message` | Untrusted | yes | The sentence for the client (user content). |
+| `name` | Untrusted | yes | The name (user content). |
+| `ref_glob` | Untrusted | yes | The reference glob (user content). |
+| `require_push_option` | string | yes | The push option that lets a change pass; empty: always refused. |
+| `repository_id` | integer | no | The repository's id; absent for a rule of every repository. |
+
+Schemas: [`snapshots/create_push_rule.json`](../../crates/cove-mcp/snapshots/create_push_rule.json)
+
+### `list_push_rules`: List push rules
+
+List the push rules (administrators only), oldest first, one page at a time; with `repository` only those of that repository.
+
+- Effect: read-only
+- Token scopes: `read:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `cursor` | string | no | The next_cursor of the previous page; omit for the first page. |
+| `limit` | integer | no | The most rules on the page, 1 to 100; 50 when omitted. |
+| `repository` | integer or RepositoryName | no | Only the rules of this repository. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of PushRuleView | yes | The items, in the list's order. |
+| `next_cursor` | string | no | Pass this as `cursor` to get the next page. Absent on the last page. |
+| `truncated` | Truncation | no | Present when the page holds fewer items than asked because of the output budget. |
+
+Schemas: [`snapshots/list_push_rules.json`](../../crates/cove-mcp/snapshots/list_push_rules.json)
+
+### `delete_push_rule`: Delete a push rule
+
+Delete a push rule (administrators only); pushes it refused are accepted afterwards. Give confirm with the rule's glob.
+
+- Effect: destructive
+- Token scopes: `write:admin`
+- Output budget: 24 KiB
+
+Arguments:
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirm` | string | yes | The rule's glob, to confirm which rule is deleted. A wrong value changes nothing. |
+| `rule` | integer | yes | The rule's id. |
+
+Result:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | The id of the deleted hook. |
+| `message` | string | yes | What happened. |
+
+Schemas: [`snapshots/delete_push_rule.json`](../../crates/cove-mcp/snapshots/delete_push_rule.json)
 
 ### `list_hook_deliveries`: List webhook deliveries
 
