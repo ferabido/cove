@@ -1,0 +1,57 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/actions/actions.css") }}">
+{%- if let Some(log) = log %}{%- if log.stream_url.is_some() %}<script type="module" src="{{ crate::assets::url("js/actions-log.js") }}"></script>{%- endif %}{%- endif %}{% endblock %}
+{% block page %}
+{% include "repo/header.html" %}
+<div class="page-header"><h2 id="run-heading">{{ heading }}</h2>
+<div class="cluster">
+{%- if can_write %}
+{%- if needs_approval %}<form method="post" action="{{ approve_url }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-primary" type="submit" id="approve-run">{{ crate::i18n::t("actions.approve") }}</button></form>{%- endif %}
+{%- if can_cancel %}<form method="post" action="{{ cancel_url }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn" type="submit" id="cancel-run">{{ crate::i18n::t("actions.cancel") }}</button></form>{%- endif %}
+{%- if can_rerun %}<form method="post" action="{{ rerun_url }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn" type="submit" id="rerun-run">{{ crate::i18n::t("actions.rerun") }}</button></form>{%- endif %}
+{%- endif %}
+</div></div>
+<p class="run-summary"><span class="run-status status-{{ status_class }}" id="run-status">{{ m::icon(icon) }}{{ status_label }}</span>
+{{ title }} · {{ event_text }} · {{ ref_text }} · <code>{{ commit }}</code> · {{ ago }}</p>
+{%- if needs_approval %}
+<div class="alert alert-warning" role="status" id="needs-approval">{{ m::icon("triangle-alert") }}<div>{{ crate::i18n::t("actions.needs_approval") }}</div></div>
+{%- endif %}
+<div class="run-layout">
+<nav class="run-jobs" aria-label="{{ crate::i18n::t("actions.jobs") }}">
+<h3>{{ crate::i18n::t("actions.jobs") }}</h3>
+{%- if jobs.is_empty() %}<p class="muted">{{ crate::i18n::t("actions.no_jobs") }}</p>{%- endif %}
+<ul class="list" id="job-list">
+{%- for job in jobs %}
+<li class="job-row{% if job.selected %} is-selected{% endif %}" id="job-{{ job.id }}"><a href="{{ job.url }}"{% if job.selected %} aria-current="true"{% endif %}><span class="run-status status-{{ job.status_class }}">{{ m::icon(job.icon) }}<span class="visually-hidden">{{ job.status_label }}</span></span>{{ job.name }}{% if let Some(attempt) = job.attempt %} <span class="muted">({{ attempt }})</span>{% endif %}</a></li>
+{%- endfor %}
+</ul>
+</nav>
+{%- if let Some(log) = log %}
+<section class="run-log" id="log" aria-label="{{ crate::i18n::t("actions.log") }}"{% if let Some(url) = log.stream_url %} data-log-stream="{{ url }}"{% endif %}>
+<div class="log-head cluster"><h3 id="log-job">{{ log.name }}</h3><span class="run-status status-{{ log.status_class }}" id="log-status">{{ log.status_label }}</span>
+{%- if log.stream_url.is_some() %}<span class="badge badge-accent" id="log-live">{{ crate::i18n::t("actions.live") }}</span>{%- endif %}</div>
+<form class="cluster log-search" method="get" action="{{ log.form_action }}" id="log-search">
+<input type="hidden" name="job" value="{{ log.job_id }}">
+<input class="input" type="search" name="q" value="{{ log.search }}" maxlength="200" aria-label="{{ crate::i18n::t("actions.search_label") }}" placeholder="{{ crate::i18n::t("actions.search_label") }}">
+<button class="btn btn-sm" type="submit">{{ crate::i18n::t("actions.search_button") }}</button>
+{%- if let Some(url) = log.clear_url %}<a class="btn btn-sm" href="{{ url }}" id="clear-search">{{ crate::i18n::t("actions.search_clear") }}</a>{%- endif %}
+</form>
+{%- if let Some(text) = log.hits_text %}<p class="muted" id="hit-count">{{ text }}</p>{%- endif %}
+<div class="log-steps" id="log-steps" data-next="{{ log.next_line }}">
+{%- for step in log.steps %}
+<details class="log-step status-{{ step.status_class }}" id="{{ step.dom_id }}"{% if step.open %} open{% endif %}>
+<summary>{{ step.name }}{% if !step.status_label.is_empty() %} <span class="muted log-step-status">{{ step.status_label }}</span>{% endif %}</summary>
+<div class="log-body">{{ step.html|safe }}</div>
+</details>
+{%- endfor %}
+{%- if log.steps.is_empty() %}<p class="muted" id="no-log">{{ crate::i18n::t("actions.no_log") }}</p>{%- endif %}
+</div>
+{%- if let Some(url) = log.more_url %}<p><a class="btn btn-sm" href="{{ url }}" id="more-lines">{{ crate::i18n::t("actions.more_lines") }}</a></p>{%- endif %}
+</section>
+{%- endif %}
+</div>
+<p><a href="{{ list_url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("actions.back") }}</a>
+· <span class="muted">{{ crate::i18n::t("actions.badge_hint") }}</span> <code id="badge-path">{{ badge_path }}</code></p>
+{% endblock %}

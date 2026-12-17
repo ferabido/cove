@@ -101,3 +101,27 @@ sees).
   minutes or running for 3 hours fails; a job that waits for a runner for 24 hours is cancelled.
 - Ephemeral runners are deleted after their task.
 - Not yet: the logs (E22.4), commit statuses (E22.5), job tokens as credentials and secrets (E22.6).
+
+## Logs and run views (E22.4)
+
+- Storage: one row per line in `action_task_logs` (`cove_store::actions::logs`), keyed by task and the
+  index the runner counts. `tasks::update_log` stores a range idempotently: lines the server has are
+  skipped, a range that starts after the next expected line is not stored and the answer (`ack_index`)
+  names the line the server wants, a range after `no_more` is ignored. A line is cut at 16 KiB, a task keeps
+  500 000 lines. Steps (name, state, first line, line count) come with `UpdateTask`.
+- Queries (`actions::logs::get_job_log`): `Range{from, limit}`, `Tail{count}`, `Search{text, from, limit}`
+  (ASCII case-insensitive `LIKE`, `%` and `_` escaped), at most 1000 lines each, together with the steps
+  and whether the log is complete. A job's log is that of its current task. Read access to the code is
+  enough; a private repository answers `NotFound` to strangers.
+- Pages (`cove-web/src/pages/actions.rs`): `/{owner}/{repo}/actions` (filters `status`, `event`, cursor
+  paging, in the URL), `/actions/runs/{n}?job=ID&q=TEXT&from=N`, the buttons (`POST .../cancel`, `/rerun`,
+  `/approve`, write access) and `/actions/workflows/{file}/badge.svg?branch=`. The log is rendered by the
+  server (works without JavaScript): every line escaped, ANSI SGR sequences as `ansi-*` classes
+  (`ansi_html`; other escape sequences and control characters are dropped), steps as `<details>` (open
+  while running or failed), lines assigned to a step by its range, else to the last started step.
+- Live log: `GET .../jobs/{job}/stream?from=N` is `text/event-stream`. Event `lines` carries
+  `{next, groups: [{step, html}], steps, status, label}`, event `done` ends it; the browser reconnects with
+  `Last-Event-ID` (the next line). The server polls the query every 700 ms (no new subscription machinery),
+  sends a comment every ~14 s and ends after 30 minutes. `assets/js/actions-log.js` appends the rendered
+  HTML to the step and creates steps that appear.
+- The repository header has an Actions tab for every repository (there is no Actions unit to switch yet).

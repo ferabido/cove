@@ -45,6 +45,7 @@
 {%- if repo.wiki_enabled %}
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/wiki"{% if repo.active == "wiki" %} aria-current="page"{% endif %}>{{ m::icon("book-marked") }}{{ crate::i18n::t("repo.tab_wiki") }}</a>
 {%- endif %}
+<a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/actions"{% if repo.active == "actions" %} aria-current="page"{% endif %}>{{ m::icon("terminal") }}{{ crate::i18n::t("repo.tab_actions") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/labels"{% if repo.active == "labels" %} aria-current="page"{% endif %}>{{ m::icon("tag") }}{{ crate::i18n::t("repo.tab_labels") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/milestones"{% if repo.active == "milestones" %} aria-current="page"{% endif %}>{{ m::icon("clock") }}{{ crate::i18n::t("repo.tab_milestones") }}</a>
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}/projects"{% if repo.active == "projects" %} aria-current="page"{% endif %}>{{ m::icon("kanban") }}{{ crate::i18n::t("repo.tab_projects") }}</a>
