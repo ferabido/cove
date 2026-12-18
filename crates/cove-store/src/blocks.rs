@@ -1,7 +1,7 @@
 //! The `user_blocks` table (migration `0195_user_blocks.sql`): who blocks whom.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;

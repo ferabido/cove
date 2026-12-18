@@ -15,7 +15,7 @@
 | Host OpenSSH instead of the built-in SSH server | [dev/transport-auth.md](dev/transport-auth.md) |
 | E-mail (notifications, password reset, incoming mail) | [dev/mail.md](dev/mail.md) |
 | Signing key of the instance, require-signed commits | [dev/signing.md](dev/signing.md) |
-| PostgreSQL, S3 storage | [dev/database.md](dev/database.md) |
+| PostgreSQL, S3 storage | [dev/database.md](dev/database.md), [dev/postgres.md](dev/postgres.md) |
 | Actions runners | [dev/actions.md](dev/actions.md) |
 | Moving from Gitea | [migration-from-gitea.md](migration-from-gitea.md) |
 | Security: policy, threat model, hardening advice | [../SECURITY.md](../SECURITY.md), [security/threat-model.md](security/threat-model.md) |

@@ -303,7 +303,7 @@ pub async fn is_private<'e>(
     user: UserId,
 ) -> Result<bool, StoreError> {
     Ok(sqlx::query_scalar(
-        "SELECT COALESCE((SELECT private FROM user_activity_settings WHERE user_id = $1), 0)",
+        "SELECT COALESCE((SELECT private FROM user_activity_settings WHERE user_id = $1), 0) <> 0",
     )
     .bind(user)
     .fetch_one(executor)

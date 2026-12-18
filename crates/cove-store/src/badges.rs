@@ -1,7 +1,7 @@
 //! The `user_badges` table (migration `0196_user_badges.sql`): the badges administrators award.
 
-use sqlx::Executor;
 use crate::db::Db;
+use sqlx::Executor;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -35,10 +35,7 @@ pub async fn list<'e>(
 }
 
 /// How many badges a user has.
-pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Db>,
-    user: UserId,
-) -> Result<i64, StoreError> {
+pub async fn count<'e>(executor: impl Executor<'e, Database = Db>, user: UserId) -> Result<i64, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT COUNT(*) FROM user_badges WHERE user_id = $1")
             .bind(user)
