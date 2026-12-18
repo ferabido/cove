@@ -67,11 +67,12 @@
 {%- if let Some((n, url)) = p.existing %}
 <p class="box box-body" id="pull-existing">{{ m::icon_sm("git-pull-request") }} {{ crate::i18n::t("pulls.exists") }} <a href="{{ url }}">#{{ n }}</a></p>
 {%- else %}
-<form class="box box-body form pull-create" id="pull-form" method="post" action="{{ p.action }}">
+<form class="box form pull-create" id="pull-form" method="post" action="{{ p.action }}">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="base" value="{{ base }}">
 <input type="hidden" name="head" value="{{ head }}">
-<h2>{{ m::icon("git-pull-request") }} {{ crate::i18n::t("pulls.new_heading") }}</h2>
+<div class="box-header"><h2 class="card-title">{{ m::icon("git-pull-request") }} {{ crate::i18n::t("pulls.new_heading") }}</h2></div>
+<div class="box-body stack">
 <p class="muted" id="pull-commits">{{ crate::i18n::tn("pulls.commits_hint", p.commits) }}</p>
 {%- if let Some(error) = p.general_error %}
 <div class="alert alert-danger" role="alert" id="pull-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
@@ -86,6 +87,7 @@
 <label class="check"><input type="checkbox" name="draft" value="1" id="pull-draft"{% if p.draft %} checked{% endif %}> {{ crate::i18n::t("pulls.draft") }}</label>
 <p class="hint">{{ crate::i18n::t("pulls.draft_hint") }}</p>
 <div class="form-actions"><button class="btn btn-primary" type="submit" id="pull-submit">{{ m::icon_sm("git-pull-request") }}{{ crate::i18n::t("pulls.create") }}</button></div>
+</div>
 </form>
 {%- endif %}
 {%- endif %}

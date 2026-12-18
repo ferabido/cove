@@ -11,7 +11,7 @@
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
 <div class="page-header">
-<h2 id="milestone-title">{{ milestone.title }} {% if milestone.is_open %}<span class="badge badge-success">{{ crate::i18n::t("issues.open") }}</span>{% else %}<span class="badge badge-done">{{ crate::i18n::t("issues.closed") }}</span>{% endif %}</h2>
+<h1 class="h1" id="milestone-title">{{ milestone.title }} {% if milestone.is_open %}<span class="badge open">{{ crate::i18n::t("issues.open") }}</span>{% else %}<span class="badge closed">{{ crate::i18n::t("issues.closed") }}</span>{% endif %}</h1>
 {%- if repo.can_write %}
 <div class="cluster">
 <a class="btn btn-sm" href="{{ milestone.edit_url }}" id="edit-milestone">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("labels.edit") }}</a>
@@ -26,10 +26,10 @@
 <div class="milestone-progress"><progress class="progress" max="100" value="{{ milestone.percent }}" aria-label="{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}">{{ milestone.percent }}%</progress> <span class="list-meta">{{ crate::i18n::tf("milestones.progress", "percent", milestone.percent) }}</span></div>
 {%- if let Some(time) = milestone.time %}<div class="list-meta milestone-time" id="milestone-time">{{ m::icon_sm("clock") }} {{ time }}</div>{%- endif %}
 </div>
-<div class="issue-bar">
-<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
-<a class="tab" id="tab-open" href="{{ open_url }}"{% if !closed %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("issues.open") }} <span class="counter">{{ milestone.open }}</span></a>
-<a class="tab" id="tab-closed" href="{{ closed_url }}"{% if closed %} aria-current="page"{% endif %}>{{ m::icon("circle-check") }}{{ crate::i18n::t("issues.closed") }} <span class="counter">{{ milestone.closed }}</span></a>
+<div class="issue-bar row">
+<div class="seg2" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a id="tab-open" href="{{ open_url }}"{% if !closed %} aria-current="page"{% endif %}>{{ crate::i18n::t("issues.open") }} <span class="count">{{ milestone.open }}</span></a>
+<a id="tab-closed" href="{{ closed_url }}"{% if closed %} aria-current="page"{% endif %}>{{ crate::i18n::t("issues.closed") }} <span class="count">{{ milestone.closed }}</span></a>
 </div>
 </div>
 <section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">

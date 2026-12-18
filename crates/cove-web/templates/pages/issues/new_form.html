@@ -3,7 +3,7 @@
 {% block title %}{{ template_name }}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="page-header"><h2>{{ template_name }}</h2></div>
+<div class="page-header"><h1 class="h1">{{ template_name }}</h1></div>
 {%- if !about_html.is_empty() %}<div class="markdown muted">{{ about_html|safe }}</div>{%- endif %}
 {%- if let Some(error) = general_error %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>

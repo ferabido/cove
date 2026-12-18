@@ -12,13 +12,13 @@
 {%- if commits.is_empty() %}
 <p class="box box-body muted" id="pull-no-commits">{{ crate::i18n::t("pulls.no_commits") }}</p>
 {%- else %}
-<table class="table pull-commits" id="pull-commits">
+<div class="box table-wrap"><table class="table pull-commits" id="pull-commits">
 <tbody>
 {%- for c in commits %}
 <tr><td><a href="{{ c.url }}"><code>{{ c.short }}</code></a></td><td>{{ c.summary }}</td><td class="muted">{{ c.author }}</td><td class="muted num"><time title="{{ c.when_title }}">{{ c.when }}</time></td></tr>
 {%- endfor %}
 </tbody>
-</table>
+</table></div>
 {%- endif %}
 {%- if let Some(url) = first_url %}<p><a href="{{ url }}">{{ crate::i18n::t("issues.first_page") }}</a></p>{%- endif %}
 {%- if let Some(url) = next_url %}<p class="pager"><a class="btn btn-sm" id="next-page" href="{{ url }}">{{ crate::i18n::t("pulls.older_commits") }}{{ m::icon_sm("arrow-right") }}</a></p>{%- endif %}

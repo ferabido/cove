@@ -3,11 +3,11 @@
 
 {#- The header of every pull request page: title, state, branches, the live note and the tabs. `v` is a HeadView. -#}
 {% macro head(v, csrf) %}
-<div class="page-header issue-title pull-title" id="issue-title">
-<h2><span id="issue-heading">{{ v.title }}</span> <span class="muted">#{{ v.number }}</span></h2>
+<div class="row issue-title pull-title" id="issue-title">
+<h1 class="h1 grow"><span id="issue-heading">{{ v.title }}</span> <span class="mono muted issue-number">#{{ v.number }}</span></h1>
 {%- if v.can_edit_title %}
 <details class="issue-title-edit">
-<summary class="btn btn-sm" id="edit-title">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("issue.edit_title") }}</summary>
+<summary class="btn" id="edit-title">{{ m::icon_sm("pencil") }}{{ crate::i18n::t("issue.edit_title") }}</summary>
 <form method="post" action="{{ v.title_action }}" class="form cluster">
 <input type="hidden" name="_csrf" value="{{ csrf }}">
 <input class="input" name="title" value="{{ v.title }}" required maxlength="255" aria-label="{{ crate::i18n::t("issues.field_title") }}">
@@ -16,23 +16,23 @@
 </details>
 {%- endif %}
 </div>
-<div class="issue-state cluster pull-state">
+<div class="issue-state row pull-state">
 <span class="badge {{ v.state_class }}" id="pull-state" data-state="{{ v.state }}">{{ m::icon_sm(v.state_icon) }}{{ v.state_label }}</span>
 <span class="pull-branches" id="pull-branches">
-{%- if let Some(url) = v.head_url %}<a class="branch-chip" href="{{ url }}"><code>{{ v.head_branch }}</code></a>{% else %}<code class="branch-chip" title="{{ crate::i18n::t("pulls.head_deleted") }}">{{ v.head_branch }}</code>{% endif %}
+{%- if let Some(url) = v.head_url %}<a class="branch-chip pill mono" href="{{ url }}"><code>{{ v.head_branch }}</code></a>{% else %}<code class="branch-chip pill mono" title="{{ crate::i18n::t("pulls.head_deleted") }}">{{ v.head_branch }}</code>{% endif %}
 <span class="muted">{{ m::icon_sm("arrow-right") }}</span>
-<a class="branch-chip" href="{{ v.base_url }}"><code>{{ v.base_branch }}</code></a>
+<a class="branch-chip pill mono" href="{{ v.base_url }}"><code>{{ v.base_branch }}</code></a>
 </span>
-<span class="list-meta">{{ v.meta }}</span>
+<span class="dim issue-meta">{{ v.meta }}</span>
 </div>
 <div class="pull-live" id="pull-live" data-poll="{{ v.poll_url }}" data-etag="{{ v.etag }}">
 <div class="alert alert-info" id="pull-changed" role="status" hidden>{{ m::icon("loader-circle") }}<div>{{ crate::i18n::t("pulls.changed") }} <a href="{{ v.page_url }}" data-swap="pull-main">{{ crate::i18n::t("pulls.show_changes") }}</a></div></div>
 <noscript><p class="muted"><a href="{{ v.page_url }}" id="pull-reload">{{ crate::i18n::t("pulls.reload") }}</a></p></noscript>
 </div>
 <nav class="tabs pull-tabs" id="pull-tabs" aria-label="{{ crate::i18n::t("pulls.tabs") }}">
-<a class="tab" href="{{ v.conversation_url }}"{% if v.tab == "conversation" %} aria-current="page"{% endif %}>{{ m::icon("message-square") }}{{ crate::i18n::t("pulls.tab_conversation") }} <span class="count">{{ v.comments }}</span></a>
-<a class="tab" href="{{ v.commits_url }}"{% if v.tab == "commits" %} aria-current="page"{% endif %}>{{ m::icon("git-commit-horizontal") }}{{ crate::i18n::t("pulls.tab_commits") }}</a>
-<a class="tab" href="{{ v.files_url }}"{% if v.tab == "files" %} aria-current="page"{% endif %}>{{ m::icon("file-code") }}{{ crate::i18n::t("pulls.tab_files") }}</a>
+<a class="tab{% if v.tab == "conversation" %} on{% endif %}" href="{{ v.conversation_url }}"{% if v.tab == "conversation" %} aria-current="page"{% endif %}>{{ m::icon("message-square") }}{{ crate::i18n::t("pulls.tab_conversation") }} <span class="count">{{ v.comments }}</span></a>
+<a class="tab{% if v.tab == "commits" %} on{% endif %}" href="{{ v.commits_url }}"{% if v.tab == "commits" %} aria-current="page"{% endif %}>{{ m::icon("git-commit-horizontal") }}{{ crate::i18n::t("pulls.tab_commits") }}</a>
+<a class="tab{% if v.tab == "files" %} on{% endif %}" href="{{ v.files_url }}"{% if v.tab == "files" %} aria-current="page"{% endif %}>{{ m::icon("file-code") }}{{ crate::i18n::t("pulls.tab_files") }}</a>
 </nav>
 {% endmacro %}
 

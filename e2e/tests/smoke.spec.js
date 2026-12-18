@@ -93,7 +93,7 @@ test("create a label, open an issue with it, see it in the list filtered by that
   await expect(page.getByRole("link", { name: "Something is broken" })).toBeVisible();
   await page.goto(`/${admin.name}/smoke/issues?label=bug`);
   await expect(page.locator("#issue-list .label-chip", { hasText: "bug" })).toBeVisible();
-  await expect(page.locator("#tab-open .counter")).toHaveText("1");
+  await expect(page.locator("#tab-open .count")).toHaveText("1");
   await page.goto(`/${admin.name}/smoke/issues?label=other`);
   await expect(page.locator("#empty")).toBeVisible();
 

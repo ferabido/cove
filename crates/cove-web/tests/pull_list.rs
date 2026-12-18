@@ -58,8 +58,8 @@ async fn the_repository_list_filters_by_state_draft_review_and_author() {
     assert_eq!(open_titles.len(), 3, "{open_titles:?}");
     assert!(open_titles.contains(&"Draft one".to_owned()));
     assert!(!open_titles.contains(&"Merge one".to_owned()));
-    assert_eq!(page.text("#tab-open .counter"), "3");
-    assert_eq!(page.text("#tab-finished .counter"), "1");
+    assert_eq!(page.text("#tab-open .count"), "3");
+    assert_eq!(page.text("#tab-finished .count"), "1");
 
     assert_eq!(
         numbers(&alice.get_page("/alice/demo/pulls?state=merged").await),

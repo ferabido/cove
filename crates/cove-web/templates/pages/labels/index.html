@@ -32,9 +32,11 @@
 {%- endif %}
 </section>
 {%- if repo.can_write %}
-<section class="box box-body" id="new-label">
-<h2>{{ crate::i18n::t("labels.new") }}</h2>
+<section class="box" id="new-label">
+<div class="box-header"><b class="card-title">{{ crate::i18n::t("labels.new") }}</b></div>
+<div class="box-body">
 {% include "partials/label_form.html" %}
+</div>
 </section>
 {%- endif %}
 {% endblock %}

@@ -1,67 +1,154 @@
-/* The pull request pages (E11.23 to E11.26). */
-.pull-title {
-  margin-bottom: var(--space-3);
-}
-
+/* The pull request pages in the design system (2026-12 redesign). */
 .pull-state {
   align-items: center;
-  gap: var(--space-4);
 }
 
 .pull-branches {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s2);
 }
 
 .branch-chip {
-  background: var(--color-accent-soft);
-  border-radius: var(--radius-md);
-  padding: 0 var(--space-3);
+  background: transparent;
+  color: var(--text);
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  font-size: var(--fs-xs);
 }
 
-.pull-live {
-  margin-block: var(--space-4);
+a.branch-chip:hover {
+  border-color: var(--rust-2);
+  text-decoration: none;
 }
 
 .pull-tabs {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--s5);
+}
+
+.pull-tabs .tab .icon {
+  display: none;
 }
 
 .pull-tabs .count {
-  background: var(--color-inset);
-  border-radius: 1rem;
-  padding: 0 var(--space-3);
-  font-size: 0.75rem;
+  background: var(--panel-2);
+  border-radius: var(--r-pill);
+  padding: 0 8px;
+  font: 600 var(--fs-xs) / 1.6 var(--mono);
 }
 
-/* The merge box. */
 .merge-box {
-  margin-block: var(--space-6);
+  margin-block: var(--s5);
+  overflow: hidden;
 }
 
 .merge-box > * + * {
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--line);
 }
 
-.merge-box .blocker {
+.merge-box .blocker,
+.merge-box .gate,
+.merge-box .merge-state,
+.merge-box .update-branch,
+.merge-box .auto-merge {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--s3);
+  font-size: var(--fs-sm);
 }
 
+.merge-box .blocker .icon,
+.merge-box .gate .icon {
+  color: var(--warn);
+}
+
+.merge-box .gate-failed .icon,
 .merge-box .gate-failed {
-  color: var(--color-danger);
+  color: var(--err);
 }
 
-.merge-box .gate-ok {
-  color: var(--color-success, inherit);
+.merge-box .gate-ok .icon {
+  color: var(--ok);
+}
+
+.merge-box .merge-state .icon {
+  color: var(--ok);
+}
+
+.merge-merged .merge-state .icon {
+  color: var(--merged);
+}
+
+.merge-box .inline-form {
+  margin-inline-start: auto;
+}
+
+.review-verb-approved {
+  color: var(--ok);
+}
+
+.review-verb-changes_requested {
+  color: var(--err);
+}
+
+.review-decision-approved {
+  color: var(--ok);
+}
+
+.review-decision-changes_requested {
+  color: var(--err);
+}
+
+.review-thread {
+  border-top: 1px solid var(--line);
+  background: var(--bg-alt);
+  padding: var(--s4) var(--s5);
+}
+
+.review-thread-head {
+  margin-bottom: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.review-code {
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.review-comment {
+  margin-top: var(--s3);
+  max-width: 720px;
+}
+
+.diff-comment {
+  background: var(--grad);
+  color: var(--on-accent);
+}
+
+.review-panel {
+  margin-block: var(--s4);
+}
+
+.diff-scope {
+  margin-block: var(--s3);
+  align-items: center;
+}
+
+.pull-live {
+  margin-block: var(--s3);
+}
+
+.pull-live:not(:has(.alert:not([hidden]))) {
+  margin-block: 0;
 }
 
 .merge-style,
 .auto-merge-form {
-  padding: var(--space-5) var(--space-6);
+  padding: var(--s4) var(--s5);
 }
 
 .merge-style > summary,
@@ -70,53 +157,15 @@
 }
 
 .merge-form {
-  margin-top: var(--space-5);
+  margin-top: var(--s4);
 }
 
 .conflict-files {
   flex-basis: 100%;
   margin: 0;
-  padding-left: var(--space-7, 1.5rem);
+  padding-left: var(--s6);
 }
 
-/* Reviews in the timeline. */
-.review-verb {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.review-verb-approved {
-  color: var(--color-success, inherit);
-}
-
-.review-verb-changes_requested {
-  color: var(--color-danger);
-}
-
-.review-thread {
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-4) var(--space-6);
-}
-
-.review-thread.is-outdated {
-  opacity: 0.8;
-}
-
-.review-code {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: var(--font-mono, monospace);
-  font-size: 0.8125rem;
-  background: var(--color-inset);
-  margin-block: var(--space-3);
-}
-
-.review-comment {
-  margin-top: var(--space-4);
-}
-
-/* Review on the files tab (E11.25, E11.26). */
 .diff-ln {
   position: relative;
 }
@@ -126,10 +175,8 @@
   left: 0;
   top: 0;
   visibility: hidden;
-  padding: 0 var(--space-2);
-  background: var(--color-accent);
-  color: var(--color-on-accent, #fff);
-  border-radius: var(--radius-md);
+  padding: 0 var(--s2);
+  border-radius: var(--r-sm);
   text-decoration: none;
 }
 
@@ -139,33 +186,28 @@
 }
 
 .review-threads {
-  border-top: 1px solid var(--color-border);
-}
-
-.review-panel {
-  margin-block: var(--space-5);
-}
-
-.diff-scope {
-  margin-block: var(--space-4);
-  align-items: center;
+  border-top: 1px solid var(--line);
 }
 
 .diff-viewed-form {
   display: inline;
 }
 
-.review-decision-approved {
-  color: var(--color-success, inherit);
-}
-
-.review-decision-changes_requested {
-  color: var(--color-danger);
-}
-
 .reviewer {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--s2);
   flex-wrap: wrap;
+}
+
+.diff-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.diff-scope .select {
+  width: auto;
+  min-width: 160px;
 }

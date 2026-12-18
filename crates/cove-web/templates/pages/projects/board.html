@@ -9,7 +9,7 @@
 {% include "partials/project_head.html" %}
 <div class="board-head" id="board-head">
 <div>
-<h2 class="board-title">{{ m::icon("kanban") }} {{ project.title }} {% if !project.is_open %}<span class="badge">{{ crate::i18n::t("projects.state_closed") }}</span>{% endif %}</h2>
+<h1 class="h1 board-title">{{ m::icon("kanban") }} {{ project.title }} {% if !project.is_open %}<span class="badge">{{ crate::i18n::t("projects.state_closed") }}</span>{% endif %}</h1>
 {%- if !description_html.is_empty() %}<div class="markdown board-description">{{ description_html|safe }}</div>{%- endif %}
 <p class="list-meta">{{ crate::i18n::tn("labels.open_issues", project.open) }} · {{ crate::i18n::tn("labels.closed_issues", project.closed) }}</p>
 </div>

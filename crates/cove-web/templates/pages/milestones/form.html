@@ -3,8 +3,10 @@
 {% block title %}{{ heading }}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<section class="box box-body" id="milestone-form-box">
-<h2>{{ heading }}</h2>
+<section class="box" id="milestone-form-box">
+<div class="box-header"><h1 class="card-title">{{ heading }}</h1></div>
+<div class="box-body">
 {% include "partials/milestone_form.html" %}
+</div>
 </section>
 {% endblock %}

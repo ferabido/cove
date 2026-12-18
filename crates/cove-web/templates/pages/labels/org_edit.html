@@ -3,8 +3,10 @@
 {% block title %}{{ crate::i18n::t("labels.edit") }}{% endblock %}
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::tf("labels.org_title", "org", org_name) }}</h1></div>
-<section class="box box-body" id="edit-label">
-<h2>{{ crate::i18n::t("labels.edit") }}</h2>
+<section class="box" id="edit-label">
+<div class="box-header"><h1 class="card-title">{{ crate::i18n::t("labels.edit") }}</h1></div>
+<div class="box-body">
 {% include "partials/label_form.html" %}
+</div>
 </section>
 {% endblock %}

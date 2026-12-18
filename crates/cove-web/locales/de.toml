@@ -2488,3 +2488,9 @@ run_failed = "Fehlgeschlagen"
 run_running = "Läuft"
 run_waiting = "Wartet"
 run_stopped = "Beendet"
+
+[issue_side]
+edit = "Bearbeiten"
+add = "Hinzufügen"
+set = "Festlegen"
+files_changed = "Geänderte Dateien"
