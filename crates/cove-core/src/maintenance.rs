@@ -27,6 +27,9 @@ use crate::{Access, RepoId};
 /// The name of the job the scheduler queues for the maintenance of all repositories.
 pub const JOB: &str = "repositories.maintain";
 
+/// The name of the job that packs the loose objects of one repository after a push (E24.9).
+pub const AUTO_PACK_JOB: &str = "repositories.auto_pack";
+
 /// The longest one repository may take.
 const REPOSITORY_TIMEOUT: Duration = Duration::from_secs(3600);
 
@@ -247,4 +250,61 @@ pub async fn run_all(ctx: &Ctx, actor: &Actor, task: Task) -> Result<Summary, Er
     );
     uow.commit().await?;
     Ok(summary)
+}
+
+/// The payload of [`AUTO_PACK_JOB`].
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AutoPackPayload {
+    repo: i64,
+}
+
+/// Queues the packing of repository `repo` after a push (once while one is pending or running). A push
+/// below `receive.unpackLimit` leaves its objects loose; the weekly `gc` is too late for that, and a
+/// repository of loose objects is slower to clone. The job does nothing while the loose objects are few.
+/// Failing to queue is logged only: the push is stored either way.
+pub async fn queue_auto_pack(ctx: &Ctx, repo: RepoId) {
+    let queued = async {
+        let job = cove_store::jobs::NewJob::new(AUTO_PACK_JOB)
+            .payload(&AutoPackPayload { repo: repo.get() })
+            .map_err(|_| Error::Internal)?
+            .unique(format!("{AUTO_PACK_JOB}:{}", repo.get()))
+            .max_attempts(1);
+        crate::jobs::enqueue(ctx, &Actor::System, &job).await
+    }
+    .await;
+    if let Err(error) = queued {
+        tracing::warn!(%repo, %error, "cannot queue the packing of a repository");
+    }
+}
+
+/// Runs [`AUTO_PACK_JOB`]: packs the loose objects of the repository of the payload when there are more
+/// than the limits allow, and records the new size. A repository deleted meanwhile is skipped.
+///
+/// Errors: `Internal` (invalid payload, the library failed), `DeadlineExceeded`.
+pub async fn run_auto_pack_job(ctx: &Ctx, payload: &str) -> Result<(), Error> {
+    let AutoPackPayload { repo } = serde_json::from_str(payload).map_err(|_| Error::Internal)?;
+    let id = RepoId::new(repo);
+    let _gate = ctx.operations_gate().lock().await;
+    let deadline = Deadline::after(REPOSITORY_TIMEOUT);
+    let report = match ctx
+        .repos()
+        .auto_pack(id.get(), cove_git::AutoPackLimits::default(), deadline)
+        .await
+    {
+        Ok(report) => report,
+        Err(GitError::NotFound) => return Ok(()),
+        Err(error) => return Err(map(id)(error)),
+    };
+    if report.packed {
+        tracing::debug!(repo = %id, ?report, "packed the loose objects");
+        let mut uow = ctx.write(&Actor::System).await?;
+        cove_store::system::set_repository_size(
+            uow.tx(),
+            id.get(),
+            i64::try_from(report.size_bytes).unwrap_or(i64::MAX),
+        )
+        .await?;
+        uow.commit().await?;
+    }
+    Ok(())
 }

@@ -42,7 +42,9 @@ pub use cache::{CacheStats, RepoCache};
 pub use executor::{DEFAULT_MAX_PUSH_BYTES, Deadline, ExecutorOptions, ExecutorStats, GitExecutor};
 pub use fork::FastForward;
 pub use last_commit::{DirTrees, LastCommitEntry, LastCommits};
-pub use maintenance::{DiskRepository, IntegrityReport, MaintenanceReport, MaintenanceTask};
+pub use maintenance::{
+    AutoPackLimits, AutoPackReport, DiskRepository, IntegrityReport, MaintenanceReport, MaintenanceTask,
+};
 pub use mirror::{
     AdoptMode, ImportResult, ProgressSink, PullResult, PushResult, Remote, RemoteAuth, SshAccess, SshDialer,
     SshKeyPair, SshRequest, SshStreams, TransferProgress, is_ssh_url,

@@ -369,3 +369,66 @@ async fn maintenance_during_pushes_loses_nothing_and_updates_the_size() {
     assert_eq!((all.repositories, all.failed), (1, 0));
     let _ = Arc::new(());
 }
+
+/// Loose object files below `objects/` of repository `repo` and the packs there (E24.9).
+fn object_files(f: &Fixture, repo: RepoId) -> (usize, usize) {
+    let objects = cove_git::repo_path(f.storage().repos_dir(), repo.get()).join("objects");
+    let mut loose = 0;
+    for entry in std::fs::read_dir(&objects).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.len() == 2 && entry.path().is_dir() {
+            loose += std::fs::read_dir(entry.path()).unwrap().count();
+        }
+    }
+    let packs = std::fs::read_dir(objects.join("pack"))
+        .map(|d| {
+            d.flatten()
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".pack"))
+                .count()
+        })
+        .unwrap_or(0);
+    (loose, packs)
+}
+
+#[tokio::test]
+async fn the_auto_pack_job_packs_many_loose_objects_and_leaves_few_alone() {
+    let f = Fixture::new().await;
+    let (few, _) = repo_with_history(&f, "few", 3).await;
+    let (many, tip) = repo_with_history(&f, "many", 50).await;
+    let (loose_before, packs_before) = object_files(&f, many);
+    assert!(
+        loose_before > 100 && packs_before == 0,
+        "{loose_before} {packs_before}"
+    );
+
+    let payload = |id: RepoId| format!("{{\"repo\":{}}}", id.get());
+    maintenance::run_auto_pack_job(f.ctx(), &payload(few))
+        .await
+        .unwrap();
+    let (few_loose, few_packs) = object_files(&f, few);
+    assert!(few_loose > 0 && few_packs == 0, "a few loose objects stay");
+
+    maintenance::run_auto_pack_job(f.ctx(), &payload(many))
+        .await
+        .unwrap();
+    assert_eq!(
+        object_files(&f, many),
+        (0, 1),
+        "packed, the loose copies are gone"
+    );
+    let after = crate::repos::get_repository(f.ctx(), &Actor::System, RepoRef::Id(many))
+        .await
+        .unwrap();
+    assert!(after.git_size > 0, "the size is recorded");
+    let check = maintenance::check_repository_integrity(f.ctx(), &admin_actor(), RepoRef::Id(many))
+        .await
+        .unwrap();
+    assert!(check.ok, "{check:?}");
+    let _ = tip;
+
+    // A repository that is gone is not an error; a broken payload is.
+    maintenance::run_auto_pack_job(f.ctx(), &payload(RepoId::new(9999)))
+        .await
+        .unwrap();
+    assert!(maintenance::run_auto_pack_job(f.ctx(), "nonsense").await.is_err());
+}

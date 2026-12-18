@@ -39,6 +39,15 @@ pub fn registry(settings: &Settings) -> Registry<Ctx> {
         }
     });
     registry.register(
+        cove_core::maintenance::AUTO_PACK_JOB,
+        |ctx: Ctx, job: Job| async move {
+            // The loose objects a small push left, packed once there are many.
+            cove_core::maintenance::run_auto_pack_job(&ctx, &job.payload)
+                .await
+                .map_err(|error| JobError::retryable(error.to_string()))
+        },
+    );
+    registry.register(
         cove_core::attachments::CLEANUP_JOB,
         |ctx: Ctx, _job: Job| async move {
             // Stale unattached uploads, unreferenced objects, abandoned staging files.
