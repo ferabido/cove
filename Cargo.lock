@@ -1493,7 +1493,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2811,7 +2811,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3397,7 +3397,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3617,7 +3617,7 @@ dependencies = [
 [[package]]
 name = "rgit-apply"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-diff",
 ]
@@ -3625,7 +3625,7 @@ dependencies = [
 [[package]]
 name = "rgit-archive"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3642,7 +3642,7 @@ dependencies = [
 [[package]]
 name = "rgit-attr"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "libc",
  "rgit-fs",
@@ -3656,12 +3656,12 @@ dependencies = [
 [[package]]
 name = "rgit-bstr"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 
 [[package]]
 name = "rgit-bundle"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-config",
  "rgit-hash",
@@ -3670,7 +3670,7 @@ dependencies = [
 [[package]]
 name = "rgit-commit"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-hash",
  "rgit-index",
@@ -3681,7 +3681,7 @@ dependencies = [
 [[package]]
 name = "rgit-commitgraph"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "memmap2",
  "rgit-fs",
@@ -3694,7 +3694,7 @@ dependencies = [
 [[package]]
 name = "rgit-config"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "regex",
@@ -3706,7 +3706,7 @@ dependencies = [
 [[package]]
 name = "rgit-convert"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "encoding_rs",
  "libc",
@@ -3767,7 +3767,7 @@ dependencies = [
 [[package]]
 name = "rgit-date"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "jiff 0.2.46",
  "thiserror",
@@ -3776,7 +3776,7 @@ dependencies = [
 [[package]]
 name = "rgit-diff"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "flate2",
  "memchr",
@@ -3788,7 +3788,7 @@ dependencies = [
 [[package]]
 name = "rgit-fetch"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "flate2",
@@ -3817,7 +3817,7 @@ dependencies = [
 [[package]]
 name = "rgit-fs"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "libc",
  "thiserror",
@@ -3826,7 +3826,7 @@ dependencies = [
 [[package]]
 name = "rgit-hash"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "sha1 0.10.7",
  "sha2",
@@ -3836,7 +3836,7 @@ dependencies = [
 [[package]]
 name = "rgit-hook"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "libc",
@@ -3851,7 +3851,7 @@ dependencies = [
 [[package]]
 name = "rgit-http"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "flate2",
@@ -3872,7 +3872,7 @@ dependencies = [
 [[package]]
 name = "rgit-ident"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "jiff 0.2.46",
@@ -3886,7 +3886,7 @@ dependencies = [
 [[package]]
 name = "rgit-index"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "memmap2",
  "rgit-fs",
@@ -3898,7 +3898,7 @@ dependencies = [
 [[package]]
 name = "rgit-ingest"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-config",
  "rgit-fs",
@@ -3915,7 +3915,7 @@ dependencies = [
 [[package]]
 name = "rgit-lib"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "rgit-apply",
@@ -3962,7 +3962,7 @@ dependencies = [
 [[package]]
 name = "rgit-mail"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "unicode-width",
 ]
@@ -3970,7 +3970,7 @@ dependencies = [
 [[package]]
 name = "rgit-mailinfo"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "encoding_rs",
 ]
@@ -3978,7 +3978,7 @@ dependencies = [
 [[package]]
 name = "rgit-merge"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-diff",
  "rgit-hash",
@@ -3992,7 +3992,7 @@ dependencies = [
 [[package]]
 name = "rgit-messages"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "libc",
  "rgit-config",
@@ -4003,7 +4003,7 @@ dependencies = [
 [[package]]
 name = "rgit-notes"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-hash",
  "rgit-object",
@@ -4014,7 +4014,7 @@ dependencies = [
 [[package]]
 name = "rgit-object"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "memchr",
  "rgit-hash",
@@ -4024,7 +4024,7 @@ dependencies = [
 [[package]]
 name = "rgit-odb"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4040,7 +4040,7 @@ dependencies = [
 [[package]]
 name = "rgit-pack"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4054,7 +4054,7 @@ dependencies = [
 [[package]]
 name = "rgit-pathspec"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-bstr",
  "rgit-fs",
@@ -4064,7 +4064,7 @@ dependencies = [
 [[package]]
 name = "rgit-pcre2"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "pcre2-sys",
 ]
@@ -4072,7 +4072,7 @@ dependencies = [
 [[package]]
 name = "rgit-porcelain"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "fancy-regex",
@@ -4125,7 +4125,7 @@ dependencies = [
 [[package]]
 name = "rgit-progress"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-trace",
 ]
@@ -4133,7 +4133,7 @@ dependencies = [
 [[package]]
 name = "rgit-protocol"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-bstr",
  "rgit-hash",
@@ -4146,10 +4146,11 @@ dependencies = [
 [[package]]
 name = "rgit-refs"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "crc32fast",
  "flate2",
+ "memchr",
  "rgit-bstr",
  "rgit-date",
  "rgit-fs",
@@ -4160,7 +4161,7 @@ dependencies = [
 [[package]]
 name = "rgit-remote"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "rgit-config",
@@ -4171,7 +4172,7 @@ dependencies = [
 [[package]]
 name = "rgit-repo"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "rgit-bstr",
@@ -4187,7 +4188,7 @@ dependencies = [
 [[package]]
 name = "rgit-rerere"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-diff",
  "rgit-fs",
@@ -4197,7 +4198,7 @@ dependencies = [
 [[package]]
 name = "rgit-revwalk"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "memchr",
  "regex",
@@ -4213,7 +4214,7 @@ dependencies = [
 [[package]]
 name = "rgit-server"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "flate2",
  "regex",
@@ -4238,7 +4239,7 @@ dependencies = [
 [[package]]
 name = "rgit-submodule"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "rgit-config",
@@ -4250,7 +4251,7 @@ dependencies = [
 [[package]]
 name = "rgit-trace"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "jiff 0.2.46",
  "libc",
@@ -4260,7 +4261,7 @@ dependencies = [
 [[package]]
 name = "rgit-trailer"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "rgit-config",
@@ -4270,7 +4271,7 @@ dependencies = [
 [[package]]
 name = "rgit-transport"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "bstr",
  "libc",
@@ -4287,7 +4288,7 @@ dependencies = [
 [[package]]
 name = "rgit-unpack"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rgit-fs",
  "rgit-hash",
@@ -4303,7 +4304,7 @@ dependencies = [
 [[package]]
 name = "rgit-version"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "rustix",
 ]
@@ -4311,7 +4312,7 @@ dependencies = [
 [[package]]
 name = "rgit-worktree"
 version = "0.1.0"
-source = "git+https://github.com/BaamStudios/rgit?rev=b8274d992b6739a9929acae6b123e1f177934360#b8274d992b6739a9929acae6b123e1f177934360"
+source = "git+https://github.com/BaamStudios/rgit?rev=8c374387e3377c216216d733b1c0beff483e96a9#8c374387e3377c216216d733b1c0beff483e96a9"
 dependencies = [
  "libc",
  "rgit-fs",
@@ -4499,7 +4500,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5325,10 +5326,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
