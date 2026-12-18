@@ -4,8 +4,9 @@
 {% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% endblock %}
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::tf("labels.org_title", "org", org_name) }}</h1></div>
-<div class="box box-danger box-body form" id="confirm">
-<h2>{{ heading }}</h2>
+<div class="box box-danger form" id="confirm">
+<div class="box-header"><h2 class="card-title">{{ heading }}</h2></div>
+<div class="box-body stack">
 <p><span class="label-chip {{ class }}">{{ name }}</span></p>
 <p>{{ text }}</p>
 <form method="post" action="{{ action }}" class="form-actions">
@@ -13,5 +14,6 @@
 <button class="btn btn-danger-solid" type="submit" id="confirm-delete">{{ crate::i18n::t("issues.delete") }}</button>
 <a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
 </form>
+</div>
 </div>
 {% endblock %}
