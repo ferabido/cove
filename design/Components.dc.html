@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rgit-cove · Components</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:24px}
+.cg>section{display:flex;flex-direction:column;gap:12px;min-width:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding: 64px 0 72px">
+<div class="wrap stack" style="gap: 32px">
+<div class="stack" style="gap: 10px">
+<p class="eyebrow">rgit-cove · components</p>
+<h1 class="h1">Component library</h1>
+<p class="dim" style="max-width: 640px">Every piece is a class in <span class="mono">cove.css</span>. Plain HTML, works without JavaScript; menus and side-bar editors are <span class="mono">&lt;details&gt;</span> elements.</p>
+</div>
+
+<div class="cg">
+<section>
+<h2 class="seg-h">Buttons</h2>
+<div class="card card-b stack">
+<div class="row"><button class="btn btn-primary">Create repository</button><button class="btn">Secondary</button><button class="btn btn-ghost">Ghost</button><button class="btn btn-danger">Delete</button></div>
+<div class="row"><button class="btn btn-primary btn-sm">Small</button><button class="btn btn-sm">Small</button><button class="btn" disabled style="opacity: .5">Disabled</button><button class="btn" style="outline: 2px solid var(--focus); outline-offset: 2px">Focused</button></div>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Inputs and selects</h2>
+<div class="card card-b stack">
+<div class="row" style="align-items: flex-start; gap: 16px">
+<div class="field grow" style="flex-basis: 180px"><label for="c1">Repository name</label><input id="c1" class="input mono" value="lantern"><p class="hint">Lower case, digits and dashes.</p></div>
+<div class="field grow" style="flex-basis: 180px"><label for="c2">Visibility</label><select id="c2" class="select"><option>Public</option><option>Private</option></select></div>
+</div>
+<div class="field"><label for="c3">With an error</label><input id="c3" class="input" value="north wind" aria-invalid="true" style="border-color: var(--err)"><p class="hint" style="color: var(--err)">Spaces are not allowed.</p></div>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Labels, pills, status</h2>
+<div class="card card-b stack">
+<div class="row"><span class="label" style="--c: #e5534b">bug</span><span class="label" style="--c: #4f9ee8">documentation</span><span class="label" style="--c: #5b8def">enhancement</span><span class="label" style="--c: #9a7df0">good first issue</span><span class="label" style="--c: #2f9e7d">help wanted</span><span class="label" style="--c: #f2c230">performance</span><span class="label" style="--c: #d67ee0">question</span></div>
+<div class="row"><span class="badge open">Open</span><span class="badge closed">Closed</span><span class="badge merged">Merged</span><span class="badge draft">Draft</span><span class="badge running">Running</span></div>
+<div class="row"><span class="pill">Public</span><span class="pill mono">v0.1.1</span><span class="count">10</span><span class="kbd">Ctrl K</span><span class="hex sm" style="--c: #8fd694">J</span><span class="hex" style="--c: #ffbe6b">MO</span><span class="hex lg" style="--c: #f4722f">N</span></div>
+<p class="meta">Label colours stay user-defined. The tint and the dot carry the hue, the text keeps full contrast in both themes.</p>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Tabs, segmented control, pagination</h2>
+<div class="card card-b stack">
+<nav class="tabs" aria-label="Example tabs"><a class="tab on" href="#">Code</a><a class="tab" href="#">Issues <span class="count">10</span></a><a class="tab" href="#">Pull requests <span class="count">2</span></a><a class="tab" href="#">Actions</a></nav>
+<div class="row"><div class="seg2"><a class="on" href="#">Unified</a><a href="#">Split</a></div><span class="grow"></span><nav class="pager" aria-label="Example pages"><a href="#">‹</a><a href="#">1</a><a class="on" href="#">2</a><a href="#">3</a><span class="muted">…</span><a href="#">9</a><a href="#">›</a></nav></div>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">List rows</h2>
+<div class="card list">
+<div><span class="badge open">Open</span><span class="grow"><span class="title">Colour output breaks `less`</span><br><span class="meta"><span class="mono">#3</span> · opened by tomas</span></span><span class="meta mono">1 comment</span></div>
+<div><span class="badge merged">Merged</span><span class="grow"><span class="title">Trim lines before parsing</span><br><span class="meta"><span class="mono">#13</span> · squash-merged</span></span><span class="hex sm" style="--c: #e3a6cf">TV</span></div>
+<div><span class="badge closed">Closed</span><span class="grow"><span class="title">Crash on empty input line</span><br><span class="meta"><span class="mono">#1</span> · closed as completed</span></span></div>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Timeline and comment</h2>
+<div class="stack">
+<div class="tl"><div class="ev"><b>priya</b> added the label <span class="label" style="--c: #5b8def">enhancement</span> <span class="muted">· 9 minutes ago</span></div><div class="ev"><b>mira</b> requested changes <span class="muted">· 9 minutes ago</span></div></div>
+<article class="card">
+<div class="card-h"><span class="hex" style="--c: #8fd694">J</span><b style="color: var(--text)">jonas</b><span>commented 9 minutes ago</span></div>
+<div class="card-b md"><p>Looks good overall. Waiting for Mira's comments to be addressed.</p><div class="row"><button class="react on">👍 1</button><button class="react">❤️ 1</button><button class="react" aria-label="Add reaction">+</button></div></div>
+</article>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Markdown and code</h2>
+<div class="card card-b md">
+<h3 style="margin-top: 0">Quick start</h3>
+<p>Works with <code>tail -f</code> and pipes. See <a href="#">docs/usage.md</a>.</p>
+<pre><code><span class="c">// keyword, function, string, number, comment</span>
+<span class="k">pub fn</span> <span class="f">parse_duration</span>(s: &amp;str) -&gt; Option&lt;Duration&gt; {
+    <span class="k">let</span> unit = <span class="s">"m"</span>; <span class="k">let</span> n = <span class="n">60</span>;
+}</code></pre>
+<blockquote>accept RFC 3339 timestamps</blockquote>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Diff</h2>
+<div class="card">
+<div class="diff">
+<div class="hunk">@@ -1,6 +1,6 @@</div>
+<div class="dl"><span>2</span><span>2</span><span> </span><span>name = <span class="s">"lantern"</span></span></div>
+<div class="dl del"><span>3</span><span> </span><span>−</span><span>version = <span class="s">"0.<mark>1</mark>.0"</span></span></div>
+<div class="dl add"><span> </span><span>3</span><span>+</span><span>version = <span class="s">"0.<mark>2</mark>.0"</span></span></div>
+<div class="dl"><span>4</span><span>4</span><span> </span><span>edition = <span class="s">"2021"</span></span></div>
+</div>
+<p class="meta" style="padding: 12px 20px; border-top: 1px solid var(--line)">Added lines are sage, removed lines are rust-red. Sign, gutter bar and word highlight repeat the meaning, so it never rests on hue alone.</p>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">File tree and side-bar group</h2>
+<div class="card card-b row" style="align-items: flex-start; gap: 24px">
+<nav class="tree mono grow" aria-label="Example tree" style="flex-basis: 180px"><a href="#"><span class="muted">▾</span>src</a><a href="#" style="padding-left: 30px">filter.rs</a><a class="on" href="#" style="padding-left: 30px">main.rs</a><a href="#"><span class="muted">▸</span>tests</a><a href="#">Cargo.toml</a></nav>
+<div class="grow" style="flex-basis: 180px"><div class="seg"><div class="seg-h">Labels <a href="#" style="text-transform: none; letter-spacing: 0">Edit</a></div><div class="row"><span class="label" style="--c: #5b8def">enhancement</span></div></div><div class="seg"><div class="seg-h">Milestone <a href="#" style="text-transform: none; letter-spacing: 0">Edit</a></div><span>0.2.0 - time ranges</span></div></div>
+</div>
+</section>
+
+<section>
+<h2 class="seg-h">Empty state, alert, toast</h2>
+<div class="card">
+<div class="empty" style="padding: 32px 24px">
+<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--line-2)" stroke-width="1.2" aria-hidden="true"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"></path><path d="M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z"></path></svg>
+<p class="title">No notifications</p>
+<p class="meta">Mentions, assignments and review requests land here.</p>
+</div>
+<div class="stack" style="padding: 0 20px 20px; gap: 12px">
+<div class="alert"><b class="grow">You pushed <span class="mono">release/0.2</span> 9 minutes ago</b><a class="btn btn-sm" href="#">Open pull request</a></div>
+<div><span class="toast"><span class="state open">●</span>Profile saved<button class="btn btn-ghost btn-sm">Undo</button></span></div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme === 'light' ? 'light' : '' };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ci #3 · Actions</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.st summary{display:flex;align-items:center;gap:10px;padding:11px 20px;cursor:pointer;list-style:none;font-size:13px}
+.st summary::-webkit-details-marker{display:none}
+.st details+details{border-top:1px solid var(--line)}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="none" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="actions" hint-size="100%,150px"></dc-import>
+<div class="wrap" style="padding-top: 28px">
+<p style="margin-bottom: 12px; font-size: 13px"><a href="#">← All runs</a></p>
+<div class="row" style="align-items: flex-start; margin-bottom: 10px">
+<h1 class="h1 grow" style="flex-basis: 260px">ci <span class="mono muted" style="font-weight: 400">#3</span></h1>
+<button class="btn">Run again</button>
+</div>
+<div class="row" style="margin-bottom: 28px">
+<span class="badge open">Success</span>
+<span class="dim" style="font-size: 13px">Parse --since and --until durations · <a href="Pull.dc.html">Pull request #14</a> · <span class="mono">1414a37eec</span> · 12 minutes ago</span>
+</div>
+
+<div class="split" style="gap: 24px">
+<aside class="side" style="flex: 0 1 260px">
+<div class="seg">
+<div class="seg-h">Jobs</div>
+<nav class="tree" aria-label="Jobs">
+<a class="on" href="#" aria-current="page"><span class="state open">●</span><span class="grow mono">test</span><span class="meta">Attempt 2</span></a>
+<a href="#"><span class="state open">●</span><span class="grow mono">build</span><span class="meta">Attempt 2</span></a>
+</nav>
+</div>
+<div class="seg">
+<div class="seg-h">Artifacts</div>
+<span class="muted" style="font-size: 13px">This run has no artifacts.</span>
+</div>
+<div class="seg">
+<div class="seg-h">Status badge</div>
+<input class="input mono" style="font-size: 11px" readonly aria-label="Badge URL" value="/northwind/lantern/actions/workflows/ci.yml/badge.svg">
+</div>
+</aside>
+
+<div class="main card">
+<div class="card-h">
+<b class="mono" style="color: var(--text)">test</b><span class="state open">Success</span>
+<span class="grow"></span>
+<div style="flex: 0 1 260px"><label for="lq" style="position: absolute; left: -9999px">Search the log</label><input id="lq" class="input" style="min-height: 30px" placeholder="Search the log"></div>
+<a class="btn btn-sm" href="#">Raw log</a>
+</div>
+<div class="st">
+<details><summary><span class="muted">▸</span><span class="state open">●</span><span class="grow mono">Set up job</span></summary></details>
+<details><summary><span class="muted">▸</span><span class="state open">●</span><span class="grow mono">actions/checkout@v4</span></summary></details>
+<details><summary><span class="muted">▸</span><span class="state open">●</span><span class="grow mono">cargo fmt --check</span></summary></details>
+<details><summary><span class="muted">▸</span><span class="state open">●</span><span class="grow mono">cargo clippy -- -D warnings</span></summary></details>
+<details open>
+<summary style="background: var(--bg-alt)"><span class="muted">▾</span><span class="state open">●</span><span class="grow mono" style="color: var(--text)">cargo test</span></summary>
+<div style="padding: 10px 0 14px; background: var(--bg); overflow-x: auto">
+<div style="min-width: 560px">
+<div class="ln"><span>1</span><span><span class="c">$</span> cargo test</span></div>
+<div class="ln"><span>2</span><span>   <span class="n">Compiling</span> lantern v0.2.0</span></div>
+<div class="ln"><span>3</span><span>    <span class="n">Finished</span> `test` profile</span></div>
+<div class="ln"><span>4</span><span>     <span class="n">Running</span> tests/filter.rs</span></div>
+<div class="ln" style="background: var(--accent-soft)"><span style="color: var(--accent-text)">5</span><span>test result: <span class="n">ok</span>.</span></div>
+</div>
+</div>
+</details>
+<details><summary><span class="muted">▸</span><span class="state open">●</span><span class="grow mono">Complete job</span></summary></details>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

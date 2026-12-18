@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Repository head</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}">
+<div class="wrap" style="padding-top: 28px">
+<div class="row" style="gap: 12px; margin-bottom: 20px">
+<span class="hex lg" style="--c: #f4722f">N</span>
+<div class="grow" style="flex-basis: 260px">
+<div class="row" style="gap: 10px">
+<h1 class="mono" style="font-size: 22px; font-weight: 700; line-height: 1.3"><a href="#" style="color: var(--text-2)">northwind</a> <span class="muted">/</span> <a href="Main.dc.html" style="color: var(--text)">lantern</a></h1>
+<span class="pill">Public</span>
+</div>
+<p class="dim" style="font-size: 13px">Tail, filter and colourise structured logs</p>
+</div>
+<div class="row">
+<button class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Participating</button>
+<button class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="fill: var(--rust-1); stroke: var(--rust-1)"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"></path></svg>Starred <span class="count">4</span></button>
+<button class="btn">Fork</button>
+</div>
+</div>
+<nav class="tabs" aria-label="Repository">
+<sc-for list="{{tabs}}" as="tab" hint-placeholder-count="9">
+<a class="tab {{tab.cls}}" href="{{tab.href}}">{{tab.label}}<sc-if value="{{tab.count}}" hint-placeholder-val="{{ false }}"><span class="count">{{tab.count}}</span></sc-if></a>
+</sc-for>
+</nav>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"active":{"editor":"enum","options":["code","issues","pulls","actions","settings"],"default":"code"},"$preview":{"width":1440,"height":150}}'>
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'code';
+const tabs = [
+['code', 'Code', '', 'Main.dc.html'],
+['issues', 'Issues', '10', 'IssueList.dc.html'],
+['pulls', 'Pull requests', '2', 'Pull.dc.html'],
+['actions', 'Actions', '', 'Actions.dc.html'],
+['releases', 'Releases', '3', '#'],
+['wiki', 'Wiki', '', '#'],
+['projects', 'Projects', '1', '#'],
+['packages', 'Packages', '', '#'],
+['insights', 'Insights', '', '#'],
+['settings', 'Settings', '', 'Settings.dc.html']
+].map((t) => ({ label: t[1], count: t[2], href: t[3], cls: t[0] === a ? 'on' : '' }));
+return { theme: this.props.theme === 'light' ? 'light' : '', tabs };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>northwind/lantern · Code</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="none" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="code" hint-size="100%,150px"></dc-import>
+<div class="wrap" style="padding-top: 28px">
+<div class="split">
+<div class="main stack" style="gap: 20px">
+
+<div class="alert" style="align-items: flex-start; flex-direction: column; gap: 10px">
+<div class="row" style="width: 100%">
+<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="8" r="2.5"></circle><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"></path></svg>
+<b class="grow">You pushed 3 branches recently</b>
+<button class="btn btn-ghost btn-sm">Dismiss</button>
+</div>
+<div class="row" style="width: 100%"><code class="grow">chore/bump-deps</code><span class="meta">6 minutes ago</span><a class="btn btn-sm" href="Pull.dc.html">Open pull request</a></div>
+<div class="row" style="width: 100%"><code class="grow">fix/panic-on-empty-line</code><span class="meta">9 minutes ago</span><a class="btn btn-sm" href="Pull.dc.html">Open pull request</a></div>
+<div class="row" style="width: 100%"><code class="grow">release/0.2</code><span class="meta">9 minutes ago</span><a class="btn btn-sm" href="Pull.dc.html">Open pull request</a></div>
+</div>
+
+<div class="row">
+<button class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="8" r="2.5"></circle><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"></path></svg><span class="mono">main</span></button>
+<a class="meta" href="#" style="color: var(--text-2)">7 branches</a><span class="muted">·</span><a class="meta" href="#" style="color: var(--text-2)">2 tags</a>
+<span class="grow"></span>
+<a class="btn hide-sm" href="Code.dc.html">Go to file</a>
+<button class="btn">Add file</button>
+<button class="btn btn-primary">Clone</button>
+</div>
+
+<div class="card">
+<div class="card-h">
+<span class="hex" style="--c: #e3a6cf">TV</span>
+<b style="color: var(--text)">Tomas Varga</b>
+<span class="grow">Trim lines before parsing (<a href="#">#13</a>)</span>
+<span class="state running" title="ci.yml is running">● ci</span>
+<a class="mono" href="#">9f52ee12</a>
+<span class="meta">8 minutes ago</span>
+<a href="#" style="color: var(--text-2)">20 commits</a>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="min-width: 560px">
+<thead><tr><th scope="col" style="width: 30%">Name</th><th scope="col" style="width: 42%">Last commit</th><th scope="col" style="width: 11%; text-align: right">Size</th><th scope="col" style="width: 17%; text-align: right">Updated</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>.gitea</a></th><td class="dim">CI: fmt, clippy, test and release build</td><td class="mono muted" style="text-align: right"><br></td><td class="muted" style="text-align: right">3 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>docs</a></th><td class="dim">Document the command line</td><td class="mono muted" style="text-align: right"><br></td><td class="muted" style="text-align: right">3 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>src</a></th><td class="dim">Trim lines before parsing (#13)</td><td class="mono muted" style="text-align: right"><br></td><td class="muted" style="text-align: right">8 minutes ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>tests</a></th><td class="dim">Test the level filter end to end</td><td class="mono muted" style="text-align: right"><br></td><td class="muted" style="text-align: right">2 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--text-3)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg>.gitignore</a></th><td class="dim">Initial commit: CLI skeleton</td><td class="mono muted" style="text-align: right">14 B</td><td class="muted" style="text-align: right">3 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--text-3)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg>CHANGELOG.md</a></th><td class="dim">Prepare 0.1.1</td><td class="mono muted" style="text-align: right">147 B</td><td class="muted" style="text-align: right">2 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--text-3)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg>Cargo.toml</a></th><td class="dim">Initial commit: CLI skeleton</td><td class="mono muted" style="text-align: right">298 B</td><td class="muted" style="text-align: right">3 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--text-3)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg>LICENSE</a></th><td class="dim">Initial commit: CLI skeleton</td><td class="mono muted" style="text-align: right">47 B</td><td class="muted" style="text-align: right">3 months ago</td></tr>
+<tr><th scope="row"><a class="row mono" href="Code.dc.html" style="color: var(--text); flex-wrap: nowrap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--text-3)"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"></path></svg>README.md</a></th><td class="dim">README: install, quick start, configuration</td><td class="mono muted" style="text-align: right">1.5 KiB</td><td class="muted" style="text-align: right">2 months ago</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="card">
+<div class="card-h"><span class="mono" style="color: var(--text)">README.md</span><span class="grow"></span><a class="btn btn-ghost btn-sm" href="#">Edit</a></div>
+<div class="card-b md">
+<h2 style="font-size: 28px; margin-top: 0">lantern</h2>
+<p>Tail, filter and colourise structured (JSON lines) logs from the terminal.</p>
+<p><span class="badge running">ci.yml · running</span></p>
+<h3>Features</h3>
+<ul>
+<li><b>Filter</b> by minimum level or by a substring of the message</li>
+<li><b>Colourised</b> output that follows your terminal theme</li>
+<li><b>Streaming</b>: works with <code>tail -f</code> and pipes</li>
+<li>Small: one static binary, no runtime</li>
+</ul>
+<h3>Install</h3>
+<pre><code><span class="k">cargo</span> install <span class="f">--path</span> .</code></pre>
+<h3>Quick start</h3>
+<pre><code><span class="c">$</span> <span class="k">tail</span> <span class="f">-f</span> /var/log/app.log | <span class="k">lantern</span> <span class="f">--level</span> warn <span class="f">--grep</span> timeout
+<span class="s">WARN </span> 2026-09-22T09:14:03Z upstream timeout after 3000 ms
+<span class="k">ERROR</span> 2026-09-22T09:14:09Z retries exhausted for job 4711</code></pre>
+<h3>Configuration</h3>
+<p><code>lantern</code> reads <code>~/.config/lantern.toml</code> when it exists:</p>
+<pre><code><span class="f">color</span> = <span class="n">true</span>
+<span class="f">follow</span> = <span class="n">false</span></code></pre>
+</div>
+</div>
+</div>
+
+<aside class="side">
+<div class="seg">
+<div class="seg-h">About</div>
+<p class="dim">Tail, filter and colourise structured logs</p>
+<div class="row"><span class="badge running">ci.yml · running</span><span class="pill mono">MIT</span></div>
+</div>
+<div class="seg">
+<div class="seg-h">Languages</div>
+<div class="bar"><i style="width: 100%"></i></div>
+<div class="row" style="justify-content: space-between"><span>Rust</span><span class="mono dim">100.0%</span></div>
+</div>
+<div class="seg">
+<div class="seg-h">Releases <a href="#" style="text-transform: none; letter-spacing: 0">3 releases</a></div>
+<div class="row"><span class="pill mono" style="color: var(--text)">v0.1.1</span><span class="badge open">Latest</span></div>
+</div>
+<div class="seg">
+<div class="seg-h">Milestones</div>
+<a href="#" style="color: var(--text)">0.2.0 - time ranges</a>
+<a href="#" style="color: var(--text)">1.0</a>
+</div>
+<div class="seg">
+<div class="seg-h">Contributors <span class="count">4</span></div>
+<div class="row"><span class="hex" style="--c: #ffbe6b" title="Mira Okafor">MO</span><span class="hex" style="--c: #8fd694" title="jonas">J</span><span class="hex" style="--c: #ff8f7a" title="priya">P</span><span class="hex" style="--c: #e3a6cf" title="Tomas Varga">TV</span></div>
+</div>
+<div class="seg">
+<div class="seg-h">Clone</div>
+<div class="field"><label for="clone-url">SSH</label><input id="clone-url" class="input mono" style="font-size: 12px" readonly value="git@[YOUR-HOST]:northwind/lantern.git"></div>
+<button class="btn">Copy URL</button>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

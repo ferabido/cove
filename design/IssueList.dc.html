@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lantern · Issues</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.il>a{color:inherit;text-decoration:none!important}
+.il .hexo{width:18px;height:18px;margin-top:2px;flex:none;color:var(--ok)}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="issues" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="issues" hint-size="100%,150px"></dc-import>
+<div class="wrap stack" style="padding-top: 24px; gap: 16px">
+<div class="row">
+<div class="seg2"><a class="on" href="#">Open <span class="count">10</span></a><a href="#">Closed <span class="count">2</span></a></div>
+<a class="btn btn-ghost" href="#">Labels <span class="count">8</span></a>
+<a class="btn btn-ghost" href="#">Milestones <span class="count">3</span></a>
+<span class="grow"></span>
+<a class="btn btn-primary" href="#">New issue</a>
+</div>
+
+<div class="row">
+<div class="grow" style="flex-basis: 280px"><label for="iq" style="position: absolute; left: -9999px">Search issues</label><input id="iq" class="input mono" style="font-size: 13px" value="is:open sort:updated"></div>
+<button class="btn">Label<span class="muted">▾</span></button>
+<button class="btn">Milestone<span class="muted">▾</span></button>
+<button class="btn">Assignee<span class="muted">▾</span></button>
+<button class="btn">Author<span class="muted">▾</span></button>
+<button class="btn">Project<span class="muted">▾</span></button>
+<button class="btn">Due<span class="muted">▾</span></button>
+</div>
+
+<div class="card">
+<div class="card-h">
+<input type="checkbox" class="check" id="all" style="margin: 0"><label for="all">Select all</label>
+<span class="grow"></span>
+<span class="meta">Select issues to label, assign, move or close them together</span>
+</div>
+<div class="list il">
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 3"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Colour output breaks `less`</span><span class="label" style="--c: #e5534b">bug</span><span class="label" style="--c: #9a7df0">good first issue</span></span><span class="meta"><span class="mono">#3</span> · opened 9 minutes ago by tomas · 0.2.0 - time ranges</span></span><span class="meta mono">1 comment</span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 6"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Document the JSON output format</span><span class="label" style="--c: #4f9ee8">documentation</span><span class="label" style="--c: #9a7df0">good first issue</span></span><span class="meta"><span class="mono">#6</span> · opened 9 minutes ago by priya</span></span><span class="hex sm" style="--c: #ff8f7a" title="Assigned to priya">P</span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 5"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Memory use grows when following a large file</span><span class="label" style="--c: #e5534b">bug</span><span class="label" style="--c: #2f9e7d">help wanted</span><span class="label" style="--c: #f2c230">performance</span></span><span class="meta"><span class="mono">#5</span> · opened 9 minutes ago by jonas · 1.0</span></span><span class="meta mono">1 comment</span></a>
+<a href="Issue.dc.html"><input type="checkbox" class="check" aria-label="Select issue 2"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Add --since and --until time filters</span><span class="label" style="--c: #5b8def">enhancement</span></span><span class="meta"><span class="mono">#2</span> · opened 9 minutes ago by priya · 0.2.0 - time ranges</span></span><span class="hex sm" style="--c: #ffbe6b" title="Assigned to mira">M</span><span class="hex sm" style="--c: #ff8f7a" title="Assigned to priya">P</span><span class="meta mono">2 comments</span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 12"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Flaky test on CI</span><span class="label" style="--c: #e5534b">bug</span></span><span class="meta"><span class="mono">#12</span> · opened 9 minutes ago by jonas</span></span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 11"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Publish to crates.io</span><span class="label" style="--c: #5b8def">enhancement</span><span class="label" style="--c: #2f9e7d">help wanted</span></span><span class="meta"><span class="mono">#11</span> · opened 9 minutes ago by mira</span></span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 10"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Windows support?</span><span class="label" style="--c: #d67ee0">question</span></span><span class="meta"><span class="mono">#10</span> · opened 9 minutes ago by priya</span></span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 9"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Add a man page</span><span class="label" style="--c: #5b8def">enhancement</span></span><span class="meta"><span class="mono">#9</span> · opened 9 minutes ago by tomas</span></span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 8"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Typo in README quick start</span><span class="label" style="--c: #4f9ee8">documentation</span></span><span class="meta"><span class="mono">#8</span> · opened 9 minutes ago by jonas</span></span></a>
+<a href="#"><input type="checkbox" class="check" aria-label="Select issue 4"><svg class="hexo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Open"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"></path><circle cx="12" cy="12" r="2" fill="currentColor"></circle></svg><span class="grow"><span class="row" style="gap: 6px"><span class="title">Support a TOML config file</span><span class="label" style="--c: #5b8def">enhancement</span><span class="label" style="--c: #d67ee0">question</span></span><span class="meta"><span class="mono">#4</span> · opened 9 minutes ago by mira · 1.0</span></span><span class="hex sm" style="--c: #8fd694" title="Assigned to jonas">J</span></a>
+</div>
+</div>
+
+<div class="row" style="justify-content: space-between">
+<span class="meta">10 open issues</span>
+<nav class="pager" aria-label="Pages"><a href="#" aria-label="Previous page">‹</a><a class="on" href="#" aria-current="page">1</a><a href="#" aria-label="Next page">›</a></nav>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1050}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parse --since and --until durations · Pull request #14</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="pulls" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="pulls" hint-size="100%,150px"></dc-import>
+<div class="wrap" style="padding-top: 28px">
+<div class="row" style="align-items: flex-start; margin-bottom: 10px">
+<h1 class="h1 grow" style="flex-basis: 300px">Parse --since and --until durations <span class="mono muted" style="font-weight: 400">#14</span></h1>
+<button class="btn">Edit title</button>
+</div>
+<div class="row" style="margin-bottom: 20px">
+<span class="badge open">Open</span>
+<span class="pill mono" style="color: var(--text)">feature/time-range</span><span class="muted">→</span><span class="pill mono" style="color: var(--text)">main</span>
+<span class="dim" style="font-size: 13px"><b style="color: var(--text)">priya</b> opened this 10 minutes ago</span>
+</div>
+<nav class="tabs" aria-label="Pull request" style="margin-bottom: 20px">
+<a class="tab" href="#">Conversation <span class="count">1</span></a>
+<a class="tab" href="#">Commits</a>
+<a class="tab on" href="#" aria-current="page">Files changed <span class="count">3</span></a>
+</nav>
+
+<div class="row" style="margin-bottom: 20px">
+<span class="grow"><b>3 files changed</b> <span class="mono state open">+32</span> <span class="mono state closed">−1</span></span>
+<div class="seg2"><a class="on" href="#">Unified</a><a href="#">Split</a></div>
+<button class="btn">Hide whitespace</button>
+<button class="btn btn-primary">Finish review <span class="count" style="background: rgba(28,13,4,.18); color: inherit">1</span></button>
+</div>
+
+<div class="split" style="gap: 24px">
+<aside class="side stack" style="flex: 0 1 260px; gap: 24px">
+<nav class="tree mono" aria-label="Changed files">
+<a href="#" style="color: var(--text)"><span class="muted">▾</span>src</a>
+<a href="#" style="padding-left: 30px"><span class="grow">main.rs</span><span class="state open">+3</span></a>
+<a class="on" href="#" style="padding-left: 30px"><span class="grow">timerange.rs</span><span class="state open">+28</span></a>
+<a href="#"><span class="grow">Cargo.toml</span><span class="state open">+1</span><span class="state closed">−1</span></a>
+</nav>
+<div class="card">
+<div class="card-h"><b style="color: var(--text)">Merge checks</b></div>
+<div class="list" style="font-size: 13px">
+<div style="padding: 10px 16px"><span class="state closed">●</span><span>Changes requested by mira</span></div>
+<div style="padding: 10px 16px"><span class="state running">●</span><span>Needs 1 approval, 0 so far</span></div>
+<div style="padding: 10px 16px"><span class="state running">●</span><span>Required check <code>ci / test</code> has not reported</span></div>
+<div style="padding: 10px 16px"><span class="state running">●</span><span>Branch must be updated with <code>main</code> first</span></div>
+</div>
+</div>
+</aside>
+
+<div class="main stack" style="gap: 20px">
+<section class="card">
+<div class="card-h"><span class="pill">Modified</span><b class="mono" style="color: var(--text)">Cargo.toml</b><span class="mono state open">+1</span><span class="mono state closed">−1</span><span class="grow"></span><input type="checkbox" class="check" id="v1" style="margin: 0"><label for="v1">Viewed</label></div>
+<div class="diff">
+<div class="hunk">@@ -1,6 +1,6 @@</div>
+<div class="dl"><span>1</span><span>1</span><span> </span><span>[package]</span></div>
+<div class="dl"><span>2</span><span>2</span><span> </span><span>name = <span class="s">"lantern"</span></span></div>
+<div class="dl del"><span>3</span><span> </span><span>−</span><span>version = <span class="s">"0.<mark>1</mark>.0"</span></span></div>
+<div class="dl add"><span> </span><span>3</span><span>+</span><span>version = <span class="s">"0.<mark>2</mark>.0"</span></span></div>
+<div class="dl"><span>4</span><span>4</span><span> </span><span>edition = <span class="s">"2021"</span></span></div>
+<div class="dl"><span>5</span><span>5</span><span> </span><span>description = <span class="s">"Tail, filter and colourise structured logs from the terminal"</span></span></div>
+<div class="dl"><span>6</span><span>6</span><span> </span><span>license = <span class="s">"MIT"</span></span></div>
+</div>
+</section>
+
+<section class="card">
+<div class="card-h"><span class="pill">Modified</span><b class="mono" style="color: var(--text)">src/main.rs</b><span class="mono state open">+3</span><span class="grow"></span><input type="checkbox" class="check" id="v2" style="margin: 0"><label for="v2">Viewed</label></div>
+<div class="diff">
+<div class="hunk">@@ -1,6 +1,7 @@</div>
+<div class="dl"><span>1</span><span>1</span><span> </span><span><span class="k">mod</span> config;</span></div>
+<div class="dl"><span>2</span><span>2</span><span> </span><span><span class="k">mod</span> filter;</span></div>
+<div class="dl"><span>3</span><span>3</span><span> </span><span><span class="k">mod</span> output;</span></div>
+<div class="dl add"><span> </span><span>4</span><span>+</span><span><span class="k">mod</span> timerange;</span></div>
+<div class="dl"><span>4</span><span>5</span><span> </span><span><span class="k">mod</span> record;</span></div>
+<div class="hunk"><a href="#">Show 32 hidden lines</a></div>
+<div class="dl"><span>41</span><span>42</span><span> </span><span>}</span></div>
+<div class="dl add"><span> </span><span>43</span><span>+</span><span> </span></div>
+<div class="dl add"><span> </span><span>44</span><span>+</span><span><span class="c">// TODO(priya): wire --since/--until into the filter once the timestamp format is settled.</span></span></div>
+</div>
+</section>
+
+<section class="card">
+<div class="card-h"><span class="badge open">Added</span><b class="mono" style="color: var(--text)">src/timerange.rs</b><span class="mono state open">+28</span><span class="grow"></span><input type="checkbox" class="check" id="v3" style="margin: 0"><label for="v3">Viewed</label></div>
+<div class="diff">
+<div class="hunk">@@ -0,0 +1,28 @@</div>
+<div class="dl add"><span> </span><span>1</span><span>+</span><span><span class="c">//! `--since` / `--until` support.</span></span></div>
+<div class="dl add"><span> </span><span>2</span><span>+</span><span><span class="k">use</span> std::time::Duration;</span></div>
+<div class="dl add"><span> </span><span>3</span><span>+</span><span> </span></div>
+<div class="dl add"><span> </span><span>4</span><span>+</span><span><span class="c">/// Parses `15m`, `2h`, `30s` or `1d`.</span></span></div>
+<div class="dl add"><span> </span><span>5</span><span>+</span><span><span class="k">pub fn</span> <span class="f">parse_duration</span>(s: &amp;str) -&gt; Option&lt;Duration&gt; {</span></div>
+<div class="dl add"><span> </span><span>6</span><span>+</span><span>    <span class="k">let</span> (num, unit) = s.split_at(s.len().checked_sub(1)?);</span></div>
+</div>
+<div style="padding: 16px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg-alt)">
+<div class="stack" style="gap: 12px; max-width: 720px">
+<div class="row"><span class="hex" style="--c: #ffbe6b">MO</span><b>mira</b><span class="meta">9 minutes ago</span><span class="badge closed">Changes requested</span></div>
+<p style="font-size: 14px; line-height: 1.6">What happens for an input like <code>"m"</code>? <code>split_at(len-1)</code> leaves an empty number, which <code>parse</code> rejects, good - but please add a test for it.</p>
+<div class="row"><div class="grow" style="flex-basis: 220px"><label for="rp" style="position: absolute; left: -9999px">Reply</label><input id="rp" class="input" placeholder="Reply…"></div><button class="btn">Resolve conversation</button></div>
+</div>
+</div>
+<div class="diff">
+<div class="hunk"><a href="#">Show 22 more lines</a></div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

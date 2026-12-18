@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add --since and --until time filters · Issue #2</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.cove .sd summary{list-style:none;cursor:pointer;color:var(--accent-text);font:600 12px/1.4 var(--sans);text-transform:none;letter-spacing:0}
+.sd summary::-webkit-details-marker{display:none}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="issues" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="issues" hint-size="100%,150px"></dc-import>
+<div class="wrap" style="padding-top: 28px">
+<div class="row" style="align-items: flex-start; margin-bottom: 10px">
+<h1 class="h1 grow" style="flex-basis: 300px">Add --since and --until time filters <span class="mono muted" style="font-weight: 400">#2</span></h1>
+<button class="btn">Edit title</button>
+<a class="btn btn-primary" href="#">New issue</a>
+</div>
+<div class="row" style="margin-bottom: 28px">
+<span class="badge open">Open</span>
+<span class="dim" style="font-size: 13px"><b style="color: var(--text)">priya</b> opened this 9 minutes ago · 2 comments</span>
+</div>
+
+<div class="split">
+<div class="main stack" style="gap: 20px">
+
+<article class="card">
+<div class="card-h"><span class="hex" style="--c: #ff8f7a">P</span><b style="color: var(--text)">priya</b><span>opened this issue</span><span class="grow"></span><span class="pill">Author</span></div>
+<div class="card-b md">
+<p>It would be great to restrict output to a time window, for example:</p>
+<pre><code><span class="c">$</span> <span class="k">lantern</span> <span class="f">--since</span> 15m &lt; app.log</code></pre>
+<h3>Proposal</h3>
+<ul>
+<li>accept relative durations (<code>30s</code>, <code>15m</code>, <code>2h</code>, <code>1d</code>)</li>
+<li>accept RFC 3339 timestamps</li>
+<li>both flags are optional and can be combined</li>
+</ul>
+<p>See also the discussion in <a href="#">#1</a>.</p>
+<div class="row"><button class="react on">👍 1</button><button class="react">🚀 1</button><button class="react" aria-label="Add reaction">+</button></div>
+</div>
+</article>
+
+<div class="tl">
+<div class="ev"><b>priya</b> added the label <span class="label" style="--c: #5b8def">enhancement</span>, assigned <b>priya</b> and <b>mira</b>, and set the milestone <a href="#">0.2.0 - time ranges</a> <span class="muted">· 9 minutes ago</span></div>
+<div class="ev"><b>tomas</b> mentioned this in <a href="#">#1 Crash on empty input line</a> <span class="muted">· 9 minutes ago</span></div>
+</div>
+
+<article class="card">
+<div class="card-h"><span class="hex" style="--c: #8fd694">J</span><b style="color: var(--text)">jonas</b><span>commented 9 minutes ago</span><span class="grow"></span><button class="btn btn-ghost btn-sm">Edit</button></div>
+<div class="card-b md">
+<p>+1. I'd start with relative durations only; absolute timestamps need a decision about time zones.</p>
+<pre><code><span class="k">pub fn</span> <span class="f">parse_duration</span>(s: &amp;str) -&gt; Option&lt;Duration&gt; { <span class="c">/* ... */</span> }</code></pre>
+<div class="row"><button class="react">👍 1</button><button class="react">❤️ 1</button><button class="react" aria-label="Add reaction">+</button></div>
+</div>
+</article>
+
+<article class="card">
+<div class="card-h"><span class="hex" style="--c: #ffbe6b">MO</span><b style="color: var(--text)">mira</b><span>commented 9 minutes ago</span><span class="grow"></span><span class="pill">Maintainer</span><button class="btn btn-ghost btn-sm">Edit</button></div>
+<div class="card-b md">
+<p>Agreed. Let's ship relative durations first and track absolute timestamps in a follow-up.</p>
+<blockquote>accept RFC 3339 timestamps</blockquote>
+<p>Moved to a separate issue.</p>
+</div>
+</article>
+
+<div class="tl">
+<div class="ev"><b>priya</b> mentioned this in <a href="Pull.dc.html">#14 Parse --since and --until durations</a> <span class="muted">· 9 minutes ago</span></div>
+<div class="ev"><b>mira</b> added this to the project <a href="#">0.2 release board</a> <span class="muted">· 8 minutes ago</span></div>
+</div>
+
+<form class="card">
+<div class="card-h"><span class="hex" style="--c: #ffbe6b">MO</span><label for="cmt" style="color: var(--text); font-weight: 600">Leave a comment</label><span class="grow"></span><div class="seg2"><a class="on" href="#">Write</a><a href="#">Preview</a></div></div>
+<div class="card-b stack" style="gap: 12px">
+<textarea id="cmt" class="input" placeholder="Markdown is supported. Type # to reference an issue, @ to mention someone."></textarea>
+<div class="row"><span class="meta grow">Ctrl + Enter to send</span><button class="btn" type="button">Close as completed<span class="muted">▾</span></button><button class="btn btn-primary" type="button">Comment</button></div>
+</div>
+</form>
+</div>
+
+<aside class="side sd">
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Labels</span>Edit</summary></details>
+<div class="row"><span class="label" style="--c: #5b8def">enhancement</span></div>
+</div>
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Milestone</span>Edit</summary></details>
+<a href="#" style="color: var(--text)">0.2.0 - time ranges</a>
+</div>
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Assignees</span>Edit</summary></details>
+<div class="row"><span class="hex" style="--c: #ffbe6b">MO</span><span>mira</span><span class="hex" style="--c: #ff8f7a; margin-left: 8px">P</span><span>priya</span></div>
+</div>
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Project</span>Edit</summary></details>
+<div class="row"><a href="#" style="color: var(--text)">0.2 release board</a><span class="pill">To Do</span></div>
+</div>
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Time</span>Add time</summary></details>
+<div class="row" style="justify-content: space-between"><span class="dim">Spent <b class="mono" style="color: var(--text)">0m</b> · Estimate <b class="mono" style="color: var(--text)">none</b></span><button class="btn btn-sm">Start stopwatch</button></div>
+</div>
+<div class="seg">
+<details><summary class="seg-h"><span class="seg-h">Dependencies</span>Add</summary></details>
+<span class="muted" style="font-size: 13px">Not blocked, blocks nothing</span>
+</div>
+<div class="seg">
+<div class="seg-h">Participants</div>
+<div class="row"><span class="hex" style="--c: #ff8f7a" title="priya">P</span><span class="hex" style="--c: #8fd694" title="jonas">J</span><span class="hex" style="--c: #ffbe6b" title="mira">MO</span></div>
+</div>
+<div class="seg">
+<div class="seg-h">Notifications</div>
+<div class="row" style="justify-content: space-between"><span class="dim" style="font-size: 13px">Following, it is assigned to you</span><button class="btn btn-sm">Unsubscribe</button></div>
+</div>
+<div class="seg">
+<div class="row"><button class="btn btn-ghost btn-sm">Pin</button><button class="btn btn-ghost btn-sm">Lock conversation</button><button class="btn btn-danger btn-sm">Delete</button></div>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

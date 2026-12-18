@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lantern/src/main.rs</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="none" hint-size="100%,61px"></dc-import>
+<dc-import name="RepoHead" theme="{{themeName}}" active="code" hint-size="100%,150px"></dc-import>
+<div class="wrap" style="padding-top: 24px">
+<div class="row" style="margin-bottom: 20px">
+<button class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="8" r="2.5"></circle><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"></path></svg><span class="mono">main</span></button>
+<nav class="mono grow" aria-label="Path" style="font-size: 14px"><a href="Main.dc.html">lantern</a> <span class="muted">/</span> <a href="#">src</a> <span class="muted">/</span> <b>main.rs</b></nav>
+<a class="btn" href="Palette.dc.html">Go to file <span class="kbd">T</span></a>
+</div>
+
+<div class="split" style="gap: 24px">
+<aside class="side hide-sm" style="flex: 0 1 250px">
+<nav class="tree mono" aria-label="Files">
+<a href="#"><span class="muted">▸</span>.gitea</a>
+<a href="#"><span class="muted">▸</span>docs</a>
+<a href="#" style="color: var(--text)"><span class="muted">▾</span>src</a>
+<a href="#" style="padding-left: 30px"><span class="muted">▸</span>output</a>
+<a href="#" style="padding-left: 30px">config.rs</a>
+<a href="#" style="padding-left: 30px">filter.rs</a>
+<a class="on" href="#" style="padding-left: 30px" aria-current="page">main.rs</a>
+<a href="#" style="padding-left: 30px">record.rs</a>
+<a href="#"><span class="muted">▸</span>tests</a>
+<a href="#">.gitignore</a>
+<a href="#">CHANGELOG.md</a>
+<a href="#">Cargo.toml</a>
+<a href="#">LICENSE</a>
+<a href="#">README.md</a>
+</nav>
+</aside>
+
+<div class="main card">
+<div class="card-h">
+<span class="hex" style="--c: #e3a6cf">TV</span>
+<b style="color: var(--text)">Tomas Varga</b>
+<span class="grow">Trim lines before parsing (<a href="#">#13</a>)</span>
+<a class="mono" href="#">9f52ee12</a>
+<span class="meta">8 minutes ago</span>
+</div>
+<div class="card-h">
+<span class="mono">41 lines</span><span class="muted">·</span><span>Rust</span>
+<span class="grow"></span>
+<div class="seg2"><a class="on" href="#">Code</a><a href="#">Blame</a><a href="#">History</a></div>
+<a class="btn btn-sm" href="#">Raw</a>
+<a class="btn btn-sm" href="#">Permalink</a>
+<a class="btn btn-sm" href="#">Edit</a>
+</div>
+<div style="padding: 12px 0; overflow-x: auto">
+<div style="min-width: 720px">
+<div class="ln"><span>1</span><span><span class="k">mod</span> config;</span></div>
+<div class="ln"><span>2</span><span><span class="k">mod</span> filter;</span></div>
+<div class="ln"><span>3</span><span><span class="k">mod</span> output;</span></div>
+<div class="ln"><span>4</span><span><span class="k">mod</span> record;</span></div>
+<div class="ln"><span>5</span><span> </span></div>
+<div class="ln"><span>6</span><span><span class="k">use</span> anyhow::Result;</span></div>
+<div class="ln"><span>7</span><span><span class="k">use</span> clap::Parser;</span></div>
+<div class="ln"><span>8</span><span><span class="k">use</span> filter::Filter;</span></div>
+<div class="ln"><span>9</span><span><span class="k">use</span> record::{Level, Record};</span></div>
+<div class="ln"><span>10</span><span><span class="k">use</span> std::io::{self, BufRead};</span></div>
+<div class="ln"><span>11</span><span> </span></div>
+<div class="ln"><span>12</span><span><span class="f">#[derive(Parser)]</span></span></div>
+<div class="ln"><span>13</span><span><span class="f">#[command(</span>name = <span class="s">"lantern"</span>, version, about = <span class="s">"Tail and filter structured logs"</span><span class="f">)]</span></span></div>
+<div class="ln"><span>14</span><span><span class="k">struct</span> Args {</span></div>
+<div class="ln"><span>15</span><span>    <span class="c">/// Minimum level to show</span></span></div>
+<div class="ln"><span>16</span><span>    <span class="f">#[arg(short, long, value_parser = parse_level)]</span></span></div>
+<div class="ln"><span>17</span><span>    level: Option&lt;Level&gt;,</span></div>
+<div class="ln"><span>18</span><span>    <span class="c">/// Only show records whose message contains this text</span></span></div>
+<div class="ln"><span>19</span><span>    <span class="f">#[arg(short, long)]</span></span></div>
+<div class="ln"><span>20</span><span>    grep: Option&lt;String&gt;,</span></div>
+<div class="ln"><span>21</span><span>    <span class="c">/// Files to read; standard input when empty</span></span></div>
+<div class="ln"><span>22</span><span>    files: Vec&lt;std::path::PathBuf&gt;,</span></div>
+<div class="ln"><span>23</span><span>}</span></div>
+<div class="ln"><span>24</span><span> </span></div>
+<div class="ln"><span>25</span><span><span class="k">fn</span> <span class="f">parse_level</span>(s: &amp;str) -&gt; Result&lt;Level, String&gt; {</span></div>
+<div class="ln"><span>26</span><span>    serde_json::from_str(&amp;format!(<span class="s">"\"{}\""</span>, s.to_lowercase())).map_err(|_| format!(<span class="s">"unknown level {s}"</span>))</span></div>
+<div class="ln"><span>27</span><span>}</span></div>
+<div class="ln"><span>28</span><span> </span></div>
+<div class="ln"><span>29</span><span><span class="k">fn</span> <span class="f">main</span>() -&gt; Result&lt;()&gt; {</span></div>
+<div class="ln"><span>30</span><span>    <span class="k">let</span> args = Args::parse();</span></div>
+<div class="ln" style="background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--rust-2)"><span style="color: var(--accent-text)">31</span><span>    <span class="k">let</span> filter = Filter { min_level: args.level, contains: args.grep };</span></div>
+<div class="ln"><span>32</span><span>    <span class="k">let</span> stdin = io::stdin();</span></div>
+<div class="ln"><span>33</span><span>    <span class="k">for</span> line <span class="k">in</span> stdin.lock().lines() {</span></div>
+<div class="ln"><span>34</span><span>        <span class="k">if let</span> Some(r) = Record::parse(&amp;line?) {</span></div>
+<div class="ln"><span>35</span><span>            <span class="k">if</span> filter.matches(&amp;r) {</span></div>
+<div class="ln"><span>36</span><span>                println!(<span class="s">"{} {:?} {}"</span>, r.ts, r.level, r.msg);</span></div>
+<div class="ln"><span>37</span><span>            }</span></div>
+<div class="ln"><span>38</span><span>        }</span></div>
+<div class="ln"><span>39</span><span>    }</span></div>
+<div class="ln"><span>40</span><span>    Ok(())</span></div>
+<div class="ln"><span>41</span><span>}</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

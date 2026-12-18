@@ -1,0 +1,202 @@
+/* rgit-cove · design tokens + components
+   Plain CSS, no build step. Dark is the main theme.
+   In the app, put the dark tokens on :root and the light ones in
+   @media (prefers-color-scheme: light){:root{…}}. On this canvas the
+   class .light stands in for that media query so both can be shown. */
+
+/* ---------- 1. Tokens ---------- */
+.cove{
+  /* surfaces */
+  --bg:#0e0b0a; --bg-alt:#13100e; --panel:#191513; --panel-2:#201b18;
+  --line:#2b2420; --line-2:#3b322c;
+  /* text */
+  --text:#f6efe6; --text-2:#cfc2b4; --text-3:#9c8e80;
+  /* rust accent */
+  --rust-1:#ffbe6b; --rust-2:#f4722f; --rust-3:#b0380b;
+  --grad:linear-gradient(100deg,#ffbe6b 0%,#f4722f 48%,#d9501a 100%);
+  --on-accent:#1c0d04;            /* text on the gradient: 7:1 and better */
+  --accent-text:#ff9d57; --accent-soft:rgba(244,114,47,.14); --focus:#ffbe6b;
+  /* status */
+  --ok:#8fd694; --warn:#ffd166; --err:#ff8f7a; --merged:#e3a6cf;
+  --neutral:#7d746b; --neutral-2:#b3a89c;
+  /* diff + syntax */
+  --add-bg:rgba(143,214,148,.10); --add-hi:rgba(143,214,148,.28);
+  --del-bg:rgba(255,143,122,.11); --del-hi:rgba(255,143,122,.30);
+  --syn-k:#ff9d57; --syn-s:#e9cf9a; --syn-c:#9c8e80; --syn-f:#ffd9a8; --syn-n:#8fd694;
+  /* shape, space, type */
+  --r-card:16px; --r-sm:10px; --r-pill:999px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:72px;
+  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:28px; --fs-3xl:40px;
+  --shadow-1:0 1px 0 rgba(0,0,0,.35); --shadow-2:0 18px 48px rgba(0,0,0,.55);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  --content:1180px;
+
+  background:var(--bg); color:var(--text); font:var(--fs-md)/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+.cove.light{
+  --bg:#f3ebdf; --bg-alt:#ece2d3; --panel:#fbf6ee; --panel-2:#f1e8da;
+  --line:#e0d3c1; --line-2:#c9baa5;
+  --text:#231913; --text-2:#4c3f35; --text-3:#6b5d51;
+  --accent-text:#a3380a; --accent-soft:rgba(217,80,26,.12); --focus:#b0380b;
+  --ok:#2c6a32; --warn:#765200; --err:#a5281a; --merged:#7b3c6e;
+  --neutral:#8d8073; --neutral-2:#6b5d51;
+  --add-bg:rgba(44,106,50,.10); --add-hi:rgba(44,106,50,.24);
+  --del-bg:rgba(165,40,26,.09); --del-hi:rgba(165,40,26,.22);
+  --syn-k:#a3380a; --syn-s:#6f5312; --syn-c:#6b5d51; --syn-f:#7a2b08; --syn-n:#2c6a32;
+  --shadow-1:0 1px 0 rgba(60,40,20,.06); --shadow-2:0 18px 48px rgba(60,40,20,.22);
+}
+
+/* ---------- 2. Base ---------- */
+.cove *{box-sizing:border-box}
+.cove a{color:var(--accent-text);text-decoration:none}
+.cove a:hover{text-decoration:underline}
+.cove :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.cove h1,.cove h2,.cove h3,.cove p{margin:0}
+.cove .mono,.cove code,.cove kbd,.cove pre{font-family:var(--mono)}
+.cove .dim{color:var(--text-2)} .cove .muted{color:var(--text-3)}
+.cove .h1{font:700 var(--fs-2xl)/1.2 var(--sans);letter-spacing:-.01em}
+.cove .h2{font:700 var(--fs-xl)/1.3 var(--sans)}
+.cove .h3{font:700 var(--fs-lg)/1.4 var(--sans)}
+.cove .eyebrow{font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text)}
+.cove .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* layout helpers */
+.cove .wrap{max-width:var(--content);margin:0 auto;padding:0 var(--s5)}
+.cove .row{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.cove .grow{flex:1 1 0;min-width:0}
+.cove .stack{display:flex;flex-direction:column;gap:var(--s4)}
+.cove .split{display:flex;flex-wrap:wrap;gap:var(--s6);align-items:flex-start}
+.cove .split>.main{flex:999 1 560px;min-width:0}
+.cove .split>.side{flex:1 1 280px;min-width:0}   /* drops below the content on a phone */
+
+/* ---------- 3. Components ---------- */
+/* buttons */
+.cove .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:36px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font:600 var(--fs-sm)/1 var(--sans);cursor:pointer;white-space:nowrap;text-decoration:none}
+.cove .btn:hover{border-color:var(--neutral);text-decoration:none}
+.cove .btn-primary{background:var(--grad);border-color:transparent;color:var(--on-accent)}
+.cove .btn-danger{background:transparent;color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent)}
+.cove .btn-ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.cove .btn-sm{min-height:28px;padding:0 10px;font-size:var(--fs-xs)}
+
+/* form controls */
+.cove .field>label{display:block;font:600 var(--fs-xs)/1.4 var(--sans);color:var(--text-2);margin-bottom:6px}
+.cove .input,.cove .select{width:100%;min-height:36px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg-alt);color:var(--text);font:inherit}
+.cove textarea.input{padding:10px 12px;min-height:96px;resize:vertical}
+.cove .input::placeholder{color:var(--text-3)}
+.cove .hint{font-size:var(--fs-xs);color:var(--text-3);margin-top:6px}
+
+/* pills, labels, status */
+.cove .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:var(--r-pill);border:1px solid var(--line-2);font-size:var(--fs-xs);color:var(--text-2);white-space:nowrap}
+.cove .label{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;border-radius:var(--r-pill);font:600 var(--fs-xs)/1.5 var(--sans);color:var(--text);background:color-mix(in srgb,var(--c) 15%,transparent);border:1px solid color-mix(in srgb,var(--c) 42%,transparent);white-space:nowrap}
+.cove .label::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cove .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:var(--r-pill);font:600 var(--fs-xs)/1.4 var(--sans);color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);white-space:nowrap}
+.cove .open{--c:var(--ok)} .cove .closed{--c:var(--err)} .cove .merged{--c:var(--merged)} .cove .draft{--c:var(--neutral-2)} .cove .running{--c:var(--warn)}
+.cove .state{color:var(--c)}
+.cove .count{font:600 11px/1.5 var(--mono);padding:0 7px;border-radius:var(--r-pill);background:var(--panel-2);color:var(--text-2)}
+.cove .kbd{font:600 11px/1.5 var(--mono);padding:0 6px;border-radius:6px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text-2)}
+
+/* hexagon: avatar placeholder + ornament */
+.cove .hex{width:28px;height:28px;flex:none;display:grid;place-items:center;clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);background:var(--c,var(--line-2));color:#1c0d04;font:700 11px/1 var(--mono)}
+.cove .hex.lg{width:44px;height:44px;font-size:15px} .cove .hex.sm{width:20px;height:20px;font-size:9px}
+
+/* cards + lists */
+.cove .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);overflow:clip}
+.cove .card-h{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--text-2)}
+.cove .card-b{padding:20px}
+.cove .list>*{display:flex;align-items:flex-start;gap:var(--s3);padding:14px 20px;border-top:1px solid var(--line)}
+.cove .list>*:first-child{border-top:0}
+.cove .title{font-weight:600;color:var(--text)}
+.cove .meta{font-size:var(--fs-xs);color:var(--text-3)}
+.cove .t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:var(--fs-sm)}
+.cove .t th{text-align:left;font-weight:600;color:var(--text-3);padding:10px 20px}
+.cove .t td,.cove .t tbody th{padding:9px 20px;border-top:1px solid var(--line);font-weight:400;text-align:left}
+
+/* top bar + repo head */
+.cove .topbar{background:var(--bg-alt);border-bottom:1px solid var(--line)}
+.cove .topbar .wrap{display:flex;align-items:center;gap:var(--s4);min-height:60px}
+.cove .brand{display:inline-flex;align-items:center;gap:10px;font:700 15px/1 var(--mono);color:var(--text)}
+.cove .brand:hover{text-decoration:none}
+.cove .nav{display:flex;gap:2px}
+.cove .nav a{padding:8px 12px;border-radius:var(--r-sm);font:600 var(--fs-sm)/1 var(--sans);color:var(--text-2)}
+.cove .nav a.on{background:var(--panel-2);color:var(--text)}
+.cove .search{display:flex;align-items:center;gap:var(--s2);flex:0 1 300px;min-width:0;height:36px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line-2);background:var(--bg);color:var(--text-3);font-size:var(--fs-sm)}
+.cove .iconbtn{width:36px;height:36px;display:grid;place-items:center;border-radius:var(--r-sm);border:0;background:transparent;color:var(--text-2);cursor:pointer;position:relative}
+.cove .dot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--rust-2)}
+.cove .tabs{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;box-shadow:inset 0 -1px 0 var(--line)}
+.cove .tabs{scrollbar-width:none}
+.cove .tabs::-webkit-scrollbar{display:none}
+.cove .tab{display:inline-flex;align-items:center;gap:var(--s2);padding:10px 12px;font:600 var(--fs-sm)/1.4 var(--sans);color:var(--text-2);white-space:nowrap;border-bottom:2px solid transparent}
+.cove .seg2{display:inline-flex;padding:3px;gap:2px;border-radius:var(--r-sm);background:var(--panel-2);border:1px solid var(--line)}
+.cove .seg2 a{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:7px;font:600 var(--fs-sm)/1.4 var(--sans);color:var(--text-2)}
+.cove .seg2 a:hover{text-decoration:none}
+.cove .seg2 a.on{background:var(--bg);color:var(--text)}
+.cove .ln{display:grid;grid-template-columns:52px minmax(0,1fr);white-space:pre;font:12.5px/1.75 var(--mono)}
+.cove .ln>span:first-child{text-align:right;padding-right:14px;color:var(--text-3);user-select:none}
+.cove .check{width:16px;height:16px;accent-color:var(--rust-2);margin:3px 0 0}
+.cove .tab:hover{color:var(--text);text-decoration:none}
+.cove .tab.on{color:var(--text);border-image:var(--grad) 1}
+
+/* timeline + comments */
+.cove .tl{display:flex;flex-direction:column;gap:var(--s4);margin-left:13px;padding-left:24px;border-left:1px solid var(--line)}
+.cove .ev{position:relative;font-size:var(--fs-sm);color:var(--text-2)}
+.cove .ev::before{content:"";position:absolute;left:-30px;top:4px;width:11px;height:11px;background:var(--line-2);clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%)}
+.cove .ev b{color:var(--text);font-weight:600}
+.cove .react{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:var(--r-pill);border:1px solid var(--line-2);background:transparent;color:var(--text-2);font:600 var(--fs-xs)/1 var(--mono);cursor:pointer}
+.cove .react.on{background:var(--accent-soft);border-color:transparent;color:var(--accent-text)}
+
+/* markdown + code */
+.cove .md{display:flex;flex-direction:column;gap:12px;line-height:1.65}
+.cove .md h2{font:700 var(--fs-xl)/1.3 var(--sans);margin-top:8px}
+.cove .md h3{font:700 var(--fs-lg)/1.4 var(--sans);margin-top:8px}
+.cove .md ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.cove .md code{font-size:12.5px;padding:2px 6px;border-radius:6px;background:var(--panel-2)}
+.cove .md blockquote{margin:0;padding:2px 0 2px 14px;border-left:2px solid var(--line-2);color:var(--text-2)}
+.cove pre{margin:0;padding:14px 16px;border-radius:var(--r-sm);background:var(--bg);border:1px solid var(--line);font-size:12.5px;line-height:1.65;overflow-x:auto}
+.cove pre code,.cove .md pre code{padding:0;background:none}
+.cove .k{color:var(--syn-k)} .cove .s{color:var(--syn-s)} .cove .c{color:var(--syn-c);font-style:italic} .cove .f{color:var(--syn-f)} .cove .n{color:var(--syn-n)}
+
+/* diff: add and remove differ in hue, in sign and in the gutter mark */
+.cove .diff{font:12.5px/1.75 var(--mono);overflow-x:auto}
+.cove .dl{display:grid;grid-template-columns:46px 46px 22px minmax(0,1fr);white-space:pre;min-width:560px}
+.cove .dl>span:nth-child(-n+2){text-align:right;padding-right:10px;color:var(--text-3);user-select:none}
+.cove .dl>span:nth-child(3){text-align:center;font-weight:700}
+.cove .dl.add{background:var(--add-bg);box-shadow:inset 3px 0 0 var(--ok)} .cove .dl.add>span:nth-child(3){color:var(--ok)}
+.cove .dl.del{background:var(--del-bg);box-shadow:inset 3px 0 0 var(--err)} .cove .dl.del>span:nth-child(3){color:var(--err)}
+.cove .dl.add mark{background:var(--add-hi);color:inherit} .cove .dl.del mark{background:var(--del-hi);color:inherit}
+.cove .hunk{padding:3px 16px;background:var(--panel-2);color:var(--text-3);font:12px/1.75 var(--mono)}
+
+/* file tree, side groups, misc */
+.cove .tree{display:flex;flex-direction:column;gap:1px;font-size:var(--fs-sm)}
+.cove .tree a{display:flex;align-items:center;gap:var(--s2);padding:6px 10px;border-radius:8px;color:var(--text-2)}
+.cove .tree a.on{background:var(--accent-soft);color:var(--text)}
+.cove .seg{padding:16px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.cove .seg:first-child{border-top:0;padding-top:0}
+.cove .seg-h{display:flex;align-items:center;justify-content:space-between;font:600 var(--fs-xs)/1.4 var(--sans);color:var(--text-3);letter-spacing:.04em;text-transform:uppercase}
+.cove .alert{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:12px 16px;border-radius:var(--r-sm);background:var(--accent-soft);font-size:var(--fs-sm)}
+.cove .empty{display:flex;flex-direction:column;align-items:center;gap:var(--s3);padding:var(--s7) var(--s5);text-align:center;color:var(--text-2)}
+.cove .toast{display:inline-flex;align-items:center;gap:var(--s3);padding:12px 16px;border-radius:var(--r-sm);background:var(--panel-2);border:1px solid var(--line-2);box-shadow:var(--shadow-2);font-size:var(--fs-sm)}
+.cove .pager{display:flex;gap:4px;flex-wrap:wrap}
+.cove .pager a{min-width:34px;height:34px;padding:0 8px;display:grid;place-items:center;border-radius:var(--r-sm);font:600 var(--fs-xs)/1 var(--mono);color:var(--text-2)}
+.cove .pager a.on{background:var(--accent-soft);color:var(--accent-text)}
+.cove .bar{height:6px;border-radius:var(--r-pill);background:var(--panel-2);overflow:hidden}
+.cove .bar>i{display:block;height:100%;background:var(--grad)}
+.cove .palette{width:min(640px,100%);background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-card);box-shadow:var(--shadow-2);overflow:clip}
+.cove .palette .opt{display:flex;align-items:center;gap:var(--s3);padding:10px 16px;color:var(--text-2);font-size:var(--fs-sm)}
+.cove .palette .opt.on{background:var(--accent-soft);color:var(--text)}
+
+/* phone: a container query, so a narrow column behaves like a narrow screen */
+.cove{container-type:inline-size}
+.cove .search{overflow:hidden;white-space:nowrap}
+@container (max-width:720px){
+  .cove .wrap{padding:0 var(--s4)}
+  .cove .hide-sm{display:none!important}
+  .cove .search{flex:0 0 36px;padding:0;justify-content:center}
+  .cove .search .grow{display:none}
+  .cove .topbar .wrap{gap:var(--s2)}
+  .cove .h1{font-size:22px}
+  .cove .card-b{padding:16px}
+  .cove .list>*{padding:12px 16px;flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){.cove *{animation:none!important;transition:none!important}}

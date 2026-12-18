@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top bar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}">
+<header class="topbar">
+<div class="wrap">
+<a class="brand" href="Dashboard.dc.html" aria-label="rgit-cove home">
+<svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+<defs><linearGradient id="rg" x1="3" y1="4" x2="29" y2="28" gradientUnits="userSpaceOnUse"><stop stop-color="#ffbe6b"></stop><stop offset=".48" stop-color="#f4722f"></stop><stop offset="1" stop-color="#d9501a"></stop></linearGradient></defs>
+<path d="M4 15a12 12 0 0 0 22.6 5.6" stroke="url(#rg)" stroke-width="2.4" stroke-linecap="round" opacity=".5"></path>
+<path d="M11 23V12M11 17.5c0-4.2 2.6-6.6 7-7.2" stroke="url(#rg)" stroke-width="2.6" stroke-linecap="round"></path>
+<path d="M22.6 5.4l3.7 2.1v4.2l-3.7 2.1-3.7-2.1V7.5z" stroke="url(#rg)" stroke-width="2.2" stroke-linejoin="round"></path>
+<circle cx="11" cy="24" r="2.3" fill="url(#rg)"></circle>
+</svg>
+<span>rgit<span class="muted">·</span>cove</span>
+</a>
+<nav class="nav hide-sm" aria-label="Main">
+<a class="{{onDash}}" href="Dashboard.dc.html">Dashboard</a>
+<a class="{{onIssues}}" href="IssueList.dc.html">Issues</a>
+<a class="{{onPulls}}" href="Pull.dc.html">Pull requests</a>
+<a href="#">Explore</a>
+</nav>
+<span class="grow"></span>
+<a class="search" href="Palette.dc.html" style="text-decoration: none">
+<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<span class="grow">Search or jump to…</span>
+<span class="kbd hide-sm">Ctrl K</span>
+</a>
+<button class="iconbtn" aria-label="Notifications, 3 unread"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"></path></svg><span class="dot"></span></button>
+<button class="iconbtn" aria-label="Create new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="iconbtn" aria-label="Account menu for mira"><span class="hex" style="--c: #ffbe6b">MO</span></button>
+</div>
+</header>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"active":{"editor":"enum","options":["dashboard","issues","pulls","none"],"default":"none"},"$preview":{"width":1440,"height":62}}'>
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'none';
+return {
+theme: this.props.theme === 'light' ? 'light' : '',
+onDash: a === 'dashboard' ? 'on' : '',
+onIssues: a === 'issues' ? 'on' : '',
+onPulls: a === 'pulls' ? 'on' : ''
+};
+}
+}
+</script>
+</body>
+</html>
