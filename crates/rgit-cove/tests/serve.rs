@@ -42,6 +42,8 @@ fn command(cwd: &Path, data: &Path) -> Command {
         .args(["--listen", "127.0.0.1:0"])
         .current_dir(cwd)
         .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key.starts_with("COVE_TEST_POSTGRES")))
+        .env("COVE_TEST_POSTGRES_OWNER_PID", std::process::id().to_string())
         .env("COVE_SSH_LISTEN", "127.0.0.1:0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -223,6 +225,8 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
         ])
         .current_dir(&cwd)
         .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key.starts_with("COVE_TEST_POSTGRES")))
+        .env("COVE_TEST_POSTGRES_OWNER_PID", std::process::id().to_string())
         .output()
         .expect("run rgit-cove admin");
     assert!(created.status.success(), "{created:?}");

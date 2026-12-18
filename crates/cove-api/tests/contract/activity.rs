@@ -104,12 +104,24 @@ pub async fn run(w: &mut World) {
     for _ in 0..50 {
         let r = w.expect(200, "GET", "/notifications", &[], "", None, a).await;
         threads = body(&r);
-        if !threads.as_array().unwrap().is_empty() {
+        // The notification of the comment is made by a job; wait until it is there (a slower database
+        // shows the notification of the pull request alone first).
+        if threads
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["subject"]["type"] == "Issue")
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let thread = &threads[0];
+    let thread = threads
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["subject"]["type"] == "Issue")
+        .unwrap_or(&threads[0]);
     assert_eq!(thread["subject"]["type"], "Issue", "{threads}");
     assert_eq!(thread["unread"], true);
     assert_eq!(thread["repository"]["full_name"], "alice/demo");

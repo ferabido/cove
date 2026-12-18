@@ -16,7 +16,7 @@ async fn servers_run_side_by_side_with_their_own_directories() {
         let client = server.client();
         client.get("/healthz").await.assert_status(200);
         client.get("/-/no-such-page").await.assert_status(404);
-        assert!(server.data_dir().join("rgit-cove.db").is_file());
+        assert!(cove_store::POSTGRES || server.data_dir().join("rgit-cove.db").is_file());
     }
     let root = a.root().to_owned();
     a.shutdown().await;

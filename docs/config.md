@@ -135,6 +135,9 @@ effective value and its source.
 | `bootstrap.admin_email` | `COVE_BOOTSTRAP_ADMIN_EMAIL` | - | string | unset | E-mail address of the first administrator. |
 | `bootstrap.admin_password_file` | `COVE_BOOTSTRAP_ADMIN_PASSWORD_FILE` | - | path | unset | File holding the first administrator's password (one line). Without it the administrator has no password and acts through the bootstrap token. |
 | `bootstrap.token_file` | `COVE_BOOTSTRAP_TOKEN_FILE` | - | path | unset | Where the bootstrap access token (scope `all`) is written, with mode 0600. Required with `bootstrap.admin_name`. |
+| `database.url` | `COVE_DATABASE_URL` | - | string | unset | PostgreSQL builds only (cargo feature `pg-store`): the connection URL `postgres://user:password@host/database`. SQLite builds refuse a value. Prefer `database.url_file`. |
+| `database.url_file` | `COVE_DATABASE_URL_FILE` | - | path | unset | PostgreSQL builds only: a file holding the connection URL (one line). |
+| `database.schema` | `COVE_DATABASE_SCHEMA` | - | string | unset | PostgreSQL builds only: the schema of the instance inside the database (created when missing). Default: the connection's default schema. |
 | `metrics.enabled` | `COVE_METRICS_ENABLED` | - | boolean | `false` | Serve Prometheus metrics at `/metrics`: requests, git calls, database queries, background jobs, tool calls, sizes. Off by default. |
 | `metrics.token_file` | `COVE_METRICS_TOKEN_FILE` | - | path | unset | A file holding the bearer token (one line) a scraper sends as `Authorization: Bearer <token>`. Without it `/metrics` answers requests from the machine itself (loopback) only. |
 

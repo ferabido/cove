@@ -83,6 +83,8 @@ fn admin(cwd: &Path, data: &Path, args: &[&str], stdin: Option<&str>) -> Run {
         .args(args)
         .current_dir(cwd)
         .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key.starts_with("COVE_TEST_POSTGRES")))
+        .env("COVE_TEST_POSTGRES_OWNER_PID", std::process::id().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
