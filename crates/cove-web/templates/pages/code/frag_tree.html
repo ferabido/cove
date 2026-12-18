@@ -1,0 +1,9 @@
+{#- The file tree of the file view (code_pages/fragments.rs): a complete page, the runtime takes `#file-tree`. -#}
+<!doctype html>
+<html><body>
+<nav class="tree mono" id="file-tree" aria-label="{{ label }}">
+{%- for row in rows %}
+<a href="{{ row.url }}" class="tree-d{{ row.depth }}{% if row.current %} on{% endif %}"{% if row.current %} aria-current="page"{% endif %}><span class="muted">{% if row.dir %}{% if row.open %}▾{% else %}▸{% endif %}{% endif %}</span>{{ row.name }}</a>
+{%- endfor %}
+</nav>
+</body></html>

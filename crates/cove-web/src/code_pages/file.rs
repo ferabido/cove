@@ -125,6 +125,8 @@ pub(crate) async fn file_page(
         wrap,
         wrap_url: format!("{}{}", urls.src_self, if wrap { "" } else { "?wrap=1" }),
         permalink: urls.permalink.clone(),
+        tree_url: tree_url(&target),
+        search_url: target.header.path("/search"),
         change: super::edit::ChangeLinks::of(&target).map(|links| FileChange {
             edit: links.edit(&target.path),
             rename: links.rename(&target.path),
@@ -287,6 +289,9 @@ struct FilePage {
     wrap: bool,
     wrap_url: String,
     permalink: String,
+    /// The fragment with the file tree of the side column.
+    tree_url: String,
+    search_url: String,
     urls: Urls,
     body: Body,
     /// The change buttons, for a viewer who may write to the branch.
@@ -339,6 +344,17 @@ fn link_inside(link_path: &str, target: &str) -> Option<String> {
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// The fragment with the file tree around the file of `target`.
+fn tree_url(target: &CodeTarget) -> String {
+    let query = serde_urlencoded::to_string([
+        ("kind", target.kind.segment()),
+        ("ref", target.ref_name.as_str()),
+        ("path", target.path.as_str()),
+    ])
+    .unwrap_or_default();
+    target.header.path(&format!("/-/file-tree?{query}"))
 }
 
 #[cfg(test)]

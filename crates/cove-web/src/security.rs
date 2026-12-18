@@ -25,6 +25,13 @@ pub fn content_security_policy() -> &'static str {
     })
 }
 
+/// The policy of a page that mounts the code editor: CodeMirror creates `<style>` elements, which carry
+/// `nonce` (a fresh [`cove_core::random::csp_nonce`] of this response). Styles stay limited to the own origin
+/// plus elements with that nonce; there is still no `unsafe-inline`.
+pub fn content_security_policy_with_style_nonce(nonce: &str) -> String {
+    content_security_policy().replace("style-src 'self';", &format!("style-src 'self' 'nonce-{nonce}';"))
+}
+
 /// The policy for a page whose form may lead to another origin (`form_action_self` false: the consent
 /// decision redirects to the client): the same without `form-action`.
 pub fn content_security_policy_for(form_action_self: bool) -> String {

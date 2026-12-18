@@ -268,3 +268,130 @@
   margin-top: var(--space-5);
 }
 
+
+/* Home: "Go to file" and the add-file menu sit between the ref bar and the clone button. */
+.code-top .go-to-file {
+  order: 1;
+}
+
+.code-top .add-files {
+  order: 1;
+}
+
+.ref-counts {
+  gap: var(--s2);
+  flex-wrap: nowrap;
+}
+
+#commit-ci .state {
+  font-size: var(--fs-md);
+  line-height: 1;
+}
+
+.side-link {
+  color: var(--text);
+}
+
+.side-link:hover {
+  color: var(--accent-text);
+}
+
+.home-side-extra {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-side-extra .seg {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.seg-h a {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* The copy rows of the empty repository and the clone menu. */
+.clone-row .input-group {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s2);
+}
+
+.clone-row .input-group .input {
+  border-radius: var(--r-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.clone-row .input-group .btn {
+  height: auto;
+}
+
+/* The banner of recently pushed branches (design: one alert with a head row and a row per branch). */
+.recent-alert {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: var(--s4);
+}
+
+.recent-alert .recent-head {
+  width: 100%;
+}
+
+.recent-alert .recent-head .icon {
+  color: var(--accent-text);
+}
+
+.recent-alert .recent-push {
+  width: 100%;
+}
+
+.recent-alert code {
+  background: none;
+  padding: 0;
+}
+
+/* The file view: tree column and the file next to each other. */
+.file-split {
+  gap: var(--s5);
+  align-items: flex-start;
+}
+
+.file-split > .file-side {
+  flex: 0 1 250px;
+}
+
+.file-split > .main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.file-side .tree {
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.tree a.tree-d1 { padding-left: 24px; }
+.tree a.tree-d2 { padding-left: 38px; }
+.tree a.tree-d3 { padding-left: 52px; }
+.tree a.tree-d4 { padding-left: 66px; }
+.tree a.tree-d5 { padding-left: 80px; }
+.tree a.tree-d6 { padding-left: 94px; }
+.tree a.tree-d7 { padding-left: 108px; }
+.tree a.tree-d8 { padding-left: 122px; }
+
+.home-side-extra .seg:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.home-side-extra:empty {
+  display: none;
+}
+
+.commit-containing h2,
+.commit-containing h3 {
+  margin: var(--s4) 0 var(--s2);
+  font: 600 var(--fs-md) / 1.4 var(--sans);
+}

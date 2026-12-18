@@ -23,7 +23,17 @@ initPrefetch(document);
 initDefer(document);
 initWebauthn(document);
 initCopy(document);
+// Buttons with data-dismiss="id" (hidden without script) remove that element.
+const showDismiss = (root) => {
+  for (const button of root.querySelectorAll("[data-dismiss][hidden]")) button.hidden = false;
+};
+showDismiss(document);
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest("[data-dismiss]") : null;
+  if (button) document.getElementById(button.dataset.dismiss)?.remove();
+});
 document.addEventListener("cove:swapped", (event) => {
   initDefer(event.target);
   initCopy(event.target);
+  showDismiss(event.target);
 });

@@ -160,6 +160,15 @@ export function initPalette(root) {
   // A click on the backdrop closes the dialog.
   for (const d of [dialog, help]) d.addEventListener("click", (event) => event.target === d && d.close());
 
+  // Buttons that open the palette ("Go to file"); without script they link to the code search.
+  root.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-open-palette]") : null;
+    if (button) {
+      event.preventDefault();
+      open();
+    }
+  });
+
   let pending = 0;
   root.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {

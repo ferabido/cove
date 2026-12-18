@@ -29,7 +29,8 @@ const languages = {
 };
 
 // Mounts an editor in place of `textarea`; the text area keeps the value for the form.
-export function mount(textarea, language, onChange) {
+// `nonce` is the CSP nonce of the response: CodeMirror creates <style> elements and gives them this nonce.
+export function mount(textarea, language, onChange, nonce) {
   const lang = new Compartment();
   const make = (name) => (languages[name] ? [languages[name]()] : []);
   const view = new EditorView({
@@ -37,6 +38,7 @@ export function mount(textarea, language, onChange) {
     doc: textarea.value,
     extensions: [
       basicSetup,
+      nonce ? EditorView.cspNonce.of(nonce) : [],
       keymap.of([indentWithTab]),
       lang.of(make(language)),
       EditorView.updateListener.of((u) => {

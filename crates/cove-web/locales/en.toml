@@ -1511,6 +1511,9 @@ recent_show = "Show recently pushed branches"
 recent_title = "Recently pushed branches"
 recent_pushed = "You pushed this branch {when}."
 recent_compare = "Compare and create pull request"
+recent_count = { one = "You pushed {n} branch recently", other = "You pushed {n} branches recently" }
+recent_dismiss = "Dismiss"
+recent_open = "Open pull request"
 commits_hint = { one = "The pull request will bring {n} commit.", other = "The pull request will bring {n} commits." }
 behind = "This branch is behind {base}."
 blocker_approvals_required = "This branch needs {need} approvals; {have} count so far."
@@ -2544,6 +2547,18 @@ cache_limit = "Cache per repository (MB)"
 run_retention = "Days finished runs are kept"
 
 [home]
+about = "About"
+files = "Files"
+go_to_file = "Go to file"
+branches = { one = "{n} branch", other = "{n} branches" }
+branches_more = "{n}+ branches"
+tags = { one = "{n} tag", other = "{n} tags" }
+tags_more = "{n}+ tags"
+releases_count = { one = "{n} release", other = "{n} releases" }
+ci_success = "Checks passed"
+ci_failure = "Checks failed"
+ci_running = "Checks are running"
+ci_pending = "Checks are pending"
 jump_to = "Jump to"
 organizations = "Your organizations"
 greeting = "Welcome back, {name}"

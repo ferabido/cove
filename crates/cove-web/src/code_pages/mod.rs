@@ -87,6 +87,7 @@ mod compare;
 pub(crate) mod diff;
 mod edit;
 pub(crate) mod file;
+mod fragments;
 mod home;
 pub(crate) mod languages;
 pub(crate) mod raw;
@@ -99,6 +100,7 @@ pub(crate) const MAX_REF_SEGMENTS: usize = 8;
 pub(crate) fn routes() -> Router<Ctx> {
     Router::new()
         .merge(home::routes())
+        .merge(fragments::routes())
         .merge(tree::routes())
         .merge(raw::routes())
         .merge(archive::routes())
@@ -288,6 +290,8 @@ pub(crate) struct CodeHeader {
     pub(crate) show_clone: bool,
     pub(crate) clone_http: String,
     pub(crate) clone_ssh: String,
+    /// The fragment with the number of branches and tags (the code bar).
+    pub(crate) counts_url: String,
 }
 
 impl CodeHeader {
@@ -327,6 +331,7 @@ impl CodeHeader {
             show_clone,
             clone_http: target.header.clone_http.clone(),
             clone_ssh: target.header.clone_ssh.clone(),
+            counts_url: target.header.path("/-/home-extras?part=counts"),
         }
     }
 }
