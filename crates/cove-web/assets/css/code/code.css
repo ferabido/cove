@@ -4,27 +4,57 @@
   color: var(--color-text-muted);
 }
 
-.code-bar {
+.code-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--s2) var(--s3);
   flex-wrap: wrap;
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--s5);
+}
+
+/* On the repository home the bar, the add-file menu and the clone button share one row. */
+.code-top > .code-bar {
+  display: contents;
+}
+
+.code-top .code-bar-main {
+  order: 0;
+  flex: 1 1 auto;
+}
+
+.code-top .add-files {
+  order: 1;
+}
+
+.code-top .clone-widget {
+  order: 2;
+}
+
+.code-bar {
+  margin-bottom: var(--s5);
+}
+
+.code-top > .code-bar {
+  margin-bottom: 0;
 }
 
 .code-bar-main {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  flex-wrap: wrap;
   min-width: 0;
+}
+
+.ref-links {
+  color: var(--text-2);
+}
+
+.ref-links:hover {
+  color: var(--text);
 }
 
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  font-size: var(--fs-md);
   flex-wrap: wrap;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -88,27 +118,39 @@
 }
 
 .commit-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
   flex-wrap: wrap;
-  padding: var(--space-4) var(--space-6);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-inset);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
 .commit-author {
-  font-weight: var(--weight-semibold);
+  color: var(--text);
 }
 
 .commit-summary {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text);
+  color: var(--text-2);
+}
+
+.commit-history {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--text-2);
+}
+
+.readme-name {
+  color: var(--text);
+}
+
+.code-home .side {
+  flex: 0 1 280px;
+}
+
+.add-files .menu-panel {
+  right: 0;
+  left: auto;
 }
 
 .tree-box {
@@ -133,6 +175,14 @@
 .tree-name .icon {
   margin-right: var(--space-3);
   color: var(--color-text-muted);
+}
+
+.tree-name a {
+  color: var(--text);
+}
+
+.tree-name a:hover {
+  color: var(--accent-text);
 }
 
 .tree-dir .tree-name .icon {
@@ -217,3 +267,4 @@
 .pull-create .editor + .check {
   margin-top: var(--space-5);
 }
+

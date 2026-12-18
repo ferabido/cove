@@ -23,14 +23,14 @@
 <section class="box box-body" id="commit-frequency">
 <h2>{{ crate::i18n::t("insights.commit_frequency") }}</h2>
 <svg class="chart" role="img" aria-label="{{ crate::i18n::t("insights.commit_frequency") }}" viewBox="0 0 {{ commit_chart.width }} {{ commit_chart.height }}" width="{{ commit_chart.width }}" height="{{ commit_chart.height }}">
-{%- for b in commit_chart.bars %}<rect class="bar" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+{%- for b in commit_chart.bars %}<rect class="chart-bar" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
 </svg>
 </section>
 <section class="box box-body" id="code-frequency">
 <h2>{{ crate::i18n::t("insights.code_frequency") }}</h2>
 <svg class="chart" role="img" aria-label="{{ crate::i18n::t("insights.code_frequency") }}" viewBox="0 0 {{ line_chart.width }} {{ line_chart.height }}" width="{{ line_chart.width }}" height="{{ line_chart.height }}">
-{%- for b in line_chart.bars %}<rect class="bar bar-added" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
-{%- for b in line_chart.removed %}<rect class="bar bar-removed" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+{%- for b in line_chart.bars %}<rect class="chart-bar bar-added" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
+{%- for b in line_chart.removed %}<rect class="chart-bar bar-removed" x="{{ b.x }}" y="{{ b.y }}" width="5" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{%- endfor %}
 </svg>
 </section>
 {%- endif %}

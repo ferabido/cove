@@ -2070,6 +2070,7 @@ response_headers = "Response-Header"
 response_body = "Response-Body"
 
 [file_edit]
+add_file = "Datei hinzufügen"
 propose_note = "Schreibzugriff auf dieses Repository besteht nicht. Die Änderung landet auf einem Branch im eigenen Fork und ein Pull Request wird dafür angelegt."
 fork_diverged = "Der eigene Fork enthält auf diesem Branch eigene Commits; sie müssen zuerst mit dem Repository zusammengeführt werden."
 edit = "Bearbeiten"
