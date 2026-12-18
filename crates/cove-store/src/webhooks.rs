@@ -101,7 +101,7 @@ pub async fn insert(tx: &mut WriteTx, hook: &NewHook<'_>) -> Result<WebhookId, S
     .bind(hook.scope)
     .bind(hook.repository)
     .bind(hook.owner)
-    .bind(&hook.name)
+    .bind(hook.name)
     .bind(hook.url)
     .bind(hook.content_type)
     .bind(hook.secret)
