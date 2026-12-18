@@ -3,7 +3,7 @@
 {% block title %}{{ heading }}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="page-header"><h2>{{ heading }}</h2></div>
+<div class="page-header"><h1 class="h1">{{ heading }}</h1></div>
 <p><a href="{{ back_url }}">{{ crate::i18n::t("issue_history.back") }}</a></p>
 <section id="history" class="timeline" aria-label="{{ heading }}">
 {%- if versions.is_empty() %}<p class="muted">{{ crate::i18n::t("issue_history.none") }}</p>{%- endif %}

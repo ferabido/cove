@@ -3,7 +3,7 @@
 {% block title %}{{ crate::i18n::t("issue_templates.choose_heading") }}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="page-header"><h2>{{ crate::i18n::t("issue_templates.choose_heading") }}</h2></div>
+<div class="page-header"><h1 class="h1">{{ crate::i18n::t("issue_templates.choose_heading") }}</h1></div>
 <p class="muted">{{ crate::i18n::t("issue_templates.choose_text") }}</p>
 <ul class="box choose-list" id="template-list">
 {%- for t in templates %}

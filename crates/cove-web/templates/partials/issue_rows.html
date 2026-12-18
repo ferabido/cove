@@ -1,6 +1,6 @@
 {#- The rows of an issue list. The page struct has `rows: Vec<Row>` and `show_repo: bool`. -#}
 {% import "layout/macros.html" as m %}
-<ul class="list issue-list">
+<ul class="list issue-list il">
 {%- for row in rows %}
 <li>
 {%- if row.selectable %}<input class="bulk-check" type="checkbox" form="bulk-form" name="number" value="{{ row.number }}" aria-label="{{ crate::i18n::t("issues.bulk_select") }}">{%- endif %}

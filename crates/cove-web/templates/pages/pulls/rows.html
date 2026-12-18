@@ -1,5 +1,5 @@
 {#- The rows of a pull request list. -#}
-<ul class="list issue-list pull-list" id="pull-rows">
+<ul class="list issue-list il pull-list" id="pull-rows">
 {%- for row in rows %}
 <li class="pull-row pull-row-{{ row.state }}">
 <span class="pull-row-state state-{{ row.state }}" title="{{ row.state_label }}">{% if row.state == "merged" %}{{ m::icon("git-merge") }}{% else %}{{ m::icon("git-pull-request") }}{% endif %}</span>

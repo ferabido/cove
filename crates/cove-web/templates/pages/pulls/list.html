@@ -4,16 +4,17 @@
 {% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="issue-bar">
-<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
-<a class="tab" id="tab-open" href="{{ open_url }}"{% if p.state_value() == "open" %} aria-current="page"{% endif %}>{{ m::icon("git-pull-request") }}{{ crate::i18n::t("pulls.filter_open") }} <span class="counter">{{ open_count }}</span></a>
-<a class="tab" id="tab-finished" href="{{ finished_url }}"{% if p.state_value() != "open" %} aria-current="page"{% endif %}>{{ m::icon("git-merge") }}{{ crate::i18n::t("pulls.filter_finished") }} <span class="counter">{{ closed_count }}</span></a>
+<div class="issue-bar row">
+<div class="seg2" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a id="tab-open" href="{{ open_url }}"{% if p.state_value() == "open" %} class="on" aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.filter_open") }} <span class="count">{{ open_count }}</span></a>
+<a id="tab-finished" href="{{ finished_url }}"{% if p.state_value() != "open" %} class="on" aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.filter_finished") }} <span class="count">{{ closed_count }}</span></a>
 </div>
+<span class="grow"></span>
 {%- if can_open %}<a class="btn btn-primary" id="new-pull" href="{{ new_url }}">{{ m::icon("plus") }}{{ crate::i18n::t("pulls.list_new") }}</a>{%- endif %}
 </div>
 <form class="issue-filter" method="get" action="{{ base }}" id="pull-filter" role="search">
-<div class="cluster">
-<div class="input-search">
+<div class="row">
+<div class="input-search grow">
 {{ m::icon("search") }}
 <input class="input" type="search" name="q" value="{{ p.base.q }}" placeholder="{{ crate::i18n::t("issues.search") }}" aria-label="{{ crate::i18n::t("issues.search") }}" maxlength="100">
 </div>

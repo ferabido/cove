@@ -9,10 +9,10 @@
 <a class="tab" id="tab-created" href="{{ created_url }}"{% if tab == "created" %} aria-current="page"{% endif %}>{{ crate::i18n::t("mine.created") }}</a>
 <a class="tab" id="tab-mentioned" href="{{ mentioned_url }}"{% if tab == "mentioned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("mine.mentioned") }}</a>
 </div>
-<div class="issue-bar">
-<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
-<a class="tab" id="tab-open" href="{{ open_url }}"{% if !p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("issues.open") }} <span class="counter">{{ open_count }}</span></a>
-<a class="tab" id="tab-closed" href="{{ closed_url }}"{% if p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-check") }}{{ crate::i18n::t("issues.closed") }} <span class="counter">{{ closed_count }}</span></a>
+<div class="issue-bar row">
+<div class="seg2" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a id="tab-open" href="{{ open_url }}"{% if !p.closed %} aria-current="page"{% endif %}>{{ crate::i18n::t("issues.open") }} <span class="count">{{ open_count }}</span></a>
+<a id="tab-closed" href="{{ closed_url }}"{% if p.closed %} aria-current="page"{% endif %}>{{ crate::i18n::t("issues.closed") }} <span class="count">{{ closed_count }}</span></a>
 </div>
 </div>
 <form class="issue-filter" method="get" action="/issues" id="issue-filter" role="search">

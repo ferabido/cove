@@ -205,8 +205,8 @@ async fn the_issue_list_filters_sorts_and_pages_with_everything_in_the_url() {
     page.assert_exists("#repo-header .badge")
         .assert_count("#issue-list .issue-list > li", 3)
         .assert_missing("#new-issue");
-    assert_eq!(page.text("#tab-open .counter"), "3");
-    assert_eq!(page.text("#tab-closed .counter"), "1");
+    assert_eq!(page.text("#tab-open .count"), "3");
+    assert_eq!(page.text("#tab-closed .count"), "1");
     assert_eq!(
         titles(&page),
         ["Third thing", "Crash on start", "Typo in the guide"]
@@ -227,7 +227,7 @@ async fn the_issue_list_filters_sorts_and_pages_with_everything_in_the_url() {
     // Filters: labels, milestone, assignee, author, mentioned, text, state, sort.
     let by_label = client.get_page("/alice/demo/issues?label=bug").await;
     assert_eq!(titles(&by_label), ["Crash on start"]);
-    assert_eq!(by_label.text("#tab-open .counter"), "1");
+    assert_eq!(by_label.text("#tab-open .count"), "1");
     assert!(
         by_label
             .attr("#tab-closed", "href")
@@ -620,7 +620,7 @@ async fn milestone_pages_for_readers_and_writers() {
         .get_page(&format!("/alice/demo/milestones/{}", v1.id.get()))
         .await;
     assert_eq!(show.texts("#issue-list .list-title"), ["Task a"]);
-    assert_eq!(show.text("#tab-closed .counter"), "1");
+    assert_eq!(show.text("#tab-closed .count"), "1");
     show.assert_missing("#edit-milestone")
         .assert_missing("#toggle-milestone");
     let closed = anonymous
@@ -748,7 +748,7 @@ async fn your_issues_lists_assigned_created_and_mentioning_issues_across_reposit
         ["alice/demo Carol made this"]
     );
     assigned.assert_exists("#tab-assigned[aria-current=page]");
-    assert_eq!(assigned.text("#tab-open .counter"), "1");
+    assert_eq!(assigned.text("#tab-open .count"), "1");
     // Mentioned: the private issue is not shown (bob cannot read it).
     let mentioned = bob.get_page("/issues?tab=mentioned").await;
     assert_eq!(

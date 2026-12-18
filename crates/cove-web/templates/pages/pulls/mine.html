@@ -3,12 +3,12 @@
 {% block title %}{{ crate::i18n::t("pulls.mine_title") }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/pulls/pulls.css") }}">{% endblock %}
 {% block page %}
-<div class="page-header"><h2>{{ crate::i18n::t("pulls.mine_heading") }}</h2></div>
-<div class="issue-bar">
-<div class="tabs" role="group" aria-label="{{ crate::i18n::t("pulls.mine_tabs") }}">
-<a class="tab" id="tab-created" href="{{ created_url }}"{% if tab == "created" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_created") }}</a>
-<a class="tab" id="tab-assigned" href="{{ assigned_url }}"{% if tab == "assigned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_assigned") }}</a>
-<a class="tab" id="tab-review" href="{{ review_url }}"{% if tab == "review" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_review") }}</a>
+<div class="page-header"><h1 class="h1">{{ crate::i18n::t("pulls.mine_heading") }}</h1></div>
+<div class="issue-bar row">
+<div class="seg2" role="group" aria-label="{{ crate::i18n::t("pulls.mine_tabs") }}">
+<a id="tab-created" href="{{ created_url }}"{% if tab == "created" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_created") }}</a>
+<a id="tab-assigned" href="{{ assigned_url }}"{% if tab == "assigned" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_assigned") }}</a>
+<a id="tab-review" href="{{ review_url }}"{% if tab == "review" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.mine_review") }}</a>
 </div>
 <div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
 <a class="tab" id="tab-open" href="{{ open_url }}"{% if p.state_value() == "open" %} aria-current="page"{% endif %}>{{ crate::i18n::t("pulls.filter_open") }} <span class="counter">{{ open_count }}</span></a>

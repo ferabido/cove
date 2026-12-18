@@ -3,8 +3,9 @@
 {% block title %}{{ heading }}{% endblock %}
 {% block page %}
 {% include "partials/project_head.html" %}
-<section class="box box-body" id="project-form-box">
-<h2>{{ heading }}</h2>
+<section class="box" id="project-form-box">
+<div class="box-header"><h1 class="card-title">{{ heading }}</h1></div>
+<div class="box-body">
 {%- if let Some(error) = form.errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
@@ -34,5 +35,6 @@
 <a class="btn" href="{{ form.cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
 </div>
 </form>
+</div>
 </section>
 {% endblock %}

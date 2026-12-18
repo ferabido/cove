@@ -4,17 +4,18 @@
 {% block head %}{% if let Some(href) = css %}<link rel="stylesheet" href="{{ href }}">{% endif %}{% if can_bulk %}<script type="module" src="{{ crate::assets::url("js/bulk.js") }}"></script>{% endif %}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="issue-bar">
-<div class="tabs" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
-<a class="tab" id="tab-open" href="{{ open_url }}"{% if !p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("issues.open") }} <span class="counter">{{ open_count }}</span></a>
-<a class="tab" id="tab-closed" href="{{ closed_url }}"{% if p.closed %} aria-current="page"{% endif %}>{{ m::icon("circle-check") }}{{ crate::i18n::t("issues.closed") }} <span class="counter">{{ closed_count }}</span></a>
+<div class="issue-bar row">
+<div class="seg2" role="group" aria-label="{{ crate::i18n::t("issues.state") }}">
+<a id="tab-open" href="{{ open_url }}"{% if !p.closed %} class="on" aria-current="page"{% endif %}>{{ crate::i18n::t("issues.open") }} <span class="count">{{ open_count }}</span></a>
+<a id="tab-closed" href="{{ closed_url }}"{% if p.closed %} class="on" aria-current="page"{% endif %}>{{ crate::i18n::t("issues.closed") }} <span class="count">{{ closed_count }}</span></a>
 </div>
+<span class="grow"></span>
 {%- if signed_in %}<a class="btn btn-primary" id="new-issue" href="{{ new_url }}">{{ m::icon("plus") }}{{ crate::i18n::t("issues.new") }}</a>{%- endif %}
 </div>
 <form class="issue-filter" method="get" action="{{ base }}" id="issue-filter" role="search">
 {%- if p.closed %}<input type="hidden" name="state" value="closed">{%- endif %}
-<div class="cluster">
-<div class="input-search">
+<div class="row">
+<div class="input-search grow">
 {{ m::icon("search") }}
 <input class="input" type="search" name="q" value="{{ p.q }}" placeholder="{{ crate::i18n::t("issues.search") }}" aria-label="{{ crate::i18n::t("issues.search") }}" maxlength="100">
 </div>
@@ -71,8 +72,21 @@
 {%- if let Some(notice) = bulk_notice %}
 <div class="alert {% if notice.ok %}alert-success{% else %}alert-danger{% endif %}" role="status" id="bulk-notice">{% if notice.ok %}{{ m::icon("circle-check") }}{% else %}{{ m::icon("circle-x") }}{% endif %}<div>{{ notice.text }}</div></div>
 {%- endif %}
+
+{%- if !pinned.is_empty() %}
+<section id="pinned-issues" class="box" aria-label="{{ crate::i18n::t("issue.pinned") }}">
+<ul class="list issue-list">
+{%- for pin in pinned %}
+<li><span class="{% if pin.open %}state-open{% else %}state-closed{% endif %}">{% if pin.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
+<div class="list-main"><a class="list-title" href="{{ pin.url }}">{{ pin.title }}</a> <span class="badge">{{ crate::i18n::t("issue.pinned") }}</span>
+<div class="list-meta">#{{ pin.number }}</div></div></li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+<section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
 {%- if can_bulk && !rows.is_empty() %}
-<form class="bulk-bar cluster" id="bulk-form" method="post" action="{{ base }}/bulk">
+<form class="box-header bulk-bar" id="bulk-form" method="post" action="{{ base }}/bulk">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 {%- if p.closed %}<input type="hidden" name="state" value="closed">{%- endif %}
 <label class="check"><input type="checkbox" data-bulk-all id="bulk-all"><span>{{ crate::i18n::t("issues.bulk_select_all") }}</span></label>
@@ -110,18 +124,6 @@
 <button class="btn btn-primary btn-sm" type="submit" id="bulk-apply">{{ crate::i18n::t("issues.bulk_apply") }}</button>
 </form>
 {%- endif %}
-{%- if !pinned.is_empty() %}
-<section id="pinned-issues" class="box" aria-label="{{ crate::i18n::t("issue.pinned") }}">
-<ul class="list issue-list">
-{%- for pin in pinned %}
-<li><span class="{% if pin.open %}state-open{% else %}state-closed{% endif %}">{% if pin.open %}{{ m::icon("circle-dot") }}{% else %}{{ m::icon("circle-check") }}{% endif %}</span>
-<div class="list-main"><a class="list-title" href="{{ pin.url }}">{{ pin.title }}</a> <span class="badge">{{ crate::i18n::t("issue.pinned") }}</span>
-<div class="list-meta">#{{ pin.number }}</div></div></li>
-{%- endfor %}
-</ul>
-</section>
-{%- endif %}
-<section id="issue-list" class="box" aria-label="{{ crate::i18n::t("issues.heading") }}">
 {%- if rows.is_empty() %}
 <div class="empty" id="empty">
 <div class="empty-icon">{{ m::icon("circle-dot") }}</div>

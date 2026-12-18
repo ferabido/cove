@@ -2560,3 +2560,9 @@ run_failed = "Failed"
 run_running = "Running"
 run_waiting = "Waiting"
 run_stopped = "Stopped"
+
+[issue_side]
+edit = "Edit"
+add = "Add"
+set = "Set"
+files_changed = "Files changed"

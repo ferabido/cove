@@ -37,3 +37,445 @@
 .bulk-check {
   margin-inline-end: var(--space-3);
 }
+
+/* Issues, pull requests and planning in the design system (2026-12 redesign).
+   Structure: docs/dev/web.md "Design system". Tokens only; the old names stay for old rules. */
+
+/* Lists: the state bar over a list, the filter row, the rows ------------------------------------- */
+.issue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+.issue-filter {
+  display: grid;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+.issue-filter .input-search {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.issue-filter .issue-filter-fields {
+  align-items: flex-end;
+  gap: var(--s3);
+}
+
+.issue-field {
+  display: grid;
+  gap: var(--s1);
+}
+
+.issue-field .hint {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.bulk-check {
+  margin-inline-end: 0;
+  accent-color: var(--rust-2);
+}
+
+.il > li:hover {
+  background: var(--panel-2);
+}
+
+.il > li > .state-open,
+.il > li > .state-closed,
+.il > li > .pull-row-state {
+  margin-top: 2px;
+}
+
+.il .list-title:hover {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.il .label-chip {
+  vertical-align: 1px;
+}
+
+.il .avatar-stack {
+  display: inline-flex;
+  gap: var(--s1);
+}
+
+.issue-comments {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-family: var(--mono);
+}
+
+/* The issue and pull request page -------------------------------------------------------------- */
+.issue-title {
+  align-items: flex-start;
+  margin-bottom: var(--s2);
+  gap: var(--s3);
+}
+
+.issue-title .h1 {
+  flex-basis: 300px;
+  overflow-wrap: anywhere;
+}
+
+.issue-number {
+  font-weight: 400;
+}
+
+.issue-state {
+  margin-bottom: var(--s6);
+  gap: var(--s3);
+}
+
+.issue-meta {
+  font-size: var(--fs-sm);
+}
+
+.issue-layout {
+  gap: var(--s6);
+}
+
+.issue-layout > .side {
+  flex: 1 1 260px;
+  max-width: 100%;
+}
+
+@media (min-width: 721px) {
+  .issue-layout > .side {
+    flex: 0 0 280px;
+  }
+}
+
+.issue-main {
+  gap: var(--s5);
+}
+
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--text-2);
+}
+
+.comment-head strong {
+  color: var(--text);
+}
+
+.comment-head .muted {
+  color: var(--text-3);
+}
+
+.comment-actions {
+  margin-inline-start: auto;
+}
+
+/* Events between comments: a thread line with a hexagon mark (design `.tl .ev`). */
+.event {
+  position: relative;
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  margin-left: 13px;
+  padding: var(--s2) 0 var(--s2) 24px;
+  border-left: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.event::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 12px;
+  width: 11px;
+  height: 11px;
+  background: var(--line-2);
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+}
+
+.event + .event {
+  margin-top: calc(var(--s5) * -1);
+}
+
+.event-icon {
+  display: none;
+}
+
+.event strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.event .muted {
+  color: var(--text-3);
+}
+
+.event .muted::before {
+  content: "· ";
+}
+
+.comment-form {
+  gap: var(--s3);
+}
+
+/* The compact grouped sidebar (design `.sd` + `.seg`): a group is a heading with an "Edit" action
+   that opens a <details> form below it; the value stays visible under the heading. */
+.sd .seg {
+  gap: var(--s2);
+}
+
+.sd .seg:first-child {
+  padding-top: 0;
+}
+
+.sd .seg p {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.sd-edit > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.sd-edit > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sd-edit > summary.seg-h {
+  display: flex;
+}
+
+.sd-act {
+  color: var(--accent-text);
+  font: 600 var(--fs-xs) / 1.4 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sd-edit > summary:hover .sd-act {
+  text-decoration: underline;
+}
+
+.sd-edit[open] > summary {
+  margin-bottom: var(--s2);
+}
+
+.sd-form {
+  padding: var(--s3);
+  margin-bottom: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+}
+
+.sd-form .input,
+.sd-form .select {
+  min-width: 0;
+}
+
+.sd-value {
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.sd-split {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+
+.sd-lock {
+  position: relative;
+}
+
+.sd-lock > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.sd-lock .sd-form {
+  position: absolute;
+  z-index: var(--z-menu, 20);
+  min-width: 240px;
+  margin-top: var(--s1);
+  box-shadow: var(--shadow-2);
+}
+
+.side-sub {
+  margin: var(--s2) 0 var(--s1);
+  color: var(--text-3);
+  font: 600 var(--fs-xs) / 1.4 var(--sans);
+}
+
+.sd .people {
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.sd .people li {
+  flex-wrap: wrap;
+}
+
+.sd .time-totals {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.sd .time-totals dd {
+  font-family: var(--mono);
+}
+
+.sd #side-state .select {
+  width: 100%;
+}
+
+.due-overdue {
+  color: var(--err);
+}
+
+.issue-title-edit > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.issue-title-edit[open] {
+  flex-basis: 100%;
+  order: 3;
+}
+
+/* Milestones, labels, projects ---------------------------------------------------------------- */
+.progress {
+  width: 100%;
+  max-width: 320px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  accent-color: var(--rust-2);
+}
+
+.milestone-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s2);
+}
+
+#new-label,
+#confirm {
+  margin-top: var(--s5);
+}
+
+.choose-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5);
+  border-top: 1px solid var(--line);
+}
+
+.choose-item:first-child {
+  border-top: 0;
+}
+
+.choose-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.reactions .inline-form {
+  margin-inline-start: 0;
+}
+
+.bulk-bar .select,
+.bulk-bar .input {
+  width: auto;
+  max-width: 150px;
+  min-height: 32px;
+  padding-block: 4px;
+  font-size: var(--fs-sm);
+}
+
+.issue-filter .issue-field .input,
+.issue-filter .issue-field .select {
+  width: 140px;
+  min-height: 34px;
+  padding-block: 5px;
+}
+
+.issue-filter .btn-sm {
+  min-height: 34px;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.review-comment .comment-head {
+  margin-bottom: var(--s1);
+}
+
+.box + .issue-bar,
+.milestone-progress + .issue-bar {
+  margin-top: var(--s4);
+}
+
+progress.progress {
+  appearance: none;
+  border: 0;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+progress.progress::-webkit-progress-bar {
+  background: var(--panel-2);
+  border-radius: var(--r-pill);
+}
+
+progress.progress::-webkit-progress-value {
+  background: var(--grad);
+  border-radius: var(--r-pill);
+}
+
+progress.progress::-moz-progress-bar {
+  background: var(--grad);
+  border-radius: var(--r-pill);
+}
+
+.sd-edit > summary.seg-h {
+  min-height: 24px;
+  align-items: center;
+}
