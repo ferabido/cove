@@ -99,3 +99,30 @@ fn broken_code_still_renders_escaped() {
     let empty = highlighter.highlight(None, Some("x.rs"), "");
     assert_eq!(empty.html(), "");
 }
+
+/// Found by the fuzz target (E20.9): the tree-sitter YAML scanner cannot keep the state of more than about
+/// 250 block levels (its 1024-byte serialisation buffer overflows: abort with assertions, a crash
+/// without). Deeply nested YAML is shown plain; ordinary nesting is highlighted.
+#[test]
+fn deeply_nested_yaml_is_shown_plain_instead_of_crashing_the_scanner() {
+    let highlighter = Highlighter::default();
+    let shapes = [
+        "- ".repeat(300) + "x\n",
+        "? ".repeat(300) + "x\n",
+        (0..300)
+            .map(|i| format!("{}k:\n", " ".repeat(i)))
+            .collect::<String>(),
+        "- ".repeat(2000) + "x\n",
+        // Indicators after other text still open levels for the scanner (found by the fuzzer).
+        "- - z&s".to_string() + &"- ".repeat(320) + "\n",
+        "- - - [^1]".to_string() + &"- ".repeat(320) + "\n",
+    ];
+    for shape in shapes {
+        let out = highlighter.highlight(None, Some("deep.yaml"), &shape);
+        assert_eq!(out.fallback(), Some(Fallback::TooDeep));
+        assert_eq!(out.lines().count(), shape.lines().count());
+    }
+    let ordinary = "a:\n  - b: 1\n    c:\n      - d\n".repeat(50);
+    let out = highlighter.highlight(None, Some("ok.yaml"), &ordinary);
+    assert!(out.is_highlighted(), "fallback: {:?}", out.fallback());
+}

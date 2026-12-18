@@ -53,6 +53,9 @@ pub enum Fallback {
     TooLarge,
     /// Highlighting did not finish within [`Limits::budget`].
     Timeout,
+    /// The content nests deeper than the grammar's scanner can keep state for (YAML with more than 100
+    /// block levels); highlighting it would corrupt memory inside the C scanner.
+    TooDeep,
     /// The grammar or its query could not be loaded (a defect, never expected).
     Unavailable,
 }
@@ -183,6 +186,9 @@ impl Highlighter {
         if content.len() > self.limits.max_bytes {
             return plain(language, Fallback::TooLarge, content);
         }
+        if lang == Language::Yaml && yaml_depth_exceeds(content, MAX_YAML_DEPTH) {
+            return plain(language, Fallback::TooDeep, content);
+        }
         let Some(config) = config(lang) else {
             return plain(language, Fallback::Unavailable, content);
         };
@@ -196,6 +202,45 @@ impl Highlighter {
             Err(_) => plain(language, Fallback::Unavailable, content),
         }
     }
+}
+
+/// Block nesting (open indentation levels and indicators) above which YAML is shown plain.
+///
+/// The tree-sitter YAML scanner keeps one 4-byte entry per block level in the state that tree-sitter
+/// copies into a fixed 1024-byte buffer after every token. Past roughly 250 levels the state no longer
+/// fits: tree-sitter asserts (abort) where assertions are on, and writes past the buffer where they are
+/// not (SIGSEGV; found by the fuzz target E20.9). Real files nest a handful of levels.
+const MAX_YAML_DEPTH: usize = 100;
+
+/// Whether `content` (YAML) nests more than `limit` block levels, estimated without parsing. Every
+/// column at which a line starts a value or has an indicator (`-`, `?` or `:` before a blank) opens a
+/// level that stays open until a later line starts at the same or an earlier column. The estimate takes
+/// indicators wherever they are (inside quotes, after junk): an over-estimate only shows a file plain,
+/// an under-estimate would let the scanner overflow.
+fn yaml_depth_exceeds(content: &str, limit: usize) -> bool {
+    let mut open: Vec<usize> = Vec::new();
+    for line in content.lines() {
+        let bytes = line.as_bytes();
+        let first = bytes
+            .iter()
+            .position(|b| !matches!(b, b' ' | b'\t'))
+            .unwrap_or(bytes.len());
+        if first == bytes.len() || bytes[first] == b'#' {
+            continue;
+        }
+        for column in std::iter::once(first).chain((first..bytes.len()).filter(|&i| {
+            matches!(bytes[i], b'-' | b'?' | b':') && matches!(bytes.get(i + 1), None | Some(b' ' | b'\t'))
+        })) {
+            while open.last().is_some_and(|&last| last >= column) {
+                open.pop();
+            }
+            open.push(column);
+        }
+        if open.len() > limit {
+            return true;
+        }
+    }
+    false
 }
 
 /// The content as escaped plain text.

@@ -15,7 +15,7 @@ use crate::cache::ByteCache;
 use crate::highlight::{Highlighter, escape_into};
 use crate::language::Language;
 use crate::links::RepoLinks;
-use crate::sanitize::{ID_PREFIX, sanitize};
+use crate::sanitize::{ID_PREFIX, MAX_NESTING, nesting_exceeds, sanitize};
 
 /// What is being rendered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -159,13 +159,7 @@ impl MarkdownRenderer {
 
     fn render_uncached(&self, markdown: &str, context: &RenderContext) -> Rendered {
         if markdown.len() > self.max_bytes {
-            let mut html = String::from("<pre class=\"md-plain\">");
-            escape_into(&mut html, markdown);
-            html.push_str("</pre>");
-            return Rendered {
-                html,
-                toc: Vec::new(),
-            };
+            return plain(markdown);
         }
         let options = options(context);
         let adapter = Adapter {
@@ -180,10 +174,25 @@ impl MarkdownRenderer {
         let mut raw = String::new();
         // Writing to a String does not fail.
         let _ = format_html_with_plugins(root, &options, &mut raw, &plugins);
+        // Markup nested deeper than any document is, is shown as text (see `MAX_NESTING`).
+        if nesting_exceeds(&raw, MAX_NESTING) {
+            return plain(markdown);
+        }
         Rendered {
             html: sanitize(&raw, context.repo.clone()),
             toc,
         }
+    }
+}
+
+/// The text as it is, escaped, without headings.
+fn plain(markdown: &str) -> Rendered {
+    let mut html = String::from("<pre class=\"md-plain\">");
+    escape_into(&mut html, markdown);
+    html.push_str("</pre>");
+    Rendered {
+        html,
+        toc: Vec::new(),
     }
 }
 

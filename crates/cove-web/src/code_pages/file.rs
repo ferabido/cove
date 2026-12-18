@@ -197,7 +197,10 @@ fn text_view(code: &Arc<HighlightedCode>) -> TextView {
         .collect();
     TextView {
         language: code.language().map(|l| l.name().to_owned()),
-        plain_note: matches!(code.fallback(), Some(Fallback::TooLarge | Fallback::Timeout)),
+        plain_note: matches!(
+            code.fallback(),
+            Some(Fallback::TooLarge | Fallback::Timeout | Fallback::TooDeep)
+        ),
         count: i64::try_from(lines.len()).unwrap_or(i64::MAX),
         lines,
     }
