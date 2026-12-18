@@ -1,0 +1,39 @@
+{#- Small deferred fragments of the repository home (code_pages/fragments.rs): a complete page, the runtime takes the element. -#}
+{% import "layout/macros.html" as m %}
+<!doctype html>
+<html><body>
+{%- if part == "side" %}
+<div id="home-side-extra" class="stack-side">
+{%- if side.release_count > 0 %}
+<section class="seg" id="side-releases">
+<h2 class="seg-h">{{ crate::i18n::t("repo.tab_releases") }} <a href="{{ side.releases_url }}">{{ crate::i18n::tn("home.releases_count", side.release_count) }}</a></h2>
+{%- if let Some(latest) = side.latest %}
+<div class="row"><a class="pill mono" href="{{ latest.url }}">{{ latest.tag }}</a>{% if latest.latest %}<span class="badge open">{{ crate::i18n::t("releases.badge_latest") }}</span>{% endif %}</div>
+{%- endif %}
+</section>
+{%- endif %}
+{%- if !side.milestones.is_empty() %}
+<section class="seg" id="side-milestones">
+<h2 class="seg-h">{{ crate::i18n::t("repo.tab_milestones") }}</h2>
+{%- for milestone in side.milestones %}
+<a class="side-link" href="{{ milestone.url }}">{{ milestone.title }}</a>
+{%- endfor %}
+</section>
+{%- endif %}
+{%- if !side.people.is_empty() %}
+<section class="seg" id="side-contributors">
+<h2 class="seg-h">{{ crate::i18n::t("insights.contributors") }} <a class="count" href="{{ side.insights_url }}">{{ side.people.len() }}</a></h2>
+<div class="row">
+{%- for person in side.people %}<span class="hex" title="{{ person.name }}">{{ person.initial }}</span>{% endfor %}
+</div>
+</section>
+{%- endif %}
+</div>
+{%- else if part == "counts" %}
+<span id="ref-counts" class="row ref-counts">
+{%- if let Some(c) = counts %}<a class="meta ref-links" href="{{ c.branches_url }}">{{ c.branches }}</a><span class="muted">·</span><a class="meta ref-links" href="{{ c.tags_url }}">{{ c.tags }}</a>{% endif %}
+</span>
+{%- else if part == "ci" %}
+<span id="commit-ci">{% if let Some(ci) = ci %}<span class="state {{ ci.class }}" title="{{ ci.title }}">● <span class="visually-hidden">{{ ci.title }}</span></span>{% endif %}</span>
+{%- endif %}
+</body></html>

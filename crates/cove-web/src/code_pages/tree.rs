@@ -180,6 +180,12 @@ struct TreePage {
     recent_url: Option<String>,
     /// The add-file links, for a viewer who may write to the branch.
     add: Option<AddLinks>,
+    /// The fragment with the combined check state of the shown commit.
+    ci_url: String,
+    /// The fragment of the side column (home page only).
+    side_url: Option<String>,
+    /// Opens the palette in the repository (no JavaScript: the code search).
+    search_url: String,
 }
 
 struct AddLinks {
@@ -358,6 +364,11 @@ async fn directory_page(
             && !target.header.archived
             && !target.header.empty)
             .then(|| target.header.path("/-/recent-pushes")),
+        ci_url: ci_url(&target),
+        side_url: params
+            .home
+            .then(|| target.header.path("/-/home-extras?part=side")),
+        search_url: target.header.path("/search"),
         language_bar: if params.home {
             super::languages::language_bar(target.header.languages.as_ref())
         } else {
@@ -503,4 +514,11 @@ async fn readme(
         text,
         truncated: content.truncated,
     })
+}
+
+/// The fragment that shows the combined check state of the commit of `target`.
+pub(super) fn ci_url(target: &CodeTarget) -> String {
+    let query = serde_urlencoded::to_string([("part", "ci"), ("rev", target.revision.commit.as_str())])
+        .unwrap_or_default();
+    target.header.path(&format!("/-/home-extras?{query}"))
 }

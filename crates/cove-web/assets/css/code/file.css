@@ -125,3 +125,13 @@
 .editor-diff .diff-del { background: color-mix(in srgb, #cf222e 22%, transparent); }
 .dropzone.dragging { outline: 2px dashed var(--accent, #0969da); outline-offset: 4px; }
 .add-files { margin: .5rem 0; }
+
+.file-head .file-info {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.file-head .file-actions {
+  margin-left: auto;
+}

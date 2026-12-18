@@ -8,8 +8,15 @@
 {% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
+<div class="code-top">
 {% include "code/header.html" %}
-<section class="box card file-view" id="file-view" aria-label="{{ name }}">
+<a class="btn hide-sm go-to-file" id="go-to-file" href="{{ search_url }}" data-open-palette>{{ crate::i18n::t("home.go_to_file") }}</a>
+</div>
+<div class="split file-split">
+<aside class="side hide-sm file-side">
+<nav class="tree mono" id="file-tree" aria-label="{{ crate::i18n::t("home.files") }}" data-defer="{{ tree_url }}"><a href="{{ code.root_url }}">{{ code.root_name }}</a></nav>
+</aside>
+<section class="main box card file-view" id="file-view" aria-label="{{ name }}">
 <div class="box-header file-head">
 <div class="file-info row grow" id="file-info">
 {%- match body %}
@@ -89,4 +96,5 @@
 <div class="box-body file-note" id="lfs">{{ crate::i18n::tf2("code.lfs", "size", size, "oid", oid) }}</div>
 {%- endmatch %}
 </section>
+</div>
 {% endblock %}

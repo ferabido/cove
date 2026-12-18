@@ -18,7 +18,7 @@
 {%- for crumb in code.crumbs %}<span class="muted">/</span>{% if let Some(url) = crumb.url %}<a href="{{ url }}">{{ crumb.name }}</a>{% else %}<strong>{{ crumb.name }}</strong>{% endif %}{% endfor %}
 </nav>
 {%- if code.crumbs.is_empty() %}
-<a class="meta ref-links" href="/{{ repo.owner }}/{{ repo.name }}/branches">{{ crate::i18n::t("branches.tab_branches") }}</a><span class="muted">·</span><a class="meta ref-links" href="/{{ repo.owner }}/{{ repo.name }}/tags">{{ crate::i18n::t("branches.tab_tags") }}</a>
+<span class="row ref-counts" id="ref-counts" data-defer="{{ code.counts_url }}"><a class="meta ref-links" href="/{{ repo.owner }}/{{ repo.name }}/branches">{{ crate::i18n::t("branches.tab_branches") }}</a><span class="muted">·</span><a class="meta ref-links" href="/{{ repo.owner }}/{{ repo.name }}/tags">{{ crate::i18n::t("branches.tab_tags") }}</a></span>
 {%- endif %}
 </div>
 {%- if code.show_clone %}

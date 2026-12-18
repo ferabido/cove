@@ -14,7 +14,7 @@
 <div class="box box-body" id="edit-blocked"><p>{{ reason }}</p>
 <p><a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("file_edit.cancel") }}</a>{% if !raw_url.is_empty() %} <a class="btn" href="{{ raw_url }}">{{ crate::i18n::t("code.raw") }}</a>{% endif %}</p></div>
 {%- else %}
-<form class="box box-body form" method="post" action="{{ action }}" id="edit-form" data-editor-src="{{ editor_src }}" data-repo="{{ repo_full }}">
+<form class="box box-body form" method="post" action="{{ action }}" id="edit-form" data-editor-src="{{ editor_src }}" data-csp-nonce="{{ style_nonce }}" data-repo="{{ repo_full }}">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 {%- if path_field %}
 <div class="field">

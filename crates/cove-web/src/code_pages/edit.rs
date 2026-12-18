@@ -452,6 +452,21 @@ fn failed(response: Response) -> Response {
 // ---------------------------------------------------------------------------------------------------
 // Edit
 
+/// Renders the edit page with the policy that lets the editor's `<style>` elements carry this response's nonce.
+fn render_edit(page: &EditPage) -> Response {
+    let mut response = render(page);
+    if !page.style_nonce.is_empty()
+        && let Ok(value) = axum::http::HeaderValue::from_str(
+            &crate::security::content_security_policy_with_style_nonce(&page.style_nonce),
+        )
+    {
+        response
+            .headers_mut()
+            .insert(axum::http::header::CONTENT_SECURITY_POLICY, value);
+    }
+    response
+}
+
 #[derive(Template)]
 #[template(path = "pages/code/edit.html")]
 struct EditPage {
@@ -473,6 +488,8 @@ struct EditPage {
     language: String,
     /// The lazily loaded editor bundle.
     editor_src: String,
+    /// The CSP nonce of this response for the `<style>` elements of the editor (empty: no nonce).
+    style_nonce: String,
     /// Why the file cannot be edited here (the form is not shown).
     blocked: Option<String>,
     raw_url: String,
@@ -544,6 +561,7 @@ fn edit_page_data(
         markdown: language == "markdown",
         language: language.to_owned(),
         editor_src: crate::assets::url("vendor/codemirror.js"),
+        style_nonce: cove_core::random::csp_nonce().unwrap_or_default(),
         blocked: None,
         raw_url: if editing {
             target.raw_url(path)
@@ -597,7 +615,7 @@ async fn edit_page(
         Vec::new(),
     );
     page.blocked = blocked;
-    render(&page)
+    render_edit(&page)
 }
 
 fn shell_name(shell: &Shell) -> String {
@@ -667,7 +685,7 @@ async fn edit_submit(
                 form,
                 errors,
             );
-            failed(render(&page))
+            failed(render_edit(&page))
         }
     }
 }
@@ -696,7 +714,7 @@ async fn new_page(
     } else {
         format!("{}/", target.path)
     };
-    render(&edit_page_data(
+    render_edit(&edit_page_data(
         shell,
         &target,
         &links,
@@ -766,7 +784,7 @@ async fn new_submit(
                 errors,
             );
             page.path = typed_path_text.to_owned();
-            failed(render(&page))
+            failed(render_edit(&page))
         }
     }
 }

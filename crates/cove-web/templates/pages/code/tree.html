@@ -9,6 +9,7 @@
 {%- endif %}
 <div class="code-top">
 {% include "code/header.html" %}
+<a class="btn hide-sm go-to-file" id="go-to-file" href="{{ search_url }}" data-open-palette>{{ crate::i18n::t("home.go_to_file") }}</a>
 {%- if let Some(add) = add %}
 <details class="menu add-files" id="add-files">
 <summary class="btn" id="add-file-button">{{ crate::i18n::t("file_edit.add_file") }}{{ m::icon_sm("chevron-down") }}</summary>
@@ -19,7 +20,7 @@
 </details>
 {%- endif %}
 </div>
-<div class="{% if !language_bar.is_empty() %}split {% endif %}code-home">
+<div class="{% if side_url.is_some() %}split {% endif %}code-home">
 <div class="main stack">
 <section class="box card tree-box" id="tree-box" aria-label="{{ crate::i18n::t("code.files") }}">
 {%- if let Some(commit) = latest %}
@@ -27,6 +28,7 @@
 <span class="hex sm" aria-hidden="true">{{ commit.author.chars().next().unwrap_or('?') }}</span>
 <b class="commit-author">{{ commit.author }}</b>
 <a class="commit-summary grow" href="{{ commit.url }}">{{ commit.summary }}</a>
+<span id="commit-ci"{% if side_url.is_some() %} data-defer="{{ ci_url }}"{% endif %}></span>
 <a class="commit-id mono" href="{{ commit.url }}">{{ commit.short }}</a>
 <time class="meta" title="{{ commit.when_title }}">{{ commit.when }}</time>
 <a class="commit-history" id="history-link" href="{{ history_url }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
@@ -74,12 +76,23 @@
 </section>
 {%- endif %}
 </div>
-{%- if !language_bar.is_empty() %}
+{%- if let Some(url) = side_url %}
 <aside class="side">
+{%- if !repo.description.is_empty() %}
+<section class="seg" id="side-about">
+<h2 class="seg-h">{{ crate::i18n::t("home.about") }}</h2>
+<p class="dim">{{ repo.description }}</p>
+</section>
+{%- endif %}
+{%- if !language_bar.is_empty() %}
 <section class="seg languages" id="languages" aria-label="{{ crate::i18n::t("code.languages_title") }}">
 <h2 class="seg-h">{{ crate::i18n::t("code.languages_title") }}</h2>
 {{ language_bar|safe }}
 </section>
+{%- endif %}
+<div id="home-side-extra" class="home-side-extra" data-defer="{{ url }}">
+<noscript><section class="seg"><a href="{{ repo.path("/releases") }}">{{ crate::i18n::t("repo.tab_releases") }}</a> · <a href="{{ repo.path("/milestones") }}">{{ crate::i18n::t("repo.tab_milestones") }}</a> · <a href="{{ repo.path("/insights") }}">{{ crate::i18n::t("insights.contributors") }}</a></section></noscript>
+</div>
 </aside>
 {%- endif %}
 </div>

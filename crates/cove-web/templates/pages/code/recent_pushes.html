@@ -5,12 +5,21 @@
 {% block page %}
 {% include "repo/header.html" %}
 <section class="recent-pushes" id="recent-pushes">
-{%- for row in rows %}
-<div class="alert alert-info recent-push" role="status">
+{%- if !rows.is_empty() %}
+<div class="alert recent-alert" id="recent-alert">
+<div class="row recent-head">
 {{ m::icon("git-branch") }}
-<div class="recent-push-text"><strong>{{ row.name }}</strong> <span class="muted" title="{{ row.when_title }}">{{ crate::i18n::tf("pulls.recent_pushed", "when", row.when) }}</span></div>
-<a class="btn btn-sm btn-primary" href="{{ row.compare_url }}">{{ m::icon_sm("git-pull-request") }}{{ crate::i18n::t("pulls.recent_compare") }}</a>
+<b class="grow">{{ crate::i18n::tn("pulls.recent_count", rows.len() as i64) }}</b>
+<button class="btn btn-ghost btn-sm" type="button" hidden data-dismiss="recent-alert">{{ crate::i18n::t("pulls.recent_dismiss") }}</button>
+</div>
+{%- for row in rows %}
+<div class="row recent-push" role="status">
+<code class="grow">{{ row.name }}</code>
+<span class="meta" title="{{ row.when_title }}">{{ row.when }}</span>
+<a class="btn btn-sm" href="{{ row.compare_url }}">{{ crate::i18n::t("pulls.recent_open") }}</a>
 </div>
 {%- endfor %}
+</div>
+{%- endif %}
 </section>
 {% endblock %}

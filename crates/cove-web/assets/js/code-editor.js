@@ -57,7 +57,7 @@ function initEditor(form) {
 
   import(form.dataset.editorSrc)
     .then((cm) => {
-      editor = cm.mount(area, language);
+      editor = cm.mount(area, language, undefined, form.dataset.cspNonce);
       area.hidden = true;
     })
     .catch(() => {}); // the text area stays

@@ -147,6 +147,13 @@ Every response of the web router carries (unless the handler set its own):
 Hashes instead of nonces: the only inline script is the import map, which is fixed at build time, so its
 hash is known and pages need no per-request value.
 
+One exception: the file editor page. CodeMirror creates `<style>` elements at run time, which `style-src 'self'`
+blocks. That page (`code_pages/edit.rs`, `render_edit`) sends the policy with `style-src 'self' 'nonce-<n>'`
+(`security::content_security_policy_with_style_nonce`), `<n>` a fresh `cove_core::random::csp_nonce()` per
+response, carried in `data-csp-nonce` on the form; `code-editor.js` hands it to `mount(..., nonce)` of the
+bundle, which sets `EditorView.cspNonce`. No `unsafe-inline`, no other page is affected. The bundle is built
+by `scripts/vendor/codemirror/build.sh`.
+
 ## Texts, languages and error pages
 
 Every visible text lives in `crates/cove-web/locales/` (nested tables flatten to dotted keys, `{name}`
