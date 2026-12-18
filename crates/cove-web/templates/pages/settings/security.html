@@ -5,18 +5,21 @@
 {%- if required_notice %}
 <div class="alert alert-warning" role="alert" id="two-factor-required">{{ m::icon("info") }}<div>{{ crate::i18n::t("security.required") }}</div></div>
 {%- endif %}
-<section class="box box-body" id="two-factor">
-<h2>{{ crate::i18n::t("security.title") }}</h2>
+<section class="card" id="two-factor">
+<div class="card-h"><h2>{{ crate::i18n::t("security.title") }}</h2></div>
+<div class="card-b stack">
 {%- if enabled %}
 <p id="two-factor-status" data-enabled="true">{{ crate::i18n::t("security.enabled_note") }}</p>
 {%- else %}
 <p id="two-factor-status" data-enabled="false">{{ crate::i18n::t("security.disabled_note") }}</p>
 {%- endif %}
 <p class="hint" id="two-factor-policy">{% if policy_required %}{{ crate::i18n::t("security.policy_required") }}{% else %}{{ crate::i18n::t("security.policy_optional") }}{% endif %}</p>
+</div>
 </section>
 
-<section class="box box-body" id="totp">
-<h2>{{ crate::i18n::t("security.totp") }}</h2>
+<section class="card" id="totp">
+<div class="card-h"><h2>{{ crate::i18n::t("security.totp") }}</h2></div>
+<div class="card-b stack">
 {%- if totp_enabled %}
 <p id="totp-status">{{ crate::i18n::t("security.totp_on") }}</p>
 <form class="form" method="post" action="/user/settings/security/totp/disable" id="totp-disable-form">
@@ -42,11 +45,13 @@
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("security.totp_setup") }}</button></div>
 </form>
 {%- endif %}
+</div>
 </section>
 
 {%- if has_recovery %}
-<section class="box box-body" id="recovery">
-<h2>{{ crate::i18n::t("security.recovery") }}</h2>
+<section class="card" id="recovery">
+<div class="card-h"><h2>{{ crate::i18n::t("security.recovery") }}</h2></div>
+<div class="card-b stack">
 <p>{{ crate::i18n::t("security.recovery_text") }}</p>
 <p id="recovery-left">{{ recovery_left }}</p>
 <form class="form" method="post" action="/user/settings/security/recovery" id="recovery-form">
@@ -60,11 +65,13 @@
 </div>
 <div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("security.recovery_new") }}</button></div>
 </form>
+</div>
 </section>
 {%- endif %}
 
-<section class="box box-body" id="credentials">
-<h2>{{ crate::i18n::t("security.credentials") }}</h2>
+<section class="card" id="credentials">
+<div class="card-h"><h2>{{ crate::i18n::t("security.credentials") }}</h2></div>
+<div class="card-b stack">
 <p>{{ crate::i18n::t("security.credentials_text") }}</p>
 {%- if credentials.is_empty() %}
 <p class="muted" id="credentials-empty">{{ crate::i18n::t("security.credentials_empty") }}</p>
@@ -113,6 +120,7 @@
 <p class="field-error" id="webauthn-status" role="alert" hidden></p>
 <div id="new-recovery-codes" class="alert alert-warning" role="status" hidden>
 <div><p>{{ crate::i18n::t("security.recovery_shown") }}</p><ul class="recovery-codes" data-codes-list></ul><p><a class="btn btn-primary" href="/user/settings/security?saved=1" id="recovery-done">{{ crate::i18n::t("security.recovery_done") }}</a></p></div>
+</div>
 </div>
 </div>
 </section>

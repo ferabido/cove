@@ -1,7 +1,7 @@
 {#- One release. The page struct has `repo: RepoHeader`; the loop variable is `item: ReleaseItem`. -#}
 {% import "layout/macros.html" as m %}
-<article class="box release" id="release-{{ item.id }}">
-<div class="box-body">
+<article class="card release" id="release-{{ item.id }}">
+<div class="card-b stack">
 <h2 class="release-title"><a href="{{ item.page_url }}">{{ item.title }}</a>
 {%- if item.latest %} <span class="badge badge-success">{{ crate::i18n::t("releases.badge_latest") }}</span>{%- endif %}
 {%- if item.prerelease %} <span class="badge badge-warning">{{ crate::i18n::t("releases.badge_prerelease") }}</span>{%- endif %}
@@ -10,7 +10,7 @@
 {%- if let Some(commit) = item.commit %} · {{ crate::i18n::t("releases.commit") }} <code>{{ commit }}</code>{%- endif %}
  · {{ item.date_text }}{% if let Some(author) = item.author %} · {{ crate::i18n::tf("releases.by", "user", author) }}{% endif %}</p>
 {%- if !item.body_html.is_empty() %}<div class="markdown release-notes">{{ item.body_html|safe }}</div>{%- endif %}
-<h3>{{ crate::i18n::t("releases.files") }}</h3>
+<h3 class="release-files-title">{{ crate::i18n::t("releases.files") }}</h3>
 <ul class="list release-files">
 {%- for asset in item.assets %}
 <li>

@@ -44,11 +44,13 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/-/admin/auth/local-passwords" id="local-passwords">
-<h2>{{ crate::i18n::t("admin_auth.local_title") }}</h2>
+<form class="card form" method="post" action="/-/admin/auth/local-passwords" id="local-passwords">
+<div class="card-h"><h2>{{ crate::i18n::t("admin_auth.local_title") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <label class="checkbox"><input type="checkbox" name="disabled" value="1"{% if local_disabled %} checked{% endif %}> {{ crate::i18n::t("admin_auth.local_disable") }}</label>
 <p class="muted">{{ crate::i18n::t("admin_auth.local_hint") }}</p>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin_auth.save") }}</button></div>
+</div>
 </form>
 {% endblock %}

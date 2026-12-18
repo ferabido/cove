@@ -4,22 +4,24 @@
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
 {% include "partials/admin_nav.html" %}
-<section class="box box-body" id="dashboard">
-<h2>{{ crate::i18n::t("admin.dashboard_title") }}</h2>
+<section class="card" id="dashboard">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.dashboard_title") }}</h2></div>
+<div class="card-b stack">
 <dl class="facts">
-<dt>{{ crate::i18n::t("admin.version") }}</dt><dd id="fact-version">{{ facts.version }}</dd>
-<dt>{{ crate::i18n::t("admin.instance") }}</dt><dd id="fact-instance">{{ facts.instance_name }}</dd>
-<dt>{{ crate::i18n::t("admin.started") }}</dt><dd id="fact-started">{{ facts.started }}</dd>
-<dt>{{ crate::i18n::t("admin.uptime") }}</dt><dd id="fact-uptime">{{ facts.uptime }}</dd>
-<dt>{{ crate::i18n::t("admin.nav_users") }}</dt><dd id="fact-users"><a href="/-/admin/users">{{ facts.users }}</a></dd>
-<dt>{{ crate::i18n::t("admin.nav_orgs") }}</dt><dd id="fact-orgs"><a href="/-/admin/orgs">{{ facts.organizations }}</a></dd>
-<dt>{{ crate::i18n::t("admin.nav_repos") }}</dt><dd id="fact-repos"><a href="/-/admin/repos">{{ facts.repositories }}</a></dd>
-<dt>{{ crate::i18n::t("admin.issues") }}</dt><dd id="fact-issues">{{ facts.issues }}</dd>
-<dt>{{ crate::i18n::t("admin.storage_repos") }}</dt><dd id="fact-storage-repos">{{ facts.repositories_size }}</dd>
-<dt>{{ crate::i18n::t("admin.storage_database") }}</dt><dd id="fact-storage-database">{{ facts.database_size }}</dd>
-<dt>{{ crate::i18n::t("admin.jobs_pending") }}</dt><dd id="fact-jobs-pending"><a href="/-/admin/jobs?state=pending">{{ facts.jobs_pending }}</a></dd>
-<dt>{{ crate::i18n::t("admin.jobs_running") }}</dt><dd id="fact-jobs-running"><a href="/-/admin/jobs?state=running">{{ facts.jobs_running }}</a></dd>
-<dt>{{ crate::i18n::t("admin.jobs_dead") }}</dt><dd id="fact-jobs-dead"><a href="/-/admin/jobs?state=dead">{{ facts.jobs_dead }}</a></dd>
+<div><dt>{{ crate::i18n::t("admin.version") }}</dt><dd id="fact-version">{{ facts.version }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.instance") }}</dt><dd id="fact-instance">{{ facts.instance_name }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.started") }}</dt><dd id="fact-started">{{ facts.started }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.uptime") }}</dt><dd id="fact-uptime">{{ facts.uptime }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.nav_users") }}</dt><dd id="fact-users"><a href="/-/admin/users">{{ facts.users }}</a></dd></div>
+<div><dt>{{ crate::i18n::t("admin.nav_orgs") }}</dt><dd id="fact-orgs"><a href="/-/admin/orgs">{{ facts.organizations }}</a></dd></div>
+<div><dt>{{ crate::i18n::t("admin.nav_repos") }}</dt><dd id="fact-repos"><a href="/-/admin/repos">{{ facts.repositories }}</a></dd></div>
+<div><dt>{{ crate::i18n::t("admin.issues") }}</dt><dd id="fact-issues">{{ facts.issues }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.storage_repos") }}</dt><dd id="fact-storage-repos">{{ facts.repositories_size }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.storage_database") }}</dt><dd id="fact-storage-database">{{ facts.database_size }}</dd></div>
+<div><dt>{{ crate::i18n::t("admin.jobs_pending") }}</dt><dd id="fact-jobs-pending"><a href="/-/admin/jobs?state=pending">{{ facts.jobs_pending }}</a></dd></div>
+<div><dt>{{ crate::i18n::t("admin.jobs_running") }}</dt><dd id="fact-jobs-running"><a href="/-/admin/jobs?state=running">{{ facts.jobs_running }}</a></dd></div>
+<div><dt>{{ crate::i18n::t("admin.jobs_dead") }}</dt><dd id="fact-jobs-dead"><a href="/-/admin/jobs?state=dead">{{ facts.jobs_dead }}</a></dd></div>
 </dl>
+</div>
 </section>
 {% endblock %}

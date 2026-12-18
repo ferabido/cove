@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("rs.general") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="general-box">
-<h2>{{ crate::i18n::t("rs.general") }}</h2>
+<section class="card" id="general-box">
+<div class="card-h"><h2>{{ crate::i18n::t("rs.general") }}</h2></div>
+<div class="card-b stack">
 <form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings" id="general-form">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
@@ -23,9 +24,11 @@
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
 </form>
+</div>
 </section>
-<section class="box box-body" id="topics-box">
-<h2>{{ crate::i18n::t("rs.topics") }}</h2>
+<section class="card" id="topics-box">
+<div class="card-h"><h2>{{ crate::i18n::t("rs.topics") }}</h2></div>
+<div class="card-b stack">
 <form class="form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/topics" id="topics-form">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
@@ -36,5 +39,6 @@
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
 </form>
+</div>
 </section>
 {% endblock %}

@@ -7,8 +7,9 @@
 {%- if saved %}
 <div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/-/admin/signing" id="signing-form">
-<h2>{{ crate::i18n::t("admin.signing_title") }}</h2>
+<form class="card form" method="post" action="/-/admin/signing" id="signing-form">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.signing_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.signing_text") }}</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
@@ -27,13 +28,16 @@
 </select>
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button></div>
+</div>
 </form>
-<section class="box box-body" id="instance-key">
-<h2>{{ crate::i18n::t("admin.signing_key") }}</h2>
+<section class="card" id="instance-key">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.signing_key") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.signing_key_text") }}</p>
 <p><code id="instance-fingerprint">{{ fingerprint }}</code></p>
 <pre id="instance-public-key">{{ public_key }}</pre>
 <p class="muted">{{ crate::i18n::t("admin.signing_allowed") }}</p>
 <pre id="instance-allowed-signers">{{ allowed_signers }}</pre>
+</div>
 </section>
 {% endblock %}

@@ -2,9 +2,10 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("hooks.delivery") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="delivery">
-<h2>{{ crate::i18n::t("hooks.delivery") }} <code>{{ event }}</code></h2>
-<dl class="meta-list">
+<section class="card" id="delivery">
+<div class="card-h"><h2>{{ crate::i18n::t("hooks.delivery") }} <code>{{ event }}</code></h2></div>
+<div class="card-b stack">
+<dl class="kv">
 <dt>{{ crate::i18n::t("hooks.state") }}</dt><dd id="delivery-state"><span class="badge{% if state == "failed" %} badge-warning{% endif %}">{{ state_label }}</span></dd>
 <dt>{{ crate::i18n::t("hooks.status") }}</dt><dd>{{ status }}</dd>
 <dt>{{ crate::i18n::t("hooks.duration") }}</dt><dd>{{ duration }}</dd>
@@ -20,6 +21,7 @@
 <div class="cluster">
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ hook_id }}/deliveries/{{ id }}/redeliver"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit">{{ crate::i18n::t("hooks.redeliver") }}</button></form>
 <a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ hook_id }}">{{ crate::i18n::t("rs.back") }}</a>
+</div>
 </div>
 </section>
 {% endblock %}

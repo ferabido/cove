@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("linked.title") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="linked">
-<h2>{{ crate::i18n::t("linked.title") }}</h2>
+<section class="card" id="linked">
+<div class="card-h"><h2>{{ crate::i18n::t("linked.title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("linked.text") }}</p>
 {%- if linked.is_empty() %}
 <p class="muted" id="linked-empty">{{ crate::i18n::t("linked.empty") }}</p>
@@ -22,13 +23,16 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {%- if !linkable.is_empty() %}
-<section class="box box-body" id="linkable">
-<h2>{{ crate::i18n::t("linked.add") }}</h2>
+<section class="card" id="linkable">
+<div class="card-h"><h2>{{ crate::i18n::t("linked.add") }}</h2></div>
+<div class="card-b stack">
 {%- for source in linkable %}
 <form method="post" action="/user/oauth2/{{ source.id }}/link" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><input type="hidden" name="redirect_to" value="/user/settings/linked?saved=1"><button class="btn" type="submit" data-source="{{ source.id }}">{{ crate::i18n::tf("linked.link_with", "name", source.name) }}</button></form>
 {%- endfor %}
+</div>
 </section>
 {%- endif %}
 {% endblock %}

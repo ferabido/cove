@@ -7,8 +7,9 @@
 {%- if saved %}
 <div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/-/admin/repos/{{ id }}" id="repo-form">
-<h2><a href="/{{ full_name }}">{{ full_name }}</a></h2>
+<form class="card form" method="post" action="/-/admin/repos/{{ id }}" id="repo-form">
+<div class="card-h"><h2><a href="/{{ full_name }}">{{ full_name }}</a></h2></div>
+<div class="card-b stack">
 <p class="muted">{{ owner }} · {{ visibility }} · {{ size }}</p>
 {%- if let Some(error) = errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
@@ -20,9 +21,12 @@
 {%- if let Some(error) = errors.get("size_limit_mb") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button>
 <a class="btn" href="/-/admin/repos">{{ crate::i18n::t("admin.back_repos") }}</a></div>
+</div>
 </form>
-<section class="box box-body">
+<section class="card card-danger">
+<div class="card-b stack">
 <form method="post" action="/-/admin/repos/{{ id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="delete-repo">{{ crate::i18n::t("admin.delete") }}</button></form>
 <p class="muted">{{ crate::i18n::t("admin.delete_repo_hint") }}</p>
+</div>
 </section>
 {% endblock %}

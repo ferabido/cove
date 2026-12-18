@@ -10,8 +10,9 @@
 {%- if let Some(error) = errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/-/admin/users/{{ name }}" id="user-form">
-<h2>{{ name }}{% if disabled %} <span class="muted">({{ crate::i18n::t("admin.disabled") }})</span>{% endif %}</h2>
+<form class="card form" method="post" action="/-/admin/users/{{ name }}" id="user-form">
+<div class="card-h"><h2>{{ name }}{% if disabled %} <span class="muted">({{ crate::i18n::t("admin.disabled") }})</span>{% endif %}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::tf("admin.created", "when", &created) }}</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field"><label class="label" for="display_name">{{ crate::i18n::t("admin.display_name") }}</label>
@@ -23,19 +24,24 @@
 <label class="checkbox"><input type="checkbox" name="is_admin" value="1"{% if is_admin %} checked{% endif %}> {{ crate::i18n::t("admin.administrator") }}</label>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button>
 <a class="btn" href="/-/admin/users">{{ crate::i18n::t("admin.back_users") }}</a></div>
+</div>
 </form>
-<section class="box box-body" id="user-actions">
+<section class="card card-danger" id="user-actions">
+<div class="card-b stack">
 {%- if let Some(due) = deletion_due %}
 <p id="deletion-due">{{ crate::i18n::tf("admin.deletion_due", "when", due) }}</p>
 <form method="post" action="/-/admin/users/{{ name }}/cancel-deletion"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="cancel-deletion">{{ crate::i18n::t("admin.cancel_deletion") }}</button></form>
 {%- else %}
+<div class="head-actions">
 {%- if disabled %}
 <form method="post" action="/-/admin/users/{{ name }}/enable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="enable-user">{{ crate::i18n::t("admin.enable") }}</button></form>
 {%- else %}
 <form method="post" action="/-/admin/users/{{ name }}/disable" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="disable-user">{{ crate::i18n::t("admin.disable") }}</button></form>
 {%- endif %}
 <form method="post" action="/-/admin/users/{{ name }}/delete" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="delete-user">{{ crate::i18n::t("admin.delete") }}</button></form>
+</div>
 <p class="muted">{{ crate::i18n::t("admin.delete_hint") }}</p>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

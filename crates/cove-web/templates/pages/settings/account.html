@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("settings.account") }}{% endblock %}
 {% block section %}
-<form class="box box-body form" method="post" action="/user/settings/account" id="password-form">
-<h2>{{ crate::i18n::t("settings.password") }}</h2>
+<form class="card form" method="post" action="/user/settings/account" id="password-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.password") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="current_password">{{ crate::i18n::t("settings.current_password") }}</label>
@@ -21,18 +22,24 @@
 {%- if let Some(error) = errors.confirm %}<p class="field-error" id="confirm-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.password_submit") }}</button></div>
+</div>
 </form>
-<section class="box box-body">
-<h2>{{ crate::i18n::t("settings.email") }}</h2>
+<section class="card">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.email") }}</h2></div>
+<div class="card-b stack">
 <p id="account-email"><code>{{ email }}</code></p>
+</div>
 </section>
-<section class="box box-body" id="export-section">
-<h2>{{ crate::i18n::t("settings.export") }}</h2>
+<section class="card" id="export-section">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.export") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.export_text") }}</p>
 <p><a class="btn" id="export-link" href="/user/settings/account/export">{{ crate::i18n::t("settings.export_download") }}</a></p>
+</div>
 </section>
-<section class="box box-body" id="danger-zone">
-<h2>{{ crate::i18n::t("settings.delete") }}</h2>
+<section class="card card-danger" id="danger-zone">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.delete") }}</h2></div>
+<div class="card-b stack">
 <p>{{ danger.text }}</p>
 {%- if let Some(error) = danger.error %}
 <div class="alert alert-danger" role="alert" id="delete-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
@@ -58,5 +65,6 @@
 <div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("settings.delete_submit") }}</button></div>
 </form>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

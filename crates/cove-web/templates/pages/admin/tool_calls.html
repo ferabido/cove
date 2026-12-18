@@ -4,10 +4,11 @@
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
 {% include "partials/admin_nav.html" %}
-<section class="box box-body">
-<h2>{{ crate::i18n::t("admin.tool_calls_title") }}</h2>
+<section class="card">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.tool_calls_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.tool_calls_text") }}</p>
-<form class="form" method="get" action="/-/admin/tool-calls" id="call-filter">
+<form class="form-inline filter-bar" method="get" action="/-/admin/tool-calls" id="call-filter">
 <label class="label" for="tool">{{ crate::i18n::t("admin.tool") }}</label>
 <input class="input" id="tool" name="tool" value="{{ tool }}" autocomplete="off">
 <label class="label" for="outcome">{{ crate::i18n::t("admin.outcome") }}</label>
@@ -28,5 +29,6 @@
 {%- if let Some(next_url) = next %}
 <p><a class="btn" id="next-page" href="{{ next_url }}">{{ crate::i18n::t("admin.next") }}</a></p>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

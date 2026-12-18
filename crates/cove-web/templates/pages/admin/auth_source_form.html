@@ -14,7 +14,8 @@
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
 {%- if let Some(source) = id %}
-<section class="box box-body" id="source-info">
+<section class="card" id="source-info">
+<div class="card-b stack">
 {%- if is_oidc %}
 <p>{{ crate::i18n::t("admin_auth.callback") }}: <code id="callback-url">{{ callback_url }}</code></p>
 <p class="muted">{{ crate::i18n::t("admin_auth.callback_hint") }}</p>
@@ -30,9 +31,11 @@
 {%- if is_ldap %}
 <form method="post" action="/-/admin/auth/{{ source }}/sync" class="inline"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="sync-source">{{ crate::i18n::t("admin_auth.sync_now") }}</button></form>
 {%- endif %}
+</div>
 </section>
 {%- endif %}
-<form class="box box-body form" method="post" action="{% if let Some(source) = id %}/-/admin/auth/{{ source }}{% else %}/-/admin/auth{% endif %}" id="source-form">
+<form class="card form" method="post" action="{% if let Some(source) = id %}/-/admin/auth/{{ source }}{% else %}/-/admin/auth{% endif %}" id="source-form">
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="kind" value="{{ kind }}">
 <div class="field"><label class="label" for="name">{{ crate::i18n::t("admin_auth.name") }}</label>
@@ -126,14 +129,17 @@
 {%- endif %}
 {{ flag("enabled", "admin_auth.enabled_label", form.enabled.is_some()) }}
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin_auth.save") }}</button></div>
+</div>
 </form>
 {%- if let Some(source) = id %}
-<form class="box box-body form" method="post" action="/-/admin/auth/{{ source }}/delete" id="delete-form">
-<h2>{{ crate::i18n::t("admin_auth.delete_title") }}</h2>
+<form class="card form" method="post" action="/-/admin/auth/{{ source }}/delete" id="delete-form">
+<div class="card-h"><h2>{{ crate::i18n::t("admin_auth.delete_title") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field"><label class="label" for="confirm">{{ crate::i18n::t("admin_auth.delete_confirm") }}</label>
 <input class="input" id="confirm" name="confirm" autocomplete="off" required></div>
 <div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("admin_auth.delete") }}</button></div>
+</div>
 </form>
 {%- endif %}
 {% endblock %}

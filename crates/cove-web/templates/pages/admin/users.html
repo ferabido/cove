@@ -11,7 +11,7 @@
 {%- if let Some(error) = general_error %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<form class="form" method="get" action="/-/admin/users" id="user-search" role="search">
+<form class="form-inline filter-bar" method="get" action="/-/admin/users" id="user-search" role="search">
 <label class="label" for="q">{{ crate::i18n::t("admin.search_name") }}</label>
 <input class="input" id="q" name="q" value="{{ q }}" autocomplete="off">
 <button class="btn" type="submit">{{ crate::i18n::t("admin.search") }}</button>

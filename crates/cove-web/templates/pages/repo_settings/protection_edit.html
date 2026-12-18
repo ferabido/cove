@@ -2,12 +2,14 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("prot.edit") }}{% endblock %}
 {% block section %}
-<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/branches/{{ id }}" id="rule-form">
-<h2>{{ crate::i18n::t("prot.edit") }}</h2>
+<form class="card form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/branches/{{ id }}" id="rule-form">
+<div class="card-h"><h2>{{ crate::i18n::t("prot.edit") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="kind" value="{{ form.kind }}">
 {% include "partials/protection_form.html" %}
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button>
 <a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/branches">{{ crate::i18n::t("rs.back") }}</a></div>
+</div>
 </form>
 {% endblock %}

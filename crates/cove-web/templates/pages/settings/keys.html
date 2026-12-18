@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("settings.keys") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="keys">
-<h2>{{ crate::i18n::t("settings.keys") }}</h2>
+<section class="card" id="keys">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.keys") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.keys_text") }}</p>
 {%- if keys.is_empty() %}
 <p class="muted" id="keys-empty">{{ crate::i18n::t("settings.keys_empty") }}</p>
@@ -22,9 +23,11 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
-<form class="box box-body form" method="post" action="/user/settings/keys" id="key-form">
-<h2>{{ crate::i18n::t("settings.key_new") }}</h2>
+<form class="card form" method="post" action="/user/settings/keys" id="key-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.key_new") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="key-public">{{ crate::i18n::t("settings.key_public") }}</label>
@@ -39,9 +42,11 @@
 {%- if let Some(error) = errors.title %}<p class="field-error" id="key-title-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.key_add") }}</button></div>
+</div>
 </form>
-<section class="box box-body" id="signing-keys">
-<h2>{{ crate::i18n::t("settings.signing") }}</h2>
+<section class="card" id="signing-keys">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.signing") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.signing_text") }}</p>
 {%- if let Some(error) = signing_error %}
 <div class="alert alert-danger" role="alert" id="signing-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
@@ -63,9 +68,11 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
-<form class="box box-body form" method="post" action="/user/settings/signing-keys" id="signing-form">
-<h2>{{ crate::i18n::t("settings.signing_new") }}</h2>
+<form class="card form" method="post" action="/user/settings/signing-keys" id="signing-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.signing_new") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="signing-public">{{ crate::i18n::t("settings.signing_public") }}</label>
@@ -73,5 +80,6 @@
 <p class="muted">{{ crate::i18n::t("settings.signing_public_hint") }}</p>
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.signing_add") }}</button></div>
+</div>
 </form>
 {% endblock %}

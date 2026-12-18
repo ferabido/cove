@@ -2,19 +2,24 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("rs.actions") }}{% endblock %}
 {% block section %}
-<form class="box box-body form" method="post" action="{{ scope.base }}" id="actions-switch">
-<h2>{{ crate::i18n::t("rs.actions") }}</h2>
+<form class="card form" method="post" action="{{ scope.base }}" id="actions-switch">
+<div class="card-h"><h2>{{ crate::i18n::t("rs.actions") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <label class="check"><input type="checkbox" name="enabled" value="1"{% if enabled %} checked{% endif %}> {{ crate::i18n::t("actions_admin.enabled") }}</label>
 <p class="muted">{{ crate::i18n::t("actions_admin.enabled_text") }}</p>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("actions_admin.save") }}</button></div>
+</div>
 </form>
-<section class="box box-body" id="action-usage">
-<h2>{{ crate::i18n::t("actions_admin.usage") }}</h2>
+<section class="card" id="action-usage">
+<div class="card-h"><h2>{{ crate::i18n::t("actions_admin.usage") }}</h2></div>
+<div class="card-b stack">
 <p id="usage-text">{{ usage }}</p>
+</div>
 </section>
-<section class="box box-body" id="action-workflows">
-<h2>{{ crate::i18n::t("actions_admin.workflows") }}</h2>
+<section class="card" id="action-workflows">
+<div class="card-h"><h2>{{ crate::i18n::t("actions_admin.workflows") }}</h2></div>
+<div class="card-b stack">
 {%- if workflows.is_empty() %}<p class="muted" id="workflows-none">{{ crate::i18n::t("actions_admin.no_workflows") }}</p>{%- endif %}
 <ul class="list">
 {%- for w in workflows %}
@@ -31,6 +36,7 @@
 {%- endif %}</li>
 {%- endfor %}
 </ul>
+</div>
 </section>
 {% include "partials/actions_scope.html" %}
 {% endblock %}

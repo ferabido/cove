@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("lfs.title") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="lfs-objects">
-<h2>{{ crate::i18n::t("lfs.title") }}</h2>
+<section class="card" id="lfs-objects">
+<div class="card-h"><h2>{{ crate::i18n::t("lfs.title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("lfs.text") }}</p>
 {%- if !enabled %}
 <p class="muted" id="lfs-disabled">{{ crate::i18n::t("lfs.disabled") }}</p>
@@ -26,9 +27,11 @@
 </tbody></table></div>
 {%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
 {%- endif %}
+</div>
 </section>
-<section class="box box-body" id="lfs-locks">
-<h2>{{ crate::i18n::t("lfs.locks") }}</h2>
+<section class="card" id="lfs-locks">
+<div class="card-h"><h2>{{ crate::i18n::t("lfs.locks") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("lfs.locks_text") }}</p>
 {%- if locks.is_empty() %}
 <p class="muted" id="locks-empty">{{ crate::i18n::t("lfs.locks_empty") }}</p>
@@ -46,5 +49,6 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

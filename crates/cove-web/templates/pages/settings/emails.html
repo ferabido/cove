@@ -34,7 +34,8 @@
 </li>
 {%- endfor %}
 </ul>
-<form class="box box-body form" method="post" action="/user/settings/emails" id="email-add">
+<form class="card form" method="post" action="/user/settings/emails" id="email-add">
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="email">{{ crate::i18n::t("emails.add_label") }}</label>
@@ -42,5 +43,6 @@
 {%- if let Some(error) = error %}<p class="field-error" id="email-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("emails.add_submit") }}</button></div>
+</div>
 </form>
 {% endblock %}

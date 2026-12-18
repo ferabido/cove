@@ -7,8 +7,9 @@
 {%- if !requested.is_empty() %}
 <div class="alert alert-success" role="status" id="requested">{{ m::icon("circle-check") }}<div>{{ crate::i18n::tf("admin.task_requested", "task", requested) }}</div></div>
 {%- endif %}
-<section class="box box-body">
-<h2>{{ crate::i18n::t("admin.tasks_title") }}</h2>
+<section class="card">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.tasks_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.tasks_text") }}</p>
 {%- if tasks.is_empty() %}
 <p class="muted" id="tasks-empty">{{ crate::i18n::t("admin.tasks_empty") }}</p>
@@ -22,5 +23,6 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

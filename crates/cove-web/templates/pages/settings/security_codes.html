@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("security.recovery_title") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="recovery-codes-page">
-<h2>{{ crate::i18n::t("security.recovery_title") }}</h2>
+<section class="card" id="recovery-codes-page">
+<div class="card-h"><h2>{{ crate::i18n::t("security.recovery_title") }}</h2></div>
+<div class="card-b stack">
 <div class="alert alert-warning" role="status">{{ m::icon("info") }}<div>{{ crate::i18n::t("security.recovery_shown") }}</div></div>
 <ul class="recovery-codes" id="recovery-codes">
 {%- for code in codes %}
@@ -11,5 +12,6 @@
 {%- endfor %}
 </ul>
 <p><a class="btn btn-primary" href="/user/settings/security?saved=1" id="recovery-done">{{ crate::i18n::t("security.recovery_done") }}</a></p>
+</div>
 </section>
 {% endblock %}

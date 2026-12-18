@@ -8,8 +8,9 @@
 <p>{{ crate::i18n::t("settings.app_secret_once") }}</p><p><code id="new-client-secret">{{ secret }}</code></p>
 {%- endif %}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}" id="app-edit-form">
-<h2>{{ app.name }}</h2>
+<form class="card form" method="post" action="/user/settings/applications/oauth/{{ app.id }}" id="app-edit-form">
+<div class="card-h"><h2>{{ app.name }}</h2></div>
+<div class="card-b stack">
 <p>{{ crate::i18n::t("settings.app_client_id") }}: <code id="app-client-id">{{ app.client_id }}</code> ({% if app.confidential %}{{ crate::i18n::t("settings.app_confidential") }}{% else %}{{ crate::i18n::t("settings.app_public") }}{% endif %})</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
@@ -24,20 +25,25 @@
 {%- if let Some(error) = errors.redirect_uris %}<p class="field-error" id="app-redirects-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.app_save") }}</button></div>
+</div>
 </form>
 {%- if app.confidential %}
-<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/secret" id="app-rotate-form">
-<h2>{{ crate::i18n::t("settings.app_secret") }}</h2>
+<form class="card form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/secret" id="app-rotate-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.app_secret") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.app_rotate_text") }}</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="form-actions"><button class="btn" type="submit">{{ crate::i18n::t("settings.app_rotate") }}</button></div>
+</div>
 </form>
 {%- endif %}
-<form class="box box-body form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/delete" id="app-delete-form">
-<h2>{{ crate::i18n::t("settings.app_delete_title") }}</h2>
+<form class="card form" method="post" action="/user/settings/applications/oauth/{{ app.id }}/delete" id="app-delete-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.app_delete_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.app_delete_text") }}</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("settings.app_delete") }}</button></div>
+</div>
 </form>
 <p><a href="/user/settings/applications">{{ crate::i18n::t("settings.app_back") }}</a></p>
 {% endblock %}

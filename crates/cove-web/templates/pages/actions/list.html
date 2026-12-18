@@ -4,17 +4,17 @@
 {% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/actions/actions.css") }}">{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="page-header"><h2>{{ crate::i18n::t("actions.heading") }}</h2></div>
-<form class="cluster filters" method="get" action="/{{ repo.owner }}/{{ repo.name }}/actions" id="run-filter" data-swap="run-results run-filter">
+<div class="page-header"><h2 class="h2">{{ crate::i18n::t("actions.heading") }}</h2></div>
+<form class="row filter-bar" method="get" action="/{{ repo.owner }}/{{ repo.name }}/actions" id="run-filter" data-swap="run-results run-filter">
 <label>{{ crate::i18n::t("actions.filter_status") }}
-<select class="input" name="status" id="filter-status">
+<select class="select" name="status" id="filter-status">
 <option value="">{{ crate::i18n::t("actions.filter_all") }}</option>
 {%- for (value, label) in statuses %}
 <option value="{{ value }}"{% if *value == status %} selected{% endif %}>{{ label }}</option>
 {%- endfor %}
 </select></label>
 <label>{{ crate::i18n::t("actions.filter_event") }}
-<select class="input" name="event" id="filter-event">
+<select class="select" name="event" id="filter-event">
 <option value="">{{ crate::i18n::t("actions.filter_all") }}</option>
 {%- for (value, label) in events %}
 <option value="{{ value }}"{% if *value == event %} selected{% endif %}>{{ label }}</option>
@@ -24,19 +24,20 @@
 </form>
 <div id="run-results">
 {%- if items.is_empty() %}
-<div class="empty" id="empty"><div class="empty-icon">{{ m::icon("terminal") }}</div><h3>{{ crate::i18n::t("actions.empty") }}</h3></div>
+<div class="box"><div class="empty" id="empty"><div class="empty-icon">{{ m::icon("terminal") }}</div><h3>{{ crate::i18n::t("actions.empty") }}</h3></div></div>
 {%- else %}
-<ul class="list run-list" id="run-list">
+<ul class="box list run-list" id="run-list">
 {%- for item in items %}
 <li class="run-row" id="run-{{ item.number }}">
-<span class="run-status status-{{ item.status_class }}" title="{{ item.status_label }}">{{ m::icon(item.icon) }}<span class="visually-hidden">{{ item.status_label }}</span></span>
-<div class="list-main"><a class="run-title" href="{{ item.url }}">{{ item.title }}</a>
-<div class="list-meta">{{ item.workflow }} #{{ item.number }} · {{ item.event_text }} · {{ item.ref_text }} · <code>{{ item.commit }}</code> · {{ item.ago }}</div></div>
+<span class="badge run-status status-{{ item.status_class }}" title="{{ item.status_label }}">{{ m::icon_sm(item.icon) }}{{ item.status_label }}</span>
+<div class="grow"><a class="title run-title" href="{{ item.url }}">{{ item.title }}</a>
+<div class="meta">{{ item.workflow }} <span class="mono">#{{ item.number }}</span> · {{ item.event_text }} · {{ item.ref_text }} · <span class="mono">{{ item.commit }}</span></div></div>
+<span class="meta run-ago">{{ item.ago }}</span>
 </li>
 {%- endfor %}
 </ul>
 {%- if let Some(url) = next_url %}
-<div class="box-body cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
+<div class="cluster pager" id="pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>
 {%- endif %}
 {%- endif %}
 </div>

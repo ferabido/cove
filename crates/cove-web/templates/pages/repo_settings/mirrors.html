@@ -6,10 +6,11 @@
 <div class="alert alert-success" role="status" id="queued">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("mirrors.queued") }}</div></div>
 {%- endif %}
 {%- if let Some(pull) = pull %}
-<section class="box box-body" id="pull-mirror">
-<h2>{{ crate::i18n::t("mirrors.pull") }}</h2>
+<section class="card" id="pull-mirror">
+<div class="card-h"><h2>{{ crate::i18n::t("mirrors.pull") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("mirrors.pull_text") }}</p>
-<dl class="meta">
+<dl class="kv">
 <dt>{{ crate::i18n::t("mirrors.state") }}</dt><dd id="pull-state" data-state="{{ pull.state }}">{% if pull.state == "ok" %}{{ crate::i18n::t("mirrors.state_ok") }}{% else if pull.state == "failing" %}{{ crate::i18n::t("mirrors.state_failing") }}{% else %}{{ crate::i18n::t("mirrors.state_paused") }}{% endif %}</dd>
 <dt>{{ crate::i18n::t("mirrors.last_synced") }}</dt><dd>{% if let Some(at) = pull.last_synced %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("mirrors.never") }}{% endif %}</dd>
 {%- if !pull.last_error.is_empty() %}
@@ -38,16 +39,18 @@
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/pull/sync" id="pull-sync"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit">{{ crate::i18n::t("mirrors.sync_now") }}</button></form>
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/pull/detach" id="pull-detach"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("mirrors.detach") }}</button></form>
 </div>
+</div>
 </section>
 {%- endif %}
-<section class="box box-body" id="push-mirrors">
-<h2>{{ crate::i18n::t("mirrors.push") }}</h2>
+<section class="card" id="push-mirrors">
+<div class="card-h"><h2>{{ crate::i18n::t("mirrors.push") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("mirrors.push_text") }}</p>
 {%- if pushes.is_empty() %}
 <p class="muted" id="push-empty">{{ crate::i18n::t("mirrors.push_empty") }}</p>
 {%- else %}
 {%- for push in pushes %}
-<div class="push-mirror box box-body" id="push-{{ push.id }}">
+<div class="push-mirror sub-box" id="push-{{ push.id }}">
 <p><strong><code>{{ push.url }}</code></strong>{% if !push.username.is_empty() %} ({{ push.username }}){% endif %}</p>
 <p class="muted">{% if push.state == "ok" %}{{ crate::i18n::t("mirrors.state_ok") }}{% else %}{{ crate::i18n::t("mirrors.state_failing") }}{% endif %} · {% if let Some(at) = push.last_synced %}{{ crate::i18n::ago(*at) }}{% else %}{{ crate::i18n::t("mirrors.never") }}{% endif %}</p>
 {%- if !push.last_error.is_empty() %}<p class="alert-text">{{ push.last_error }}</p>{%- endif %}
@@ -63,9 +66,11 @@
 </div>
 {%- endfor %}
 {%- endif %}
+</div>
 </section>
-<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/push" id="push-form">
-<h2>{{ crate::i18n::t("mirrors.push_new") }}</h2>
+<form class="card form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors/push" id="push-form">
+<div class="card-h"><h2>{{ crate::i18n::t("mirrors.push_new") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field"><label class="label" for="push-url">{{ crate::i18n::t("mirrors.url") }}</label>
 <input class="input input-mono" id="push-url" name="url" value="{% if form == "push" %}{{ keep_url }}{% endif %}" required maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://example.org/team/project.git">
@@ -81,5 +86,6 @@
 {%- if form == "push" %}{%- if let Some(error) = errors.get("interval_seconds") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}{%- endif %}</div>
 <div class="field"><label class="checkbox"><input type="checkbox" name="sync_on_push" value="1" checked> {{ crate::i18n::t("mirrors.sync_on_push") }}</label></div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("mirrors.push_add") }}</button></div>
+</div>
 </form>
 {% endblock %}
