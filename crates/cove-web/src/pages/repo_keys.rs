@@ -83,7 +83,7 @@ async fn page(
     let refused = errors.any();
     unprocessable(
         render(&KeysPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "keys",
             saved,

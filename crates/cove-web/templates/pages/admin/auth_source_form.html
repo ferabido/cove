@@ -35,6 +35,7 @@
 </section>
 {%- endif %}
 <form class="card form" method="post" action="{% if let Some(source) = id %}/-/admin/auth/{{ source }}{% else %}/-/admin/auth{% endif %}" id="source-form">
+<div class="card-h"><h2>{% if id.is_some() %}{{ crate::i18n::t("admin_auth.edit") }}{% else %}{{ crate::i18n::t("admin_auth.add") }}{% endif %}</h2></div>
 <div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="kind" value="{{ kind }}">
@@ -46,24 +47,32 @@
 {%- for p in providers %}<option value="{{ p }}"{% if form.provider == **p %} selected{% endif %}>{{ p }}</option>{%- endfor %}
 </select>
 <p class="muted">{{ crate::i18n::t("admin_auth.provider_hint") }}</p></div>
+<div class="field-row">
 {{ text("issuer_url", "admin_auth.issuer", form.issuer_url) }}
 {{ text("tenant", "admin_auth.tenant", form.tenant) }}
+</div>
+<div class="field-row">
 <div class="field"><label class="label" for="client_id">{{ crate::i18n::t("admin_auth.client_id") }}</label>
 <input class="input" id="client_id" name="client_id" value="{{ form.client_id }}" autocomplete="off" spellcheck="false" required></div>
 <div class="field"><label class="label" for="client_secret">{{ crate::i18n::t("admin_auth.client_secret") }}</label>
 <input class="input" type="password" id="client_secret" name="client_secret" value="" autocomplete="new-password">
 <p class="muted">{% if secret_set %}{{ crate::i18n::t("admin_auth.secret_kept") }}{% else %}{{ crate::i18n::t("admin_auth.secret_hint") }}{% endif %}</p></div>
+</div>
 {{ text("scopes", "admin_auth.scopes", form.scopes) }}
+<div class="field-row">
 {{ text("authorization_endpoint", "admin_auth.authorization_endpoint", form.authorization_endpoint) }}
 {{ text("token_endpoint", "admin_auth.token_endpoint", form.token_endpoint) }}
 {{ text("userinfo_endpoint", "admin_auth.userinfo_endpoint", form.userinfo_endpoint) }}
+</div>
 {{ text("claim_groups", "admin_auth.claim_groups", form.claim_groups) }}
 {{ flag("auto_register", "admin_auth.auto_register", form.auto_register.is_some()) }}
 {{ flag("allow_unverified_email", "admin_auth.allow_unverified", form.allow_unverified_email.is_some()) }}
 {%- endif %}
 {%- if is_ldap %}
+<div class="field-row">
 {{ text("host", "admin_auth.ldap_host", form.host) }}
 {{ text("port", "admin_auth.port", form.port) }}
+</div>
 <div class="field"><label class="label" for="security">{{ crate::i18n::t("admin_auth.security") }}</label>
 <select class="select" id="security" name="security">
 {%- for p in securities %}<option value="{{ p }}"{% if form.security == **p %} selected{% endif %}>{{ p }}</option>{%- endfor %}
@@ -82,17 +91,21 @@
 <div class="field"><label class="label" for="bind_password">{{ crate::i18n::t("admin_auth.bind_password") }}</label>
 <input class="input" type="password" id="bind_password" name="bind_password" value="" autocomplete="new-password">
 <p class="muted">{% if secret_set %}{{ crate::i18n::t("admin_auth.secret_kept") }}{% else %}{{ crate::i18n::t("admin_auth.secret_hint") }}{% endif %}</p></div>
+<div class="field-row">
 {{ text("user_base", "admin_auth.user_base", form.user_base) }}
 {{ text("user_filter", "admin_auth.user_filter", form.user_filter) }}
+</div>
 <p class="muted">{{ crate::i18n::t("admin_auth.filter_hint") }}</p>
 {{ text("user_dn_template", "admin_auth.user_dn_template", form.user_dn_template) }}
 {{ text("admin_filter", "admin_auth.admin_filter", form.admin_filter) }}
 {{ text("restricted_filter", "admin_auth.restricted_filter", form.restricted_filter) }}
+<div class="field-row">
 {{ text("attr_username", "admin_auth.attr_username", form.attr_username) }}
 {{ text("attr_full_name", "admin_auth.attr_full_name", form.attr_full_name) }}
 {{ text("attr_email", "admin_auth.attr_email", form.attr_email) }}
 {{ text("attr_ssh_keys", "admin_auth.attr_ssh_keys", form.attr_ssh_keys) }}
 {{ text("attr_avatar", "admin_auth.attr_avatar", form.attr_avatar) }}
+</div>
 {{ text("attr_unique_id", "admin_auth.attr_unique_id", form.attr_unique_id) }}
 {{ text("group_base", "admin_auth.group_base", form.group_base) }}
 {{ text("group_filter", "admin_auth.group_filter", form.group_filter) }}

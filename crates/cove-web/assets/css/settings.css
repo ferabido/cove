@@ -461,3 +461,7 @@ input[type="file"].input::file-selector-button {
   width: auto;
   min-width: 140px;
 }
+
+.card-b > p.muted {
+  font-size: var(--fs-sm);
+}

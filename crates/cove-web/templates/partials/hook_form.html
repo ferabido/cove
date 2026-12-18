@@ -3,6 +3,7 @@
 <div class="field"><label class="label" for="h-url">{{ crate::i18n::t("hooks.url") }}</label>
 <input class="input mono" id="h-url" name="url" value="{{ form.url }}" maxlength="2048" required inputmode="url">
 {%- if let Some(error) = errors.get("url") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+<div class="field-row">
 <div class="field"><label class="label" for="h-name">{{ crate::i18n::t("hooks.name") }}</label>
 <input class="input" id="h-name" name="name" value="{{ form.name }}" maxlength="100">
 {%- if let Some(error) = errors.get("name") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
@@ -11,12 +12,15 @@
 <option value="json"{% if form.content_type == "json" %} selected{% endif %}>JSON</option>
 <option value="form"{% if form.content_type == "form" %} selected{% endif %}>{{ crate::i18n::t("hooks.type_form") }}</option>
 </select></div>
+</div>
+<div class="field-row">
 <div class="field"><label class="label" for="h-secret">{{ crate::i18n::t("hooks.secret") }}</label>
 <input class="input" id="h-secret" name="secret" type="password" autocomplete="new-password" maxlength="255" placeholder="{% if form.has_secret %}{{ crate::i18n::t("hooks.secret_kept") }}{% endif %}">
 {%- if let Some(error) = errors.get("secret") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
 <div class="field"><label class="label" for="h-auth">{{ crate::i18n::t("hooks.authorization") }}</label>
 <input class="input" id="h-auth" name="authorization_header" type="password" autocomplete="new-password" maxlength="1024" placeholder="{% if form.has_authorization %}{{ crate::i18n::t("hooks.secret_kept") }}{% endif %}">
 {%- if let Some(error) = errors.get("authorization_header") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}</div>
+</div>
 <div class="field"><label class="label" for="h-filter">{{ crate::i18n::t("hooks.branch_filter") }}</label>
 <input class="input mono" id="h-filter" name="branch_filter" value="{{ form.branch_filter }}" maxlength="255">
 <p class="muted">{{ crate::i18n::t("hooks.branch_filter_hint") }}</p>

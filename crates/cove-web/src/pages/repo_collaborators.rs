@@ -104,7 +104,7 @@ async fn page(
     let refused = errors.any();
     unprocessable(
         render(&CollaboratorsPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "collaborators",
             saved,

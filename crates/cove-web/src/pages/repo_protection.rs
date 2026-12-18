@@ -328,7 +328,7 @@ async fn list_page(
     let refused = errors.any();
     unprocessable(
         render(&ListPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "branches",
             saved,
@@ -448,7 +448,7 @@ async fn edit_view(
     let refused = errors.any();
     unprocessable(
         render(&EditPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "branches",
             saved,

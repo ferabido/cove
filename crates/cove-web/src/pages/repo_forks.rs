@@ -95,7 +95,7 @@ async fn page(
     };
     unprocessable(
         render(&ForkPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             errors,
             owners: owners(ctx, user, &keep.0).await,
@@ -202,7 +202,7 @@ async fn list(
         Err(error) => return failure(&error, &path),
     };
     render(&ForksPage {
-        shell: Shell::new(&ctx, &viewer, &path, "dashboard").await,
+        shell: Shell::new(&ctx, &viewer, &path, "").await,
         rows: list.items.iter().map(fork_row).collect(),
         next_url: next_link(&format!("/{owner}/{name}/forks"), list.next_cursor),
         repo: header,

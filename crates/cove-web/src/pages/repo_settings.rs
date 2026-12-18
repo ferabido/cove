@@ -162,7 +162,7 @@ async fn page(
     };
     unprocessable(
         render(&FeaturesPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "features",
             saved,

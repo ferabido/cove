@@ -267,7 +267,7 @@ async fn list_page(
     let refused = errors.any();
     unprocessable(
         render(&ListPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "hooks",
             saved,
@@ -370,7 +370,7 @@ async fn edit_view(
     let refused = errors.any();
     unprocessable(
         render(&EditPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "hooks",
             saved,
@@ -516,7 +516,7 @@ async fn delivery_page(
     };
     let summary = delivery_row(&found);
     render(&DeliveryPage {
-        shell: Shell::new(&ctx, user.viewer(), &path, "dashboard").await,
+        shell: Shell::new(&ctx, user.viewer(), &path, "").await,
         repo: header,
         section: "hooks",
         saved: false,
