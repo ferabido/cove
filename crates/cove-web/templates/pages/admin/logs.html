@@ -4,10 +4,11 @@
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
 {% include "partials/admin_nav.html" %}
-<section class="box box-body">
-<h2>{{ crate::i18n::t("admin.logs_title") }}</h2>
+<section class="card">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.logs_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.logs_text") }}</p>
-<form class="form" method="get" action="/-/admin/logs" id="log-filter">
+<form class="form-inline filter-bar" method="get" action="/-/admin/logs" id="log-filter">
 <label class="label" for="level">{{ crate::i18n::t("admin.level") }}</label>
 <select class="select" id="level" name="level">
 <option value="info"{% if level == "info" %} selected{% endif %}>info</option>
@@ -27,5 +28,6 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

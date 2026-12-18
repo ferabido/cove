@@ -6,7 +6,8 @@
 {%- if !mail_enabled %}
 <div class="alert alert-info" id="mail-disabled">{{ m::icon("info") }}<div>{{ crate::i18n::t("mail_settings.disabled") }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/user/settings/notifications" id="mail-preferences">
+<form class="card form" method="post" action="/user/settings/notifications" id="mail-preferences">
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <fieldset class="fieldset">
 <label class="check"><input type="checkbox" name="mentions" value="1"{% if mentions %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("mail_settings.mentions") }}</span><span class="hint">{{ crate::i18n::t("mail_settings.mentions_hint") }}</span></span></label>
@@ -14,5 +15,6 @@
 <label class="check"><input type="checkbox" name="watching" value="1"{% if watching %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("mail_settings.watching") }}</span><span class="hint">{{ crate::i18n::t("mail_settings.watching_hint") }}</span></span></label>
 </fieldset>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.save") }}</button></div>
+</div>
 </form>
 {% endblock %}

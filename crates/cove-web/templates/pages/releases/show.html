@@ -11,12 +11,14 @@
 {%- endif %}
 {% include "partials/release.html" %}
 {%- if repo.releases_write %}
-<section class="box box-body" id="upload">
-<h3>{{ crate::i18n::t("releases.upload") }}</h3>
+<section class="card" id="upload">
+<div class="card-h"><h3>{{ crate::i18n::t("releases.upload") }}</h3></div>
+<div class="card-b stack">
 <form class="form" method="post" action="{{ upload_url }}" enctype="multipart/form-data" id="upload-form">
 <div class="field"><input class="input" type="file" name="attachment" required aria-label="{{ crate::i18n::t("releases.upload") }}"></div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("releases.upload_button") }}</button></div>
 </form>
+</div>
 </section>
 {%- endif %}
 <p><a href="{{ list_url }}">{{ m::icon_sm("arrow-left") }}{{ crate::i18n::t("releases.heading") }}</a></p>

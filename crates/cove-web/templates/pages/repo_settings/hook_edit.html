@@ -2,21 +2,26 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("hooks.edit") }}{% endblock %}
 {% block section %}
-<form class="box box-body form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}" id="hook-form">
-<h2>{{ crate::i18n::t("hooks.edit") }}</h2>
+<form class="card form" method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}" id="hook-form">
+<div class="card-h"><h2>{{ crate::i18n::t("hooks.edit") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 {% include "partials/hook_form.html" %}
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button>
 <a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/hooks">{{ crate::i18n::t("rs.back") }}</a></div>
+</div>
 </form>
-<section class="box box-body" id="hook-actions">
+<section class="card" id="hook-actions">
+<div class="card-b stack">
 <div class="cluster">
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/test"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn" type="submit" id="hook-test">{{ crate::i18n::t("hooks.test") }}</button></form>
 <form method="post" action="/{{ repo.owner }}/{{ repo.name }}/settings/hooks/{{ id }}/delete"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="hook-delete">{{ crate::i18n::t("hooks.delete") }}</button></form>
 </div>
+</div>
 </section>
-<section class="box box-body" id="deliveries">
-<h2>{{ crate::i18n::t("hooks.deliveries") }}</h2>
+<section class="card" id="deliveries">
+<div class="card-h"><h2>{{ crate::i18n::t("hooks.deliveries") }}</h2></div>
+<div class="card-b stack">
 {%- if deliveries.is_empty() %}
 <p class="muted" id="deliveries-empty">{{ crate::i18n::t("hooks.deliveries_empty") }}</p>
 {%- else %}
@@ -35,5 +40,6 @@
 </tbody></table></div>
 {%- if let Some(url) = next_url %}<div class="cluster pager"><a class="btn btn-sm" href="{{ url }}" id="next-page">{{ crate::i18n::t("issues.next_page") }}{{ m::icon_sm("arrow-right") }}</a></div>{%- endif %}
 {%- endif %}
+</div>
 </section>
 {% endblock %}

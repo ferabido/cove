@@ -4,7 +4,7 @@
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
 {% include "partials/admin_nav.html" %}
-<form class="form" method="get" action="/-/admin/orgs" id="org-search" role="search">
+<form class="form-inline filter-bar" method="get" action="/-/admin/orgs" id="org-search" role="search">
 <label class="label" for="q">{{ crate::i18n::t("admin.search_name") }}</label>
 <input class="input" id="q" name="q" value="{{ q }}" autocomplete="off">
 <button class="btn" type="submit">{{ crate::i18n::t("admin.search") }}</button>

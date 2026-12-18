@@ -34,7 +34,7 @@ function step(box, info) {
 function status(data) {
   const el = document.getElementById("log-status");
   if (el) {
-    el.className = `run-status status-${data.status}`;
+    el.className = `badge run-status status-${data.status}`;
     el.textContent = data.label;
   }
 }

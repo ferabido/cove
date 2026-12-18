@@ -10,8 +10,9 @@
 {%- if let Some(error) = errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/-/admin/settings" id="settings-form">
-<h2>{{ crate::i18n::t("admin.settings_title") }}</h2>
+<form class="card form" method="post" action="/-/admin/settings" id="settings-form">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.settings_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.settings_text") }}</p>
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <fieldset class="field"><legend class="label">{{ crate::i18n::t("admin.group_access") }}</legend>
@@ -61,9 +62,11 @@
 {%- if let Some(error) = errors.get("mcp_default_toolsets") %}<p class="field-error">{{ m::icon_sm("circle-alert") }}{{ error }}</p>{%- endif %}
 </fieldset>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.save") }}</button></div>
+</div>
 </form>
-<section class="box box-body" id="fixed-settings">
-<h2>{{ crate::i18n::t("admin.fixed_title") }}</h2>
+<section class="card" id="fixed-settings">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.fixed_title") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("admin.fixed_text") }}</p>
 {%- if fixed.is_empty() %}
 <p class="muted" id="fixed-empty">{{ crate::i18n::t("admin.fixed_empty") }}</p>
@@ -76,5 +79,6 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

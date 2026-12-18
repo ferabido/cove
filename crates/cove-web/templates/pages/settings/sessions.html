@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("settings.sessions") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="sessions">
-<h2>{{ crate::i18n::t("settings.sessions") }}</h2>
+<section class="card" id="sessions">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.sessions") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.sessions_text") }}</p>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>{{ crate::i18n::t("settings.session_device") }}</th><th>{{ crate::i18n::t("settings.session_address") }}</th><th>{{ crate::i18n::t("settings.session_signed_in") }}</th><th>{{ crate::i18n::t("settings.session_last_active") }}</th><th></th></tr></thead>
@@ -21,9 +22,11 @@
 {%- if others %}
 <form method="post" action="/user/settings/sessions/revoke-others" class="form-actions"><input type="hidden" name="_csrf" value="{{ shell.csrf }}"><button class="btn btn-danger" type="submit" id="revoke-others">{{ crate::i18n::t("settings.sessions_revoke_others") }}</button></form>
 {%- endif %}
+</div>
 </section>
-<section class="box box-body" id="session-grants">
-<h2>{{ crate::i18n::t("settings.connected") }}</h2>
+<section class="card" id="session-grants">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.connected") }}</h2></div>
+<div class="card-b stack">
 {%- if grants.is_empty() %}
 <p class="muted" id="session-grants-empty">{{ crate::i18n::t("settings.connected_empty") }}</p>
 {%- else %}
@@ -39,5 +42,6 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
 {% endblock %}

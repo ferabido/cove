@@ -2,8 +2,9 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("rs.visibility_confirm_title") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="visibility-confirm">
-<h2>{{ crate::i18n::t("rs.visibility_confirm_title") }}</h2>
+<section class="card" id="visibility-confirm">
+<div class="card-h"><h2>{{ crate::i18n::t("rs.visibility_confirm_title") }}</h2></div>
+<div class="card-b stack">
 <p>{{ crate::i18n::tf2("rs.visibility_change", "from", from, "to", to) }}</p>
 <ul>
 {%- if gains_anonymous %}<li id="gains-anonymous">{{ crate::i18n::t("rs.gains_anonymous") }}</li>{%- endif %}
@@ -21,5 +22,6 @@
 <a class="btn" href="/{{ repo.owner }}/{{ repo.name }}/settings/danger">{{ crate::i18n::t("rs.cancel") }}</a>
 </div>
 </form>
+</div>
 </section>
 {% endblock %}

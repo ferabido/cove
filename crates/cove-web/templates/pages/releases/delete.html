@@ -3,8 +3,9 @@
 {% block title %}{{ crate::i18n::t("releases.delete_heading") }}{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="box box-danger box-body form" id="confirm">
-<h2>{{ crate::i18n::t("releases.delete_heading") }}</h2>
+<div class="card card-danger" id="confirm">
+<div class="card-h"><h2>{{ crate::i18n::t("releases.delete_heading") }}</h2></div>
+<div class="card-b stack">
 <p><strong>{{ title }}</strong> <code>{{ tag }}</code></p>
 <p>{{ crate::i18n::t("releases.delete_text") }}</p>
 <form method="post" action="{{ action }}" class="form">
@@ -15,5 +16,6 @@
 <a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
 </div>
 </form>
+</div>
 </div>
 {% endblock %}

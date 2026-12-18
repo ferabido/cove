@@ -10,8 +10,9 @@
 {%- if let Some(error) = general_error %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<section class="box box-body" id="job-counts">
-<h2>{{ crate::i18n::t("admin.jobs_title") }}</h2>
+<section class="card" id="job-counts">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.jobs_title") }}</h2></div>
+<div class="card-b stack">
 {%- if counts.is_empty() %}
 <p class="muted" id="jobs-none">{{ crate::i18n::t("admin.jobs_none") }}</p>
 {%- else %}
@@ -21,8 +22,9 @@
 {%- endfor %}
 </ul>
 {%- endif %}
+</div>
 </section>
-<form class="form" method="get" action="/-/admin/jobs" id="job-filter">
+<form class="form-inline filter-bar" method="get" action="/-/admin/jobs" id="job-filter">
 <label class="label" for="state">{{ crate::i18n::t("admin.state") }}</label>
 <select class="select" id="state" name="state">
 <option value="">{{ crate::i18n::t("admin.all") }}</option>

@@ -13,7 +13,8 @@
 {%- if generated %}
 <div class="alert alert-success" role="status" id="generated">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("releases.generated") }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="{{ action }}" id="release-form">
+<form class="card form" method="post" action="{{ action }}" id="release-form">
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="tag_name">{{ crate::i18n::t("releases.tag_name") }}<span class="required" aria-hidden="true">*</span></label>
@@ -42,6 +43,7 @@
 <div class="form-actions">
 <button class="btn btn-primary" type="submit" id="submit">{{ submit }}</button>
 <a class="btn" href="{{ cancel_url }}">{{ crate::i18n::t("issues.cancel") }}</a>
+</div>
 </div>
 </form>
 {% endblock %}

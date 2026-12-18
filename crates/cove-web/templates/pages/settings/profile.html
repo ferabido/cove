@@ -1,8 +1,9 @@
 {% extends "layout/settings.html" %}
 {% block title %}{{ crate::i18n::t("settings.profile") }}{% endblock %}
 {% block section %}
-<section class="box box-body" id="avatar-section">
-<h2>{{ crate::i18n::t("settings.avatar") }}</h2>
+<section class="card" id="avatar-section">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.avatar") }}</h2></div>
+<div class="card-b stack">
 <div class="settings-avatar">
 <img class="avatar avatar-lg" id="avatar-image" src="{{ avatar_url }}" width="96" height="96" alt="{{ crate::i18n::tf("settings.avatar_alt", "name", name) }}">
 <div>
@@ -25,9 +26,12 @@
 {%- endif %}
 </div>
 </div>
+</div>
 </section>
-<form class="box box-body form" method="post" action="/user/settings" id="profile-form">
+<form class="card form" method="post" action="/user/settings" id="profile-form">
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+<div class="field-row">
 <div class="field">
 <span class="label">{{ crate::i18n::t("setup.name") }}</span>
 <p id="user-name"><code>{{ name }}</code></p>
@@ -36,6 +40,7 @@
 <label class="label" for="display_name">{{ crate::i18n::t("settings.display_name") }}</label>
 <input class="input" id="display_name" name="display_name" value="{{ display_name }}" autocomplete="name" maxlength="100"{% if errors.display_name.is_some() %} aria-invalid="true" aria-describedby="display_name-error"{% endif %}>
 {%- if let Some(error) = errors.display_name %}<p class="field-error" id="display_name-error">{{ error }}</p>{%- endif %}
+</div>
 </div>
 <div class="field">
 <label class="label" for="biography">{{ crate::i18n::t("settings.biography") }}</label>
@@ -48,5 +53,6 @@
 {%- if let Some(error) = errors.website %}<p class="field-error" id="website-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.save") }}</button></div>
+</div>
 </form>
 {% endblock %}

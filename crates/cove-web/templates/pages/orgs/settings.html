@@ -9,17 +9,22 @@
 {%- if let Some(error) = errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/org/{{ org.name }}/settings" id="org-form">
-<h2>{{ crate::i18n::t("org.settings") }}</h2>
+<form class="card form" method="post" action="/org/{{ org.name }}/settings" id="org-form">
+<div class="card-h"><h2>{{ crate::i18n::t("org.settings") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 {% include "partials/org_fields.html" %}
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("features.save") }}</button></div>
+</div>
 </form>
-<section class="box box-body" id="org-links">
+<section class="card" id="org-links">
+<div class="card-b stack">
 <p><a href="/org/{{ org.name }}/settings/security-log">{{ crate::i18n::t("security_log.nav") }}</a></p>
+</div>
 </section>
-<section class="box box-body" id="org-delete">
-<h2>{{ crate::i18n::t("org.delete") }}</h2>
+<section class="card" id="org-delete">
+<div class="card-h"><h2>{{ crate::i18n::t("org.delete") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("org.delete_text") }}</p>
 {%- if let Some(error) = delete_error %}<div class="alert alert-danger" role="alert" id="delete-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>{%- endif %}
 <form class="form" method="post" action="/org/{{ org.name }}/settings/delete" id="delete-form">
@@ -28,5 +33,6 @@
 <input class="input" id="o-confirm" name="confirm" autocomplete="off" required></div>
 <div class="form-actions"><button class="btn btn-danger" type="submit">{{ crate::i18n::t("org.delete_button") }}</button></div>
 </form>
+</div>
 </section>
 {% endblock %}

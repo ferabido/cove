@@ -1,0 +1,463 @@
+/* Settings, administration, packages, releases (redesign phase 2).
+   Pattern: a `.card` with a `.card-h` title and a `.card-b.stack` body; forms are `<form class="card form">`. */
+
+/* Card parts ------------------------------------------------------------------------------------ */
+.card-h > h2,
+.card-h > h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.card-h > .grow {
+  flex: 1 1 0;
+}
+
+.card.form {
+  gap: 0;
+}
+
+.card-b.stack {
+  gap: var(--s4);
+}
+
+.card-b > p,
+.card-b > h3,
+.card-b > ul:not(.list) {
+  margin: 0;
+}
+
+.card-b h3 {
+  font-size: var(--fs-md);
+}
+
+/* The primary action of a card form sits at the end of the row. */
+.card.form .card-b > .form-actions,
+.card-b > .form-actions {
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+/* Nested forms inside a card are separated from the content above by a rule. */
+.card-b > * + form.form,
+.card-b > * + .form {
+  padding-top: var(--s5);
+  border-top: 1px solid var(--line);
+}
+
+.card-danger {
+  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+}
+
+.card-danger > .card-h > h2,
+.card-danger > .card-h > h3 {
+  color: var(--err);
+}
+
+/* Two controls side by side (they stack on a phone). */
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  align-items: flex-start;
+}
+
+.field-row > .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* A setting: text on the left, the control or button on the right (danger zone, switches). */
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.setting > .setting-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.setting > .setting-text > p {
+  margin: 0;
+}
+
+.setting > .setting-text > .hint {
+  margin-top: 2px;
+}
+
+.setting + .setting {
+  padding-top: var(--s5);
+  border-top: 1px solid var(--line);
+}
+
+.setting form {
+  margin: 0;
+}
+
+/* Tables and lists inside a card reach the card edges. */
+.card-b > .table-wrap,
+.card-b > .list {
+  margin-inline: -20px;
+  border-inline: 0;
+  border-radius: 0;
+}
+
+.card-b > .table-wrap:last-child,
+.card-b > .list:last-child {
+  margin-bottom: -20px;
+  border-bottom: 0;
+}
+
+.card-b > .table-wrap:first-child,
+.card-b > .list:first-child {
+  margin-top: -20px;
+  border-top: 0;
+}
+
+.card-b > .table-wrap {
+  border-width: 1px 0;
+}
+
+.card-b > .table-wrap:first-child {
+  border-top-width: 0;
+}
+
+.card-b > .table-wrap:last-child {
+  border-bottom-width: 0;
+}
+
+/* A card without padding: only a table or a list inside. */
+.card > .table-wrap,
+.card > .list {
+  border: 0;
+  border-radius: 0;
+}
+
+.table td form,
+.list form {
+  margin: 0;
+}
+
+.table td .form-inline {
+  margin: 0 0 var(--s2);
+}
+
+.table .actions,
+.table td.actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.table td.actions form {
+  display: inline-block;
+}
+
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.list-actions form {
+  margin: 0;
+}
+
+/* A filter bar above a list or table. */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.filter-bar .field {
+  flex: 0 1 200px;
+}
+
+form.form-inline.filter-bar {
+  margin: 0;
+}
+
+.filter-bar > label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.filter-bar .select,
+.filter-bar .input {
+  width: auto;
+  min-width: 140px;
+}
+
+/* Key facts of the administration dashboard. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+
+.facts > div {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-alt);
+  min-width: 0;
+}
+
+.facts dt {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Definition list as rows (a user, a repository, a package version). */
+.kv {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) 1fr;
+  gap: var(--s2) var(--s5);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.kv dt {
+  color: var(--text-3);
+}
+
+.kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.page-header > .head-actions {
+  margin-inline-start: auto;
+}
+
+.card .code-block,
+.card-b > pre {
+  margin: 0;
+}
+
+.secret-once {
+  word-break: break-all;
+}
+
+/* A line with a status dot and a label, used for 2FA state and similar. */
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+@media (max-width: 720px) {
+  .card-b > .table-wrap,
+  .card-b > .list {
+    margin-inline: -20px;
+  }
+  .setting > .setting-text {
+    flex-basis: 100%;
+  }
+  .card.form .card-b > .form-actions,
+  .card-b > .form-actions {
+    justify-content: stretch;
+  }
+}
+
+.card-b form.form > .form-actions {
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+/* Plain checkbox with its text (35 uses in the forms of this area). */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--rust-2);
+  cursor: pointer;
+}
+
+.sub-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-alt);
+}
+
+.sub-box > p {
+  margin: 0;
+}
+
+.alert-text {
+  color: var(--err);
+}
+
+.hook-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--s2) var(--s4);
+  margin-top: var(--s3);
+}
+
+/* Fieldsets of a form card: a titled group, separated by a rule. */
+.card-b fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--s3);
+}
+
+
+
+.card-b fieldset.field > legend {
+  width: 100%;
+  padding: 0 0 var(--s2);
+  margin-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.card-b > .page-note {
+  margin: 0;
+}
+
+.release-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+
+.release-files-title {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.card-b > .markdown + h3 {
+  margin-top: var(--s2);
+}
+
+.settings-avatar > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+#admin-nav {
+  margin-bottom: var(--s5);
+}
+
+.card-b > h2,
+.card-b > h3,
+.card-b > h4 {
+  margin: 0;
+}
+
+#release-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+
+.release .markdown {
+  margin: 0;
+}
+
+.release .release-files {
+  margin-top: 0;
+}
+
+.app-main > .card,
+.app-main > .box {
+  margin-bottom: var(--s5);
+}
+
+.release .card-b {
+  gap: var(--s3);
+}
+
+input[type="file"].input {
+  padding: 6px;
+  cursor: pointer;
+}
+
+input[type="file"].input::file-selector-button {
+  margin-inline-end: var(--s3);
+  padding: 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: 600 var(--fs-xs) / 1.4 var(--sans);
+  cursor: pointer;
+}
+
+.filter-bar {
+  margin-block: var(--s4);
+}
+
+#users-batch,
+#repos-batch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+#users-batch .form-actions,
+#repos-batch .form-actions {
+  align-items: center;
+  padding: 0;
+}
+
+#users-batch .form-actions .select,
+#repos-batch .form-actions .select {
+  width: auto;
+  min-width: 140px;
+}

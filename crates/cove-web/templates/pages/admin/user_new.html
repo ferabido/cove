@@ -4,8 +4,9 @@
 {% block page %}
 <div class="page-header"><h1>{{ crate::i18n::t("admin.title") }}</h1></div>
 {% include "partials/admin_nav.html" %}
-<form class="box box-body form" method="post" action="/-/admin/users" id="user-form">
-<h2>{{ crate::i18n::t("admin.user_new") }}</h2>
+<form class="card form" method="post" action="/-/admin/users" id="user-form">
+<div class="card-h"><h2>{{ crate::i18n::t("admin.user_new") }}</h2></div>
+<div class="card-b stack">
 {%- if let Some(error) = errors.general %}
 <div class="alert alert-danger" role="alert" id="form-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
@@ -26,5 +27,6 @@
 <label class="checkbox"><input type="checkbox" name="is_admin" value="1"{% if fields.is_admin %} checked{% endif %}> {{ crate::i18n::t("admin.administrator") }}</label>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("admin.create") }}</button>
 <a class="btn" href="/-/admin/users">{{ crate::i18n::t("admin.cancel") }}</a></div>
+</div>
 </form>
 {% endblock %}

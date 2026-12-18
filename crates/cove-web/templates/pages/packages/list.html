@@ -2,8 +2,8 @@
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::tf("packages.title", "owner", owner.as_str()) }}{% endblock %}
 {% block page %}
-<h1>{{ crate::i18n::t("packages.heading") }}</h1>
-<p class="muted"><a href="/{{ owner }}">{{ owner }}</a></p>
+<div class="page-header"><div><h1 class="h1">{{ crate::i18n::t("packages.heading") }}</h1>
+<p class="meta"><a href="/{{ owner }}">{{ owner }}</a></p></div></div>
 <section class="box" id="packages">
 {%- if rows.is_empty() %}
 <div class="empty" id="empty"><h3>{{ crate::i18n::t("packages.empty") }}</h3></div>

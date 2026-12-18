@@ -5,8 +5,9 @@
 {%- if let Some(token) = new_token %}
 <div class="alert alert-success" role="status" id="new-token-box">{{ m::icon("circle-check") }}<div><p>{{ crate::i18n::t("settings.token_created") }}</p><p><code id="new-token">{{ token }}</code></p></div></div>
 {%- endif %}
-<section class="box box-body" id="tokens">
-<h2>{{ crate::i18n::t("settings.tokens") }}</h2>
+<section class="card" id="tokens">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.tokens") }}</h2></div>
+<div class="card-b stack">
 {%- if tokens.is_empty() %}
 <p class="muted" id="tokens-empty">{{ crate::i18n::t("settings.tokens_empty") }}</p>
 {%- else %}
@@ -24,9 +25,11 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
-<form class="box box-body form" method="post" action="/user/settings/applications" id="token-form">
-<h2>{{ crate::i18n::t("settings.token_new") }}</h2>
+<form class="card form" method="post" action="/user/settings/applications" id="token-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.token_new") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="token-name">{{ crate::i18n::t("settings.token_name") }}</label>
@@ -58,6 +61,7 @@
 {%- if let Some(error) = errors.expires %}<p class="field-error" id="token-expires-error">{{ error }}</p>{%- endif %}
 </div>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.token_create") }}</button></div>
+</div>
 </form>
 {%- if let Some(created) = new_secret %}
 <div class="alert alert-success" role="status" id="new-secret-box">{{ m::icon("circle-check") }}<div><p>{{ crate::i18n::tf("settings.app_created", "name", created.name) }}</p>
@@ -66,8 +70,9 @@
 <p>{{ crate::i18n::t("settings.app_secret_once") }}</p><p><code id="new-client-secret">{{ secret }}</code></p>
 {%- endif %}</div></div>
 {%- endif %}
-<section class="box box-body" id="connected-applications">
-<h2>{{ crate::i18n::t("settings.connected") }}</h2>
+<section class="card" id="connected-applications">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.connected") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.connected_text") }}</p>
 {%- if grants.is_empty() %}
 <p class="muted" id="grants-empty">{{ crate::i18n::t("settings.connected_empty") }}</p>
@@ -85,9 +90,11 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
-<section class="box box-body" id="oauth-applications">
-<h2>{{ crate::i18n::t("settings.apps") }}</h2>
+<section class="card" id="oauth-applications">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.apps") }}</h2></div>
+<div class="card-b stack">
 <p class="muted">{{ crate::i18n::t("settings.apps_text") }}</p>
 {%- if apps.is_empty() %}
 <p class="muted" id="apps-empty">{{ crate::i18n::t("settings.apps_empty") }}</p>
@@ -104,9 +111,11 @@
 {%- endfor %}
 </tbody></table></div>
 {%- endif %}
+</div>
 </section>
-<form class="box box-body form" method="post" action="/user/settings/applications/oauth" id="app-form">
-<h2>{{ crate::i18n::t("settings.app_new") }}</h2>
+<form class="card form" method="post" action="/user/settings/applications/oauth" id="app-form">
+<div class="card-h"><h2>{{ crate::i18n::t("settings.app_new") }}</h2></div>
+<div class="card-b stack">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <div class="field">
 <label class="label" for="app-name">{{ crate::i18n::t("settings.app_name") }}</label>
@@ -121,5 +130,6 @@
 </div>
 <label class="check"><input type="checkbox" name="confidential" value="1"{% if app_form.confidential %} checked{% endif %}><span class="check-text"><span>{{ crate::i18n::t("settings.app_confidential_check") }}</span></span></label>
 <div class="form-actions"><button class="btn btn-primary" type="submit">{{ crate::i18n::t("settings.app_create") }}</button></div>
+</div>
 </form>
 {% endblock %}
