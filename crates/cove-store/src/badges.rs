@@ -1,7 +1,7 @@
 //! The `user_badges` table (migration `0196_user_badges.sql`): the badges administrators award.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -23,7 +23,7 @@ pub struct BadgeRow {
 
 /// The badges of a user, oldest first.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<Vec<BadgeRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -36,7 +36,7 @@ pub async fn list<'e>(
 
 /// How many badges a user has.
 pub async fn count<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
 ) -> Result<i64, StoreError> {
     Ok(

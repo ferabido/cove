@@ -1,7 +1,7 @@
 //! The `user_blocks` table (migration `0195_user_blocks.sql`): who blocks whom.
 
 use sqlx::Executor;
-use sqlx::sqlite::Sqlite;
+use crate::db::Db;
 
 use crate::error::StoreError;
 use crate::ids::UserId;
@@ -41,7 +41,7 @@ pub async fn delete(tx: &mut WriteTx, blocker: UserId, blocked: UserId) -> Resul
 
 /// Whether `blocker` blocks `blocked`.
 pub async fn is_blocked<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     blocker: UserId,
     blocked: UserId,
 ) -> Result<bool, StoreError> {
@@ -71,12 +71,12 @@ pub struct BlockRow {
 
 /// The users `blocker` blocks, newest first; a page starts after `(time, user id)` of the last row.
 pub async fn list<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     blocker: UserId,
     after: Option<(Timestamp, i64)>,
     limit: u32,
 ) -> Result<Vec<BlockRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT u.id AS user_id, u.name, u.display_name, b.note, b.created_at \
          FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ",
     );

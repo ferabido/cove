@@ -3,7 +3,8 @@
 //! tracked time across a repository, the teams of a repository and the pull request that merged a commit.
 //! The rules are in `cove_core`; this module finds and removes rows.
 
-use sqlx::sqlite::Sqlite;
+use crate::flag::Flag;
+use crate::db::Db;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;
@@ -67,10 +68,10 @@ pub struct ListRepoComments {
 
 /// The comments of a repository's issues and pull requests, oldest first (by id).
 pub async fn list_repository_comments<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListRepoComments,
 ) -> Result<Vec<RepoCommentRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(COMMENT_COLUMNS);
+    let mut query = QueryBuilder::<Db>::new(COMMENT_COLUMNS);
     query.push_bind(filter.repository_id);
     match (filter.issues, filter.pulls) {
         (true, true) => {}
@@ -101,11 +102,11 @@ pub async fn list_repository_comments<'e>(
 
 /// The comment `id` of a repository, whatever its issue.
 pub async fn get_repository_comment<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     id: TimelineId,
 ) -> Result<Option<RepoCommentRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(COMMENT_COLUMNS);
+    let mut query = QueryBuilder::<Db>::new(COMMENT_COLUMNS);
     query.push_bind(repo).push(" AND t.id = ").push_bind(id);
     Ok(query.build_query_as().fetch_optional(executor).await?)
 }
@@ -139,6 +140,7 @@ pub struct PersonRow {
     /// The display name.
     pub display_name: String,
     /// Administrator of the instance.
+    #[sqlx(try_from = "Flag")]
     pub is_admin: bool,
     /// `active` or `disabled`.
     pub state: String,
@@ -146,12 +148,12 @@ pub struct PersonRow {
 
 /// The users who follow an issue (a subscription that is on), in id order after `after`.
 pub async fn issue_subscribers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     issue: IssueId,
     after: Option<UserId>,
     limit: u32,
 ) -> Result<Vec<PersonRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.state FROM issue_subscriptions s \
          JOIN users u ON u.id = s.user_id WHERE s.subscribed = 1 AND s.issue_id = ",
     );
@@ -165,12 +167,12 @@ pub async fn issue_subscribers<'e>(
 
 /// The users who watch everything of a repository (level `all`), in id order after `after`.
 pub async fn repository_subscribers<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     after: Option<UserId>,
     limit: u32,
 ) -> Result<Vec<PersonRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.state FROM repository_watches w \
          JOIN users u ON u.id = w.user_id WHERE w.level = 'all' AND w.repository_id = ",
     );
@@ -186,14 +188,14 @@ pub async fn repository_subscribers<'e>(
 /// and the members of the teams of `organization` that cover it; in id order after `after`. Whether they
 /// may write is for the caller to decide.
 pub async fn access_candidates<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     owner: Option<UserId>,
     organization: Option<UserId>,
     after: Option<UserId>,
     limit: u32,
 ) -> Result<Vec<PersonRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.state FROM users u WHERE u.id IN (\
          SELECT c.user_id FROM repository_collaborators c WHERE c.repository_id = ",
     );
@@ -266,10 +268,10 @@ pub struct ListRepoTimes {
 
 /// The tracked time of a repository's issues, newest first.
 pub async fn list_repository_times<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     filter: &ListRepoTimes,
 ) -> Result<Vec<RepoTimeRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT t.id, t.issue_id, i.number, t.user_id, u.name AS user_name, \
          u.display_name AS user_display_name, t.seconds, t.created_at FROM issue_tracked_times t \
          JOIN issues i ON i.id = t.issue_id LEFT JOIN users u ON u.id = t.user_id \
@@ -300,14 +302,14 @@ pub async fn list_repository_times<'e>(
 /// The teams of `organization` that cover a repository (every repository, or listed), by lowercase name
 /// after `after`.
 pub async fn repository_team_ids<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     organization: UserId,
     after: Option<&str>,
     limit: u32,
 ) -> Result<Vec<(TeamId, String)>, StoreError> {
     let mut query =
-        QueryBuilder::<Sqlite>::new("SELECT t.id, t.lower_name FROM teams t WHERE t.organization_id = ");
+        QueryBuilder::<Db>::new("SELECT t.id, t.lower_name FROM teams t WHERE t.organization_id = ");
     query
         .push_bind(organization)
         .push(
@@ -330,7 +332,7 @@ pub async fn repository_team_ids<'e>(
 
 /// The number of the pull request of `repo` whose merge produced `commit`.
 pub async fn pull_number_by_merge_commit<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
     commit: &str,
 ) -> Result<Option<i64>, StoreError> {
@@ -383,7 +385,7 @@ pub struct RepoAvatarRow {
 
 /// The avatar of a repository, if it has one.
 pub async fn get_repository_avatar<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<RepoAvatarRow>, StoreError> {
     Ok(sqlx::query_as(
@@ -396,7 +398,7 @@ pub async fn get_repository_avatar<'e>(
 
 /// When the avatar was uploaded; `None` without one. Does not load the picture.
 pub async fn repository_avatar_version<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     repo: RepoId,
 ) -> Result<Option<Timestamp>, StoreError> {
     Ok(

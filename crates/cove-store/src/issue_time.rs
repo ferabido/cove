@@ -240,14 +240,14 @@ pub struct UserTimeRow {
 /// The time `user` entered on any issue, newest first, after the entry `before` (the cursor), between
 /// `since` (inclusive) and `until` (exclusive); at most `limit`.
 pub async fn list_times_of_user<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     since: Option<Timestamp>,
     until: Option<Timestamp>,
     before: Option<TimeEntryId>,
     limit: u32,
 ) -> Result<Vec<UserTimeRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(
+    let mut query = QueryBuilder::<Db>::new(
         "SELECT t.id, t.issue_id, t.seconds, t.created_at, i.repository_id, i.number \
          FROM issue_tracked_times t JOIN issues i ON i.id = t.issue_id WHERE t.user_id = ",
     );
