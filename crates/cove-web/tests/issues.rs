@@ -220,11 +220,8 @@ async fn the_issue_list_filters_sorts_and_pages_with_everything_in_the_url() {
         .assert_exists("link[href^='/-/labels.css?c=']");
     let css = client.get("/-/labels.css?c=ff0000&c=ffff00").await;
     css.assert_status(200);
-    assert!(
-        css.text()
-            .contains(".lc-ff0000{background:#ff0000;border-color:#ff0000;color:#000000}")
-    );
-    assert!(css.text().contains(".lc-ffff00{") && css.text().contains("color:#000000"));
+    assert!(css.text().contains(".lc-ff0000{--c:#ff0000}"));
+    assert!(css.text().contains(".lc-ffff00{--c:#ffff00}"));
     client.get("/-/labels.css?c=zzz").await.assert_status(400);
 
     // Filters: labels, milestone, assignee, author, mentioned, text, state, sort.

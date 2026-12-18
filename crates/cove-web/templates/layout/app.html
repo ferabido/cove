@@ -9,26 +9,29 @@
 {% block header_nav %}
 {%- if !shell.minimal %}
 {%- if shell.user.is_some() %}
-<nav class="app-nav" aria-label="{{ crate::i18n::t("app.nav_main") }}">
-<a href="/"{% if shell.active == "dashboard" %} aria-current="page"{% endif %}>{{ m::icon("house") }}{{ crate::i18n::t("app.nav_dashboard") }}</a>
-<a href="/issues"{% if shell.active == "issues" %} aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("app.nav_issues") }}</a>
-<a href="/pulls"{% if shell.active == "pulls" %} aria-current="page"{% endif %}>{{ m::icon("git-pull-request") }}{{ crate::i18n::t("app.nav_pulls") }}</a>
+<nav class="nav" aria-label="{{ crate::i18n::t("app.nav_main") }}">
+<a href="/"{% if shell.active == "dashboard" %} class="on" aria-current="page"{% endif %}>{{ m::icon("house") }}{{ crate::i18n::t("app.nav_dashboard") }}</a>
+<a href="/issues"{% if shell.active == "issues" %} class="on" aria-current="page"{% endif %}>{{ m::icon("circle-dot") }}{{ crate::i18n::t("app.nav_issues") }}</a>
+<a href="/pulls"{% if shell.active == "pulls" %} class="on" aria-current="page"{% endif %}>{{ m::icon("git-pull-request") }}{{ crate::i18n::t("app.nav_pulls") }}</a>
+<a href="/explore"{% if shell.active == "explore" %} class="on" aria-current="page"{% endif %}>{{ m::icon("globe") }}{{ crate::i18n::t("explore.title") }}</a>
 </nav>
 {%- else %}
-<span class="app-nav"></span>
+<nav class="nav" aria-label="{{ crate::i18n::t("app.nav_main") }}">
+<a href="/explore"{% if shell.active == "explore" %} class="on" aria-current="page"{% endif %}>{{ m::icon("globe") }}{{ crate::i18n::t("explore.title") }}</a>
+</nav>
 {%- endif %}
-<div class="app-header-actions">
-<form class="app-search input-search" action="/search" method="get" role="search">{{ m::icon("search") }}<input class="input" type="search" name="q" id="header-search" placeholder="{{ crate::i18n::t("app.search") }}" aria-label="{{ crate::i18n::t("app.search") }}" maxlength="200"></form>
+<span class="grow"></span>
+<form class="search" action="/search" method="get" role="search">{{ m::icon("search") }}<input type="search" name="q" id="header-search" placeholder="{{ crate::i18n::t("app.search") }}" aria-label="{{ crate::i18n::t("app.search") }}" maxlength="200"><span class="kbd hide-sm" aria-hidden="true">Ctrl K</span></form>
 {%- if let Some(user) = shell.user %}
-<a class="btn btn-ghost btn-sm notification-link" id="notifications-link" href="/notifications"{% if shell.active == "notifications" %} aria-current="page"{% endif %} aria-label="{% if shell.unread > 0 %}{{ crate::i18n::tn("app.nav_notifications_unread", shell.unread) }}{% else %}{{ crate::i18n::t("app.nav_notifications") }}{% endif %}">{{ m::icon("bell") }}{% if shell.unread > 0 %}<span class="counter" id="notifications-count">{{ shell.unread }}</span>{% endif %}</a>
+<a class="iconbtn notification-link" id="notifications-link" href="/notifications"{% if shell.active == "notifications" %} aria-current="page"{% endif %} aria-label="{% if shell.unread > 0 %}{{ crate::i18n::tn("app.nav_notifications_unread", shell.unread) }}{% else %}{{ crate::i18n::t("app.nav_notifications") }}{% endif %}">{{ m::icon("bell") }}{% if shell.unread > 0 %}<span class="counter" id="notifications-count">{{ shell.unread }}</span>{% endif %}</a>
 <details class="menu">
-<summary class="btn btn-ghost btn-sm" aria-label="{{ crate::i18n::t("app.nav_create") }}">{{ m::icon("plus") }}{{ m::icon_sm("chevron-down") }}</summary>
+<summary class="iconbtn" aria-label="{{ crate::i18n::t("app.nav_create") }}">{{ m::icon("plus") }}</summary>
 <div class="menu-panel">
 <a class="menu-item" href="/repo/new">{{ m::icon("book-marked") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
 </div>
 </details>
 <details class="menu">
-<summary class="btn btn-ghost btn-icon" aria-label="{{ crate::i18n::t("app.nav_user_menu") }}"><span class="avatar avatar-sm">{{ user.initial }}</span></summary>
+<summary class="iconbtn" aria-label="{{ crate::i18n::t("app.nav_user_menu") }}"><span class="hex">{{ user.initial }}</span></summary>
 <div class="menu-panel">
 <div class="menu-header">{{ crate::i18n::t("app.nav_signed_in_as") }} <strong>{{ user.name }}</strong></div>
 <hr class="menu-separator">
@@ -45,21 +48,18 @@
 {%- else %}
 <a class="btn btn-primary btn-sm" href="{{ shell.sign_in_url }}">{{ m::icon("log-in") }}{{ crate::i18n::t("app.sign_in") }}</a>
 {%- endif %}
-</div>
 {%- endif %}
 {% endblock %}
 
 {% block content %}
-<div class="container app-main{% if shell.narrow %} container-narrow{% endif %}">
+<div class="wrap app-main{% if shell.narrow %} container-narrow{% endif %}">
 {% block page %}{% endblock %}
 </div>
 {%- if !shell.minimal %}
 <dialog id="palette" class="palette" aria-label="{{ crate::i18n::t("palette.title") }}" data-endpoint="/-/palette" data-none="{{ crate::i18n::t("palette.none") }}">
-<form method="dialog" class="palette-form" role="search">
-<input class="input palette-input" id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="{{ crate::i18n::t("palette.placeholder") }}" aria-label="{{ crate::i18n::t("palette.placeholder") }}" maxlength="100">
-</form>
+<form method="dialog" class="palette-form" role="search">{{ m::icon("search") }}<input class="palette-input" id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="{{ crate::i18n::t("palette.placeholder") }}" aria-label="{{ crate::i18n::t("palette.placeholder") }}" maxlength="100"><span class="kbd" aria-hidden="true">Esc</span></form>
 <ul class="palette-list" id="palette-list" role="listbox" aria-label="{{ crate::i18n::t("palette.results") }}"></ul>
-<p class="palette-hint muted">{{ crate::i18n::t("palette.hint") }}</p>
+<p class="palette-hint">{{ crate::i18n::t("palette.hint") }}</p>
 <ul id="palette-actions" hidden>
 <li><a href="/search" data-kind="action">{{ crate::i18n::t("palette.action_search") }}</a></li>
 {%- if shell.user.is_some() %}
@@ -99,4 +99,13 @@
 <form method="dialog"><button class="btn" type="submit" id="shortcuts-close">{{ crate::i18n::t("palette.close") }}</button></form>
 </dialog>
 {%- endif %}
+{% endblock %}
+
+{% block footer %}
+<footer class="app-footer">
+<div class="wrap app-footer-inner">
+<span class="mono">{{ shell.instance_name }}</span>
+<span class="cluster"><a href="/search">{{ m::icon_sm("search") }} {{ crate::i18n::t("app.search") }}</a><a href="/explore">{{ m::icon_sm("globe") }} {{ crate::i18n::t("explore.title") }}</a></span>
+</div>
+</footer>
 {% endblock %}

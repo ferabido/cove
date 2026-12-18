@@ -211,8 +211,8 @@ fn gallery_shows_both_themes_and_uses_the_styles() {
     );
     // Every component class of the issue appears in the gallery.
     for class in [
-        "app-header",
-        "app-nav",
+        "topbar",
+        "nav",
         "app-footer",
         "btn",
         "input",
@@ -241,31 +241,33 @@ fn gallery_shows_both_themes_and_uses_the_styles() {
     }
 }
 
-/// `--name: light-dark(#rrggbb, #rrggbb)` pairs of tokens.css.
+/// The design tokens of tokens.css as `(name, [light, dark])` luminances: the dark values come from the
+/// `:root` block, the light ones from the `prefers-color-scheme: light` block.
 fn colour_tokens() -> Vec<(String, [f64; 2])> {
     let tokens = strip_comments(&read("css/tokens.css"));
-    let mut out = Vec::new();
-    for line in tokens.lines() {
-        let line = line.trim();
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
-        let Some(args) = value
-            .trim()
-            .strip_prefix("light-dark(")
-            .and_then(|v| v.strip_suffix(");"))
-        else {
-            continue;
-        };
-        let Some((light, dark)) = args.split_once(',') else {
-            continue;
-        };
-        let (light, dark) = (light.trim(), dark.trim());
-        if light.starts_with('#') && dark.starts_with('#') {
-            out.push((name.trim().to_owned(), [luminance(light), luminance(dark)]));
-        }
-    }
-    out
+    let dark_start = tokens.find(":root {").expect(":root block");
+    let dark_end = dark_start + tokens[dark_start..].find("\n}").expect("end of :root");
+    let light_start = tokens.find("@media (prefers-color-scheme: light)").expect("light block");
+    let light_end = light_start + tokens[light_start..].find("\n  }\n}").expect("end of light block");
+    let parse = |block: &str| -> Vec<(String, f64)> {
+        block
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.trim().split_once(':')?;
+                let value = value.trim().strip_suffix(';')?;
+                (name.starts_with("--") && value.len() == 7 && value.starts_with('#'))
+                    .then(|| (name.to_owned(), luminance(value)))
+            })
+            .collect()
+    };
+    let dark = parse(&tokens[dark_start..dark_end]);
+    let light = parse(&tokens[light_start..light_end]);
+    dark.into_iter()
+        .map(|(name, d)| {
+            let l = light.iter().find(|(n, _)| *n == name).map_or(d, |(_, l)| *l);
+            (name, [l, d])
+        })
+        .collect()
 }
 
 fn luminance(hex: &str) -> f64 {
@@ -287,50 +289,25 @@ fn colour_pairs_meet_wcag_aa_in_both_themes() {
     let get = |name: &str| {
         tokens
             .iter()
-            .find(|(n, _)| n == &format!("--color-{name}"))
-            .unwrap_or_else(|| panic!("--color-{name} is a light-dark() hex pair"))
+            .find(|(n, _)| n == &format!("--{name}"))
+            .unwrap_or_else(|| panic!("--{name} is a hex colour token"))
             .1
     };
-    // Text: 4.5:1. Non-text (focus ring, input borders, state fills next to text): 3:1.
+    // Text: 4.5:1. Non-text (focus ring): 3:1.
     let mut pairs: Vec<(&str, &str, f64)> = Vec::new();
-    for fg in [
-        "text",
-        "text-muted",
-        "text-subtle",
-        "accent-text",
-        "success-text",
-        "warning-text",
-        "danger-text",
-    ] {
-        for bg in ["canvas", "surface", "surface-raised", "inset", "hover"] {
+    for fg in ["text", "text-2", "text-3", "accent-text", "ok", "warn", "err", "merged"] {
+        for bg in ["bg", "bg-alt", "panel", "panel-2"] {
             pairs.push((fg, bg, 4.5));
         }
     }
     pairs.extend([
-        ("accent-fg", "accent", 4.5),
-        ("accent-fg", "accent-hover", 4.5),
-        ("danger-fg", "danger", 4.5),
-        ("danger-fg", "danger-hover", 4.5),
-        ("accent-text", "accent-soft", 4.5),
-        ("success-text", "success-soft", 4.5),
-        ("warning-text", "warning-soft", 4.5),
-        ("danger-text", "danger-soft", 4.5),
-        ("done", "done-soft", 4.5),
-        ("done", "surface", 4.5),
-        ("text", "selected", 4.5),
-        ("text", "code-bg", 4.5),
-        ("text", "code-inline-bg", 4.5),
-        ("text", "accent-soft", 4.5),
-        ("text", "success-soft", 4.5),
-        ("text", "warning-soft", 4.5),
-        ("text", "danger-soft", 4.5),
-        ("focus", "surface", 3.0),
-        ("focus", "canvas", 3.0),
-        ("border-input", "surface", 3.0),
-        ("accent", "surface", 3.0),
-        ("success", "surface", 3.0),
-        ("warning", "surface", 3.0),
-        ("danger", "surface", 3.0),
+        ("syn-k", "bg", 4.5),
+        ("syn-s", "bg", 4.5),
+        ("syn-c", "bg", 4.5),
+        ("syn-f", "bg", 4.5),
+        ("syn-n", "bg", 4.5),
+        ("focus", "bg", 3.0),
+        ("focus", "panel", 3.0),
     ]);
     let mut failures = Vec::new();
     for (fg, bg, min) in pairs {

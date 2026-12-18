@@ -162,7 +162,6 @@ struct TreePage {
     repo: RepoHeader,
     code: CodeHeader,
     title: String,
-    home: bool,
     latest: Option<LatestCommit>,
     /// The history of this directory (E07.20).
     history_url: String,
@@ -341,7 +340,6 @@ async fn directory_page(
         repo: target.header.clone(),
         code,
         title,
-        home: params.home,
         latest,
         history_url: target.commits_url(&target.path),
         entries,

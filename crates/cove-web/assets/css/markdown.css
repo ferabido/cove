@@ -211,3 +211,15 @@
 .md-toc :is(.md-toc-level-4, .md-toc-level-5, .md-toc-level-6) {
   padding-inline-start: var(--space-10);
 }
+
+/* Wide tables scroll inside the text column instead of squeezing their cells. */
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown td,
+.markdown th {
+  min-width: 4.5em;
+}
