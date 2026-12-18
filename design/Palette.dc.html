@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command palette</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="position: relative; min-height: 100vh">
+<div aria-hidden="true" style="pointer-events: none">
+<dc-import name="Dashboard" theme="{{themeName}}" hint-size="100%,900px"></dc-import>
+</div>
+<div style="position: absolute; inset: 0; background: rgba(8,6,5,.72); display: flex; justify-content: center; align-items: flex-start; padding: 120px 16px 0">
+<div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+<div class="row" style="padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: nowrap; gap: 12px">
+<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--accent-text)"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<label for="pq" style="position: absolute; left: -9999px">Search or run a command</label>
+<input id="pq" class="grow" value="iss" style="border: 0; background: transparent; color: var(--text); font: 16px/1.5 var(--sans); outline: none; min-width: 0">
+<span class="kbd">Esc</span>
+</div>
+<div style="padding: 8px 0">
+<p class="seg-h" style="padding: 8px 16px">Issues</p>
+<a class="opt on" href="Issue.dc.html" style="text-decoration: none"><span class="badge open">Open</span><span class="grow title">Add --since and --until time filters</span><span class="meta mono">northwind/lantern#2</span><span class="kbd">↵</span></a>
+<p class="seg-h" style="padding: 12px 16px 8px">Go to</p>
+<a class="opt" href="IssueList.dc.html" style="text-decoration: none"><span class="pill">Page</span><span class="grow">Your issues</span><span class="kbd">G</span><span class="kbd">I</span></a>
+<p class="seg-h" style="padding: 12px 16px 8px">Commands</p>
+<a class="opt" href="#" style="text-decoration: none"><span class="pill">Action</span><span class="grow">New issue…</span></a>
+</div>
+<div class="row" style="padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg-alt); gap: 16px; font-size: 12px; color: var(--text-3)">
+<span><span class="kbd">↑</span> <span class="kbd">↓</span> choose</span>
+<span><span class="kbd">↵</span> open</span>
+<span><span class="kbd">Esc</span> close</span>
+<span class="grow"></span>
+<span><span class="kbd">?</span> all shortcuts</span>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

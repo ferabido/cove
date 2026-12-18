@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rgit-cove · Tokens and logo</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.ct td,.ct th{font-family:var(--mono);font-size:12px}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding: 64px 0 72px">
+<div class="wrap stack" style="gap: 56px">
+
+<section class="split" style="align-items: center">
+<div class="main stack" style="gap: 16px">
+<p class="eyebrow">rgit-cove · design foundations</p>
+<h1 style="font: 700 40px/1.15 var(--sans); letter-spacing: -.02em">A sheltered harbour<br>for your code</h1>
+<p class="dim" style="max-width: 520px; font-size: 16px">Sister product of rgit: the same dark, warm rust. The mark keeps the small <span class="mono">r</span> as a commit branch with a hex nut at its tip and sets it inside the arc of a bay.</p>
+<p class="meta" style="max-width: 520px">All values live in <span class="mono">cove.css</span> as custom properties. System fonts only, no web fonts, no build step.</p>
+</div>
+<div class="side row" style="flex: 1 1 420px; gap: 16px; flex-wrap: nowrap">
+<div class="card grow" style="display: grid; place-items: center; padding: 36px 16px; gap: 14px; background: var(--bg-alt)">
+<svg width="112" height="112" viewBox="0 0 32 32" fill="none" role="img" aria-label="rgit-cove mark">
+<defs><linearGradient id="rg3" x1="3" y1="4" x2="29" y2="28" gradientUnits="userSpaceOnUse"><stop stop-color="#ffbe6b"></stop><stop offset=".48" stop-color="#f4722f"></stop><stop offset="1" stop-color="#d9501a"></stop></linearGradient></defs>
+<path d="M4 15a12 12 0 0 0 22.6 5.6" stroke="url(#rg3)" stroke-width="2.4" stroke-linecap="round" opacity=".5"></path>
+<path d="M11 23V12M11 17.5c0-4.2 2.6-6.6 7-7.2" stroke="url(#rg3)" stroke-width="2.6" stroke-linecap="round"></path>
+<path d="M22.6 5.4l3.7 2.1v4.2l-3.7 2.1-3.7-2.1V7.5z" stroke="url(#rg3)" stroke-width="2.2" stroke-linejoin="round"></path>
+<circle cx="11" cy="24" r="2.3" fill="url(#rg3)"></circle>
+</svg>
+<span class="mono" style="font-size: 20px; font-weight: 700">rgit<span class="muted">·</span>cove</span>
+</div>
+<div class="cove light card grow" style="display: grid; place-items: center; padding: 36px 16px; gap: 14px; background: var(--panel)">
+<svg width="112" height="112" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+<path d="M4 15a12 12 0 0 0 22.6 5.6" stroke="url(#rg3)" stroke-width="2.4" stroke-linecap="round" opacity=".5"></path>
+<path d="M11 23V12M11 17.5c0-4.2 2.6-6.6 7-7.2" stroke="url(#rg3)" stroke-width="2.6" stroke-linecap="round"></path>
+<path d="M22.6 5.4l3.7 2.1v4.2l-3.7 2.1-3.7-2.1V7.5z" stroke="url(#rg3)" stroke-width="2.2" stroke-linejoin="round"></path>
+<circle cx="11" cy="24" r="2.3" fill="url(#rg3)"></circle>
+</svg>
+<span class="mono" style="font-size: 20px; font-weight: 700; color: var(--text)">rgit<span class="muted">·</span>cove</span>
+</div>
+</div>
+</section>
+
+<section class="stack" style="gap: 20px">
+<div class="row"><h2 class="h2 grow">Colour</h2><span class="meta">each chip: dark on the left, light on the right</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px 16px">
+<sc-for list="{{swatches}}" as="s" hint-placeholder-count="18">
+<div class="stack" style="gap: 6px">
+<div style="display: flex; height: 52px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line-2)"><span style="flex: 1; background: {{s.dark}}"></span><span style="flex: 1; background: {{s.light}}"></span></div>
+<span class="mono" style="font-size: 12px; font-weight: 600">{{s.name}}</span>
+<span class="mono muted" style="font-size: 11px">{{s.dark}} · {{s.light}}</span>
+</div>
+</sc-for>
+</div>
+<div class="row" style="gap: 16px; align-items: stretch">
+<div class="grow" style="flex-basis: 320px; height: 64px; border-radius: 16px; background: var(--grad); display: grid; place-items: center; color: var(--on-accent); font: 600 13px var(--mono)">--grad · text on it is --on-accent #1c0d04</div>
+<div class="grow" style="flex-basis: 320px; height: 64px; border-radius: 16px; background: var(--accent-soft); display: grid; place-items: center; color: var(--accent-text); font: 600 13px var(--mono)">--accent-soft with --accent-text</div>
+</div>
+</section>
+
+<section class="split">
+<div class="main stack" style="gap: 16px">
+<h2 class="h2">Contrast, WCAG AA</h2>
+<div class="card">
+<table class="t ct">
+<thead><tr><th scope="col" style="width: 52%">Pair</th><th scope="col" style="width: 24%; text-align: right">Dark</th><th scope="col" style="width: 24%; text-align: right">Light</th></tr></thead>
+<tbody>
+<tr><th scope="row">--text on --bg</th><td style="text-align: right">17.2 : 1</td><td style="text-align: right">16.0 : 1</td></tr>
+<tr><th scope="row">--text-3 on --panel</th><td style="text-align: right">5.7 : 1</td><td style="text-align: right">5.4 : 1</td></tr>
+<tr><th scope="row">--accent-text on --panel</th><td style="text-align: right">8.8 : 1</td><td style="text-align: right">6.2 : 1</td></tr>
+<tr><th scope="row">--on-accent on rust #f4722f</th><td style="text-align: right">6.6 : 1</td><td style="text-align: right">6.6 : 1</td></tr>
+<tr><th scope="row">--ok on --panel</th><td style="text-align: right">10.5 : 1</td><td style="text-align: right">6.1 : 1</td></tr>
+<tr><th scope="row">--warn on --panel</th><td style="text-align: right">12.6 : 1</td><td style="text-align: right">6.6 : 1</td></tr>
+<tr><th scope="row">--err on --panel</th><td style="text-align: right">8.2 : 1</td><td style="text-align: right">6.7 : 1</td></tr>
+<tr><th scope="row">--merged on --panel</th><td style="text-align: right">9.2 : 1</td><td style="text-align: right">7.2 : 1</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">White on rust reaches only 2.9 : 1, so buttons on the gradient always carry the dark --on-accent text.</p>
+</div>
+
+<div class="side stack" style="flex: 1 1 380px; gap: 16px">
+<h2 class="h2">Type</h2>
+<div class="card card-b stack" style="gap: 12px">
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">3xl 40/700</span><span style="font: 700 40px/1.15 var(--sans); letter-spacing: -.02em">lantern</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">2xl 28/700</span><span class="h1">Page title</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">xl 20/700</span><span class="h2">Section heading</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">lg 16/700</span><span class="h3">Card heading</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">md 14/400</span><span>Body text, lists and form values</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">sm 13/400</span><span class="dim" style="font-size: 13px">Secondary text and buttons</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">xs 12/400</span><span class="meta">Meta lines, hints, pills</span></div>
+<div class="row" style="flex-wrap: nowrap; align-items: baseline"><span class="mono muted" style="width: 92px; font-size: 11px">mono 12.5</span><span class="mono" style="font-size: 12.5px">9f52ee12 · cargo test · +32 −1</span></div>
+</div>
+</div>
+</section>
+
+<section class="stack" style="gap: 20px">
+<h2 class="h2">Shape, space, depth</h2>
+<div class="row" style="gap: 16px; align-items: stretch">
+<div class="card card-b grow stack" style="flex-basis: 300px; gap: 14px">
+<p class="seg-h">Radii</p>
+<div class="row" style="gap: 14px"><span style="width: 72px; height: 48px; border: 1px solid var(--line-2); border-radius: 16px; display: grid; place-items: center" class="mono meta">16</span><span style="width: 72px; height: 48px; border: 1px solid var(--line-2); border-radius: 10px; display: grid; place-items: center" class="mono meta">10</span><span style="width: 72px; height: 48px; border: 1px solid var(--line-2); border-radius: 999px; display: grid; place-items: center" class="mono meta">999</span></div>
+<p class="meta">Cards 16, controls 10, pills fully round.</p>
+</div>
+<div class="card card-b grow stack" style="flex-basis: 300px; gap: 14px">
+<p class="seg-h">Spacing</p>
+<div class="row" style="gap: 10px; align-items: flex-end"><span style="width: 4px; height: 4px; background: var(--rust-2)"></span><span style="width: 8px; height: 8px; background: var(--rust-2)"></span><span style="width: 12px; height: 12px; background: var(--rust-2)"></span><span style="width: 16px; height: 16px; background: var(--rust-2)"></span><span style="width: 24px; height: 24px; background: var(--rust-2)"></span><span style="width: 32px; height: 32px; background: var(--rust-2)"></span><span style="width: 48px; height: 48px; background: var(--rust-2)"></span></div>
+<p class="meta mono">4 · 8 · 12 · 16 · 24 · 32 · 48 · 72, content width 1180</p>
+</div>
+<div class="card card-b grow stack" style="flex-basis: 300px; gap: 14px">
+<p class="seg-h">Depth and focus</p>
+<div class="row" style="gap: 14px"><span class="toast">--shadow-2, overlays only</span><button class="btn" style="outline: 2px solid var(--focus); outline-offset: 2px">Focus ring</button></div>
+<p class="meta">Surfaces separate by tone and one hairline, not by shadow.</p>
+</div>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = (name, dark, light) => ({ name, dark, light: light || dark });
+return {
+theme: this.props.theme === 'light' ? 'light' : '',
+swatches: [
+s('--bg', '#0e0b0a', '#f3ebdf'), s('--bg-alt', '#13100e', '#ece2d3'), s('--panel', '#191513', '#fbf6ee'),
+s('--panel-2', '#201b18', '#f1e8da'), s('--line', '#2b2420', '#e0d3c1'), s('--line-2', '#3b322c', '#c9baa5'),
+s('--text', '#f6efe6', '#231913'), s('--text-2', '#cfc2b4', '#4c3f35'), s('--text-3', '#9c8e80', '#6b5d51'),
+s('--rust-1', '#ffbe6b'), s('--rust-2', '#f4722f'), s('--rust-3', '#b0380b'),
+s('--accent-text', '#ff9d57', '#a3380a'), s('--ok', '#8fd694', '#2c6a32'), s('--warn', '#ffd166', '#765200'),
+s('--err', '#ff8f7a', '#a5281a'), s('--merged', '#e3a6cf', '#7b3c6e'), s('--neutral-2', '#b3a89c', '#6b5d51')
+]
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh; padding-bottom: 72px">
+<dc-import name="Topbar" theme="{{themeName}}" active="dashboard" hint-size="100%,61px"></dc-import>
+<div class="wrap" style="padding-top: 40px">
+<div class="row" style="margin-bottom: 28px; gap: 12px">
+<div class="grow" style="flex-basis: 260px">
+<p class="eyebrow" style="margin-bottom: 10px">Dashboard</p>
+<h1 class="h1">Good evening, Mira</h1>
+</div>
+<button class="btn"><span class="hex sm" style="--c: #ffbe6b">M</span>mira<span class="muted">▾</span></button>
+<a class="btn" href="#">New organization</a>
+<a class="btn btn-primary" href="#">New repository</a>
+</div>
+
+<div class="split">
+<div class="main stack" style="gap: 28px">
+
+<section class="stack" style="gap: 12px">
+<h2 class="h3">Needs your attention</h2>
+<div class="card list">
+<a href="Pull.dc.html" style="color: inherit; text-decoration: none">
+<span class="badge open">Pull request</span>
+<span class="grow"><span class="title">Parse --since and --until durations</span> <span class="mono muted">#14</span><br><span class="meta">northwind/lantern · you requested changes · opened by priya</span></span>
+<span class="meta">9 minutes ago</span>
+</a>
+<a href="Issue.dc.html" style="color: inherit; text-decoration: none">
+<span class="badge open">Issue</span>
+<span class="grow"><span class="title">Add --since and --until time filters</span> <span class="mono muted">#2</span><br><span class="meta">northwind/lantern · assigned to you · 0.2.0 - time ranges</span></span>
+<span class="meta">9 minutes ago</span>
+</a>
+</div>
+</section>
+
+<section class="stack" style="gap: 12px">
+<div class="row">
+<h2 class="h3 grow">Repositories</h2>
+<div class="seg2"><a class="on" href="#">All</a><a href="#">mira</a><a href="#">northwind</a></div>
+</div>
+<div class="row">
+<div class="grow" style="flex-basis: 240px"><label for="repo-q" style="position: absolute; left: -9999px">Find a repository</label><input id="repo-q" class="input" placeholder="Find a repository"></div>
+<div style="flex: 0 1 200px"><label for="repo-sort" style="position: absolute; left: -9999px">Sort</label><select id="repo-sort" class="select"><option>Name (A to Z)</option><option>Recently updated</option></select></div>
+</div>
+<div class="card list">
+<a href="#" style="color: inherit; text-decoration: none"><span class="hex" style="--c: #ffbe6b">M</span><span class="grow"><span class="title mono">mira/dotfiles</span><br><span class="meta">Shell and editor configuration</span></span><span class="meta mono">★ 1</span><span class="meta">9 minutes ago</span><span class="pill">Public</span></a>
+<a href="#" style="color: inherit; text-decoration: none"><span class="hex" style="--c: #f4722f">N</span><span class="grow"><span class="title mono">northwind/handbook</span><br><span class="meta">Engineering handbook and how-tos</span></span><span class="meta mono">★ 1</span><span class="meta">9 minutes ago</span><span class="pill">Public</span></a>
+<a href="#" style="color: inherit; text-decoration: none"><span class="hex" style="--c: #f4722f">N</span><span class="grow"><span class="title mono">northwind/infra</span><br><span class="meta">Deployment manifests and runbooks</span></span><span class="meta">9 minutes ago</span><span class="badge running">Private</span></a>
+<a href="Main.dc.html" style="color: inherit; text-decoration: none"><span class="hex" style="--c: #f4722f">N</span><span class="grow"><span class="title mono">northwind/lantern</span><br><span class="meta">Tail, filter and colourise structured logs</span></span><span class="meta mono">★ 4</span><span class="meta">9 minutes ago</span><span class="pill">Public</span></a>
+</div>
+</section>
+</div>
+
+<aside class="side">
+<div class="seg">
+<div class="seg-h">Recent runs</div>
+<a class="row" href="Actions.dc.html" style="color: var(--text); flex-wrap: nowrap"><span class="state open">●</span><span class="grow">ci <span class="mono muted">#3</span> · pull request #14</span><span class="meta">12 min</span></a>
+<a class="row" href="Actions.dc.html" style="color: var(--text); flex-wrap: nowrap"><span class="state running">●</span><span class="grow">ci · main</span><span class="meta">running</span></a>
+</div>
+<div class="seg">
+<div class="seg-h">Organizations</div>
+<a class="row" href="#" style="color: var(--text)"><span class="hex" style="--c: #f4722f">N</span><span>Northwind Labs</span><span class="meta mono">northwind</span></a>
+</div>
+<div class="seg">
+<div class="seg-h">Jump to</div>
+<a href="IssueList.dc.html" style="color: var(--text)">Your issues</a>
+<a href="Pull.dc.html" style="color: var(--text)">Your pull requests</a>
+<a href="#" style="color: var(--text)">Starred repositories</a>
+<a href="#" style="color: var(--text)">Activity</a>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>

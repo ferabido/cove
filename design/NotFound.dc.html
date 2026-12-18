@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>404 · Not found</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./cove.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="cove {{theme}}" style="min-height: 100vh">
+<dc-import name="Topbar" theme="{{themeName}}" active="none" hint-size="100%,61px"></dc-import>
+<div class="wrap">
+<div class="empty" style="padding-top: 96px; gap: 20px">
+<div style="position: relative; width: 220px; height: 200px; display: grid; place-items: center">
+<svg aria-hidden="true" viewBox="0 0 220 200" fill="none" style="position: absolute; inset: 0; width: 100%; height: 100%"><path d="M60 14h100l50 86-50 86H60L10 100z" stroke="var(--line-2)" stroke-width="2"></path><path d="M76 42h68l34 58-34 58H76l-34-58z" stroke="var(--line)" stroke-width="2"></path></svg>
+<span class="mono" style="position: relative; font-size: 56px; font-weight: 700; line-height: 1; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent">404</span>
+</div>
+<h1 class="h1" style="color: var(--text)">Nothing is moored here</h1>
+<p style="max-width: 440px">The page does not exist, or you do not have access to it. Check the address, or search for what you were after.</p>
+<div style="width: min(440px, 100%)"><label for="nq" style="position: absolute; left: -9999px">Search</label><input id="nq" class="input" placeholder="Search repositories, issues, people"></div>
+<div class="row" style="justify-content: center"><a class="btn btn-primary" href="Dashboard.dc.html">Back to dashboard</a><a class="btn" href="#">Explore repositories</a></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const light = this.props.theme === 'light';
+return { theme: light ? 'light' : '', themeName: light ? 'light' : 'dark' };
+}
+}
+</script>
+</body>
+</html>
