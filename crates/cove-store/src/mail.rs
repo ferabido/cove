@@ -400,6 +400,7 @@ pub struct OwnedEmailRow {
     /// The address as given.
     pub email: String,
     /// The primary address.
+    #[sqlx(try_from = "Flag")]
     pub is_primary: bool,
     /// When it was verified; `None` while it is not.
     pub verified_at: Option<Timestamp>,
@@ -408,12 +409,12 @@ pub struct OwnedEmailRow {
 /// Every address of every active or disabled person, by id; `needle` (already lowercase, no wildcards)
 /// keeps those whose address or owner's name contains it. A page starts after the id `after`.
 pub async fn all_emails<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     needle: Option<&str>,
     after: Option<i64>,
     limit: u32,
 ) -> Result<Vec<OwnedEmailRow>, StoreError> {
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+    let mut query = sqlx::QueryBuilder::<Db>::new(
         "SELECT e.id, e.user_id, u.name, e.email, e.is_primary, e.verified_at \
          FROM user_emails e JOIN users u ON u.id = e.user_id WHERE u.kind = 'user'",
     );

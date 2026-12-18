@@ -266,7 +266,7 @@ pub async fn list<'e>(
 /// The teams of `org` whose name (or, with `include_description`, description) contains `needle` (lowercase,
 /// no wildcards), ordered by lowercase name, after the name `after`; at most `limit`.
 pub async fn search<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     org: UserId,
     needle: &str,
     include_description: bool,
@@ -278,7 +278,7 @@ pub async fn search<'e>(
         .replace('%', "\\%")
         .replace('_', "\\_");
     let pattern = format!("%{escaped}%");
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         team_columns!(),
         " FROM teams t WHERE t.organization_id = "
@@ -306,12 +306,12 @@ pub async fn search<'e>(
 
 /// The teams `user` is in, in every organization, by id after `after`; at most `limit`.
 pub async fn list_of_member<'e>(
-    executor: impl Executor<'e, Database = Sqlite>,
+    executor: impl Executor<'e, Database = Db>,
     user: UserId,
     after: Option<i64>,
     limit: u32,
 ) -> Result<Vec<TeamRow>, StoreError> {
-    let mut query = QueryBuilder::<Sqlite>::new(concat!(
+    let mut query = QueryBuilder::<Db>::new(concat!(
         "SELECT ",
         team_columns!(),
         " FROM teams t WHERE EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.user_id = "
