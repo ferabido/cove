@@ -36,14 +36,14 @@
 {%- if people.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
 {%- else %}
 <ul class="list">
-{%- for p in people %}<li><img class="avatar avatar-sm" src="/-/avatar/{{ p.name }}" alt="" width="24" height="24" loading="lazy"><div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div></li>{%- endfor %}
+{%- for p in people %}<li><img class="avatar" src="/-/avatar/{{ p.name }}" alt="" width="28" height="28" loading="lazy"><div class="list-main"><a class="list-title" href="/{{ p.name }}">{{ p.name }}</a>{% if !p.display_name.is_empty() %}<div class="list-meta">{{ p.display_name }}</div>{% endif %}</div></li>{%- endfor %}
 </ul>
 {%- endif %}
 {%- else %}
 {%- if orgs.is_empty() %}<div class="empty" id="empty"><h3>{{ crate::i18n::t("explore.none") }}</h3></div>
 {%- else %}
 <ul class="list">
-{%- for o in orgs %}<li><span class="muted">{{ m::icon("building-2") }}</span><div class="list-main"><a class="list-title" href="/{{ o.name }}">{{ o.name }}</a>{% if !o.display_name.is_empty() %} <span class="muted">{{ o.display_name }}</span>{% endif %}{% if !o.description.is_empty() %}<div class="list-meta">{{ o.description }}</div>{% endif %}</div></li>{%- endfor %}
+{%- for o in orgs %}<li><img class="avatar avatar-org" src="/-/avatar/{{ o.name }}" alt="" width="28" height="28" loading="lazy"><div class="list-main"><a class="list-title" href="/{{ o.name }}">{{ o.name }}</a>{% if !o.display_name.is_empty() %} <span class="muted">{{ o.display_name }}</span>{% endif %}{% if !o.description.is_empty() %}<div class="list-meta">{{ o.description }}</div>{% endif %}</div></li>{%- endfor %}
 </ul>
 {%- endif %}
 {%- endif %}

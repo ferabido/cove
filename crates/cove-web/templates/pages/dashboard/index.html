@@ -12,12 +12,15 @@
 <div class="alert alert-info" role="status" id="transfers-waiting">{{ m::icon("info") }}<div><a href="/-/transfers">{{ crate::i18n::tn("dashboard.transfers_waiting", transfers) }}</a></div></div>
 {%- endif %}
 {%- if signed_in %}
-<div class="page-header">
-<h1>{{ crate::i18n::t("dashboard.heading") }}</h1>
+<div class="page-header dashboard-head">
+<div class="grow">
+<p class="eyebrow">{{ crate::i18n::t("dashboard.title") }}</p>
+<h1 class="h1">{{ crate::i18n::t("dashboard.heading") }}</h1>
+</div>
 <div class="cluster">
 {%- if contexts.len() > 1 %}
 <details class="menu" id="context-switcher">
-<summary class="btn" id="context-button">{{ m::icon("building-2") }}{{ crate::i18n::t("dashboard.context") }}: {% if context.is_empty() %}{% if let Some(user) = shell.user %}{{ user.name }}{% endif %}{% else %}{{ context }}{% endif %}{{ m::icon_sm("chevron-down") }}</summary>
+<summary class="btn" id="context-button">{% if context.is_empty() %}{% if let Some(user) = shell.user %}<span class="hex sm">{{ user.initial }}</span>{{ user.name }}{% endif %}{% else %}{{ m::icon_sm("building-2") }}{{ context }}{% endif %}{{ m::icon_sm("chevron-down") }}</summary>
 <div class="menu-panel">
 {%- for option in contexts %}
 <a class="menu-item context-option" href="/{% if !option.value.is_empty() %}?context={{ option.value }}{% endif %}"{% if option.selected %} aria-current="true"{% endif %}>{% if option.org %}{{ m::icon("building-2") }}{% else %}{{ m::icon("user") }}{% endif %}{{ option.name }}</a>
@@ -25,9 +28,7 @@
 </div>
 </details>
 {%- endif %}
-<a class="btn" href="/org/new" id="new-organization">{{ m::icon("building-2") }}{{ crate::i18n::t("org.new_button") }}</a>
-{%- if signed_in %}<a class="btn" href="/-/activity" id="activity-link">{{ m::icon("activity") }}{{ crate::i18n::t("activity.title") }}</a>{%- endif %}
-{%- if let Some(user) = shell.user %}<a class="btn" href="/{{ user.name }}/-/stars" id="starred-link">{{ m::icon("star") }}{{ crate::i18n::t("stars.starred_own") }}</a>{%- endif %}
+<a class="btn" href="/org/new" id="new-organization">{{ crate::i18n::t("org.new_button") }}</a>
 <a class="btn btn-primary" href="/repo/new" id="new-repository">{{ m::icon("plus") }}{{ crate::i18n::t("app.nav_new_repository") }}</a>
 </div>
 </div>
@@ -42,6 +43,8 @@
 </div>
 {%- endif %}
 {%- if show_list %}
+<div class="split dashboard-split">
+<div class="main stack dashboard-main">
 <form class="cluster dashboard-filter" method="get" action="/" data-swap="repo-list" id="repo-filter" role="search">
 {%- if !context.is_empty() %}<input type="hidden" name="context" value="{{ context }}">{%- endif %}
 <div class="input-search">
@@ -81,5 +84,26 @@
 {%- endif %}
 {%- endif %}
 </section>
+</div>
+{%- if signed_in %}
+<aside class="side dashboard-side" aria-label="{{ crate::i18n::t("home.jump_to") }}">
+{%- if contexts.len() > 1 %}
+<div class="seg" id="side-organizations">
+<div class="seg-h">{{ crate::i18n::t("home.organizations") }}</div>
+{%- for option in contexts %}{% if option.org %}
+<a class="row" href="/{{ option.name }}"><img class="avatar avatar-sm" src="/-/avatar/{{ option.name }}" alt="" width="22" height="22" loading="lazy"><span class="grow">{{ option.name }}</span></a>
+{%- endif %}{%- endfor %}
+</div>
+{%- endif %}
+<div class="seg">
+<div class="seg-h">{{ crate::i18n::t("home.jump_to") }}</div>
+<a href="/issues">{{ crate::i18n::t("app.nav_issues") }}</a>
+<a href="/pulls">{{ crate::i18n::t("app.nav_pulls") }}</a>
+{%- if let Some(user) = shell.user %}<a href="/{{ user.name }}/-/stars" id="starred-link">{{ crate::i18n::t("stars.starred_own") }}</a>{%- endif %}
+<a href="/-/activity" id="activity-link">{{ crate::i18n::t("activity.title") }}</a>
+</div>
+</aside>
+{%- endif %}
+</div>
 {%- endif %}
 {% endblock %}

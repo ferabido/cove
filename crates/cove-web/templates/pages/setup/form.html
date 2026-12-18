@@ -1,8 +1,9 @@
-{% extends "layout/app.html" %}
+{% extends "layout/auth.html" %}
+{% block auth_class %}auth-wide{% endblock %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("setup.title") }}{% endblock %}
+{% block auth_head %}<h1 class="h1">{{ crate::i18n::t("setup.title") }}</h1>{% endblock %}
 {% block page %}
-<div class="page-header"><h1>{{ crate::i18n::t("setup.title") }}</h1></div>
 <p class="muted">{{ crate::i18n::t("setup.intro") }}</p>
 {%- if let Some(error) = general_error %}
 <div class="alert alert-danger" role="alert" id="setup-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>

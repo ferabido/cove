@@ -2469,3 +2469,7 @@ artifact_max = "Größtes Artefakt (MB)"
 cache_retention = "Tage, die ein ungenutzter Cache-Eintrag bleibt"
 cache_limit = "Cache je Repository (MB)"
 run_retention = "Tage, die beendete Läufe aufbewahrt werden"
+
+[home]
+jump_to = "Direkt zu"
+organizations = "Eigene Organisationen"

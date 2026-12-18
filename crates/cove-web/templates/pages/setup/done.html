@@ -1,8 +1,8 @@
-{% extends "layout/app.html" %}
+{% extends "layout/auth.html" %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("setup.done_title") }}{% endblock %}
 {% block page %}
-<div class="empty" id="setup-done">
+<div class="box empty" id="setup-done">
 <div class="empty-icon">{{ m::icon("circle-check") }}</div>
 <h1>{{ crate::i18n::t("setup.done_title") }}</h1>
 <p>{{ crate::i18n::t("setup.done_text") }}</p>

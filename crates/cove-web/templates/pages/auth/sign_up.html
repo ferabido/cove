@@ -1,8 +1,9 @@
-{% extends "layout/app.html" %}
+{% extends "layout/auth.html" %}
+{% block auth_class %}auth-wide{% endblock %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ crate::i18n::t("sign_up.title") }}{% endblock %}
+{% block auth_head %}<h1 class="h1">{{ crate::i18n::t("sign_up.title") }}</h1>{% endblock %}
 {% block page %}
-<div class="page-header"><h1>{{ crate::i18n::t("sign_up.title") }}</h1></div>
 {%- if approval %}
 <div class="alert alert-info" id="sign-up-approval">{{ m::icon("info") }}<div>{{ crate::i18n::t("sign_up.approval_note") }}</div></div>
 {%- endif %}

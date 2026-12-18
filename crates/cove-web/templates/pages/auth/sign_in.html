@@ -1,12 +1,12 @@
-{% extends "layout/app.html" %}
+{% extends "layout/auth.html" %}
 {% import "layout/macros.html" as m %}
 {% block title %}{{ texts.sign_in_title }}{% endblock %}
+{% block auth_head %}<h1 class="h1">{{ texts.sign_in_title }}</h1>{% endblock %}
 {% block page %}
-<div class="page-header"><h1>{{ texts.sign_in_title }}</h1></div>
 {%- if let Some(error) = error %}
 <div class="alert alert-danger" role="alert" id="sign-in-error">{{ m::icon("circle-x") }}<div>{{ error }}</div></div>
 {%- endif %}
-<form class="box box-body form" method="post" action="/user/login" id="sign-in">
+<form class="box box-body form auth-form" method="post" action="/user/login" id="sign-in">
 <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
 <input type="hidden" name="redirect_to" value="{{ redirect_to }}">
 {%- if local_form %}
@@ -15,7 +15,7 @@
 <input class="input" type="text" id="login" name="login" value="{{ login }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
 </div>
 <div class="field">
-<label class="label" for="password">{{ texts.password_label }}</label>
+<div class="row field-row"><label class="label" for="password">{{ texts.password_label }}</label>{%- if forgot %}<a class="meta-link" id="forgot-link" href="/forgot-password">{{ crate::i18n::t("account_mail.forgot_link") }}</a>{%- endif %}</div>
 <input class="input" type="password" id="password" name="password" autocomplete="current-password" required>
 </div>
 <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">{{ texts.sign_in_button }}</button></div>
@@ -32,14 +32,11 @@
 {%- endif %}
 {%- endif %}
 <div class="passkey-login" id="passkey-login">
-<p class="hint">{{ texts.or_text }}</p>
+<p class="auth-or"><span>{{ texts.or_text }}</span></p>
 <button class="btn btn-block" type="button" hidden id="passkey-sign-in" data-webauthn="get" data-options-url="/user/login/passkey/options" data-finish-url="/user/login/passkey" data-form="#sign-in" data-fields="redirect_to" data-status="#passkey-error" data-error-failed="{{ texts.webauthn_failed }}" data-error-refused="{{ texts.webauthn_refused }}" data-error-limited="{{ texts.too_many_attempts }}">{{ m::icon("key-round") }}{{ texts.passkey_button }}</button>
 <p class="field-error" id="passkey-error" role="alert" hidden></p>
 </div>
-{%- if forgot %}
-<p class="hint" id="forgot-link"><a href="/forgot-password">{{ crate::i18n::t("account_mail.forgot_link") }}</a></p>
-{%- endif %}
 {%- if signup %}
-<p class="hint" id="sign-up-link">{{ crate::i18n::t("sign_up.no_account") }} <a href="/user/sign_up">{{ crate::i18n::t("sign_up.link") }}</a></p>
+<p class="hint auth-note" id="sign-up-link">{{ crate::i18n::t("sign_up.no_account") }} <a href="/user/sign_up">{{ crate::i18n::t("sign_up.link") }}</a></p>
 {%- endif %}
 {% endblock %}

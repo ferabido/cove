@@ -2541,3 +2541,7 @@ artifact_max = "Largest artifact (MB)"
 cache_retention = "Days an unused cache entry is kept"
 cache_limit = "Cache per repository (MB)"
 run_retention = "Days finished runs are kept"
+
+[home]
+jump_to = "Jump to"
+organizations = "Your organizations"
