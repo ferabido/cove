@@ -10,7 +10,7 @@
 //! **One client.** Making a reqwest client loads the system's trust roots, so the sender builds one client
 //! at the first request and reuses it (and its connection pool). What differs per request is kept out of
 //! the client: the timeout is set on the request, and the checked addresses are handed to the client's
-//! resolver ([`Pins`]) under the host name just before the request is made.
+//! resolver (`Pins`) under the host name just before the request is made.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
