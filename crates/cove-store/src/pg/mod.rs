@@ -202,12 +202,12 @@ pub fn test_schema_name(db_path: &std::path::Path) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     db_path.hash(&mut hasher);
-    format!(
-        "{}{}_{:x}",
-        test_schema_prefix(),
-        std::process::id(),
-        hasher.finish()
-    )
+    // A child process of a test (the command line of the program) names the schema of the test process.
+    let owner = std::env::var("COVE_TEST_POSTGRES_OWNER_PID")
+        .ok()
+        .and_then(|p| p.parse::<u32>().ok())
+        .unwrap_or_else(std::process::id);
+    format!("{}{}_{:x}", test_schema_prefix(), owner, hasher.finish())
 }
 
 fn test_schema_prefix() -> String {

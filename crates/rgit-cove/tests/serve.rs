@@ -197,6 +197,9 @@ fn serve_on_an_empty_data_directory_answers_healthz_and_stops_on_sigterm() {
 
     // The documented layout (docs/concept/07-setup-and-operations.md).
     for file in ["rgit-cove.db", "VERSION", "lock", "secret.key"] {
+        if file == "rgit-cove.db" && cove_store::POSTGRES {
+            continue;
+        }
         assert!(data.join(file).is_file(), "{file} missing");
     }
     for dir in ["repos", "cache", "ssh", "attachments", "backups", "trash"] {

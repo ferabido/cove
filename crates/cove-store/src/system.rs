@@ -152,7 +152,9 @@ pub async fn tool_call_counts(store: &crate::Store) -> Result<(u64, u64), StoreE
 
 /// Answers a trivial query: the database is reachable.
 pub async fn ping(store: &crate::Store) -> Result<(), StoreError> {
-    let one: i64 = sqlx::query_scalar("SELECT 1").fetch_one(store.reader()).await?;
+    let one: i64 = sqlx::query_scalar("SELECT CAST(1 AS BIGINT)")
+        .fetch_one(store.reader())
+        .await?;
     debug_assert_eq!(one, 1);
     Ok(())
 }

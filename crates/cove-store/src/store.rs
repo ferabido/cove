@@ -75,7 +75,9 @@ impl StoreOptions {
                 .filter(|u| !u.is_empty())
                 .map(|_| crate::pg::test_schema_name(&db_path_for_name)),
             #[cfg(feature = "pg-store")]
-            drop_schema_on_drop: std::env::var("COVE_TEST_POSTGRES_URL").is_ok_and(|u| !u.is_empty()),
+            // A child process of a test (the program's command line) leaves the schema to the test process.
+            drop_schema_on_drop: std::env::var("COVE_TEST_POSTGRES_URL").is_ok_and(|u| !u.is_empty())
+                && std::env::var_os("COVE_TEST_POSTGRES_OWNER_PID").is_none(),
         }
     }
 
@@ -103,20 +105,39 @@ struct Inner {
     drop_schema: Option<(String, String)>,
 }
 
+/// The test schemas in use: how many stores of this process have each open.
+#[cfg(feature = "pg-store")]
+fn live_schemas() -> &'static std::sync::Mutex<std::collections::HashMap<String, i64>> {
+    static LIVE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> =
+        std::sync::OnceLock::new();
+    LIVE.get_or_init(Default::default)
+}
+
 #[cfg(feature = "pg-store")]
 impl Drop for Inner {
     fn drop(&mut self) {
         let Some((url, schema)) = self.drop_schema.take() else {
             return;
         };
-        // A test that opens the same directory again keeps its data while the directory exists.
-        if self.db_path.parent().is_some_and(|dir| dir.exists()) {
-            return;
-        }
+        // A test that opens the same directory again (a restart) keeps its data: the schema is dropped
+        // only when no store uses it a few seconds after the last one went.
+        live_schemas()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(schema.clone())
+            .and_modify(|n| *n -= 1);
         // On a thread of its own with its own runtime: a destructor cannot await, and the runtime of a
         // finished test may be gone already. Not joined: the transaction that keeps the drop waiting may
         // end only when the thread that dropped the store goes on.
         let _ = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            {
+                let mut live = live_schemas().lock().unwrap_or_else(|e| e.into_inner());
+                if live.get(&schema).copied().unwrap_or(0) > 0 {
+                    return;
+                }
+                live.remove(&schema);
+            }
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
                 return;
             };
@@ -265,6 +286,15 @@ impl Store {
             sqlx::query_scalar::<_, i64>("SELECT COALESCE(MAX(version), 0) FROM _cove_migrations")
                 .fetch_one(&pool)
                 .await?;
+        if options.drop_schema_on_drop
+            && let Some(schema) = options.pg_schema.clone()
+        {
+            *live_schemas()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entry(schema)
+                .or_insert(0) += 1;
+        }
         Ok(Store {
             inner: Arc::new(Inner {
                 writer: pool.clone(),

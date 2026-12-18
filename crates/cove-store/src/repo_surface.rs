@@ -3,8 +3,8 @@
 //! tracked time across a repository, the teams of a repository and the pull request that merged a commit.
 //! The rules are in `cove_core`; this module finds and removes rows.
 
-use crate::flag::Flag;
 use crate::db::Db;
+use crate::flag::Flag;
 use sqlx::{Executor, QueryBuilder};
 
 use crate::error::StoreError;

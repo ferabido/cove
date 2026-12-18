@@ -282,6 +282,10 @@ fn text(output: &Output) -> String {
 
 #[test]
 fn backup_restore_and_doctor_round_trip_on_the_command_line() {
+    // The archive holds a SQLite snapshot; a PostgreSQL instance is backed up with pg_dump.
+    if cove_store::POSTGRES {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let cwd = tmp.path();
     let data = cwd.join("data");
