@@ -30,12 +30,12 @@ rgit-cove = { path = "crates/rgit-cove" }
 
 # rgit, pinned by revision (E01.5). Only `cove-git` may depend on these.
 # For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
-rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "8c374387e3377c216216d733b1c0beff483e96a9" }
+rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 # The signature headers of a raw commit (also for objects still in a push quarantine); the library reads them only from the repository.
-rgit-porcelain = { git = "https://github.com/BaamStudios/rgit", rev = "8c374387e3377c216216d733b1c0beff483e96a9" }
-rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "8c374387e3377c216216d733b1c0beff483e96a9" }
+rgit-porcelain = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
+rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 # The reachability walk the library's own receive-pack uses for `receive.denyNonFastForwards` (E11.16).
-rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "8c374387e3377c216216d733b1c0beff483e96a9" }
+rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }
