@@ -9,19 +9,21 @@
 {% block page %}
 {% include "repo/header.html" %}
 {% include "code/header.html" %}
-<section class="box file-view blame-view" id="blame-view" aria-label="{{ name }}">
+<section class="box card file-view blame-view" id="blame-view" aria-label="{{ name }}">
 <div class="box-header file-head">
-<div class="file-info cluster" id="file-info">
+<div class="file-info row grow" id="file-info">
 {%- if !lines.is_empty() %}<span id="line-count">{{ lines }}</span>{% endif %}
 <span class="muted" id="file-size">{{ size }}</span>
-<span class="badge">{{ crate::i18n::t("blame.badge") }}</span>
 </div>
-<div class="file-actions cluster" id="file-actions">
+<div class="file-actions row" id="file-actions">
+<div class="seg2" id="file-modes">
+<a id="normal-view" href="{{ src_url }}">{{ crate::i18n::t("repo.tab_code") }}</a>
+<a class="on" href="#" aria-current="page">{{ crate::i18n::t("blame.badge") }}</a>
+<a id="history-button" href="{{ history_url }}">{{ crate::i18n::t("history.button") }}</a>
+</div>
 <a class="btn btn-sm" id="blame-ws" href="{{ ws_url }}" aria-pressed="{% if ws %}true{% else %}false{% endif %}">{% if ws %}{{ crate::i18n::t("blame.ws_on") }}{% else %}{{ crate::i18n::t("blame.ws_off") }}{% endif %}</a>
-<a class="btn btn-sm" id="normal-view" href="{{ src_url }}">{{ m::icon_sm("file") }}{{ crate::i18n::t("blame.normal") }}</a>
-<a class="btn btn-sm" id="history-button" href="{{ history_url }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
-<a class="btn btn-sm" id="raw-button" href="{{ raw_url }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
-{%- if let Some(url) = permalink %}<a class="btn btn-sm" id="permalink" href="{{ url }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("code.permalink") }}</a>{% endif %}
+<a class="btn btn-sm" id="raw-button" href="{{ raw_url }}">{{ crate::i18n::t("code.raw") }}</a>
+{%- if let Some(url) = permalink %}<a class="btn btn-sm" id="permalink" href="{{ url }}">{{ crate::i18n::t("code.permalink") }}</a>{% endif %}
 </div>
 </div>
 {%- if let Some(note) = note %}

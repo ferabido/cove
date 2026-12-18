@@ -2142,6 +2142,7 @@ response_headers = "Response headers"
 response_body = "Response body"
 
 [file_edit]
+add_file = "Add file"
 propose_note = "You cannot write to this repository. The change goes to a branch in your own fork and a pull request opens for it."
 fork_diverged = "Your fork of this repository has commits of its own on this branch; bring them together before proposing a change."
 edit = "Edit"

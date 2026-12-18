@@ -12,7 +12,7 @@
 
 {% macro clone_widget(http, ssh) -%}
 <details class="menu clone-widget" id="clone-widget">
-<summary class="btn btn-primary btn-sm"><svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-download"></use></svg>{{ crate::i18n::t("code.clone") }}<svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-chevron-down"></use></svg></summary>
+<summary class="btn btn-primary"><svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-download"></use></svg>{{ crate::i18n::t("code.clone") }}<svg class="icon icon-sm" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#i-chevron-down"></use></svg></summary>
 <div class="menu-panel clone-panel">
 {{ copy_row("clone-http", crate::i18n::t("code.clone_http"), http) }}
 {%- if !ssh.is_empty() %}

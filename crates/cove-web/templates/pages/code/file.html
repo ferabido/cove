@@ -9,9 +9,9 @@
 {% block page %}
 {% include "repo/header.html" %}
 {% include "code/header.html" %}
-<section class="box file-view" id="file-view" aria-label="{{ name }}">
+<section class="box card file-view" id="file-view" aria-label="{{ name }}">
 <div class="box-header file-head">
-<div class="file-info cluster" id="file-info">
+<div class="file-info row grow" id="file-info">
 {%- match body %}
 {%- when Body::Text with (text) %}
 <span id="line-count">{{ crate::i18n::tn("code.lines", text.count) }}</span>
@@ -21,20 +21,26 @@
 <span class="muted" id="file-size">{{ size }}</span>
 {%- if executable %}<span class="badge" id="executable">{{ crate::i18n::t("code.file_executable") }}</span>{% endif %}
 </div>
-<div class="file-actions cluster" id="file-actions">
+<div class="file-actions row" id="file-actions">
+<div class="seg2" id="file-modes">
+<a class="on" href="#" aria-current="page">{{ crate::i18n::t("repo.tab_code") }}</a>
+{%- match body %}
+{%- when Body::Text with (text) %}
+<a id="blame-button" href="{{ urls.blame }}">{{ crate::i18n::t("blame.badge") }}</a>
+{%- else %}
+{%- endmatch %}
+<a id="history-button" href="{{ urls.history }}">{{ crate::i18n::t("history.button") }}</a>
+</div>
 {%- match body %}
 {%- when Body::Text with (text) %}
 <a class="btn btn-sm" id="wrap-toggle" href="{{ wrap_url }}" aria-pressed="{% if wrap %}true{% else %}false{% endif %}">{% if wrap %}{{ crate::i18n::t("code.nowrap") }}{% else %}{{ crate::i18n::t("code.wrap") }}{% endif %}</a>
 {%- else %}
 {%- endmatch %}
+<a class="btn btn-sm" id="raw-button" href="{{ urls.raw }}">{{ crate::i18n::t("code.raw") }}</a>
 {%- if !on_commit %}
-<a class="btn btn-sm" id="permalink" href="{{ permalink }}" data-base="{{ permalink }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("code.permalink") }}</a>
+<a class="btn btn-sm" id="permalink" href="{{ permalink }}" data-base="{{ permalink }}">{{ crate::i18n::t("code.permalink") }}</a>
 {%- endif %}
-{%- match body %}
-{%- when Body::Text with (text) %}
-<a class="btn btn-sm" id="blame-button" href="{{ urls.blame }}">{{ m::icon_sm("git-commit-horizontal") }}{{ crate::i18n::t("blame.badge") }}</a>
-{%- else %}
-{%- endmatch %}
+<a class="btn btn-sm" id="download-button" href="{{ urls.download }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("code.download") }}</a>
 {%- if let Some(change) = change %}
 {%- match body %}
 {%- when Body::Text with (text) %}
@@ -42,11 +48,8 @@
 {%- else %}
 {%- endmatch %}
 <a class="btn btn-sm" id="rename-button" href="{{ change.rename }}">{{ crate::i18n::t("file_edit.rename") }}</a>
-<a class="btn btn-sm" id="delete-button" href="{{ change.delete }}">{{ m::icon_sm("trash-2") }}{{ crate::i18n::t("file_edit.delete") }}</a>
+<a class="btn btn-sm btn-danger" id="delete-button" href="{{ change.delete }}">{{ m::icon_sm("trash-2") }}{{ crate::i18n::t("file_edit.delete") }}</a>
 {%- endif %}
-<a class="btn btn-sm" id="history-button" href="{{ urls.history }}">{{ m::icon_sm("history") }}{{ crate::i18n::t("history.button") }}</a>
-<a class="btn btn-sm" id="raw-button" href="{{ urls.raw }}">{{ m::icon_sm("file-code") }}{{ crate::i18n::t("code.raw") }}</a>
-<a class="btn btn-sm" id="download-button" href="{{ urls.download }}">{{ m::icon_sm("download") }}{{ crate::i18n::t("code.download") }}</a>
 </div>
 </div>
 {%- match body %}

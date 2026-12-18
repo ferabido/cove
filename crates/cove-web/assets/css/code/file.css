@@ -20,12 +20,16 @@
   overflow-x: auto;
 }
 
+.code-scroll {
+  padding: var(--s3) 0;
+}
+
 .code-table {
   border-collapse: collapse;
   width: 100%;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.75;
 }
 
 .code-table td {
@@ -35,7 +39,7 @@
 
 .code-table .ln {
   width: 1%;
-  min-width: 3.5rem;
+  min-width: 52px;
   text-align: right;
   user-select: none;
   white-space: nowrap;
@@ -44,8 +48,8 @@
 /* The number comes from an attribute, so selecting code does not copy it. */
 .code-table .ln a {
   display: block;
-  padding: 0 var(--space-4);
-  color: var(--color-text-muted, inherit);
+  padding: 0 14px 0 var(--space-4);
+  color: var(--text-3);
   text-decoration: none;
 }
 
@@ -54,11 +58,14 @@
 }
 
 .code-table .ln a:hover {
-  text-decoration: underline;
+  color: var(--accent-text);
+  text-decoration: none;
 }
 
 .code-table .lc code {
   display: block;
+  background: none;
+  border-radius: 0;
   padding: 0 var(--space-4);
   white-space: pre;
   font: inherit;
@@ -71,7 +78,21 @@
 
 .code-table tr:target,
 .code-table tr.selected {
-  background: color-mix(in srgb, var(--color-accent, #f5c400) 22%, transparent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--rust-2);
+}
+
+.code-table tr:target .ln a,
+.code-table tr.selected .ln a {
+  color: var(--accent-text);
+}
+
+.file-actions {
+  gap: var(--s2);
+}
+
+.file-info {
+  color: var(--text-2);
 }
 
 .preview-image {

@@ -22,8 +22,8 @@
   font-size: var(--text-sm, 0.875rem);
   font-weight: var(--weight-semibold);
   color: var(--color-text-muted);
-  background: var(--color-hover);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
 }
 
 .history-list {
@@ -46,7 +46,8 @@
 }
 
 .history-summary {
-  font-weight: var(--weight-semibold);
+  color: var(--text);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -166,4 +167,24 @@
 
 .blame-more {
   padding: var(--space-4) var(--space-5);
+}
+
+.history-author {
+  color: var(--text-2);
+}
+
+.box-header > h2 .icon {
+  margin-right: var(--s2);
+}
+
+.ref-row-name {
+  color: var(--text);
+}
+
+.ref-row-meta a {
+  color: var(--text-2);
+}
+
+.ref-row-meta a:hover {
+  color: var(--accent-text);
 }
