@@ -507,7 +507,7 @@ pub async fn merge_pull_request(
     // A head in another repository is merged from `refs/pull/<n>/head` of this repository, which follows
     // it (its objects are here); it works after the head repository was deleted. The branch of the fork
     // is not ours to delete.
-    let cross = pull.is_cross_repository();
+    let cross = pull.head_is_elsewhere();
     let head_tip = if cross {
         // Bring the reference up to date with the fork once more.
         if let Some(row) = store::get(ctx.store().reader(), pull.issue.id).await? {

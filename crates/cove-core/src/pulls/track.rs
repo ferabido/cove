@@ -102,6 +102,10 @@ pub(crate) async fn track_push(ctx: &Ctx, actor: &Actor, repo: RepoId, refs: &[P
 /// the head repository is not there any more and the pull request is frozen at its last head, which is
 /// then returned instead).
 pub(crate) async fn head_tip(ctx: &Ctx, base: RepoId, pull: &PullRow) -> Result<HeadSource, Error> {
+    if pull.is_agit() {
+        // No branch: the head is what the AGit push stored.
+        return Ok(HeadSource::Imported(Some(pull.head_commit.clone())));
+    }
     match (&pull.head_repository_label, pull.head_repository_id) {
         (None, _) => Ok(HeadSource::Branch),
         (Some(_), None) => Ok(HeadSource::Imported(Some(pull.head_commit.clone()))),

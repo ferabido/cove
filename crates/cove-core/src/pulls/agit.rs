@@ -15,9 +15,8 @@
 //! - The topic names the pull request: one open pull request per (pusher, target branch, topic). Pushing the
 //!   same topic again updates it. Without any topic the first characters of the commit id are used, so each
 //!   such push opens a pull request of its own.
-//! - The pull request is stored with the head name `<user>/<topic>` and the head label
-//!   [`AGIT_LABEL`](cove_store::pulls::AGIT_LABEL) and no head repository: branch tracking never matches it, the
-//!   head is the stored tip, kept in `refs/pull/<n>/head`. Base moves, merging, reviews and checks are those of
+//! - The pull request is stored with `flow` = AGit (migration 0197), the head name `<user>/<topic>` and no head
+//!   repository: branch tracking never matches it, the head is the stored tip, kept in `refs/pull/<n>/head`. Base moves, merging, reviews and checks are those of
 //!   every other pull request.
 //!
 //! # Who may

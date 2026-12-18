@@ -285,11 +285,17 @@ push rules) and after the objects were stored; the library never stores a refere
   request; with a topic the same topic updates the pull request.
 - **Identity.** One open pull request per (pusher, target branch, topic): the head name is stored as
   `<user>/<topic>`. Closed or merged pull requests are not updated; the topic opens a new one.
-- **Storage (no migration).** The row has the head label `AGit` (`cove_store::pulls::AGIT_LABEL`) and no head
-  repository, like a pull request whose fork was deleted: branch tracking never matches it, the head tip is the stored
-  one and lives in `refs/pull/<n>/head` (where every pull request keeps its head). Base moves are tracked, merging,
-  reviews, checks and mergeability work as for others. `PullHeadRepository.deleted` is false for it. A dedicated
-  flow column would be cleaner; it needs a migration and is open.
+- **Storage.** Migration `0197` adds `pull_requests.flow` (0 branch, 1 AGit, as Gitea's `PullRequestFlow`). An AGit
+  row has `flow = 1`, no head repository and the head name `<user>/<topic>`; every query that matches head branch
+  names (tracking, hints, duplicates) only looks at `flow = 0`, so a real branch of the same name never captures it.
+  The head tip is the stored one and lives in `refs/pull/<n>/head`; `track::head_tip` never reads a branch for it.
+  Base moves are tracked; merging, reviews, checks and mergeability work as for others. Services that need a head
+  branch (update branch, resolve conflicts, delete head branch) refuse it through `PullRequest::head_is_elsewhere`.
+  `PullRequest.flow` (`PullFlow::{Branch, Agit}`) is a field of the core type only. The MCP tool list is at its
+  token budget (44972 of 45000, `docs/mcp/cost.md`), so the pull view has no `flow` property; an AGit pull request
+  shows there with its `<user>/<topic>` head name, no `head_repository`, and `reference` as its head. The REST pull
+  object has no `flow` either: the Gitea description the contract test checks does not declare it (it rejects extra
+  properties). The web page shows no branch link for it.
 - **Create.** Same checks and events as `create_pull_request` (`create::describe` and `open_prepared` are shared):
   title and body from the options, else from the commits; `no_changes` and `no_merge_base` are refused.
 - **Update.** Moves `refs/pull/<n>/head`, records `PullPushed` / `PullForcePushed`, publishes
