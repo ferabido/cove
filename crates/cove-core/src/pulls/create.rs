@@ -102,10 +102,12 @@ pub struct PullSuggestion {
     pub head_repo: Option<String>,
 }
 
-struct Prepared {
+pub(super) struct Prepared {
     repo: RepoId,
     /// The head repository (id and `owner/name`) of a cross-repository pull request.
     head_repo: Option<(RepoId, String)>,
+    /// An AGit pull request: no head branch, the head is `refs/pull/<n>/head` (E02.15).
+    agit: bool,
     suggestion: PullSuggestion,
 }
 
@@ -151,7 +153,7 @@ fn humanize(branch: &str) -> String {
     }
 }
 
-async fn tip(ctx: &Ctx, repo: RepoId, field: &'static str, branch: &str) -> Result<String, Error> {
+pub(super) async fn tip(ctx: &Ctx, repo: RepoId, field: &'static str, branch: &str) -> Result<String, Error> {
     match ctx
         .repos()
         .resolve_revision(
@@ -210,6 +212,45 @@ async fn prepare(
         },
         None => tip(ctx, repo, "head", head).await?,
     };
+    describe(
+        ctx,
+        actor,
+        Described {
+            repo,
+            repo_ref,
+            head_commit,
+            head,
+            base,
+            cross,
+            agit: false,
+        },
+    )
+    .await
+}
+
+/// What [`describe`] looks at.
+pub(super) struct Described<'a> {
+    pub repo: RepoId,
+    pub repo_ref: &'a RepoRef,
+    pub head_commit: String,
+    /// The head branch (`<user>/<topic>` for AGit).
+    pub head: &'a str,
+    pub base: String,
+    pub cross: Option<(RepoId, String)>,
+    pub agit: bool,
+}
+
+/// The commits between the two tips and the title and body they suggest (shared with the AGit flow).
+pub(super) async fn describe(ctx: &Ctx, actor: &Actor, d: Described<'_>) -> Result<Prepared, Error> {
+    let Described {
+        repo,
+        repo_ref,
+        head_commit,
+        head,
+        base,
+        cross,
+        agit,
+    } = d;
     let base_commit = tip(ctx, repo, "base", &base).await?;
     let merge_base = ctx
         .repos()
@@ -222,14 +263,20 @@ async fn prepare(
         .await
         .map_err(|e| git_error(repo, "find the merge base", e))?
         .map(|id| id.to_hex());
-    let existing = store::find_open_pair(
-        ctx.store().reader(),
-        repo,
-        cross.as_ref().map(|(id, _)| *id),
-        head,
-        &base,
-    )
-    .await?;
+    let existing = if agit {
+        store::open_agit(ctx.store().reader(), repo, head, &base)
+            .await?
+            .map(|t| t.number)
+    } else {
+        store::find_open_pair(
+            ctx.store().reader(),
+            repo,
+            cross.as_ref().map(|(id, _)| *id),
+            head,
+            &base,
+        )
+        .await?
+    };
 
     let mut list = ListCommits::new(RepoRef::Id(repo), Some(head_commit.clone()));
     list.exclude = vec![base_commit.clone()];
@@ -266,6 +313,7 @@ async fn prepare(
     Ok(Prepared {
         repo,
         head_repo: cross.clone(),
+        agit,
         suggestion: PullSuggestion {
             head_repo: cross.map(|(_, label)| label),
             head: head.to_owned(),
@@ -341,6 +389,30 @@ pub async fn create_pull_request(
         input.base.as_deref(),
     )
     .await?;
+    open_prepared(
+        ctx,
+        actor,
+        &input.repo,
+        prepared,
+        input.title.as_deref(),
+        input.body.as_deref(),
+        input.draft,
+    )
+    .await
+}
+
+/// Opens the pull request of a prepared pair of tips: the checks, the rows, the reference, the first look.
+/// `repo_ref` names the base repository.
+pub(super) async fn open_prepared(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo_ref: &RepoRef,
+    prepared: Prepared,
+    title: Option<&str>,
+    body: Option<&str>,
+    draft: bool,
+) -> Result<PullRequest, Error> {
+    let agit = prepared.agit;
     let head_repo = prepared.head_repo;
     let s = prepared.suggestion;
     if s.merge_base.is_none() {
@@ -352,21 +424,27 @@ pub async fn create_pull_request(
     if s.existing.is_some() {
         return Err(Error::conflict(pull_codes::PULL_REQUEST_EXISTS));
     }
-    let title = input.title.as_deref().map_or(s.title.as_str(), str::trim);
-    let body = input.body.as_deref().unwrap_or(&s.body);
+    let title = title.map_or(s.title.as_str(), str::trim);
+    let body = body.unwrap_or(&s.body);
 
     let repo = prepared.repo;
     let mut uow = ctx.write(actor).await?;
     let mut resolver = access::Resolver::new(ctx, actor);
-    let row = resolver.load(Db::Tx(uow.tx()), &input.repo).await?;
+    let row = resolver.load(Db::Tx(uow.tx()), repo_ref).await?;
     let granted = resolver
         .authorize(Db::Tx(uow.tx()), row, Wanted::read(super::UNIT))
         .await?;
     let head_repo_id = head_repo.as_ref().map(|(id, _)| *id);
-    if store::find_open_pair(uow.tx(), repo, head_repo_id, &s.head, &s.base)
-        .await?
-        .is_some()
-    {
+    let duplicate = if agit {
+        store::open_agit(uow.tx(), repo, &s.head, &s.base)
+            .await?
+            .is_some()
+    } else {
+        store::find_open_pair(uow.tx(), repo, head_repo_id, &s.head, &s.base)
+            .await?
+            .is_some()
+    };
+    if duplicate {
         return Err(Error::conflict(pull_codes::PULL_REQUEST_EXISTS));
     }
     let issue = issues::open_item(
@@ -389,8 +467,9 @@ pub async fn create_pull_request(
             head_commit: &s.head_commit,
             base_commit: &s.base_commit,
             merge_base: s.merge_base.as_deref(),
-            is_draft: input.draft,
+            is_draft: draft,
             head_repository: head_repo.as_ref().map(|(id, label)| (*id, label.as_str())),
+            agit,
         },
     )
     .await?;

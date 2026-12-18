@@ -65,7 +65,7 @@ Rust trait object:
 - **post-receive**: statistics, default branch on the first push, the "pushed" event (from which closing
   keywords, mergeability, webhooks, notifications and the event feed follow), a hint with the pull request
   link.
-- **proc-receive**: the AGit flow (M42).
+- **proc-receive**: the AGit flow (M42), built: see `docs/dev/git.md`.
 
 Custom hook scripts are an opt-in feature for administrators (M48) and the one documented exception to
 "no child processes".

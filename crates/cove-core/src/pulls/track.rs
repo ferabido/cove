@@ -132,8 +132,22 @@ pub(crate) async fn sync_one(
     repo: RepoId,
     tracked: &TrackedPull,
 ) -> Result<bool, Error> {
+    sync_one_with(ctx, actor, repo, tracked, None).await
+}
+
+/// [`sync_one`] with the head tip given (an AGit push moved it: there is no branch to read it from).
+pub(crate) async fn sync_one_with(
+    ctx: &Ctx,
+    actor: &Actor,
+    repo: RepoId,
+    tracked: &TrackedPull,
+    head_given: Option<String>,
+) -> Result<bool, Error> {
     let pull = &tracked.pull;
-    let head_source = head_tip(ctx, repo, pull).await?;
+    let head_source = match head_given {
+        Some(tip) => HeadSource::Imported(Some(tip)),
+        None => head_tip(ctx, repo, pull).await?,
+    };
     let found = ctx
         .repos()
         .sync_pull(

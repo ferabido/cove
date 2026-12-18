@@ -648,6 +648,7 @@ impl Run<'_> {
                             merge_base: None,
                             is_draft: p.draft,
                             head_repository: None,
+                            agit: false,
                         },
                     )
                     .await?;
