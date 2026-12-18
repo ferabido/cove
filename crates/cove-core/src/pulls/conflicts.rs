@@ -118,7 +118,7 @@ pub struct ResolvedConflicts {
 
 async fn open_pull(ctx: &Ctx, actor: &Actor, pull: &IssueRef) -> Result<super::PullRequest, Error> {
     let pull = super::get_pull_request(ctx, actor, pull.clone()).await?;
-    if pull.is_cross_repository() {
+    if pull.head_is_elsewhere() {
         return Err(Error::conflict(pull_codes::CROSS_REPOSITORY));
     }
     if pull.pull_state != PullState::Open {

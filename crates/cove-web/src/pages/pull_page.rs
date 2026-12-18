@@ -193,7 +193,8 @@ pub(crate) fn head_view(header: &RepoHeader, pull: &PullRequest, tab: Tab, can_e
                 from.full_name,
                 crate::code_pages::enc_path(&pull.head_branch)
             )),
-            None => (!pull.head_deleted).then(|| {
+            // An AGit pull request has no branch to link to.
+            None => (!pull.head_deleted && pull.flow == cove_core::pulls::PullFlow::Branch).then(|| {
                 header.path(&format!(
                     "/src/branch/{}",
                     crate::code_pages::enc_path(&pull.head_branch)
@@ -263,7 +264,7 @@ pub(crate) async fn load(
     let branch_exists = if pull.pull_state != PullState::Open
         && header.can_write
         && !header.archived
-        && pull.head_repository.is_none()
+        && !pull.head_is_elsewhere()
     {
         let list = cove_core::code::list_branches(
             ctx,
@@ -844,7 +845,7 @@ pub(crate) fn merge_box(
                 Mergeability::Conflict { .. } | Mergeability::Unrelated | Mergeability::Unavailable
             ),
         auto_merge: pull.auto_merge.as_ref().map(auto_merge_note),
-        can_resolve: open && rights.can_merge && pull.head_repository.is_none(),
+        can_resolve: open && rights.can_merge && !pull.head_is_elsewhere(),
         maintainer_toggle: (open && rights.can_triage && pull.head_repository.is_some())
             .then_some(pull.allow_maintainer_edits),
         can_revert: pull.pull_state == PullState::Merged && rights.can_merge && !header.archived,

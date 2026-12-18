@@ -54,9 +54,23 @@ pub struct PullRow {
     /// another repository (`0138`).
     #[sqlx(try_from = "Flag")]
     pub allow_maintainer_edits: bool,
+    /// How the pull request got its head: [`FLOW_BRANCH`] or [`FLOW_AGIT`] (`0197`).
+    pub flow: i64,
 }
 
+/// `flow` of a pull request from a branch (of this or another repository).
+pub const FLOW_BRANCH: i64 = 0;
+/// `flow` of an AGit pull request (`git push origin HEAD:refs/for/<target>`): no head branch, the head is
+/// `refs/pull/<n>/head` and `head_branch` is `<user>/<topic>`.
+pub const FLOW_AGIT: i64 = 1;
+
 impl PullRow {
+    /// An AGit pull request ([`FLOW_AGIT`]).
+    #[must_use]
+    pub fn is_agit(&self) -> bool {
+        self.flow == FLOW_AGIT
+    }
+
     /// The head branch lives in another repository than the base (also when that is deleted now).
     #[must_use]
     pub fn is_cross_repository(&self) -> bool {
@@ -66,7 +80,7 @@ impl PullRow {
 
 const PULL_COLUMNS: &str = "p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, \
      p.base_commit, p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
-     p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits";
+     p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits, p.flow";
 
 /// An open pull request a push may concern, with its number.
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -99,21 +113,17 @@ pub struct NewPull<'a> {
     pub is_draft: bool,
     /// The head repository and its label (`owner/name`) for a cross-repository pull request.
     pub head_repository: Option<(RepoId, &'a str)>,
-    /// An AGit pull request (E02.15): no head branch and no head repository, the head is the reference
-    /// `refs/pull/<n>/head`; `head_branch` is `<user>/<topic>`. Stored with the label [`AGIT_LABEL`] and no
-    /// head repository id, so branch tracking never matches it and the head stays where the AGit push put it.
+    /// An AGit pull request (E02.15, `flow` [`FLOW_AGIT`]): no head branch and no head repository, the head is
+    /// the reference `refs/pull/<n>/head`; `head_branch` is `<user>/<topic>`.
     pub agit: bool,
 }
-
-/// The `head_repository_label` of an AGit pull request (no head repository id goes with it).
-pub const AGIT_LABEL: &str = "AGit";
 
 /// Stores the pull request part of an issue.
 pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO pull_requests (issue_id, repository_id, head_branch, base_branch, head_commit, \
-         base_commit, merge_base, is_draft, head_repository_id, head_repository_label) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+         base_commit, merge_base, is_draft, head_repository_id, head_repository_label, flow) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(pull.issue_id)
     .bind(pull.repository_id)
@@ -124,11 +134,8 @@ pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreErr
     .bind(pull.merge_base)
     .bind(flag(pull.is_draft))
     .bind(pull.head_repository.map(|(id, _)| id))
-    .bind(if pull.agit {
-        Some(AGIT_LABEL)
-    } else {
-        pull.head_repository.map(|(_, label)| label)
-    })
+    .bind(pull.head_repository.map(|(_, label)| label))
+    .bind(if pull.agit { FLOW_AGIT } else { FLOW_BRANCH })
     .execute(tx)
     .await?;
     Ok(())
@@ -142,7 +149,7 @@ pub async fn get<'e>(
     Ok(sqlx::query_as(
         "SELECT p.issue_id, p.repository_id, p.head_branch, p.base_branch, p.head_commit, p.base_commit, \
          p.merge_base, p.head_deleted, p.is_draft, p.merged_at, p.merged_by_id, p.merge_commit, \
-         p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits \
+         p.head_repository_id, p.head_repository_label, p.allow_maintainer_edits, p.flow \
          FROM pull_requests p WHERE p.issue_id = $1",
     )
     .bind(issue)
@@ -187,7 +194,7 @@ pub async fn open_touching<'e>(
         .push(PULL_COLUMNS)
         .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.repository_id = ")
         .push_bind(repo)
-        .push(" AND i.is_closed = 0 AND ((p.head_repository_label IS NULL AND p.head_branch IN (");
+        .push(" AND i.is_closed = 0 AND ((p.head_repository_label IS NULL AND p.flow = 0 AND p.head_branch IN (");
     let mut names = query.separated(", ");
     for name in branches {
         names.push_bind(name.clone());
@@ -239,7 +246,7 @@ pub async fn find_open_pair<'e>(
 ) -> Result<Option<i64>, StoreError> {
     Ok(sqlx::query_scalar(
         "SELECT i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
-         WHERE p.repository_id = $1 AND p.head_branch = $2 AND p.base_branch = $3 AND i.is_closed = 0 \
+         WHERE p.repository_id = $1 AND p.flow = 0 AND p.head_branch = $2 AND p.base_branch = $3 AND i.is_closed = 0 \
          AND p.head_repository_id IS $4 AND ((p.head_repository_label IS NULL) = (CAST($4 AS BIGINT) IS NULL)) \
          ORDER BY i.number LIMIT 1",
     )
@@ -263,9 +270,7 @@ pub async fn open_agit<'e>(
         .push(PULL_COLUMNS)
         .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.repository_id = ")
         .push_bind(repo)
-        .push(" AND p.head_repository_id IS NULL AND p.head_repository_label = ")
-        .push_bind(AGIT_LABEL)
-        .push(" AND i.is_closed = 0 AND p.head_branch = ")
+        .push(" AND p.flow = 1 AND i.is_closed = 0 AND p.head_branch = ")
         .push_bind(head.to_owned())
         .push(" AND p.base_branch = ")
         .push_bind(base.to_owned())
@@ -284,7 +289,7 @@ pub async fn heads_with_open<'e>(
     }
     let mut query = QueryBuilder::<Db>::new(
         "SELECT DISTINCT p.head_branch FROM pull_requests p JOIN issues i ON i.id = p.issue_id \
-         WHERE p.head_repository_label IS NULL AND p.repository_id = ",
+         WHERE p.head_repository_label IS NULL AND p.flow = 0 AND p.repository_id = ",
     );
     query
         .push_bind(repo)

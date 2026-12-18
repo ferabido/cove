@@ -256,6 +256,9 @@ pub struct PullRequest {
     pub pull_state: PullState,
     /// A draft.
     pub draft: bool,
+    /// How the pull request got its head: from a branch, or by an AGit push (`refs/for/...`, no head branch:
+    /// `head_branch` is then `<user>/<topic>` and the head is [`PullRequest::pull_ref`]).
+    pub flow: PullFlow,
     /// The head branch (short name).
     pub head_branch: String,
     /// The head tip as tracked (the last known one while the branch does not exist).
@@ -289,6 +292,16 @@ pub struct PullRequest {
     /// For a pull request from another repository: people with write access to the base repository may change
     /// the head branch (E11.32). Always true for a pull request inside one repository (nothing to allow).
     pub allow_maintainer_edits: bool,
+}
+
+/// How a pull request got its head (Gitea's `PullRequestFlow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullFlow {
+    /// From a branch of this or another repository.
+    Branch,
+    /// By `git push origin HEAD:refs/for/<target>` (E02.15): no branch, the head lives in `refs/pull/<n>/head`.
+    Agit,
 }
 
 /// The repository the head branch of a cross-repository pull request lives in.
@@ -342,6 +355,12 @@ impl PullRequest {
     pub fn is_cross_repository(&self) -> bool {
         self.head_repository.is_some()
     }
+
+    /// The head is not a branch of this repository (a fork's branch, or an AGit push): it is read from
+    /// `refs/pull/<n>/head`, and this repository cannot move or delete it.
+    pub fn head_is_elsewhere(&self) -> bool {
+        self.head_repository.is_some() || self.flow == PullFlow::Agit
+    }
 }
 
 pub(crate) fn state_of(issue_closed: bool, pull: &PullRow) -> PullState {
@@ -365,8 +384,7 @@ pub(crate) fn pull_from_rows(
         .map(|label| PullHeadRepository {
             id: pull.head_repository_id,
             full_name: label.clone(),
-            deleted: pull.head_repository_id.is_none()
-                && pull.head_repository_label.as_deref() != Some(cove_store::pulls::AGIT_LABEL),
+            deleted: pull.head_repository_id.is_none(),
         });
     PullRequest {
         pull_state: state_of(issue.state == IssueState::Closed, &pull),
@@ -374,6 +392,11 @@ pub(crate) fn pull_from_rows(
         checkout: PullCheckout::of(issue.number),
         head_repository,
         issue,
+        flow: if pull.is_agit() {
+            PullFlow::Agit
+        } else {
+            PullFlow::Branch
+        },
         head_branch: pull.head_branch,
         head_commit: pull.head_commit,
         head_deleted: pull.head_deleted,

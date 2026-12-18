@@ -171,7 +171,8 @@ async fn a_push_to_refs_for_opens_and_updates_a_pull_request_over_http() {
     assert_eq!(pull.head_commit, first);
     assert_eq!(pull.head_branch, "alice/work");
     assert_eq!(pull.base_branch, "main");
-    assert!(!pull.head_repository.as_ref().unwrap().deleted);
+    assert!(pull.head_repository.is_none());
+    assert_eq!(pull.flow, pulls::PullFlow::Agit);
 
     // The same topic again with one more commit updates it.
     let second = s.commit(&work, "three");
@@ -254,6 +255,12 @@ async fn a_push_to_refs_for_opens_and_updates_a_pull_request_over_http() {
     assert!(!out.success());
     assert!(s.pull(4).await.is_err());
     assert!(!s.refs(&url, &work).contains("refs/for/"));
+    // A real branch with the same name as the head name does not capture the pull request.
+    let before = s.pull(1).await.unwrap().head_commit;
+    s.commit(&work, "five");
+    s.push(&url, &work, &["HEAD:refs/heads/alice/work"])
+        .assert_success();
+    assert_eq!(s.pull(1).await.unwrap().head_commit, before);
     // A branch push still goes through with the AGit push options absent.
     s.push(&url, &work, &["HEAD:refs/heads/feature"]).assert_success();
     s.server.assert_no_child_processes();
