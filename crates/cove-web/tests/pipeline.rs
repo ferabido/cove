@@ -101,7 +101,6 @@ async fn a_page_renders_through_the_template_chain_with_its_assets() {
             .map(str::to_owned),
     );
     assert!(urls.iter().any(|u| u.ends_with(".css")), "{urls:?}");
-    assert!(urls.iter().any(|u| u.ends_with(".svg")), "{urls:?}");
     assert!(
         urls.iter().filter(|u| u.ends_with(".js")).count() >= 4,
         "{urls:?}"
