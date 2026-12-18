@@ -1,0 +1,15 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("home.runs") }}{% endblock %}
+{% block page %}
+<div class="seg home-block" id="recent-runs">
+<div class="seg-h">{{ crate::i18n::t("home.runs") }}</div>
+{%- if rows.is_empty() %}
+<p class="meta">{{ crate::i18n::t("home.runs_none") }}</p>
+{%- else %}
+{%- for row in rows %}
+<a class="row" href="{{ row.url }}"><span class="state {{ row.class }}" title="{{ row.label }}" aria-label="{{ row.label }}">●</span><span class="grow">{{ row.title }} <span class="mono muted">#{{ row.number }}</span></span><span class="meta">{{ row.ago }}</span></a>
+{%- endfor %}
+{%- endif %}
+</div>
+{% endblock %}
