@@ -474,3 +474,70 @@ fn references_are_linked_after_sanitizing_and_outside_code() {
     });
     assert_harmless(&linked, "hostile mention");
 }
+
+/// Runs `check` on a thread with the 2 MiB stack of a test thread (a tokio worker's is similar), so a
+/// recursion that overflows it fails here and not in the server.
+fn on_small_stack(check: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(check)
+        .expect("spawn")
+        .join()
+        .expect("the renderer overflowed its stack or panicked");
+}
+
+/// Found by the fuzz target (E20.9): the sanitizer's HTML parser is quadratic in the nesting depth, and
+/// the YAML scanner of the highlighter breaks down past about 250 block levels. Such input is shown as
+/// plain text, quickly, in every mode.
+#[test]
+fn absurdly_deep_nesting_is_shown_plain_and_fast() {
+    on_small_stack(|| {
+        let shapes = [
+            ">".repeat(100_000) + " x",
+            "> ".repeat(20_000) + "x",
+            "<div>".repeat(50_000),
+            "<b>".repeat(50_000) + "x",
+            "- ".repeat(5_000) + "x",
+            (0..2_000)
+                .map(|i| format!("{}- a\n", "  ".repeat(i)))
+                .collect::<String>(),
+            "[".repeat(50_000) + "x" + &"](u)".repeat(50_000),
+            format!("```yaml\n{}x\n```\n", "- ".repeat(2_000)),
+        ];
+        let renderer = MarkdownRenderer::default();
+        for (n, shape) in shapes.iter().enumerate() {
+            for context in [
+                RenderContext::comment(),
+                RenderContext::standalone_document(),
+                RenderContext::document(repo()),
+            ] {
+                let started = std::time::Instant::now();
+                let rendered = renderer.render(None, shape, &context);
+                let linked = link_references(rendered.html(), |_| None);
+                assert_harmless(&linked, "deep");
+                assert!(
+                    started.elapsed() < std::time::Duration::from_secs(10),
+                    "shape {n} took {:?}",
+                    started.elapsed()
+                );
+            }
+        }
+        let deep = renderer.render(None, &shapes[0], &RenderContext::comment());
+        assert!(deep.html().starts_with("<pre class=\"md-plain\">"));
+    });
+}
+
+#[test]
+fn ordinary_nesting_and_unclosed_paragraphs_still_render() {
+    on_small_stack(|| {
+        let quotes = document(&("> ".repeat(30) + "deep"));
+        assert_eq!(quotes.matches("<blockquote>").count(), 30);
+        let loose = "<p>one\n<p>two\n".repeat(500);
+        let html = document(&loose);
+        assert!(!html.contains("md-plain"), "{html}");
+        let list = (0..20)
+            .map(|i| format!("{}- item\n", "  ".repeat(i)))
+            .collect::<String>();
+        assert!(document(&list).matches("<ul>").count() >= 20);
+    });
+}

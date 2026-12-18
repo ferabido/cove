@@ -12,12 +12,15 @@ let highlighter = Highlighter::default();           // Limits: 2 MiB, 2 s; 32 Mi
 let code = highlighter.highlight(Some(blob_id), Some("src/main.rs"), &text);
 code.html();       // <span class="hl-keyword">fn</span> ... escaped, newlines kept, no span across a line
 code.lines();      // the HTML of each line
-code.fallback();   // None, or why it is plain: UnknownLanguage, TooLarge, Timeout, Unavailable
+code.fallback();   // None, or why it is plain: UnknownLanguage, TooLarge, Timeout, TooDeep, Unavailable
 ```
 
 - Language: modeline, then file name (extension or well-known name), then shebang (`detect`). Code fences use
   `Language::from_name` (`rs`, `py`, `sh`, ...). 16 languages, see `Language::ALL`.
 - Over the budget or unknown: the content as escaped plain text, same line structure. A timeout is not cached.
+- YAML nested deeper than 100 block levels (`MAX_YAML_DEPTH`) is shown plain (`TooDeep`): the tree-sitter YAML
+  scanner keeps its state in a fixed 1024-byte buffer that overflows at about 250 levels (abort, or memory
+  corruption in a build without assertions). Found by the fuzz target.
 - The cache key is the caller's content id plus the language; the id must identify the content.
 - Styles: `crates/cove-web/assets/css/highlight.css` (light and dark). Add a language: a grammar crate in the
   workspace `Cargo.toml`, a variant in `language.rs`, a line in `highlight.rs::build`, a sample in its test.
@@ -35,6 +38,10 @@ let html = link_references(out.html(), |r| match r { Reference::Mention(n) => ..
 
 - comrak with tables, task lists, strikethrough, autolinks, footnotes, alerts, emoji shortcodes, heading
   anchors. Raw HTML is accepted and sanitized (READMEs use `<img width>`, `<details>`).
+- **Nesting**: the sanitizer's HTML parser is quadratic in the depth, so a document whose markup nests more
+  than 100 elements (`MAX_NESTING`; blockquotes, lists, raw tags) is shown as escaped text in
+  `<pre class="md-plain">`, like one that is too large. Every user text (README, wiki, comment, issue and
+  review body, render API and tool) goes through `MarkdownRenderer::render`, so one guard covers them all.
 - **Sanitizer** (`ammonia`, allow-list): http, https and mailto links only (no `javascript:`, `data:`); no
   `style`, `target`, event handlers, forms, svg, math, scripts; `rel="noopener noreferrer nofollow"` on every
   link; every `id` and every `#fragment` link gets the prefix `user-content-`; only the classes the renderer

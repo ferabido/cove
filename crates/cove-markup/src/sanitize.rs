@@ -47,6 +47,74 @@ fn class_allowed(class: &str) -> bool {
         })
 }
 
+/// Elements nested deeper than this are not rendered: the document is shown as plain text instead.
+///
+/// The HTML parser behind the sanitizer (html5ever) takes time quadratic in the nesting depth (8000
+/// nested blockquotes took 1.8 s, a 256 KiB comment of `>` would take over an hour) and a deep tree is
+/// a risk for every recursive consumer further on. No real document nests anywhere near this.
+pub(crate) const MAX_NESTING: usize = 100;
+
+/// Elements whose end tag may be left out: they never nest in each other, so they do not count.
+const OPTIONAL_END: &[&str] = &[
+    "p", "li", "dt", "dd", "tr", "td", "th", "thead", "tbody", "tfoot", "option", "optgroup", "colgroup",
+    "rp", "rt",
+];
+
+const VOID: &[&str] = &[
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+];
+
+/// Whether the open elements of `html` ever exceed `limit` levels. A scan of the tags, no parsing; it
+/// over-counts tags that the HTML parser would close implicitly (such a document is shown plain, which
+/// is harmless) but never under-counts a nested one.
+pub(crate) fn nesting_exceeds(html: &str, limit: usize) -> bool {
+    let bytes = html.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0;
+    while let Some(offset) = html[i..].find('<') {
+        i += offset + 1;
+        let closing = bytes.get(i) == Some(&b'/');
+        if closing {
+            i += 1;
+        }
+        let start = i;
+        while bytes.get(i).is_some_and(u8::is_ascii_alphanumeric) {
+            i += 1;
+        }
+        if i == start {
+            // A comment, a declaration, or no tag at all.
+            continue;
+        }
+        let name = html[start..i].to_ascii_lowercase();
+        // To the end of the tag, over quoted attribute values.
+        let mut quote = None;
+        let mut self_closing = false;
+        while let Some(&b) = bytes.get(i) {
+            i += 1;
+            match (quote, b) {
+                (Some(q), b) if b == q => quote = None,
+                (Some(_), _) => {}
+                (None, b'"' | b'\'') => quote = Some(b),
+                (None, b'>') => break,
+                (None, b'/') => self_closing = bytes.get(i) == Some(&b'>'),
+                (None, _) => {}
+            }
+        }
+        if VOID.contains(&name.as_str()) || OPTIONAL_END.contains(&name.as_str()) {
+            continue;
+        }
+        if closing {
+            depth = depth.saturating_sub(1);
+        } else if !self_closing {
+            depth += 1;
+            if depth > limit {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Sanitize `html`. With `repo`, relative links and images (in Markdown and in raw HTML alike) are
 /// rewritten to the repository's URLs; without it they are left as they are.
 pub(crate) fn sanitize(html: &str, repo: Option<RepoLinks>) -> String {
