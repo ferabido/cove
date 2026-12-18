@@ -131,6 +131,9 @@ index builds; the pool disables parallel workers for that reason).
   or PostgreSQL from `database.url` needs the `Any` driver or a generic `Store<DB>`; the compile-time alias
   was the smaller and safer change (every query is checked against the real driver by the compiler).
 - **Write concurrency.** One write transaction at a time per instance, see "Concurrency model".
-- **The suite** passes on PostgreSQL for the crates listed in the report of the last run (see
-  `docs/dev/ci.md`; CI is disabled, run `scripts/test-postgres.sh`).
+- **The suite** passes on PostgreSQL (17) for every crate: cove-store (39 + 5 tests in the pg-store build),
+  cove-core (1042), cove-jobs, cove-mail, cove-auth-web, cove-api, cove-mcp, cove-transport, cove-web,
+  cove-test and rgit-cove; last run 2026-12-18 after the rebase onto the merge of the follow-up work. Tests
+  that need SQLite itself or the SQLite backup archive (`cove_store::POSTGRES` stands them aside) are the
+  exceptions. CI is disabled: run `scripts/test-postgres.sh`.
 - **Metrics of the pool** (connections in use, waits) are not exported yet.
