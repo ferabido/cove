@@ -27,7 +27,7 @@ cache) is counted, as `docker stats` and `ps` count it.
 
 | Operation | rgit-cove (release, 7 runs, median) | First run | Gitea (titan) |
 |---|---:|---:|---|
-| git clone | 463 ms | 41,790 ms before the `TCP_MAXSEG` fix | to re-measure |
+| git clone | 463 ms; **183 to 188 ms** at rgit d99fdd90 (see "Fixed with rgit d99fdd90") | 41,790 ms before the `TCP_MAXSEG` fix | to re-measure |
 | git fetch, nothing new | 17.0 ms | 14.4 ms | to re-measure |
 | git ls-remote | 11.6 ms | 9.1 ms | to re-measure |
 | git push of one commit | 40.2 ms | 77.7 ms | to re-measure |
@@ -84,6 +84,24 @@ only for a database made by `ObjectDatabase::open_with_packs(_reusing)` (what th
 `ObjectDatabase::open` plus `push_store(<PackStore>)`, which leaves the field `None`. `rgit::serve::upload_pack`
 passes `&repo.odb` on, and `OpenOptions` has no switch for it (`OpenOptions::reuse_packs` only shares the
 `PackSet` between handles, it does not set `odb.packs`). This is what the next section re-checked.
+
+### Fixed with rgit d99fdd90 (2026-12-18)
+
+rgit fixed the library facade (BaamStudios/rgit#1000, merged in rgit's integration PR #1004 together with
+bitmap-first pack generation, #1002): the packs an opened repository maps are now registered with its object
+database, so `serve::upload_pack` reuses stored deltas. Release build at the new pin, medium reference
+repository pushed into a fresh instance (one pack of 21,028 objects, no bitmap), load average about 2:
+
+| Case | Server's `Total` line | Time |
+|---|---|---:|
+| `upload_pack_bench` (library call alone) | 7,195,911 bytes (the stored pack) | 46 to 53 ms (was 330 to 345 ms) |
+| same, with the five `want` lines `git clone` sends | 7,196,592 bytes | 48 to 50 ms |
+| `git clone --bare` over HTTP through rgit-cove | `Total 21028 (delta 12526), reused 21028 (delta 12526)` | **183 to 188 ms** (5 runs; was 450 ms) |
+| `git clone --bare --no-local file://` of the same directory (git, no HTTP) | | 151 to 158 ms |
+
+The clone now takes about 30 ms more than git on the same files without any HTTP in between, and is faster
+than Gitea's 270 to 300 ms measured earlier on this machine. The sections below describe the state before the
+fix.
 
 ### Re-check with rgit 8c374387 (2026-12-18)
 

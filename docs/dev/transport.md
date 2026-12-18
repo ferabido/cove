@@ -6,7 +6,7 @@ rules (who may, which addresses, how often, what is stored) are in `cove_core::m
 
 ## The connector (E02.14): the rgit revision has it
 
-The pinned rgit revision (`8c374387`) already offers what issue #268 asks for: `FetchOptions`, `PushOptions`,
+rgit (pinned revision, `8c374387` and later) offers what issue #268 asks for: `FetchOptions`, `PushOptions`,
 `LsRemoteOptions` and `CloneOptions` take a `Connector` (`rgit::Connector`, `ConnectRequest`, `Streams`) for `ssh://`
 and scp-like URLs, plus `http_proxy` and `tls_roots` as options. `cove_git::fork` has used it since M15 to move
 objects between repositories of one instance over an in-memory pipe. Mirrors use the same hook for real SSH:
