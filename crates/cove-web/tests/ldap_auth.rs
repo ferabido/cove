@@ -560,6 +560,16 @@ async fn the_job_runs_due_synchronisations() {
     }
     assert!(disabled, "the job synchronised the source");
     // Not due again within the interval: a second run does nothing.
+    // (The job records the end of its run a moment after the state changed: wait for it.)
+    let mut due = 1;
+    for _ in 0..50 {
+        due = auth_sources::run_due_syncs(w.ctx()).await;
+        if due == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(due, 0);
     person(&w.ldap, "ann", "Ann Example", "inetOrgPerson", "ann-secret");
     assert_eq!(auth_sources::run_due_syncs(w.ctx()).await, 0);
     assert_eq!(w.state("ann").await, UserState::Disabled);
