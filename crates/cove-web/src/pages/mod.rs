@@ -13,6 +13,7 @@ pub(crate) mod attachments;
 mod auth_sources;
 pub(crate) mod avatar;
 mod dashboard;
+mod dashboard_blocks;
 mod editor;
 mod feeds;
 mod follow;
@@ -94,6 +95,7 @@ pub(crate) fn routes() -> Router<Ctx> {
         .merge(auth_sources::routes())
         .merge(crate::code_pages::routes())
         .merge(dashboard::routes())
+        .merge(dashboard_blocks::routes())
         .merge(editor::routes())
         .merge(issue_history::routes())
         .merge(issue_extras::routes())

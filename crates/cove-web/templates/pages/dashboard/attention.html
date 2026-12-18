@@ -1,0 +1,20 @@
+{% extends "layout/app.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("home.attention") }}{% endblock %}
+{% block page %}
+<section class="stack home-block" id="attention">
+<h2 class="h3">{{ crate::i18n::t("home.attention") }}</h2>
+{%- if rows.is_empty() %}
+<div class="box"><div class="empty"><div class="empty-icon">{{ m::icon("circle-check") }}</div><p>{{ crate::i18n::t("home.attention_none") }}</p></div></div>
+{%- else %}
+<ul class="box list">
+{%- for row in rows %}
+<li><span class="badge open">{{ row.badge }}</span>
+<div class="list-main"><a class="list-title" href="{{ row.url }}">{{ row.title }}</a> <span class="mono muted">#{{ row.number }}</span>
+<div class="list-meta">{{ row.repository }} · {{ row.why }}</div></div>
+<span class="meta">{{ row.when }}</span></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{% endblock %}
