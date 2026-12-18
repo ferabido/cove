@@ -418,6 +418,7 @@ textarea {
 
 .iconbtn {
   position: relative;
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: var(--control-md);

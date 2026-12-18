@@ -247,8 +247,13 @@ fn colour_tokens() -> Vec<(String, [f64; 2])> {
     let tokens = strip_comments(&read("css/tokens.css"));
     let dark_start = tokens.find(":root {").expect(":root block");
     let dark_end = dark_start + tokens[dark_start..].find("\n}").expect("end of :root");
-    let light_start = tokens.find("@media (prefers-color-scheme: light)").expect("light block");
-    let light_end = light_start + tokens[light_start..].find("\n  }\n}").expect("end of light block");
+    let light_start = tokens
+        .find("@media (prefers-color-scheme: light)")
+        .expect("light block");
+    let light_end = light_start
+        + tokens[light_start..]
+            .find("\n  }\n}")
+            .expect("end of light block");
     let parse = |block: &str| -> Vec<(String, f64)> {
         block
             .lines()
@@ -295,7 +300,16 @@ fn colour_pairs_meet_wcag_aa_in_both_themes() {
     };
     // Text: 4.5:1. Non-text (focus ring): 3:1.
     let mut pairs: Vec<(&str, &str, f64)> = Vec::new();
-    for fg in ["text", "text-2", "text-3", "accent-text", "ok", "warn", "err", "merged"] {
+    for fg in [
+        "text",
+        "text-2",
+        "text-3",
+        "accent-text",
+        "ok",
+        "warn",
+        "err",
+        "merged",
+    ] {
         for bg in ["bg", "bg-alt", "panel", "panel-2"] {
             pairs.push((fg, bg, 4.5));
         }
