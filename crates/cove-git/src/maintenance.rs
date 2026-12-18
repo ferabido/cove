@@ -35,6 +35,45 @@ pub struct MaintenanceReport {
     pub size_bytes: u64,
 }
 
+/// When a push leaves a repository worth packing (E24.9). A push of fewer objects than
+/// `receive.unpackLimit` is stored loose, one file per object; every later read and every clone then
+/// pays for them, and `gc` runs only weekly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutoPackLimits {
+    /// Loose objects above which they are packed (`git repack -d -l`).
+    pub loose: u64,
+    /// Packs above which everything is repacked into one (`git repack -a -d -l`).
+    pub packs: u64,
+}
+
+impl Default for AutoPackLimits {
+    fn default() -> Self {
+        AutoPackLimits {
+            loose: 100,
+            packs: 20,
+        }
+    }
+}
+
+/// What [`RepoStorage::auto_pack`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AutoPackReport {
+    /// Loose objects found.
+    pub loose_before: u64,
+    /// Packs found.
+    pub packs_before: u64,
+    /// Whether the loose objects were packed.
+    pub packed: bool,
+    /// Whether all packs were combined into one.
+    pub consolidated: bool,
+    /// Loose objects left.
+    pub loose_after: u64,
+    /// Packs left.
+    pub packs_after: u64,
+    /// Bytes of the object storage after the run.
+    pub size_bytes: u64,
+}
+
 /// The result of an integrity check of one repository.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct IntegrityReport {
@@ -90,6 +129,56 @@ impl RepoStorage {
                 }
                 let counts = repo.count_objects()?;
                 report.size_bytes = counts.loose_size.saturating_add(counts.pack_size);
+                Ok(report)
+            })
+            .await
+    }
+
+    /// Packs the loose objects of repository `id` when there are more than `limits.loose`, and combines
+    /// the packs into one when there are more than `limits.packs`. Objects written by a concurrent push
+    /// are packed or left alone, never lost: only reachable loose objects go into the pack, and unreachable
+    /// ones are not deleted (that is `gc`'s job, with its prune date).
+    ///
+    /// # Errors
+    /// As [`RepoStorage::maintain`].
+    pub async fn auto_pack(
+        &self,
+        id: impl Into<RepoKey>,
+        limits: AutoPackLimits,
+        deadline: impl Into<Deadline>,
+    ) -> Result<AutoPackReport, GitError> {
+        let key = id.into();
+        self.executor()
+            .with_repo(key, self.path(key), "auto_pack", deadline, move |repo, cancel| {
+                let before = repo.count_objects()?;
+                let mut report = AutoPackReport {
+                    loose_before: before.loose,
+                    packs_before: before.packs,
+                    ..AutoPackReport::default()
+                };
+                if limits.packs > 0 && before.packs > limits.packs {
+                    repo.repack(
+                        &rgit::RepackOptions::new()
+                            .all(true)
+                            .delete(true)
+                            .local(true)
+                            .cancel(cancel.clone()),
+                    )?;
+                    report.consolidated = true;
+                    report.packed = true;
+                } else if before.loose > limits.loose {
+                    repo.repack(
+                        &rgit::RepackOptions::new()
+                            .delete(true)
+                            .local(true)
+                            .cancel(cancel.clone()),
+                    )?;
+                    report.packed = true;
+                }
+                let after = repo.count_objects()?;
+                report.loose_after = after.loose;
+                report.packs_after = after.packs;
+                report.size_bytes = after.loose_size.saturating_add(after.pack_size);
                 Ok(report)
             })
             .await

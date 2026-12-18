@@ -76,23 +76,59 @@ What follows from it:
   Gitea (git) reuses, answers in 75 ms and sends the 7.2 MB as stored; the client then needs 10 to 20 ms more
   index-pack time for the larger, delta-rich pack, but that is far less than 375 ms.
 
-**Cause: a gap in the rgit library (pinned rev b8274d99), not in rgit-cove.** `rgit_pack::write` has pack reuse
-(`WriteOptions::reuse_delta` / `reuse_object`, both on by default), but `pack_gen::generate` takes the packs from
-`repo.odb.packs()` (`crates/rgit-server/src/pack_gen/mod.rs`, also the bitmap code), and that is `Some` only for a
-database made by `ObjectDatabase::open_with_packs(_reusing)` (the git command line does that, `rgit-cli`
-`odb_env::open_with_packs`). `rgit::Repository` (`rgit-porcelain` `repo.rs`) builds its database with
-`ObjectDatabase::open` and `push_store(<PackStore>)`, which leaves the `packs` field `None`. So for every
-repository opened through the library facade `packs` is empty, nothing is reused, and every fetch is a full
-delta search plus deflate. `rgit::serve::upload_pack` hands exactly that `Repository` over (`odb: &repo.odb`), and
-`OpenOptions` has no knob that changes it, so rgit-cove cannot fix it without own plumbing. Wanted in the library:
-`Repo::open` records the main `PackStore` as `odb.packs` (and the alternates' as `alternate_packs`), or
-`pack_gen` takes the packs from the `Repository`'s pack sets (`Repo::pack_sets`). Expected result: the clone of
-the medium repository drops from about 450 ms of server time to about 75 ms, and the CPU use of every fetch of a
-larger repository falls by the same factor. To verify after bumping the rev: the answer must say `reused N`
-with `N` near the object count, and the example above must print about 75 ms.
+**Cause: `rgit::Repository` leaves `odb.packs` unset, so the pack writer never reuses stored deltas.** `rgit_pack::write` has pack
+reuse (`WriteOptions::reuse_delta` / `reuse_object`, both on by default), but `pack_gen::generate` takes the
+packs from `repo.odb.packs()` (`crates/rgit-server/src/pack_gen/mod.rs`, also the bitmap code), and that is `Some`
+only for a database made by `ObjectDatabase::open_with_packs(_reusing)` (what the `rgit` command line does,
+`rgit-cli` `odb_env::open_with_packs`). `rgit::Repository` (`rgit-porcelain` `repo.rs`) builds its database with
+`ObjectDatabase::open` plus `push_store(<PackStore>)`, which leaves the field `None`. `rgit::serve::upload_pack`
+passes `&repo.odb` on, and `OpenOptions` has no switch for it (`OpenOptions::reuse_packs` only shares the
+`PackSet` between handles, it does not set `odb.packs`). This is what the next section re-checked.
 
-Nothing was changed in rgit-cove for this; the numbers of the table above stand. The Gitea run was not repeated
-(no change).
+### Re-check with rgit 8c374387 (2026-12-18)
+
+The rgit maintainers say that rgit as a server reuses all stored deltas and that `serve::upload_pack` has no
+switch that turns reuse off. The first half is true for the `rgit` command line (`open_with_packs`); it is not
+true for the library facade that rgit-cove uses. Measured with the release build at the new pin, medium
+reference repository (21,030 objects, 7.6 MB pack, one pack, no loose objects), `git clone` of the same
+on-disk repository, same machine (load average about 2):
+
+| Case | Server's `Total` line | Clone time |
+|---|---|---:|
+| rgit-cove, repository as the push stored it (one pack, 0 loose objects: the push was above `receive.unpackLimit`, so the pack is kept whole) | `Total 21030 (delta 10014), reused 0 (delta 0), pack-reused 0` | 449 to 453 ms (3 runs) |
+| `git upload-pack` (`git clone --no-local file://`) on that very directory | `Total 21030 (delta 12526), reused 21030 (delta 12526), pack-reused 0` | 203 to 204 ms (3 runs) |
+| `upload_pack_bench` (library call alone) on the medium repository | 4,975,163 bytes (git sends 7.6 MB: no reuse) | 330 to 345 ms |
+| same, after `git repack -adb` (one pack with `.bitmap` and `.rev`, the best case for reuse) | still 4,975,163 bytes | 322 to 346 ms |
+| `git upload-pack` on the repacked copy (bitmap) | `Total 21030 (delta 0), reused 0 (delta 0), pack-reused 21030 (from 1)` | 166 to 168 ms |
+
+So the earlier diagnosis was right and is **not fixed** at 8c374387: `git log b8274d99..8c374387` of rgit has no
+commit about pack reuse or `odb.packs`, and the library call still produces the same 4.98 MB pack from scratch
+(no reuse), even with a bitmap. The clone at the new pin takes 450 ms through rgit-cove against 204 ms for git
+on the same files (the gap measured earlier against Gitea's 300 ms). The HTTP, database and authentication
+layers are not the cause: the library call alone takes 330 to 345 ms of the 450 ms (the earlier
+HTTP-versus-library comparison above stands). Packing is not the cause either: the
+repository is already one pack, and a repack with bitmaps changes nothing in what the library sends. The
+note in the maintainers' message holds for the command line only. The data for a neutral rgit issue is in the
+report of this issue; rgit-cove cannot work around it (no child process, no own pack plumbing).
+
+### Loose objects after small pushes (E24.9, 2026-12-18)
+
+A push of fewer objects than `receive.unpackLimit` (100) is stored loose: three one-file pushes left 12 loose
+objects and no pack. Reads and clones of such a repository open one file per object, and the only repacking was
+the weekly `gc` job. New: every push queues the job `repositories.auto_pack` for its repository (unique while one
+is pending or running); the job (`cove_core::maintenance::run_auto_pack_job`, `cove_git::RepoStorage::auto_pack`)
+packs the loose objects with `repack -d -l` when there are more than 100, and combines all packs into one
+(`repack -a -d -l`) when there are more than 20 of them. Unreachable objects are never deleted by it (`gc` does
+that, with its prune date), so a concurrent push loses nothing. Measured on the release build: 45 one-file
+pushes left 180 loose objects and no pack; two seconds after the last push the repository had 0 loose objects and
+one pack with 180 objects. The rgit library writes no reachability bitmaps (`repack` doc: "written by the
+command line only"), so none are made.
+
+First start with an empty data directory, release build at 8c374387, 8 starts (exec to the first `200` of
+`/readyz`, load average about 2): 95, 96, 96, 97, 98, 103, 107, 109, 112 ms; median about 98 ms, against 140 to
+164 ms measured earlier under load 8 to 21. The target of 100 ms is met on a quiet machine, with little margin.
+(The migrations are unchanged; how much of the gain is the quiet machine and how much the pin's "start-up costs"
+commit was not separated.)
 
 ### Where the idle memory and the start-up time went
 

@@ -480,7 +480,7 @@ that serves the source in-process, so no `git-upload-pack` child process is star
 
 ## Maintenance
 
-`RepoStorage::maintain(repo, MaintenanceTask)`, `check_integrity` and `object_storage_size` (E14.9, `maintenance.rs`) run gc, commit-graph, fsck and size counting through the library. They run on the executor like every git operation, honour the deadline and cancellation, and never block pushes. See [operations.md](operations.md).
+`RepoStorage::maintain(repo, MaintenanceTask)`, `check_integrity` and `object_storage_size` (E14.9, `maintenance.rs`) run gc, commit-graph, fsck and size counting through the library. They run on the executor like every git operation, honour the deadline and cancellation, and never block pushes. See [operations.md](operations.md). `RepoStorage::auto_pack` (E24.9) packs the loose objects a small push left (more than 100) and combines more than 20 packs into one; the job `repositories.auto_pack` is queued by every push (`cove_core::maintenance::queue_auto_pack`).
 
 ## Custom server-side hooks: push rules (E06.13)
 

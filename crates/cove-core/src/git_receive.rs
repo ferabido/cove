@@ -491,6 +491,11 @@ impl PushHooks for ReceiveHooks {
     }
 
     fn post_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) {
+        // A small push leaves loose objects; a job packs them once there are many (E24.9).
+        let _ = self.block_on(async {
+            crate::maintenance::queue_auto_pack(&self.ctx, self.repository).await;
+            Ok(())
+        });
         match self.block_on(self.record(updates, ctx.push_options)) {
             Ok(Some(url)) => {
                 ctx.message(&format!("repository: {url}"));
