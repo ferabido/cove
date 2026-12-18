@@ -98,6 +98,9 @@ impl Store {
             source,
         };
 
+        // A first start builds the file in a scratch file and renames it (see `migrate::create_fresh`).
+        let created = migrate::create_fresh(&db_path, migrator).await?;
+
         let writer_options = SqliteConnectOptions::new()
             .filename(&db_path)
             .create_if_missing(true)
@@ -120,7 +123,12 @@ impl Store {
             .map_err(open_error)?;
 
         let migration = match migrate::run(&writer, migrator, &options.backup_dir).await {
-            Ok(report) => report,
+            Ok(mut report) => {
+                if !created.is_empty() {
+                    report.applied = created;
+                }
+                report
+            }
             Err(error) => {
                 writer.close().await;
                 return Err(error);
