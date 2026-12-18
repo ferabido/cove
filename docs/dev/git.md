@@ -265,28 +265,48 @@ disconnect and write failure, bounded channels, no-cache headers. The service he
 - **Policy on open:** `receive.advertisePushOptions=true` (push options reach the hooks and the event).
 - **Concurrency.** Pushes to one reference are serialised by the library's reference transactions: one
   wins, the others are told `failed to update ref`.
-- **Not served** (library limits): `proc-receive`, `updateInstead`, push certificates, `receive.autogc`,
+- **Not served** (library limits): `updateInstead`, push certificates, `receive.autogc`,
   reflog entries (pushes are events).
 
-### AGit and `refs/for/*` (E02.15, E11.33): not supported
+### AGit and `refs/for/*` (E02.15, issue #365)
 
-The AGit flow (`git push origin HEAD:refs/for/main`, which opens or updates a pull request without a branch) needs
-the server to run `proc-receive`: a hook that turns the pushed reference into a pull request and answers the client
-with its own status lines. The pinned rgit revision (`b8274d99`) does **not** serve it: `rgit::serve::receive_pack`
-documents "Not served: `proc-receive`", and the in-process facade (`ReceiveHooks`) has no callback that could take
-the place of that hook (`rgit-server` has a `proc_receive` module, but it speaks to a child process through a pipe,
-which this crate must not start). This is the library gap behind **issue #365** (proc-receive in the library
-serving path, library work by the rgit team); **#304** (the AGit flow of the forge) waits for it, and #365 stays
-open.
+`git push origin HEAD:refs/for/main` opens or updates a pull request without creating a branch. The pinned rgit
+revision (`8c374387`, rgit PR #995) serves `proc-receive` in the in-process receive-pack:
+`ReceiveHooks::has_proc_receive` / `proc_receive`, answered per command with `ProcReceiveOutcome::{Ok, Ng,
+FallThrough}`. `cove-git` sets `receive.procReceiveRefs=refs/for` on every handle it opens and adapts the callback
+to `PushHooks::{has_proc_receive, proc_receive}` (`ProcOutcome::{Handled, Refused, FallThrough}`, no rgit types);
+`cove-core` implements it in `git_receive::ReceiveHooks` and the service lives in `pulls/agit.rs`. HTTP and SSH use
+the same receive-pack, so both work. `proc_receive` runs after `pre_receive` accepted (write access, limits, locks,
+push rules) and after the objects were stored; the library never stores a reference named `refs/for/...`.
 
-What the server does meanwhile: `pre_receive` refuses every update of a reference under `refs/for/` (and the
-`refs/for-review/` spelling) with
-`remote: AGit pull requests (refs/for/...) are not supported by this server: push a branch and open a pull request instead`,
-so no stray `refs/for/...` reference is stored and the client sees why. Test:
-`crates/cove-test/tests/agit_refusal.rs`. When the library has the callback the refusal gives way to the
-service: the pushed ref names the target branch (`refs/for/<branch>`), the push options `topic`, `title` and
-`description` name the pull request, and the service would be `pulls::create_pull_request` / `track_push` over a
-reference `refs/pull/<n>/head`; nothing of that is built, to keep the data model free of a half flow.
+- **Command.** `refs/for/<target>` or `refs/for/<target>/<topic>` (the longest existing branch name is the target)
+  and the push options `topic=`, `title=`, `description=`, `force-push` (or `force-push=true`) as Gitea has them.
+  Without any topic the first 8 characters of the commit id are the topic, so such a push always opens a new pull
+  request; with a topic the same topic updates the pull request.
+- **Identity.** One open pull request per (pusher, target branch, topic): the head name is stored as
+  `<user>/<topic>`. Closed or merged pull requests are not updated; the topic opens a new one.
+- **Storage (no migration).** The row has the head label `AGit` (`cove_store::pulls::AGIT_LABEL`) and no head
+  repository, like a pull request whose fork was deleted: branch tracking never matches it, the head tip is the stored
+  one and lives in `refs/pull/<n>/head` (where every pull request keeps its head). Base moves are tracked, merging,
+  reviews, checks and mergeability work as for others. `PullHeadRepository.deleted` is false for it. A dedicated
+  flow column would be cleaner; it needs a migration and is open.
+- **Create.** Same checks and events as `create_pull_request` (`create::describe` and `open_prepared` are shared):
+  title and body from the options, else from the commits; `no_changes` and `no_merge_base` are refused.
+- **Update.** Moves `refs/pull/<n>/head`, records `PullPushed` / `PullForcePushed`, publishes
+  `PullRequestHeadMoved` and queues the mergeability check (`track::sync_one_with`). A head that does not descend
+  from the old one needs `force-push`; the same commit again is answered "up to date". `title` and `description`
+  update the pull request when given.
+- **Answer.** `ok refs/for/main` with `option refname refs/pull/<n>/head` (old/new id, forced), and
+  `remote: Created|Updated pull request #<n>: <url>` lines. A refusal (`ng`) names the reason: target branch missing,
+  delete of a `refs/for` ref, no permission, `force-push` needed, nothing new.
+- **Who may.** The pusher must pass the write check of `pre_receive` (so a read-only user cannot use it: they fork and
+  propose) and `policy::participate` of the pull requests unit: the unit is on, the repository not archived, a token
+  has the write scope of the repository category (pull requests belong to it), the actor is a user (deploy keys are refused). The protection rules of the target branch do not
+  apply (nothing is pushed to it; merging applies them). Gitea also lets read-only users in; here that would need a
+  second, narrower write path in the transports and is not offered.
+
+Tests: `crates/cove-test/tests/agit.rs` (real git client over HTTP and SSH: create, update, up-to-date, force-push,
+topic in the name, refused cases, permissions, merge, no `refs/for/*` stored).
 
 ### Hooks (`cove_git::receive::PushHooks`, `cove_core::git_receive`)
 

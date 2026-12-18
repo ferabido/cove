@@ -99,7 +99,14 @@ pub struct NewPull<'a> {
     pub is_draft: bool,
     /// The head repository and its label (`owner/name`) for a cross-repository pull request.
     pub head_repository: Option<(RepoId, &'a str)>,
+    /// An AGit pull request (E02.15): no head branch and no head repository, the head is the reference
+    /// `refs/pull/<n>/head`; `head_branch` is `<user>/<topic>`. Stored with the label [`AGIT_LABEL`] and no
+    /// head repository id, so branch tracking never matches it and the head stays where the AGit push put it.
+    pub agit: bool,
 }
+
+/// The `head_repository_label` of an AGit pull request (no head repository id goes with it).
+pub const AGIT_LABEL: &str = "AGit";
 
 /// Stores the pull request part of an issue.
 pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreError> {
@@ -117,7 +124,11 @@ pub async fn insert(tx: &mut WriteTx, pull: &NewPull<'_>) -> Result<(), StoreErr
     .bind(pull.merge_base)
     .bind(flag(pull.is_draft))
     .bind(pull.head_repository.map(|(id, _)| id))
-    .bind(pull.head_repository.map(|(_, label)| label))
+    .bind(if pull.agit {
+        Some(AGIT_LABEL)
+    } else {
+        pull.head_repository.map(|(_, label)| label)
+    })
     .execute(tx)
     .await?;
     Ok(())
@@ -238,6 +249,28 @@ pub async fn find_open_pair<'e>(
     .bind(head_repo)
     .fetch_optional(executor)
     .await?)
+}
+
+/// The open AGit pull request of `repo` with the head name `head` (`<user>/<topic>`) into `base`.
+pub async fn open_agit<'e>(
+    executor: impl Executor<'e, Database = Db>,
+    repo: RepoId,
+    head: &str,
+    base: &str,
+) -> Result<Option<TrackedPull>, StoreError> {
+    let mut query = QueryBuilder::<Db>::new("SELECT ");
+    query
+        .push(PULL_COLUMNS)
+        .push(", i.number FROM pull_requests p JOIN issues i ON i.id = p.issue_id WHERE p.repository_id = ")
+        .push_bind(repo)
+        .push(" AND p.head_repository_id IS NULL AND p.head_repository_label = ")
+        .push_bind(AGIT_LABEL)
+        .push(" AND i.is_closed = 0 AND p.head_branch = ")
+        .push_bind(head.to_owned())
+        .push(" AND p.base_branch = ")
+        .push_bind(base.to_owned())
+        .push(" ORDER BY i.number LIMIT 1");
+    Ok(query.build_query_as().fetch_optional(executor).await?)
 }
 
 /// Which of `heads` are the head branch of an open pull request of `repo`.

@@ -35,6 +35,7 @@
 //! `refs/pull/<n>/head`; making the branch again resumes tracking. Closed and merged pull requests are not
 //! tracked (the reference stays where it was); a service that reopens one calls [`sync_pull_request`].
 
+mod agit;
 mod auto_merge;
 mod blockers;
 mod codeowners;
@@ -62,6 +63,7 @@ mod update;
 mod update_branch;
 mod viewed;
 
+pub(crate) use agit::receive as agit_receive;
 pub use auto_merge::{
     AutoMerge, AutoMergeOutcome, ScheduleAutoMerge, cancel_auto_merge, get_auto_merge, schedule_auto_merge,
 };
@@ -363,7 +365,8 @@ pub(crate) fn pull_from_rows(
         .map(|label| PullHeadRepository {
             id: pull.head_repository_id,
             full_name: label.clone(),
-            deleted: pull.head_repository_id.is_none(),
+            deleted: pull.head_repository_id.is_none()
+                && pull.head_repository_label.as_deref() != Some(cove_store::pulls::AGIT_LABEL),
         });
     PullRequest {
         pull_state: state_of(issue.state == IssueState::Closed, &pull),

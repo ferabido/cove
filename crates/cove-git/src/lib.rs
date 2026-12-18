@@ -255,7 +255,9 @@ fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<rgit::Repository, G
     // push options (the hooks see them) and one push is limited in size (a readable message to the client).
     let mut options = rgit::OpenOptions::isolated()
         .config_override("uploadpack.allowFilter", Some("true"))
-        .config_override("receive.advertisePushOptions", Some("true"));
+        .config_override("receive.advertisePushOptions", Some("true"))
+        // The AGit flow (E02.15): `refs/for/*` goes to `PushHooks::proc_receive`, never into the repository.
+        .config_override("receive.procReceiveRefs", Some("refs/for"));
     if max_push_bytes > 0 {
         options = options.config_override("receive.maxInputSize", Some(&max_push_bytes.to_string()));
     }

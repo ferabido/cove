@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cove_git::Deadline;
-use cove_git::receive::{PushContext, PushHooks, PushVerdict, RefUpdate};
+use cove_git::receive::{ProcOutcome, PushContext, PushHooks, PushVerdict, RefUpdate};
 use cove_store::ids::RepoId;
 use cove_store::repos::{self as store, PushRecord};
 use tokio::runtime::Handle;
@@ -336,16 +336,6 @@ impl ReceiveHooks {
 
 impl PushHooks for ReceiveHooks {
     fn pre_receive(&self, push: &PushContext<'_>, updates: &[RefUpdate]) -> PushVerdict {
-        // The AGit flow needs proc-receive, which the library does not serve (E11.33, docs/dev/git.md).
-        if updates
-            .iter()
-            .any(|u| u.name.starts_with("refs/for/") || u.name.starts_with("refs/for-review/"))
-        {
-            return PushVerdict::Refuse(
-                "AGit pull requests (refs/for/...) are not supported by this server: push a branch and open a pull request instead"
-                    .to_owned(),
-            );
-        }
         if let Err(text) = self.handle.block_on(self.check_write()) {
             // No write access to the repository: the push may still be a maintainer's change of the head
             // branch of a pull request (E11.32), and then of nothing else.
@@ -473,6 +463,31 @@ impl PushHooks for ReceiveHooks {
             }
         }
         PushVerdict::Accept
+    }
+
+    fn has_proc_receive(&self) -> bool {
+        true
+    }
+
+    /// The AGit flow (E02.15): a command on `refs/for/<target>` opens or updates a pull request; see
+    /// [`crate::pulls`]. Whatever is not below `refs/for/` is not asked about.
+    fn proc_receive(&self, ctx: &PushContext<'_>, commands: &[RefUpdate]) -> Vec<ProcOutcome> {
+        commands
+            .iter()
+            .map(|command| {
+                let answer = self.handle.block_on(crate::pulls::agit_receive(
+                    &self.ctx,
+                    &self.actor,
+                    self.repository,
+                    command,
+                    ctx.push_options,
+                ));
+                for line in &answer.lines {
+                    ctx.message(line);
+                }
+                answer.outcome
+            })
+            .collect()
     }
 
     fn post_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) {

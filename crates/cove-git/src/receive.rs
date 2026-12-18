@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use rgit::serve::{HookContext, HookUpdate, HookVerdict, ReceiveHooks};
+use rgit::serve::{HookContext, HookUpdate, HookVerdict, ProcReceiveOk, ProcReceiveOutcome, ReceiveHooks};
 
 use crate::ObjectId;
 
@@ -381,6 +381,46 @@ pub trait PushHooks: Send + Sync + 'static {
     fn post_receive(&self, ctx: &PushContext<'_>, updates: &[RefUpdate]) {
         let _ = (ctx, updates);
     }
+
+    /// Whether this implementation takes the commands on references below `refs/for/` (the AGit flow,
+    /// [`PushHooks::proc_receive`]). Without it a push to such a reference is refused.
+    fn has_proc_receive(&self) -> bool {
+        false
+    }
+
+    /// The commands on references below `refs/for/`, after `pre_receive` accepted and the objects were
+    /// stored (they are readable through the repository); none of these references is stored by the
+    /// library. One outcome per command, in order.
+    fn proc_receive(&self, ctx: &PushContext<'_>, commands: &[RefUpdate]) -> Vec<ProcOutcome> {
+        let _ = ctx;
+        commands.iter().map(|_| ProcOutcome::FallThrough).collect()
+    }
+}
+
+/// The answer of [`PushHooks::proc_receive`] for one command (E02.15, the AGit flow).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcOutcome {
+    /// The command was handled: the reference named by the client is not stored, the hook did what it wants
+    /// with it. The client is told `ok`, with the fields below as `report-status-v2` options.
+    Handled(ProcHandled),
+    /// The command is refused; the text is the reason the client reads (`ng <ref> <reason>`).
+    Refused(String),
+    /// Not handled: the reference is applied as an ordinary one.
+    FallThrough,
+}
+
+/// What a handled command reports ([`ProcOutcome::Handled`]); object ids are hexadecimal.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcHandled {
+    /// The reference the hook actually changed (`refs/pull/3/head`), shown to the client instead of the
+    /// one it pushed.
+    pub refname: Option<String>,
+    /// Its old value.
+    pub old: Option<String>,
+    /// Its new value.
+    pub new: Option<String>,
+    /// The change was not a fast-forward.
+    pub forced: bool,
 }
 
 /// Hooks that accept everything.
@@ -413,6 +453,43 @@ impl ReceiveHooks for Adapter {
                 HookVerdict::Refuse
             }
         }
+    }
+
+    fn has_proc_receive(&self) -> bool {
+        self.hooks.has_proc_receive()
+    }
+
+    fn proc_receive(&self, ctx: &HookContext<'_>, commands: &[HookUpdate]) -> Vec<ProcReceiveOutcome> {
+        let context = PushContext {
+            push_options: ctx.push_options,
+            hook: ctx,
+            repo: &self.repo,
+        };
+        let parse = |hex: &str| rgit::ObjectId::from_hex(self.repo.object_format(), hex.as_bytes()).ok();
+        self.hooks
+            .proc_receive(&context, &convert(commands))
+            .into_iter()
+            .map(|outcome| match outcome {
+                ProcOutcome::Handled(handled) => {
+                    let mut ok = ProcReceiveOk::new();
+                    if let Some(name) = handled.refname {
+                        ok = ok.refname(name);
+                    }
+                    if let Some(old) = handled.old.as_deref().and_then(parse) {
+                        ok = ok.old(old);
+                    }
+                    if let Some(new) = handled.new.as_deref().and_then(parse) {
+                        ok = ok.new_oid(new);
+                    }
+                    if handled.forced {
+                        ok = ok.forced();
+                    }
+                    ProcReceiveOutcome::Ok(ok)
+                }
+                ProcOutcome::Refused(reason) => ProcReceiveOutcome::Ng(reason),
+                ProcOutcome::FallThrough => ProcReceiveOutcome::FallThrough,
+            })
+            .collect()
     }
 
     fn post_receive(&self, ctx: &HookContext<'_>, updates: &[HookUpdate]) {
