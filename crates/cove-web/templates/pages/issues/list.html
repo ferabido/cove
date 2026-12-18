@@ -104,6 +104,8 @@
 <option value="close">{{ crate::i18n::t("issues.bulk_close") }}</option>
 <option value="reopen">{{ crate::i18n::t("issues.bulk_reopen") }}</option>
 </select>
+<details class="menu" id="bulk-values"><summary class="btn btn-sm">{{ crate::i18n::t("issue_side.bulk_values") }}<span class="muted">▾</span></summary>
+<div class="menu-panel menu-panel-left stack bulk-panel">
 <select class="select select-inline" name="label" aria-label="{{ crate::i18n::t("issues.labels") }}">
 {%- for label in label_opts %}<option value="{{ label.name }}">{{ label.name }}</option>{%- endfor %}
 </select>
@@ -121,6 +123,8 @@
 <option value="not_planned">{{ crate::i18n::t("issue.reason_not_planned") }}</option>
 <option value="duplicate">{{ crate::i18n::t("issue.reason_duplicate") }}</option>
 </select>
+</div>
+</details>
 <button class="btn btn-primary btn-sm" type="submit" id="bulk-apply">{{ crate::i18n::t("issues.bulk_apply") }}</button>
 </form>
 {%- endif %}
