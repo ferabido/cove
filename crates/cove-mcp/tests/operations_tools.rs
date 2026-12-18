@@ -103,20 +103,23 @@ async fn administrators_operate_the_instance() {
     let repaired = root.call("run_doctor", json!({"repair": true})).await.unwrap();
     assert!(repaired["findings"].is_array());
 
-    // A backup lands in the instance's own backups directory.
-    let backup = root.call("create_backup", json!({})).await.unwrap();
-    let path = backup["path"]["text"].as_str().unwrap();
-    assert!(
-        path.contains("/backups/rgit-cove-backup-") && path.ends_with(".tar.gz"),
-        "{path}"
-    );
-    assert!(std::path::Path::new(path).is_file());
-    assert!(backup["bytes"].as_u64().unwrap() > 0);
-    // The archive restores.
-    let target = tempfile::tempdir().unwrap();
-    let restored = target.path().join("restored");
-    cove_core::backup::restore_archive(std::path::Path::new(path), &restored).unwrap();
-    assert!(restored.join("rgit-cove.db").is_file());
+    // A SQLite instance is backed up into an archive; a PostgreSQL one with pg_dump.
+    if !cove_core::POSTGRES {
+        // A backup lands in the instance's own backups directory.
+        let backup = root.call("create_backup", json!({})).await.unwrap();
+        let path = backup["path"]["text"].as_str().unwrap();
+        assert!(
+            path.contains("/backups/rgit-cove-backup-") && path.ends_with(".tar.gz"),
+            "{path}"
+        );
+        assert!(std::path::Path::new(path).is_file());
+        assert!(backup["bytes"].as_u64().unwrap() > 0);
+        // The archive restores.
+        let target = tempfile::tempdir().unwrap();
+        let restored = target.path().join("restored");
+        cove_core::backup::restore_archive(std::path::Path::new(path), &restored).unwrap();
+        assert!(restored.join("rgit-cove.db").is_file());
+    }
 
     // Not for others; a token with read:admin only reads.
     for tool in [

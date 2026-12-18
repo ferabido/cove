@@ -850,7 +850,7 @@ mod tests {
         let instance = Instance::start(&settings(tmp.path())).await.unwrap();
         assert!(instance.data_dir().created());
         assert_ne!(instance.local_addr().port(), 0);
-        assert!(instance.data_dir().db_path().is_file());
+        assert!(cove_store::POSTGRES || instance.data_dir().db_path().is_file());
         assert_eq!(instance.store().migration_report().backup, None);
 
         let resp = reqwest::get(format!("{}/healthz", instance.http_url()))

@@ -129,6 +129,11 @@ impl From<sqlx::Error> for StoreError {
                     _ => {
                         // SQLite reports extended result codes; the low byte is the primary code.
                         // PostgreSQL: serialization failure and deadlock are the retryable "busy".
+                        // A text with a NUL byte (22021) cannot be stored on PostgreSQL, so nothing with it
+                        // exists: a lookup by such a name finds nothing, as on SQLite.
+                        if db.code().as_deref() == Some("22021") {
+                            return Self::NotFound;
+                        }
                         if matches!(db.code().as_deref(), Some("40001" | "40P01")) {
                             return Self::Busy(sqlx::Error::Database(db));
                         }

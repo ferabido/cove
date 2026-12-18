@@ -194,21 +194,57 @@ pub async fn tables(pool: &PgPool) -> Result<Vec<String>, PgError> {
     rows.iter().map(|r| Ok(r.try_get::<String, _>(0)?)).collect()
 }
 
-/// A new schema name for a test instance: `<prefix><pid>_<counter>_<random>`, the prefix from
-/// `COVE_TEST_POSTGRES_SCHEMA_PREFIX` (default `cove_test_`). `scripts/test-postgres.sh` drops them.
-pub fn test_schema_name() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let prefix = std::env::var("COVE_TEST_POSTGRES_SCHEMA_PREFIX")
+/// The schema name of the test instance whose database file would be `db_path`: `<prefix><pid>_<hash of the
+/// path>`, the prefix from `COVE_TEST_POSTGRES_SCHEMA_PREFIX` (default `cove_test_`). The same data
+/// directory (a restart in a test) is the same schema; another directory is another one.
+/// `scripts/test-postgres.sh` drops what is left.
+pub fn test_schema_name(db_path: &std::path::Path) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    db_path.hash(&mut hasher);
+    format!(
+        "{}{}_{:x}",
+        test_schema_prefix(),
+        std::process::id(),
+        hasher.finish()
+    )
+}
+
+fn test_schema_prefix() -> String {
+    std::env::var("COVE_TEST_POSTGRES_SCHEMA_PREFIX")
         .ok()
         .filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
-        .unwrap_or_else(|| "cove_test_".to_owned());
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    format!(
-        "{prefix}{}_{}_{nanos:x}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    )
+        .unwrap_or_else(|| "cove_test_".to_owned())
+}
+
+/// Drops the test schemas of processes that are gone (a killed run leaves them). Once per process.
+pub async fn drop_dead_test_schemas(url: &str) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let prefix = test_schema_prefix();
+    let Ok(pool) = connect(url, 1).await else {
+        return;
+    };
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT nspname::text FROM pg_namespace WHERE nspname LIKE $1")
+            .bind(format!("{}%", prefix.replace('_', "\\_")))
+            .fetch_all(&pool)
+            .await
+            .unwrap_or_default();
+    for name in names {
+        let pid = name
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.split('_').next()?.parse::<u32>().ok());
+        if pid.is_some_and(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists()) {
+            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "DROP SCHEMA IF EXISTS \"{name}\" CASCADE"
+            )))
+            .execute(&pool)
+            .await;
+        }
+    }
+    pool.close().await;
 }

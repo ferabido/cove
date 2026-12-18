@@ -51,6 +51,8 @@ impl McpProcess {
         cmd.args(args)
             .current_dir(cwd)
             .env_clear()
+            .envs(std::env::vars().filter(|(key, _)| key.starts_with("COVE_TEST_POSTGRES")))
+            .env("COVE_TEST_POSTGRES_OWNER_PID", std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -292,6 +294,8 @@ fn mcp_local_serves_an_administrator_session_on_a_stopped_instance() {
         .args(["--email", "alice@example.org"])
         .current_dir(&cwd)
         .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key.starts_with("COVE_TEST_POSTGRES")))
+        .env("COVE_TEST_POSTGRES_OWNER_PID", std::process::id().to_string())
         .output()
         .expect("run rgit-cove admin");
     assert!(created.status.success(), "{created:?}");

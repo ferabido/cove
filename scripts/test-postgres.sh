@@ -63,7 +63,11 @@ fi
 failed=()
 for crate in "${crates[@]}"; do
   echo "=== $crate (PostgreSQL) ==="
-  cargo test -p "$crate" --features cove-store/pg-store -j 4 -- --test-threads=4 "${extra[@]}" || failed+=("$crate")
+  # `-p cove-store` too: the feature is named through it (crates that do not depend on cove-store directly
+  # cannot name it). Its tests only run for the first crate.
+  select=(-p "$crate")
+  [ "$crate" = cove-store ] || select+=(-p cove-store)
+  cargo test --no-fail-fast "${select[@]}" --features cove-store/pg-store -j 4 -- --test-threads=4 "${extra[@]}" || failed+=("$crate")
 done
 if [ ${#failed[@]} -gt 0 ]; then
   echo "FAILED on PostgreSQL: ${failed[*]}" >&2

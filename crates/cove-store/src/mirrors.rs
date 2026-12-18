@@ -169,8 +169,8 @@ pub async fn record_pull_result(
 ) -> Result<(), StoreError> {
     let ok = error.is_empty();
     sqlx::query(
-        "UPDATE pull_mirrors SET last_error = $2, failures = CASE WHEN $3 THEN 0 ELSE failures + 1 END, \
-         last_synced_at = CASE WHEN $3 THEN $4 ELSE last_synced_at END, next_sync_at = $5 \
+        "UPDATE pull_mirrors SET last_error = $2, failures = CASE WHEN $3 = 1 THEN 0 ELSE failures + 1 END, \
+         last_synced_at = CASE WHEN $3 = 1 THEN $4 ELSE last_synced_at END, next_sync_at = $5 \
          WHERE repository_id = $1",
     )
     .bind(repository)
@@ -402,8 +402,8 @@ pub async fn record_push_result(
 ) -> Result<(), StoreError> {
     let ok = error.is_empty();
     sqlx::query(
-        "UPDATE push_mirrors SET last_error = $2, failures = CASE WHEN $3 THEN 0 ELSE failures + 1 END, \
-         last_synced_at = CASE WHEN $3 THEN $4 ELSE last_synced_at END, next_sync_at = $5, \
+        "UPDATE push_mirrors SET last_error = $2, failures = CASE WHEN $3 = 1 THEN 0 ELSE failures + 1 END, \
+         last_synced_at = CASE WHEN $3 = 1 THEN $4 ELSE last_synced_at END, next_sync_at = $5, \
          ssh_host_key = CASE WHEN ssh_host_key = '' AND $6 IS NOT NULL THEN $6 ELSE ssh_host_key END \
          WHERE id = $1",
     )

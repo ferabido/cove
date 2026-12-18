@@ -112,7 +112,7 @@ pub use cove_store::ids::{
     RepoId, ReviewCommentId, ReviewId, ReviewThreadId, RunnerId, SessionId, SshKeyId, TeamId, TimeEntryId,
     TimelineId, TokenId, UserId, WebhookId,
 };
-pub use cove_store::{Id, Timestamp};
+pub use cove_store::{Id, POSTGRES, Timestamp};
 pub use ctx::{Ctx, CtxBuilder, CtxError, DEFAULT_INSTANCE_NAME, WeakCtx};
 pub use error::{Error, FieldError, codes};
 pub use events::{Event, EventBus, EventBusBuilder};

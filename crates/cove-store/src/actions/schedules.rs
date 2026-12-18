@@ -114,7 +114,7 @@ pub async fn comment_body<'e>(
     id: crate::ids::CommentId,
 ) -> Result<Option<(String, Option<crate::ids::UserId>)>, StoreError> {
     Ok(
-        sqlx::query_as("SELECT body, author_id FROM issue_timeline WHERE id = $1 AND kind = 'comment'")
+        sqlx::query_as("SELECT body, actor_id FROM issue_timeline WHERE id = $1 AND kind = 'comment'")
             .bind(id)
             .fetch_optional(executor)
             .await?,

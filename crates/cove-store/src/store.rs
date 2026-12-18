@@ -56,8 +56,11 @@ pub struct StoreOptions {
 impl StoreOptions {
     /// Options with the defaults: 4 readers, 5 s busy timeout, 30 s acquire timeout.
     pub fn new(db_path: impl Into<PathBuf>, backup_dir: impl Into<PathBuf>) -> Self {
+        let db_path: PathBuf = db_path.into();
+        #[cfg(feature = "pg-store")]
+        let db_path_for_name = db_path.clone();
         Self {
-            db_path: db_path.into(),
+            db_path,
             backup_dir: backup_dir.into(),
             readers: 4,
             busy_timeout: Duration::from_secs(5),
@@ -70,7 +73,7 @@ impl StoreOptions {
             pg_schema: std::env::var("COVE_TEST_POSTGRES_URL")
                 .ok()
                 .filter(|u| !u.is_empty())
-                .map(|_| crate::pg::test_schema_name()),
+                .map(|_| crate::pg::test_schema_name(&db_path_for_name)),
             #[cfg(feature = "pg-store")]
             drop_schema_on_drop: std::env::var("COVE_TEST_POSTGRES_URL").is_ok_and(|u| !u.is_empty()),
         }
@@ -106,6 +109,10 @@ impl Drop for Inner {
         let Some((url, schema)) = self.drop_schema.take() else {
             return;
         };
+        // A test that opens the same directory again keeps its data while the directory exists.
+        if self.db_path.parent().is_some_and(|dir| dir.exists()) {
+            return;
+        }
         // On a thread of its own with its own runtime: a destructor cannot await, and the runtime of a
         // finished test may be gone already. Not joined: the transaction that keeps the drop waiting may
         // end only when the thread that dropped the store goes on.
@@ -119,6 +126,8 @@ impl Drop for Inner {
             let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
             runtime.block_on(async {
                 if let Ok(pool) = crate::pg::connect(&url, 1).await {
+                    // A transaction of the test that is still open would block the drop: give up after a while.
+                    let _ = crate::pg::execute(&pool, "SET lock_timeout = '20s'").await;
                     let _ =
                         crate::pg::execute(&pool, &format!("DROP SCHEMA IF EXISTS {schema} CASCADE")).await;
                     pool.close().await;
@@ -237,6 +246,11 @@ impl Store {
                 "no database.url / COVE_TEST_POSTGRES_URL for a PostgreSQL build".into(),
             )));
         };
+        if options.drop_schema_on_drop
+            && let Some(url) = options.database_url.as_deref()
+        {
+            crate::pg::drop_dead_test_schemas(url).await;
+        }
         let size = options.readers.max(1) + 4;
         let pool = match options.pg_schema.as_deref() {
             Some(schema) => crate::pg::connect_in_schema(url, schema, size).await,

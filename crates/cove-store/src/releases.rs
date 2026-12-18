@@ -201,7 +201,7 @@ pub async fn list<'e>(
         query.push(" AND r.is_draft = 0");
     }
     if let Some(pre) = filter.prerelease {
-        query.push(" AND r.is_prerelease = ").push_bind(pre);
+        query.push(" AND r.is_prerelease = ").push_bind(flag(pre));
     }
     if let Some((time, id)) = after {
         query
