@@ -1,0 +1,375 @@
+/* The user's area: sign-in family and setup, error pages, dashboard, profile, organization pages, explore. */
+
+/* Sign-in family ---------------------------------------------------------------------------------- */
+
+.auth {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--s7) var(--s4);
+  overflow: hidden;
+}
+
+.auth-decor {
+  position: absolute;
+  top: -180px;
+  inset-inline-end: -220px;
+  width: 760px;
+  max-width: none;
+  color: var(--line);
+  pointer-events: none;
+}
+
+.auth-card {
+  position: relative;
+  width: min(400px, 100%);
+  gap: var(--s5);
+}
+
+.auth-card.auth-wide {
+  width: min(560px, 100%);
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.auth-brand h1 {
+  margin: 0;
+}
+
+.auth-card > .alert {
+  margin-bottom: 0;
+}
+
+.auth-card .box.form,
+.auth-card > .box {
+  margin: 0;
+}
+
+.auth-card .form-actions .btn-block,
+.auth-card .btn-primary.btn-block {
+  min-height: 44px;
+  font-size: var(--fs-md, 14px);
+}
+
+.auth-card .field-row {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+
+.auth-card .field-row .label {
+  margin: 0;
+}
+
+.auth-card .meta-link {
+  font-size: var(--fs-xs);
+}
+
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.passkey-login {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.passkey-login:has(button[hidden]) .auth-or {
+  display: none;
+}
+
+.passkey-login .btn {
+  min-height: 44px;
+}
+
+.auth-note,
+.auth-card > .hint {
+  text-align: center;
+}
+
+.sign-in-source + .sign-in-source {
+  margin-top: var(--s2);
+}
+
+/* Error pages ------------------------------------------------------------------------------------- */
+
+.error-page {
+  padding-top: 96px;
+  gap: 20px;
+}
+
+.error-page h1 {
+  margin: 0;
+  color: var(--text);
+}
+
+.error-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 200px;
+}
+
+.error-mark svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.error-mark .outer,
+.error-mark .inner {
+  stroke-width: 2;
+}
+
+.error-mark .outer {
+  stroke: var(--line-2);
+}
+
+.error-mark .inner {
+  stroke: var(--line);
+}
+
+.error-code {
+  position: relative;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.error-search {
+  width: min(440px, 100%);
+}
+
+.error-actions {
+  justify-content: center;
+}
+
+/* Dashboard and lists of repositories --------------------------------------------------------------- */
+
+.dashboard-head {
+  margin-bottom: var(--s6);
+}
+
+.dashboard-head .eyebrow {
+  margin-bottom: 10px;
+}
+
+.dashboard-head h1 {
+  margin: 0;
+}
+
+.dashboard-main {
+  gap: 28px;
+}
+
+.dashboard-side .seg a,
+.dashboard-side .seg .row {
+  color: var(--text);
+}
+
+.dashboard-side .seg a:hover {
+  text-decoration: none;
+  color: var(--accent-text);
+}
+
+.dashboard-side .seg .row {
+  flex-wrap: nowrap;
+}
+
+.repo-row .avatar {
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+}
+
+.repo-row .list-title {
+  font-family: var(--mono);
+}
+
+.repo-row .repo-stars-count {
+  align-self: center;
+}
+
+.repo-row > .badge,
+.repo-row > .pill {
+  align-self: center;
+}
+
+/* Profile ------------------------------------------------------------------------------------------ */
+
+.profile-head {
+  align-items: flex-start;
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+
+.profile-head .avatar-lg {
+  width: 96px;
+  height: 96px;
+}
+
+.profile-head h1 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-2xl);
+  line-height: 1.2;
+}
+
+.profile-head h1 .muted {
+  font-size: var(--fs-lg);
+  font-weight: 400;
+}
+
+.profile-head p {
+  margin: 0 0 var(--s2);
+}
+
+.profile-head .cluster {
+  margin-top: var(--s3);
+}
+
+.profile .tabs {
+  margin-bottom: var(--s5);
+}
+
+.profile .box + .box,
+.profile .box {
+  margin-bottom: var(--s4);
+}
+
+/* Organization header -------------------------------------------------------------------------------- */
+
+#org-header .avatar-lg {
+  width: 56px;
+  height: 56px;
+}
+
+/* Activity feeds ------------------------------------------------------------------------------------- */
+
+.activity-item > .muted {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+  background: var(--panel-2);
+  color: var(--accent-text);
+}
+
+/* Phone -------------------------------------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .auth {
+    justify-content: flex-start;
+    padding-top: var(--s6);
+  }
+
+  .auth-decor {
+    width: 520px;
+    inset-inline-end: -200px;
+  }
+
+  .error-page {
+    padding-top: var(--s6);
+  }
+
+  .profile-head {
+    flex-direction: column;
+  }
+}
+
+.dashboard-main > .dashboard-filter {
+  margin-bottom: 0;
+}
+
+.app-main > .cluster:has(> #new-repository) {
+  margin-bottom: var(--s4);
+  justify-content: flex-end;
+}
+
+.profile .heatmap {
+  max-width: 100%;
+  height: auto;
+}
+
+#notification-tabs {
+  margin-bottom: var(--s5);
+}
+
+.app-main > .box + .box,
+.app-main > .box + form.box,
+.app-main > form.box + .box,
+.app-main > form.box + form.box,
+.app-main > section.box + * {
+  margin-top: var(--s4);
+}
+
+.app-main > .tabs,
+.app-main > .repo-header + .tabs {
+  margin-bottom: var(--s5);
+}
+
+.activity-item a {
+  text-decoration: none;
+}
+
+.activity-item .list-main > div:first-child a:first-child {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.activity-item a:hover {
+  text-decoration: underline;
+}
+
+#member-form,
+#repo-form {
+  margin-top: var(--s4);
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+#member-form .label,
+#repo-form .label {
+  margin: 0;
+  white-space: nowrap;
+}
+
+#member-form .input,
+#repo-form .input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+#team-title {
+  margin: var(--s4) 0 var(--s3);
+}

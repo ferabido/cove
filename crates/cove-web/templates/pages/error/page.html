@@ -2,13 +2,21 @@
 {#- The page of an error status (src/error_pages.rs): the texts come from `status.<section>` of the catalogue. -#}
 {% block title %}{{ status }} · {{ title }}{% endblock %}
 {% block content %}
-<div class="empty" data-status="{{ status }}">
-<span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="{{ crate::assets::url("icons/sprite.svg") }}#{{ icon }}"></use></svg></span>
-<h1>{{ title }}</h1>
+<div class="wrap">
+<div class="empty error-page" data-status="{{ status }}" data-icon="{{ icon }}">
+<div class="error-mark" aria-hidden="true">
+<svg viewBox="0 0 220 200" fill="none"><path class="outer" d="M60 14h100l50 86-50 86H60L10 100z"></path><path class="inner" d="M76 42h68l34 58-34 58H76l-34-58z"></path></svg>
+<span class="error-code mono">{{ status }}</span>
+</div>
+<h1 class="h1">{{ title }}</h1>
 <p>{{ text }}</p>
 {%- if let Some(id) = request_id %}
 <p>{{ crate::i18n::t("status.request_id") }}: <code>{{ id }}</code></p>
 {%- endif %}
-<a class="btn" href="/">{{ crate::i18n::t("status.home") }}</a>
+<form class="error-search" action="/search" method="get" role="search">
+<input class="input" type="search" name="q" placeholder="{{ crate::i18n::t("app.search") }}" aria-label="{{ crate::i18n::t("app.search") }}" maxlength="200">
+</form>
+<div class="row error-actions"><a class="btn btn-primary" href="/">{{ crate::i18n::t("status.home") }}</a><a class="btn" href="/explore">{{ crate::i18n::t("explore.title") }}</a></div>
+</div>
 </div>
 {% endblock %}

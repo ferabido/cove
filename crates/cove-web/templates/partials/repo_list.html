@@ -1,15 +1,16 @@
 {#- A list of repositories; the page struct has `repos: Vec<RepoRow>` (pages/dashboard.rs). -#}
 {% import "layout/macros.html" as m %}
-<ul class="list">
+<ul class="list repo-list">
 {%- for repo in repos %}
-<li>
-<span class="muted">{% if repo.visibility_class == "private" %}{{ m::icon("lock") }}{% else %}{{ m::icon("book-marked") }}{% endif %}</span>
+<li class="repo-row">
+<img class="avatar" src="/-/avatar/{{ repo.owner }}" alt="" width="28" height="28" loading="lazy">
 <div class="list-main">
 <a class="list-title" href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.owner }}/{{ repo.name }}</a>
 {%- if !repo.description.is_empty() %}<div class="list-meta">{{ repo.description }}</div>{%- endif %}
-<div class="list-meta">{% if repo.stars > 0 %}{{ m::icon_sm("star") }} {{ repo.stars }} · {% endif %}{{ crate::i18n::tf("dashboard.updated", "when", repo.updated.as_str()) }}{% if !repo.empty %} · {{ m::icon_sm("git-branch") }} <span class="mono">{{ repo.default_branch }}</span>{% else %} · {{ crate::i18n::t("dashboard.empty_repo") }}{% endif %}</div>
+<div class="list-meta">{{ crate::i18n::tf("dashboard.updated", "when", repo.updated.as_str()) }}{% if !repo.empty %} · {{ m::icon_sm("git-branch") }} <span class="mono">{{ repo.default_branch }}</span>{% else %} · {{ crate::i18n::t("dashboard.empty_repo") }}{% endif %}</div>
 </div>
-<span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
+{%- if repo.stars > 0 %}<span class="meta mono repo-stars-count">{{ m::icon_sm("star") }} {{ repo.stars }}</span>{%- endif %}
+{%- if repo.visibility_class == "private" %}<span class="badge badge-warning">{{ m::icon_sm("lock") }}{{ repo.visibility_label }}</span>{%- else %}<span class="pill">{{ repo.visibility_label }}</span>{%- endif %}
 </li>
 {%- endfor %}
 </ul>
