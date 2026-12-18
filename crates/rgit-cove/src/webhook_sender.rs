@@ -6,19 +6,67 @@
 //! `webhooks.allowed_hosts`. The name is resolved here, every address is checked, and the connection is made
 //! to exactly those addresses (no second lookup that could answer differently). Redirects are never
 //! followed (a redirect could lead inside) and no proxy from the environment is used.
+//!
+//! **One client.** Making a reqwest client loads the system's trust roots, so the sender builds one client
+//! at the first request and reuses it (and its connection pool). What differs per request is kept out of
+//! the client: the timeout is set on the request, and the checked addresses are handed to the client's
+//! resolver ([`Pins`]) under the host name just before the request is made.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use cove_core::hooks::{BoxFuture, WebhookError, WebhookRequest, WebhookResponse, WebhookSender};
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 
 use crate::client_metadata::is_public_ip;
+
+/// The addresses the sender has checked, by lower-case host name. The shared client's resolver answers
+/// from here and never does a lookup of its own, so the connection goes to exactly the checked addresses.
+#[derive(Clone, Debug, Default)]
+struct Pins(Arc<Mutex<HashMap<String, Vec<SocketAddr>>>>);
+
+/// More names than this are never pinned at once; the table is emptied when it is full (a request that is
+/// resolving at that moment fails with a temporary error and is retried).
+const MAX_PINS: usize = 4096;
+
+impl Pins {
+    fn set(&self, domain: &str, addrs: &[SocketAddr]) {
+        let mut map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if map.len() >= MAX_PINS {
+            map.clear();
+        }
+        // The port comes from the URL: the client replaces port 0.
+        let addrs = addrs.iter().map(|a| SocketAddr::new(a.ip(), 0)).collect();
+        map.insert(domain.to_ascii_lowercase(), addrs);
+    }
+
+    fn get(&self, domain: &str) -> Option<Vec<SocketAddr>> {
+        let map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.get(&domain.to_ascii_lowercase()).cloned()
+    }
+}
+
+impl Resolve for Pins {
+    fn resolve(&self, name: Name) -> Resolving {
+        let found = self.get(name.as_str());
+        Box::pin(async move {
+            match found {
+                Some(addrs) => Ok(Box::new(addrs.into_iter()) as Addrs),
+                None => Err("the name was not checked".into()),
+            }
+        })
+    }
+}
 
 /// The server's [`WebhookSender`].
 #[derive(Clone, Debug)]
 pub struct ReqwestWebhookSender {
     allowed: Vec<String>,
+    pins: Pins,
+    client: Arc<OnceLock<reqwest::Client>>,
 }
 
 impl ReqwestWebhookSender {
@@ -30,7 +78,25 @@ impl ReqwestWebhookSender {
                 .map(|h| h.trim().trim_matches(['[', ']']).to_ascii_lowercase())
                 .filter(|h| !h.is_empty())
                 .collect(),
+            pins: Pins::default(),
+            client: Arc::new(OnceLock::new()),
         }
+    }
+
+    /// The shared client, made at the first request (loading the trust roots costs start-up time).
+    fn client(&self) -> Result<&reqwest::Client, WebhookError> {
+        if let Some(client) = self.client.get() {
+            return Ok(client);
+        }
+        let client = reqwest::Client::builder()
+            .redirect(Policy::none())
+            .no_proxy()
+            .connect_timeout(Duration::from_secs(5))
+            .user_agent(concat!("rgit-cove/", env!("CARGO_PKG_VERSION")))
+            .dns_resolver(Arc::new(self.pins.clone()))
+            .build()
+            .map_err(|_| WebhookError::permanent("cannot make an HTTP client"))?;
+        Ok(self.client.get_or_init(|| client))
     }
 
     fn host_allowed(&self, host: &str) -> bool {
@@ -84,12 +150,9 @@ impl ReqwestWebhookSender {
         Ok(addrs)
     }
 
-    /// A client that connects to exactly the addresses checked for `url` (for the LFS transfers of mirrors).
-    async fn client_for(
-        &self,
-        url: &str,
-        timeout: Duration,
-    ) -> Result<(reqwest::Client, url::Url), WebhookError> {
+    /// The shared client and the checked URL, with the addresses of its host name pinned for the connection
+    /// (for the requests below and the LFS transfers of mirrors).
+    async fn prepare(&self, url: &str) -> Result<(&reqwest::Client, url::Url), WebhookError> {
         let url = url::Url::parse(url).map_err(|_| WebhookError::permanent("not a URL"))?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(WebhookError::permanent("not an http(s) URL"));
@@ -98,47 +161,20 @@ impl ReqwestWebhookSender {
             return Err(WebhookError::permanent("credentials in the URL"));
         }
         let addrs = self.resolve(&url).await?;
-        let mut builder = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5).min(timeout))
-            .timeout(timeout)
-            .user_agent(concat!("rgit-cove/", env!("CARGO_PKG_VERSION")));
         if let Some(domain) = url.domain() {
-            builder = builder.resolve_to_addrs(domain, &addrs);
+            self.pins.set(domain, &addrs);
         }
-        let client = builder
-            .build()
-            .map_err(|_| WebhookError::permanent("cannot make an HTTP client"))?;
-        Ok((client, url))
+        Ok((self.client()?, url))
     }
 
     async fn run(&self, request: WebhookRequest) -> Result<WebhookResponse, WebhookError> {
-        let url = url::Url::parse(&request.url).map_err(|_| WebhookError::permanent("not a URL"))?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err(WebhookError::permanent("not an http(s) URL"));
-        }
-        if !url.username().is_empty() || url.password().is_some() {
-            return Err(WebhookError::permanent("credentials in the URL"));
-        }
-        let addrs = self.resolve(&url).await?;
-        let mut builder = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5).min(request.timeout))
-            .timeout(request.timeout)
-            .user_agent(concat!("rgit-cove/", env!("CARGO_PKG_VERSION")));
-        if let Some(domain) = url.domain() {
-            builder = builder.resolve_to_addrs(domain, &addrs);
-        }
-        let client = builder
-            .build()
-            .map_err(|_| WebhookError::permanent("cannot make an HTTP client"))?;
+        let (client, url) = self.prepare(&request.url).await?;
         let mut call = if request.method == "PUT" {
             client.put(url)
         } else {
             client.post(url)
         }
+        .timeout(request.timeout)
         .body(request.body);
         for (name, value) in &request.headers {
             call = call.header(name, value);
@@ -218,13 +254,16 @@ impl cove_core::lfs::LfsTransfer for ReqwestWebhookSender {
         request: cove_core::lfs::TransferRequest,
     ) -> BoxFuture<'_, Result<cove_core::lfs::TransferResponse, WebhookError>> {
         Box::pin(async move {
-            let (client, url) = self.client_for(&request.url, request.timeout).await?;
+            let (client, url) = self.prepare(&request.url).await?;
             let method = if request.method == "GET" {
                 reqwest::Method::GET
             } else {
                 reqwest::Method::POST
             };
-            let mut call = client.request(method, url).body(request.body);
+            let mut call = client
+                .request(method, url)
+                .timeout(request.timeout)
+                .body(request.body);
             for (name, value) in &request.headers {
                 call = call.header(name, value);
             }
@@ -252,8 +291,8 @@ impl cove_core::lfs::LfsTransfer for ReqwestWebhookSender {
     ) -> BoxFuture<'_, Result<(), WebhookError>> {
         Box::pin(async move {
             use tokio::io::AsyncWriteExt;
-            let (client, url) = self.client_for(&url, timeout).await?;
-            let mut call = client.get(url);
+            let (client, url) = self.prepare(&url).await?;
+            let mut call = client.get(url).timeout(timeout);
             for (name, value) in &headers {
                 call = call.header(name, value);
             }
@@ -293,14 +332,78 @@ impl cove_core::lfs::LfsTransfer for ReqwestWebhookSender {
         timeout: Duration,
     ) -> BoxFuture<'_, Result<u16, WebhookError>> {
         Box::pin(async move {
-            let (client, url) = self.client_for(&url, timeout).await?;
+            let (client, url) = self.prepare(&url).await?;
             let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(source));
-            let mut call = client.put(url).header("Content-Length", size).body(body);
+            let mut call = client
+                .put(url)
+                .timeout(timeout)
+                .header("Content-Length", size)
+                .body(body);
             for (name, value) in &headers {
                 call = call.header(name, value);
             }
             let response = call.send().await.map_err(|e| failed(&e))?;
             Ok(response.status().as_u16())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn request(url: String) -> WebhookRequest {
+        WebhookRequest {
+            url,
+            method: "POST",
+            headers: vec![("content-type".into(), "text/plain".into())],
+            body: b"hello".to_vec(),
+            timeout: Duration::from_secs(5),
+            max_response_bytes: 1024,
+        }
+    }
+
+    /// Two requests to a host *name* use the one shared client and the pinned, checked addresses.
+    #[tokio::test]
+    async fn a_host_name_is_delivered_through_the_shared_client() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut buffer = [0_u8; 4096];
+                    let _ = socket.read(&mut buffer).await;
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                        .await;
+                });
+            }
+        });
+        let sender = ReqwestWebhookSender::new(&["localhost".to_owned()]);
+        for _ in 0..2 {
+            let response = sender
+                .run(request(format!("http://localhost:{port}/hook")))
+                .await
+                .unwrap();
+            assert_eq!((response.status, response.body.as_str()), (200, "ok"));
+        }
+        assert!(sender.client.get().is_some());
+    }
+
+    /// The pinned addresses are the checked ones: a name that is not allowed is refused before any connection.
+    #[tokio::test]
+    async fn a_non_public_name_is_still_refused() {
+        let sender = ReqwestWebhookSender::new(&[]);
+        let error = sender
+            .run(request("http://localhost:9/hook".to_owned()))
+            .await
+            .unwrap_err();
+        assert!(error.permanent, "{error:?}");
+        assert!(
+            sender.client.get().is_none(),
+            "no client is made for a refused target"
+        );
     }
 }
