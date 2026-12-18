@@ -1,24 +1,22 @@
 {#- The header of a repository page; the page struct has a field `repo: RepoHeader`. -#}
 {% import "layout/macros.html" as m %}
 <div class="repo-header" id="repo-header" data-repo="{{ repo.owner }}/{{ repo.name }}">
-<h1 class="repo-title">{{ m::icon("book-marked") }}<a href="/{{ repo.owner }}">{{ repo.owner }}</a><span class="muted">/</span><a href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.name }}</a>
+<div class="repo-head row">
+<span class="hex lg" aria-hidden="true">{{ repo.owner.to_uppercase().chars().next().unwrap_or('?') }}</span>
+<div class="grow repo-id">
+<div class="row">
+<h1 class="repo-title mono"><a class="repo-owner" href="/{{ repo.owner }}">{{ repo.owner }}</a> <span class="muted">/</span> <a href="/{{ repo.owner }}/{{ repo.name }}">{{ repo.name }}</a></h1>
 <span class="badge{% if repo.visibility_class == "private" %} badge-warning{% endif %}">{{ repo.visibility_label }}</span>
 {%- if repo.archived %}<span class="badge">{{ crate::i18n::t("repo.archived") }}</span>{%- endif %}
-<span class="repo-stars cluster" id="repo-stars">
-{%- if repo.signed_in %}
-<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/{% if repo.starred %}unstar{% else %}star{% endif %}" data-swap="repo-header"><input type="hidden" name="_csrf" value="{{ repo.csrf }}"><input type="hidden" name="return_to" value="{{ repo.return_to }}"><button class="btn btn-sm" type="submit" id="star-button"{% if repo.starred %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m::icon_sm("star") }}{% if repo.starred %}{{ crate::i18n::t("stars.unstar") }}{% else %}{{ crate::i18n::t("stars.star") }}{% endif %}</button></form>
-{%- endif %}
-<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
-</span>
-<span class="repo-forks cluster" id="repo-forks">
-{%- if repo.signed_in && repo.is_template %}<a class="btn btn-sm btn-primary" href="/{{ repo.owner }}/{{ repo.name }}/generate" id="template-button">{{ m::icon_sm("book-marked") }}{{ crate::i18n::t("template.use") }}</a>{%- endif %}
-{%- if repo.signed_in %}<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-button">{{ m::icon_sm("git-fork") }}{{ crate::i18n::t("fork.button") }}</a>{%- endif %}
-<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/forks" id="forks-link">{% if !repo.signed_in %}{{ m::icon_sm("git-fork") }}{% endif %}{{ crate::i18n::t("fork.list_link") }}</a>
-<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/search" id="code-search-link">{{ m::icon_sm("search") }}{{ crate::i18n::t("search.repo_link") }}</a>
-</span></h1>
+</div>
 {%- if let Some(parent) = repo.fork_parent %}
-<p class="muted" id="fork-of">{{ crate::i18n::t("fork.forked_from") }} <a href="/{{ parent }}">{{ parent }}</a></p>
+<p class="muted meta" id="fork-of">{{ crate::i18n::t("fork.forked_from") }} <a href="/{{ parent }}">{{ parent }}</a></p>
 {%- endif %}
+{%- if !repo.description.is_empty() %}
+<p class="dim repo-description" id="repo-description">{{ repo.description }}</p>
+{%- endif %}
+</div>
+<div class="row repo-actions">
 {%- if let Some(watch) = repo.watch %}
 <details class="menu watch-menu" id="watch-menu">
 <summary class="btn btn-sm" id="watch-button">{{ m::icon_sm("eye") }}{{ crate::i18n::t("watch.button") }}: <span id="watch-level">{% if watch.level == "all" %}{{ crate::i18n::t("watch.all") }}{% else if watch.level == "ignoring" %}{{ crate::i18n::t("watch.ignoring") }}{% else %}{{ crate::i18n::t("watch.participating") }}{% endif %}</span>{{ m::icon_sm("chevron-down") }}</summary>
@@ -31,6 +29,20 @@
 </form>
 </details>
 {%- endif %}
+<span class="repo-stars cluster" id="repo-stars">
+{%- if repo.signed_in %}
+<form method="post" action="/{{ repo.owner }}/{{ repo.name }}/{% if repo.starred %}unstar{% else %}star{% endif %}" data-swap="repo-header"><input type="hidden" name="_csrf" value="{{ repo.csrf }}"><input type="hidden" name="return_to" value="{{ repo.return_to }}"><button class="btn btn-sm" type="submit" id="star-button"{% if repo.starred %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m::icon_sm("star") }}{% if repo.starred %}{{ crate::i18n::t("stars.unstar") }}{% else %}{{ crate::i18n::t("stars.star") }}{% endif %}</button></form>
+{%- endif %}
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/stargazers" id="star-count" aria-label="{{ crate::i18n::tn("stars.count_label", repo.star_count) }}">{% if !repo.signed_in %}{{ m::icon_sm("star") }}{% endif %}{{ repo.star_count }}</a>
+</span>
+<span class="repo-forks cluster" id="repo-forks">
+{%- if repo.signed_in && repo.is_template %}<a class="btn btn-sm btn-primary" href="/{{ repo.owner }}/{{ repo.name }}/generate" id="template-button">{{ m::icon_sm("book-marked") }}{{ crate::i18n::t("template.use") }}</a>{%- endif %}
+{%- if repo.signed_in %}<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/fork" id="fork-button">{{ m::icon_sm("git-fork") }}{{ crate::i18n::t("fork.button") }}</a>{%- endif %}
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/forks" id="forks-link">{% if !repo.signed_in %}{{ m::icon_sm("git-fork") }}{% endif %}{{ crate::i18n::t("fork.list_link") }}</a>
+<a class="btn btn-sm" href="/{{ repo.owner }}/{{ repo.name }}/search" id="code-search-link">{{ m::icon_sm("search") }}{{ crate::i18n::t("search.repo_link") }}</a>
+</span>
+</div>
+</div>
 <nav class="tabs" aria-label="{{ crate::i18n::t("repo.nav") }}">
 <a class="tab" href="/{{ repo.owner }}/{{ repo.name }}"{% if repo.active == "code" %} aria-current="page"{% endif %}>{{ m::icon("code") }}{{ crate::i18n::t("repo.tab_code") }}</a>
 {%- if repo.issues_enabled %}

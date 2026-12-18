@@ -5,9 +5,6 @@
 {% block head %}<link rel="stylesheet" href="{{ crate::assets::url("css/code/code.css") }}">{% endblock %}
 {% block page %}
 {% include "repo/header.html" %}
-{%- if !repo.description.is_empty() %}
-<p class="repo-description" id="repo-description">{{ repo.description }}</p>
-{%- endif %}
 <section class="box empty-repo" id="empty-repo">
 <div class="box-body stack">
 <div class="empty"><div class="empty-icon">{{ m::icon("code") }}</div><h3>{{ crate::i18n::t("code.empty_title") }}</h3></div>

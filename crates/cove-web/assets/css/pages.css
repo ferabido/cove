@@ -76,35 +76,16 @@
 
 /* Settings (E04.7): the section list beside the forms. */
 .settings {
-  display: grid;
-  grid-template-columns: 14rem minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: start;
+  gap: 40px;
 }
 
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+.settings > .side {
+  flex: 0 1 220px;
 }
 
-.settings-nav a {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
-}
-
-.settings-nav a:hover,
-.settings-nav a[aria-current="page"] {
-  background: var(--color-hover);
-}
-
-.settings-body > * + * {
-  margin-top: var(--space-6);
+.settings > .main {
+  flex: 999 1 480px;
+  gap: var(--s5);
 }
 
 .settings-avatar {
@@ -120,35 +101,63 @@
   object-fit: cover;
 }
 
-@media (max-width: 720px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  .settings-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-}
-
 /* Issues, labels and milestones ------------------------------------------------------------------ */
 
 .repo-header {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--s5);
 }
 
 .repo-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-5);
-  font-size: var(--text-xl);
+  gap: var(--s2);
+  margin: 0;
+  font: 700 22px / 1.3 var(--mono);
+  letter-spacing: 0;
+}
+
+.repo-head {
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+
+.repo-head > .hex {
+  --c: var(--rust-2);
+  margin-top: 2px;
+}
+
+.repo-head > .avatar-lg {
+  width: 44px;
+  height: 44px;
+}
+
+.repo-id {
+  flex-basis: 260px;
+}
+
+.repo-id > p {
+  margin: 4px 0 0;
+}
+
+.repo-owner {
+  color: var(--text-2);
+}
+
+.repo-actions {
+  gap: var(--s2);
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.repo-header > .tabs .icon {
+  display: none;
 }
 
 .repo-title .icon {
-  color: var(--color-text-muted);
+  color: var(--text-3);
 }
 
 .issue-bar {
@@ -187,24 +196,6 @@
 .issue-field .input,
 .issue-field .select {
   width: 160px;
-}
-
-.label-chip {
-  display: inline-block;
-  padding: 0 var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: var(--color-hover);
-  color: var(--color-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-a.label-chip:hover {
-  text-decoration: none;
-  filter: brightness(0.95);
 }
 
 .issue-list .list-title .muted {
@@ -538,6 +529,8 @@ a.label-chip:hover {
 
 .choose-item p {
   margin: 0.25rem 0 0;
+}
+
 .reactions {
   display: flex;
   flex-wrap: wrap;
@@ -545,27 +538,27 @@ a.label-chip:hover {
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
-
 .reaction {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  line-height: 1.75;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-2);
+  font: 600 var(--fs-xs) / 1 var(--mono);
   cursor: pointer;
 }
 
 span.reaction {
   cursor: default;
 }
-
 .reaction-mine {
-  border-color: var(--color-accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-text);
 }
 
 .reaction-menu {
@@ -600,22 +593,31 @@ span.reaction {
 /* Stars (E13.6): the star button and count in the repository header ------------------------------- */
 
 .repo-stars {
-  margin-inline-start: auto;
-  font-size: var(--text-md);
+  font-size: var(--fs-md);
   font-weight: normal;
-  gap: var(--space-2);
+  gap: var(--s2);
 }
 
 .repo-stars form {
   display: inline;
+}
+
 /* Notifications and watching (E13.7) ------------------------------------------------------------- */
 
 .notification-link {
   position: relative;
 }
 
-.notification-link .counter {
-  margin-inline-start: var(--space-2);
+.iconbtn .counter {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  background: var(--rust-2);
+  color: var(--on-accent);
+  font-size: 10px;
+  line-height: 16px;
 }
 
 .notification-group {
@@ -630,9 +632,8 @@ span.reaction {
   margin-inline-start: auto;
   flex-wrap: nowrap;
 }
-
 .watch-menu {
-  margin-bottom: var(--space-4);
+  margin: 0;
 }
 
 .watch-menu .menu-item {
@@ -643,20 +644,6 @@ span.reaction {
 
 .watch-menu .menu-item[aria-current="true"] {
   font-weight: 600;
-}
-
-.app-search {
-  width: 220px;
-}
-
-.app-search > .input {
-  height: var(--control-md);
-}
-
-@media (max-width: 720px) {
-  .app-search {
-    display: none;
-  }
 }
 
 .search-help {
@@ -679,21 +666,123 @@ span.reaction {
 .code-hit-lines .is-context { color: var(--color-text-muted); }
 .code-hit mark { background: var(--color-warning-soft); color: inherit; border-radius: 2px; }
 
-/* Command palette and shortcut list (E08.6) */
-.palette { width: min(40rem, calc(100vw - 2rem)); margin: 10vh auto auto; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-md); }
-.palette::backdrop { background: rgba(0, 0, 0, 0.4); }
-.palette-input { width: 100%; }
-.palette-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
-.palette-item { display: flex; gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
-.palette-item.is-active { background: var(--color-hover); }
-.palette-title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.palette-detail, .palette-none { font-size: var(--text-sm); }
-.palette-none { padding: var(--space-3); }
-.palette-hint { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
-.shortcuts-table { width: 100%; border-collapse: collapse; margin: var(--space-3) 0; }
-.shortcuts-table td { padding: var(--space-1) var(--space-2); }
-.shortcuts-table td:first-child { white-space: nowrap; width: 1%; }
-kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1); border: 1px solid var(--color-border); border-radius: 3px; background: var(--color-code-bg); }
+/* Command palette and shortcut list (E08.6; the look of design/Palette.dc.html). The dialog is opened by
+   palette.js, which fills #palette-list with `li.palette-item` (kind badge, title, detail). */
+.palette {
+  width: min(640px, calc(100vw - 2rem));
+  margin: 120px auto auto;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-2);
+  overflow: clip;
+}
+
+.palette::backdrop {
+  background: var(--overlay);
+}
+
+.palette-form {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.palette-form .icon {
+  color: var(--accent-text);
+}
+
+.palette-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 16px / 1.5 var(--sans);
+  outline: none;
+}
+
+.palette-input::placeholder {
+  color: var(--text-3);
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  padding: 10px 16px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.palette-item.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.palette-title {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.palette-detail,
+.palette-none {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.palette-none {
+  padding: 10px 16px;
+}
+
+.palette-hint {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-alt);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+#shortcuts {
+  padding: var(--s5);
+}
+
+.shortcuts-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--s3) 0;
+  font-size: var(--fs-sm);
+}
+
+.shortcuts-table td {
+  padding: 6px var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.shortcuts-table td:first-child {
+  white-space: nowrap;
+  width: 1%;
+}
+
 /* Wiki (E17.2): the page and its sidebar. */
 .wiki-layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
 .wiki-main { display: grid; gap: var(--space-3); min-width: 0; }
@@ -791,4 +880,19 @@ kbd { font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1
 .graph-lanes .lane-5 {
   stroke: var(--color-border-strong);
   fill: var(--color-border-strong);
+}
+
+@media (max-width: 720px) {
+  .repo-head {
+    flex-wrap: wrap;
+  }
+
+  .repo-id {
+    flex: 1 1 calc(100% - 64px);
+  }
+
+  .repo-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
 }

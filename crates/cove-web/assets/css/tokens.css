@@ -1,74 +1,237 @@
 /*
- * rgit-cove design tokens.
+ * rgit-cove design tokens (the 2026-12 redesign, design/cove.css is the source).
  *
- * Every value the components use is a custom property defined here. Colours are written once with
- * light-dark(): the theme follows the system (`color-scheme: light dark` on the root) and is fixed by a
- * `data-theme="light"` or `data-theme="dark"` attribute on <html> or on any element (the gallery shows
- * both themes side by side that way). Contrast pairs are WCAG AA in both themes.
+ * Dark is the main theme and sits on :root. The light tokens apply under prefers-color-scheme: light, and a
+ * `data-theme="light"` or `data-theme="dark"` attribute (on <html> or any element: the gallery shows both
+ * side by side) fixes the theme. `color-scheme` follows, so light-dark() in other sheets keeps working.
+ * Contrast pairs are WCAG AA in both themes.
+ *
+ * The block "Legacy names" maps the old --color-* / --space-* / --radius-* names onto the design tokens, so
+ * old rules recolour themselves. New code uses the design names only.
  */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  /* surfaces */
+  --bg: #0e0b0a;
+  --bg-alt: #13100e;
+  --panel: #191513;
+  --panel-2: #201b18;
+  --line: #2b2420;
+  --line-2: #3b322c;
+  /* text */
+  --text: #f6efe6;
+  --text-2: #cfc2b4;
+  --text-3: #9c8e80;
+  /* rust accent */
+  --rust-1: #ffbe6b;
+  --rust-2: #f4722f;
+  --rust-3: #b0380b;
+  --grad: linear-gradient(100deg, #ffbe6b 0%, #f4722f 48%, #d9501a 100%);
+  --on-accent: #1c0d04;
+  --accent-text: #ff9d57;
+  --accent-soft: rgba(244, 114, 47, 0.14);
+  --focus: #ffbe6b;
+  /* status */
+  --ok: #8fd694;
+  --warn: #ffd166;
+  --err: #ff8f7a;
+  --merged: #e3a6cf;
+  --neutral: #7d746b;
+  --neutral-2: #b3a89c;
+  /* diff + syntax */
+  --add-bg: rgba(143, 214, 148, 0.1);
+  --add-hi: rgba(143, 214, 148, 0.28);
+  --del-bg: rgba(255, 143, 122, 0.11);
+  --del-hi: rgba(255, 143, 122, 0.3);
+  --syn-k: #ff9d57;
+  --syn-s: #e9cf9a;
+  --syn-c: #9c8e80;
+  --syn-f: #ffd9a8;
+  --syn-n: #8fd694;
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 18px 48px rgba(0, 0, 0, 0.55);
+  --overlay: rgba(8, 6, 5, 0.72);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+  --bg: #f3ebdf;
+  --bg-alt: #ece2d3;
+  --panel: #fbf6ee;
+  --panel-2: #f1e8da;
+  --line: #e0d3c1;
+  --line-2: #c9baa5;
+  --text: #231913;
+  --text-2: #4c3f35;
+  --text-3: #6b5d51;
+  --accent-text: #a3380a;
+  --accent-soft: rgba(217, 80, 26, 0.12);
+  --focus: #b0380b;
+  --ok: #2c6a32;
+  --warn: #765200;
+  --err: #a5281a;
+  --merged: #7b3c6e;
+  --neutral: #8d8073;
+  --neutral-2: #6b5d51;
+  --add-bg: rgba(44, 106, 50, 0.1);
+  --add-hi: rgba(44, 106, 50, 0.24);
+  --del-bg: rgba(165, 40, 26, 0.09);
+  --del-hi: rgba(165, 40, 26, 0.22);
+  --syn-k: #a3380a;
+  --syn-s: #6f5312;
+  --syn-c: #6b5d51;
+  --syn-f: #7a2b08;
+  --syn-n: #2c6a32;
+  --shadow-1: 0 1px 0 rgba(60, 40, 20, 0.06);
+  --shadow-2: 0 18px 48px rgba(60, 40, 20, 0.22);
+  --overlay: rgba(35, 25, 19, 0.5);
+  }
 }
 
 [data-theme="light"] {
   color-scheme: light;
+  --bg: #f3ebdf;
+  --bg-alt: #ece2d3;
+  --panel: #fbf6ee;
+  --panel-2: #f1e8da;
+  --line: #e0d3c1;
+  --line-2: #c9baa5;
+  --text: #231913;
+  --text-2: #4c3f35;
+  --text-3: #6b5d51;
+  --accent-text: #a3380a;
+  --accent-soft: rgba(217, 80, 26, 0.12);
+  --focus: #b0380b;
+  --ok: #2c6a32;
+  --warn: #765200;
+  --err: #a5281a;
+  --merged: #7b3c6e;
+  --neutral: #8d8073;
+  --neutral-2: #6b5d51;
+  --add-bg: rgba(44, 106, 50, 0.1);
+  --add-hi: rgba(44, 106, 50, 0.24);
+  --del-bg: rgba(165, 40, 26, 0.09);
+  --del-hi: rgba(165, 40, 26, 0.22);
+  --syn-k: #a3380a;
+  --syn-s: #6f5312;
+  --syn-c: #6b5d51;
+  --syn-f: #7a2b08;
+  --syn-n: #2c6a32;
+  --shadow-1: 0 1px 0 rgba(60, 40, 20, 0.06);
+  --shadow-2: 0 18px 48px rgba(60, 40, 20, 0.22);
+  --overlay: rgba(35, 25, 19, 0.5);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
+  /* surfaces */
+  --bg: #0e0b0a;
+  --bg-alt: #13100e;
+  --panel: #191513;
+  --panel-2: #201b18;
+  --line: #2b2420;
+  --line-2: #3b322c;
+  /* text */
+  --text: #f6efe6;
+  --text-2: #cfc2b4;
+  --text-3: #9c8e80;
+  /* rust accent */
+  --rust-1: #ffbe6b;
+  --rust-2: #f4722f;
+  --rust-3: #b0380b;
+  --grad: linear-gradient(100deg, #ffbe6b 0%, #f4722f 48%, #d9501a 100%);
+  --on-accent: #1c0d04;
+  --accent-text: #ff9d57;
+  --accent-soft: rgba(244, 114, 47, 0.14);
+  --focus: #ffbe6b;
+  /* status */
+  --ok: #8fd694;
+  --warn: #ffd166;
+  --err: #ff8f7a;
+  --merged: #e3a6cf;
+  --neutral: #7d746b;
+  --neutral-2: #b3a89c;
+  /* diff + syntax */
+  --add-bg: rgba(143, 214, 148, 0.1);
+  --add-hi: rgba(143, 214, 148, 0.28);
+  --del-bg: rgba(255, 143, 122, 0.11);
+  --del-hi: rgba(255, 143, 122, 0.3);
+  --syn-k: #ff9d57;
+  --syn-s: #e9cf9a;
+  --syn-c: #9c8e80;
+  --syn-f: #ffd9a8;
+  --syn-n: #8fd694;
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 18px 48px rgba(0, 0, 0, 0.55);
+  --overlay: rgba(8, 6, 5, 0.72);
 }
 
 :root,
 [data-theme] {
-  /* Surfaces: page canvas, raised panels, insets and hover fills. */
-  --color-canvas: light-dark(#f6f7f9, #0e1116);
-  --color-surface: light-dark(#ffffff, #151a21);
-  --color-surface-raised: light-dark(#ffffff, #1b212a);
-  --color-inset: light-dark(#f0f2f5, #10141a);
-  --color-hover: light-dark(#eef1f4, #1f2630);
-  --color-selected: light-dark(#e4f1f6, #132c36);
-  --color-overlay: light-dark(rgb(15 20 28 / 0.4), rgb(0 0 0 / 0.6));
 
-  /* Borders. */
-  --color-border: light-dark(#dde1e7, #29313c);
-  --color-border-strong: light-dark(#c3cad3, #3a4451);
-  --color-border-input: light-dark(#8a939f, #66717f);
+  /* shape, space, type */
+  --r-card: 16px;
+  --r-sm: 10px;
+  --r-pill: 999px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 72px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+  --fs-3xl: 40px;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --content: 1180px;
 
-  /* Text: strong body text, secondary text, placeholder and disabled text. */
-  --color-text: light-dark(#161b22, #e4e8ee);
-  --color-text-muted: light-dark(#55606e, #a1acb9);
-  --color-text-subtle: light-dark(#5f6976, #8995a3);
-  --color-text-disabled: light-dark(#9aa3ae, #5c6775);
+  /* Legacy names (before the 2026-12 redesign). Every rule written with them follows the design tokens above.
+     New code uses the design names (docs/dev/web.md, "Design system"). */
+  --color-canvas: var(--bg);
+  --color-surface: var(--panel);
+  --color-surface-raised: var(--panel-2);
+  --color-inset: var(--bg-alt);
+  --color-hover: var(--panel-2);
+  --color-selected: var(--accent-soft);
+  --color-overlay: var(--overlay);
+  --color-border: var(--line);
+  --color-border-strong: var(--line-2);
+  --color-border-input: var(--line-2);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-2);
+  --color-text-subtle: var(--text-3);
+  --color-text-disabled: var(--neutral);
+  --color-accent: var(--rust-2);
+  --color-accent-hover: var(--rust-1);
+  --color-accent-text: var(--accent-text);
+  --color-accent-fg: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-focus: var(--focus);
+  --color-success: var(--ok);
+  --color-success-text: var(--ok);
+  --color-success-soft: color-mix(in srgb, var(--ok) 14%, transparent);
+  --color-warning: var(--warn);
+  --color-warning-text: var(--warn);
+  --color-warning-soft: color-mix(in srgb, var(--warn) 14%, transparent);
+  --color-danger: var(--err);
+  --color-danger-hover: var(--err);
+  --color-danger-text: var(--err);
+  --color-danger-soft: color-mix(in srgb, var(--err) 14%, transparent);
+  --color-danger-fg: var(--on-accent);
+  --color-done: var(--merged);
+  --color-done-soft: color-mix(in srgb, var(--merged) 14%, transparent);
+  --color-code-bg: var(--bg);
+  --color-code-inline-bg: var(--panel-2);
 
-  /* The one accent colour, a sea blue-green. `-text` is the accent used as text on surfaces. */
-  --color-accent: light-dark(#0b6b86, #3fa9c9);
-  --color-accent-hover: light-dark(#095a71, #62bcd7);
-  --color-accent-text: light-dark(#0a6480, #6cc3dd);
-  --color-accent-fg: light-dark(#ffffff, #061a21);
-  --color-accent-soft: light-dark(#e3f2f7, #12303a);
-  --color-focus: light-dark(#0b6b86, #6cc3dd);
-
-  /* States: solid fills, text on surfaces and soft backgrounds. */
-  --color-success: light-dark(#17784a, #3fb67a);
-  --color-success-text: light-dark(#166f45, #5cc98f);
-  --color-success-soft: light-dark(#e3f4ea, #12301f);
-  --color-warning: light-dark(#a15c00, #d99a2b);
-  --color-warning-text: light-dark(#8a5000, #e7b04f);
-  --color-warning-soft: light-dark(#fbf0db, #33270f);
-  --color-danger: light-dark(#c0322c, #e5534b);
-  --color-danger-hover: light-dark(#a32823, #ef6c65);
-  --color-danger-text: light-dark(#b42d27, #f07a73);
-  --color-danger-soft: light-dark(#fce8e7, #3a1716);
-  --color-danger-fg: light-dark(#ffffff, #1f0605);
-  --color-done: light-dark(#6e46c2, #a98bec);
-  --color-done-soft: light-dark(#efe9fb, #261d3d);
-
-  /* Code. */
-  --color-code-bg: light-dark(#f3f5f8, #11161c);
-  --color-code-inline-bg: light-dark(#eceff3, #222a34);
-
-  /* Spacing, a 4-pixel grid with a few half steps. */
   --space-0: 0;
   --space-1: 2px;
   --space-2: 4px;
@@ -82,20 +245,15 @@
   --space-10: 48px;
   --space-11: 64px;
 
-  /* Type: the system font stacks, no web fonts. 14 px is the base size: dense but readable. */
-  --font-sans:
-    system-ui, -apple-system, "Segoe UI", "Noto Sans", Roboto, "Helvetica Neue", "Liberation Sans", Arial,
-    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
-  --font-mono:
-    ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas,
-    "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
   --text-lg: 1rem;
   --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.5rem;
   --leading-tight: 1.25;
   --leading-normal: 1.5;
   --weight-normal: 400;
@@ -103,41 +261,32 @@
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  /* Radii. */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-full: 9999px;
+  --radius-sm: 6px;
+  --radius-md: var(--r-sm);
+  --radius-lg: var(--r-card);
+  --radius-full: var(--r-pill);
 
-  /* Shadows. */
-  --shadow-sm: 0 1px 2px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3));
-  --shadow-md:
-    0 1px 2px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3)),
-    0 4px 12px light-dark(rgb(16 24 40 / 0.08), rgb(0 0 0 / 0.35));
-  --shadow-lg:
-    0 2px 4px light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0.3)),
-    0 16px 40px light-dark(rgb(16 24 40 / 0.16), rgb(0 0 0 / 0.5));
-  --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-focus);
+  --shadow-sm: var(--shadow-1);
+  --shadow-md: var(--shadow-2);
+  --shadow-lg: var(--shadow-2);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
 
-  /* Motion. Reduced motion sets every duration to zero. */
   --duration-fast: 100ms;
   --duration-normal: 160ms;
   --duration-slow: 240ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* Sizes. */
   --control-sm: 28px;
-  --control-md: 32px;
-  --control-lg: 40px;
+  --control-md: 36px;
+  --control-lg: 44px;
   --icon-sm: 14px;
   --icon-md: 16px;
   --icon-lg: 20px;
-  --header-height: 52px;
-  --content-width: 1280px;
+  --header-height: 60px;
+  --content-width: var(--content);
   --content-narrow: 720px;
 
-  /* Layers. */
   --z-header: 10;
   --z-menu: 20;
   --z-dialog: 30;

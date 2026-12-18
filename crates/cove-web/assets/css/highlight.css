@@ -1,25 +1,24 @@
 /*
  * Syntax highlighting: the classes `cove-markup` writes (`<span class="hl-…">`), one rule per token kind.
  *
- * The colours follow the theme the way the design tokens do: written once with light-dark(), so the page's
- * `color-scheme` (system, or `data-theme` on <html> or any element) decides. Each colour is at least 4.5:1
- * against `--color-code-bg` in both themes. Load it on pages that show code (blobs, Markdown, diffs).
+ * The colours are the design's syntax tokens (`--syn-*`), so both themes follow tokens.css. Keyword, string,
+ * comment, function and number keep the design's five hues; the other token kinds share them. Load it on pages that show code (blobs, Markdown, diffs).
  */
 
 :root,
 [data-theme] {
-  --hl-comment: light-dark(#5a6675, #8d99a8);
-  --hl-keyword: light-dark(#b0214f, #ff7b9c);
-  --hl-string: light-dark(#0f6b3a, #7fd39a);
-  --hl-number: light-dark(#8a4b00, #f0a86a);
-  --hl-function: light-dark(#0a5fa8, #79b8f5);
-  --hl-type: light-dark(#6a3fb5, #b99cf2);
-  --hl-constant: light-dark(#9a3d00, #f3a176);
-  --hl-property: light-dark(#0a6480, #6cc3dd);
-  --hl-attribute: light-dark(#7a5a00, #e0be66);
-  --hl-tag: light-dark(#a3265b, #ff8fb0);
-  --hl-operator: light-dark(#3d4756, #b4bfcc);
-  --hl-escape: light-dark(#b0214f, #ff7b9c);
+  --hl-comment: var(--syn-c);
+  --hl-keyword: var(--syn-k);
+  --hl-string: var(--syn-s);
+  --hl-number: var(--syn-n);
+  --hl-function: var(--syn-f);
+  --hl-type: var(--syn-f);
+  --hl-constant: var(--syn-n);
+  --hl-property: var(--text);
+  --hl-attribute: var(--syn-f);
+  --hl-tag: var(--syn-k);
+  --hl-operator: var(--text-2);
+  --hl-escape: var(--syn-k);
 }
 
 .hl-comment {

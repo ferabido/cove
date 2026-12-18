@@ -219,6 +219,87 @@ when `Accept` prefers JSON, `{"error": {"code", "message", "detail", "request_id
 and 503). A response with its own content type is left alone. The router's fallback answers 404, so unknown
 paths get the page too. `/-/sample/status/{403,500,503}` produce the statuses for tests.
 
+## Design system (2026-12 redesign)
+
+The source is the handoff in `design/` (`design/cove.css` is binding, `design/*.dc.html` are the views). The CSS
+lives in `crates/cove-web/assets/css/`: `tokens.css` (tokens), `base.css` (reset, type, layout helpers, top bar,
+footer), `components.css` (components), `pages.css` and the per-area folders (page specifics),
+`highlight.css`/`markdown.css` (code and Markdown). All sheets are linked on every page; nothing is scoped under
+`.cove` (that wrapper only exists on the design canvas). No inline `style`, no inline script: a colour that
+varies per element comes from a class that sets a custom property (`lc-<hex>` of `/-/labels.css` sets `--c`).
+
+### Tokens
+
+Dark is the default on `:root`; the light values apply under `@media (prefers-color-scheme: light)` and a
+`data-theme="light|dark"` attribute (user preference) fixes either. Use only these names in new CSS:
+
+| Group | Tokens |
+|---|---|
+| Surfaces | `--bg` page, `--bg-alt` top bar / inputs / footers, `--panel` cards, `--panel-2` raised, hover and chips, `--line`, `--line-2` borders |
+| Text | `--text`, `--text-2` (secondary), `--text-3` (meta, placeholder) |
+| Accent | `--rust-1/2/3`, `--grad` (primary button, active tab, bars), `--on-accent` (text on the gradient), `--accent-text` (links), `--accent-soft` (selection, hover), `--focus` |
+| Status | `--ok` (open), `--err` (closed), `--merged`, `--warn` (running), `--neutral`, `--neutral-2` (draft) |
+| Diff, syntax | `--add-bg`, `--add-hi`, `--del-bg`, `--del-hi`, `--syn-k/s/c/f/n` (`highlight.css` maps `hl-*` onto them) |
+| Shape, space, type | `--r-card` 16, `--r-sm` 10, `--r-pill`; `--s1..s8` (4 to 72 px); `--fs-xs..3xl` (12 to 40 px); `--sans`, `--mono`; `--content` 1180 px; `--shadow-1`, `--shadow-2` (overlays only), `--overlay` |
+
+The old names (`--color-*`, `--space-*`, `--text-*` sizes, `--radius-*`, `--font-*`) still exist as aliases in
+`tokens.css` ("Legacy names"), so old rules follow the design. Do not use them in new CSS; rewrite a rule to the
+design names when you touch it. Phone breakpoint: `@media (max-width: 720px)`.
+
+### Components (class names)
+
+Design names are used as they are. Existing names that stay (restyled to the design) are in the same table.
+
+| Component | Classes |
+|---|---|
+| Layout | `.wrap` (= `.container`, max 1180), `.row` (flex, wrap, gap), `.grow`, `.stack`, `.cluster`, `.split` + `.main` + `.side` (side drops below on a phone), `.page-header`, `.hide-sm` |
+| Type | `.h1 .h2 .h3`, `.eyebrow`, `.dim`, `.muted`, `.mono`, `.title`, `.meta` |
+| Buttons | `.btn` + `.btn-primary` (gradient), `.btn-danger`, `.btn-danger-solid`, `.btn-ghost`, `.btn-sm`, `.btn-lg`, `.btn-icon`, `.iconbtn` (36 px icon button) |
+| Forms | `.field` (label + control + `.hint`), `.input`, `.select`, `.textarea` (or `textarea.input`), `.check`, `.field-error`, `.form`, `.form-actions`, `.input-group`, `.input-search` |
+| Pills and state | `.pill` (outlined), `.badge` (tinted; `.badge-accent/-success/-warning/-danger/-done`, or `.badge.open/.closed/.merged/.draft/.running`), `.state`, `.count` / `.counter`, `.kbd` / `kbd`, `.label-chip` (issue label, colour from `--c`), `.hex` (+ `.sm`, `.lg`) and `.avatar` (hexagon, initials or image) |
+| Cards and lists | `.box` (= `.card`), `.box-header` (= `.card-h`), `.box-body` (= `.card-b`), `.list` (any child is a row; `.list-main`, `.list-title`, `.list-meta`), `.table` (+ `.table-wrap`), `.empty` (+ `.empty-icon`) |
+| Navigation | `.tabs` + `.tab` (active: `aria-current="page"` or `.on`), `.segmented` (= `.seg2`), `.pager` (numbered, `a.on`) and `.pagination` (list), `.nav` (top bar), `.tree` (side navigation, file tree) |
+| Overlays | `.menu` (`<details>`) + `.menu-panel` + `.menu-item`, `.dialog`, `.palette`, `.toasts` / `.toast` |
+| Messages | `.alert` (+ `.alert-info/-success/-warning/-danger`, optional icon first) |
+| Timeline | `.tl` + `.ev`, `.react` (= `.reaction`), `.seg` + `.seg-h` (side column groups), `.bar` |
+| Code | `.markdown` (= design `.md`), `pre`, `.hl-*`, `.diff` + `.dl.add/.del` + `.hunk` + `.ln` (design diff and line grid; the existing `diff-*` classes follow the tokens too) |
+
+### Old to new names
+
+| Old | New / decision |
+|---|---|
+| `.app-header`, `.app-header-inner` | `.topbar` (id `app-header` stays, boost.js needs it), `.wrap` |
+| `.app-brand`, `.app-brand-mark` | `.brand` with the logo SVG inline in `layout/base.html`; `.app-brand-instance` stays |
+| `.app-nav`, `.app-header-actions`, `.app-search` | `.nav` (`a.on`), `.grow` + `.search` (a real form with an input) |
+| header buttons (`btn-ghost` bell, plus, user) | `.iconbtn`; user avatar is `.hex`; unread count is `.counter#notifications-count` in the bell |
+| `.container` | `.wrap` (both work) |
+| `.box*` | `.card*` are aliases, `.box*` stays (224 uses) |
+| `.label` (form label) | stays: the design's `.label` chip is `.label-chip` here |
+| `.segmented` | `.seg2` is an alias |
+| `.settings`, `.settings-nav` | `.split.settings` with `aside.side > nav.tree` and `.main.stack.settings-body` |
+| `.repo-header` / `.repo-title` | `.repo-header > .repo-head.row` (hex, `.repo-id`, `.repo-actions`) + `.tabs`; ids (`repo-header`, `star-button`, `watch-menu`, `repo-description`) unchanged |
+| `.reaction`, `.reaction-mine` | look of `.react` / `.react.on` |
+| avatars (`.avatar`) | hexagon shape (design), sizes `-xs -sm -lg` |
+| `.state-open/-merged/-closed` | stay (icon colours); `.badge.open` etc. for the pill |
+| label colours `lc-<hex>` | now only `--c`; tint, border and dot derive from it |
+
+### Page patterns
+
+- **Page**: `layout/app.html` gives topbar, `<main>`, `.wrap.app-main`, footer. A page starts with `.page-header` (`.h1` left, `.row` of actions right) or, in a repository, the shared `repo/header.html` (hexagon, `owner / name`, visibility badge, description, watch / star / fork, tabs).
+- **Lists**: one `.box.list` (or `.table`), row = `.badge` state, `.grow` with `.title` over `.meta`, trailing meta. Empty list: `.empty` inside the box. Pagination below.
+- **Detail pages**: `.split` with `.main.stack` (cards, `.tl`) and `.side` (`.seg` groups with `.seg-h`).
+- **Forms**: `.card` with `.card-h` title and `.card-b.stack`; each control in a `.field`; a `.row` with the primary `.btn-primary` last.
+- **Settings**: `layout/settings.html` and `layout/repo_settings.html` give the shell (side `.tree`, `.main.stack`); fill the block `section` with `.card`s.
+- **Overlays**: the command palette (`#palette`, `layout/app.html`) is a `<dialog class="palette">`; `palette.js` fills `#palette-list` with `.palette-item`.
+
+### Building a page in the new style
+
+1. Extend `layout/app.html` (or `settings`/`repo_settings`), fill `title` and `page`; include `repo/header.html` for repository pages.
+2. Compose with the classes above; write no colour, size or spacing outside the tokens, no `style` attribute.
+3. Icons: `{{ m::icon("name") }}` from `assets/icons/sprite.svg` (add a `<symbol id="i-name">` and show it in `assets/gallery.html`; a test checks both).
+4. Texts through `crate::i18n::t`, English and German. Keep ids, form names and `aria` attributes that tests and scripts use.
+5. Check light, dark and 390 px wide.
+
 ## Application pages, sign-in and first-run setup
 
 - **Layout.** Application pages extend `layout/app.html` (the base layout plus instance name, navigation and

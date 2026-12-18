@@ -5,8 +5,8 @@
 {% import "layout/macros.html" as m %}
 {% block page %}
 {% include "repo/header.html" %}
-<div class="settings">
-<nav class="settings-nav" aria-label="{{ crate::i18n::t("rs.nav") }}">
+<div class="split settings">
+<aside class="side settings-side"><nav class="tree settings-nav" aria-label="{{ crate::i18n::t("rs.nav") }}">
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings"{% if section == "general" %} aria-current="page"{% endif %}>{{ m::icon("settings") }}{{ crate::i18n::t("rs.general") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/features"{% if section == "features" %} aria-current="page"{% endif %}>{{ m::icon("code") }}{{ crate::i18n::t("rs.features") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/collaborators"{% if section == "collaborators" %} aria-current="page"{% endif %}>{{ m::icon("users") }}{{ crate::i18n::t("rs.collaborators") }}</a>
@@ -17,8 +17,8 @@
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/mirrors"{% if section == "mirrors" %} aria-current="page"{% endif %}>{{ m::icon("download") }}{{ crate::i18n::t("rs.mirrors") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/lfs"{% if section == "lfs" %} aria-current="page"{% endif %}>{{ m::icon("inbox") }}{{ crate::i18n::t("rs.lfs") }}</a>
 <a href="/{{ repo.owner }}/{{ repo.name }}/settings/danger"{% if section == "danger" %} aria-current="page"{% endif %}>{{ m::icon("triangle-alert") }}{{ crate::i18n::t("rs.danger") }}</a>
-</nav>
-<div class="settings-body">
+</nav></aside>
+<div class="main stack settings-body">
 {%- if saved %}
 <div class="alert alert-success" role="status" id="saved">{{ m::icon("circle-check") }}<div>{{ crate::i18n::t("settings.saved") }}</div></div>
 {%- endif %}

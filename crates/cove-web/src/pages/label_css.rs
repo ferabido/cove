@@ -1,6 +1,6 @@
 //! Label colours without inline styles: the content security policy forbids `style` attributes, so a page
 //! that shows labels links `/-/labels.css?c=<hex>&c=<hex>`, a small stylesheet with one class per colour
-//! (`lc-<hex>`: background, and a text colour that keeps the contrast readable). The colours are validated
+//! (`lc-<hex>` sets `--c`; the label chip derives tint, border and dot from it and keeps the text colour of the theme). The colours are validated
 //! as `rrggbb`; the response is immutable, since the same URL always gives the same file. Served outside
 //! the session layer like the avatars.
 
@@ -41,28 +41,6 @@ pub(crate) fn stylesheet<'a>(colors: impl IntoIterator<Item = &'a str>) -> Optio
     Some(format!("/-/labels.css?{}", query.join("&")))
 }
 
-fn channel(value: u8) -> f64 {
-    let c = f64::from(value) / 255.0;
-    if c <= 0.03928 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-/// The text colour with the better contrast on `rrggbb` (WCAG relative luminance): black or white.
-pub(crate) fn text_colour(hex: &str) -> &'static str {
-    let value = u32::from_str_radix(hex, 16).unwrap_or(0x88_88_88);
-    let (r, g, b) = ((value >> 16) as u8, (value >> 8) as u8, value as u8);
-    let luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-    // Contrast against white is 1.05 / (L + 0.05), against black (L + 0.05) / 0.05.
-    if (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) {
-        "#000000"
-    } else {
-        "#ffffff"
-    }
-}
-
 async fn serve(uri: axum::http::Uri) -> Response {
     let pairs: Vec<(String, String)> =
         serde_urlencoded::from_str(uri.query().unwrap_or("")).unwrap_or_default();
@@ -74,10 +52,7 @@ async fn serve(uri: axum::http::Uri) -> Response {
         let Some(hex) = hex(value) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        css.push_str(&format!(
-            ".lc-{hex}{{background:#{hex};border-color:#{hex};color:{}}}\n",
-            text_colour(&hex)
-        ));
+        css.push_str(&format!(".lc-{hex}{{--c:#{hex}}}\n"));
     }
     (
         [
@@ -92,14 +67,6 @@ async fn serve(uri: axum::http::Uri) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn text_colour_keeps_the_contrast() {
-        assert_eq!(text_colour("000000"), "#ffffff");
-        assert_eq!(text_colour("ffffff"), "#000000");
-        assert_eq!(text_colour("ffff00"), "#000000");
-        assert_eq!(text_colour("0000ff"), "#ffffff");
-    }
 
     #[test]
     fn colours_are_validated() {
