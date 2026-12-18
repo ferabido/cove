@@ -16,7 +16,7 @@ from `exec` to the first `200` of `/readyz`.
 | Idle memory, existing data directory | 89 MiB (anon 36, mapped binary 51) | **48 to 49 MiB** (anon 8.8, mapped binary 37) | under 50 MB: met (see the note on MB) |
 | Idle memory, fresh data directory | 92 MiB | 51 MiB (anon 10.9, mapped binary 37.5) | under 50 MB: 1 MiB over |
 | Start to ready, existing data directory | 58 ms | **23 to 31 ms** | under 100 ms: met |
-| Start to ready, fresh data directory (first start ever) | 126 to 177 ms | 110 to 116 ms | under 100 ms: **not met**, one time only |
+| Start to ready, fresh data directory (first start ever) | 126 to 177 ms | 110 to 116 ms; 140 to 164 ms in the E24.9 re-measure under load 8 to 21 (base binary 164 to 178 ms there) | under 100 ms: **not met**, one time only (see "Start of a fresh data directory") |
 | Binary size | 130.5 MB (124.5 MiB) | 115.5 MB (110.2 MiB) | none set |
 | Peak memory after the whole benchmark run | 235 MiB | 203 MiB | none set |
 | Gitea (titan) | to re-measure | to re-measure | |
@@ -113,10 +113,43 @@ set-up.
 What is left of the idle memory: 37 MiB are pages of the binary itself that the kernel maps in 64 KiB steps
 around every touched page (`fault-around`); building the routes touches code all over the 82 MB text section
 (switching the web UI off removes 11 MiB). This cannot be lowered by the code without making the routers lazy;
-the anonymous part is 8.8 MiB. The start of a fresh data directory is 63 ms of SQLite running the 108
-migrations (`sqlite3 :memory: < all migrations` takes 56 ms of CPU by itself); an existing data directory
-skips them. A squashed baseline migration for new instances would remove most of it (not done: it changes the
-migration history).
+the anonymous part is 8.8 MiB.
+
+### Start of a fresh data directory (E24.9, 2026-12-18)
+
+Measured with the release build, 10 starts each (the first of 11 dropped), a new data directory for every
+start, `exec` to the first `200` of `/readyz`, base and new binary alternating, on a loaded machine (load
+average 8 to 21 of 32, so every number is higher than on an idle one; the existing data directory took
+23 ms in both binaries).
+
+| Where the time goes (fresh start, `Store::open` alone: 117 ms in this load) | Finding |
+|---|---|
+| `fsync` per migration commit | none: with `synchronous=NORMAL` in WAL mode a commit does not sync (`strace`: 13 `fsync` calls in the whole start, 5 ms each, 4 of them while switching the new file to WAL). Running the migrations with `synchronous=OFF` in the same WAL file changed nothing (171 ms against 172 ms) |
+| write-ahead log | about 25 ms: every DDL statement re-reads the schema pages through the WAL index, and automatic checkpoints copy pages back. With no WAL (journal in memory) the same migrations took 93 instead of 117 ms |
+| the SQL itself | about 75 ms (`migrator.run` alone with no log: 73 to 76 ms; the whole SQL through `sqlx::raw_sql` on `:memory:` 70 to 90 ms; `sqlite3 :memory:` 56 to 70 ms). `foreign_keys=OFF`, a larger page cache and `temp_store=MEMORY` did not change it measurably. sqlx's own bookkeeping (checksums, the migrations table) is small beside it |
+| rest of the start | the same as with an existing directory (23 ms) |
+
+Fix: a first start now builds the database in `<db>.new` (journal in memory, `synchronous=OFF`, no WAL), puts the
+finished file into WAL mode, syncs it and renames it onto `rgit-cove.db`. Schema and migration history are
+unchanged (same `_sqlx_migrations` rows, same checksums). The database path never holds a half-migrated file:
+a start that dies before the rename (process, power) leaves only `rgit-cove.db.new*`, which the next start
+deletes before it begins again. Durability after the start is unchanged (the file is synced before the rename,
+the normal settings apply from the first open).
+
+| Start to ready, fresh data directory | median of 10 |
+|---|---:|
+| before | 164 to 178 ms (two runs of 10, load 8 to 21) |
+| after | 140 to 164 ms (two runs of 10) |
+| `Store::open` alone, in-process | 117 ms -> 97 to 100 ms |
+
+So the first start gains 15 to 35 ms, but **the target of 100 ms is still not met** on this machine under this
+load: about 75 ms of SQLite executing the 111 migrations is left, and only a squashed baseline for new
+instances would remove it (not done: it changes the migration history, and this issue forbids that).
+
+Outgoing webhooks (same issue): the sender made a new HTTP client, and so loaded the system trust roots,
+for every delivery. It now builds one client at the first request and reuses it and its connection pool; the
+timeout is set per request and the checked addresses are pinned in the client's resolver, so the protection
+against internal addresses is unchanged. `docs/dev/hooks.md` describes the rules.
 
 ## First run (before the fixes above)
 

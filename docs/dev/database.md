@@ -141,6 +141,12 @@ At start, before the server accepts anything:
    copy is there to go back to.
 4. `Store::migration_report()` tells what was applied and where the copy is, for the start-up message.
 
+A first start (the database file missing or empty) skips steps 1 to 3 of the normal path: `migrate::create_fresh`
+runs all migrations in `<db>.new` (journal in memory, `synchronous=OFF`, no WAL: about 20 ms faster, see
+`docs/perf/README.md`), puts the file into WAL mode, syncs it and renames it onto the database path. A start that
+dies before the rename leaves only `<db>.new*`, which the next start deletes; the database path never holds a
+half-migrated file. Result, schema and `_sqlx_migrations` are the same as the normal path.
+
 Copies are not pruned automatically.
 
 Rules:
