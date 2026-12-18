@@ -516,3 +516,30 @@ async fn upgrades_from_every_tagged_milestone() {
         store.close().await;
     }
 }
+
+#[tokio::test]
+async fn a_first_start_replaces_a_leftover_scratch_file_and_ends_in_wal_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StoreOptions::in_dir(dir.path());
+    // What a first start that died before the rename leaves behind.
+    let scratch = dir.path().join("rgit-cove.db.new");
+    std::fs::write(&scratch, b"half written").unwrap();
+    std::fs::write(dir.path().join("rgit-cove.db.new-journal"), b"junk").unwrap();
+
+    let store = Store::open(options.clone()).await.unwrap();
+    assert_eq!(store.migration_report().applied, embedded_versions());
+    assert!(!scratch.exists());
+    assert!(!dir.path().join("rgit-cove.db.new-journal").exists());
+    assert!(!dir.path().join("rgit-cove.db.new-wal").exists());
+    let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(store.reader())
+        .await
+        .unwrap();
+    assert_eq!(mode, "wal");
+    store.close().await;
+
+    // The second start finds everything applied.
+    let store = Store::open(options).await.unwrap();
+    assert!(store.migration_report().applied.is_empty());
+    store.close().await;
+}

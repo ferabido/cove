@@ -3,9 +3,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::{SqliteConnection, SqlitePool};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool, SqliteSynchronous,
+};
+use sqlx::{AssertSqlSafe, Connection};
 
 use crate::error::StoreError;
 use crate::time::Timestamp;
@@ -21,6 +23,78 @@ pub struct MigrationReport {
     pub backup: Option<PathBuf>,
     /// The newest migration in the database after the start; 0 if there are none.
     pub schema_version: i64,
+}
+
+/// Creates the database file of a first start with all migrations already applied, or does nothing when the
+/// file exists and is not empty. Returns the versions applied.
+///
+/// The 100 and more migrations run in a scratch file next to the database (`<db>.new`) with no write-ahead
+/// log, no journal on disk and no `fsync` per commit: that is about a quarter of the time of a first
+/// start. The finished file is synced and renamed onto the database path, so the database path never holds a
+/// half-migrated file: if the process dies (or the power fails) before the rename, only the scratch file
+/// is left, and the next start deletes it and begins again. The result is the same schema and the same
+/// `_sqlx_migrations` rows as the normal path produces; the caller opens the file as usual afterwards
+/// (which switches it to the write-ahead log).
+pub(crate) async fn create_fresh(db_path: &Path, migrator: &Migrator) -> Result<Vec<i64>, StoreError> {
+    let open_error = |source| StoreError::Open {
+        path: db_path.to_owned(),
+        source,
+    };
+    let io_error = |e: std::io::Error| open_error(sqlx::Error::Io(e));
+    match tokio::fs::metadata(db_path).await {
+        Ok(meta) if meta.len() > 0 => return Ok(Vec::new()),
+        Ok(_) | Err(_) => {}
+    }
+
+    let mut scratch_name = db_path.as_os_str().to_owned();
+    scratch_name.push(".new");
+    let scratch = PathBuf::from(scratch_name);
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let mut name = scratch.as_os_str().to_owned();
+        name.push(suffix);
+        match tokio::fs::remove_file(PathBuf::from(name)).await {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io_error(e)),
+        }
+    }
+
+    let options = SqliteConnectOptions::new()
+        .filename(&scratch)
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Memory)
+        .synchronous(SqliteSynchronous::Off)
+        .foreign_keys(true);
+    let mut conn = SqliteConnection::connect_with(&options)
+        .await
+        .map_err(open_error)?;
+    let mut run = migrator.run(&mut conn).await;
+    if run.is_ok() {
+        // The file leaves in the write-ahead mode the store uses, so the first normal open has nothing to
+        // switch (the switch costs several `fsync` calls). Closing the connection checkpoints and removes the log.
+        conn.clear_cached_statements().await.map_err(open_error)?;
+        if let Err(error) = sqlx::query("PRAGMA journal_mode = WAL").execute(&mut conn).await {
+            run = Err(error.into());
+        }
+    }
+    conn.close().await.map_err(open_error)?;
+    run?;
+
+    let file = tokio::fs::File::open(&scratch).await.map_err(io_error)?;
+    file.sync_all().await.map_err(io_error)?;
+    drop(file);
+    tokio::fs::rename(&scratch, db_path).await.map_err(io_error)?;
+    if let Some(dir) = db_path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        // Make the rename durable; not every file system allows opening a directory, so a failure is no error.
+        if let Ok(dir) = tokio::fs::File::open(dir).await {
+            let _ = dir.sync_all().await;
+        }
+    }
+    Ok(migrator
+        .iter()
+        .filter(|m| !m.migration_type.is_down_migration())
+        .map(|m| m.version)
+        .collect())
 }
 
 /// Brings the database to the newest embedded migration.
