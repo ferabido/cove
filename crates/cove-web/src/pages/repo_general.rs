@@ -97,7 +97,7 @@ async fn general_page(
     let refused = errors.any();
     unprocessable(
         render(&GeneralPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "general",
             saved,
@@ -284,7 +284,7 @@ async fn danger_page(
     let refused = refused.unwrap_or_default();
     unprocessable(
         render(&DangerPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "danger",
             saved,
@@ -463,7 +463,7 @@ async fn visibility(
         Err(response) => return response,
     };
     render(&VisibilityConfirm {
-        shell: Shell::new(&ctx, user.viewer(), &back, "dashboard").await,
+        shell: Shell::new(&ctx, user.viewer(), &back, "").await,
         repo: header,
         section: "danger",
         saved: false,

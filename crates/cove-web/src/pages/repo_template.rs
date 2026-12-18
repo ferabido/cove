@@ -71,7 +71,7 @@ async fn page(
     };
     unprocessable(
         render(&GeneratePage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             errors,
             owners: owners(ctx, user, &keep.owner).await,

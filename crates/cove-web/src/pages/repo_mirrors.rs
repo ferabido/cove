@@ -130,7 +130,7 @@ async fn page(
     let refused = errors.any();
     unprocessable(
         render(&MirrorsPage {
-            shell: Shell::new(ctx, user.viewer(), &path, "dashboard").await,
+            shell: Shell::new(ctx, user.viewer(), &path, "").await,
             repo: header,
             section: "mirrors",
             saved: flags.0,

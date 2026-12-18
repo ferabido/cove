@@ -96,7 +96,7 @@ async fn show(
         Err(error) => return failure(&error, &path),
     };
     render(&LfsPage {
-        shell: Shell::new(&ctx, user.viewer(), &path, "dashboard").await,
+        shell: Shell::new(&ctx, user.viewer(), &path, "").await,
         repo: header,
         section: "lfs",
         saved: !query.saved.is_empty(),
