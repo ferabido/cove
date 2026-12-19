@@ -280,7 +280,10 @@ pull request) and `workflow/trigger.rs`, `workflow/cron.rs`.
 `types:` filters the activities; without it every activity of the event fires. Cron: five fields, UTC,
 lists, ranges, steps, month and weekday names, `@daily` and friends (`Cron::parse`); a schedule that is more
 than ten minutes late when the job sees it (the instance was down) is moved on, not run, and a cron entry
-the parser rejects never fires.
+the parser rejects never fires. The `label` event (label definitions created, edited, deleted) and
+`workflow_run` are not triggers: Gitea 1.24 has neither (its event table in `modules/actions/github.go` lists
+no such events; `workflow_run` appears only on its development branch), so a workflow listening to them is
+read and never started, as there. Labels on issues are the `issues` activities `labeled` and `unlabeled`.
 
 ## Administration (E22.11)
 
