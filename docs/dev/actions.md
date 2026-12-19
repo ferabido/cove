@@ -210,7 +210,17 @@ What the toolkit's `actions/upload-artifact@v4` and `download-artifact@v4` speak
 - **People.** `actions::artifacts` lists, downloads and deletes (read access to the code to read, write
   access to delete). The run page lists them with download and delete; `GET .../runs/{n}/artifacts/{id}` is the
   zip.
-- Not supported: the older artifact protocol (v1 to v3, `actions/upload-artifact@v3`).
+- **Older protocol (v1 to v3, `results_v3.rs`, `cove-transport/src/artifacts_v3.rs`).** Below
+  `/api/actions_pipeline/_apis/pipelines/workflows/{run}/artifacts` (the run id of the runtime token, else
+  `403`; bearer = runtime token): `POST` create (`{"Type":"actions_storage","Name","RetentionDays"}`, answers
+  `fileContainerResourceUrl`, which resets an artifact of that name), `PUT <container>/upload?itemPath=<name>/<path>`
+  per file with `Content-Range` (a big file comes in ranges; `Content-Encoding: gzip` is honoured), `PATCH ?artifactName=`
+  confirms, `GET` lists, `GET <container>?itemPath=` lists the files and `GET <container>/download?itemPath=` serves one.
+  Shared with v4: the staging chunks (block id `g|p:<start>:<path>`), limits (`artifact_max_mb` counts the decompressed
+  bytes), retention, cleanup and the object store. Confirming writes one zip of stored entries (gzip files are
+  decompressed) so people download the same zip as for v4; the offset and size of each file are kept in the row's
+  `block_list` column for the per-file download. Differences: an artifact of one name uploaded again by a second job
+  of the run replaces the first (Gitea appends); a file over 4 GiB or more than 65000 files are refused.
 
 ## Cache service (E22.9)
 

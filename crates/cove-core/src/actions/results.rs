@@ -55,7 +55,7 @@ pub const CALL_BODY_MAX: usize = 1024 * 1024;
 const TOKEN_LIFETIME: Duration = Duration::from_secs(24 * 3600);
 const URL_LIFETIME: Duration = Duration::from_secs(3600);
 /// The most chunks one upload may have.
-pub const CHUNKS_MAX: i64 = 10_000;
+pub const CHUNKS_MAX: i64 = 100_000;
 /// An upload nobody touched for this long is dropped.
 const UPLOAD_STALE: Duration = Duration::from_secs(24 * 3600);
 
@@ -276,7 +276,7 @@ fn bad(field: &'static str) -> Error {
 }
 
 /// Whether `name` is a name the toolkit accepts for an artifact.
-fn clean_artifact_name(name: &str) -> Result<&str, Error> {
+pub(crate) fn clean_artifact_name(name: &str) -> Result<&str, Error> {
     if name.is_empty() {
         return Err(Error::invalid("name", codes::REQUIRED));
     }
@@ -352,22 +352,34 @@ pub async fn artifact_call(
 
 async fn create_artifact(ctx: &Ctx, auth: &ResultsAuth, message: &Value) -> Result<Value, Error> {
     let name = clean_artifact_name(field(message, "name").and_then(text).ok_or_else(|| bad("name"))?)?;
+    let requested = field(message, "expires_at")
+        .and_then(text)
+        .and_then(|t| t.parse::<Timestamp>().ok())
+        .map(|at| (at.as_unix_millis() - ctx.now().as_unix_millis()) / (24 * 3600 * 1000));
+    let id = begin_upload(ctx, auth, name, requested).await?;
+    let url = signed_url(ctx, "UploadArtifact", name, auth.task).await?;
+    Ok(json!({"ok": true, "signedUploadUrl": format!("{url}&artifactID={id}")}))
+}
+
+/// Starts (or, for a rerun, resets) the upload of the artifact `name` of the task's run and returns its id.
+/// `requested_days` asks for less retention than the instance keeps; never for more.
+pub(crate) async fn begin_upload(
+    ctx: &Ctx,
+    auth: &ResultsAuth,
+    name: &str,
+    requested_days: Option<i64>,
+) -> Result<i64, Error> {
+    let name = clean_artifact_name(name)?;
     let config = settings::load(ctx).await?;
     let now = ctx.now();
     let max_days = i64::from(config.artifact_retention_days);
-    // `expires_at` asks for less than the instance keeps; never for more.
-    let days = field(message, "expires_at")
-        .and_then(text)
-        .and_then(|t| t.parse::<Timestamp>().ok())
-        .map(|at| (at.as_unix_millis() - now.as_unix_millis()) / (24 * 3600 * 1000))
-        .map_or(max_days, |days| days.clamp(1, max_days));
+    let days = requested_days.map_or(max_days, |days| days.clamp(1, max_days));
     let expires = Timestamp::from_unix_millis(now.as_unix_millis() + days * 24 * 3600 * 1000);
     let mut tx = ctx.store().write().await?;
     let (id, old) = store::begin(&mut tx, auth.repository, auth.run, auth.task, name, expires, now).await?;
     tx.commit().await?;
     remove_files(old).await;
-    let url = signed_url(ctx, "UploadArtifact", name, auth.task).await?;
-    Ok(json!({"ok": true, "signedUploadUrl": format!("{url}&artifactID={id}")}))
+    Ok(id)
 }
 
 /// The pieces of an upload in their final order: by the block list when there is one, else as they came.
@@ -483,7 +495,7 @@ async fn list_artifacts(ctx: &Ctx, auth: &ResultsAuth, message: &Value) -> Resul
     Ok(json!({"artifacts": artifacts}))
 }
 
-fn io_error(error: std::io::Error) -> Error {
+pub(crate) fn io_error(error: std::io::Error) -> Error {
     tracing::error!(%error, "an artifact file operation failed");
     Error::Internal
 }
@@ -608,8 +620,9 @@ async fn store_chunk_row(
     if comp.is_empty() {
         old = store::delete_chunks(&mut tx, row.id).await?;
     }
-    let have = store::chunks(&mut tx, row.id).await?;
-    if have.len() as i64 >= CHUNKS_MAX || store::chunk_bytes(&mut tx, row.id).await? + size as i64 > limit {
+    if store::chunk_count(&mut tx, row.id).await? >= CHUNKS_MAX
+        || store::chunk_bytes(&mut tx, row.id).await? + size as i64 > limit
+    {
         return Err(Error::invalid("file", codes::TOO_LARGE));
     }
     store::add_chunk(

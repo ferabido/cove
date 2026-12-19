@@ -245,6 +245,19 @@ pub async fn chunks<'e>(
     .await?)
 }
 
+/// The number of pieces of an upload.
+pub async fn chunk_count<'e>(
+    executor: impl Executor<'e, Database = Db>,
+    artifact: i64,
+) -> Result<i64, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM action_artifact_chunks WHERE artifact_id = $1")
+            .bind(artifact)
+            .fetch_one(executor)
+            .await?,
+    )
+}
+
 /// The total size of the pieces of an upload.
 pub async fn chunk_bytes<'e>(
     executor: impl Executor<'e, Database = Db>,
