@@ -63,13 +63,35 @@ the published `.proto` files.
   has an expression. `runs-on` expressions are evaluated. A job whose `if` is decidable and false is
   planned as skipped. The payload is the whole file with that one job, its name written out and its
   matrix cut down to the combination, so the runner (which wants exactly one job) reads the values back.
-  A matrix that needs the outputs of another job stays one job with the matrix as written; `uses:` jobs
-  (reusable workflows) are left out.
+  A matrix that needs the outputs of another job stays one job with the matrix as written. A `uses:` job
+  (reusable workflow) is expanded, see below.
 - `run-name` and the concurrency group are evaluated against the event.
 - Commit messages with `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]` or `[actions skip]` start no
   workflow (`discover::skips_workflows`).
 - The corpus of `src/tests/actions_corpus` holds workflows with the jobs they plan to (the shapes Gitea
   produces: names, `needs`, labels, skipped jobs); a new case is a `.yml` and an `.expected` file.
+
+## Reusable workflows (E22.16)
+
+Gitea 1.24 does not handle `jobs.<id>.uses` at all (its planner has no notion of it; a job without `runs-on`
+never finds a runner). Later Gitea versions expand a local call on the server (the caller is never handed to
+a runner, the called jobs are inserted). Cove does the same when planning (`Workflow::plan_with`, the files of
+the commit's workflow directory are the library):
+
+- `uses: ./.gitea/workflows/x.yml` (or `./.github/workflows/x.yml`, either finds the file of the directory
+  that is read) becomes the jobs of `x.yml`, which needs `on: workflow_call`. Keys are `<caller>/<job>`, names
+  `<caller name> / <job name>`; jobs with no `needs` get those of the caller, a job that needs the caller waits
+  for all its jobs, the caller's `if:` applies to all (a skipped job inside the call skips what needs the call,
+  where GitHub would count the call a success).
+- Inputs: the declared defaults overridden by `with:` (evaluated as far as the server can, required inputs
+  checked). `inputs.NAME` and `inputs['NAME']` inside `${{ }}` and `if:` of the called jobs are replaced by the
+  value as an expression literal, because the runner knows no inputs of a call; `runs-on`, `if` and matrices of
+  the called jobs are evaluated with them. `secrets: inherit` needs nothing (the task has the merged secrets).
+- Never silent: a call that cannot be expanded (file not among the workflow files, no `workflow_call`, another
+  repository `owner/repo/...@ref`, `strategy` on the caller, a cycle or more than four levels) makes the
+  workflow a problem with the reason, like any broken workflow.
+- Not carried: `outputs` of the call (`needs.<caller>.outputs` is empty) and `needs.<job>` inside the called
+  workflow (the key is `<caller>/<job>`).
 
 ## Runs, jobs and tasks (E22.3)
 
@@ -258,8 +280,7 @@ pull request) and `workflow/trigger.rs`, `workflow/cron.rs`.
 `types:` filters the activities; without it every activity of the event fires. Cron: five fields, UTC,
 lists, ranges, steps, month and weekday names, `@daily` and friends (`Cron::parse`); a schedule that is more
 than ten minutes late when the job sees it (the instance was down) is moved on, not run, and a cron entry
-the parser rejects never fires. Not supported: the `label` event (label definitions) and `workflow_run`;
-reusable workflows (`workflow_call`) are not expanded: a job with `uses:` is left out of the plan (open point).
+the parser rejects never fires.
 
 ## Administration (E22.11)
 

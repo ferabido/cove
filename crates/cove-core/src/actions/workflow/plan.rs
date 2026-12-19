@@ -131,11 +131,8 @@ impl Workflow {
             if !matches!(node, Node::Map(_)) {
                 return Err(WorkflowError::new(format!("job `{key}` is not a mapping")));
             }
-            if node.get("uses").is_some() {
-                // A reusable workflow: not planned on the server (see the module documentation).
-                continue;
-            }
-            if node.get("runs-on").is_none() {
+            // A job with `uses:` calls a reusable workflow; [`Workflow::plan_with`] expands it.
+            if node.get("uses").is_none() && node.get("runs-on").is_none() {
                 return Err(WorkflowError::new(format!("job `{key}` has no `runs-on`")));
             }
             jobs.push((key.clone(), node.clone()));
@@ -221,18 +218,18 @@ impl Workflow {
     ///
     /// Errors: more than [`JOBS_MAX`] jobs, a malformed matrix.
     pub fn plan(&self, context: &PlanContext) -> Result<Plan, WorkflowError> {
+        self.plan_with(context, &[])
+    }
+
+    /// Like [`Workflow::plan`], with the workflow files of the commit (`(path, text)`) that jobs with
+    /// `uses: ./path` call. Such a job is replaced by the jobs of the called workflow (see the module
+    /// documentation of [`super`]).
+    ///
+    /// Errors: as [`Workflow::plan`]; a called workflow that is missing, is no `workflow_call` workflow,
+    /// is not in this repository, calls itself or is nested deeper than four levels.
+    pub fn plan_with(&self, context: &PlanContext, library: &[(&str, &str)]) -> Result<Plan, WorkflowError> {
         let env = context.env();
-        let mut jobs = Vec::new();
-        for (key, node) in &self.jobs {
-            for planned in self.plan_job(key, node, &env)? {
-                jobs.push(planned);
-                if jobs.len() > JOBS_MAX {
-                    return Err(WorkflowError::new(format!(
-                        "the workflow plans more than {JOBS_MAX} jobs"
-                    )));
-                }
-            }
-        }
+        let jobs = self.plan_jobs(context, library, &mut vec![self.file.clone()])?;
         let run_name = self
             .root
             .get("run-name")
@@ -245,6 +242,185 @@ impl Workflow {
             concurrency: self.concurrency(&env),
             jobs,
         })
+    }
+
+    fn plan_jobs(
+        &self,
+        context: &PlanContext,
+        library: &[(&str, &str)],
+        stack: &mut Vec<String>,
+    ) -> Result<Vec<PlannedJob>, WorkflowError> {
+        let env = context.env();
+        let mut jobs: Vec<PlannedJob> = Vec::new();
+        let mut expanded: Vec<(String, Vec<String>)> = Vec::new();
+        for (key, node) in &self.jobs {
+            let planned = if node.get("uses").is_some() {
+                let list = self.expand_call(key, node, context, &env, library, stack)?;
+                expanded.push((key.clone(), list.iter().map(|j| j.key.clone()).collect()));
+                list
+            } else {
+                self.plan_job(key, node, &env)?
+            };
+            jobs.extend(planned);
+            if jobs.len() > JOBS_MAX {
+                return Err(WorkflowError::new(format!(
+                    "the workflow plans more than {JOBS_MAX} jobs"
+                )));
+            }
+        }
+        // A job that needs a calling job waits for every job the call became.
+        if !expanded.is_empty() {
+            for job in &mut jobs {
+                let mut needs: Vec<String> = Vec::new();
+                for need in &job.needs {
+                    match expanded.iter().find(|(k, _)| k == need) {
+                        Some((_, keys)) => {
+                            for k in keys {
+                                if !needs.contains(k) {
+                                    needs.push(k.clone());
+                                }
+                            }
+                        }
+                        None if !needs.contains(need) => needs.push(need.clone()),
+                        None => {}
+                    }
+                }
+                job.needs = needs;
+            }
+        }
+        Ok(jobs)
+    }
+
+    /// The jobs a `uses: ./path` job becomes.
+    fn expand_call(
+        &self,
+        key: &str,
+        node: &Node,
+        context: &PlanContext,
+        env: &Env,
+        library: &[(&str, &str)],
+        stack: &mut Vec<String>,
+    ) -> Result<Vec<PlannedJob>, WorkflowError> {
+        let fail = |text: String| WorkflowError::new(format!("job `{key}`: {text}"));
+        let uses = node.get("uses").and_then(Node::scalar).unwrap_or_default();
+        let Some(local) = uses.trim().strip_prefix("./") else {
+            return Err(fail(format!(
+                "the reusable workflow `{uses}` is not in this repository; only `./path` workflows are supported"
+            )));
+        };
+        if local.split('/').any(|part| part == "..") {
+            return Err(fail(format!("`{uses}` leaves the repository")));
+        }
+        if node.get("strategy").is_some() {
+            return Err(fail(
+                "a matrix on a reusable workflow call is not supported".into(),
+            ));
+        }
+        // `./.github/workflows/x.yml` also finds `.gitea/workflows/x.yml` (only one directory is read).
+        let found = library.iter().find(|(path, _)| *path == local).or_else(|| {
+            let name = local.rsplit('/').next()?;
+            library.iter().find(|(path, _)| {
+                super::WORKFLOW_DIRS
+                    .iter()
+                    .any(|d| *path == format!("{d}/{name}"))
+                    && super::WORKFLOW_DIRS
+                        .iter()
+                        .any(|d| local == format!("{d}/{name}"))
+            })
+        });
+        let Some((path, text)) = found else {
+            return Err(fail(format!(
+                "the reusable workflow `{uses}` is not among the workflow files of this commit"
+            )));
+        };
+        if stack.iter().any(|p| p == path) || stack.len() > CALL_DEPTH_MAX {
+            return Err(fail(format!(
+                "`{uses}` calls itself or is nested more than {CALL_DEPTH_MAX} levels deep"
+            )));
+        }
+        let callee = Workflow::parse(path, text).map_err(|e| fail(format!("`{path}`: {e}")))?;
+        let Some(call) = callee.triggers.iter().find(|t| t.name == "workflow_call") else {
+            return Err(fail(format!("`{path}` has no `on: workflow_call`")));
+        };
+        // The inputs: declared defaults, then `with:` (evaluated here as far as the server can).
+        let mut inputs: Map<String, Value> = Map::new();
+        if let Some(Node::Map(declared)) = call.config.get("inputs") {
+            for (name, spec) in declared {
+                if let Some(default) = spec.get("default") {
+                    inputs.insert(name.clone(), default.to_json());
+                }
+            }
+        }
+        if let Some(Node::Map(with)) = node.get("with") {
+            for (name, value) in with {
+                let value = match value {
+                    Node::Str(text) if expr::has_expression(text) => {
+                        expr::interpolate_value(text, env).unwrap_or_else(|_| Value::String(text.clone()))
+                    }
+                    other => other.to_json(),
+                };
+                inputs.insert(name.clone(), value);
+            }
+        }
+        if let Some(Node::Map(declared)) = call.config.get("inputs") {
+            for (name, spec) in declared {
+                let required = matches!(spec.get("required"), Some(Node::Bool(true)));
+                if required && !inputs.contains_key(name) {
+                    return Err(fail(format!("the input `{name}` of `{path}` is required")));
+                }
+            }
+        }
+        let callee = callee.with_inputs(&inputs);
+        let callee_context = PlanContext {
+            github: context.github.clone(),
+            vars: context.vars.clone(),
+            inputs: Value::Object(inputs),
+        };
+        stack.push((*path).to_owned());
+        let planned = callee.plan_jobs(&callee_context, library, stack);
+        stack.pop();
+        let mut jobs = planned?;
+        let caller_name = node
+            .get("name")
+            .and_then(Node::scalar)
+            .filter(|n| !n.trim().is_empty() && !expr::has_expression(n))
+            .unwrap_or_else(|| key.to_owned());
+        let caller_needs = node.get("needs").map(Node::string_list).unwrap_or_default();
+        let caller_condition = node.get("if").is_some_and(|c| match c {
+            Node::Str(s) => !s.trim().is_empty(),
+            Node::Null => false,
+            _ => true,
+        });
+        let caller_skipped = match node.get("if") {
+            Some(Node::Bool(false)) => true,
+            Some(Node::Str(text)) => matches!(expr::condition(text, env), Ok(false)),
+            _ => false,
+        };
+        for job in &mut jobs {
+            job.key = format!("{key}/{}", job.key);
+            job.name = truncate(format!("{caller_name} / {}", job.name));
+            job.needs = if job.needs.is_empty() {
+                caller_needs.clone()
+            } else {
+                job.needs.iter().map(|n| format!("{key}/{n}")).collect()
+            };
+            job.has_condition |= caller_condition;
+            job.skipped |= caller_skipped;
+            job.payload = renamed_payload(&job.payload, &job.name);
+        }
+        Ok(jobs)
+    }
+
+    /// A copy whose jobs have `inputs.NAME` replaced by the value of the input, so the runner (which does
+    /// not know the inputs of a call) reads them from the file.
+    fn with_inputs(&self, inputs: &Map<String, Value>) -> Workflow {
+        let mut copy = self.clone();
+        copy.jobs = self
+            .jobs
+            .iter()
+            .map(|(k, n)| (k.clone(), substitute_inputs(n, inputs, false)))
+            .collect();
+        copy
     }
 
     fn concurrency(&self, env: &Env) -> Option<Concurrency> {
@@ -353,6 +529,126 @@ impl Workflow {
         ));
         Node::Map(out).to_json_text()
     }
+}
+
+/// The payload of a one-job workflow with the job's `name` replaced.
+fn renamed_payload(payload: &str, name: &str) -> String {
+    let Ok(Node::Map(mut root)) = Node::parse(payload) else {
+        return payload.to_owned();
+    };
+    for (key, value) in &mut root {
+        if key != "jobs" {
+            continue;
+        }
+        if let Node::Map(jobs) = value {
+            for (_, job) in jobs {
+                if let Node::Map(entries) = job {
+                    set_entry(entries, "name", Node::Str(name.to_owned()));
+                }
+            }
+        }
+    }
+    Node::Map(root).to_json_text()
+}
+
+/// How deep reusable workflows may call each other.
+const CALL_DEPTH_MAX: usize = 4;
+
+fn substitute_inputs(node: &Node, inputs: &Map<String, Value>, whole: bool) -> Node {
+    match node {
+        Node::Str(text) => Node::Str(replace_inputs(text, inputs, whole)),
+        Node::Seq(items) => Node::Seq(
+            items
+                .iter()
+                .map(|n| substitute_inputs(n, inputs, false))
+                .collect(),
+        ),
+        Node::Map(entries) => Node::Map(
+            entries
+                .iter()
+                .map(|(k, v)| (k.clone(), substitute_inputs(v, inputs, k == "if")))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// `text` with the references to inputs inside `${{ }}` (all of `text` when `whole`, as an `if:`) replaced.
+fn replace_inputs(text: &str, inputs: &Map<String, Value>, whole: bool) -> String {
+    if whole {
+        return replace_tokens(text, inputs);
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("${{") {
+        out.push_str(&rest[..at + 3]);
+        rest = &rest[at + 3..];
+        match rest.find("}}") {
+            Some(end) => {
+                out.push_str(&replace_tokens(&rest[..end], inputs));
+                rest = &rest[end..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
+fn literal(value: &Value) -> String {
+    match value {
+        Value::String(s) => format!("'{}'", s.replace('\'', "''")),
+        Value::Null => "null".to_owned(),
+        Value::Array(_) | Value::Object(_) => {
+            format!("fromJSON('{}')", value.to_string().replace('\'', "''"))
+        }
+        other => other.to_string(),
+    }
+}
+
+fn replace_tokens(expr_text: &str, inputs: &Map<String, Value>) -> String {
+    let chars: Vec<char> = expr_text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let word_start = i == 0 || !(is_ident(chars[i - 1]) || chars[i - 1] == '.');
+        if word_start && chars[i..].starts_with(&['i', 'n', 'p', 'u', 't', 's']) {
+            let after = i + 6;
+            let mut name = String::new();
+            let mut end = after;
+            if chars.get(after) == Some(&'.') {
+                end = after + 1;
+                while end < chars.len() && is_ident(chars[end]) {
+                    name.push(chars[end]);
+                    end += 1;
+                }
+            } else if chars.get(after) == Some(&'[') && matches!(chars.get(after + 1), Some('\'' | '"')) {
+                let quote = chars[after + 1];
+                end = after + 2;
+                while end < chars.len() && chars[end] != quote {
+                    name.push(chars[end]);
+                    end += 1;
+                }
+                if chars.get(end) == Some(&quote) && chars.get(end + 1) == Some(&']') {
+                    end += 2;
+                } else {
+                    name.clear();
+                }
+            }
+            if let Some(value) = inputs.get(&name).filter(|_| !name.is_empty()) {
+                out.push_str(&literal(value));
+                i = end;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 fn set_entry(entries: &mut Vec<(String, Node)>, key: &str, value: Node) {
@@ -721,10 +1017,62 @@ mod tests {
         );
         assert!(bad("on: push\njobs:\n  a: 1\n").contains("not a mapping"));
         assert!(bad("- a\n").contains("mapping"));
-        assert!(
-            bad("on: push\njobs:\n  a:\n    uses: ./.gitea/workflows/x.yml\n")
-                .contains("no job a runner can take")
+    }
+
+    const CALLEE: &str = "on:\n  workflow_call:\n    inputs:\n      who:\n        type: string\n        default: world\njobs:\n  hi:\n    runs-on: x\n    steps:\n      - run: echo ${{ inputs.who }} ${{ inputs['who'] }} ${{ inputs.other }}\n";
+
+    fn plan_calling(uses: &str, library: &[(&str, &str)]) -> Result<Plan, WorkflowError> {
+        Workflow::parse(
+            ".gitea/workflows/main.yml",
+            &format!("on: push\njobs:\n  call:\n    uses: {uses}\n    with:\n      who: you\n"),
+        )
+        .unwrap()
+        .plan_with(&PlanContext::default(), library)
+    }
+
+    #[test]
+    fn a_call_becomes_the_jobs_of_the_called_workflow() {
+        let library = [(".gitea/workflows/c.yml", CALLEE)];
+        let plan = plan_calling("./.gitea/workflows/c.yml", &library).unwrap();
+        assert_eq!(plan.jobs.len(), 1);
+        assert_eq!(
+            (plan.jobs[0].key.as_str(), plan.jobs[0].name.as_str()),
+            ("call/hi", "call / hi")
         );
+        // The input is written into the job, an unknown input is left to the runner.
+        assert!(
+            plan.jobs[0]
+                .payload
+                .contains("echo ${{ 'you' }} ${{ 'you' }} ${{ inputs.other }}")
+        );
+        // The other directory name finds the same file.
+        plan_calling("./.github/workflows/c.yml", &library).unwrap();
+    }
+
+    #[test]
+    fn calls_that_cannot_be_expanded_are_errors_not_silence() {
+        let library = [
+            (".gitea/workflows/c.yml", CALLEE),
+            (
+                ".gitea/workflows/plain.yml",
+                "on: push\njobs:\n  a:\n    runs-on: x\n",
+            ),
+        ];
+        let err = |uses: &str, lib: &[(&str, &str)]| plan_calling(uses, lib).unwrap_err().to_string();
+        assert!(err("./.gitea/workflows/c.yml", &[]).contains("not among the workflow files"));
+        assert!(err("./.gitea/workflows/plain.yml", &library).contains("no `on: workflow_call`"));
+        assert!(err("owner/repo/.gitea/workflows/c.yml@v1", &library).contains("not in this repository"));
+        assert!(err("./.gitea/workflows/../x.yml", &library).contains("leaves the repository"));
+        let selfcall = "on: workflow_call\njobs:\n  again:\n    uses: ./.gitea/workflows/loop.yml\n";
+        assert!(
+            err(
+                "./.gitea/workflows/loop.yml",
+                &[(".gitea/workflows/loop.yml", selfcall)]
+            )
+            .contains("calls itself")
+        );
+        let strict = "on:\n  workflow_call:\n    inputs:\n      must:\n        required: true\njobs:\n  a:\n    runs-on: x\n";
+        assert!(err("./.gitea/workflows/s.yml", &[(".gitea/workflows/s.yml", strict)]).contains("`must`"));
     }
 
     #[test]

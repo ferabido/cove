@@ -40,12 +40,32 @@ fn line(job: &crate::actions::workflow::PlannedJob) -> String {
 #[test]
 fn the_corpus_plans_to_the_expected_jobs() {
     let mut checked = 0;
+    // `lib-*.yml` are called workflows: no case of their own, but files of every commit.
+    let mut library_files: Vec<(String, String)> = Vec::new();
+    for entry in std::fs::read_dir(corpus_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if name.starts_with("lib-") {
+            library_files.push((
+                format!(".gitea/workflows/{name}"),
+                std::fs::read_to_string(&path).unwrap(),
+            ));
+        }
+    }
+    let library: Vec<(&str, &str)> = library_files
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect();
     for entry in std::fs::read_dir(corpus_dir()).unwrap() {
         let path = entry.unwrap().path();
         let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
             continue;
         };
-        if ext != "yml" && ext != "yaml" {
+        if (ext != "yml" && ext != "yaml")
+            || path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("lib-"))
+        {
             continue;
         }
         let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
@@ -66,18 +86,21 @@ fn the_corpus_plans_to_the_expected_jobs() {
         )
         .unwrap_or_else(|e| panic!("{stem}: {e}"));
         let plan = workflow
-            .plan(&PlanContext {
-                github: json!({"event_name": event, "ref": git_ref}),
-                vars: BTreeMap::new(),
-                inputs: serde_json::Value::Null,
-            })
+            .plan_with(
+                &PlanContext {
+                    github: json!({"event_name": event, "ref": git_ref}),
+                    vars: BTreeMap::new(),
+                    inputs: serde_json::Value::Null,
+                },
+                &library,
+            )
             .unwrap_or_else(|e| panic!("{stem}: {e}"));
         let got: Vec<String> = plan.jobs.iter().map(line).collect();
         let want: Vec<String> = lines.map(str::to_owned).collect();
         assert_eq!(got, want, "{stem}");
         checked += 1;
     }
-    assert_eq!(checked, 14);
+    assert_eq!(checked, 15);
 }
 
 fn facts(event: &str, git_ref: &str) -> (RepoFacts, EventFacts) {
@@ -318,6 +341,49 @@ mod end_to_end {
                 .unwrap();
         }
         assert_eq!(names, ["test (ubuntu-latest)", "test (windows-latest)"]);
+        assert_eq!(s.run(1).await.status, Status::Success);
+    }
+
+    #[tokio::test]
+    async fn a_reusable_workflow_runs_as_its_jobs_between_the_jobs_around_it() {
+        use cove_git::{GitRepo, code::TestEdit, repo_path};
+        let s = setup(&corpus("reusable-call.yml")).await;
+        // The commit that has the called workflow too.
+        let git = GitRepo::open(repo_path(s.f.storage().repos_dir(), s.repo.get())).unwrap();
+        let head = git
+            .test_commit(
+                "main",
+                &[
+                    TestEdit::file(
+                        ".gitea/workflows/ci.yml",
+                        corpus("reusable-call.yml").replace("suite: unit", "suite: integration"),
+                    ),
+                    TestEdit::file(".gitea/workflows/lib-test.yml", corpus("lib-test.yml")),
+                ],
+                "add the called workflow",
+                super::T + 5,
+            )
+            .unwrap()
+            .to_hex();
+        s.push(None, &head).await;
+        let runner = s
+            .runner(
+                RunnerScope::Repository { repository: s.repo },
+                "r",
+                &["ubuntu-latest", "linux"],
+            )
+            .await;
+        let mut order = Vec::new();
+        while let Some((task, name)) = fetch(&s.f, &runner).await {
+            order.push(name);
+            tasks::update_task(s.f.ctx(), &runner, report(task, TaskResult::Success))
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            order,
+            ["prepare", "test / lint", "test / run", "test / skipme", "publish"]
+        );
         assert_eq!(s.run(1).await.status, Status::Success);
     }
 
