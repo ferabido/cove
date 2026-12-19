@@ -450,6 +450,8 @@ The calls of the artifact service (`CreateArtifact`, `FinalizeArtifact`, `ListAr
 block lists) and the claims of the runtime token (`crates/cove-core/src/actions/results.rs`) follow the
 behaviour of Gitea's `routers/api/actions/artifactsv4.go` and `services/actions/auth.go` (MIT License,
 Copyright The Gitea Authors). The code is written independently.
+The older artifact protocol (`crates/cove-core/src/actions/results_v3.rs`) follows the routes and messages of
+Gitea's `routers/api/actions/artifacts.go` in the same way.
 
 ## Actions cache service (act)
 
