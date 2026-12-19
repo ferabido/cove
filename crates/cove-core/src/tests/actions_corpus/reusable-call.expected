@@ -1,0 +1,5 @@
+prepare | - | ubuntu-latest
+test / lint | prepare | linux
+test / run | test/lint | linux
+test / skipme | prepare | linux | skipped
+publish | test/lint,test/run,test/skipme | ubuntu-latest

@@ -1,0 +1,29 @@
+name: Test
+on:
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
+      verbose:
+        type: boolean
+        default: false
+      os:
+        type: string
+        default: linux
+jobs:
+  lint:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - run: echo ${{ inputs.suite }}
+  run:
+    needs: lint
+    if: inputs.verbose
+    runs-on: linux
+    steps:
+      - run: make
+  skipme:
+    if: ${{ inputs.suite == 'integration' }}
+    runs-on: linux
+    steps:
+      - run: make

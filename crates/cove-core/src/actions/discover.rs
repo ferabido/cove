@@ -176,6 +176,10 @@ pub fn plan_event(
 ) -> EventPlan {
     let mut out = EventPlan::default();
     let github: Value = github_context(ctx, repo, event, RunFacts::default(), None);
+    let library: Vec<(&str, &str)> = files
+        .iter()
+        .map(|f| (f.path.as_str(), f.content.as_str()))
+        .collect();
     for file in files {
         let workflow = match Workflow::parse(&file.path, &file.content) {
             Ok(workflow) => workflow,
@@ -212,7 +216,7 @@ pub fn plan_event(
             vars: vars.clone(),
             inputs: event.inputs.clone(),
         };
-        match workflow.plan(&context) {
+        match workflow.plan_with(&context, &library) {
             Ok(plan) => out.runs.push(PlannedRun {
                 file: file.path.clone(),
                 name: workflow.name.clone(),

@@ -16,8 +16,20 @@
 //! # What is not planned on the server
 //!
 //! A matrix that depends on the outputs of an earlier job (`matrix: ${{ fromJSON(needs.x.outputs.m) }}`),
-//! reusable workflows (`uses:` at job level) and `workflow_call` are not expanded: the first stays one job
-//! with its matrix as written, the second is left out and reported as a problem of the file.
+//! reusable workflows from other repositories (`uses: owner/repo/.gitea/workflows/x.yml@ref`) are not
+//! expanded: the first stays one job with its matrix as written, the second is a problem of the file.
+//!
+//! # Reusable workflows
+//!
+//! Gitea 1.24 does not plan a job with `uses:` at all (later versions of Gitea expand a local call on the
+//! server, which is what is done here). A job `build` with `uses: ./.gitea/workflows/x.yml` becomes the jobs
+//! of `x.yml` (which must have `on: workflow_call`), keyed `build/<job>` and named `build / <job>`. The
+//! inputs are the declared defaults overridden by `with:`; `inputs.NAME` in the called jobs is replaced by
+//! its value when planning, because the runner knows no inputs of a call. The called jobs with no `needs` get
+//! those of the caller, a job that needs `build` waits for all of them, and `if:` of the caller applies to
+//! all. Not supported (the file is a problem with the reason, never dropped silently): other repositories,
+//! `strategy` on the caller, calls nested deeper than four levels or in a cycle. Not carried: `outputs` of
+//! the call, and `needs.<job>` inside the called workflow reads the key `build/<job>`.
 
 pub mod cron;
 pub mod expr;
