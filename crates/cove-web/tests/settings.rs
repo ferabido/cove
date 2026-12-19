@@ -119,7 +119,8 @@ async fn the_settings_need_a_session_and_list_their_sections() {
     }
     let client = signed_in(&server, "alice").await;
     let page = client.get_page("/user/settings").await;
-    page.assert_count(".settings-nav a", 11)
+    page.assert_count(".settings-nav a", 12)
+        .assert_exists(".settings-nav a[href='/user/settings/actions']")
         .assert_exists(".settings-nav a[aria-current=page][href='/user/settings']")
         .assert_exists("a#settings-link[href='/user/settings']");
     client
