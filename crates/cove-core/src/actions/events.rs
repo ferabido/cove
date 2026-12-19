@@ -111,7 +111,7 @@ async fn fire(
     )
     .await?;
     for problem in problems {
-        tracing::info!(%repository, path = %problem.path, "a workflow cannot be used");
+        tracing::info!(%repository, path = %problem.path, reason = %problem.message, "a workflow cannot be used");
     }
     Ok(numbers)
 }

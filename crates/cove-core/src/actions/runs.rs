@@ -716,16 +716,17 @@ pub(crate) async fn start_runs(ctx: &Ctx, start: Start) -> Result<(Vec<i64>, Vec
     if !super::admin::is_enabled(ctx, start.repository).await? {
         return Ok((Vec::new(), Vec::new()));
     }
-    let mut files = discover::read_workflow_files(ctx, start.repository, &start.event.sha).await?;
+    let files = discover::read_workflow_files(ctx, start.repository, &start.event.sha).await?;
     let off = super::admin::disabled_files(ctx, start.repository).await?;
-    files.retain(|f| !off.contains(&f.path));
-    if let Some(only) = &start.only_file {
-        files.retain(|f| &f.path == only);
-    }
-    if files.is_empty() {
+    // Switched-off and unselected files stay in `files`: they are the library reusable workflows are read
+    // from. They are skipped when planning.
+    let wanted = |f: &&discover::WorkflowFile| {
+        !off.contains(&f.path) && start.only_file.as_ref().is_none_or(|only| &f.path == only)
+    };
+    if !files.iter().any(|f| wanted(&f)) {
         return Ok((Vec::new(), Vec::new()));
     }
-    let wants_paths = files.iter().any(|f| f.content.contains("paths"));
+    let wants_paths = files.iter().filter(wanted).any(|f| f.content.contains("paths"));
     let changed = match start.changed.clone() {
         Some(changed) => Some(changed),
         None if wants_paths => match &start.compare_base {
@@ -741,7 +742,16 @@ pub(crate) async fn start_runs(ctx: &Ctx, start: Start) -> Result<(Vec<i64>, Vec
         .ok_or(Error::NotFound)?
         .owner_id;
     let vars = super::secrets::effective_variables(ctx, start.repository, owner).await?;
-    let plan = discover::plan_event(ctx, &start.repo, &start.event, &files, changed.as_deref(), &vars);
+    let plan = discover::plan_event_filtered(
+        ctx,
+        &start.repo,
+        &start.event,
+        &files,
+        changed.as_deref(),
+        &vars,
+        start.only_file.as_deref(),
+        &off,
+    );
     if plan.runs.is_empty() {
         return Ok((Vec::new(), plan.problems));
     }

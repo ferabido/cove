@@ -180,6 +180,70 @@ jobs:
       - if: always()
         run: echo cleanup-ran
 EOF
+cat >.gitea/workflows/v3.yml <<'EOF'
+name: V3
+on: workflow_dispatch
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p single multi/sub
+          echo single-file > single/one.txt
+          echo m1 > multi/a.txt
+          echo m2 > multi/sub/b.txt
+          head -c 3000000 /dev/zero > multi/big.bin
+      - uses: actions/upload-artifact@v3
+        with:
+          name: v3-single
+          path: single/one.txt
+      - uses: actions/upload-artifact@v3
+        with:
+          name: v3-multi
+          path: multi/
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v3
+        with:
+          name: v3-single
+          path: d1
+      - uses: actions/download-artifact@v3
+        with:
+          name: v3-multi
+          path: d2
+      - run: |
+          cat d1/one.txt d2/a.txt d2/sub/b.txt
+          ls -l d2/big.bin | awk '{print "bigsize=" $5}'
+EOF
+cat >.gitea/workflows/reuse-called.yml <<'EOF'
+name: Called
+on:
+  workflow_call:
+    inputs:
+      who:
+        type: string
+        required: true
+      times:
+        type: number
+        default: 2
+jobs:
+  say:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "called who=${{ inputs.who }} times=${{ inputs.times }}"
+EOF
+cat >.gitea/workflows/reuse.yml <<'EOF'
+name: Reuse
+on: workflow_dispatch
+jobs:
+  call:
+    uses: ./.gitea/workflows/reuse-called.yml
+    with:
+      who: Grace
+      times: 3
+EOF
 cat >.gitea/workflows/long.yml <<'EOF'
 name: Long
 on: workflow_dispatch
@@ -270,6 +334,18 @@ for _ in 1 2; do
     sleep 4
 done
 check "forge cache: second run restores the first run's entry" grep -q "Cache restored from key: forge-" <<<"$(logs_of CacheForge)"
+
+echo "== artifacts v3 and a reusable workflow"
+api POST /repos/admin/demo/actions/workflows/v3.yml/dispatches '{"ref":"main"}' >/dev/null
+wait_run V3 success && ok "upload/download-artifact@v3 (single file, directory with a 3 MB file) succeed" ||
+    { bad "artifact v3 run succeeds"; logs_of V3 | tail -30; }
+v3_log="$(logs_of V3)"
+check "v3: the single file arrives" grep -q "^single-file" <<<"$v3_log"
+check "v3: the directory arrives with its sub directory" grep -q "^m2" <<<"$v3_log"
+check "v3: the big file keeps its size" grep -q "bigsize=3000000" <<<"$v3_log"
+api POST /repos/admin/demo/actions/workflows/reuse.yml/dispatches '{"ref":"main"}' >/dev/null
+wait_run Reuse success && ok "reusable workflow with inputs succeeds" || { bad "reusable workflow succeeds"; logs_of Reuse | tail -20; }
+check "the inputs reach the called workflow" grep -q "called who=Grace times=3" <<<"$(logs_of Reuse)"
 
 echo "== pull request"
 git checkout -qb feature
