@@ -34,6 +34,9 @@ fields are skipped).
 - Labels are `name[:schema[:arg]]`; a job's `runs-on` matches the names ([`label_name`]).
 - A runner is offline after 60 seconds without a call (`RUNNER_OFFLINE_AFTER`).
 
+`ping.v1.PingService/Ping` (`/api/actions/ping.v1.PingService/Ping`, no identity) is answered too: runners
+since v0.2.12 ping before they register and refuse to otherwise.
+
 Tests use `cove_test::FakeRunner`, which speaks the protocol with the same codec. A real `act_runner` is
 never started by the tests (no container, no network); the codec is checked against the field numbers of
 the published `.proto` files.
@@ -355,3 +358,43 @@ hand from what Gitea's job planner produces (job naming `key (cell values)`, `ne
 false at planning time is skipped), with an optional first line `# event: <event> <ref>`. The
 `end_to_end` tests in `actions_workflows.rs` run corpus files through a fake runner (no network, no
 `act_runner`): order of the jobs by `needs`, `always()` after a failure, label matching of matrix cells.
+
+## Real-runner check (E22.15)
+
+`scripts/dev/act-runner-smoke.sh <gitea-runner binary>` starts a throwaway rgit-cove (debug build, port 3301,
+temporary data), registers the unmodified runner with a registration token, runs it as daemon with
+`container.network: host` and the job image `docker.gitea.com/runner-images:ubuntu-latest-slim`, pushes a
+repository with workflows and checks the results (about 80 s). It needs docker and network and is not part
+of the normal checks; it stops what it started. Tested: **`gitea-runner` v6.2.1** (the renamed `act_runner`,
+https://gitea.com/gitea/runner/releases, sha256 of the `.xz` verified), docker 29.
+
+| Scenario | Result |
+|---|---|
+| Registration, declare, fetch, update, log upload | needed the Ping route (fixed) |
+| `actions/checkout@v4` of the forge's repository with the job token | needed two fixes (below) |
+| 2-cell matrix, `needs`, secret (masked) and variable, `GITHUB_SERVER_URL`/`API_URL` | first try |
+| `upload-artifact@v4` / `download-artifact@v4` (also after a rerun) | first try |
+| `actions/cache@v4` with the runner's own cache server | first try |
+| `actions/cache@v4` against the forge's cache service | works when `ACTIONS_CACHE_URL` is `<forge>/api/actions_pipeline/` (see below) |
+| `workflow_dispatch` with inputs, failing step, `if: always()`, pull request run | first try |
+| Commit statuses (push and pull request), web live log (SSE), cancel (runner stops the container), rerun | first try |
+
+Found and fixed:
+
+- **Ping.** The runner calls `ping.v1.PingService/Ping` before `Register`; the missing route made
+  registration fail with "unimplemented: 404". Now `cove_transport::runner::PING_PATH`.
+- **Actions URL.** The task context lacked `gitea_default_actions_url`, so the runner cloned
+  `actions/checkout` from the forge itself. It is `https://github.com` now (`tasks::DEFAULT_ACTIONS_URL`).
+- **Job token over git HTTP.** `actions/checkout` sends Basic `x-access-token:<cvjt_ token>`; git
+  authentication only knew `cove_` tokens and treated it as a password. `git_auth` now takes `cvjt_` values
+  as tokens (read-only, its repository).
+
+Findings that need no change here:
+
+- Since v6 the runner's `cache.external_server` is the runner's own `cache-server` product (register/revoke
+  calls with a shared secret), not a forge URL: pointing it at the forge only logs 404s. With the runner's
+  cache on, `ACTIONS_CACHE_URL` and `ACTIONS_RESULTS_URL` name the runner's cache server, which forwards the
+  artifact calls to the forge; with `cache.enabled: false` the artifacts talk to the forge directly but
+  `ACTIONS_CACHE_URL` is unset, so `actions/cache` fails unless the workflow sets it as the script's
+  `cache-forge.yml` does. The forge's cache service itself works with the real toolkit (save, restore).
+- The web pages need a session cookie; the log stream and pages are not served to API tokens.
