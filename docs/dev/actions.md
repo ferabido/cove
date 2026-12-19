@@ -359,7 +359,7 @@ false at planning time is skipped), with an optional first line `# event: <event
 `end_to_end` tests in `actions_workflows.rs` run corpus files through a fake runner (no network, no
 `act_runner`): order of the jobs by `needs`, `always()` after a failure, label matching of matrix cells.
 
-## Real-runner check (E22.15)
+## Real-runner check (E22.19, E22.20)
 
 `scripts/dev/act-runner-smoke.sh <gitea-runner binary>` starts a throwaway rgit-cove (debug build, port 3301,
 temporary data), registers the unmodified runner with a registration token, runs it as daemon with
