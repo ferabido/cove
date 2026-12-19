@@ -59,10 +59,12 @@ pub fn router(ctx: Ctx) -> Router {
             .layer(DefaultBodyLimit::disable());
         router = router.merge(calls).merge(blobs);
     }
-    router.with_state(ctx)
+    router
+        .with_state(ctx.clone())
+        .merge(crate::artifacts_v3::router(ctx))
 }
 
-fn failure(error: &Error) -> Response {
+pub(crate) fn failure(error: &Error) -> Response {
     let (status, code) = match error {
         Error::NotFound => (StatusCode::NOT_FOUND, "not_found"),
         Error::Forbidden => (StatusCode::FORBIDDEN, "permission_denied"),
@@ -88,7 +90,7 @@ fn json(bytes: Vec<u8>) -> Response {
         .into_response()
 }
 
-async fn authenticate(ctx: &Ctx, headers: &HeaderMap) -> Result<ResultsAuth, Error> {
+pub(crate) async fn authenticate(ctx: &Ctx, headers: &HeaderMap) -> Result<ResultsAuth, Error> {
     let bearer = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -218,7 +220,7 @@ async fn artifact_download(State(ctx): State<Ctx>, Query(params): Query<SignedPa
     }
 }
 
-fn stream_content(content: results::ArtifactContent, content_type: &'static str) -> Response {
+pub(crate) fn stream_content(content: results::ArtifactContent, content_type: &'static str) -> Response {
     let length = content.size;
     let mut response = Response::new(Body::from_stream(content.into_stream()));
     let headers = response.headers_mut();

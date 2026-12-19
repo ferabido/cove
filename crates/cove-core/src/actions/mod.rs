@@ -29,6 +29,7 @@ pub mod events;
 pub mod logs;
 pub mod proto;
 pub mod results;
+pub mod results_v3;
 pub mod runners;
 pub mod runs;
 pub mod secrets;

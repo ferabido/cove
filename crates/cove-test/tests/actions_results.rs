@@ -325,3 +325,160 @@ async fn actions_cache_saves_and_restores_over_http() {
         .assert_status(409);
     job.server.shutdown().await;
 }
+
+/// The older protocol (`upload-artifact@v3`), called the way the toolkit's `upload-http-client` and
+/// `download-http-client` do: create, PUT every file (a gzip file in two ranges), confirm, list, then list
+/// the items and GET each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn upload_artifact_v3_and_download_artifact_v3_work_over_http() {
+    use std::io::Write;
+    let Some(job) = start().await else { return };
+    let base = format!(
+        "/api/actions_pipeline/_apis/pipelines/workflows/{}/artifacts",
+        job.run_id
+    );
+    let auth = format!("Bearer {}", job.bearer);
+    let send =
+        |request: reqwest::RequestBuilder| job.client.send(request.header("authorization", auth.clone()));
+
+    // Anonymous and another run are refused.
+    job.client
+        .send(job.client.reqwest().post(job.client.url(&base)).body("{}"))
+        .await
+        .assert_status(401);
+    send(
+        job.client
+            .reqwest()
+            .post(job.client.url(&format!(
+                "/api/actions_pipeline/_apis/pipelines/workflows/{}/artifacts",
+                job.run_id + 1
+            )))
+            .body(r#"{"Type":"actions_storage","Name":"x"}"#),
+    )
+    .await
+    .assert_status(403);
+
+    let created = send(
+        job.client
+            .reqwest()
+            .post(job.client.url(&base))
+            .header("content-type", "application/json")
+            .body(r#"{"Type":"actions_storage","Name":"dist","RetentionDays":3}"#),
+    )
+    .await;
+    created.assert_status(200);
+    let container = job.local(
+        created.json::<serde_json::Value>()["fileContainerResourceUrl"]
+            .as_str()
+            .unwrap(),
+    );
+
+    // A plain file.
+    send(
+        job.client
+            .reqwest()
+            .put(job.client.url(&format!("{container}?itemPath=dist%2Fa.txt")))
+            .header("content-range", "bytes 0-4/5")
+            .body("hello"),
+    )
+    .await
+    .assert_status(200);
+    // A gzip file in two ranges; the second range first.
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(&b"line\n".repeat(200)).unwrap();
+    let gz = encoder.finish().unwrap();
+    let (first, second) = gz.split_at(10);
+    for (range, part) in [
+        (format!("bytes 10-{}/{}", gz.len() - 1, gz.len()), second),
+        (format!("bytes 0-9/{}", gz.len()), first),
+    ] {
+        send(
+            job.client
+                .reqwest()
+                .put(job.client.url(&format!("{container}?itemPath=dist/sub/b.log")))
+                .header("content-range", range)
+                .header("content-encoding", "gzip")
+                .body(part.to_vec()),
+        )
+        .await
+        .assert_status(200);
+    }
+    // A path that leaves the artifact is refused.
+    send(
+        job.client
+            .reqwest()
+            .put(job.client.url(&format!("{container}?itemPath=dist/../x")))
+            .body("x"),
+    )
+    .await
+    .assert_status(400);
+    // Not listed before it is confirmed.
+    let listed = send(job.client.reqwest().get(job.client.url(&base))).await;
+    assert_eq!(listed.json::<serde_json::Value>()["count"], 0);
+    send(
+        job.client
+            .reqwest()
+            .patch(job.client.url(&format!("{base}?artifactName=dist")))
+            .body(r#"{"Size":1005}"#),
+    )
+    .await
+    .assert_status(200);
+
+    let listed = send(job.client.reqwest().get(job.client.url(&base))).await;
+    let listed: serde_json::Value = listed.json();
+    assert_eq!(listed["value"][0]["name"], "dist");
+    let url = job.local(listed["value"][0]["fileContainerResourceUrl"].as_str().unwrap());
+    let items = send(
+        job.client
+            .reqwest()
+            .get(job.client.url(&format!("{url}?itemPath=dist"))),
+    )
+    .await;
+    let items: serde_json::Value = items.json();
+    assert_eq!(items["count"], 2);
+    let mut bodies = Vec::new();
+    for item in items["value"].as_array().unwrap() {
+        assert_eq!(item["itemType"], "file");
+        let got = send(
+            job.client.reqwest().get(
+                job.client
+                    .url(&job.local(item["contentLocation"].as_str().unwrap())),
+            ),
+        )
+        .await;
+        got.assert_status(200);
+        bodies.push((item["path"].as_str().unwrap().to_owned(), got.body().to_vec()));
+    }
+    bodies.sort();
+    assert_eq!(bodies[0], ("dist/a.txt".to_owned(), b"hello".to_vec()));
+    assert_eq!(bodies[1], ("dist/sub/b.log".to_owned(), b"line\n".repeat(200)));
+
+    // People get the same artifact as a zip with the paths below the name.
+    let artifacts = cove_core::actions::artifacts::list_run_artifacts(
+        job.server.services(),
+        &Actor::Anonymous,
+        cove_core::repos::RepoRef::name("alice", "ci"),
+        1,
+    )
+    .await
+    .unwrap();
+    assert_eq!(artifacts.len(), 1);
+    let (_, content) = cove_core::actions::artifacts::download_artifact(
+        job.server.services(),
+        &Actor::Anonymous,
+        cove_core::repos::RepoRef::name("alice", "ci"),
+        artifacts[0].id,
+    )
+    .await
+    .unwrap();
+    let mut stream = std::pin::pin!(content.into_stream());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = futures_util::StreamExt::next(&mut stream).await {
+        bytes.extend_from_slice(&chunk.unwrap());
+    }
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    assert!(bytes.windows(9).any(|w| w == b"sub/b.log"));
+    assert!(bytes.windows(5).any(|w| w == b"hello"));
+    job.server.assert_no_child_processes();
+    job.server.shutdown().await;
+}

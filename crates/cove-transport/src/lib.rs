@@ -9,6 +9,7 @@
 //! - [`runner`]: the runner protocol of Actions (E22.1), `/api/actions/runner.v1.RunnerService/*`.
 //! - [`ssh`]: the built-in SSH server (E06.7); git over SSH follows in E06.9.
 
+pub mod artifacts_v3;
 pub mod auth;
 pub mod formats;
 pub mod lfs;
