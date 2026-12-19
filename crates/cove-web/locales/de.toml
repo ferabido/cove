@@ -2515,3 +2515,10 @@ add = "Hinzufügen"
 set = "Festlegen"
 files_changed = "Geänderte Dateien"
 bulk_values = "Wert"
+
+[actions_owner]
+nav = "Actions"
+title = "Actions"
+user_text = "Runner, Secrets und Variablen dieses Kontos. Die Repositories dieses Kontos nutzen sie; eigene Werte eines Repositorys haben Vorrang."
+org_text = "Runner, Secrets und Variablen dieser Organisation. Die Repositories der Organisation nutzen sie; eigene Werte eines Repositorys haben Vorrang."
+back = "Zurück zu den Organisationseinstellungen"

@@ -521,3 +521,124 @@ async fn the_actions_settings_switch_the_tab_manage_secrets_and_runners() {
     .assert_status(422);
     server.shutdown().await;
 }
+
+/// E22.18: the runners, secrets and variables of an owner, on the settings pages of a user and of an
+/// organization.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_owner_settings_manage_runners_secrets_and_variables_of_a_user_and_an_organization() {
+    use cove_core::orgs::{self, CreateOrganization};
+    use cove_core::users::UserRef;
+    let server = TestServer::start().await;
+    let ctx = server.services();
+    admin(ctx).await;
+    user(ctx, "alice").await;
+    user(ctx, "bob").await;
+    orgs::create_organization(
+        ctx,
+        &Actor::System,
+        CreateOrganization {
+            owner: Some(UserRef::Name("alice".to_owned())),
+            name: "acme".to_owned(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let alice = server.client();
+    sign_in(&alice, "alice").await;
+    let bob = server.client();
+    sign_in(&bob, "bob").await;
+
+    for (base, page_path) in [
+        ("/user/settings/actions", "/user/settings/actions"),
+        ("/org/acme/settings/actions", "/org/acme/settings/actions"),
+    ] {
+        let page = alice.get(page_path).await;
+        page.assert_status(200);
+        page.page().assert_exists("#action-secrets");
+        page.page().assert_exists("#action-runners");
+        // The other paths of the page show it too; an unknown one does not exist.
+        alice.get(&format!("{base}/secrets")).await.assert_status(200);
+        alice.get(&format!("{base}/runners")).await.assert_status(200);
+        assert_eq!(alice.get(&format!("{base}/nothing")).await.status(), 404);
+
+        let csrf = alice.csrf_token(page_path).await;
+        alice
+            .post_form_csrf(
+                &format!("{base}/secrets"),
+                &csrf,
+                &[("name", "deploy_key"), ("value", "hunter2-secret")],
+            )
+            .await
+            .assert_status(303);
+        let page = alice.get(page_path).await;
+        assert!(page.text().contains("DEPLOY_KEY"));
+        assert!(!page.text().contains("hunter2-secret"));
+        alice
+            .post_form_csrf(
+                &format!("{base}/variables"),
+                &csrf,
+                &[("name", "mode"), ("value", "fast")],
+            )
+            .await
+            .assert_status(303);
+        assert!(alice.get(page_path).await.text().contains("fast"));
+        // A bad name is refused with the form.
+        alice
+            .post_form_csrf(
+                &format!("{base}/secrets"),
+                &csrf,
+                &[("name", "GITHUB_X"), ("value", "v")],
+            )
+            .await
+            .assert_status(422);
+        // The registration token is shown once, on the answer.
+        let reset = alice
+            .post_form_csrf(&format!("{base}/runners/token"), &csrf, &[])
+            .await;
+        reset.assert_status(200);
+        reset.page().assert_exists("#registration-token");
+        assert!(!alice.get(page_path).await.page().exists("#registration-token"));
+        // Delete.
+        alice
+            .post_form_csrf(
+                &format!("{base}/secrets/delete"),
+                &csrf,
+                &[("name", "DEPLOY_KEY")],
+            )
+            .await
+            .assert_status(303);
+        alice
+            .post_form_csrf(&format!("{base}/variables/delete"), &csrf, &[("name", "MODE")])
+            .await
+            .assert_status(303);
+        let page = alice.get(page_path).await;
+        assert!(!page.text().contains("DEPLOY_KEY"));
+        page.page().assert_exists("#secrets-none");
+        page.page().assert_exists("#variables-none");
+    }
+    // The organization page links from its settings.
+    alice
+        .get("/org/acme/settings")
+        .await
+        .page()
+        .assert_exists("#org-actions-link");
+    // A user's page is theirs alone, and bob does not manage acme.
+    assert!(matches!(
+        bob.get("/org/acme/settings/actions").await.status(),
+        403 | 404
+    ));
+    let csrf = bob.csrf_token("/user/settings/actions").await;
+    let refused = bob
+        .post_form_csrf(
+            "/org/acme/settings/actions/secrets",
+            &csrf,
+            &[("name", "X"), ("value", "v")],
+        )
+        .await
+        .status();
+    assert!(matches!(refused, 403 | 404), "{refused}");
+    // Bob's own page does not list alice's scope.
+    bob.get("/user/settings/actions").await.assert_status(200);
+    server.shutdown().await;
+}

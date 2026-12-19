@@ -1,0 +1,7 @@
+{% extends "layout/settings.html" %}
+{% import "layout/macros.html" as m %}
+{% block title %}{{ crate::i18n::t("actions_owner.title") }}{% endblock %}
+{% block section %}
+<p class="muted">{{ crate::i18n::t("actions_owner.user_text") }}</p>
+{% include "partials/actions_scope.html" %}
+{% endblock %}

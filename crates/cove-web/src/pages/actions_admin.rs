@@ -62,30 +62,30 @@ pub(crate) fn routes() -> Router<Ctx> {
         .route("/-/admin/actions/runners/{id}/{what}", post(admin_runner))
 }
 
-struct NameItem {
-    name: String,
-    note: String,
+pub(super) struct NameItem {
+    pub(super) name: String,
+    pub(super) note: String,
 }
 
-struct RunnerItem {
-    id: i64,
-    name: String,
-    status: String,
-    labels: String,
-    disabled: bool,
+pub(super) struct RunnerItem {
+    pub(super) id: i64,
+    pub(super) name: String,
+    pub(super) status: String,
+    pub(super) labels: String,
+    pub(super) disabled: bool,
 }
 
 /// Secrets, variables and runners of one scope, for the shared partial.
-struct ScopeView {
-    base: String,
-    secrets: Vec<NameItem>,
-    variables: Vec<NameItem>,
-    runners: Vec<RunnerItem>,
-    token_set: bool,
-    new_token: Option<String>,
+pub(super) struct ScopeView {
+    pub(super) base: String,
+    pub(super) secrets: Vec<NameItem>,
+    pub(super) variables: Vec<NameItem>,
+    pub(super) runners: Vec<RunnerItem>,
+    pub(super) token_set: bool,
+    pub(super) new_token: Option<String>,
 }
 
-async fn scope_view(
+pub(super) async fn scope_view(
     ctx: &Ctx,
     user: &SignedInUser,
     scope: RunnerScope,
@@ -159,7 +159,7 @@ fn usage_text(usage: &Usage) -> String {
     .join(" · ")
 }
 
-fn parse(body: &Bytes) -> Option<Fields> {
+pub(super) fn parse(body: &Bytes) -> Option<Fields> {
     (body.len() <= MAX_BODY_BYTES)
         .then(|| Fields::parse(body))
         .flatten()
@@ -499,7 +499,7 @@ async fn repo_token(
     repo_apply(&ctx, &user, (&owner, &name), result).await
 }
 
-async fn runner_command(
+pub(super) async fn runner_command(
     ctx: &Ctx,
     user: &SignedInUser,
     scope: RunnerScope,

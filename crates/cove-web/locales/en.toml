@@ -2583,3 +2583,10 @@ add = "Add"
 set = "Set"
 files_changed = "Files changed"
 bulk_values = "Value"
+
+[actions_owner]
+nav = "Actions"
+title = "Actions"
+user_text = "Runners, secrets and variables of your account. Repositories of your account use them; a repository's own values take precedence."
+org_text = "Runners, secrets and variables of this organization. Its repositories use them; a repository's own values take precedence."
+back = "Back to the organization settings"
