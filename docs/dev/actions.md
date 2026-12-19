@@ -309,8 +309,11 @@ read and never started, as there. Labels on issues are the `issues` activities `
 - **Pages.** `/{owner}/{repo}/settings/actions`: the switch, usage, workflows (switch off, start by hand
   with `name=value` inputs), secrets, variables, runners and the registration token (shown once on the
   answer to its reset). `/-/admin/actions`: limits, instance usage, instance secrets, variables and runners.
-  Pages for the runners and secrets of an owner (user or organization) are not built; the MCP tools and the
-  REST routes serve that scope.
+  `/user/settings/actions` and `/org/{org}/settings/actions` (`actions_owner.rs`; organization owners only) hold the
+  same three parts for an owner, Gitea's paths `.../secrets`, `.../variables` and `.../runners` show the same page
+  and take the forms (`POST .../secrets`, `.../secrets/delete`, `.../variables`, `.../variables/delete`,
+  `.../runners/token`, `.../runners/{id}/{enable|disable|delete}`); the page is the partial
+  `partials/actions_scope.html` the repository and administration pages use.
 
 ## MCP toolset `actions` (E22.12)
 
