@@ -378,6 +378,8 @@ https://gitea.com/gitea/runner/releases, sha256 of the `.xz` verified), docker 2
 | `actions/cache@v4` against the forge's cache service | works when `ACTIONS_CACHE_URL` is `<forge>/api/actions_pipeline/` (see below) |
 | `workflow_dispatch` with inputs, failing step, `if: always()`, pull request run | first try |
 | Commit statuses (push and pull request), web live log (SSE), cancel (runner stops the container), rerun | first try |
+| `upload-artifact@v3` / `download-artifact@v3` (single file; directory with sub directory and a 3 MB file) | first try |
+| Local reusable workflow (`uses: ./.gitea/workflows/x.yml` with `with:` inputs), started by `workflow_dispatch` | needed a fix (below) |
 
 Found and fixed:
 
@@ -388,6 +390,11 @@ Found and fixed:
 - **Job token over git HTTP.** `actions/checkout` sends Basic `x-access-token:<cvjt_ token>`; git
   authentication only knew `cove_` tokens and treated it as a password. `git_auth` now takes `cvjt_` values
   as tokens (read-only, its repository).
+
+- **Reusable workflow on dispatch.** `start_runs` cut the workflow files down to the dispatched one before
+  planning, so the called file was "not among the workflow files". The library of files is now kept whole;
+  `discover::plan_event_filtered` plans only the wanted file and skips switched-off ones (a switched-off
+  workflow can still be called). The planning problem is also logged with its reason now.
 
 Findings that need no change here:
 

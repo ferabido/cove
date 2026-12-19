@@ -174,6 +174,23 @@ pub fn plan_event(
     changed: Option<&[String]>,
     vars: &std::collections::BTreeMap<String, String>,
 ) -> EventPlan {
+    plan_event_filtered(ctx, repo, event, files, changed, vars, None, &[])
+}
+
+/// [`plan_event`] for some of the files only: `only` plans one file (a dispatch or a schedule), the paths in
+/// `skip` are not planned (switched off). All of `files` stay the library the reusable workflows are read from,
+/// so a workflow that is called is found though it is not planned itself.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_event_filtered(
+    ctx: &Ctx,
+    repo: &RepoFacts,
+    event: &EventFacts,
+    files: &[WorkflowFile],
+    changed: Option<&[String]>,
+    vars: &std::collections::BTreeMap<String, String>,
+    only: Option<&str>,
+    skip: &[String],
+) -> EventPlan {
     let mut out = EventPlan::default();
     let github: Value = github_context(ctx, repo, event, RunFacts::default(), None);
     let library: Vec<(&str, &str)> = files
@@ -181,6 +198,9 @@ pub fn plan_event(
         .map(|f| (f.path.as_str(), f.content.as_str()))
         .collect();
     for file in files {
+        if only.is_some_and(|only| only != file.path) || skip.contains(&file.path) {
+            continue;
+        }
         let workflow = match Workflow::parse(&file.path, &file.content) {
             Ok(workflow) => workflow,
             Err(error) => {

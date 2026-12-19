@@ -235,3 +235,53 @@ async fn schedules_are_read_from_the_default_branch_and_start_when_due() {
         .unwrap();
     assert!(rows[0].next_run_at > ctx.now());
 }
+
+const CALLER: &str = "name: Caller
+on: workflow_dispatch
+jobs:
+  call:
+    uses: ./.gitea/workflows/called.yml
+    with:
+      who: Grace
+";
+
+const CALLED: &str = "name: Called
+on:
+  workflow_call:
+    inputs:
+      who:
+        type: string
+        required: true
+jobs:
+  say:
+    runs-on: linux
+    steps: [{run: 'echo ${{ inputs.who }}'}]
+";
+
+/// A dispatch plans one file; the reusable workflow it calls must still be found among the others (a real
+/// runner run found it missing: the files were cut down to the dispatched one before planning).
+#[tokio::test]
+async fn a_dispatched_workflow_can_call_a_reusable_one() {
+    let s = setup(CALLER).await;
+    let git = cove_git::GitRepo::open(cove_git::repo_path(s.f.storage().repos_dir(), s.repo.get())).unwrap();
+    git.test_commit(
+        "main",
+        &[cove_git::code::TestEdit::file(
+            ".gitea/workflows/called.yml",
+            CALLED,
+        )],
+        "add the called workflow",
+        1_700_000_100,
+    )
+    .unwrap();
+    let alice = user(s.f.alice, false);
+    let number = dispatch(&s, &alice, "ci.yml", &[]).await.unwrap();
+    let run = s.run(number).await;
+    assert_eq!(run.jobs.len(), 1);
+    assert_eq!(run.jobs[0].name, "call / say");
+    // The called file is no workflow of its own for a dispatch.
+    assert_eq!(
+        dispatch(&s, &alice, "called.yml", &[]).await.unwrap_err(),
+        invalid(&[("workflow", "not_dispatchable")])
+    );
+}
