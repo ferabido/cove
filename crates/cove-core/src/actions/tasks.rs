@@ -167,6 +167,9 @@ pub struct LogUpload {
     pub no_more: bool,
 }
 
+/// The host the runner fetches actions from (Gitea's `DEFAULT_ACTIONS_URL`, `github` in its settings).
+pub const DEFAULT_ACTIONS_URL: &str = "https://github.com";
+
 /// Hands the runner the next task it may run (`RunnerService.FetchTask`).
 ///
 /// The oldest waiting job whose labels the runner has and whose repository is in the runner's scope is
@@ -256,6 +259,12 @@ pub async fn fetch_task(ctx: &Ctx, auth: &RunnerAuth, known_version: i64) -> Res
     if let Some(map) = context.as_object_mut() {
         // What the toolkit's artifact and cache clients authenticate with (`ACTIONS_RUNTIME_TOKEN`).
         map.insert("gitea_runtime_token".to_owned(), Value::String(runtime));
+        // Where the runner fetches `uses: owner/name@ref` actions from; without it the runner clones them
+        // from this forge, which has no `actions/checkout`.
+        map.insert(
+            "gitea_default_actions_url".to_owned(),
+            Value::String(DEFAULT_ACTIONS_URL.to_owned()),
+        );
     }
     let needs_keys: Vec<String> = serde_json::from_str(&job.needs).map_err(|_| Error::Internal)?;
     let mut needs = BTreeMap::new();

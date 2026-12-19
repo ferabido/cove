@@ -24,6 +24,8 @@ use crate::error::{Error, codes};
 
 /// The path of the service: the HTTP layer routes `/api/actions/<SERVICE>/<method>`.
 pub const SERVICE: &str = "runner.v1.RunnerService";
+/// The ping service newer runners call before they register (`/api/actions/<PING_SERVICE>/Ping`).
+pub const PING_SERVICE: &str = "ping.v1.PingService";
 /// The biggest request body the server reads (compressed and decompressed).
 pub const BODY_MAX: usize = 16 * 1024 * 1024;
 
@@ -716,6 +718,24 @@ pub fn decode_update_log_response(bytes: &[u8]) -> Result<i64, WireError> {
         }
     }
     Ok(ack)
+}
+
+/// The answer of `ping.v1.PingService/Ping`: `PingRequest{data = 1}` in, `PingResponse{data = 1}` out with
+/// the text `Hello, <data>!` (what Gitea answers; the runner only checks that the call succeeds).
+///
+/// # Errors
+/// `Invalid` for a body that is no message.
+pub fn handle_ping(body: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut data = String::new();
+    for field in Fields::new(body) {
+        let (number, value) = field.map_err(|_| Error::invalid("body", codes::INVALID))?;
+        if number == 1 {
+            data = value.text();
+        }
+    }
+    let mut out = Out::default();
+    out.str(1, &format!("Hello, {data}!"));
+    Ok(out.0)
 }
 
 /// What the HTTP layer knows of a call.

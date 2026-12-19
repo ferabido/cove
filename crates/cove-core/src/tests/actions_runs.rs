@@ -606,6 +606,8 @@ async fn outputs_reach_the_jobs_that_need_them() {
     assert_eq!(next.context["repository"], "alice/demo");
     assert_eq!(next.context["sha"], s.head);
     assert!(next.context["token"].as_str().unwrap().starts_with("cvjt_"));
+    // Where the runner fetches `actions/checkout` from: without it the runner asks this forge.
+    assert_eq!(next.context["gitea_default_actions_url"], "https://github.com");
 }
 
 #[tokio::test]
@@ -1204,6 +1206,14 @@ async fn a_job_token_reads_its_repository_and_nothing_else() {
     assert!(write.is_err(), "read-only");
     // The same user's own token is not limited, which shows the restriction comes from the job token.
     assert!(matches!(&actor, Actor::Token(t) if t.read_only()));
+
+    // `actions/checkout` sends it over git HTTP as Basic `x-access-token:<token>`, in a header of its own.
+    let basic = crate::git_auth::GitCredentials::Basic {
+        login: "x-access-token".into(),
+        secret: crate::users::Password::new(&token),
+    };
+    let git_actor = crate::git_auth::authenticate(ctx, &basic, None).await.unwrap();
+    assert!(matches!(&git_actor, Actor::Token(t) if t.read_only()));
 
     // Wrong values are not told apart.
     for wrong in [

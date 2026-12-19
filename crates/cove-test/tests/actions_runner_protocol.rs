@@ -165,3 +165,38 @@ mod flate2_like {
         flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast())
     }
 }
+
+/// The runner pings the instance before it registers (`ping.v1.PingService/Ping`, no identity): the
+/// answer is the greeting of Gitea's service. Without the route a real runner refuses to register.
+#[tokio::test]
+async fn the_ping_before_registration_is_answered() {
+    let server = TestServer::start().await;
+    let client = server.client();
+    // PingRequest { data = "act_runner" } as protobuf: field 1, length-delimited.
+    let mut body = vec![0x0a, 10];
+    body.extend_from_slice(b"act_runner");
+    let response = client
+        .send(
+            client
+                .reqwest()
+                .post(client.url(cove_transport::runner::PING_PATH))
+                .header("content-type", "application/proto")
+                .body(body),
+        )
+        .await;
+    response.assert_status(200);
+    let mut expected = vec![0x0a, 18];
+    expected.extend_from_slice(b"Hello, act_runner!");
+    assert_eq!(response.body(), expected.as_slice());
+    let json = client
+        .send(
+            client
+                .reqwest()
+                .post(client.url(cove_transport::runner::PING_PATH))
+                .header("content-type", "application/json")
+                .body("{}"),
+        )
+        .await;
+    json.assert_status(415);
+    server.shutdown().await;
+}

@@ -125,7 +125,9 @@ pub async fn authenticate_for(
         GitCredentials::Bearer(value) => by_token(ctx, interface, value.expose(), None, client).await,
         GitCredentials::Basic { login, secret } => {
             let (login, secret) = (login.as_str(), secret.expose());
-            if tokens::well_formed(secret) {
+            // The job token of a running Actions task (`actions/checkout` sends it as `x-access-token`) is a
+            // token too, though it has its own form.
+            if tokens::well_formed(secret) || secret.starts_with(crate::actions::tasks::JOB_TOKEN_PREFIX) {
                 let expected = Some(login).filter(|l| !l.is_empty() && !is_token_placeholder(l));
                 by_token(ctx, interface, secret, expected, client).await
             } else if secret.is_empty() && tokens::well_formed(login) {

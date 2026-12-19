@@ -21,9 +21,13 @@ use cove_core::actions::proto::{self, BODY_MAX, RunnerCall};
 /// The path of the service.
 pub const PATH: &str = "/api/actions/runner.v1.RunnerService";
 
+/// The path of the ping service (`act_runner` pings the instance before it registers).
+pub const PING_PATH: &str = "/api/actions/ping.v1.PingService/Ping";
+
 /// The routes of the runner protocol, to be merged into the application's router.
 pub fn router(ctx: Ctx) -> Router {
     Router::new()
+        .route(PING_PATH, post(ping))
         .route(&format!("{PATH}/{{method}}"), post(call))
         .layer(DefaultBodyLimit::max(BODY_MAX))
         .with_state(ctx)
@@ -69,6 +73,28 @@ fn failure(error: &Error) -> Response {
 
 fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// `ping.v1.PingService/Ping`: no identity; the answer carries nothing but the greeting.
+async fn ping(headers: HeaderMap, body: Bytes) -> Response {
+    let content_type = text(&headers, "content-type").unwrap_or("");
+    if !content_type.starts_with("application/proto") {
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            [(header::CONTENT_TYPE, "application/json")],
+            "{\"code\":\"unknown\",\"message\":\"use application/proto\"}",
+        )
+            .into_response();
+    }
+    match proto::handle_ping(&body) {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/proto")],
+            bytes,
+        )
+            .into_response(),
+        Err(error) => failure(&error),
+    }
 }
 
 async fn call(
