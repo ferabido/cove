@@ -85,7 +85,7 @@ async fn enrolment_needs_a_confirming_code() {
     assert!(
         enrolment
             .uri
-            .starts_with("otpauth://totp/rgit-cove:alice%40example.com?secret=")
+            .starts_with("otpauth://totp/ferabido-cove:alice%40example.com?secret=")
     );
     assert!(enrolment.uri.contains(&enrolment.secret));
     assert_eq!(format!("{enrolment:?}"), "TotpEnrolment(***)");

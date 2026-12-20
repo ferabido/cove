@@ -76,7 +76,7 @@ forbidden.title = "Zugriff verweigert"
 internal.title = "Etwas ist schiefgegangen"
 internal.text = "Der Server konnte die Anfrage nicht bearbeiten. Bitte später erneut versuchen; tritt es weiter auf, bitte einer Administratorin oder einem Administrator die Anfragekennung nennen."
 maintenance.title = "Wartungsarbeiten"
-maintenance.text = "rgit-cove ist gerade nicht erreichbar. Bitte in einigen Minuten erneut versuchen."
+maintenance.text = "ferabido-cove ist gerade nicht erreichbar. Bitte in einigen Minuten erneut versuchen."
 
 [error]
 code.address_refused = "Diese Adresse ist nicht erlaubt, weil der Host nicht öffentlich ist (siehe die Einstellung webhooks.allowed_hosts)."
@@ -226,7 +226,7 @@ nav_pulls = "Pull Requests"
 to_dashboard = "Zur Übersicht"
 
 [setup]
-title = "rgit-cove einrichten"
+title = "ferabido-cove einrichten"
 token = "Setup-Token"
 token_hint = "Steht im Startbanner des Servers und gilt, bis der Server stoppt."
 admin = "Administrator"

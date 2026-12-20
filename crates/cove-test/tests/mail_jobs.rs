@@ -9,14 +9,17 @@ use cove_core::{Actor, PageRequest, codes, mail};
 use cove_test::TestServer;
 use cove_test::smtp::{SinkOptions, SmtpSink};
 
-async fn server_with(sink: &SmtpSink, change: impl FnOnce(&mut rgit_cove::config::Settings)) -> TestServer {
+async fn server_with(
+    sink: &SmtpSink,
+    change: impl FnOnce(&mut ferabido_cove::config::Settings),
+) -> TestServer {
     let port = sink.port();
     TestServer::builder()
         .settings(move |s| {
             s.mail.enabled = true;
             s.mail.host = "localhost".into();
             s.mail.port = port;
-            s.mail.security = rgit_cove::config::MailSecurity::None;
+            s.mail.security = ferabido_cove::config::MailSecurity::None;
             s.mail.from = "Forge <noreply@forge.test>".into();
             s.jobs.poll_interval_ms = 50;
             s.jobs.backoff_base_secs = 1;
@@ -175,7 +178,7 @@ async fn the_log_transport_writes_the_message_to_a_directory() {
             let out = out.clone();
             move |s| {
                 s.mail.enabled = true;
-                s.mail.transport = rgit_cove::config::MailTransport::Log;
+                s.mail.transport = ferabido_cove::config::MailTransport::Log;
                 s.mail.log_dir = Some(out);
                 s.jobs.poll_interval_ms = 50;
             }

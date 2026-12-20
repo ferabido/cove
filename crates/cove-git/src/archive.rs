@@ -1,6 +1,6 @@
 //! Archives of a revision (E15.3): `git archive` as a typed operation, written to a file.
 //!
-//! The library's archive call (the engine of `rgit archive`, which writes the bytes of `git archive`) runs
+//! The library's archive call (the engine of `ferabido archive`, which writes the bytes of `git archive`) runs
 //! on the executor's blocking pool with a deadline and a cancel token. The output goes to a file the caller
 //! names, through a writer that stops at a size cap; the caller (`cove-core`) keeps the file in a cache and
 //! streams it. Nothing here starts a process.
@@ -95,7 +95,7 @@ impl Write for Capped {
 
 impl RepoStorage {
     /// Writes the archive of `request.revision` of repository `id` to `request.destination`. The bytes are
-    /// those of `git archive` (the library and `rgit archive` run one engine); a partial file is removed
+    /// those of `git archive` (the library and `ferabido archive` run one engine); a partial file is removed
     /// when the call fails.
     ///
     /// # Errors
@@ -125,17 +125,17 @@ impl RepoStorage {
 }
 
 fn write_archive(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &ArchiveRequest,
 ) -> Result<ArchiveWritten, GitError> {
     let revision = rev::resolve(repo, &request.revision)?;
     let format = match request.format {
-        ArchiveFormat::Tar => rgit::ArchiveFormat::Tar,
-        ArchiveFormat::TarGz { level } => rgit::ArchiveFormat::TarGz { level },
-        ArchiveFormat::Zip { level } => rgit::ArchiveFormat::Zip { level },
+        ArchiveFormat::Tar => ferabido::ArchiveFormat::Tar,
+        ArchiveFormat::TarGz { level } => ferabido::ArchiveFormat::TarGz { level },
+        ArchiveFormat::Zip { level } => ferabido::ArchiveFormat::Zip { level },
     };
-    let mut options = rgit::ArchiveOptions::new(format).cancel(cancel.clone());
+    let mut options = ferabido::ArchiveOptions::new(format).cancel(cancel.clone());
     if let Some(prefix) = &request.prefix {
         options = options.prefix(prefix);
     }
@@ -155,14 +155,14 @@ fn write_archive(
             GitError::TooLarge
         } else {
             match e {
-                rgit::Error::PathNotFound { .. } => GitError::PathNotFound,
+                ferabido::Error::PathNotFound { .. } => GitError::PathNotFound,
                 other => other.into(),
             }
         }
     })?;
     out.flush()?;
     Ok(ArchiveWritten {
-        commit: ObjectId::from_rgit(commit),
+        commit: ObjectId::from_ferabido(commit),
         bytes: summary.bytes,
     })
 }

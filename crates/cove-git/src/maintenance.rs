@@ -114,15 +114,16 @@ impl RepoStorage {
                 let mut report = MaintenanceReport::default();
                 match task {
                     MaintenanceTask::Gc => {
-                        let done = repo.gc(&rgit::GcOptions::new().cancel(cancel.clone()))?;
+                        let done = repo.gc(&ferabido::GcOptions::new().cancel(cancel.clone()))?;
                         report.ran = done.ran;
                         report.packs_written = done.repack.packs.len() as u64;
                         report.packs_deleted = done.repack.deleted_packs;
                         report.commit_graph_commits = done.commit_graph.commits;
                     }
                     MaintenanceTask::CommitGraph => {
-                        let done =
-                            repo.commit_graph_write(&rgit::CommitGraphOptions::new().cancel(cancel.clone()))?;
+                        let done = repo.commit_graph_write(
+                            &ferabido::CommitGraphOptions::new().cancel(cancel.clone()),
+                        )?;
                         report.ran = true;
                         report.commit_graph_commits = done.commits;
                     }
@@ -158,7 +159,7 @@ impl RepoStorage {
                 };
                 if limits.packs > 0 && before.packs > limits.packs {
                     repo.repack(
-                        &rgit::RepackOptions::new()
+                        &ferabido::RepackOptions::new()
                             .all(true)
                             .delete(true)
                             .local(true)
@@ -168,7 +169,7 @@ impl RepoStorage {
                     report.packed = true;
                 } else if before.loose > limits.loose {
                     repo.repack(
-                        &rgit::RepackOptions::new()
+                        &ferabido::RepackOptions::new()
                             .delete(true)
                             .local(true)
                             .cancel(cancel.clone()),
@@ -196,7 +197,7 @@ impl RepoStorage {
         let key = id.into();
         self.executor()
             .with_repo(key, self.path(key), "fsck", deadline, move |repo, cancel| {
-                let report = repo.fsck(&rgit::FsckOptions::new().cancel(cancel.clone()))?;
+                let report = repo.fsck(&ferabido::FsckOptions::new().cancel(cancel.clone()))?;
                 Ok(IntegrityReport {
                     objects: report.objects,
                     errors: report.errors,

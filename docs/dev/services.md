@@ -1,6 +1,6 @@
 # Service layer conventions
 
-`cove-core` holds every business rule of rgit-cove ([ADR 0003](../adr/0003-functions-first-mcp-first.md)).
+`cove-core` holds every business rule of ferabido-cove ([ADR 0003](../adr/0003-functions-first-mcp-first.md)).
 A capability is a plain async function in `cove-core`: it takes the context, an actor and typed input, and
 returns typed output or a typed error. The interfaces (`cove-mcp`, `cove-transport`, later `cove-web` and
 `cove-api`, and the command line) only translate between their format and these functions.
@@ -17,17 +17,17 @@ These two are the sample command and query; they live in `crates/cove-core/src/u
 
 | Layer | Crate | Holds |
 |---|---|---|
-| Interfaces | `cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, `cove-api`, the CLI in `rgit-cove` | parsing input, calling a service, rendering its output or error; no SQL, no rgit, no permission decision |
+| Interfaces | `cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, `cove-api`, the CLI in `ferabido-cove` | parsing input, calling a service, rendering its output or error; no SQL, no ferabido, no permission decision |
 | Functions | `cove-core` | services, `Actor`, permission helpers, validation, events, `Ctx` |
-| Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with rgit), `cove-jobs`, `cove-markup` (a leaf: text and content ids in, HTML out, no workspace dependency) | query functions, git operations, the job queue, highlighting and Markdown |
+| Foundations | `cove-store` (the only crate with SQL), `cove-git` (the only crate with ferabido), `cove-jobs`, `cove-markup` (a leaf: text and content ids in, HTML out, no workspace dependency) | query functions, git operations, the job queue, highlighting and Markdown |
 
 The rule test `crates/cove-test/tests/architecture.rs` enforces it in CI:
 
 - interface crates depend among the workspace crates on `cove-core` only (their tests may also use
-  `cove-test`), and never on `sqlx`, `cove-store`, `cove-git` or rgit;
+  `cove-test`), and never on `sqlx`, `cove-store`, `cove-git` or ferabido;
 - the sources of the interface crates (`src/**/*.rs`, `build.rs`) contain no path into `sqlx`,
-  `cove_store`, `cove_git` or `rgit` and no SQL statement in a string (comments do not count);
-- the sources of `cove-core` contain no path into rgit: services call the typed operations of `cove-git`
+  `cove_store`, `cove_git` or `ferabido` and no SQL statement in a string (comments do not count);
+- the sources of `cove-core` contain no path into ferabido: services call the typed operations of `cove-git`
   (`RepoStorage`), whose closure-taking executor calls are private to `cove-git`;
 - each rule is also run on a planted violation, so a rule that matches nothing fails.
 
@@ -39,7 +39,7 @@ through a dependency.
 
 `Ctx` holds the store, the repository storage, the event bus, the clock, the instance parameters and the
 run-time instance settings the services need. It is built once at start by the wiring
-(`crates/rgit-cove/src/app.rs`, `Instance::start`) and is cheap to clone:
+(`crates/ferabido-cove/src/app.rs`, `Instance::start`) and is cheap to clone:
 
 ```rust
 let ctx = Ctx::builder(store)
@@ -221,7 +221,7 @@ parameter `repository=owner/name` (repeatable); the consent page lists them.
 
 What the MCP authorization specification (revision 2025-11-25) asks of a protected server and its
 authorization server, with tests in `crates/cove-core/src/tests/mcp_oauth.rs`,
-`crates/cove-auth-web/tests/mcp_oauth.rs` and `crates/rgit-cove/src/client_metadata.rs`:
+`crates/cove-auth-web/tests/mcp_oauth.rs` and `crates/ferabido-cove/src/client_metadata.rs`:
 
 - **Discovery.** An unauthorized request to `/mcp` is answered `401` with `WWW-Authenticate: Bearer
   resource_metadata="<base>/.well-known/oauth-protected-resource"` (RFC 9728; the document is also served at
@@ -245,7 +245,7 @@ authorization server, with tests in `crates/cove-core/src/tests/mcp_oauth.rs`,
   that fail inside a service for other reasons keep their ordinary error.
 - **Client ID Metadata Documents** (`oauth/clients.rs`). A `client_id` that is an HTTPS URL is fetched
   through the `ClientMetadataFetcher` of the context (`Ctx::builder().client_metadata_fetcher`; the
-  server wires `rgit_cove::client_metadata::SafeFetcher`). The document must be a JSON object of at most
+  server wires `ferabido_cove::client_metadata::SafeFetcher`). The document must be a JSON object of at most
   16 KiB whose `client_id` is its own URL, with 1 to 10 redirect URIs that pass the usual check, no secret
   and `token_endpoint_auth_method` absent or `none`. The client becomes an application of kind `metadata`
   (owned by the instance, listed nowhere, named `<client_name> (<host of the URL>)` on the consent page);
@@ -487,7 +487,7 @@ of work and delivered after the commit by the in-process `EventBus` (no external
 
 - **Adding an event kind:** a variant of `Event` with a payload struct (`#[non_exhaustive]`, built by a
   `pub(crate)` constructor, so only services create events) and its `kind()` name (`repository.pushed`).
-- **Subscribers** register once at start, in `event_bus()` of `crates/rgit-cove/src/app.rs`:
+- **Subscribers** register once at start, in `event_bus()` of `crates/ferabido-cove/src/app.rs`:
   `EventBusBuilder::inline(name, handler)` runs synchronously after the commit before the command returns
   (cheap work only); `EventBusBuilder::task(name, handler)` runs on its own tokio task.
 - **Durable subscribers (M06)** will run on the job workers: their jobs are enqueued inside the transaction

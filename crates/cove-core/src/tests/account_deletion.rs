@@ -538,7 +538,7 @@ async fn the_export_holds_the_data_of_the_user_and_no_secrets() {
     let text = String::from_utf8(bytes).unwrap();
     let doc: serde_json::Value = serde_json::from_str(&text).expect("one JSON document");
 
-    assert_eq!(doc["format"], "rgit-cove-account-export");
+    assert_eq!(doc["format"], "ferabido-cove-account-export");
     assert_eq!(doc["account"]["name"], "carol");
     assert_eq!(doc["account"]["email"], "carol@example.com");
     assert_eq!(doc["profile"]["biography"], "I write tests");

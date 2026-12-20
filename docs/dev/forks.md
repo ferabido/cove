@@ -31,9 +31,9 @@ has **one object pool**, a bare repository at `pools/<network id>.git` in the da
 
 ### How objects move without a child process
 
-`rgit` fetches from local paths by starting `git-upload-pack`. The server must not start programs, so the
+`ferabido` fetches from local paths by starting `git-upload-pack`. The server must not start programs, so the
 transfers between repositories of one instance go through the library's `Connector`: a fetch of
-`ssh://cove.invalid/repository.git` connects to `rgit::serve::upload_pack` on a thread of this process,
+`ssh://cove.invalid/repository.git` connects to `ferabido::serve::upload_pack` on a thread of this process,
 reading the source repository, through a bounded in-memory pipe (`cove_git::fork`). The URL is never resolved.
 The same mechanism creates the fork (`Repository::clone` with `reference(pool)` and the connector) and brings a
 pull request's head into the base (`import_branch`: only the objects, no reference).
@@ -90,9 +90,9 @@ by `import_branch` and **live in the base from then on** under `refs/pull/<n>/he
 `fetch_command`, `switch_command`) are part of the data. `refs/pull/<n>/head` is fetchable with the normal smart
 HTTP and SSH transports by those who may read the base repository (`git fetch origin pull/1/head`).
 
-## Known gaps (rgit)
+## Known gaps (ferabido)
 
-- No in-process fetch or clone from a local path in `rgit` (it starts `git-upload-pack`); the `Connector`
+- No in-process fetch or clone from a local path in `ferabido` (it starts `git-upload-pack`); the `Connector`
   workaround above replaces it.
 - No API to write, remove or dissociate `objects/info/alternates` on an existing repository, and no hard-link or
   move of objects into a pool: the first fork of a repository copies its objects into the pool once (the parent

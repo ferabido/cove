@@ -19,7 +19,7 @@ use crate::error::Error;
 
 const KEY_NAME: &str = "auth.secret_key";
 const PREFIX: &str = "enc:v1:";
-const AAD: &[u8] = b"rgit-cove auth source secret v1";
+const AAD: &[u8] = b"ferabido-cove auth source secret v1";
 
 /// The instance key; made when it does not exist yet.
 pub(crate) async fn instance_key(ctx: &Ctx) -> Result<[u8; 32], Error> {

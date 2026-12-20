@@ -1,4 +1,4 @@
-//! Test support (feature `test-support`): a library call that only ends through its [`rgit::Cancel`]
+//! Test support (feature `test-support`): a library call that only ends through its [`ferabido::Cancel`]
 //! token, so tests of the interfaces can prove that cancelling a request or reaching its deadline stops
 //! the library work under it. Never part of a production build.
 
@@ -99,7 +99,7 @@ impl RepoStorage {
                 move |repo, _cancel| {
                     let parent = match &parent {
                         Some(hex) => Some(
-                            rgit::ObjectId::from_hex_any(hex.as_bytes())
+                            ferabido::ObjectId::from_hex_any(hex.as_bytes())
                                 .map_err(|e| GitError::Library(e.to_string()))?,
                         ),
                         None => None,
@@ -113,7 +113,7 @@ impl RepoStorage {
                         match content {
                             Some(content) => {
                                 let blob = repo.write_blob(content.as_bytes())?;
-                                editor.set(path, rgit::EntryMode::BLOB, blob)?;
+                                editor.set(path, ferabido::EntryMode::BLOB, blob)?;
                             }
                             None => {
                                 editor.remove(path)?;
@@ -121,11 +121,12 @@ impl RepoStorage {
                         }
                     }
                     let tree = editor.write()?;
-                    let who = rgit::Signature::new("Test", "test@example.com").with_time(rgit::Time {
-                        seconds,
-                        offset_minutes: 0,
-                    });
-                    let mut commit = rgit::NewCommit::new(tree, who.clone(), who, message);
+                    let who =
+                        ferabido::Signature::new("Test", "test@example.com").with_time(ferabido::Time {
+                            seconds,
+                            offset_minutes: 0,
+                        });
+                    let mut commit = ferabido::NewCommit::new(tree, who.clone(), who, message);
                     if let Some(parent) = parent {
                         commit = commit.parent(parent);
                     }

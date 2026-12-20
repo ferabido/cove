@@ -1,6 +1,6 @@
-# rgit-cove: working rules
+# ferabido-cove: working rules
 
-A Gitea-class forge in Rust on the rgit library: functions first, MCP first, then web UI, then REST.
+A Gitea-class forge in Rust on the ferabido library: functions first, MCP first, then web UI, then REST.
 Concept in `docs/concept/` (start with `00-overview.md`), decisions in `docs/adr/`, the plan in
 `plan/plan.txt` and as GitHub milestones and issues. Language of code, comments, documentation, issues and
 commit messages: English.
@@ -29,11 +29,11 @@ commit messages: English.
 
 ## Hard rules
 
-- **No child processes.** The server never starts `git`, `rgit` or any other program. If the rgit library
-  lacks something, do not work around it: it becomes an issue of epic E02 (work in the rgit repository).
+- **No child processes.** The server never starts `git`, `ferabido` or any other program. If the ferabido library
+  lacks something, do not work around it: it becomes an issue of epic E02 (work in the ferabido repository).
 - **Interfaces hold no rules.** `cove-mcp`, `cove-web`, `cove-api`, `cove-transport` and the CLI depend on
-  `cove-core` only: no SQL, no rgit call, no permission decision. `cove-git` is the only crate that depends
-  on rgit; `cove-store` the only one with SQL.
+  `cove-core` only: no SQL, no ferabido call, no permission decision. `cove-git` is the only crate that depends
+  on ferabido; `cove-store` the only one with SQL.
 - Every service takes an `Actor`. Private things answer "not found" to those without access.
 - Every list is cursor-paginated and bounded. No unbounded history walk in a request; pass a `Cancel` and a
   deadline to library calls.
@@ -53,12 +53,12 @@ commit messages: English.
 - Gitea, Gogs and act_runner (MIT) may be read; mark ported code and list it in THIRD-PARTY-NOTICES.md.
 - Do not read Forgejo from v9 on (GPL) or other copyleft forges.
 
-## rgit
+## ferabido
 
 - Pinned by revision in the workspace `Cargo.toml`. A local `[patch]` override for work on both
   repositories is never committed.
-- Library work (epic E02, milestones M01 and M05) happens in `~/Work/rgit` under that repository's rules.
-- Issues in the public rgit repository are allowed when worded neutrally: the library function only, no
+- Library work (epic E02, milestones M01 and M05) happens in `~/Work/ferabido` under that repository's rules.
+- Issues in the public ferabido repository are allowed when worded neutrally: the library function only, no
   mention of this private project.
 
 ## Plan files
@@ -72,10 +72,10 @@ commit messages: English.
 ## Architecture in brief
 
 ```
-rgit-cove (binary, CLI, wiring)
+ferabido-cove (binary, CLI, wiring)
   interfaces:  cove-mcp   cove-web   cove-api   cove-transport (smart HTTP, SSH)
   functions:   cove-core  (services, Actor, permissions, events)
-  foundations: cove-store (SQLite)   cove-git (rgit library)   cove-jobs
+  foundations: cove-store (SQLite)   cove-git (ferabido library)   cove-jobs
   tests:       cove-test  (harness)
 ```
 

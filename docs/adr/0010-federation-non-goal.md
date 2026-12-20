@@ -4,7 +4,7 @@ Status: accepted (E17.11, 2026-12-17)
 
 ## Decision
 
-rgit-cove does not implement federation, neither ActivityPub nor ForgeFed, in 1.x. It is a recorded
+ferabido-cove does not implement federation, neither ActivityPub nor ForgeFed, in 1.x. It is a recorded
 non-goal. This ADR is revisited only when one of the conditions under "Reopen when" holds.
 
 ## Context
@@ -15,7 +15,7 @@ HTTP actor that receives signed, unauthenticated-in-the-usual-sense requests fro
 
 ## Why
 
-- Scope (ADR 0001): rgit-cove is for a team or small organisation on one instance, operated by agents
+- Scope (ADR 0001): ferabido-cove is for a team or small organisation on one instance, operated by agents
   through MCP. Cross-instance identity, forks and pull requests across servers are not in that use.
 - Security surface: inbound activities from untrusted servers need HTTP signature checks, key discovery,
   allow and block lists, abuse handling and rate limits. Every one of these is a rule that must hold on

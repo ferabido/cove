@@ -4,7 +4,7 @@ Read-only queries on a repository at a revision: resolve a name to a commit, lis
 a directory, find files, read file content. Two layers:
 
 - `cove_git::code` (`crates/cove-git/src/code/`): typed operations on `RepoStorage`, built on the
-  executor (bounded blocking pool, `Deadline`, `Cancel`). Types of `cove-git` only; no rgit type leaks.
+  executor (bounded blocking pool, `Deadline`, `Cancel`). Types of `cove-git` only; no ferabido type leaks.
   Every operation that takes a revision resolves it **inside the same library call**, so one call sees one
   state of the repository.
 - `cove_core::code` (`crates/cove-core/src/code/`): services `fn(&Ctx, &Actor, input) -> Result<_, Error>`.
@@ -139,7 +139,7 @@ search_code(ctx, actor, SearchCode { repo, rev, query, mode: Fixed|Regex, case_s
 // SearchStatus: Complete | MatchLimit | FileLimit | ByteLimit | TimeBudget
 ```
 
-- Patterns: `Fixed` (plain text) or `Regex` (rgit's Perl mode, the Rust `regex` syntax: linear time, no
+- Patterns: `Fixed` (plain text) or `Regex` (ferabido's Perl mode, the Rust `regex` syntax: linear time, no
   look-around or back-references). A regex that does not compile is `Invalid query/invalid`. Case is
   insensitive unless `case_sensitive`; `whole_word` adds word boundaries. A query is one line, 1,024 bytes.
 - Path filters: `under` (a directory) and glob lists `include` / `exclude` (at most 20 globs of 256 bytes).
@@ -161,7 +161,7 @@ search_code(ctx, actor, SearchCode { repo, rev, query, mode: Fixed|Regex, case_s
 - Errors: `Invalid` on `query`, `revision`, `path`, `include`/`exclude`, `context`, `max_matches`,
   `max_files`, `max_bytes`, `cursor`.
 
-rgit gaps (worked around in `code/grep.rs`, not reimplemented): (1) the grep iterator yields only files
+ferabido gaps (worked around in `code/grep.rs`, not reimplemented): (1) the grep iterator yields only files
 **with** matches, so there is no "searched up to here" position after files without matches; (2) it cannot
 start at a path, so resuming searches the files before the cursor again (cheap in result size, not in
 time); (3) there is no time budget in `GrepOptions` (only `Cancel`), so the budget is checked between files
@@ -364,13 +364,13 @@ docs/dev/budgets.md).
 `cove_core::languages` (`crates/cove-core/src/languages/`), `cove_git::code::scan_files`, migration `0065`.
 
 - **Job** `languages.compute` (`languages::JOB`, handler `languages::run_job`, registered in
-  `rgit_cove::jobs::registry`): resolves `refs/heads/<default branch>`, returns when the stored commit is that
+  `ferabido_cove::jobs::registry`): resolves `refs/heads/<default branch>`, returns when the stored commit is that
   tip, else walks the tree (`RepoStorage::scan_files`: every regular file with its size and the
   `linguist-vendored`, `-generated`, `-documentation`, `-detectable` and `-language` attributes, read from the
   `.gitattributes` files of **that commit's tree**, never from the machine; at most `MAX_ENTRIES` = 500,000
   entries, 120 s) and stores the shares. After storing it looks at the tip again (a push that came while the job
   ran queued nothing, the job is unique), at most three rounds. Jobs queue unique per repository.
-- **Trigger**: `LanguageTracker` (a task subscriber of the event bus, registered in `rgit-cove`'s `app.rs` like the
+- **Trigger**: `LanguageTracker` (a task subscriber of the event bus, registered in `ferabido-cove`'s `app.rs` like the
   notifier) queues the job on `RepositoryPushed` when the push touched the default branch (or set it), and on
   every `RepositoryUpdated` (which covers a changed default branch; with the same tip the job is a no-op).
 - **Detection** (`languages/table.rs`): a table of about 70 languages by whole file name, then extension (case

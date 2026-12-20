@@ -25,7 +25,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [auth-sources.md](auth-sources.md) | Authentication sources: OpenID Connect and OAuth2 sign-in, the sources framework, the instance key, the extension points of LDAP and SMTP |
 | [mail.md](mail.md) | Outgoing e-mail: the mailer, the `mail.send` job, notification and account mails, templates, the SMTP sink of the tests |
 | [closing-keywords.md](closing-keywords.md) | Commits that close or mention issues: keywords, the push job, permissions, idempotency, the scan cap |
-| [rgit.md](rgit.md) | The rgit library: pinned revision, local override for work on both repositories |
+| [ferabido.md](ferabido.md) | The ferabido library: pinned revision, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
 | [wiki.md](wiki.md) | The wiki of a repository: a second git repository, page names, wiki links, services, git access |
@@ -48,7 +48,7 @@ the `justfile` (`just` lists them); each is a plain `cargo` call.
 
 ```
 just build                 # cargo build --workspace
-just run                   # cargo run -p rgit-cove --
+just run                   # cargo run -p ferabido-cove --
 ```
 
 Needs only a Rust toolchain: no git program is required to run the server. For `just deny` install
@@ -63,7 +63,7 @@ Needs only a Rust toolchain: no git program is required to run the server. For `
 - Tests use the harness (`cove-test`): temporary data directory, random port, isolated `HOME` and
   `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` inside the temporary directory. No test
   reads or writes the machine's git configuration.
-- Tests inside `src/` start no programs; tests that need git or rgit clients live in `tests/` or in
+- Tests inside `src/` start no programs; tests that need git or ferabido clients live in `tests/` or in
   `cove-test` ([ci.md](ci.md)).
 - Benchmarks run on the workstation or on titan, never in CI.
 
@@ -107,6 +107,6 @@ Language of code, comments, documentation and commit messages: English.
 ## Documentation that is generated
 
 `just docs` regenerates generated documentation: it runs
-`COVE_DEV_UPDATE_DOCS=1 cargo test -p rgit-cove --test config_docs`, which rewrites `docs/config.md` from the
+`COVE_DEV_UPDATE_DOCS=1 cargo test -p ferabido-cove --test config_docs`, which rewrites `docs/config.md` from the
 configuration schema. Without the variable the same test fails when the file is out of date. Commit the
 regenerated files with the change that caused them.

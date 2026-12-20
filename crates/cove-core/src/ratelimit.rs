@@ -1,4 +1,4 @@
-//! Rate limiting (E20.1): a generic limiter in memory, used by the HTTP layer (`rgit-cove`), the sign-in
+//! Rate limiting (E20.1): a generic limiter in memory, used by the HTTP layer (`ferabido-cove`), the sign-in
 //! throttle ([`sessions::throttle`](crate::sessions::throttle)) and the registration throttle of OAuth.
 //!
 //! The algorithm is GCRA (the generic cell rate algorithm, a token bucket stored as one number per key):

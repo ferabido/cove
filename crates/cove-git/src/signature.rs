@@ -1,9 +1,9 @@
 //! Signatures of commits and tags and signing of the commits the server creates (E20.5, E20.6).
 //!
-//! The library hands out the signature and the exact bytes it signs ([`rgit::SignedPayload`]); `cove-core`
+//! The library hands out the signature and the exact bytes it signs ([`ferabido::SignedPayload`]); `cove-core`
 //! verifies them in-process against the registered keys. No program (`gpg`, `ssh-keygen`) is run. For a
 //! push still in quarantine the commit is read from the push's object database and split by the same
-//! function the library uses ([`rgit_porcelain::signature::commit_signature`]).
+//! function the library uses ([`ferabido_porcelain::signature::commit_signature`]).
 //!
 //! Signing goes the other way: a [`SignFn`] gets the bytes of a new commit and returns the armored
 //! signature; [`RepoStorage::with_signer`] makes every commit the storage creates carry it.
@@ -64,20 +64,20 @@ pub struct SignedObject {
     pub author_email: String,
 }
 
-fn format_of(format: rgit::SignatureFormat) -> SignatureFormat {
+fn format_of(format: ferabido::SignatureFormat) -> SignatureFormat {
     match format {
-        rgit::SignatureFormat::OpenPgp => SignatureFormat::OpenPgp,
-        rgit::SignatureFormat::Ssh => SignatureFormat::Ssh,
-        rgit::SignatureFormat::X509 => SignatureFormat::X509,
+        ferabido::SignatureFormat::OpenPgp => SignatureFormat::OpenPgp,
+        ferabido::SignatureFormat::Ssh => SignatureFormat::Ssh,
+        ferabido::SignatureFormat::X509 => SignatureFormat::X509,
         _ => SignatureFormat::Unknown,
     }
 }
 
-fn email(who: &rgit::Signature) -> String {
+fn email(who: &ferabido::Signature) -> String {
     String::from_utf8_lossy(&who.email).into_owned()
 }
 
-fn raw(signed: rgit::SignedPayload) -> RawSignature {
+fn raw(signed: ferabido::SignedPayload) -> RawSignature {
     let format = format_of(signed.format());
     let (signature, payload) = signed.into_parts();
     RawSignature {
@@ -103,8 +103,8 @@ pub(crate) fn detect(signature: &[u8]) -> SignatureFormat {
 }
 
 /// The signature of a raw commit (its content, not the object with header).
-pub(crate) fn split_raw_commit(hash: rgit::HashKind, data: &[u8]) -> Option<RawSignature> {
-    let (payload, signature) = rgit_porcelain::signature::commit_signature(hash, data)?;
+pub(crate) fn split_raw_commit(hash: ferabido::HashKind, data: &[u8]) -> Option<RawSignature> {
+    let (payload, signature) = ferabido_porcelain::signature::commit_signature(hash, data)?;
     Some(RawSignature {
         format: detect(&signature),
         signature,
@@ -144,7 +144,8 @@ impl RepoStorage {
                     let mut out = Vec::with_capacity(ids.len());
                     for hex in &ids {
                         crate::code::check_cancel(cancel)?;
-                        let Ok(oid) = rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()) else {
+                        let Ok(oid) = ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes())
+                        else {
                             out.push(None);
                             continue;
                         };
@@ -185,7 +186,7 @@ impl RepoStorage {
 }
 
 /// Adds the signer to a new commit.
-pub(crate) fn sign_new(new: rgit::NewCommit, signer: Option<&SignFn>) -> rgit::NewCommit {
+pub(crate) fn sign_new(new: ferabido::NewCommit, signer: Option<&SignFn>) -> ferabido::NewCommit {
     match signer {
         Some(sign) => {
             let sign = Arc::clone(sign);

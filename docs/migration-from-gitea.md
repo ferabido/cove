@@ -1,6 +1,6 @@
 # Migrating from Gitea
 
-rgit-cove follows Gitea's URL shapes, REST API (`/api/v1`, version 1.24.5) and webhook payloads, so most of
+ferabido-cove follows Gitea's URL shapes, REST API (`/api/v1`, version 1.24.5) and webhook payloads, so most of
 what points at Gitea keeps working after the move. There are two ways in.
 
 ## One repository at a time, from a running forge
@@ -20,8 +20,8 @@ line comments, reactions, time tracking, projects, LFS objects. Details and limi
 ## A whole Gitea instance
 
 ```sh
-rgit-cove admin gitea-import /path/to/gitea-data --dry-run     # read and check, write nothing
-rgit-cove admin gitea-import /path/to/gitea-data               # copy
+ferabido-cove admin gitea-import /path/to/gitea-data --dry-run     # read and check, write nothing
+ferabido-cove admin gitea-import /path/to/gitea-data               # copy
 ```
 
 The Gitea database must be SQLite (convert a PostgreSQL or MySQL database first). Repositories are copied,
@@ -39,7 +39,7 @@ beyond the owners, reviews, wikis. The report lists everything that was skipped.
    [integrations.md](integrations.md).
 4. Page links (`src/branch/...`, `issues/7`, `releases/download/...`, `.keys`) keep their shape, so bookmarks
    and links in documents still resolve.
-5. Run `rgit-cove doctor` and take a first [backup](operations/backup.md).
+5. Run `ferabido-cove doctor` and take a first [backup](operations/backup.md).
 
 What differs on purpose (for example private by default): [dev/api.md](dev/api.md) and the table at the end of
 [concept/01-features.md](concept/01-features.md).

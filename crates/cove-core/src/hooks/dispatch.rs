@@ -287,7 +287,7 @@ pub async fn run_deliver_job(ctx: &Ctx, payload_text: &str, last: bool) -> Resul
             target.to_owned(),
         ));
     }
-    headers.push(("User-Agent".to_owned(), "rgit-cove-hookshot".to_owned()));
+    headers.push(("User-Agent".to_owned(), "ferabido-cove-hookshot".to_owned()));
     headers.extend(signature::headers(&secret, &body));
     let mut recorded_headers = headers.clone();
     if !authorization.is_empty() {

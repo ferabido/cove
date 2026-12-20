@@ -1,22 +1,22 @@
-# 04 – git through the rgit library
+# 04 – git through the ferabido library
 
-Rule ([ADR 0002](../adr/0002-git-through-the-rgit-library.md)): every git operation is a call into the rgit
-library inside the server process. The server starts no `git`, no `rgit` and no helper program. `cove-git` is
-the only crate with a dependency on rgit.
+Rule ([ADR 0002](../adr/0002-git-through-the-ferabido-library.md)): every git operation is a call into the ferabido
+library inside the server process. The server starts no `git`, no `ferabido` and no helper program. `cove-git` is
+the only crate with a dependency on ferabido.
 
-## What rgit offers today
+## What ferabido offers today
 
-State of `BaamStudios/rgit` main on 2026-12-13.
+State of `ferabido/ferabido` main on 2026-12-13.
 
 | Part | Content |
 |---|---|
-| Facade `rgit` (package `rgit-lib`) | `Repository` (`Send + Sync`), opened isolated from environment and machine configuration; objects (`find_*`, `blob_reader`, `write_blob`); references (`for_each_ref`, `transaction`); `log`, `diff`, `blame`, `grep`, `merge_base`, `is_ancestor`; `merge_trees` in memory with conflict list; `fetch`, `push`, `clone`; maintenance (`gc`, `repack`, commit-graph); `verify_commit`, `verify_tag`; `Cancel` tokens. No printing, no exit, no use of the current directory |
-| Crate `rgit-server` | Wire protocol: `upload_pack`, `receive_pack` with a `Backend` trait, HTTP backend, daemon |
+| Facade `ferabido` (package `ferabido-lib`) | `Repository` (`Send + Sync`), opened isolated from environment and machine configuration; objects (`find_*`, `blob_reader`, `write_blob`); references (`for_each_ref`, `transaction`); `log`, `diff`, `blame`, `grep`, `merge_base`, `is_ancestor`; `merge_trees` in memory with conflict list; `fetch`, `push`, `clone`; maintenance (`gc`, `repack`, commit-graph); `verify_commit`, `verify_tag`; `Cancel` tokens. No printing, no exit, no use of the current directory |
+| Crate `ferabido-server` | Wire protocol: `upload_pack`, `receive_pack` with a `Backend` trait, HTTP backend, daemon |
 
 ## What is missing
 
-rgit's server side still follows git's process model. These gaps are the epic E02; the work happens in the
-rgit repository and two milestones of this plan wait for it.
+ferabido's server side still follows git's process model. These gaps are the epic E02; the work happens in the
+ferabido repository and two milestones of this plan wait for it.
 
 | Issue | Gap today | Needed for | Milestone |
 |---|---|---|---|
@@ -77,19 +77,19 @@ memory. No temporary clone is created, nothing is checked out, no index file is 
 
 ## Working on the library
 
-- The work is done in the rgit repository with rgit's rules: clean room (git's sources are not read;
+- The work is done in the ferabido repository with ferabido's rules: clean room (git's sources are not read;
   behaviour comes from documentation and from experiments with the git program), its conformance gate, its
   own branches and CI.
-- rgit-cove pins rgit by revision. For work on both repositories at once a local `[patch]` override is
+- ferabido-cove pins ferabido by revision. For work on both repositories at once a local `[patch]` override is
   documented in `docs/dev/` (M00) and never committed.
-- The tracking issues live here (area `rgit-lib`). Matching issues may be filed in the public rgit
+- The tracking issues live here (area `ferabido-lib`). Matching issues may be filed in the public ferabido
   repository when worded neutrally: they describe the library function and do not mention this private
   project (owner, 2026-12-13).
-- A library issue is closed here when rgit-cove pins a revision that contains the change.
+- A library issue is closed here when ferabido-cove pins a revision that contains the change.
 
 ## Tests
 
 - Differential tests against the real git program for everything that creates objects (trees, commits,
   merges, picks, patches, archives): identical ids. git is a test dependency only.
-- Client compatibility matrices with git and rgit clients over HTTP and SSH.
+- Client compatibility matrices with git and ferabido clients over HTTP and SSH.
 - The harness records every process the server starts; the list must be empty.

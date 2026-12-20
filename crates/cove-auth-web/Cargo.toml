@@ -1,6 +1,6 @@
 [package]
 name = "cove-auth-web"
-description = "Browser sessions over HTTP for rgit-cove: session cookie, CSRF check, sign-in, sign-out and consent pages"
+description = "Browser sessions over HTTP for ferabido-cove: session cookie, CSRF check, sign-in, sign-out and consent pages"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

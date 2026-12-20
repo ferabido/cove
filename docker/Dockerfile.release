@@ -1,6 +1,6 @@
 # The image of a release (E14.2, E14.3): the static binaries the release workflow built, in an image from
-# scratch for each architecture. Build context: the directory `dist/` with `dist/linux-amd64/rgit-cove` and
-# `dist/linux-arm64/rgit-cove`. See ../Dockerfile for the image built from source; both are the same image.
+# scratch for each architecture. Build context: the directory `dist/` with `dist/linux-amd64/ferabido-cove` and
+# `dist/linux-arm64/ferabido-cove`. See ../Dockerfile for the image built from source; both are the same image.
 FROM alpine:3.22 AS prepare
 RUN apk add --no-cache ca-certificates \
     && install -d -o 65532 -g 65532 -m 0700 /out/data \
@@ -12,7 +12,7 @@ ARG TARGETARCH
 COPY --from=prepare /out/etc /etc
 COPY --from=prepare --chown=65532:65532 /out/data /data
 COPY --from=prepare /out/tmp /tmp
-COPY --chmod=0755 dist/linux-${TARGETARCH}/rgit-cove /rgit-cove
+COPY --chmod=0755 dist/linux-${TARGETARCH}/ferabido-cove /ferabido-cove
 
 ENV COVE_DATA_DIR=/data \
     COVE_HTTP_LISTEN=0.0.0.0:3000 \
@@ -20,6 +20,6 @@ ENV COVE_DATA_DIR=/data \
 VOLUME ["/data"]
 EXPOSE 3000 2222
 USER 65532:65532
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/rgit-cove", "healthcheck"]
-ENTRYPOINT ["/rgit-cove"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/ferabido-cove", "healthcheck"]
+ENTRYPOINT ["/ferabido-cove"]
 CMD ["serve"]

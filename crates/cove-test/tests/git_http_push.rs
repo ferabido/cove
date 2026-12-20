@@ -1,5 +1,5 @@
 //! Smart HTTP, push side (E06.3) and the in-process receive hooks (E06.5): the real `git` client pushes to a
-//! repository served by `rgit::serve::receive_pack`. First push and default branch, the event with old and
+//! repository served by `ferabido::serve::receive_pack`. First push and default branch, the event with old and
 //! new ids, force push, deletion, atomic pushes, push options, the size limit, refusals at the door
 //! (anonymous, read-only, archived), refusals inside the push (access lost while it ran) and concurrent
 //! pushes to one reference.
@@ -23,7 +23,7 @@ struct Served {
     token: String,
 }
 
-async fn serve(name: &str, settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> Option<Served> {
+async fn serve(name: &str, settings: impl FnOnce(&mut ferabido_cove::config::Settings)) -> Option<Served> {
     let git = GitClient::find()?;
     let log = EventLog::new();
     let server = TestServer::builder()

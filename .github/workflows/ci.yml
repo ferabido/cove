@@ -72,26 +72,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: test
-      # The rgit client of the HTTP compatibility matrix (E06.6, docs/dev/testing.md): the CLI at the exact
+      # The ferabido client of the HTTP compatibility matrix (E06.6, docs/dev/testing.md): the CLI at the exact
       # revision the workspace pins (MIT licensed, the same project as the library). The cache key holds the
       # revision, so a new pin builds it again.
-      - name: Pinned rgit revision
-        id: rgit
+      - name: Pinned ferabido revision
+        id: ferabido
         run: |
-          rev=$(sed -n 's/^rgit = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+          rev=$(sed -n 's/^ferabido = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
           test -n "$rev"
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
-      - name: Cache the rgit client
-        id: rgit-cache
+      - name: Cache the ferabido client
+        id: ferabido-cache
         uses: actions/cache@v4
         with:
-          path: ~/rgit-client
-          key: rgit-client-${{ steps.rgit.outputs.rev }}
-      - name: Install the rgit client
-        if: steps.rgit-cache.outputs.cache-hit != 'true'
+          path: ~/ferabido-client
+          key: ferabido-client-${{ steps.ferabido.outputs.rev }}
+      - name: Install the ferabido client
+        if: steps.ferabido-cache.outputs.cache-hit != 'true'
         run: >
-          cargo install --git https://github.com/BaamStudios/rgit
-          --rev ${{ steps.rgit.outputs.rev }} --locked --root ~/rgit-client rgit-cli
+          cargo install --git https://github.com/ferabido/ferabido
+          --rev ${{ steps.ferabido.outputs.rev }} --locked --root ~/ferabido-client ferabido-cli
       # Reference repositories of the budget tests (E24.3, docs/dev/budgets.md): the medium one is built by
       # scripts/reference-repos.sh and cached by the hash of its generator, so a change of the generator
       # builds it again. The budget tests (crates/cove-test/tests/budgets.rs) then run with the `ci` profile
@@ -108,7 +108,7 @@ jobs:
         env:
           COVE_TEST_REFERENCE_DIR: /home/runner/reference-repos
           COVE_TEST_BUDGET_PROFILE: ci
-          COVE_TEST_RGIT: /home/runner/rgit-client/bin/rgit
+          COVE_TEST_FERABIDO: /home/runner/ferabido-client/bin/ferabido
           # A missing client must fail the run, never skip a cell.
           COVE_TEST_REQUIRE_CLIENTS: "1"
       - name: Doc tests
@@ -160,14 +160,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: cargo build -p rgit-cove
+      - run: cargo build -p ferabido-cove
       # Starts the built server with a bootstrap administrator and runs the MCP inspector's CLI
       # (pinned in the script) against /mcp: tools/list and a tools/call.
-      - run: scripts/mcp-conformance.sh target/debug/rgit-cove
+      - run: scripts/mcp-conformance.sh target/debug/ferabido-cove
       # The same server through the whole OAuth flow, headless: the TypeScript SDK's OAuth client (version
       # pinned in the script) registers itself, a scripted browser signs in and consents on the real
       # pages, then tools/list and a tools/call run with the token it got.
-      - run: scripts/mcp-oauth-check.sh target/debug/rgit-cove
+      - run: scripts/mcp-oauth-check.sh target/debug/ferabido-cove
 
   api-clients:
     name: api clients (tea, Gitea SDK)
@@ -183,11 +183,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "stable"
-      - run: cargo build -p rgit-cove
+      - run: cargo build -p ferabido-cove
       # The contract check against Gitea's API description runs with the tests of the test job
       # (`cargo test -p cove-api --test contract`). This job runs the real clients: `tea` and the Gitea Go
       # SDK (versions pinned in the script) against the built server.
-      - run: scripts/api-smoke.sh target/debug/rgit-cove
+      - run: scripts/api-smoke.sh target/debug/ferabido-cove
 
   lfs-clients:
     name: git-lfs client matrix (${{ matrix.lfs }})
@@ -238,13 +238,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: woodpecker
-      - run: cargo build -p rgit-cove
+      - run: cargo build -p ferabido-cove
       # An unmodified Woodpecker server and agent (images pinned in the script) against the built server:
-      # OAuth2 sign-in with rgit-cove as the provider, activating a repository (the hook), a git push that
+      # OAuth2 sign-in with ferabido-cove as the provider, activating a repository (the hook), a git push that
       # starts a pipeline through the webhook, and the status reported back. The OAuth flow and the API calls
       # Woodpecker makes are also replayed in Rust (`cargo test -p cove-api --test woodpecker`), which needs
       # no container.
-      - run: scripts/woodpecker-e2e.sh target/debug/rgit-cove
+      - run: scripts/woodpecker-e2e.sh target/debug/ferabido-cove
 
   e2e:
     name: e2e smoke
@@ -266,10 +266,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
-      - run: cargo build -p rgit-cove
+      - run: cargo build -p ferabido-cove
       # Starts the built server on a temporary data directory, reads the setup token from its banner and
       # runs the Playwright suite in Chromium (`npx playwright install --with-deps chromium`).
-      - run: scripts/e2e.sh target/debug/rgit-cove
+      - run: scripts/e2e.sh target/debug/ferabido-cove
         env:
           E2E_INSTALL_DEPS: "1"
       - uses: actions/upload-artifact@v4

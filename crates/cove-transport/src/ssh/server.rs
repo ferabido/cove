@@ -218,7 +218,7 @@ impl SshExecHandler for RefuseExec {
         Box::pin(async move {
             let mut stderr = channel.stderr();
             let _ = stderr
-                .write_all(b"rgit-cove: running commands over SSH is not supported (yet)\n")
+                .write_all(b"ferabido-cove: running commands over SSH is not supported (yet)\n")
                 .await;
             let _ = stderr.flush().await;
             1
@@ -796,7 +796,7 @@ impl Handler for Connection {
         // A terminal in raw mode needs the carriage return.
         let newline = if slot.pty { "\r\n" } else { "\n" };
         let greeting = format!(
-            "Hi {}! You've successfully authenticated, but rgit-cove does not provide shell access.{newline}",
+            "Hi {}! You've successfully authenticated, but ferabido-cove does not provide shell access.{newline}",
             identity.name
         );
         session.data(channel, greeting.into_bytes())?;

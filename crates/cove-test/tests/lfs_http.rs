@@ -60,7 +60,7 @@ pub async fn repo(server: &TestServer, owner: &str, name: &str, visibility: Visi
 }
 
 /// A forge with alice (public repository `open`, private repository `closed`), bob and tokens.
-pub async fn forge(settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> Forge {
+pub async fn forge(settings: impl FnOnce(&mut ferabido_cove::config::Settings)) -> Forge {
     let server = TestServer::builder().settings(settings).start().await;
     for user in ["alice", "bob"] {
         users::create_user(
@@ -802,7 +802,7 @@ async fn objects_live_in_the_bucket_and_downloads_can_be_presigned() {
 
     for presign in [false, true] {
         let forge = forge(|settings| {
-            settings.storage.backend = rgit_cove::config::StorageBackend::S3;
+            settings.storage.backend = ferabido_cove::config::StorageBackend::S3;
             settings.storage.s3_endpoint = url.clone();
             settings.storage.s3_bucket = "cove-test".into();
             settings.storage.s3_prefix = prefix.clone();

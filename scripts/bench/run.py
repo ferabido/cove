@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Benchmark rgit-cove against Gitea (E24.4; docs/dev/benchmarks.md). Run by hand, never in CI.
+"""Benchmark ferabido-cove against Gitea (E24.4; docs/dev/benchmarks.md). Run by hand, never in CI.
 
-    scripts/bench/run.py --repo target/reference-repos/medium.git [--rgit-cove target/release/rgit-cove]
+    scripts/bench/run.py --repo target/reference-repos/medium.git [--ferabido-cove target/release/ferabido-cove]
                          [--gitea-image gitea/gitea:1.24] [--only cove|gitea] [--runs 7] [--out DIR]
 
-What it does: starts rgit-cove (a temporary data directory, loopback port) and, unless --only cove, a Gitea
+What it does: starts ferabido-cove (a temporary data directory, loopback port) and, unless --only cove, a Gitea
 container (docker, a temporary volume, SQLite), pushes the reference repository to both, then times the
 same operations on both:
 
   git:   clone, fetch (nothing new), push (one new commit), ls-remote
   reads: directory listing, file read, commit log, one commit's diff, blame, code search
-         (rgit-cove through the MCP tools, Gitea through its REST API: the closest each offers)
+         (ferabido-cove through the MCP tools, Gitea through its REST API: the closest each offers)
 
 Each operation runs --runs times (the first is a warm-up and dropped); the median and the range are written
-to DIR/results.json and DIR/results.md. The server process memory (peak RSS) is sampled from /proc (rgit-cove)
+to DIR/results.json and DIR/results.md. The server process memory (peak RSS) is sampled from /proc (ferabido-cove)
 and `docker stats` (Gitea) before and after. Prints no secrets. Needs git, curl-free (urllib), docker for Gitea.
 """
 import argparse, json, os, shutil, signal, socket, statistics, subprocess, sys, tempfile, time, urllib.request
@@ -96,7 +96,7 @@ def start_cove(binary, work):
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz"); break
             except OSError: pass
         time.sleep(0.1)
-    else: raise SystemExit("rgit-cove did not start; see " + f"{work}/cove.log")
+    else: raise SystemExit("ferabido-cove did not start; see " + f"{work}/cove.log")
     return p, f"http://127.0.0.1:{port}", open(f"{work}/cove.token").read().strip()
 
 
@@ -120,7 +120,7 @@ def start_gitea(image, work):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True, help="a bare reference repository (scripts/reference-repos.sh)")
-    ap.add_argument("--rgit-cove", default="target/release/rgit-cove")
+    ap.add_argument("--ferabido-cove", default="target/release/ferabido-cove")
     ap.add_argument("--gitea-image", default="gitea/gitea:1.24")
     ap.add_argument("--only", choices=["cove", "gitea"])
     ap.add_argument("--runs", type=int, default=7)
@@ -133,13 +133,13 @@ def main():
     results, cleanup = {}, []
     try:
         if a.only != "gitea":
-            p, base, token = start_cove(a.rgit_cove, work); cleanup.append(lambda: (p.send_signal(signal.SIGTERM), p.wait()))
+            p, base, token = start_cove(a.ferabido_cove, work); cleanup.append(lambda: (p.send_signal(signal.SIGTERM), p.wait()))
             mcp = Mcp(base, token)
             mcp.call("create_repository", {"name": "ref"})
             url = f"http://bench:{token}@{base[7:]}/bench/ref.git"
             git("push", "--mirror", url, cwd=a.repo, env={"HOME": work})
             repo = {"owner": "bench", "name": "ref"}
-            r = results["rgit-cove"] = {}
+            r = results["ferabido-cove"] = {}
             r["rss_after_import_kb"] = rss_kb(p.pid)
             bench_git(r, url, work, a.runs, "cove")
             r["list_directory"] = timed(lambda: mcp.call("list_directory", {"repository": repo}), a.runs)

@@ -127,7 +127,7 @@ async fn a_pending_migration_copies_the_database_first() {
     let backup = report.backup.expect("a copy before the migration");
     assert_eq!(backups(&options.backup_dir), vec![backup.clone()]);
     let name = backup.file_name().unwrap().to_str().unwrap();
-    assert!(name.starts_with("rgit-cove-"), "{name}");
+    assert!(name.starts_with("ferabido-cove-"), "{name}");
     assert!(name.ends_with(&format!("Z-before-{next:04}.db")), "{name}");
 
     // The live database has the new table and the data.
@@ -522,15 +522,15 @@ async fn a_first_start_replaces_a_leftover_scratch_file_and_ends_in_wal_mode() {
     let dir = tempfile::tempdir().unwrap();
     let options = StoreOptions::in_dir(dir.path());
     // What a first start that died before the rename leaves behind.
-    let scratch = dir.path().join("rgit-cove.db.new");
+    let scratch = dir.path().join("ferabido-cove.db.new");
     std::fs::write(&scratch, b"half written").unwrap();
-    std::fs::write(dir.path().join("rgit-cove.db.new-journal"), b"junk").unwrap();
+    std::fs::write(dir.path().join("ferabido-cove.db.new-journal"), b"junk").unwrap();
 
     let store = Store::open(options.clone()).await.unwrap();
     assert_eq!(store.migration_report().applied, embedded_versions());
     assert!(!scratch.exists());
-    assert!(!dir.path().join("rgit-cove.db.new-journal").exists());
-    assert!(!dir.path().join("rgit-cove.db.new-wal").exists());
+    assert!(!dir.path().join("ferabido-cove.db.new-journal").exists());
+    assert!(!dir.path().join("ferabido-cove.db.new-wal").exists());
     let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
         .fetch_one(store.reader())
         .await

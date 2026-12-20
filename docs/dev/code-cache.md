@@ -1,7 +1,7 @@
 # Last-commit cache (E07.6)
 
 A tree page shows, next to every entry of a directory, the commit that last changed it. One walk of the
-history answers for all entries of a directory (`rgit::Repository::last_commits`), but on a large
+history answers for all entries of a directory (`ferabido::Repository::last_commits`), but on a large
 repository it takes longer than a page may. The cache keeps the answers and finishes slow ones in a job.
 
 | Layer | Holds |
@@ -9,7 +9,7 @@ repository it takes longer than a page may. The cache keeps the answers and fini
 | `cove-git` (`last_commit.rs`) | `RepoStorage::last_commits` (the library walk with a time budget, hex ids and text names out) and `RepoStorage::dir_trees` (tree id of a directory at a commit and at its parents) |
 | `cove-store` (`last_commits.rs`, migration `0060`) | the table `last_commit_cache`: get, insert, touch, total size, eviction |
 | `cove-core` (`last_commits.rs`) | `last_commits_for_dir`, the job handler `run_job`, the policy and counters on the `Ctx` |
-| `rgit-cove` | settings `last_commits.*`, registration of the job `last_commits.fill` |
+| `ferabido-cove` | settings `last_commits.*`, registration of the job `last_commits.fill` |
 
 ## The function is internal
 

@@ -56,7 +56,7 @@ pub struct CacheHit {
 async fn url_key(ctx: &Ctx) -> Result<hmac::Key, Error> {
     let instance = sealing::instance_key(ctx).await?;
     let root = hmac::Key::new(hmac::HMAC_SHA256, &instance);
-    let derived = hmac::sign(&root, b"rgit-cove actions cache v1");
+    let derived = hmac::sign(&root, b"ferabido-cove actions cache v1");
     Ok(hmac::Key::new(hmac::HMAC_SHA256, derived.as_ref()))
 }
 

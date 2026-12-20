@@ -4,7 +4,7 @@
 //!
 //! # Rules
 //!
-//! - Administrators and `System` only (the CLI): `rgit-cove admin gitea-import <data-dir> [--dry-run]`.
+//! - Administrators and `System` only (the CLI): `ferabido-cove admin gitea-import <data-dir> [--dry-run]`.
 //! - The input is Gitea's **data directory** (`gitea.db` SQLite database, `gitea-repositories/`,
 //!   `attachments/`). A PostgreSQL or MySQL Gitea is imported after it is converted to SQLite (docs/dev/migrate.md);
 //!   the database is opened read-only and never changed. Repositories are **copied**; the source stays.

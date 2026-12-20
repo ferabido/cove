@@ -3,7 +3,7 @@
 The REST API is the third interface, after MCP and the web UI. It follows Gitea's `/api/v1` (version
 1.24.5), so that `tea`, the Gitea SDKs, Renovate and similar clients work unchanged. Like the other
 interfaces it is a thin adapter: it depends on `cove-core` (and `cove-auth-web` for the session cookie),
-runs no SQL, calls no rgit function and decides no permission. Every rule, including token scopes, lives
+runs no SQL, calls no ferabido function and decides no permission. Every rule, including token scopes, lives
 in the services; the API maps their errors to HTTP.
 
 ## Layout
@@ -224,5 +224,5 @@ exchanges in `tests/contract/repo_more.rs`.
   `undismiss_review`); the other operations already have tools (compare, sync fork, transfers, tag rules,
   auto merge, team repositories, templates).
 - **Known limits:** `generate` ignores `git_hooks`, `webhooks`,
-  `avatar`, `labels` and `protected_branch`. No gap in the rgit library was found: notes, blobs and tag
+  `avatar`, `labels` and `protected_branch`. No gap in the ferabido library was found: notes, blobs and tag
   objects are all there.

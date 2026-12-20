@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # MCP OAuth check with a headless client (E03.18).
 #
-# Starts the built `rgit-cove` on a temporary data directory with a bootstrap administrator who has a
+# Starts the built `ferabido-cove` on a temporary data directory with a bootstrap administrator who has a
 # password, then runs scripts/mcp-oauth-client.mjs against it: the TypeScript SDK's OAuth client (discovery,
 # dynamic client registration, PKCE, resource indicator, token exchange) with a scripted browser that signs
 # in and consents on the instance's real pages; then tools/list, a tools/call and the revocation of the
 # grant. Nothing in the server is special for the check: there is no test-only consent. Fails on any error.
-# Usage: scripts/mcp-oauth-check.sh [path/to/rgit-cove]
-# (default: target/debug/rgit-cove, built with cargo when missing). Needs node/npm and network access to
+# Usage: scripts/mcp-oauth-check.sh [path/to/ferabido-cove]
+# (default: target/debug/ferabido-cove, built with cargo when missing). Needs node/npm and network access to
 # the npm registry (once, for the pinned SDK).
 set -euo pipefail
 
@@ -15,9 +15,9 @@ SDK_VERSION="${SDK_VERSION:-1.32.2}" # @modelcontextprotocol/sdk, pinned; change
 cd "$(dirname "$0")/.."
 root="$PWD"
 
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 if [ ! -x "$bin" ]; then
-    cargo build -p rgit-cove
+    cargo build -p ferabido-cove
 fi
 
 work="$(mktemp -d)"

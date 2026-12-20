@@ -14,12 +14,12 @@ workspace = true
 # Test support for the tests of other crates (`RepoStorage::wait_for_cancel`); never in a release build.
 test-support = []
 
-# The only crate that depends on rgit.
+# The only crate that depends on ferabido.
 [dependencies]
-rgit.workspace = true
-rgit-server.workspace = true
-rgit-ingest.workspace = true
-rgit-porcelain.workspace = true
+ferabido.workspace = true
+ferabido-server.workspace = true
+ferabido-ingest.workspace = true
+ferabido-porcelain.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-core.workspace = true

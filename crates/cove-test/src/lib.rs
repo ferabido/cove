@@ -24,7 +24,7 @@
 //! | HTTP | [`TestServer::client`] → [`TestClient`], [`TestResponse`], CSRF in [`csrf`] |
 //! | An MCP client | [`TestServer::mcp`] → [`McpClient`] |
 //! | HTML assertions | [`Page`] |
-//! | git and rgit clients | [`GitClient::find`], [`RgitClient::find`], [`ClientEnv`] |
+//! | git and ferabido clients | [`GitClient::find`], [`FerabidoClient::find`], [`ClientEnv`] |
 //! | Repositories with history | [`RepoFixture`] |
 //! | Query budgets | [`count_queries`], [`assert_query_budget`], [`TestServer::count_queries`] |
 //! | Time, query and size budgets on reference repositories | [`budget::BudgetHarness`], [`mod@reference`] |
@@ -55,17 +55,17 @@ pub mod ssh;
 use std::future::Future;
 
 pub use clients::{
-    Client, ClientCommand, ClientEnv, ClientOutput, GitClient, RgitClient, RunningClient, git_lfs_dir,
+    Client, ClientCommand, ClientEnv, ClientOutput, FerabidoClient, GitClient, RunningClient, git_lfs_dir,
     path_with,
 };
 pub use cove_store::{QueryCounter, count_queries, propagate_query_scope};
 pub use fake_api::{Answer, FakeApi};
+pub use ferabido_cove::config::{MailSecurity, MailTransport};
 pub use fixtures::{FixtureRepo, RepoFixture};
 pub use html::Page;
 pub use http::{TestClient, TestResponse};
 pub use mcp::McpClient;
 pub use processes::ChildProcess;
-pub use rgit_cove::config::{MailSecurity, MailTransport};
 pub use runner::FakeRunner;
 pub use server::{EventLog, TestServer, TestServerBuilder};
 pub use ssh::{ClientKey, EchoExec, SshClient, SshOutput, StaticKeys};

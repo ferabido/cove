@@ -23,8 +23,8 @@ makes a newer push to the pull request cancel the run in progress.
 | `deny` | `cargo deny check licenses advisories bans sources` with `deny.toml` | GPL/AGPL/LGPL or unlisted license, advisory, banned crate, unknown source |
 | `msrv` | `cargo check --workspace` on Rust 1.94 | the code needs a newer compiler than `rust-version` |
 | `no-processes` | `scripts/check-no-processes.sh` | server code starts a program (see below) |
-| `mcp-conformance` | builds `rgit-cove`, runs `scripts/mcp-conformance.sh` and `scripts/mcp-oauth-check.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users`; the headless OAuth client fails a step of the flow |
-| `e2e` | builds `rgit-cove`, runs `scripts/e2e.sh` (Playwright, Chromium) | a browser flow of the web smoke suite fails; screenshots and traces are uploaded as the `e2e-failures` artifact |
+| `mcp-conformance` | builds `ferabido-cove`, runs `scripts/mcp-conformance.sh` and `scripts/mcp-oauth-check.sh` | the MCP inspector CLI gets an error from `tools/list` or a `tools/call` of `list_users`; the headless OAuth client fails a step of the flow |
+| `e2e` | builds `ferabido-cove`, runs `scripts/e2e.sh` (Playwright, Chromium) | a browser flow of the web smoke suite fails; screenshots and traces are uploaded as the `e2e-failures` artifact |
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1) and in the workflow, so a new Rust release
 cannot turn a run red with a new lint or deprecation; move both together and on purpose. The `msrv` job
@@ -39,7 +39,7 @@ container tests). Benchmarks never run in CI.
 
 ## The no-process check
 
-The server never starts `git`, `rgit` or any other program (CLAUDE.md). `scripts/check-no-processes.sh`
+The server never starts `git`, `ferabido` or any other program (CLAUDE.md). `scripts/check-no-processes.sh`
 scans `crates/*/src/**/*.rs` and `crates/*/build.rs` of every crate except `cove-test` for:
 `std::process::Command` and `process::Command` (also inside `use` groups), `Command::new`,
 `tokio::process`, `std::os::unix::process`, calls of `fork`, `vfork`, `exec*`, `posix_spawn*`, and the crates
@@ -47,11 +47,11 @@ scans `crates/*/src/**/*.rs` and `crates/*/build.rs` of every crate except `cove
 
 Policy:
 
-- `crates/cove-test` is not scanned: the harness may start git and rgit clients for tests.
+- `crates/cove-test` is not scanned: the harness may start git and ferabido clients for tests.
 - `crates/*/tests/` is not scanned: integration tests may use the harness clients.
 - Unit tests inside `src/` must not start programs either. A test that needs a client lives in a `tests/`
   directory or in `cove-test`.
-- If the rgit library lacks something, do not work around it with a program: open an issue of epic E02.
+- If the ferabido library lacks something, do not work around it with a program: open an issue of epic E02.
 
 Run it locally with `just no-processes` or `scripts/check-no-processes.sh`.
 
@@ -74,7 +74,7 @@ with a bootstrap administrator (`COVE_BOOTSTRAP_*`, token file), then runs the M
 (`npx @modelcontextprotocol/inspector --cli`, version pinned in the script as `INSPECTOR_VERSION`) with the
 bearer token: `--method tools/list` and `--method tools/call --tool-name list_users`. It checks the result
 and fails on any error; the server and the directory are removed at the end. It needs node and npx and runs
-locally as well: `scripts/mcp-conformance.sh` (builds `rgit-cove` when `target/debug/rgit-cove` is missing).
+locally as well: `scripts/mcp-conformance.sh` (builds `ferabido-cove` when `target/debug/ferabido-cove` is missing).
 Move the inspector version on purpose, like the toolchain.
 
 `scripts/mcp-oauth-check.sh [binary]` (E03.18) runs the same job's second step: the server starts with a
@@ -103,7 +103,7 @@ failure. Locally the tests skip with a notice when `git-lfs` is not installed.
 bootstrap administrator who has a password, registers an OAuth2 application through the REST API, and runs
 an unmodified Woodpecker server and agent in docker containers (host network, images pinned in the script
 as `WOODPECKER_VERSION`). `scripts/woodpecker-e2e.py` (standard library only) signs in to Woodpecker through
-rgit-cove with a scripted browser, activates the repository, pushes with git, waits for the pipeline the
+ferabido-cove with a scripted browser, activates the repository, pushes with git, waits for the pipeline the
 webhook started and reads the status Woodpecker reported. The pipeline sets `skip_clone`, so its step
 containers do not need to reach the server. The server runs with `COVE_WEBHOOKS_ALLOWED_HOSTS` for the
 loopback address. Needs docker, python3 and git. Everything that needs no container is a Rust test:

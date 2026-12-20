@@ -73,36 +73,39 @@ pub struct CreateTag {
     pub annotation: Option<Annotation>,
 }
 
-fn read_ref(repo: &rgit::Repository, full: &str) -> Result<Option<rgit::ObjectId>, WriteError> {
+fn read_ref(repo: &ferabido::Repository, full: &str) -> Result<Option<ferabido::ObjectId>, WriteError> {
     match repo.find_reference(full) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
+        Err(ferabido::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
         Err(e) => Err(e.into()),
     }
 }
 
-fn parse(repo: &rgit::Repository, hex: &str) -> Result<rgit::ObjectId, WriteError> {
-    rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| WriteError::InvalidInput)
+fn parse(repo: &ferabido::Repository, hex: &str) -> Result<ferabido::ObjectId, WriteError> {
+    ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| WriteError::InvalidInput)
 }
 
-fn resolve(repo: &rgit::Repository, spec: &str) -> Result<rgit::ObjectId, WriteError> {
+fn resolve(repo: &ferabido::Repository, spec: &str) -> Result<ferabido::ObjectId, WriteError> {
     rev::resolve(repo, spec).map(|r| r.commit.0).map_err(|e| match e {
         GitError::RevisionNotFound | GitError::AmbiguousRevision => WriteError::StartNotFound,
         e => WriteError::Git(e),
     })
 }
 
-fn is_lost_race(error: &rgit::Error) -> bool {
-    matches!(error, rgit::Error::Conflict { .. } | rgit::Error::Locked { .. })
+fn is_lost_race(error: &ferabido::Error) -> bool {
+    matches!(
+        error,
+        ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }
+    )
 }
 
 /// The commit a tag object or commit id leads to.
-fn peel_commit(repo: &rgit::Repository, id: rgit::ObjectId) -> Option<rgit::ObjectId> {
+fn peel_commit(repo: &ferabido::Repository, id: ferabido::ObjectId) -> Option<ferabido::ObjectId> {
     let mut id = id;
     for _ in 0..16 {
         match repo.find_object(&id).ok()?.kind {
-            rgit::ObjectKind::Commit => return Some(id),
-            rgit::ObjectKind::Tag => id = repo.find_tag(&id).ok()?.target,
+            ferabido::ObjectKind::Commit => return Some(id),
+            ferabido::ObjectKind::Tag => id = repo.find_tag(&id).ok()?.target,
             _ => return None,
         }
     }
@@ -230,7 +233,7 @@ impl RepoStorage {
     }
 }
 
-fn create_branch(repo: &rgit::Repository, request: &CreateBranch) -> Result<RefChanged, WriteError> {
+fn create_branch(repo: &ferabido::Repository, request: &CreateBranch) -> Result<RefChanged, WriteError> {
     let full = format!("refs/heads/{}", request.name);
     let commit = resolve(repo, &request.start)?;
     if read_ref(repo, &full)?.is_some() {
@@ -245,8 +248,8 @@ fn create_branch(repo: &rgit::Repository, request: &CreateBranch) -> Result<RefC
         Ok(()) => Ok(RefChanged {
             reference: full,
             old: None,
-            new: Some(ObjectId::from_rgit(commit)),
-            commit: Some(ObjectId::from_rgit(commit)),
+            new: Some(ObjectId::from_ferabido(commit)),
+            commit: Some(ObjectId::from_ferabido(commit)),
         }),
         Err(e) if is_lost_race(&e) => Err(if read_ref(repo, &full)?.is_some() {
             WriteError::BranchExists
@@ -257,7 +260,7 @@ fn create_branch(repo: &rgit::Repository, request: &CreateBranch) -> Result<RefC
     }
 }
 
-fn rename_branch(repo: &rgit::Repository, request: &RenameBranch) -> Result<RefChanged, WriteError> {
+fn rename_branch(repo: &ferabido::Repository, request: &RenameBranch) -> Result<RefChanged, WriteError> {
     let old_full = format!("refs/heads/{}", request.from);
     let new_full = format!("refs/heads/{}", request.to);
     let tip = read_ref(repo, &old_full)?.ok_or(WriteError::BranchNotFound)?;
@@ -265,7 +268,7 @@ fn rename_branch(repo: &rgit::Repository, request: &RenameBranch) -> Result<RefC
         && parse(repo, expected)? != tip
     {
         return Err(WriteError::TipChanged {
-            actual: Some(ObjectId::from_rgit(tip)),
+            actual: Some(ObjectId::from_ferabido(tip)),
         });
     }
     if read_ref(repo, &new_full)?.is_some() {
@@ -287,14 +290,14 @@ fn rename_branch(repo: &rgit::Repository, request: &RenameBranch) -> Result<RefC
             .commit()
             .and_then(|()| {
                 repo.transaction()
-                    .delete(&old_full, rgit::Expected::Value(tip))
+                    .delete(&old_full, ferabido::Expected::Value(tip))
                     .message(&message)
                     .commit()
                     .inspect_err(|_| {
                         let _ = repo
                             .transaction()
                             .symbolic("HEAD", &old_full)
-                            .delete(&new_full, rgit::Expected::Value(tip))
+                            .delete(&new_full, ferabido::Expected::Value(tip))
                             .message("branch: rename undone")
                             .commit();
                     })
@@ -302,22 +305,22 @@ fn rename_branch(repo: &rgit::Repository, request: &RenameBranch) -> Result<RefC
     } else {
         repo.transaction()
             .create(&new_full, tip)
-            .delete(&old_full, rgit::Expected::Value(tip))
+            .delete(&old_full, ferabido::Expected::Value(tip))
             .message(&message)
             .commit()
     };
     match result {
         Ok(()) => Ok(RefChanged {
             reference: new_full,
-            old: Some(ObjectId::from_rgit(tip)),
-            new: Some(ObjectId::from_rgit(tip)),
-            commit: Some(ObjectId::from_rgit(tip)),
+            old: Some(ObjectId::from_ferabido(tip)),
+            new: Some(ObjectId::from_ferabido(tip)),
+            commit: Some(ObjectId::from_ferabido(tip)),
         }),
         Err(e) if is_lost_race(&e) => {
             let now = read_ref(repo, &old_full)?;
             if now != Some(tip) {
                 Err(WriteError::TipChanged {
-                    actual: now.map(ObjectId::from_rgit),
+                    actual: now.map(ObjectId::from_ferabido),
                 })
             } else if read_ref(repo, &new_full)?.is_some() {
                 Err(WriteError::BranchExists)
@@ -330,7 +333,11 @@ fn rename_branch(repo: &rgit::Repository, request: &RenameBranch) -> Result<RefC
 }
 
 /// Deletes a branch (`branch`) or a tag.
-fn delete_ref(repo: &rgit::Repository, request: &DeleteRef, branch: bool) -> Result<RefChanged, WriteError> {
+fn delete_ref(
+    repo: &ferabido::Repository,
+    request: &DeleteRef,
+    branch: bool,
+) -> Result<RefChanged, WriteError> {
     let full = if branch {
         format!("refs/heads/{}", request.name)
     } else {
@@ -348,7 +355,7 @@ fn delete_ref(repo: &rgit::Repository, request: &DeleteRef, branch: bool) -> Res
         && parse(repo, expected)? != held
     {
         return Err(WriteError::TipChanged {
-            actual: Some(ObjectId::from_rgit(held)),
+            actual: Some(ObjectId::from_ferabido(held)),
         });
     }
     if branch
@@ -361,15 +368,15 @@ fn delete_ref(repo: &rgit::Repository, request: &DeleteRef, branch: bool) -> Res
     }
     match repo
         .transaction()
-        .delete(&full, rgit::Expected::Value(held))
+        .delete(&full, ferabido::Expected::Value(held))
         .message(if branch { "branch: deleted" } else { "tag: deleted" })
         .commit()
     {
         Ok(()) => Ok(RefChanged {
             reference: full,
-            old: Some(ObjectId::from_rgit(held)),
+            old: Some(ObjectId::from_ferabido(held)),
             new: None,
-            commit: peel_commit(repo, held).map(ObjectId::from_rgit),
+            commit: peel_commit(repo, held).map(ObjectId::from_ferabido),
         }),
         Err(e) if is_lost_race(&e) => {
             let now = read_ref(repo, &full)?;
@@ -377,7 +384,7 @@ fn delete_ref(repo: &rgit::Repository, request: &DeleteRef, branch: bool) -> Res
                 Err(missing())
             } else {
                 Err(WriteError::TipChanged {
-                    actual: now.map(ObjectId::from_rgit),
+                    actual: now.map(ObjectId::from_ferabido),
                 })
             }
         }
@@ -385,7 +392,7 @@ fn delete_ref(repo: &rgit::Repository, request: &DeleteRef, branch: bool) -> Res
     }
 }
 
-fn create_tag(repo: &rgit::Repository, request: &CreateTag) -> Result<RefChanged, WriteError> {
+fn create_tag(repo: &ferabido::Repository, request: &CreateTag) -> Result<RefChanged, WriteError> {
     let full = format!("refs/tags/{}", request.name);
     let commit = resolve(repo, &request.target)?;
     if read_ref(repo, &full)?.is_some() {
@@ -415,7 +422,7 @@ fn create_tag(repo: &rgit::Repository, request: &CreateTag) -> Result<RefChanged
                 return Err(WriteError::InvalidInput);
             }
             // The tagger is the committer of a handle that carries the identity in its environment.
-            let tagger = rgit::OpenOptions::isolated()
+            let tagger = ferabido::OpenOptions::isolated()
                 .env_var("GIT_COMMITTER_NAME", &note.tagger.name)
                 .env_var("GIT_COMMITTER_EMAIL", &note.tagger.email)
                 .env_var(
@@ -432,10 +439,10 @@ fn create_tag(repo: &rgit::Repository, request: &CreateTag) -> Result<RefChanged
             match tagger.create_tag(
                 &request.name,
                 commit.to_hex(),
-                rgit::TagOptions::new().message(note.message.as_str()),
+                ferabido::TagOptions::new().message(note.message.as_str()),
             ) {
                 Ok(id) => id,
-                Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+                Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
                     return Err(if read_ref(repo, &full)?.is_some() {
                         WriteError::TagExists
                     } else {
@@ -443,9 +450,9 @@ fn create_tag(repo: &rgit::Repository, request: &CreateTag) -> Result<RefChanged
                     });
                 }
                 Err(
-                    rgit::Error::Config { .. }
-                    | rgit::Error::InvalidArgument { .. }
-                    | rgit::Error::NoName { .. },
+                    ferabido::Error::Config { .. }
+                    | ferabido::Error::InvalidArgument { .. }
+                    | ferabido::Error::NoName { .. },
                 ) => {
                     return Err(WriteError::InvalidInput);
                 }
@@ -456,7 +463,7 @@ fn create_tag(repo: &rgit::Repository, request: &CreateTag) -> Result<RefChanged
     Ok(RefChanged {
         reference: full,
         old: None,
-        new: Some(ObjectId::from_rgit(held)),
-        commit: Some(ObjectId::from_rgit(commit)),
+        new: Some(ObjectId::from_ferabido(held)),
+        commit: Some(ObjectId::from_ferabido(commit)),
     })
 }

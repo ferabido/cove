@@ -88,7 +88,7 @@ const RANDOM_BYTES: usize = 32;
 /// Characters of their base64url form.
 const VALUE_LEN: usize = 43;
 /// The label in front of a value when a CSRF token is derived from it.
-const CSRF_LABEL: &[u8] = b"rgit-cove csrf v1\0";
+const CSRF_LABEL: &[u8] = b"ferabido-cove csrf v1\0";
 
 /// The value of a session, as set in the browser's cookie. `Debug` prints `SessionSecret(***)`; it has no
 /// `Display`, `Serialize` or `Deserialize`.

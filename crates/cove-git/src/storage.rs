@@ -5,7 +5,7 @@
 //! (live repositories, by id, see [`repo_path`]) and `trash/` (deleted ones until a job empties it).
 //! Every operation takes a repository id, never a path: no user input reaches the file system. The
 //! operations run through the [`GitExecutor`] (bounded blocking pool, deadline, cancellation) and take
-//! and return types of this crate only; callers never see an `rgit` type.
+//! and return types of this crate only; callers never see an `ferabido` type.
 //!
 //! A trash entry is named `<unix milliseconds of the deletion>-<id>.git`, so [`RepoStorage::purge_trash`]
 //! needs nothing but the directory to know what may go.
@@ -29,16 +29,16 @@ pub enum ObjectFormat {
 }
 
 impl ObjectFormat {
-    fn to_rgit(self) -> rgit::HashKind {
+    fn to_ferabido(self) -> ferabido::HashKind {
         match self {
-            ObjectFormat::Sha1 => rgit::HashKind::Sha1,
-            ObjectFormat::Sha256 => rgit::HashKind::Sha256,
+            ObjectFormat::Sha1 => ferabido::HashKind::Sha1,
+            ObjectFormat::Sha256 => ferabido::HashKind::Sha256,
         }
     }
 
-    pub(crate) fn from_rgit(kind: rgit::HashKind) -> ObjectFormat {
+    pub(crate) fn from_ferabido(kind: ferabido::HashKind) -> ObjectFormat {
         match kind {
-            rgit::HashKind::Sha256 => ObjectFormat::Sha256,
+            ferabido::HashKind::Sha256 => ObjectFormat::Sha256,
             _ => ObjectFormat::Sha1,
         }
     }
@@ -223,7 +223,7 @@ impl RepoStorage {
             body,
             gzip,
         } = request;
-        let protocol = rgit::serve::Protocol::from_git_protocol(git_protocol.as_deref());
+        let protocol = ferabido::serve::Protocol::from_git_protocol(git_protocol.as_deref());
         self.git
             .lane()
             .serve(
@@ -234,17 +234,17 @@ impl RepoStorage {
                 gzip,
                 move |input, output, cancel| {
                     let repo = cache.get(key, &path)?;
-                    let mut options = rgit::serve::UploadPackOptions::default();
+                    let mut options = ferabido::serve::UploadPackOptions::default();
                     options.protocol = protocol;
                     // Over SSH the library's defaults are right: stateful, advertisement included.
                     options.stateless_rpc = kind != crate::serve::UploadKind::Stateful;
                     if kind == crate::serve::UploadKind::Advertise {
                         options.advertise_refs = true;
-                        if protocol != rgit::serve::Protocol::V2 {
+                        if protocol != ferabido::serve::Protocol::V2 {
                             output.write_all(crate::serve::SERVICE_HEADER)?;
                         }
                     }
-                    rgit::serve::upload_pack(&repo, &options, input, output, cancel)?;
+                    ferabido::serve::upload_pack(&repo, &options, input, output, cancel)?;
                     Ok(())
                 },
             )
@@ -276,7 +276,7 @@ impl RepoStorage {
             body,
             gzip,
         } = request;
-        let protocol = rgit::serve::Protocol::from_git_protocol(git_protocol.as_deref());
+        let protocol = ferabido::serve::Protocol::from_git_protocol(git_protocol.as_deref());
         // A little more than the pack may carry (the commands, the push options): the library's own limit
         // answers first, with a message the client can read.
         let max_body = match self.git.max_push_bytes() {
@@ -294,7 +294,7 @@ impl RepoStorage {
                 max_body,
                 move |input, output, cancel| {
                     let repo = cache.get(key, &path)?;
-                    let mut options = rgit::serve::ReceivePackOptions::default();
+                    let mut options = ferabido::serve::ReceivePackOptions::default();
                     options.protocol = protocol;
                     // Over SSH the library's defaults are right: stateful, advertisement included.
                     options.stateless_rpc = kind != crate::serve::UploadKind::Stateful;
@@ -306,7 +306,7 @@ impl RepoStorage {
                         hooks,
                         repo: Arc::clone(&repo),
                     };
-                    rgit::serve::receive_pack(&repo, &options, &adapter, input, output, cancel)?;
+                    ferabido::serve::receive_pack(&repo, &options, &adapter, input, output, cancel)?;
                     Ok(())
                 },
             )
@@ -344,13 +344,13 @@ impl RepoStorage {
                         "moved a leftover directory to the trash"
                     );
                 }
-                let init = rgit::InitOptions::new()
+                let init = ferabido::InitOptions::new()
                     .bare(true)
                     .initial_branch(&options.default_branch)
-                    .object_format(options.object_format.to_rgit())
-                    .ref_format(rgit::RefFormat::Files)
-                    .open_options(rgit::OpenOptions::isolated());
-                rgit::Repository::init(&path, init).map_err(|e| GitError::Init(e.to_string()))?;
+                    .object_format(options.object_format.to_ferabido())
+                    .ref_format(ferabido::RefFormat::Files)
+                    .open_options(ferabido::OpenOptions::isolated());
+                ferabido::Repository::init(&path, init).map_err(|e| GitError::Init(e.to_string()))?;
                 Ok(())
             })
             .await
@@ -392,7 +392,7 @@ impl RepoStorage {
             .with_repo(key, self.path(key), "facts", deadline, |repo, _cancel| {
                 let head = repo.head()?;
                 let head_branch = head.shorthand().map(|name| name.to_string());
-                let head_unborn = matches!(head, rgit::Head::Branch { id: None, .. });
+                let head_unborn = matches!(head, ferabido::Head::Branch { id: None, .. });
                 let empty = repo.references("refs/")?.next().is_none();
                 let counts = repo.count_objects()?;
                 Ok(RepoFacts {
@@ -400,7 +400,7 @@ impl RepoStorage {
                     head_branch,
                     head_unborn,
                     size_bytes: counts.loose_size.saturating_add(counts.pack_size),
-                    object_format: ObjectFormat::from_rgit(repo.object_format()),
+                    object_format: ObjectFormat::from_ferabido(repo.object_format()),
                 })
             })
             .await
@@ -432,7 +432,7 @@ impl RepoStorage {
                     let branch = head.shorthand().map(|name| name.to_string());
                     let tip = match repo.rev_parse("HEAD") {
                         Ok(id) => id,
-                        Err(rgit::Error::RevisionNotFound { .. }) => {
+                        Err(ferabido::Error::RevisionNotFound { .. }) => {
                             return Ok(DefaultBranchFiles {
                                 branch,
                                 files: Vec::new(),
@@ -467,7 +467,7 @@ impl RepoStorage {
                             continue;
                         }
                         let tree = repo.find_tree(&entry.id)?;
-                        let mut names: Vec<(String, rgit::ObjectId)> = tree
+                        let mut names: Vec<(String, ferabido::ObjectId)> = tree
                             .iter()
                             .filter(|e| e.mode.is_file())
                             .map(|e| {
@@ -519,7 +519,7 @@ impl RepoStorage {
                 "set_default_branch",
                 deadline,
                 move |repo, _cancel| {
-                    let reference = |e: rgit::Error| GitError::Reference(e.to_string());
+                    let reference = |e: ferabido::Error| GitError::Reference(e.to_string());
                     let has_references = repo.references("refs/")?.next().is_some();
                     if has_references && repo.find_reference(&name).map_err(reference)?.is_none() {
                         return Err(GitError::NoSuchBranch);
@@ -702,7 +702,11 @@ pub(crate) fn move_to_trash(
 }
 
 /// The entry at `path` (`/`-separated, no empty parts) below `root`.
-fn walk(repo: &rgit::Repository, root: &rgit::Tree, path: &str) -> Result<Option<OwnedEntry>, GitError> {
+fn walk(
+    repo: &ferabido::Repository,
+    root: &ferabido::Tree,
+    path: &str,
+) -> Result<Option<OwnedEntry>, GitError> {
     let mut parts = path.split('/').peekable();
     let mut tree = root.clone();
     while let Some(part) = parts.next() {
@@ -725,12 +729,16 @@ fn walk(repo: &rgit::Repository, root: &rgit::Tree, path: &str) -> Result<Option
 }
 
 struct OwnedEntry {
-    mode: rgit::EntryMode,
-    id: rgit::ObjectId,
+    mode: ferabido::EntryMode,
+    id: ferabido::ObjectId,
 }
 
 /// The content of a blob, or `None` when it is larger than `max` bytes.
-fn read_blob(repo: &rgit::Repository, id: &rgit::ObjectId, max: u64) -> Result<Option<Vec<u8>>, GitError> {
+fn read_blob(
+    repo: &ferabido::Repository,
+    id: &ferabido::ObjectId,
+    max: u64,
+) -> Result<Option<Vec<u8>>, GitError> {
     let mut reader = repo.blob_reader(id)?;
     if reader.size() > max {
         return Ok(None);

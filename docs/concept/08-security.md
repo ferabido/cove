@@ -27,7 +27,7 @@ in M49.
 
 ## Local administration
 
-`rgit-cove admin ...` (users, access tokens) acts as `Actor::System`, like `gitea admin`: the operating
+`ferabido-cove admin ...` (users, access tokens) acts as `Actor::System`, like `gitea admin`: the operating
 system user who can open the data directory owns the instance anyway (its database, keys and
 repositories). On a stopped instance the command opens the data directory itself, taking the instance
 lock. On a running one it sends the operation over the control socket `<data>/control.sock`, which the
@@ -37,17 +37,17 @@ server creates at start and removes at shutdown:
 - the server accepts a connection only when the peer's uid (its socket credentials) equals the owner of
   the socket file, that is the user the server runs as;
 - the protocol is a closed set of admin operations, one JSON request and one JSON answer per line,
-  versioned (`crates/rgit-cove/src/control.rs`), not a generic call interface;
+  versioned (`crates/ferabido-cove/src/control.rs`), not a generic call interface;
 - passwords are never command line arguments (`--password-file`, `--password-stdin`, or generated and
   printed once); token values are printed once.
 
-`rgit-cove mcp --local` (E03.6) gives the same operating system user an MCP session as `Actor::System`.
+`ferabido-cove mcp --local` (E03.6) gives the same operating system user an MCP session as `Actor::System`.
 On a running instance the request `{"v":1,"op":"mcp_session"}` turns a control socket connection into
 that session: the server answers once and then carries MCP's stdio framing on the connection until either
 side closes it. This is a session of the instance's MCP server with its closed set of tools, not a
 generic call interface, and the trust model is unchanged: whoever can reach the socket (or open the data
 directory, on a stopped instance) is the administrator, because that user owns the database, the keys
-and the repositories anyway. The stdio bridge `rgit-cove mcp --url` is no local administration: it acts
+and the repositories anyway. The stdio bridge `ferabido-cove mcp --url` is no local administration: it acts
 with an access token read from a file (never an argument or a `COVE_*` variable), sends it only to the
 given URL (no redirects) and warns when it would travel unencrypted to another machine.
 

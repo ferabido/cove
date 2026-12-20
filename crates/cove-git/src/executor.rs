@@ -2,7 +2,7 @@
 //!
 //! A call waits for a permit of a semaphore (the bound on library calls in flight), then runs on
 //! tokio's blocking pool. Its [`Deadline`] covers both: the wait for a permit and the run. When the
-//! deadline passes, the call's [`rgit::Cancel`] token is cancelled and the caller gets
+//! deadline passes, the call's [`ferabido::Cancel`] token is cancelled and the caller gets
 //! [`GitError::DeadlineExceeded`] at once; the library call stops at its next check and only then gives
 //! its permit back, so the bound holds for the work really running. Dropping the call's future (the
 //! client went away) cancels the token too.
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use rgit::Cancel;
+use ferabido::Cancel;
 use tokio::sync::{Semaphore, TryAcquireError};
 use tokio::time::Instant;
 use tracing::Instrument;
@@ -163,7 +163,7 @@ pub struct ExecutorStats {
 /// Runs library calls on tokio's blocking pool, bounded, with deadlines, on cached repository handles.
 ///
 /// Cheap to clone; clones share the permits, the cache and the counters. Create one per instance. Its
-/// calls (`with_repo`, `run`) take closures over `rgit` types and are private to this crate; the forge
+/// calls (`with_repo`, `run`) take closures over `ferabido` types and are private to this crate; the forge
 /// uses the typed operations of [`RepoStorage`](crate::RepoStorage), which run on it.
 ///
 /// ```no_run
@@ -237,7 +237,7 @@ impl GitExecutor {
     /// Runs `job` on the blocking pool with the handle of repository `key` at `path` (opened isolated on
     /// the first call and cached). `op` names the operation in the tracing span (`"log"`, `"head"`).
     ///
-    /// The job gets the call's [`rgit::Cancel`] token and must hand it to every long library call
+    /// The job gets the call's [`ferabido::Cancel`] token and must hand it to every long library call
     /// (`LogOptions::cancel`, ...), so the deadline can stop it.
     ///
     /// # Errors
@@ -256,7 +256,7 @@ impl GitExecutor {
         job: F,
     ) -> Result<T, GitError>
     where
-        F: FnOnce(&rgit::Repository, &Cancel) -> Result<T, GitError> + Send + 'static,
+        F: FnOnce(&ferabido::Repository, &Cancel) -> Result<T, GitError> + Send + 'static,
         T: Send + 'static,
     {
         let key = key.into();

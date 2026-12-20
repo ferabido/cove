@@ -46,7 +46,7 @@ pub enum StoreError {
     /// The database was migrated by a newer binary: it contains migrations this binary does not know.
     #[error(
         "the database has schema version {applied}, newer than this binary knows ({known}); \
-         start a newer rgit-cove"
+         start a newer ferabido-cove"
     )]
     NewerSchema {
         /// The newest migration applied to the database.

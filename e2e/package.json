@@ -1,8 +1,8 @@
 {
-  "name": "rgit-cove-e2e",
+  "name": "ferabido-cove-e2e",
   "private": true,
   "version": "0.0.0",
-  "description": "End-to-end smoke suite of rgit-cove (CI and scripts/e2e.sh only; never part of the Rust build)",
+  "description": "End-to-end smoke suite of ferabido-cove (CI and scripts/e2e.sh only; never part of the Rust build)",
   "scripts": {
     "test": "playwright test"
   },

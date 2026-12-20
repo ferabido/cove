@@ -9,7 +9,7 @@ build` is the whole build: no Node.js, no bundler.
 
 | Path | Content |
 |---|---|
-| `src/lib.rs` | `router(ctx)`: all routes plus the security headers; `rgit-cove` merges it at `/` |
+| `src/lib.rs` | `router(ctx)`: all routes plus the security headers; `ferabido-cove` merges it at `/` |
 | `src/pages/<area>.rs` | Template structs and handlers of one area, and its `routes()` |
 | `src/render.rs` | `render(&template)`: HTML response (`no-cache`), 500 on a template error |
 | `src/i18n.rs`, `locales/*.toml` | Message catalogues (en, de with the forms formal and informal), locale of the request, plurals, dates, error texts |
@@ -32,7 +32,7 @@ build` is the whole build: no Node.js, no bundler.
 - **No inline script or style.** The content security policy forbids both; the only inline script is the
   import map, allowed by its hash. Use classes, `data-*` attributes and modules.
 - **State in the URL**: filters, sorting, pages, tabs.
-- **Switchable.** `interfaces.web = false` serves no web route; building `rgit-cove` with
+- **Switchable.** `interfaces.web = false` serves no web route; building `ferabido-cove` with
   `--no-default-features` leaves the crate out entirely.
 
 ## Adding a page

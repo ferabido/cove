@@ -37,7 +37,7 @@ means that state per process is correct as it is. Names are the types in the cod
 | LFS action tokens | `lfs::tokens::TokenTable` | A token issued by A is unknown to B: the batch answer comes from A, the upload may land on B and fail with 401 | **sticky** routing by repository, or tokens in the database (planned) |
 | MCP HTTP sessions (`Mcp-Session-Id`), client info, log level | `cove-mcp::{http,session}` | A session id is known to the process that made it | **sticky** (by `Mcp-Session-Id`) |
 | Rate limiters (`ratelimit`), sign-in and registration throttles (`sessions::throttle`), SSH connection limits, mail throttle | `Ctx`, `cove-transport::ssh::limits` | Counts are per process, so the effective limit is N times the setting | local (documented: divide the limits by N) |
-| Repository handle cache | `cove-git::cache::RepoCache` (LRU) | A handle keeps packs mapped; objects written by another process arrive as new packs or loose objects. Whether the library rescans on a miss is to be tested against rgit before running two writers | local, **to verify** with rgit |
+| Repository handle cache | `cove-git::cache::RepoCache` (LRU) | A handle keeps packs mapped; objects written by another process arrive as new packs or loose objects. Whether the library rescans on a miss is to be tested against ferabido before running two writers | local, **to verify** with ferabido |
 | Last-commit cache | `last_commit_cache` (database) and counters | Rows are shared; counters are per process | shared (database) |
 | Archive cache `<data>/cache/archives`, in-flight locks | `archives::` | Files are content addressed by commit and format; two processes may build the same archive once each. The lock is per process | local (benign duplication); shared if the cache directory is shared |
 | Attachment gate | `attachments::Files::gate` (`RwLock`) | **Not safe:** an upload holds it shared, the orphan cleanup exclusive. Process A's cleanup does not exclude process B's upload that just stored an object whose row is not yet written | **shared** needed: a database advisory lock (planned); until then run the cleanup job on one process only |
@@ -60,7 +60,7 @@ is the `InvalidationRelay` trait:
 - `LocalHub`: in-process, for tests of the logic (no server needed).
 - `cove_store::pg::relay::PgRelay` (feature `postgres`): `NOTIFY`/`LISTEN` on a channel per schema; a
   process does not hear itself; a lost listening connection is replaced and delivers `all`, because
-  notifications may have been missed. `rgit_cove::database::PgInvalidationRelay` adapts it to the trait.
+  notifications may have been missed. `ferabido_cove::database::PgInvalidationRelay` adapts it to the trait.
 
 Covered cases (changed in one process, seen in the other without a restart): the instance settings, the
 registration policy, the instance name and the public URL (a URL from the configuration is not replaced

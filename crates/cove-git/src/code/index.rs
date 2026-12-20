@@ -105,19 +105,19 @@ impl RepoStorage {
     }
 }
 
-fn flag(value: rgit::AttrValue<'_>) -> Option<bool> {
+fn flag(value: ferabido::AttrValue<'_>) -> Option<bool> {
     match value {
-        rgit::AttrValue::Unspecified => None,
-        rgit::AttrValue::Unset => Some(false),
-        rgit::AttrValue::Set => Some(true),
-        rgit::AttrValue::Value(v) => Some(!v.eq_ignore_ascii_case(b"false")),
+        ferabido::AttrValue::Unspecified => None,
+        ferabido::AttrValue::Unset => Some(false),
+        ferabido::AttrValue::Set => Some(true),
+        ferabido::AttrValue::Value(v) => Some(!v.eq_ignore_ascii_case(b"false")),
     }
 }
 
 struct Walk<'a, 'r> {
-    repo: &'r rgit::Repository,
-    cancel: &'a rgit::Cancel,
-    checker: rgit::AttributeChecker<'r>,
+    repo: &'r ferabido::Repository,
+    cancel: &'a ferabido::Cancel,
+    checker: ferabido::AttributeChecker<'r>,
     request: &'a IndexFiles,
     files: Vec<IndexedFile>,
     visited: usize,
@@ -131,7 +131,7 @@ impl Walk<'_, '_> {
         self.truncated = true;
     }
 
-    fn tree(&mut self, id: &rgit::ObjectId, prefix: &str, depth: usize) -> Result<(), GitError> {
+    fn tree(&mut self, id: &ferabido::ObjectId, prefix: &str, depth: usize) -> Result<(), GitError> {
         let tree = self.repo.find_tree(id)?;
         for entry in tree.iter() {
             if self.truncated {
@@ -185,7 +185,7 @@ impl Walk<'_, '_> {
         }
     }
 
-    fn file(&mut self, id: &rgit::ObjectId, path: String) -> Result<(), GitError> {
+    fn file(&mut self, id: &ferabido::ObjectId, path: String) -> Result<(), GitError> {
         let mut reader = self.repo.blob_reader(id)?;
         let size = reader.size();
         if size > self.request.max_file_bytes || size == 0 || self.left_out(&path) {
@@ -200,7 +200,7 @@ impl Walk<'_, '_> {
             self.stop();
             return Ok(());
         }
-        let blob_id = ObjectId::from_rgit(*id).to_hex();
+        let blob_id = ObjectId::from_ferabido(*id).to_hex();
         if self
             .request
             .known
@@ -239,9 +239,13 @@ impl Walk<'_, '_> {
     }
 }
 
-fn scan(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &IndexFiles) -> Result<IndexScan, GitError> {
+fn scan(
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    request: &IndexFiles,
+) -> Result<IndexScan, GitError> {
     let revision = rev::resolve(repo, &request.rev)?;
-    let checker = repo.attribute_checker(ATTRIBUTES, rgit::AttributeSource::Tree(revision.commit.0))?;
+    let checker = repo.attribute_checker(ATTRIBUTES, ferabido::AttributeSource::Tree(revision.commit.0))?;
     let mut walk = Walk {
         repo,
         cancel,

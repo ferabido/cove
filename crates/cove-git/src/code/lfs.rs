@@ -60,8 +60,8 @@ impl RepoStorage {
 }
 
 struct Walk<'a> {
-    repo: &'a rgit::Repository,
-    cancel: &'a rgit::Cancel,
+    repo: &'a ferabido::Repository,
+    cancel: &'a ferabido::Cancel,
     trees: HashSet<String>,
     blobs: HashSet<String>,
     found: BTreeSet<(String, u64)>,
@@ -71,7 +71,7 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn tree(&mut self, id: &rgit::ObjectId, depth: usize) -> Result<(), GitError> {
+    fn tree(&mut self, id: &ferabido::ObjectId, depth: usize) -> Result<(), GitError> {
         if !self.trees.insert(id.to_hex()) {
             return Ok(());
         }
@@ -113,8 +113,8 @@ impl Walk<'_> {
 }
 
 fn scan(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &LfsPointers,
 ) -> Result<PointerScan, GitError> {
     let mut walk = Walk {
@@ -135,7 +135,7 @@ fn scan(
     }
     let mut commits = 0usize;
     if !names.is_empty() {
-        let mut options = rgit::LogOptions::new().cancel(cancel.clone());
+        let mut options = ferabido::LogOptions::new().cancel(cancel.clone());
         for name in &names {
             options = options.rev(name.clone());
         }

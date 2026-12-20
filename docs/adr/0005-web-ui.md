@@ -8,7 +8,7 @@ The web UI is the second interface ([ADR 0003](0003-functions-first-mcp-first.md
 should feel more modern than Gitea's and be very fast, and the project should stay easy to build.
 
 Gitea itself is rendered on the server (Go templates) with JavaScript on top: Fomantic UI, remains of
-jQuery, single Vue components and htmx. It needs Node.js to build. rgit-cove keeps that basic architecture
+jQuery, single Vue components and htmx. It needs Node.js to build. ferabido-cove keeps that basic architecture
 and drops the heavy toolchain.
 
 ## Decision

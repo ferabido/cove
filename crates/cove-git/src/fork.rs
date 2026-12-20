@@ -9,7 +9,7 @@
 //! needs to leave out what the pool holds.
 //!
 //! Objects between repositories move through the library's transfer code over an **in-process
-//! connector** (`rgit::Connector`): the source repository is served by `rgit::serve::upload_pack` on a
+//! connector** (`ferabido::Connector`): the source repository is served by `ferabido::serve::upload_pack` on a
 //! thread connected through a bounded in-memory pipe. No child process is started; local paths and
 //! `file://` URLs would start `git-upload-pack`.
 
@@ -83,36 +83,36 @@ impl Write for PipeWriter {
 /// Serves the repository at `path` (whatever URL is asked for) on a thread of this process.
 struct LocalServer {
     path: PathBuf,
-    cancel: rgit::Cancel,
+    cancel: ferabido::Cancel,
 }
 
-impl rgit::Connector for LocalServer {
-    fn connect(&self, request: &rgit::ConnectRequest) -> io::Result<rgit::Streams> {
-        if request.service != rgit::RemoteService::UploadPack {
+impl ferabido::Connector for LocalServer {
+    fn connect(&self, request: &ferabido::ConnectRequest) -> io::Result<ferabido::Streams> {
+        if request.service != ferabido::RemoteService::UploadPack {
             return Err(io::Error::other("only fetching is served"));
         }
-        let repo = rgit::OpenOptions::isolated()
+        let repo = ferabido::OpenOptions::isolated()
             .open(&self.path)
             .map_err(io::Error::other)?;
-        let protocol = rgit::serve::Protocol::from_git_protocol(request.git_protocol.as_deref());
+        let protocol = ferabido::serve::Protocol::from_git_protocol(request.git_protocol.as_deref());
         let cancel = self.cancel.clone();
         let (client_in, server_out) = pipe();
         let (server_in, client_out) = pipe();
         std::thread::Builder::new()
             .name("cove-local-upload-pack".to_owned())
             .spawn(move || {
-                let mut options = rgit::serve::UploadPackOptions::default();
+                let mut options = ferabido::serve::UploadPackOptions::default();
                 options.protocol = protocol;
                 // The client hanging up early ends the call with an error nobody is waiting for.
-                let _ = rgit::serve::upload_pack(&repo, &options, server_in, server_out, &cancel);
+                let _ = ferabido::serve::upload_pack(&repo, &options, server_in, server_out, &cancel);
             })?;
-        Ok(rgit::Streams::new(client_in, client_out))
+        Ok(ferabido::Streams::new(client_in, client_out))
     }
 }
 
-fn fetch_options(source: &Path, cancel: &rgit::Cancel) -> rgit::FetchOptions {
-    rgit::FetchOptions::new()
-        .tags(rgit::TagFetch::None)
+fn fetch_options(source: &Path, cancel: &ferabido::Cancel) -> ferabido::FetchOptions {
+    ferabido::FetchOptions::new()
+        .tags(ferabido::TagFetch::None)
         .write_fetch_head(false)
         .cancel(cancel.clone())
         .connector(Arc::new(LocalServer {
@@ -124,9 +124,9 @@ fn fetch_options(source: &Path, cancel: &rgit::Cancel) -> rgit::FetchOptions {
 /// Fetches `refspecs` of the repository at `source` into `repo` in-process. A refused reference or a
 /// reference the source lacks is an error.
 fn fetch_from(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     source: &Path,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
     refspecs: &[String],
 ) -> Result<(), GitError> {
     let mut options = fetch_options(source, cancel);
@@ -147,10 +147,10 @@ fn fetch_from(
     Ok(())
 }
 
-fn read_branch(repo: &rgit::Repository, branch: &str) -> Result<Option<rgit::ObjectId>, GitError> {
+fn read_branch(repo: &ferabido::Repository, branch: &str) -> Result<Option<ferabido::ObjectId>, GitError> {
     match repo.find_reference(format!("refs/heads/{branch}")) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Ok(None),
+        Err(ferabido::Error::InvalidRefName { .. }) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
@@ -212,7 +212,7 @@ impl RepoStorage {
                 if path.symlink_metadata().is_err() {
                     return Ok(0);
                 }
-                let repo = rgit::OpenOptions::isolated().open(&path)?;
+                let repo = ferabido::OpenOptions::isolated().open(&path)?;
                 let counts = repo.count_objects()?;
                 Ok(counts.loose_size.saturating_add(counts.pack_size))
             })
@@ -330,7 +330,9 @@ impl RepoStorage {
                 self.path(target),
                 "import_branch",
                 deadline,
-                move |repo, cancel| Ok(import(repo, &source_path, &branch, cancel)?.map(ObjectId::from_rgit)),
+                move |repo, cancel| {
+                    Ok(import(repo, &source_path, &branch, cancel)?.map(ObjectId::from_ferabido))
+                },
             )
             .await
     }
@@ -368,24 +370,24 @@ impl RepoStorage {
                     let full = format!("refs/heads/{branch}");
                     let Some(ours) = ours else {
                         repo.transaction()
-                            .update(&full, theirs, rgit::Expected::Absent)
+                            .update(&full, theirs, ferabido::Expected::Absent)
                             .message("sync fork: branch created")
                             .commit()
                             .map_err(|e| GitError::Reference(e.to_string()))?;
                         let commits = repo.count_commits(
-                            &rgit::CommitRange::new().include(theirs.to_hex()),
+                            &ferabido::CommitRange::new().include(theirs.to_hex()),
                             &[] as &[String],
                             Some(cancel),
                         )?;
                         return Ok(FastForward::Moved {
                             old: None,
-                            new: ObjectId::from_rgit(theirs),
+                            new: ObjectId::from_ferabido(theirs),
                             commits,
                         });
                     };
                     if ours == theirs || repo.is_ancestor(&theirs, &ours)? {
                         return Ok(FastForward::UpToDate {
-                            tip: ObjectId::from_rgit(ours),
+                            tip: ObjectId::from_ferabido(ours),
                         });
                     }
                     let d = repo.ahead_behind(ours.to_hex(), theirs.to_hex(), Some(cancel))?;
@@ -396,13 +398,13 @@ impl RepoStorage {
                         });
                     }
                     repo.transaction()
-                        .update(&full, theirs, rgit::Expected::Value(ours))
+                        .update(&full, theirs, ferabido::Expected::Value(ours))
                         .message("sync fork: fast-forward")
                         .commit()
                         .map_err(|e| GitError::Reference(e.to_string()))?;
                     Ok(FastForward::Moved {
-                        old: Some(ObjectId::from_rgit(ours)),
-                        new: ObjectId::from_rgit(theirs),
+                        old: Some(ObjectId::from_ferabido(ours)),
+                        new: ObjectId::from_ferabido(theirs),
                         commits: d.behind,
                     })
                 },
@@ -412,22 +414,24 @@ impl RepoStorage {
 }
 
 /// Fetches the tips of `source` into the pool at `pool`, creating it when it is not there.
-fn take_in(pool: &Path, source: &Path, tag: i64, cancel: &rgit::Cancel) -> Result<(), GitError> {
-    let from = rgit::OpenOptions::isolated().open(source).map_err(|e| match e {
-        rgit::Error::NotARepository { .. } => GitError::NotFound,
-        e => GitError::Open(e.to_string()),
-    })?;
+fn take_in(pool: &Path, source: &Path, tag: i64, cancel: &ferabido::Cancel) -> Result<(), GitError> {
+    let from = ferabido::OpenOptions::isolated()
+        .open(source)
+        .map_err(|e| match e {
+            ferabido::Error::NotARepository { .. } => GitError::NotFound,
+            e => GitError::Open(e.to_string()),
+        })?;
     let pool_repo = if pool.symlink_metadata().is_ok() {
-        rgit::OpenOptions::isolated()
+        ferabido::OpenOptions::isolated()
             .open(pool)
             .map_err(|e| GitError::Open(e.to_string()))?
     } else {
-        let init = rgit::InitOptions::new()
+        let init = ferabido::InitOptions::new()
             .bare(true)
             .object_format(from.object_format())
-            .ref_format(rgit::RefFormat::Files)
-            .open_options(rgit::OpenOptions::isolated());
-        rgit::Repository::init(pool, init).map_err(|e| GitError::Init(e.to_string()))?
+            .ref_format(ferabido::RefFormat::Files)
+            .open_options(ferabido::OpenOptions::isolated());
+        ferabido::Repository::init(pool, init).map_err(|e| GitError::Init(e.to_string()))?
     };
     drop(from);
     let specs = [
@@ -438,17 +442,22 @@ fn take_in(pool: &Path, source: &Path, tag: i64, cancel: &rgit::Cancel) -> Resul
 }
 
 /// The clone: bare, borrowing from the pool, branches and tags of the parent, no remote left behind.
-fn clone_borrowing(parent: &Path, fork: &Path, pool: &Path, cancel: &rgit::Cancel) -> Result<(), GitError> {
-    let options = rgit::CloneOptions::new()
+fn clone_borrowing(
+    parent: &Path,
+    fork: &Path,
+    pool: &Path,
+    cancel: &ferabido::Cancel,
+) -> Result<(), GitError> {
+    let options = ferabido::CloneOptions::new()
         .bare(true)
         .reference(pool)
-        .open_options(rgit::OpenOptions::isolated())
+        .open_options(ferabido::OpenOptions::isolated())
         .cancel(cancel.clone())
         .connector(Arc::new(LocalServer {
             path: parent.to_path_buf(),
             cancel: cancel.clone(),
         }));
-    let repo = rgit::Repository::clone(LOCAL_URL, fork, options)
+    let repo = ferabido::Repository::clone(LOCAL_URL, fork, options)
         .map_err(|e| GitError::Library(format!("cannot clone the parent: {e}")))?;
     repo.remove_remote("origin")?;
     Ok(())
@@ -456,15 +465,17 @@ fn clone_borrowing(parent: &Path, fork: &Path, pool: &Path, cancel: &rgit::Cance
 
 /// Fetches branch `branch` of `source` into `repo` (objects only); the tip of the source branch.
 fn import(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     source: &Path,
     branch: &str,
-    cancel: &rgit::Cancel,
-) -> Result<Option<rgit::ObjectId>, GitError> {
-    let from = rgit::OpenOptions::isolated().open(source).map_err(|e| match e {
-        rgit::Error::NotARepository { .. } => GitError::NotFound,
-        e => GitError::Open(e.to_string()),
-    })?;
+    cancel: &ferabido::Cancel,
+) -> Result<Option<ferabido::ObjectId>, GitError> {
+    let from = ferabido::OpenOptions::isolated()
+        .open(source)
+        .map_err(|e| match e {
+            ferabido::Error::NotARepository { .. } => GitError::NotFound,
+            e => GitError::Open(e.to_string()),
+        })?;
     let Some(tip) = read_branch(&from, branch)? else {
         return Ok(None);
     };

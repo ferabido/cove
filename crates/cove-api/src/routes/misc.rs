@@ -21,7 +21,7 @@ pub(crate) fn register(routes: &mut Routes) {
 
 /// `GET /version`: Gitea's version the API follows, then the server's own after `+`.
 async fn version(State(api): State<Api>) -> Response {
-    json(&json!({"version": format!("{}+rgit-cove-{}", gitea::VERSION, api.config.server_version)}))
+    json(&json!({"version": format!("{}+ferabido-cove-{}", gitea::VERSION, api.config.server_version)}))
 }
 
 /// `GET /settings/api`: the limits of the API.

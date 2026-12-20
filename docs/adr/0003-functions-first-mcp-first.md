@@ -15,7 +15,7 @@ tool set: MCP first, then the UI.
    checks permission, validates, changes or reads state and returns typed output or a typed error. All
    business rules live there and only there.
 2. **Interfaces are adapters.** `cove-mcp`, `cove-web`, `cove-api`, the git transport and the command line
-   translate between their format and the services. They contain no SQL, no rgit call and no rule. A test
+   translate between their format and the services. They contain no SQL, no ferabido call and no rule. A test
    enforces the dependency direction and scans for violations.
 3. **Order of interfaces.** For every feature: service, then MCP tools, then web pages, then REST
    endpoints. In phase 1 (M00–M18) the forge is built headless and is complete without a web UI; the web UI

@@ -26,8 +26,8 @@ pub struct Identity {
 }
 
 impl Identity {
-    pub(super) fn to_rgit(&self) -> rgit::Signature {
-        rgit::Signature::new(&self.name, &self.email).with_time(rgit::Time {
+    pub(super) fn to_ferabido(&self) -> ferabido::Signature {
+        ferabido::Signature::new(&self.name, &self.email).with_time(ferabido::Time {
             seconds: self.seconds,
             offset_minutes: self.offset_minutes,
         })
@@ -46,11 +46,11 @@ pub enum FileMode {
 }
 
 impl FileMode {
-    fn to_rgit(self) -> rgit::EntryMode {
+    fn to_ferabido(self) -> ferabido::EntryMode {
         match self {
-            FileMode::Regular => rgit::EntryMode::BLOB,
-            FileMode::Executable => rgit::EntryMode::BLOB_EXECUTABLE,
-            FileMode::Symlink => rgit::EntryMode::LINK,
+            FileMode::Regular => ferabido::EntryMode::BLOB,
+            FileMode::Executable => ferabido::EntryMode::BLOB_EXECUTABLE,
+            FileMode::Symlink => ferabido::EntryMode::LINK,
         }
     }
 }
@@ -295,7 +295,7 @@ impl RepoStorage {
 enum Edit {
     Set {
         path: String,
-        mode: rgit::EntryMode,
+        mode: ferabido::EntryMode,
         content: Vec<u8>,
         kind: ChangeKind,
     },
@@ -305,7 +305,7 @@ enum Edit {
     Move {
         from: String,
         to: String,
-        content: Option<(rgit::EntryMode, Vec<u8>)>,
+        content: Option<(ferabido::EntryMode, Vec<u8>)>,
     },
 }
 
@@ -325,39 +325,39 @@ pub(super) struct Target<'a> {
 
 /// The commit a [`Target`] got.
 pub(super) struct Made {
-    pub commit: rgit::ObjectId,
-    pub tree: rgit::ObjectId,
-    pub parent: Option<rgit::ObjectId>,
-    pub old_tip: Option<rgit::ObjectId>,
+    pub commit: ferabido::ObjectId,
+    pub tree: ferabido::ObjectId,
+    pub parent: Option<ferabido::ObjectId>,
+    pub old_tip: Option<ferabido::ObjectId>,
 }
 
 /// Builds a tree on the branch's tip with `make_tree` (given the tip's tree, `None` for a branch without
 /// history; it returns the new tree and whatever the operation wants to report), writes the commit and
 /// moves the branch with the tip as expected old value. Without an expected tip a lost race starts again.
 pub(super) fn commit_onto<T>(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     target: &Target<'_>,
-    mut make_tree: impl FnMut(Option<&rgit::ObjectId>) -> Result<(rgit::ObjectId, T), WriteError>,
+    mut make_tree: impl FnMut(Option<&ferabido::ObjectId>) -> Result<(ferabido::ObjectId, T), WriteError>,
 ) -> Result<(Made, T), WriteError> {
     let format = repo.object_format();
     let expected_tip = target
         .expected_tip
-        .map(|hex| rgit::ObjectId::from_hex(format, hex.as_bytes()).map_err(|_| WriteError::InvalidInput))
+        .map(|hex| ferabido::ObjectId::from_hex(format, hex.as_bytes()).map_err(|_| WriteError::InvalidInput))
         .transpose()?;
     let full = format!("refs/heads/{}", target.branch);
     for attempt in 0..ATTEMPTS {
         crate::code::check_cancel(cancel)?;
         let tip = match repo.find_reference(&full) {
             Ok(found) => found.and_then(|r| r.id),
-            Err(rgit::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
+            Err(ferabido::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
             Err(e) => return Err(e.into()),
         };
         if let Some(expected) = expected_tip
             && tip != Some(expected)
         {
             return Err(WriteError::TipChanged {
-                actual: tip.map(ObjectId::from_rgit),
+                actual: tip.map(ObjectId::from_ferabido),
             });
         }
         let base_commit = match (&tip, target.new_branch) {
@@ -388,10 +388,10 @@ pub(super) fn commit_onto<T>(
         if Some(tree) == base_tree && !target.allow_empty && base_commit.is_some() {
             return Err(WriteError::NothingToCommit);
         }
-        let mut new = rgit::NewCommit::new(
+        let mut new = ferabido::NewCommit::new(
             tree,
-            target.author.to_rgit(),
-            target.committer.to_rgit(),
+            target.author.to_ferabido(),
+            target.committer.to_ferabido(),
             target.message,
         );
         if let Some(parent) = base_commit {
@@ -399,12 +399,12 @@ pub(super) fn commit_onto<T>(
         }
         let new = crate::signature::sign_new(new, target.signer);
         let new_id = repo.commit_tree(new).map_err(|e| match e {
-            rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+            ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
             e => e.into(),
         })?;
         let expected = match tip {
-            Some(tip) => rgit::Expected::Value(tip),
-            None => rgit::Expected::Absent,
+            Some(tip) => ferabido::Expected::Value(tip),
+            None => ferabido::Expected::Absent,
         };
         let moved = repo
             .transaction()
@@ -424,11 +424,11 @@ pub(super) fn commit_onto<T>(
                 ));
             }
             // The branch moved (or appeared) between reading it and updating it.
-            Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+            Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
                 if target.expected_tip.is_some() || attempt + 1 == ATTEMPTS {
                     let actual = repo.find_reference(&full)?.and_then(|r| r.id);
                     return Err(WriteError::TipChanged {
-                        actual: actual.map(ObjectId::from_rgit),
+                        actual: actual.map(ObjectId::from_ferabido),
                     });
                 }
             }
@@ -439,8 +439,8 @@ pub(super) fn commit_onto<T>(
 }
 
 fn commit(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &CommitFiles,
     signer: Option<&crate::signature::SignFn>,
 ) -> Result<Committed, WriteError> {
@@ -465,10 +465,10 @@ fn commit(
         Ok((editor.write()?, files))
     })?;
     Ok(Committed {
-        commit: ObjectId::from_rgit(made.commit),
-        tree: ObjectId::from_rgit(made.tree),
-        parent: made.parent.map(ObjectId::from_rgit),
-        old_tip: made.old_tip.map(ObjectId::from_rgit),
+        commit: ObjectId::from_ferabido(made.commit),
+        tree: ObjectId::from_ferabido(made.tree),
+        parent: made.parent.map(ObjectId::from_ferabido),
+        old_tip: made.old_tip.map(ObjectId::from_ferabido),
         branch: request.branch.clone(),
         created_branch: made.old_tip.is_none(),
         files,
@@ -477,10 +477,10 @@ fn commit(
 
 /// Checks every change against the base tree and collects the edits, or all conflicts.
 fn plan(
-    repo: &rgit::Repository,
-    base: Option<&rgit::ObjectId>,
+    repo: &ferabido::Repository,
+    base: Option<&ferabido::ObjectId>,
     request: &CommitFiles,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
 ) -> Result<Vec<Edit>, WriteError> {
     let format = repo.object_format();
     let mut conflicts: Vec<PathConflict> = Vec::new();
@@ -488,7 +488,7 @@ fn plan(
     let mut seen: HashSet<String> = HashSet::new();
 
     // What the base tree holds at a path.
-    let lookup = |path: &str| -> Result<Option<(rgit::EntryMode, rgit::ObjectId)>, GitError> {
+    let lookup = |path: &str| -> Result<Option<(ferabido::EntryMode, ferabido::ObjectId)>, GitError> {
         let Some(base) = base else {
             return Ok(None);
         };
@@ -523,26 +523,27 @@ fn plan(
         }
     };
     // The expectation against what is there. `Ok(())` when it holds.
-    let check =
-        |expect: &Expect, existing: &Option<(rgit::EntryMode, rgit::ObjectId)>| -> Result<(), ConflictKind> {
-            match expect {
-                Expect::Any => Ok(()),
-                Expect::Absent => match existing {
-                    None => Ok(()),
-                    Some(_) => Err(ConflictKind::AlreadyExists),
-                },
-                Expect::Blob(hex) => {
-                    let wanted = rgit::ObjectId::from_hex(format, hex.as_bytes())
-                        .map_err(|_| ConflictKind::BlobChanged { actual: None })?;
-                    match existing {
-                        Some((mode, id)) if !mode.is_tree() && *id == wanted => Ok(()),
-                        other => Err(ConflictKind::BlobChanged {
-                            actual: other.as_ref().map(|(_, id)| ObjectId::from_rgit(*id)),
-                        }),
-                    }
+    let check = |expect: &Expect,
+                 existing: &Option<(ferabido::EntryMode, ferabido::ObjectId)>|
+     -> Result<(), ConflictKind> {
+        match expect {
+            Expect::Any => Ok(()),
+            Expect::Absent => match existing {
+                None => Ok(()),
+                Some(_) => Err(ConflictKind::AlreadyExists),
+            },
+            Expect::Blob(hex) => {
+                let wanted = ferabido::ObjectId::from_hex(format, hex.as_bytes())
+                    .map_err(|_| ConflictKind::BlobChanged { actual: None })?;
+                match existing {
+                    Some((mode, id)) if !mode.is_tree() && *id == wanted => Ok(()),
+                    other => Err(ConflictKind::BlobChanged {
+                        actual: other.as_ref().map(|(_, id)| ObjectId::from_ferabido(*id)),
+                    }),
                 }
             }
-        };
+        }
+    };
 
     for change in &request.changes {
         crate::code::check_cancel(cancel)?;
@@ -558,7 +559,7 @@ fn plan(
                 };
                 let existing = lookup(&normal)?;
                 if let Some((m, _)) = &existing
-                    && (m.is_tree() || *m == rgit::EntryMode::COMMIT)
+                    && (m.is_tree() || *m == ferabido::EntryMode::COMMIT)
                 {
                     conflicts.push(PathConflict {
                         path: path.clone(),
@@ -574,9 +575,9 @@ fn plan(
                     continue;
                 }
                 let entry_mode = mode
-                    .map(FileMode::to_rgit)
+                    .map(FileMode::to_ferabido)
                     .or(existing.map(|(m, _)| m))
-                    .unwrap_or(rgit::EntryMode::BLOB);
+                    .unwrap_or(ferabido::EntryMode::BLOB);
                 edits.push(Edit::Set {
                     path: normal,
                     mode: entry_mode,
@@ -595,7 +596,7 @@ fn plan(
                 let existing = lookup(&normal)?;
                 let kind = match &existing {
                     None => Some(ConflictKind::NotFound),
-                    Some((m, _)) if m.is_tree() || *m == rgit::EntryMode::COMMIT => {
+                    Some((m, _)) if m.is_tree() || *m == ferabido::EntryMode::COMMIT => {
                         Some(ConflictKind::NotAFile)
                     }
                     Some(_) => match expect {
@@ -626,7 +627,7 @@ fn plan(
                 let existing = lookup(&source)?;
                 let kind = match &existing {
                     None => Some(ConflictKind::NotFound),
-                    Some((m, _)) if m.is_tree() || *m == rgit::EntryMode::COMMIT => {
+                    Some((m, _)) if m.is_tree() || *m == ferabido::EntryMode::COMMIT => {
                         Some(ConflictKind::NotAFile)
                     }
                     Some(_) => match expect {
@@ -648,9 +649,9 @@ fn plan(
                     });
                     continue;
                 }
-                let source_mode = existing.map_or(rgit::EntryMode::BLOB, |(m, _)| m);
+                let source_mode = existing.map_or(ferabido::EntryMode::BLOB, |(m, _)| m);
                 let new = if content.is_some() || mode.is_some() {
-                    let entry_mode = mode.map_or(source_mode, FileMode::to_rgit);
+                    let entry_mode = mode.map_or(source_mode, FileMode::to_ferabido);
                     // A new mode without new content keeps the content: read it only then.
                     let bytes = match content {
                         Some(bytes) => bytes.clone(),
@@ -675,7 +676,7 @@ fn plan(
     }
 }
 
-fn read_blob(repo: &rgit::Repository, id: Option<rgit::ObjectId>) -> Result<Vec<u8>, GitError> {
+fn read_blob(repo: &ferabido::Repository, id: Option<ferabido::ObjectId>) -> Result<Vec<u8>, GitError> {
     use std::io::Read;
     let Some(id) = id else {
         return Ok(Vec::new());
@@ -688,8 +689,8 @@ fn read_blob(repo: &rgit::Repository, id: Option<rgit::ObjectId>) -> Result<Vec<
 /// Runs the edits on the editor and reports the changed paths. An edit the tree refuses (a file where a
 /// directory is needed) becomes a conflict.
 fn apply(
-    repo: &rgit::Repository,
-    editor: &mut rgit::TreeEditor<'_>,
+    repo: &ferabido::Repository,
+    editor: &mut ferabido::TreeEditor<'_>,
     edits: Vec<Edit>,
 ) -> Result<Vec<ChangedFile>, WriteError> {
     let mut files = Vec::new();
@@ -709,7 +710,7 @@ fn apply(
                     path,
                     kind,
                     from: None,
-                    blob: Some(ObjectId::from_rgit(blob)),
+                    blob: Some(ObjectId::from_ferabido(blob)),
                 });
             }
             Edit::Remove { path } => {
@@ -735,7 +736,7 @@ fn apply(
                     path: to,
                     kind: ChangeKind::Moved,
                     from: Some(from),
-                    blob: blob.map(ObjectId::from_rgit),
+                    blob: blob.map(ObjectId::from_ferabido),
                 });
             }
         }
@@ -743,17 +744,17 @@ fn apply(
     Ok(files)
 }
 
-fn tree_conflict(error: rgit::Error, path: &str) -> WriteError {
+fn tree_conflict(error: ferabido::Error, path: &str) -> WriteError {
     match error {
-        rgit::Error::TreeEditConflict { conflict, .. } => WriteError::Conflicts(vec![PathConflict {
+        ferabido::Error::TreeEditConflict { conflict, .. } => WriteError::Conflicts(vec![PathConflict {
             path: path.to_owned(),
             kind: match conflict {
-                rgit::TreeConflict::AlreadyExists => ConflictKind::AlreadyExists,
-                rgit::TreeConflict::NotFound => ConflictKind::NotFound,
+                ferabido::TreeConflict::AlreadyExists => ConflictKind::AlreadyExists,
+                ferabido::TreeConflict::NotFound => ConflictKind::NotFound,
                 _ => ConflictKind::ParentNotADirectory,
             },
         }]),
-        rgit::Error::InvalidTreePath { .. } => WriteError::Conflicts(vec![PathConflict {
+        ferabido::Error::InvalidTreePath { .. } => WriteError::Conflicts(vec![PathConflict {
             path: path.to_owned(),
             kind: ConflictKind::InvalidPath,
         }]),

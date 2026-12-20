@@ -148,10 +148,10 @@ mod tests {
     fn base32_and_uri() {
         assert_eq!(base32(b"foobar"), "MZXW6YTBOI");
         assert_eq!(base32(b"fooba"), "MZXW6YTB");
-        let uri = otpauth_uri("rgit cove", "alice@example.com", SECRET);
+        let uri = otpauth_uri("ferabido cove", "alice@example.com", SECRET);
         assert_eq!(
             uri,
-            "otpauth://totp/rgit%20cove:alice%40example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=rgit%20cove&algorithm=SHA1&digits=6&period=30"
+            "otpauth://totp/ferabido%20cove:alice%40example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ferabido%20cove&algorithm=SHA1&digits=6&period=30"
         );
     }
 }

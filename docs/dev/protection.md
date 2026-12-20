@@ -35,7 +35,7 @@ Rules are managed by repository administrators (`create_protection_rule` and fri
 reference change (`Create`, `Update`, `ForceUpdate`, `Delete`). Callers:
 
 - the pre-receive hook of HTTP and SSH pushes (`git_receive.rs`), which sees quarantined objects and
-  classifies an update as force push with `PushContext::is_ancestor` (the library's `rgit_ingest::unreached`);
+  classifies an update as force push with `PushContext::is_ancestor` (the library's `ferabido_ingest::unreached`);
   a refusal is the text the git client prints after `remote:`;
 - every writing service through `code_write::protect()` (commit, patch, branch, tag; a rename is a delete plus
   a create), followed by the older `RefProtection` extension hook;

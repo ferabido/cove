@@ -93,19 +93,19 @@ impl RepoStorage {
     }
 }
 
-fn flag(value: rgit::AttrValue<'_>) -> Option<bool> {
+fn flag(value: ferabido::AttrValue<'_>) -> Option<bool> {
     match value {
-        rgit::AttrValue::Unspecified => None,
-        rgit::AttrValue::Unset => Some(false),
-        rgit::AttrValue::Set => Some(true),
-        rgit::AttrValue::Value(v) => Some(!v.eq_ignore_ascii_case(b"false")),
+        ferabido::AttrValue::Unspecified => None,
+        ferabido::AttrValue::Unset => Some(false),
+        ferabido::AttrValue::Set => Some(true),
+        ferabido::AttrValue::Value(v) => Some(!v.eq_ignore_ascii_case(b"false")),
     }
 }
 
 struct Walk<'a, 'r> {
-    repo: &'r rgit::Repository,
-    cancel: &'a rgit::Cancel,
-    checker: rgit::AttributeChecker<'r>,
+    repo: &'r ferabido::Repository,
+    cancel: &'a ferabido::Cancel,
+    checker: ferabido::AttributeChecker<'r>,
     files: Vec<ScannedFile>,
     visited: usize,
     max: usize,
@@ -113,7 +113,7 @@ struct Walk<'a, 'r> {
 }
 
 impl Walk<'_, '_> {
-    fn tree(&mut self, id: &rgit::ObjectId, prefix: &str, depth: usize) -> Result<(), GitError> {
+    fn tree(&mut self, id: &ferabido::ObjectId, prefix: &str, depth: usize) -> Result<(), GitError> {
         let tree = self.repo.find_tree(id)?;
         for entry in tree.iter() {
             if self.truncated {
@@ -169,9 +169,13 @@ impl Walk<'_, '_> {
     }
 }
 
-fn scan(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &ScanFiles) -> Result<FileScan, GitError> {
+fn scan(
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    request: &ScanFiles,
+) -> Result<FileScan, GitError> {
     let revision = rev::resolve(repo, &request.rev)?;
-    let checker = repo.attribute_checker(ATTRIBUTES, rgit::AttributeSource::Tree(revision.commit.0))?;
+    let checker = repo.attribute_checker(ATTRIBUTES, ferabido::AttributeSource::Tree(revision.commit.0))?;
     let mut walk = Walk {
         repo,
         cancel,

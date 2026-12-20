@@ -96,13 +96,13 @@ pub struct Resolved {
 }
 
 fn tips(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     base_branch: &str,
     head_branch: &str,
-) -> Result<(rgit::ObjectId, rgit::ObjectId, rgit::ObjectId), WriteError> {
+) -> Result<(ferabido::ObjectId, ferabido::ObjectId, ferabido::ObjectId), WriteError> {
     let read = |name: &str| match repo.find_reference(format!("refs/heads/{name}")) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
+        Err(ferabido::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
         Err(e) => Err(WriteError::from(e)),
     };
     let base = read(base_branch)?.ok_or(WriteError::BranchNotFound)?;
@@ -114,8 +114,8 @@ fn tips(
 }
 
 fn side_of(
-    repo: &rgit::Repository,
-    side: Option<&rgit::ConflictSide>,
+    repo: &ferabido::Repository,
+    side: Option<&ferabido::ConflictSide>,
 ) -> Result<Option<ConflictSide>, WriteError> {
     let Some(side) = side else { return Ok(None) };
     let blob = repo.find_blob(&side.id)?;
@@ -123,7 +123,7 @@ fn side_of(
         .then(|| std::str::from_utf8(blob.data()).ok().map(str::to_owned))
         .flatten();
     Ok(Some(ConflictSide {
-        blob: ObjectId::from_rgit(side.id),
+        blob: ObjectId::from_ferabido(side.id),
         mode: side.mode.bits(),
         text,
     }))
@@ -134,8 +134,8 @@ fn lossy(bytes: impl AsRef<[u8]>) -> String {
 }
 
 fn list(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     base_branch: &str,
     head_branch: &str,
 ) -> Result<MergeConflicts, WriteError> {
@@ -147,7 +147,7 @@ fn list(
         merge_base,
         head,
         base,
-        &rgit::MergeOptions::new().cancel(cancel.clone()),
+        &ferabido::MergeOptions::new().cancel(cancel.clone()),
     )?;
     let mut conflicts = merged.conflicts;
     conflicts.sort_by(|a, b| a.path.cmp(&b.path));
@@ -173,25 +173,25 @@ fn list(
         });
     }
     Ok(MergeConflicts {
-        head: ObjectId::from_rgit(head),
-        base: ObjectId::from_rgit(base),
+        head: ObjectId::from_ferabido(head),
+        base: ObjectId::from_ferabido(base),
         files,
         total,
     })
 }
 
 fn resolve(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &ResolveConflicts,
 ) -> Result<Resolved, WriteError> {
     let (base, head, merge_base) = tips(repo, &request.base_branch, &request.head_branch)?;
     if let Some(expected) = &request.expected_head {
-        let want = rgit::ObjectId::from_hex(repo.object_format(), expected.as_bytes())
+        let want = ferabido::ObjectId::from_hex(repo.object_format(), expected.as_bytes())
             .map_err(|_| WriteError::InvalidInput)?;
         if want != head {
             return Err(WriteError::HeadChanged {
-                actual: Some(ObjectId::from_rgit(head)),
+                actual: Some(ObjectId::from_ferabido(head)),
             });
         }
     }
@@ -203,7 +203,7 @@ fn resolve(
         merge_base,
         head,
         base,
-        &rgit::MergeOptions::new().cancel(cancel.clone()),
+        &ferabido::MergeOptions::new().cancel(cancel.clone()),
     )?;
     let wanted = |path: &[u8]| request.resolutions.iter().find(|(p, _)| p.as_bytes() == path);
     // Every conflicted file needs a resolution; a resolution for a file that does not conflict is refused.
@@ -239,7 +239,7 @@ fn resolve(
                     .ours
                     .as_ref()
                     .or(c.theirs.as_ref())
-                    .map_or(rgit::EntryMode::BLOB, |s| s.mode);
+                    .map_or(ferabido::EntryMode::BLOB, |s| s.mode);
                 Some((mode, repo.write_blob(bytes)?))
             }
         };
@@ -254,16 +254,16 @@ fn resolve(
         }
     }
     let tree = editor.write()?;
-    let who = request.committer.to_rgit();
+    let who = request.committer.to_ferabido();
     let message = super::finish_message(&request.message, None);
     let commit = repo
         .commit_tree(
-            rgit::NewCommit::new(tree, who.clone(), who, message)
+            ferabido::NewCommit::new(tree, who.clone(), who, message)
                 .parent(head)
                 .parent(base),
         )
         .map_err(|e| match e {
-            rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+            ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
             e => e.into(),
         })?;
     let head_full = format!("refs/heads/{}", request.head_branch);
@@ -273,22 +273,22 @@ fn resolve(
             "pull request: resolve conflicts of {} with {}",
             request.head_branch, request.base_branch
         ))
-        .update(&head_full, commit, rgit::Expected::Value(head))
+        .update(&head_full, commit, ferabido::Expected::Value(head))
         .commit()
     {
         Ok(()) => {}
-        Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+        Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
             let now = repo.find_reference(&head_full).ok().flatten().and_then(|r| r.id);
             return Err(WriteError::HeadChanged {
-                actual: now.map(ObjectId::from_rgit),
+                actual: now.map(ObjectId::from_ferabido),
             });
         }
         Err(e) => return Err(e.into()),
     }
     Ok(Resolved {
-        commit: ObjectId::from_rgit(commit),
-        old_head: ObjectId::from_rgit(head),
-        base: ObjectId::from_rgit(base),
+        commit: ObjectId::from_ferabido(commit),
+        old_head: ObjectId::from_ferabido(head),
+        base: ObjectId::from_ferabido(base),
         files: merged.conflicts.len(),
     })
 }

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Tool integrations check (E09.17): which of the clients rgit-cove is meant to work with are installed on
+# Tool integrations check (E09.17): which of the clients ferabido-cove is meant to work with are installed on
 # this machine, and, where a pinned client can run without network, run it. Nothing here needs the network
 # unless you pass --with-network (it then runs scripts/api-smoke.sh, which installs tea and the Gitea Go SDK
 # at their pinned versions). The tests in crates/cove-api/tests/clients.rs replay the call sequences of tea,
 # Renovate and IDE plugins without any of them installed.
-# Usage: scripts/tools-check.sh [--with-network] [path/to/rgit-cove]
+# Usage: scripts/tools-check.sh [--with-network] [path/to/ferabido-cove]
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 network=0
 if [ "${1:-}" = "--with-network" ]; then network=1; shift; fi
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 
 version_of() {
     # $1 = command, rest = version arguments; prints the first line or "not installed".

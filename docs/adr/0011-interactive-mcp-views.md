@@ -4,7 +4,7 @@ Status: accepted, no prototype (E03.19, 2026-12-17)
 
 ## Decision
 
-rgit-cove does **not** ship interactive MCP views (the "MCP Apps" extension: tools that point to `ui://`
+ferabido-cove does **not** ship interactive MCP views (the "MCP Apps" extension: tools that point to `ui://`
 resources which a client renders in a sandboxed frame) in 1.0. The tools keep returning structured data and
 delimited text; the web UI is the interactive surface for diff review and boards. The question is reopened
 when the conditions under "Reopen when" hold.

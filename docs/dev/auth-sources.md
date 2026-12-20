@@ -6,8 +6,8 @@ the framework; the sections "LDAP" and "SMTP" describe them.
 
 Code: `crates/cove-core/src/auth_sources/` (service), `crates/cove-store/src/auth_sources.rs` (SQL),
 `cove-auth-web/src/external.rs` (the sign-in routes), `cove-web/src/pages/auth_sources.rs` (admin and settings
-pages), `cove-mcp/src/tools/auth_sources.rs`, `rgit-cove/src/admin/` (`admin auth ...`), `rgit-cove/src/external_http.rs`
-(the HTTP client), `rgit-cove/src/directory_client.rs` (the LDAP and SMTP clients), `cove-test/src/oidc_provider.rs`
+pages), `cove-mcp/src/tools/auth_sources.rs`, `ferabido-cove/src/admin/` (`admin auth ...`), `ferabido-cove/src/external_http.rs`
+(the HTTP client), `ferabido-cove/src/directory_client.rs` (the LDAP and SMTP clients), `cove-test/src/oidc_provider.rs`
 and `cove-test/src/ldap_server.rs` (the in-process provider and directory of the tests).
 
 ## Model
@@ -39,7 +39,7 @@ database file. Making the key needs the single writer: call `instance_key(ctx)` 
 ## Outgoing HTTP
 
 `cove-core` has no HTTP client. It defines the trait `ExternalHttp` (`send(HttpRequest) -> HttpResponse`) and the
-wiring (`CtxBuilder::external_http`, `StartOptions::external_http`) supplies it; `rgit-cove` uses `ReqwestHttp`
+wiring (`CtxBuilder::external_http`, `StartOptions::external_http`) supplies it; `ferabido-cove` uses `ReqwestHttp`
 (reqwest with rustls, pure Rust, no child process, no redirects, no proxy, 2 MiB cap, timeouts). Without a client,
 testing a source and signing in fail with `conflict no_http_client`.
 
@@ -122,7 +122,7 @@ passwords are off (`conflict last_sign_in_method`). Passkeys are not affected.
 |---|---|
 | Service | `list/get/create/update/set_enabled/reorder/delete/test_auth_source`, `list_sign_in_sources`, `list_my_identities`, `list_identities`, `unlink_identity`, `begin_external_login/link`, `complete_external_login`; administrators (and `System`) only, except the sign-in list and a user's own identities |
 | MCP (`admin` toolset) | `list_auth_sources`, `create_auth_source`, `update_auth_source`, `delete_auth_source` (`confirm` = name), `reorder_auth_sources`, `test_auth_source`, `sync_auth_source`, `set_local_password_policy` (create/update take exactly one of the objects `oidc`, `ldap`, `smtp`); (`users`) `list_linked_accounts`, `unlink_linked_account` |
-| CLI | `rgit-cove admin auth list|show|add oidc|ldap|smtp|set|set-ldap|set-smtp|enable|disable|order|test|sync|remove|local-passwords`; the client secret and the service account password only through `--client-secret-file`/`--client-secret-stdin` and `--bind-password-file`/`--bind-password-stdin` |
+| CLI | `ferabido-cove admin auth list|show|add oidc|ldap|smtp|set|set-ldap|set-smtp|enable|disable|order|test|sync|remove|local-passwords`; the client secret and the service account password only through `--client-secret-file`/`--client-secret-stdin` and `--bind-password-file`/`--bind-password-stdin` |
 | Web | `/-/admin/auth` (there was no administration area, so the pages start one; `new?kind=ldap|smtp` and the "Synchronise now" button `POST /-/admin/auth/{id}/sync`), `/user/settings/linked`, buttons on `/user/login`, `/user/oauth2/{id}[/callback|/link]` |
 
 A test connection never raises for a source that does not work: the result (`ok`, `message`) is stored with the
@@ -131,7 +131,7 @@ source and returned.
 ## LDAP and Active Directory (E04.13)
 
 Code: `auth_sources/ldap.rs` (sign-in, test, synchronisation), `auth_sources/directory.rs` (the connector traits),
-`rgit-cove/src/directory_client.rs` (the `ldap3` implementation).
+`ferabido-cove/src/directory_client.rs` (the `ldap3` implementation).
 
 **Client.** `ldap3` with `tls-rustls-ring` (no native-tls, no OpenSSL; the system roots come from
 `rustls-native-certs`). `cove-core` only knows the traits `LdapConnector`/`LdapSession`; tests and embedders
@@ -202,7 +202,7 @@ base is set. Simple mode without a service account only connects. The result is 
 
 ## SMTP authentication source (E04.16)
 
-Code: `auth_sources/smtp.rs`, `cove-mail::check_login` (lettre), `rgit-cove/src/directory_client.rs`
+Code: `auth_sources/smtp.rs`, `cove-mail::check_login` (lettre), `ferabido-cove/src/directory_client.rs`
 (`LettreSmtpAuth`). The trait is `SmtpAuthenticator`.
 
 The login of the password form must be an e-mail address in one of `allowed_domains` (compared without regard to

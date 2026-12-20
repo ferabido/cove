@@ -147,7 +147,7 @@ async fn wait_for<F: std::future::Future<Output = bool>>(what: &str, mut check: 
     panic!("timed out waiting for {what}");
 }
 
-async fn local(settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> TestServer {
+async fn local(settings: impl FnOnce(&mut ferabido_cove::config::Settings)) -> TestServer {
     TestServer::builder()
         .settings(|s| {
             s.webhooks.allowed_hosts = vec!["127.0.0.1".into()];

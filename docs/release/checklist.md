@@ -15,7 +15,7 @@ pull request.
       `COVE_DEV_UPDATE_DOCS=1 COVE_DEV_UPDATE_SNAPSHOTS=1 cargo test -p cove-mcp --test reference --test schemas --test surface_review`.
       The default tool list is within `DEFAULT_TOOL_LIST_TOKENS` (see [mcp/cost.md](../mcp/cost.md) for the
       recommendation to cut output-schema descriptions).
-- [ ] Config reference current: `COVE_DEV_UPDATE_DOCS=1 cargo test -p rgit-cove --test config_docs`.
+- [ ] Config reference current: `COVE_DEV_UPDATE_DOCS=1 cargo test -p ferabido-cove --test config_docs`.
 - [ ] Authorization sweep regenerated: `COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-mcp --test authorization_sweep`
       and the new entries reviewed ([dev/authorization-sweep.md](../dev/authorization-sweep.md)).
 
@@ -49,7 +49,7 @@ pull request.
 ## Upgrade
 
 - [ ] `cargo test -p cove-store upgrades` green; `scripts/upgrade-check.sh` ok.
-- [ ] A copy of a real database from the last 0.x tag opened with the release binary: `rgit-cove doctor` ok,
+- [ ] A copy of a real database from the last 0.x tag opened with the release binary: `ferabido-cove doctor` ok,
       sign-in, a clone and an MCP call work. Keep the result in the release notes.
 - [ ] Backup and restore round trip on the release binary ([operations/backup.md](../operations/backup.md)).
 

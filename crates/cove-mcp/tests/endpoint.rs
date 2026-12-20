@@ -55,7 +55,10 @@ async fn a_client_initializes_lists_tools_and_pings() {
         .peer_info()
         .expect("the server's initialize result");
     assert_eq!(info.protocol_version, PROTOCOL_VERSION);
-    assert_eq!(info.server_info.as_ref().expect("server info").name, "rgit-cove");
+    assert_eq!(
+        info.server_info.as_ref().expect("server info").name,
+        "ferabido-cove"
+    );
     let tools = info.capabilities.tools.as_ref().expect("the tools capability");
     assert_eq!(tools.list_changed, Some(true));
     #[allow(deprecated)]

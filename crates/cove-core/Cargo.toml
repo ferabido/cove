@@ -14,10 +14,10 @@ workspace = true
 # Test support for the tests of the interfaces (`testing::wait_for_cancel`); never in a release build.
 test-support = ["cove-git/test-support"]
 
-# The functions: every business rule. No SQL here (that is `cove-store`), no rgit (that is `cove-git`).
+# The functions: every business rule. No SQL here (that is `cove-store`), no ferabido (that is `cove-git`).
 [dependencies]
 cove-store.workspace = true
-# The typed git operations; never rgit itself (tests/architecture.rs).
+# The typed git operations; never ferabido itself (tests/architecture.rs).
 cove-git.workspace = true
 # Text in, sanitized HTML out; depends on no workspace crate (tests/architecture.rs).
 cove-markup.workspace = true

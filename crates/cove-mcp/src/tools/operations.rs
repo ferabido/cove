@@ -3,7 +3,7 @@
 //! work are in `cove_core::{system, maintenance, backup, doctor}`; the tools translate.
 //!
 //! A backup written by a tool goes into the instance's own `backups/` directory under a generated name: a
-//! request never chooses where the server writes. (`rgit-cove backup <file>` on the machine does.)
+//! request never chooses where the server writes. (`ferabido-cove backup <file>` on the machine does.)
 
 use cove_core::backup::{self, BackupTarget};
 use cove_core::doctor;
@@ -114,7 +114,7 @@ pub const CHECK_REPOSITORY_INTEGRITY: ToolSpec = ToolSpec {
 pub const CREATE_BACKUP: ToolSpec = ToolSpec {
     name: "create_backup",
     title: "Create a backup",
-    description: "Write a consistent backup of the whole instance (database snapshot, repositories, attachments, keys) as one .tar.gz file into the backups directory of the data directory, under a generated name, while the instance runs. Returns the path on the server and the counts. Fails while a repository maintenance runs and the other way round: try again later. Restore it with `rgit-cove restore` on the machine. Administrators only.",
+    description: "Write a consistent backup of the whole instance (database snapshot, repositories, attachments, keys) as one .tar.gz file into the backups directory of the data directory, under a generated name, while the instance runs. Returns the path on the server and the counts. Fails while a repository maintenance runs and the other way round: try again later. Restore it with `ferabido-cove restore` on the machine. Administrators only.",
     toolset: "admin",
     effect: Effect::Write { idempotent: false },
     open_world: false,

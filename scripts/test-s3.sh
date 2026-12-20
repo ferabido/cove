@@ -25,5 +25,5 @@ export COVE_TEST_S3_ACCESS_KEY=${COVE_TEST_S3_ACCESS_KEY:-covetest}
 export COVE_TEST_S3_SECRET_KEY=${COVE_TEST_S3_SECRET_KEY:-covetest-secret}
 
 cargo test -p cove-s3 -j 4 -- --test-threads=4
-cargo test -p rgit-cove -j 4 --test storage_migrate -- --test-threads=4
+cargo test -p ferabido-cove -j 4 --test storage_migrate -- --test-threads=4
 cargo test -p cove-test -j 4 --test lfs_http -- --test-threads=4 objects_live_in_the_bucket

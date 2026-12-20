@@ -1,4 +1,4 @@
-//! Smoke test: the rgit library works through `cove-git`. The handles are isolated, so the machine's git
+//! Smoke test: the ferabido library works through `cove-git`. The handles are isolated, so the machine's git
 //! configuration is neither read nor written.
 
 use cove_git::{GitRepo, RefTarget};

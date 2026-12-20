@@ -1,16 +1,16 @@
 # Connecting CI servers and bots
 
-rgit-cove speaks the REST API of Gitea 1.24 (`/api/v1`, [docs/dev/api.md](dev/api.md)), sends Gitea-form
+ferabido-cove speaks the REST API of Gitea 1.24 (`/api/v1`, [docs/dev/api.md](dev/api.md)), sends Gitea-form
 webhooks and is an OAuth2 provider, so tools that support Gitea work with it. This page says how to
 connect the ones people ask for, and how far each has been tested. **Read the "Tested" lines**: only
-Woodpecker has an automatic test, the others have not been run against rgit-cove yet.
+Woodpecker has an automatic test, the others have not been run against ferabido-cove yet.
 
 The examples use `https://git.example.org` for the instance.
 
 ## What every tool needs
 
 - **A token or an OAuth2 application.** Bots (Renovate, Jenkins) use an access token of a user: Settings,
-  Applications, or `rgit-cove admin token create <user> --name ci --scopes <scopes>`. A server with its own
+  Applications, or `ferabido-cove admin token create <user> --name ci --scopes <scopes>`. A server with its own
   login (Woodpecker, Drone) is registered as an OAuth2 application: Settings, Applications, "Manage OAuth2
   applications", or `POST /api/v1/user/applications/oauth2` with `confidential_client: true`. The secret is
   shown once.
@@ -29,7 +29,7 @@ The examples use `https://git.example.org` for the instance.
 ## Woodpecker
 
 Tested: Woodpecker server and agent `v3.21.0` (the pinned version of `scripts/woodpecker-e2e.sh`), by the
-CI job `woodpecker end-to-end`: sign in through rgit-cove, repository activation, a `git push` that starts
+CI job `woodpecker end-to-end`: sign in through ferabido-cove, repository activation, a `git push` that starts
 a pipeline through the webhook, and the status reported back. The OAuth flow and every API call of
 Woodpecker's Gitea driver are replayed without containers by `cargo test -p cove-api --test woodpecker`.
 The job has not been run on the machine where it was written (no containers there); its first run is the
@@ -49,7 +49,7 @@ CI run of the milestone.
 3. Sign in to Woodpecker, activate the repository. Woodpecker creates a `gitea` hook for `push`, `create`,
    `pull_request` and `release`; it appears under Settings, Webhooks of the repository.
 4. Pipelines clone with the user's token (Woodpecker uses a deploy token only against Gitea 28 and later,
-   and rgit-cove reports 1.24.5). A pipeline step that must clone needs to reach rgit-cove by the address
+   and ferabido-cove reports 1.24.5). A pipeline step that must clone needs to reach ferabido-cove by the address
    in `clone_url`.
 
 Known limits: Woodpecker finds the changed files of a pull request with `GET .../pulls/{index}/files`
@@ -57,7 +57,7 @@ Known limits: Woodpecker finds the changed files of a pull request with `GET ...
 
 ## Jenkins
 
-Tested: nothing. No Jenkins has been run against rgit-cove.
+Tested: nothing. No Jenkins has been run against ferabido-cove.
 
 Expected to work through the Gitea plugin (Gitea Organization and Gitea Server settings, "Manage Jenkins",
 "System"): server URL `https://git.example.org`, a credential of the kind "Gitea Personal Access Token"
@@ -69,24 +69,24 @@ the plugin's own calls have not been replayed, so there may be a gap.
 
 ## Drone
 
-Tested: nothing. No Drone has been run against rgit-cove.
+Tested: nothing. No Drone has been run against ferabido-cove.
 
 Drone's Gitea driver is plain OAuth2 like Woodpecker's (Woodpecker is its fork). From Drone's documentation,
 not from a run, the settings would be
 `DRONE_GITEA_SERVER=https://git.example.org`, `DRONE_GITEA_CLIENT_ID`, `DRONE_GITEA_CLIENT_SECRET` and
 `DRONE_SERVER_HOST`/`DRONE_SERVER_PROTO` for the redirect address (`<proto>://<host>/login`), registered as
-a confidential OAuth2 application. Whether Drone's older Gitea client needs an endpoint that rgit-cove
+a confidential OAuth2 application. Whether Drone's older Gitea client needs an endpoint that ferabido-cove
 lacks has not been checked; report it (the list of missing operations is in
 `README.md`, "API progress").
 
 ## Renovate
 
-Tested: nothing. No Renovate run has been made against rgit-cove.
+Tested: nothing. No Renovate run has been made against ferabido-cove.
 
 Renovate has a Gitea platform that talks to `/api/v1`: `platform: "gitea"`,
 `endpoint: "https://git.example.org/api/v1"`, and a token (`RENOVATE_TOKEN`) of a user that may push
 branches and open pull requests: scopes `read:user`, `write:repository`, `write:issue`,
-`read:organization`. Repository discovery (`autodiscover`) uses `GET /repos/search`, which rgit-cove
+`read:organization`. Repository discovery (`autodiscover`) uses `GET /repos/search`, which ferabido-cove
 implements; the filters for topics, templates and archived repositories are not applied (see
 [docs/dev/api.md](dev/api.md), "Differences from Gitea"), so list the repositories explicitly if the
 result matters. Renovate creates branches and pull requests, labels, comments, merges with `Do`

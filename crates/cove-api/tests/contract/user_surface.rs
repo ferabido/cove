@@ -345,7 +345,7 @@ pub async fn run(w: &mut World) {
     )
     .await;
     let r = w.expect(200, "GET", "/nodeinfo", &[], "", None, Auth::None).await;
-    assert_eq!(body(&r)["software"]["name"], "rgit-cove");
+    assert_eq!(body(&r)["software"]["name"], "ferabido-cove");
 
     // An organization's repository through the alias.
     w.expect(

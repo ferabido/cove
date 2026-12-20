@@ -34,7 +34,7 @@ use crate::ctx::Ctx;
 use crate::error::{Error, codes};
 use crate::page::{Cursor, Page, PageRequest};
 
-const AAD: &[u8] = b"rgit-cove actions secret v1";
+const AAD: &[u8] = b"ferabido-cove actions secret v1";
 const SECRETS_LIST: &str = "action_secrets";
 const VARIABLES_LIST: &str = "action_variables";
 

@@ -188,8 +188,8 @@ impl RepoStorage {
 }
 
 fn list_directory(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &ListDirectory,
 ) -> Result<DirectoryListing, GitError> {
     let revision = rev::resolve(repo, &request.rev)?;
@@ -202,7 +202,7 @@ fn list_directory(
     let path = components.join("/");
     let tree = repo.find_tree(&dir_tree)?;
     // Directories first, then the rest, each by name.
-    let mut all: Vec<(bool, Vec<u8>, rgit::EntryMode, rgit::ObjectId)> = tree
+    let mut all: Vec<(bool, Vec<u8>, ferabido::EntryMode, ferabido::ObjectId)> = tree
         .iter()
         .map(|e| (!e.mode.is_tree(), e.name.to_vec(), e.mode, e.id))
         .collect();
@@ -242,7 +242,7 @@ fn list_directory(
             name,
             path: full,
             kind,
-            id: ObjectId::from_rgit(*id),
+            id: ObjectId::from_ferabido(*id),
             size,
         });
     }
@@ -250,7 +250,7 @@ fn list_directory(
     Ok(DirectoryListing {
         revision,
         path,
-        tree: ObjectId::from_rgit(dir_tree),
+        tree: ObjectId::from_ferabido(dir_tree),
         entries,
         total_entries,
         has_more,
@@ -258,27 +258,27 @@ fn list_directory(
 }
 
 fn last_commits(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &LastCommitsRequest,
 ) -> Result<LastCommitsResult, GitError> {
     let revision = rev::resolve(repo, &request.commit)?;
     let components = split_path(&request.path)?;
     let path = components.join("/");
-    let options = rgit::LastCommitOptions::new()
+    let options = ferabido::LastCommitOptions::new()
         .cancel(cancel.clone())
         .time_budget(request.budget);
     let found = match repo.last_commits(&revision.commit.0, path.as_str(), options) {
         Ok(found) => found,
-        Err(rgit::Error::PathNotFound { .. }) => return Err(GitError::PathNotFound),
+        Err(ferabido::Error::PathNotFound { .. }) => return Err(GitError::PathNotFound),
         Err(e) => return Err(e.into()),
     };
-    let by_name: HashMap<&[u8], Option<rgit::ObjectId>> = found
+    let by_name: HashMap<&[u8], Option<ferabido::ObjectId>> = found
         .entries
         .iter()
         .map(|e| (AsRef::<[u8]>::as_ref(&e.name), e.commit))
         .collect();
-    let mut details: HashMap<rgit::ObjectId, LastCommit> = HashMap::new();
+    let mut details: HashMap<ferabido::ObjectId, LastCommit> = HashMap::new();
     let mut entries = Vec::with_capacity(request.names.len());
     let mut complete = true;
     for name in &request.names {
@@ -290,7 +290,7 @@ fn last_commits(
         if let std::collections::hash_map::Entry::Vacant(slot) = details.entry(commit) {
             let parsed = repo.find_commit(&commit)?;
             slot.insert(LastCommit {
-                commit: ObjectId::from_rgit(commit),
+                commit: ObjectId::from_ferabido(commit),
                 summary: lossy(parsed.summary()),
                 author: lossy(&parsed.author.name),
                 time: parsed.committer.time.map(|t| t.seconds),
@@ -345,8 +345,8 @@ pub struct FoundFiles {
 }
 
 fn find_files(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &FindFiles,
 ) -> Result<FoundFiles, GitError> {
     let revision = rev::resolve(repo, &request.rev)?;
@@ -366,7 +366,7 @@ fn find_files(
     let mut best: Vec<FoundFile> = Vec::new();
     let mut visited = 0usize;
     let mut truncated = false;
-    let mut stack: Vec<(rgit::ObjectId, String)> = vec![(start, under.join("/"))];
+    let mut stack: Vec<(ferabido::ObjectId, String)> = vec![(start, under.join("/"))];
     'walk: while let Some((tree_id, prefix)) = stack.pop() {
         let tree = repo.find_tree(&tree_id)?;
         for entry in tree.iter() {

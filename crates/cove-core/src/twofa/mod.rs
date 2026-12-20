@@ -370,7 +370,7 @@ async fn store_new_recovery_codes(
 }
 
 /// What a sealed TOTP secret is bound to: a value sealed for another purpose does not open here.
-const TOTP_AAD: &[u8] = b"rgit-cove totp secret v1";
+const TOTP_AAD: &[u8] = b"ferabido-cove totp secret v1";
 
 /// The stored form of a TOTP secret: sealed with the instance key as text (`enc:v1:...`).
 fn seal_totp(key: &[u8; 32], secret: &[u8]) -> Result<Vec<u8>, Error> {

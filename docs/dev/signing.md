@@ -61,8 +61,8 @@ pre-receive reads the signatures of the new commits of a push (at most 200; more
 the push with `signed_commits_required` and the first commit's reason. Administrators are bound only with
 `enforce_admins`; the system actor and the instance's own commits are not.
 
-rgit gap: the library cannot read the signature of an object that is still in the push quarantine, so
-`cove-git` calls `rgit_porcelain::signature::commit_signature` on the raw bytes and parses the author and
+ferabido gap: the library cannot read the signature of an object that is still in the push quarantine, so
+`cove-git` calls `ferabido_porcelain::signature::commit_signature` on the raw bytes and parses the author and
 committer header lines itself (`receive.rs`). Replace by a library call when one exists.
 
 ## Interfaces

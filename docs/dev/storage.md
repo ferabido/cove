@@ -48,7 +48,7 @@ their headers.
 ## Moving data between back ends
 
 ```
-rgit-cove storage migrate --from local --to s3 [--dry-run] [--delete-source]
+ferabido-cove storage migrate --from local --to s3 [--dry-run] [--delete-source]
 ```
 
 It lists the source shard by shard, skips objects that are in the destination with the same size,
@@ -65,7 +65,7 @@ return at once when `COVE_TEST_S3_URL` is not set, so the normal suite needs no 
 
 - `crates/cove-s3/tests/minio.rs`: put/open/list/delete, renewing the time, multipart, pre-signed URLs
   (valid, tampered), wrong credentials, prefixes, staging purge.
-- `crates/rgit-cove/tests/storage_migrate.rs`: local to S3 and back, skipping, corrupt objects.
+- `crates/ferabido-cove/tests/storage_migrate.rs`: local to S3 and back, skipping, corrupt objects.
 - `crates/cove-test/tests/lfs_http.rs`: a server on the S3 back end, an LFS object up and down, the redirect.
 
 The `minio/minio` image is no longer published on Docker Hub; the script uses `chainguard/minio`

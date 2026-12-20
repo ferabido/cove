@@ -1,5 +1,5 @@
 //! The last commit per entry of a directory (E07.6, docs/dev/code-cache.md): a typed wrapper of
-//! `rgit::Repository::last_commits`, plus the one cheap read the cache in `cove-core` needs to reuse
+//! `ferabido::Repository::last_commits`, plus the one cheap read the cache in `cove-core` needs to reuse
 //! entries of unchanged directories ([`RepoStorage::dir_trees`]).
 //!
 //! Commit ids cross this boundary as lower-case hexadecimal text, names as text (a name that is not UTF-8
@@ -44,8 +44,9 @@ pub struct DirTrees {
 }
 
 /// Parses a hex commit name; the error is a plain library error (the caller validated the text already).
-fn parse_id(hex: &str) -> Result<rgit::ObjectId, GitError> {
-    rgit::ObjectId::from_hex_any(hex.as_bytes()).map_err(|e| GitError::Library(format!("bad object id: {e}")))
+fn parse_id(hex: &str) -> Result<ferabido::ObjectId, GitError> {
+    ferabido::ObjectId::from_hex_any(hex.as_bytes())
+        .map_err(|e| GitError::Library(format!("bad object id: {e}")))
 }
 
 /// The components of a normalized directory path (`""` is the root).
@@ -55,10 +56,10 @@ fn components(dir: &str) -> Vec<&str> {
 
 /// The id of the tree at `comps` below `root`; `None` when a component is missing or not a directory.
 fn tree_at(
-    repo: &rgit::Repository,
-    root: rgit::ObjectId,
+    repo: &ferabido::Repository,
+    root: ferabido::ObjectId,
     comps: &[&str],
-) -> Result<Option<rgit::ObjectId>, GitError> {
+) -> Result<Option<ferabido::ObjectId>, GitError> {
     let mut id = root;
     for comp in comps {
         let tree = repo.find_tree(&id)?;
@@ -100,13 +101,13 @@ impl RepoStorage {
                 "last_commits",
                 deadline,
                 move |repo, cancel| {
-                    let mut options = rgit::LastCommitOptions::new().cancel(cancel.clone());
+                    let mut options = ferabido::LastCommitOptions::new().cancel(cancel.clone());
                     if let Some(budget) = time_budget {
                         options = options.time_budget(budget);
                     }
                     let found = match repo.last_commits(&commit, dir.as_bytes(), options) {
                         Ok(found) => found,
-                        Err(rgit::Error::PathNotFound { .. }) => return Ok(None),
+                        Err(ferabido::Error::PathNotFound { .. }) => return Ok(None),
                         Err(e) => return Err(e.into()),
                     };
                     Ok(Some(LastCommits {

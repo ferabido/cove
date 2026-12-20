@@ -1,7 +1,7 @@
 //! The outgoing HTTP of webhooks.
 //!
 //! `cove-core` has no HTTP client. The wiring supplies a [`WebhookSender`]
-//! ([`CtxBuilder::webhook_sender`](crate::CtxBuilder::webhook_sender)); `rgit-cove` has one on reqwest with
+//! ([`CtxBuilder::webhook_sender`](crate::CtxBuilder::webhook_sender)); `ferabido-cove` has one on reqwest with
 //! rustls, in process (no child process), that **refuses private addresses** unless the setting
 //! `webhooks.allowed_hosts` allows them (`docs/dev/hooks.md`, "Protection against internal addresses").
 //! The services decide *what* is sent (the URL, the headers, the signed body); the sender only sends it and

@@ -211,7 +211,7 @@ pub async fn add_push_mirror(ctx: &Ctx, actor: &Actor, input: NewPushMirror) -> 
     let (username, sealed_password) = sealed_credentials(ctx, &parsed, input.credentials.as_ref()).await?;
     let (private_key, public_key) = match (parsed.ssh, ctx.ssh_dialer()) {
         (true, Some(dialer)) => {
-            let pair = dialer.generate_key("rgit-cove push mirror").map_err(|e| {
+            let pair = dialer.generate_key("ferabido-cove push mirror").map_err(|e| {
                 tracing::error!(error = %e, "cannot make a key pair for a push mirror");
                 Error::Internal
             })?;

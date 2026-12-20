@@ -20,7 +20,7 @@ async fn admin() -> (TestServer, support::Client) {
 async fn get_instance_and_whoami() {
     let (server, client) = admin().await;
     let instance = client.call("get_instance", json!({})).await.unwrap();
-    assert_eq!(instance["name"], "rgit-cove");
+    assert_eq!(instance["name"], "ferabido-cove");
     assert!(instance["mcp_url"].as_str().unwrap().ends_with("/mcp"));
     assert_eq!(instance["require_sign_in"], false);
     assert!(instance["interfaces"].as_array().unwrap().contains(&json!("mcp")));

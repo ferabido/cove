@@ -223,7 +223,7 @@ impl SshClient {
         crate::processes::spawn(&mut cmd).expect("run ssh")
     }
 
-    /// The value of `GIT_SSH_COMMAND` that makes the `git` or `rgit` client use this isolated OpenSSH with
+    /// The value of `GIT_SSH_COMMAND` that makes the `git` or `ferabido` client use this isolated OpenSSH with
     /// `key` (the port comes from the `ssh://` URL). Nothing of the machine's `~/.ssh` or agent is read.
     pub fn git_ssh_command(&self, key: &ClientKey) -> String {
         format!(

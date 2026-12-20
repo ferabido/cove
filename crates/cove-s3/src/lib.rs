@@ -1,4 +1,4 @@
-//! S3-compatible object storage for rgit-cove (M47, E14.16): a pure Rust client with Signature
+//! S3-compatible object storage for ferabido-cove (M47, E14.16): a pure Rust client with Signature
 //! Version 4 and the [`ObjectStore`](cove_core::attachments::ObjectStore) implementation over it. See
 //! `docs/dev/storage.md`.
 

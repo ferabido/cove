@@ -1,6 +1,6 @@
 # 06 – REST API and compatibility
 
-rgit-cove is not a drop-in replacement for Gitea ([ADR 0001](../adr/0001-scope-and-compatibility.md)).
+ferabido-cove is not a drop-in replacement for Gitea ([ADR 0001](../adr/0001-scope-and-compatibility.md)).
 It keeps compatibility where existing software depends on it.
 
 | Surface | Compatible with | Since |

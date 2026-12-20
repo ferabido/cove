@@ -54,20 +54,24 @@ pub struct Picked {
     pub parents: usize,
 }
 
-fn pick(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &PickCommit) -> Result<Picked, WriteError> {
+fn pick(
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    request: &PickCommit,
+) -> Result<Picked, WriteError> {
     let onto_full = format!("refs/heads/{}", request.onto_branch);
     let new_full = format!("refs/heads/{}", request.new_branch);
     let tip = match repo.find_reference(&onto_full) {
         Ok(found) => found.and_then(|r| r.id).ok_or(WriteError::BranchNotFound)?,
-        Err(rgit::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
+        Err(ferabido::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
         Err(e) => return Err(e.into()),
     };
     if let Some(expected) = &request.expected_onto {
-        let want = rgit::ObjectId::from_hex(repo.object_format(), expected.as_bytes())
+        let want = ferabido::ObjectId::from_hex(repo.object_format(), expected.as_bytes())
             .map_err(|_| WriteError::InvalidInput)?;
         if want != tip {
             return Err(WriteError::TipChanged {
-                actual: Some(ObjectId::from_rgit(tip)),
+                actual: Some(ObjectId::from_ferabido(tip)),
             });
         }
     }
@@ -86,12 +90,12 @@ fn pick(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &PickCommit) ->
     crate::code::check_cancel(cancel)?;
     let (tree, conflicts) = match request.kind {
         PickKind::CherryPick => {
-            let mut options = rgit::PickTreeOptions::new().cancel(cancel.clone());
+            let mut options = ferabido::PickTreeOptions::new().cancel(cancel.clone());
             if let Some(m) = mainline {
                 options = options.mainline(m);
             }
             let picked = repo.cherry_pick_tree(&id, &tip, &options).map_err(|e| match e {
-                rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+                ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
                 e => e.into(),
             })?;
             (picked.tree, picked.conflicts)
@@ -100,8 +104,12 @@ fn pick(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &PickCommit) ->
             // Undo the change from the parent to the commit: merge with the commit as the base and its
             // parent as "theirs".
             let parent = commit.parents[mainline.unwrap_or(1) - 1];
-            let merged =
-                repo.merge_trees(id, tip, parent, &rgit::MergeOptions::new().cancel(cancel.clone()))?;
+            let merged = repo.merge_trees(
+                id,
+                tip,
+                parent,
+                &ferabido::MergeOptions::new().cancel(cancel.clone()),
+            )?;
             (merged.tree, merged.conflicts)
         }
     };
@@ -111,31 +119,31 @@ fn pick(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &PickCommit) ->
     if tree == repo.find_commit(&tip)?.tree {
         return Err(WriteError::NothingToCommit);
     }
-    let who = request.committer.to_rgit();
+    let who = request.committer.to_ferabido();
     let message = super::finish_message(&request.message, None);
-    let new = rgit::NewCommit::new(tree, who.clone(), who, message).parent(tip);
+    let new = ferabido::NewCommit::new(tree, who.clone(), who, message).parent(tip);
     let created = repo.commit_tree(new).map_err(|e| match e {
-        rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+        ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
         e => e.into(),
     })?;
     match repo
         .transaction()
         .message(format!("pick: {}", request.new_branch))
-        .update(&new_full, created, rgit::Expected::Absent)
+        .update(&new_full, created, ferabido::Expected::Absent)
         .commit()
     {
         Ok(()) => {}
-        Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+        Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
             return Err(WriteError::BranchExists);
         }
-        Err(rgit::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
+        Err(ferabido::Error::InvalidRefName { .. }) => return Err(WriteError::InvalidName),
         Err(e) => return Err(e.into()),
     }
     Ok(Picked {
-        commit: ObjectId::from_rgit(created),
-        tree: ObjectId::from_rgit(tree),
-        base: ObjectId::from_rgit(tip),
-        picked: ObjectId::from_rgit(id),
+        commit: ObjectId::from_ferabido(created),
+        tree: ObjectId::from_ferabido(tree),
+        base: ObjectId::from_ferabido(tip),
+        picked: ObjectId::from_ferabido(id),
         parents,
     })
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Woodpecker end-to-end (E12.5): an unmodified Woodpecker server and agent (containers, versions pinned
-# below) against the built `rgit-cove`: OAuth2 sign-in with rgit-cove as the provider, repository
+# below) against the built `ferabido-cove`: OAuth2 sign-in with ferabido-cove as the provider, repository
 # activation (the hook), a git push that starts a pipeline through the webhook, and the commit status the
 # pipeline reports back. Needs docker (the images are pulled once), python3 and git.
-# Usage: scripts/woodpecker-e2e.sh [path/to/rgit-cove]
-# The containers use the host network, so rgit-cove, Woodpecker and the agent reach each other on
+# Usage: scripts/woodpecker-e2e.sh [path/to/ferabido-cove]
+# The containers use the host network, so ferabido-cove, Woodpecker and the agent reach each other on
 # 127.0.0.1. The pipeline sets `skip_clone` (its step containers sit on docker's bridge network and could
 # not reach 127.0.0.1), so what is checked is the forge side: login, hook, webhook, status.
 set -euo pipefail
@@ -13,9 +13,9 @@ WOODPECKER_VERSION="${WOODPECKER_VERSION:-v3.21.0}" # woodpeckerci/woodpecker-se
 cd "$(dirname "$0")/.."
 root="$PWD"
 
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 if [ ! -x "$bin" ]; then
-    cargo build -p rgit-cove
+    cargo build -p ferabido-cove
 fi
 
 work="$(mktemp -d)"
@@ -24,7 +24,7 @@ server_pid=""
 cleanup() {
     status=$?
     if [ "$status" -ne 0 ]; then
-        echo "---- rgit-cove log" >&2
+        echo "---- ferabido-cove log" >&2
         tail -n 60 "$work/server.log" >&2 || true
         for name in "wp-server-$suffix" "wp-agent-$suffix"; do
             echo "---- $name log" >&2
@@ -48,7 +48,7 @@ wp="http://127.0.0.1:$wp_port"
 password="Check-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 (umask 077 && printf '%s\n' "$password" >"$work/password")
 
-# rgit-cove refuses webhook targets on internal addresses unless the setting allows them.
+# ferabido-cove refuses webhook targets on internal addresses unless the setting allows them.
 COVE_DATA_DIR="$work/data" \
 COVE_HTTP_LISTEN="127.0.0.1:$cove_port" \
 COVE_SSH_LISTEN="${COVE_SSH_LISTEN:-127.0.0.1:0}" \
@@ -63,10 +63,10 @@ for _ in $(seq 1 100); do
     if [ -s "$work/token" ] && curl -fsS "$cove/healthz" >/dev/null 2>&1; then
         break
     fi
-    kill -0 "$server_pid" 2>/dev/null || { echo "rgit-cove exited" >&2; exit 1; }
+    kill -0 "$server_pid" 2>/dev/null || { echo "ferabido-cove exited" >&2; exit 1; }
     sleep 0.2
 done
-[ -s "$work/token" ] || { echo "rgit-cove did not become ready" >&2; exit 1; }
+[ -s "$work/token" ] || { echo "ferabido-cove did not become ready" >&2; exit 1; }
 token="$(cat "$work/token")"
 
 json_field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
@@ -86,7 +86,7 @@ git init -q -b main "$work/clone"
     cd "$work/clone"
     git config user.name smoke
     git config user.email smoke@example.org
-    printf 'skip_clone: true\nsteps:\n  - name: hello\n    image: alpine:3.20\n    commands:\n      - echo hello from rgit-cove\n' >.woodpecker.yaml
+    printf 'skip_clone: true\nsteps:\n  - name: hello\n    image: alpine:3.20\n    commands:\n      - echo hello from ferabido-cove\n' >.woodpecker.yaml
     git add -A
     git commit -q -m "Add a pipeline"
     git remote add origin "http://x-access-token:$token@127.0.0.1:$cove_port/admin/ci.git"

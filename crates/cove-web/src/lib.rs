@@ -1,11 +1,11 @@
-//! The web UI of rgit-cove (ADR 0005, docs/concept/05-web-ui.md, docs/dev/web.md): pages rendered on the
+//! The web UI of ferabido-cove (ADR 0005, docs/concept/05-web-ui.md, docs/dev/web.md): pages rendered on the
 //! server from compiled askama templates, enhanced by small ES modules, with every asset embedded.
 //!
 //! An interface crate: handlers translate HTTP to service calls of `cove-core` and service results to
 //! templates. No SQL, no repository access, no permission decision here (`cove-test`'s architecture test
 //! enforces the dependencies and scans the sources).
 //!
-//! [`router`] returns the routes; `rgit-cove` merges them into its app at `/` when `interfaces.web` is on.
+//! [`router`] returns the routes; `ferabido-cove` merges them into its app at `/` when `interfaces.web` is on.
 //! Every response of these routes carries the security headers of [`security`].
 
 pub mod assets;

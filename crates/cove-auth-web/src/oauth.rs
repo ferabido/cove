@@ -225,7 +225,7 @@ fn error_response(error: OAuthError, basic: bool) -> Response {
     if error.code == "invalid_client" && basic {
         response.headers_mut().insert(
             header::WWW_AUTHENTICATE,
-            HeaderValue::from_static("Basic realm=\"rgit-cove\", charset=\"UTF-8\""),
+            HeaderValue::from_static("Basic realm=\"ferabido-cove\", charset=\"UTF-8\""),
         );
     }
     response
@@ -445,17 +445,17 @@ pub(crate) async fn userinfo(State(auth): State<AuthWeb>, headers: HeaderMap) ->
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
         .map(|(_, token)| token.trim());
     let Some(token) = token else {
-        return bearer_error(StatusCode::UNAUTHORIZED, "Bearer realm=\"rgit-cove\"");
+        return bearer_error(StatusCode::UNAUTHORIZED, "Bearer realm=\"ferabido-cove\"");
     };
     match oauth::oidc::userinfo(auth.ctx(), token).await {
         Ok(claims) => json_response(StatusCode::OK, claims),
         Err(oauth::UserinfoError::InvalidToken) => bearer_error(
             StatusCode::UNAUTHORIZED,
-            "Bearer realm=\"rgit-cove\", error=\"invalid_token\"",
+            "Bearer realm=\"ferabido-cove\", error=\"invalid_token\"",
         ),
         Err(oauth::UserinfoError::InsufficientScope) => bearer_error(
             StatusCode::FORBIDDEN,
-            "Bearer realm=\"rgit-cove\", error=\"insufficient_scope\", scope=\"openid\"",
+            "Bearer realm=\"ferabido-cove\", error=\"insufficient_scope\", scope=\"openid\"",
         ),
         Err(oauth::UserinfoError::Server) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

@@ -1,6 +1,6 @@
 //! Database access: SQLite through sqlx, embedded migrations, typed ids. The only crate with SQL (E01.8).
 //!
-//! - [`Store::open`] opens `rgit-cove.db` in WAL mode with one writer connection and a pool of read-only
+//! - [`Store::open`] opens `ferabido-cove.db` in WAL mode with one writer connection and a pool of read-only
 //!   connections, and applies the embedded forward-only migrations after copying the database.
 //! - Reads: [`Store::reader`] for single queries, [`Store::read`] for a consistent snapshot over several.
 //! - Writes: [`Store::write`] returns a [`WriteTx`] that commits explicitly and rolls back on drop.

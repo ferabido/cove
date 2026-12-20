@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # MCP conformance check with the MCP inspector's command line (E03.8).
 #
-# Starts the built `rgit-cove` on a temporary data directory with a bootstrap administrator and token,
+# Starts the built `ferabido-cove` on a temporary data directory with a bootstrap administrator and token,
 # then runs the inspector against `/mcp`: `tools/list` and a `tools/call` of a read tool (`list_users`).
-# Fails on any error. Usage: scripts/mcp-conformance.sh [path/to/rgit-cove]
-# (default: target/debug/rgit-cove, built with cargo when missing). Needs node/npx.
+# Fails on any error. Usage: scripts/mcp-conformance.sh [path/to/ferabido-cove]
+# (default: target/debug/ferabido-cove, built with cargo when missing). Needs node/npx.
 set -euo pipefail
 
 INSPECTOR_VERSION="${INSPECTOR_VERSION:-2.19.0}" # pinned; change on purpose
 cd "$(dirname "$0")/.."
 
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 if [ ! -x "$bin" ]; then
-    cargo build -p rgit-cove
+    cargo build -p ferabido-cove
 fi
 
 work="$(mktemp -d)"

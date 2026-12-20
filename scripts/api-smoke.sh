@@ -2,7 +2,7 @@
 # Smoke test of API clients against the built server (E09.5): the `tea` command line client and the
 # Gitea Go SDK, both pinned below, run the operations the API implements. Plain git then clones the
 # repository `tea` created. Needs go (for both clients) and git.
-# Usage: scripts/api-smoke.sh [path/to/rgit-cove]
+# Usage: scripts/api-smoke.sh [path/to/ferabido-cove]
 set -euo pipefail
 
 TEA_VERSION="${TEA_VERSION:-v0.9.2}"      # pinned; change on purpose
@@ -10,9 +10,9 @@ SDK_VERSION="${SDK_VERSION:-v0.20.0}"     # code.gitea.io/sdk/gitea, pinned
 cd "$(dirname "$0")/.."
 repo_root="$(pwd)"
 
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 if [ ! -x "$bin" ]; then
-    cargo build -p rgit-cove
+    cargo build -p ferabido-cove
 fi
 
 work="$(mktemp -d)"

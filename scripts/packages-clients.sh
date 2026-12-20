@@ -6,14 +6,14 @@
 # (python/twine/pip, maven, composer, helm, debian, alpine, fedora); set PACKAGES_CLIENTS_NO_DOCKER=1 to skip
 # those. Server code starts no programs; this script is the only place that does.
 #
-# Usage: scripts/packages-clients.sh [path/to/rgit-cove]      (default: target/debug/rgit-cove)
+# Usage: scripts/packages-clients.sh [path/to/ferabido-cove]      (default: target/debug/ferabido-cove)
 #        CLIENTS="npm cargo" scripts/packages-clients.sh      (run only these)
 # Result: one line per client (PASS, SKIP or FAIL), exit status 1 when one failed.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-bin="${1:-target/debug/rgit-cove}"
-[ -x "$bin" ] || cargo build -p rgit-cove
+bin="${1:-target/debug/ferabido-cove}"
+[ -x "$bin" ] || cargo build -p ferabido-cove
 bin="$(realpath "$bin")"
 ALL="npm cargo pypi maven nuget go composer helm debian alpine rpm conan conda rubygems arch"
 CLIENTS="${CLIENTS:-$ALL}"

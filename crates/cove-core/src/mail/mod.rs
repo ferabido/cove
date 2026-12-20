@@ -2,7 +2,7 @@
 //!
 //! The services never send mail themselves. They **queue a job** `mail.send` whose payload is an
 //! [`Outgoing`]: the recipient's address, the language and a structured [`Content`] (what happened, the
-//! names, the link; no finished text). The worker of the server (`rgit-cove`'s `jobs.rs`) calls
+//! names, the link; no finished text). The worker of the server (`ferabido-cove`'s `jobs.rs`) calls
 //! [`prepare`], which renders the subject, the text and the HTML body in the recipient's language and adds the
 //! threading and unsubscribe headers, and delivers the result through the mailer (`cove-mail`).
 //!

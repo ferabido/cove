@@ -4,8 +4,8 @@
 
 ```toml
 [http]
-tls_cert_file = "/etc/rgit-cove/fullchain.pem"
-tls_key_file  = "/etc/rgit-cove/privkey.pem"
+tls_cert_file = "/etc/ferabido-cove/fullchain.pem"
+tls_key_file  = "/etc/ferabido-cove/privkey.pem"
 redirect_listen = "0.0.0.0:80"   # optional: answers 308 to https
 ```
 

@@ -6,7 +6,7 @@ the local re-measure after the fixes of the same day (below, "Second run"). The 
 
 ## Second run: local re-measure after the fixes (2026-12-17)
 
-Same workstation, release build of branch `followup/perf` (`cargo build --release -p rgit-cove`, default
+Same workstation, release build of branch `followup/perf` (`cargo build --release -p ferabido-cove`, default
 settings), 8 to 20 other processes compiling at the time (load average 8 to 20 of 32), so times carry noise.
 Idle memory is `VmRSS` three seconds after start, read from `/proc/<pid>/status`; start to ready is the time
 from `exec` to the first `200` of `/readyz`.
@@ -25,9 +25,9 @@ Note on MB: the target says "50 MB". 49 MiB is 51 MB, so against 50 * 10^6 bytes
 against 50 MiB it is under. Memory that the process maps from its own binary (37 MiB, shared with the page
 cache) is counted, as `docker stats` and `ps` count it.
 
-| Operation | rgit-cove (release, 7 runs, median) | First run | Gitea (titan) |
+| Operation | ferabido-cove (release, 7 runs, median) | First run | Gitea (titan) |
 |---|---:|---:|---|
-| git clone | 463 ms; **183 to 188 ms** at rgit d99fdd90 (see "Fixed with rgit d99fdd90") | 41,790 ms before the `TCP_MAXSEG` fix | to re-measure |
+| git clone | 463 ms; **183 to 188 ms** at ferabido d99fdd90 (see "Fixed with ferabido d99fdd90") | 41,790 ms before the `TCP_MAXSEG` fix | to re-measure |
 | git fetch, nothing new | 17.0 ms | 14.4 ms | to re-measure |
 | git ls-remote | 11.6 ms | 9.1 ms | to re-measure |
 | git push of one commit | 40.2 ms | 77.7 ms | to re-measure |
@@ -45,7 +45,7 @@ machine, not changes of the code.
 
 ### Why the clone is 590 ms against Gitea's 300 ms (E24.9, 2026-12-18)
 
-The benchmark (median of 7, same machine) says `git clone` over HTTP: rgit-cove 590 ms, Gitea 300 ms. Measured on
+The benchmark (median of 7, same machine) says `git clone` over HTTP: ferabido-cove 590 ms, Gitea 300 ms. Measured on
 the medium reference repository (21,019 objects, 7.2 MB pack), release build, a manually started server:
 
 | Measurement | Time |
@@ -54,7 +54,7 @@ the medium reference repository (21,019 objects, 7.2 MB pack), release build, a 
 | `git clone` SSH, same server | about 515 ms (HTTP in the same run: about 510 ms) |
 | One `POST git-upload-pack` (protocol v2, `want HEAD`, `done`) with curl: first byte after 1.5 ms, complete after | 375 to 415 ms |
 | Server CPU time for that one request (`/proc/<pid>/stat`) | 830 ms CPU in 380 ms wall (the delta search runs on all cores) |
-| The library call alone, `rgit::serve::upload_pack` into a byte counter, no HTTP, no executor (`cargo run --release -p cove-git --example upload_pack_bench -- <repo> <commit>`) | 440 to 480 ms |
+| The library call alone, `ferabido::serve::upload_pack` into a byte counter, no HTTP, no executor (`cargo run --release -p cove-git --example upload_pack_bench -- <repo> <commit>`) | 440 to 480 ms |
 | `git pack-objects --revs --stdout --thin` (git 2.5x, same repository) | **75 ms**, 7.19 MB |
 | the same with `--no-reuse-delta --no-reuse-object` | 420 to 430 ms, 4.88 MB |
 
@@ -67,27 +67,27 @@ What follows from it:
   made.
 * **The pack is made from scratch every time.** The progress lines of the answer say `Compressing objects: 100%
   (19745/19745)` and `Total 21019 (delta 10014), reused 0 (delta 0), pack-reused 0 (from 0)`. `perf` (cpu-clock,
-  no call graph) over the library call: `rgit_pack::write::encode::create_delta` 16 %,
+  no call graph) over the library call: `ferabido_pack::write::encode::create_delta` 16 %,
   `DeltaIndex::new` 2 %, zlib-rs deflate (`longest_match`, `deflate_medium`, `flush_block_only`, heap) about 20 %,
   inflate of the stored objects (`inflate_fast`, `inflate_table`) about 6 %, SHA-1 4 %. That is the delta search and
   recompression that git skips by copying the stored, already compressed deltas.
 * **With the same work git is as slow:** `git pack-objects` without reuse needs 420 ms and makes a 4.9 MB pack,
-  rgit needs 450 ms and makes 4.98 MB. The library's pack writer is on par with git; what is missing is the reuse.
+  ferabido needs 450 ms and makes 4.98 MB. The library's pack writer is on par with git; what is missing is the reuse.
   Gitea (git) reuses, answers in 75 ms and sends the 7.2 MB as stored; the client then needs 10 to 20 ms more
   index-pack time for the larger, delta-rich pack, but that is far less than 375 ms.
 
-**Cause: `rgit::Repository` leaves `odb.packs` unset, so the pack writer never reuses stored deltas.** `rgit_pack::write` has pack
+**Cause: `ferabido::Repository` leaves `odb.packs` unset, so the pack writer never reuses stored deltas.** `ferabido_pack::write` has pack
 reuse (`WriteOptions::reuse_delta` / `reuse_object`, both on by default), but `pack_gen::generate` takes the
-packs from `repo.odb.packs()` (`crates/rgit-server/src/pack_gen/mod.rs`, also the bitmap code), and that is `Some`
-only for a database made by `ObjectDatabase::open_with_packs(_reusing)` (what the `rgit` command line does,
-`rgit-cli` `odb_env::open_with_packs`). `rgit::Repository` (`rgit-porcelain` `repo.rs`) builds its database with
-`ObjectDatabase::open` plus `push_store(<PackStore>)`, which leaves the field `None`. `rgit::serve::upload_pack`
+packs from `repo.odb.packs()` (`crates/ferabido-server/src/pack_gen/mod.rs`, also the bitmap code), and that is `Some`
+only for a database made by `ObjectDatabase::open_with_packs(_reusing)` (what the `ferabido` command line does,
+`ferabido-cli` `odb_env::open_with_packs`). `ferabido::Repository` (`ferabido-porcelain` `repo.rs`) builds its database with
+`ObjectDatabase::open` plus `push_store(<PackStore>)`, which leaves the field `None`. `ferabido::serve::upload_pack`
 passes `&repo.odb` on, and `OpenOptions` has no switch for it (`OpenOptions::reuse_packs` only shares the
 `PackSet` between handles, it does not set `odb.packs`). This is what the next section re-checked.
 
-### Fixed with rgit d99fdd90 (2026-12-18)
+### Fixed with ferabido d99fdd90 (2026-12-18)
 
-rgit fixed the library facade (BaamStudios/rgit#1000, merged in rgit's integration PR #1004 together with
+ferabido fixed the library facade (ferabido/ferabido#1000, merged in ferabido's integration PR #1004 together with
 bitmap-first pack generation, #1002): the packs an opened repository maps are now registered with its object
 database, so `serve::upload_pack` reuses stored deltas. Release build at the new pin, medium reference
 repository pushed into a fresh instance (one pack of 21,028 objects, no bitmap), load average about 2:
@@ -96,38 +96,38 @@ repository pushed into a fresh instance (one pack of 21,028 objects, no bitmap),
 |---|---|---:|
 | `upload_pack_bench` (library call alone) | 7,195,911 bytes (the stored pack) | 46 to 53 ms (was 330 to 345 ms) |
 | same, with the five `want` lines `git clone` sends | 7,196,592 bytes | 48 to 50 ms |
-| `git clone --bare` over HTTP through rgit-cove | `Total 21028 (delta 12526), reused 21028 (delta 12526)` | **183 to 188 ms** (5 runs; was 450 ms) |
+| `git clone --bare` over HTTP through ferabido-cove | `Total 21028 (delta 12526), reused 21028 (delta 12526)` | **183 to 188 ms** (5 runs; was 450 ms) |
 | `git clone --bare --no-local file://` of the same directory (git, no HTTP) | | 151 to 158 ms |
 
 The clone now takes about 30 ms more than git on the same files without any HTTP in between, and is faster
 than Gitea's 270 to 300 ms measured earlier on this machine. The sections below describe the state before the
 fix.
 
-### Re-check with rgit 8c374387 (2026-12-18)
+### Re-check with ferabido 8c374387 (2026-12-18)
 
-The rgit maintainers say that rgit as a server reuses all stored deltas and that `serve::upload_pack` has no
-switch that turns reuse off. The first half is true for the `rgit` command line (`open_with_packs`); it is not
-true for the library facade that rgit-cove uses. Measured with the release build at the new pin, medium
+The ferabido maintainers say that ferabido as a server reuses all stored deltas and that `serve::upload_pack` has no
+switch that turns reuse off. The first half is true for the `ferabido` command line (`open_with_packs`); it is not
+true for the library facade that ferabido-cove uses. Measured with the release build at the new pin, medium
 reference repository (21,030 objects, 7.6 MB pack, one pack, no loose objects), `git clone` of the same
 on-disk repository, same machine (load average about 2):
 
 | Case | Server's `Total` line | Clone time |
 |---|---|---:|
-| rgit-cove, repository as the push stored it (one pack, 0 loose objects: the push was above `receive.unpackLimit`, so the pack is kept whole) | `Total 21030 (delta 10014), reused 0 (delta 0), pack-reused 0` | 449 to 453 ms (3 runs) |
+| ferabido-cove, repository as the push stored it (one pack, 0 loose objects: the push was above `receive.unpackLimit`, so the pack is kept whole) | `Total 21030 (delta 10014), reused 0 (delta 0), pack-reused 0` | 449 to 453 ms (3 runs) |
 | `git upload-pack` (`git clone --no-local file://`) on that very directory | `Total 21030 (delta 12526), reused 21030 (delta 12526), pack-reused 0` | 203 to 204 ms (3 runs) |
 | `upload_pack_bench` (library call alone) on the medium repository | 4,975,163 bytes (git sends 7.6 MB: no reuse) | 330 to 345 ms |
 | same, after `git repack -adb` (one pack with `.bitmap` and `.rev`, the best case for reuse) | still 4,975,163 bytes | 322 to 346 ms |
 | `git upload-pack` on the repacked copy (bitmap) | `Total 21030 (delta 0), reused 0 (delta 0), pack-reused 21030 (from 1)` | 166 to 168 ms |
 
-So the earlier diagnosis was right and is **not fixed** at 8c374387: `git log b8274d99..8c374387` of rgit has no
+So the earlier diagnosis was right and is **not fixed** at 8c374387: `git log b8274d99..8c374387` of ferabido has no
 commit about pack reuse or `odb.packs`, and the library call still produces the same 4.98 MB pack from scratch
-(no reuse), even with a bitmap. The clone at the new pin takes 450 ms through rgit-cove against 204 ms for git
+(no reuse), even with a bitmap. The clone at the new pin takes 450 ms through ferabido-cove against 204 ms for git
 on the same files (the gap measured earlier against Gitea's 300 ms). The HTTP, database and authentication
 layers are not the cause: the library call alone takes 330 to 345 ms of the 450 ms (the earlier
 HTTP-versus-library comparison above stands). Packing is not the cause either: the
 repository is already one pack, and a repack with bitmaps changes nothing in what the library sends. The
-note in the maintainers' message holds for the command line only. The data for a neutral rgit issue is in the
-report of this issue; rgit-cove cannot work around it (no child process, no own pack plumbing).
+note in the maintainers' message holds for the command line only. The data for a neutral ferabido issue is in the
+report of this issue; ferabido-cove cannot work around it (no child process, no own pack plumbing).
 
 ### Loose objects after small pushes (E24.9, 2026-12-18)
 
@@ -139,7 +139,7 @@ packs the loose objects with `repack -d -l` when there are more than 100, and co
 (`repack -a -d -l`) when there are more than 20 of them. Unreachable objects are never deleted by it (`gc` does
 that, with its prune date), so a concurrent push loses nothing. Measured on the release build: 45 one-file
 pushes left 180 loose objects and no pack; two seconds after the last push the repository had 0 loose objects and
-one pack with 180 objects. The rgit library writes no reachability bitmaps (`repack` doc: "written by the
+one pack with 180 objects. The ferabido library writes no reachability bitmaps (`repack` doc: "written by the
 command line only"), so none are made.
 
 First start with an empty data directory, release build at 8c374387, 8 starts (exec to the first `200` of
@@ -184,9 +184,9 @@ average 8 to 21 of 32, so every number is higher than on an idle one; the existi
 | rest of the start | the same as with an existing directory (23 ms) |
 
 Fix: a first start now builds the database in `<db>.new` (journal in memory, `synchronous=OFF`, no WAL), puts the
-finished file into WAL mode, syncs it and renames it onto `rgit-cove.db`. Schema and migration history are
+finished file into WAL mode, syncs it and renames it onto `ferabido-cove.db`. Schema and migration history are
 unchanged (same `_sqlx_migrations` rows, same checksums). The database path never holds a half-migrated file:
-a start that dies before the rename (process, power) leaves only `rgit-cove.db.new*`, which the next start
+a start that dies before the rename (process, power) leaves only `ferabido-cove.db.new*`, which the next start
 deletes before it begins again. Durability after the start is unchanged (the file is synced before the rename,
 the normal settings apply from the first open).
 
@@ -215,7 +215,7 @@ start-up rows.
 | | |
 |---|---|
 | Machine | the developer workstation: AMD Ryzen 9 5950X (16 cores, 32 threads), 125 GiB RAM, Linux 7.3.6, temporary files on tmpfs. **Not** titan (the task for this run excluded it); other agents compiled on the machine during the run (load average about 8 of 32), so absolute times carry noise; the clone result below is far outside it. |
-| rgit-cove | release build of the M49 branch (`cargo build --release -p rgit-cove`), default settings, new data directory |
+| ferabido-cove | release build of the M49 branch (`cargo build --release -p ferabido-cove`), default settings, new data directory |
 | Gitea | `gitea/gitea:1.24.6` container, SQLite, no indexer, started and removed by the harness (no container is left) |
 | git client | 2.56.1 |
 | Repository | `scripts/reference-repos.sh medium`: 3,000 commits, 21,030 objects, 7.4 MiB pack |
@@ -223,7 +223,7 @@ start-up rows.
 
 ## Results (median of 7, milliseconds)
 
-| Operation | rgit-cove | Gitea | |
+| Operation | ferabido-cove | Gitea | |
 |---|---:|---:|---|
 | git clone | **41,790** (before the fix below; debug build after it: 800–900) | 266 | slower before the fix; re-measure in release |
 | git fetch, nothing new | 14.4 | 17.9 | faster |
@@ -241,7 +241,7 @@ code-reading rows compare what a client needs to get an answer, not equal payloa
 
 Memory and start, measured separately on the same build:
 
-| | rgit-cove | Gitea | Target ([02-architecture.md](../concept/02-architecture.md)) |
+| | ferabido-cove | Gitea | Target ([02-architecture.md](../concept/02-architecture.md)) |
 |---|---:|---:|---|
 | Idle memory (resident, 3 s after start, 5 starts) | 84 to 86 MiB | 159.5 MiB after the run | under 50 MB: **not met** |
 | Peak memory after the whole run | 235 MiB | 159.5 MiB (`docker stats`, after the run) | none set |
@@ -263,7 +263,7 @@ Memory and start, measured separately on the same build:
    - Over a real network the MSS is about 1448 bytes, far below any window, so this hits clients on the same
      host only: a local git, CI on the server, benchmarks. The Gitea run went through docker-proxy, whose
      writes did not trigger it.
-   - Fix: the HTTP listener bounds the segment size to 16 KiB (`TCP_MAXSEG`, `crates/rgit-cove/src/http.rs`,
+   - Fix: the HTTP listener bounds the segment size to 16 KiB (`TCP_MAXSEG`, `crates/ferabido-cove/src/http.rs`,
      with a test). The same clone (debug build, same machine) went from 42.1 s to 0.8 to 0.9 s in four of four
      runs. The release numbers in the table above still need a new run.
 2. **Idle memory** 85 MiB against the target of 50 MB, and **start to ready** 125 ms against 100 ms.
@@ -278,7 +278,7 @@ Everything else was faster than Gitea, usually by a wide margin.
 ## Repeating it
 
 ```sh
-cargo build --release -p rgit-cove
+cargo build --release -p ferabido-cove
 scripts/reference-repos.sh medium
 scripts/bench/run.py --repo target/reference-repos/medium.git --gitea-image gitea/gitea:1.24.6 --out bench-out
 ```

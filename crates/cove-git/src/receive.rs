@@ -1,6 +1,6 @@
-//! Receiving pushes: the callbacks of the library's `receive-pack` as a trait without rgit types (E06.5).
+//! Receiving pushes: the callbacks of the library's `receive-pack` as a trait without ferabido types (E06.5).
 //!
-//! `rgit::serve::receive_pack` calls [`rgit::serve::ReceiveHooks`] at the places where git runs hook
+//! `ferabido::serve::receive_pack` calls [`ferabido::serve::ReceiveHooks`] at the places where git runs hook
 //! scripts. The server never runs scripts; it implements [`PushHooks`] (in `cove-core`, where the rules
 //! are) and [`RepoStorage::receive_pack`](crate::RepoStorage::receive_pack) adapts it to the library.
 //!
@@ -10,7 +10,9 @@
 
 use std::sync::Arc;
 
-use rgit::serve::{HookContext, HookUpdate, HookVerdict, ProcReceiveOk, ProcReceiveOutcome, ReceiveHooks};
+use ferabido::serve::{
+    HookContext, HookUpdate, HookVerdict, ProcReceiveOk, ProcReceiveOutcome, ReceiveHooks,
+};
 
 use crate::ObjectId;
 
@@ -28,7 +30,7 @@ pub struct RefUpdate {
 
 impl RefUpdate {
     fn from_hook(update: &HookUpdate) -> RefUpdate {
-        let some = |id: rgit::ObjectId| (!id.is_null()).then(|| ObjectId::from_rgit(id));
+        let some = |id: ferabido::ObjectId| (!id.is_null()).then(|| ObjectId::from_ferabido(id));
         RefUpdate {
             name: update.name.clone(),
             old: some(update.old),
@@ -48,7 +50,7 @@ pub struct PushContext<'a> {
     /// The push options the client sent (`git push -o`).
     pub push_options: &'a [String],
     hook: &'a HookContext<'a>,
-    repo: &'a rgit::Repository,
+    repo: &'a ferabido::Repository,
 }
 
 impl PushContext<'_> {
@@ -78,7 +80,7 @@ impl PushContext<'_> {
                 },
             };
             if header.size > limit && format!("{:?}", header.kind) == "Blob" && !self.repo.exists(&id) {
-                found.push((ObjectId::from_rgit(id), header.size));
+                found.push((ObjectId::from_ferabido(id), header.size));
                 if found.len() >= most {
                     break;
                 }
@@ -125,12 +127,12 @@ impl PushContext<'_> {
                 continue;
             };
             let (tree, parents) = parse_commit(&raw.data);
-            let Some(tree) = tree.and_then(|t| rgit::ObjectId::from_hex_any(t.as_bytes()).ok()) else {
+            let Some(tree) = tree.and_then(|t| ferabido::ObjectId::from_hex_any(t.as_bytes()).ok()) else {
                 continue;
             };
             let parent_tree = match parents
                 .first()
-                .and_then(|p| rgit::ObjectId::from_hex_any(p.as_bytes()).ok())
+                .and_then(|p| ferabido::ObjectId::from_hex_any(p.as_bytes()).ok())
             {
                 Some(parent) => self
                     .hook
@@ -138,11 +140,11 @@ impl PushContext<'_> {
                     .read(&parent)
                     .map_err(|e| lib(&e))?
                     .and_then(|raw| parse_commit(&raw.data).0)
-                    .and_then(|t| rgit::ObjectId::from_hex_any(t.as_bytes()).ok()),
+                    .and_then(|t| ferabido::ObjectId::from_hex_any(t.as_bytes()).ok()),
                 None => None,
             };
             for parent in &parents {
-                if let Ok(parent) = rgit::ObjectId::from_hex_any(parent.as_bytes()) {
+                if let Ok(parent) = ferabido::ObjectId::from_hex_any(parent.as_bytes()) {
                     queue.push(parent);
                 }
             }
@@ -160,8 +162,8 @@ impl PushContext<'_> {
     #[allow(clippy::too_many_arguments)]
     fn diff_trees(
         &self,
-        a: Option<rgit::ObjectId>,
-        b: Option<rgit::ObjectId>,
+        a: Option<ferabido::ObjectId>,
+        b: Option<ferabido::ObjectId>,
         prefix: &str,
         out: &mut std::collections::BTreeSet<String>,
         max_paths: usize,
@@ -173,7 +175,7 @@ impl PushContext<'_> {
         }
         *budget -= 1;
         let lib = |e: &dyn std::fmt::Display| crate::GitError::Library(e.to_string());
-        let read = |id: Option<rgit::ObjectId>| -> Result<Vec<TreeEntry>, crate::GitError> {
+        let read = |id: Option<ferabido::ObjectId>| -> Result<Vec<TreeEntry>, crate::GitError> {
             match id {
                 Some(id) => Ok(self
                     .hook
@@ -206,7 +208,7 @@ impl PushContext<'_> {
             };
             let tree_of = |e: Option<&TreeEntry>| {
                 e.filter(|e| e.is_tree)
-                    .and_then(|e| rgit::ObjectId::from_bytes_any(&e.id).ok())
+                    .and_then(|e| ferabido::ObjectId::from_bytes_any(&e.id).ok())
             };
             if l.is_some_and(|e| e.is_tree) || r.is_some_and(|e| e.is_tree) {
                 self.diff_trees(tree_of(l), tree_of(r), &path, out, max_paths, budget, depth + 1)?;
@@ -227,7 +229,7 @@ impl PushContext<'_> {
             return true;
         }
         let shallow = std::collections::HashSet::new();
-        rgit_ingest::unreached(self.hook.objects, &[ancestor.0], &[descendant.0], &shallow)
+        ferabido_ingest::unreached(self.hook.objects, &[ancestor.0], &[descendant.0], &shallow)
             .is_ok_and(|unreached| unreached.is_empty())
     }
 
@@ -244,7 +246,7 @@ impl PushContext<'_> {
         most: usize,
     ) -> Result<(Vec<crate::signature::SignedObject>, bool), crate::GitError> {
         let lib = |e: String| crate::GitError::Library(e);
-        let mut known: Vec<rgit::ObjectId> = old.map(|o| vec![o.0]).unwrap_or_default();
+        let mut known: Vec<ferabido::ObjectId> = old.map(|o| vec![o.0]).unwrap_or_default();
         if old.is_none() {
             // A new reference: everything the repository has is known; cap the list.
             let refs = self.repo.references("refs/").map_err(|e| lib(e.to_string()))?;
@@ -255,7 +257,7 @@ impl PushContext<'_> {
             }
         }
         let shallow = std::collections::HashSet::new();
-        let mut ids = rgit_ingest::unreached(self.hook.objects, &[new.0], &known, &shallow)
+        let mut ids = ferabido_ingest::unreached(self.hook.objects, &[new.0], &known, &shallow)
             .map_err(|e| lib(e.to_string()))?;
         let truncated = ids.len() > most;
         ids.truncate(most);
@@ -432,7 +434,7 @@ impl PushHooks for AcceptAll {}
 /// Adapts [`PushHooks`] to the library's callbacks.
 pub(crate) struct Adapter {
     pub(crate) hooks: Arc<dyn PushHooks>,
-    pub(crate) repo: Arc<rgit::Repository>,
+    pub(crate) repo: Arc<ferabido::Repository>,
 }
 
 fn convert(updates: &[HookUpdate]) -> Vec<RefUpdate> {
@@ -465,7 +467,7 @@ impl ReceiveHooks for Adapter {
             hook: ctx,
             repo: &self.repo,
         };
-        let parse = |hex: &str| rgit::ObjectId::from_hex(self.repo.object_format(), hex.as_bytes()).ok();
+        let parse = |hex: &str| ferabido::ObjectId::from_hex(self.repo.object_format(), hex.as_bytes()).ok();
         self.hooks
             .proc_receive(&context, &convert(commands))
             .into_iter()

@@ -189,7 +189,7 @@ async fn has_schema(conn: &mut SqliteConnection) -> Result<bool, StoreError> {
 
 #[cfg(not(feature = "pg-store"))]
 /// Writes a consistent copy of the database to
-/// `<backup_dir>/rgit-cove-<UTC time>-before-<version>.db` with `VACUUM INTO` and syncs it to disk.
+/// `<backup_dir>/ferabido-cove-<UTC time>-before-<version>.db` with `VACUUM INTO` and syncs it to disk.
 async fn copy_database(
     conn: &mut SqliteConnection,
     backup_dir: &Path,
@@ -205,7 +205,7 @@ async fn copy_database(
         .map_err(|e| backup_error(backup_dir, e.into()))?;
 
     let stem = format!(
-        "rgit-cove-{}-before-{next_version:04}",
+        "ferabido-cove-{}-before-{next_version:04}",
         Timestamp::now().to_compact_string()
     );
     let mut path = backup_dir.join(format!("{stem}.db"));

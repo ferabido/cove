@@ -214,8 +214,8 @@ fn cut(text: &[u8], max: usize) -> (String, bool) {
 }
 
 fn search(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &SearchCode,
 ) -> Result<SearchResult, GitError> {
     let started = Instant::now();
@@ -225,15 +225,15 @@ fn search(
         return Err(GitError::InvalidPattern("empty pattern".into()));
     }
 
-    let mut options = rgit::GrepOptions::new()
+    let mut options = ferabido::GrepOptions::new()
         .syntax(match request.mode {
-            SearchMode::Regex => rgit::PatternSyntax::Perl,
-            SearchMode::Fixed => rgit::PatternSyntax::Fixed,
+            SearchMode::Regex => ferabido::PatternSyntax::Perl,
+            SearchMode::Fixed => ferabido::PatternSyntax::Fixed,
         })
         .pattern(request.pattern.as_str())
         .ignore_case(!request.case_sensitive)
         .word(request.whole_word)
-        .source(rgit::GrepSource::Tree(revision.commit.to_hex().into()))
+        .source(ferabido::GrepSource::Tree(revision.commit.to_hex().into()))
         .before_context(request.before)
         .after_context(request.after)
         .cancel(cancel.clone());
@@ -260,10 +260,12 @@ fn search(
         Ok(files) => files,
         // The library names the pathspecs (ours all start with `:(top`) in `argument` when one of them
         // is wrong; a bad glob is reported as an invalid path filter.
-        Err(rgit::Error::InvalidArgument { argument, .. }) if argument.starts_with(":(top") => {
+        Err(ferabido::Error::InvalidArgument { argument, .. }) if argument.starts_with(":(top") => {
             return Err(GitError::InvalidPathFilter);
         }
-        Err(rgit::Error::InvalidArgument { message, .. }) => return Err(GitError::InvalidPattern(message)),
+        Err(ferabido::Error::InvalidArgument { message, .. }) => {
+            return Err(GitError::InvalidPattern(message));
+        }
         Err(e) => return Err(e.into()),
     };
 

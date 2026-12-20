@@ -10,7 +10,7 @@
 //! # What is in the document
 //!
 //! ```text
-//! { "format": "rgit-cove-account-export", "version": 1, "exported_at": ...,
+//! { "format": "ferabido-cove-account-export", "version": 1, "exported_at": ...,
 //!   "account": { id, name, display_name, email, is_admin, created_at },
 //!   "profile": { biography, website, has_avatar },
 //!   "settings": { language, theme, german_address },
@@ -245,7 +245,7 @@ impl AccountExport {
         let owned = store::owned_repositories(reader, user, SMALL_LIST_MAX).await?;
 
         Ok(json!({
-            "format": "rgit-cove-account-export",
+            "format": "ferabido-cove-account-export",
             "version": 1,
             "exported_at": ctx.now(),
             "account": {

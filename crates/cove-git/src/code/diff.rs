@@ -242,37 +242,37 @@ pub struct DiffResult {
     pub rename_limit_needed: Option<usize>,
 }
 
-fn mode_text(mode: Option<rgit::EntryMode>) -> Option<String> {
+fn mode_text(mode: Option<ferabido::EntryMode>) -> Option<String> {
     mode.map(|m| format!("{:06o}", m.bits()))
 }
 
-fn status_of(status: rgit::DiffStatus) -> FileStatus {
+fn status_of(status: ferabido::DiffStatus) -> FileStatus {
     match status {
-        rgit::DiffStatus::Added => FileStatus::Added,
-        rgit::DiffStatus::Deleted => FileStatus::Deleted,
-        rgit::DiffStatus::TypeChanged => FileStatus::TypeChanged,
-        rgit::DiffStatus::Renamed => FileStatus::Renamed,
-        rgit::DiffStatus::Copied => FileStatus::Copied,
+        ferabido::DiffStatus::Added => FileStatus::Added,
+        ferabido::DiffStatus::Deleted => FileStatus::Deleted,
+        ferabido::DiffStatus::TypeChanged => FileStatus::TypeChanged,
+        ferabido::DiffStatus::Renamed => FileStatus::Renamed,
+        ferabido::DiffStatus::Copied => FileStatus::Copied,
         _ => FileStatus::Modified,
     }
 }
 
 /// The path an entry is listed and paged under.
-fn entry_path(entry: &rgit::DiffEntry) -> String {
+fn entry_path(entry: &ferabido::DiffEntry) -> String {
     match entry.status() {
-        rgit::DiffStatus::Deleted => lossy(entry.old_path()),
+        ferabido::DiffStatus::Deleted => lossy(entry.old_path()),
         _ => lossy(entry.new_path()),
     }
 }
 
 /// The old side of a diff: its commit, its tree and the merge base.
 type OldSide = (
-    Option<rgit::ObjectId>,
-    Option<rgit::ObjectId>,
-    Option<rgit::ObjectId>,
+    Option<ferabido::ObjectId>,
+    Option<ferabido::ObjectId>,
+    Option<ferabido::ObjectId>,
 );
 
-fn base_of(repo: &rgit::Repository, new: &rev::Revision, old: &DiffBase) -> Result<OldSide, GitError> {
+fn base_of(repo: &ferabido::Repository, new: &rev::Revision, old: &DiffBase) -> Result<OldSide, GitError> {
     match old {
         DiffBase::Revision(spec) => {
             let r = rev::resolve(repo, spec)?;
@@ -303,13 +303,13 @@ fn base_of(repo: &rgit::Repository, new: &rev::Revision, old: &DiffBase) -> Resu
 }
 
 fn diff_page(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &DiffRequest,
 ) -> Result<DiffResult, GitError> {
     let new = rev::resolve(repo, &request.new)?;
     let (old_commit, old_tree, merge_base) = base_of(repo, &new, &request.old)?;
-    let mut options = rgit::DiffOptions::tree_to_tree(old_tree, Some(new.tree.0))
+    let mut options = ferabido::DiffOptions::tree_to_tree(old_tree, Some(new.tree.0))
         .renames(request.renames || request.copies)
         .copies(request.copies)
         .context_lines(request.context)
@@ -330,7 +330,7 @@ fn diff_page(
         options = options.pathspec(specs);
     }
     let diff = repo.diff(options)?;
-    let entries: Vec<&rgit::DiffEntry> = diff.entries().collect();
+    let entries: Vec<&ferabido::DiffEntry> = diff.entries().collect();
     let ignoring = request.whitespace != Whitespace::Exact || request.ignore_blank_lines;
 
     let totals = if request.totals {
@@ -402,15 +402,15 @@ fn diff_page(
                         let mut cut = false;
                         for line in hunk.lines() {
                             let kind = match line.origin {
-                                rgit::LineOrigin::Addition => {
+                                ferabido::LineOrigin::Addition => {
                                     added += 1;
                                     LineKind::Addition
                                 }
-                                rgit::LineOrigin::Deletion => {
+                                ferabido::LineOrigin::Deletion => {
                                     removed += 1;
                                     LineKind::Deletion
                                 }
-                                rgit::LineOrigin::NoNewlineAtEnd => LineKind::NoNewline,
+                                ferabido::LineOrigin::NoNewlineAtEnd => LineKind::NoNewline,
                                 _ => LineKind::Context,
                             };
                             if i < first || stopped_at.is_some() {
@@ -475,9 +475,9 @@ fn diff_page(
         }
     }
     Ok(DiffResult {
-        old: old_commit.map(ObjectId::from_rgit),
+        old: old_commit.map(ObjectId::from_ferabido),
         new: new.commit,
-        merge_base: merge_base.map(ObjectId::from_rgit),
+        merge_base: merge_base.map(ObjectId::from_ferabido),
         totals,
         files,
         next,
@@ -485,7 +485,7 @@ fn diff_page(
     })
 }
 
-fn file_of(entry: &rgit::DiffEntry) -> DiffFile {
+fn file_of(entry: &ferabido::DiffEntry) -> DiffFile {
     let status = status_of(entry.status());
     let renamed = matches!(status, FileStatus::Renamed | FileStatus::Copied);
     DiffFile {
@@ -495,8 +495,8 @@ fn file_of(entry: &rgit::DiffEntry) -> DiffFile {
         similarity: entry.similarity(),
         old_mode: mode_text(entry.old_mode()),
         new_mode: mode_text(entry.new_mode()),
-        old_id: entry.old_id().map(ObjectId::from_rgit),
-        new_id: entry.new_id().map(ObjectId::from_rgit),
+        old_id: entry.old_id().map(ObjectId::from_ferabido),
+        new_id: entry.new_id().map(ObjectId::from_ferabido),
         binary: false,
         insertions: None,
         deletions: None,
@@ -508,9 +508,9 @@ fn file_of(entry: &rgit::DiffEntry) -> DiffFile {
 }
 
 fn totals_of(
-    diff: &rgit::Diff<'_>,
-    entries: &[&rgit::DiffEntry],
-    cancel: &rgit::Cancel,
+    diff: &ferabido::Diff<'_>,
+    entries: &[&ferabido::DiffEntry],
+    cancel: &ferabido::Cancel,
     budget: Duration,
 ) -> Result<DiffTotals, GitError> {
     let mut totals = DiffTotals::default();

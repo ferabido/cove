@@ -86,7 +86,7 @@ pub struct PathInfo {
     pub lfs: Option<LfsPointer>,
 }
 
-fn info(repo: &rgit::Repository, request_rev: &str, path: &str) -> Result<(PathInfo, Located), GitError> {
+fn info(repo: &ferabido::Repository, request_rev: &str, path: &str) -> Result<(PathInfo, Located), GitError> {
     let revision = rev::resolve(repo, request_rev)?;
     let components = split_path(path)?;
     let located = locate(repo, &revision.tree.0, &components)?;
@@ -116,7 +116,7 @@ fn info(repo: &rgit::Repository, request_rev: &str, path: &str) -> Result<(PathI
             revision,
             path: components.join("/"),
             kind,
-            id: ObjectId::from_rgit(id),
+            id: ObjectId::from_ferabido(id),
             size,
             symlink_target,
             lfs,
@@ -152,7 +152,7 @@ pub struct FileBytes {
 }
 
 /// Skips `n` bytes of `reader` without keeping them.
-fn skip(reader: &mut impl Read, mut n: u64, cancel: &rgit::Cancel) -> Result<(), GitError> {
+fn skip(reader: &mut impl Read, mut n: u64, cancel: &ferabido::Cancel) -> Result<(), GitError> {
     let mut sink = vec![0u8; CHUNK];
     while n > 0 {
         check_cancel(cancel)?;
@@ -281,7 +281,7 @@ impl Stream for FileStream {
 fn send(
     tx: &mpsc::Sender<Result<Bytes, GitError>>,
     mut item: Result<Bytes, GitError>,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
 ) -> Result<(), GitError> {
     let mut wait = Duration::from_micros(200);
     loop {

@@ -75,7 +75,7 @@ pub(crate) fn check_description(description: &str) -> Result<(), &'static str> {
 /// Checks a website: empty (none), or an absolute `http` or `https` URL of at most [`WEBSITE_MAX_LEN`]
 /// characters (Gitea's `ValidUrl`: `IsValidURL`, the scheme in any case, a port of digits only).
 ///
-/// rgit-cove refuses in addition: white space and control characters anywhere, a URL without a host, and
+/// ferabido-cove refuses in addition: white space and control characters anywhere, a URL without a host, and
 /// a user name or password in it (it is shown to everyone who may read the repository).
 ///
 /// Codes: `too_long`, `invalid`.
@@ -86,7 +86,7 @@ pub(crate) fn check_website(website: &str) -> Result<(), &'static str> {
     if website.chars().count() > WEBSITE_MAX_LEN {
         return Err(codes::TOO_LONG);
     }
-    // rgit-cove, not Gitea: the form first, since the URL parser would also read `http:example.com` or
+    // ferabido-cove, not Gitea: the form first, since the URL parser would also read `http:example.com` or
     // `http:/x` as http URLs; no white space anywhere.
     let Some((scheme, rest)) = website.split_once("://") else {
         return Err(codes::INVALID);
@@ -103,7 +103,7 @@ pub(crate) fn check_website(website: &str) -> Result<(), &'static str> {
     match url::Url::parse(website) {
         Ok(url)
             if matches!(url.scheme(), "http" | "https")
-                // rgit-cove, not Gitea: a host, and no credentials.
+                // ferabido-cove, not Gitea: a host, and no credentials.
                 && url.host_str().is_some_and(|host| !host.is_empty())
                 && url.username().is_empty()
                 && url.password().is_none() =>
@@ -118,7 +118,7 @@ pub(crate) fn check_website(website: &str) -> Result<(), &'static str> {
 ///
 /// Not allowed: ASCII control characters, space, `\`, `~`, `^`, `:`, `?`, `*` and `[` anywhere; a leading
 /// `/` or `.`; `/.`; `.lock` at the end or before a `/`; `..`; `//`; `@{`; a trailing `/` or `.`; the name
-/// `@`. rgit-cove refuses in addition (as `git branch` does) a leading `-` and the name `HEAD`.
+/// `@`. ferabido-cove refuses in addition (as `git branch` does) a leading `-` and the name `HEAD`.
 ///
 /// Codes: `required`, `too_long`, `invalid`.
 pub(crate) fn check_branch(branch: &str) -> Result<(), &'static str> {
@@ -141,7 +141,7 @@ pub(crate) fn check_branch(branch: &str) -> Result<(), &'static str> {
         || branch.contains("@{")
         || branch.ends_with(['/', '.'])
         || branch == "@"
-        // rgit-cove, not Gitea: what `git branch` refuses as well.
+        // ferabido-cove, not Gitea: what `git branch` refuses as well.
         || branch.starts_with('-')
         || branch == "HEAD";
     if invalid { Err(codes::INVALID) } else { Ok(()) }
@@ -161,7 +161,7 @@ mod tests {
         let longest = "a".repeat(100);
         for name in [
             "a",
-            "rgit-cove",
+            "ferabido-cove",
             "My_Repo.rs",
             ".dotfiles",
             "-dash",

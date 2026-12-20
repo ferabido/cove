@@ -52,7 +52,7 @@ if [ "${1:-}" = "--dialect" ]; then
   cargo test -p cove-test --features postgres -j 4 --test postgres_copy -- --test-threads=4
   exit $?
 fi
-crates=(cove-store cove-core cove-jobs cove-mail cove-auth-web cove-api cove-mcp cove-transport cove-web rgit-cove cove-test)
+crates=(cove-store cove-core cove-jobs cove-mail cove-auth-web cove-api cove-mcp cove-transport cove-web ferabido-cove cove-test)
 extra=()
 if [ $# -gt 0 ]; then
   crates=("$1")

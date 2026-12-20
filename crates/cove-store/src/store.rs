@@ -22,7 +22,7 @@ use crate::migrate::MigrationReport;
 /// The migrations embedded in the binary, from `crates/cove-store/migrations/`.
 pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
-/// How to open the database. The paths come from the data directory (`<data>/rgit-cove.db` and
+/// How to open the database. The paths come from the data directory (`<data>/ferabido-cove.db` and
 /// `<data>/backups/`).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -81,10 +81,10 @@ impl StoreOptions {
         }
     }
 
-    /// Options for the layout of a data directory: `<dir>/rgit-cove.db` and `<dir>/backups/`.
+    /// Options for the layout of a data directory: `<dir>/ferabido-cove.db` and `<dir>/backups/`.
     pub fn in_dir(dir: impl AsRef<Path>) -> Self {
         let dir = dir.as_ref();
-        Self::new(dir.join("rgit-cove.db"), dir.join("backups"))
+        Self::new(dir.join("ferabido-cove.db"), dir.join("backups"))
     }
 }
 
@@ -380,7 +380,7 @@ impl Store {
 
     /// Writes a consistent copy of the database to `path` (which must not exist) while the store is in use:
     /// `VACUUM INTO` on the writer connection, so it sees one committed state and writers wait for it.
-    /// The copy is synced to disk. Used by `rgit-cove backup` (E14.4).
+    /// The copy is synced to disk. Used by `ferabido-cove backup` (E14.4).
     #[cfg(feature = "pg-store")]
     pub async fn snapshot_to(&self, path: &Path) -> Result<(), StoreError> {
         Err(StoreError::Backup {
@@ -391,7 +391,7 @@ impl Store {
 
     /// Writes a consistent copy of the database to `path` (which must not exist) while the store is in use:
     /// `VACUUM INTO` on the writer connection, so it sees one committed state and writers wait for it.
-    /// The copy is synced to disk. Used by `rgit-cove backup` (E14.4). (On PostgreSQL: an error that
+    /// The copy is synced to disk. Used by `ferabido-cove backup` (E14.4). (On PostgreSQL: an error that
     /// names `pg_dump`.)
     #[cfg(not(feature = "pg-store"))]
     pub async fn snapshot_to(&self, path: &Path) -> Result<(), StoreError> {

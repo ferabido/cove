@@ -63,21 +63,21 @@ async fn two_hundred_parallel_reads_share_one_cached_handle() {
 /// A repository with a work tree at `path` and `n` commits on `main`, each on the empty tree, written
 /// through the library (no git program in unit tests).
 fn linear_history(path: &std::path::Path, n: usize) {
-    let repo = rgit::Repository::init(
+    let repo = ferabido::Repository::init(
         path,
-        rgit::InitOptions::new()
+        ferabido::InitOptions::new()
             .initial_branch("main")
-            .open_options(rgit::OpenOptions::isolated()),
+            .open_options(ferabido::OpenOptions::isolated()),
     )
     .unwrap();
     for i in 0..n {
-        let time = rgit::Time {
+        let time = ferabido::Time {
             seconds: 1_767_225_600 + i64::try_from(i).unwrap(),
             offset_minutes: 0,
         };
-        let me = rgit::Signature::new("Cove Test", "test@cove.invalid").with_time(time);
+        let me = ferabido::Signature::new("Cove Test", "test@cove.invalid").with_time(time);
         repo.commit(
-            rgit::CommitOptions::new()
+            ferabido::CommitOptions::new()
                 .message(format!("commit {i}"))
                 .allow_empty(true)
                 .author(me.clone())
@@ -104,7 +104,7 @@ async fn a_deadline_cancels_a_running_walk() {
     let few = git
         .with_repo(1, &path, "log", LONG, |repo, cancel| {
             let log = repo.log(
-                rgit::LogOptions::new()
+                ferabido::LogOptions::new()
                     .rev("refs/heads/main")
                     .max_count(5)
                     .cancel(cancel.clone()),
@@ -129,13 +129,13 @@ async fn a_deadline_cancels_a_running_walk() {
             let mut walked = 0usize;
             let mut cancelled = false;
             for commit in repo.log(
-                rgit::LogOptions::new()
+                ferabido::LogOptions::new()
                     .rev("refs/heads/main")
                     .cancel(cancel.clone()),
             )? {
                 match commit {
                     Ok(_) => walked += 1,
-                    Err(rgit::Error::Cancelled) => {
+                    Err(ferabido::Error::Cancelled) => {
                         cancelled = true;
                         break;
                     }

@@ -1,6 +1,6 @@
 //! Serving fetches: the serving lane (E06.2, docs/dev/git.md, "The serving lane").
 //!
-//! `rgit::serve::upload_pack` is a blocking call over a `Read` and a `Write`. The lane runs it on tokio's
+//! `ferabido::serve::upload_pack` is a blocking call over a `Read` and a `Write`. The lane runs it on tokio's
 //! blocking pool, behind a semaphore of its own (`max_concurrent_packs`, never shared with the executor's
 //! short calls, so a few big clones cannot starve a `facts` call), and connects it to async I/O:
 //!
@@ -19,7 +19,7 @@
 //! `catch_unwind`: a panic ends that request (the client gets an error, the log an `error` line with the
 //! panic text), the thread, the permit and every other request are unaffected.
 //!
-//! The API has no rgit types: [`UploadRequest`] in, [`UploadResponse`] out.
+//! The API has no ferabido types: [`UploadRequest`] in, [`UploadResponse`] out.
 
 use std::io::{self, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -30,8 +30,8 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
+use ferabido::Cancel;
 use futures_core::Stream;
-use rgit::Cancel;
 use tokio::sync::{Semaphore, TryAcquireError, mpsc};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;

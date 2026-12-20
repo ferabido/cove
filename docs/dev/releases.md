@@ -17,7 +17,7 @@ migration `0110_releases.sql`, MCP toolset `releases`.
 - **Release notes**: `generate_release_notes` drafts Markdown from the first-parent history
   `previous..target`; commits that are the merge commit of a merged pull request are listed as that
   pull request. At most 200 entries. The previous tag is the newest tag older than the target unless given.
-- Not done: upload of a file by URL (needs an SSRF-guarded fetcher in `rgit-cove`).
+- Not done: upload of a file by URL (needs an SSRF-guarded fetcher in `ferabido-cove`).
 
 ## Web pages (E15.6)
 

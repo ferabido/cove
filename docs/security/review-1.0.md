@@ -1,6 +1,6 @@
 # Security review for 1.0 (E20.8)
 
-Scope: the code of rgit-cove at the end of milestone M49. Method: the [threat model](threat-model.md);
+Scope: the code of ferabido-cove at the end of milestone M49. Method: the [threat model](threat-model.md);
 reading of the self-written security-relevant code (WebAuthn, OpenPGP verification, OAuth flow, TOTP,
 redirects); a generated authorization sweep over every MCP tool; fuzz targets over the parsers and
 input surfaces ([fuzz/README.md](../../fuzz/README.md)); live inspection of response headers;

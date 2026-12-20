@@ -27,7 +27,7 @@ phone, with a keyboard alone and with a screen reader.
 
 ## Rules
 
-1. `cove-web` depends on `cove-core` only. No SQL, no rgit call, no permission decision in a handler or a
+1. `cove-web` depends on `cove-core` only. No SQL, no ferabido call, no permission decision in a handler or a
    template. A test enforces it.
 2. Every user-visible text comes from the catalogues. Services return error codes, never texts.
 3. A page states its budget (server time, queries, response size); the budget is tested.

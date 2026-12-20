@@ -68,7 +68,7 @@ Built as JSON with the field names of Gitea's structs. Deviations: e-mail addres
 
 ### Protection against internal addresses (SSRF)
 
-The sender (`rgit-cove/src/webhook_sender.rs`) refuses a target that is, or resolves to, a loopback,
+The sender (`ferabido-cove/src/webhook_sender.rs`) refuses a target that is, or resolves to, a loopback,
 private, link-local or otherwise non-public address, unless its host is in `webhooks.allowed_hosts`. It
 resolves the name itself, checks every address and connects to exactly those (no second lookup), follows
 no redirect and uses no proxy. Creating or changing a hook refuses address literals and `localhost` up front

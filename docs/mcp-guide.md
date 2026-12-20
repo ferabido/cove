@@ -1,6 +1,6 @@
 # MCP guide
 
-The MCP server is the first interface of rgit-cove: every function of the forge is a tool.
+The MCP server is the first interface of ferabido-cove: every function of the forge is a tool.
 
 | Topic | Page |
 |---|---|

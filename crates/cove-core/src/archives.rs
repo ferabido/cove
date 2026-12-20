@@ -3,7 +3,7 @@
 //!
 //! [`open_archive`] resolves a revision (a branch, a tag, a commit id) to a commit, and returns the archive
 //! of that commit in one format as a stream. The bytes come from the library's archive call through
-//! `cove-git` (the engine of `rgit archive`, so they are the bytes of `git archive`), written to a file of
+//! `cove-git` (the engine of `ferabido archive`, so they are the bytes of `git archive`), written to a file of
 //! the **archive cache** and streamed from there:
 //!
 //! - **Cached by commit and format.** The key is the commit, the format, the prefix and the paths; the

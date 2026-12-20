@@ -1,5 +1,5 @@
 //! Migration from other forges (E18.5 to E18.8): Gitea, GitHub and GitLab sources answered by a fake API
-//! server from hand-written fixtures, git data from a second rgit-cove server. No test reaches the internet.
+//! server from hand-written fixtures, git data from a second ferabido-cove server. No test reaches the internet.
 
 use std::time::Duration;
 

@@ -7,7 +7,7 @@
 //! - [`bootstrap_admin`] is the bootstrap itself (`System` only: the environment bootstrap at start, later
 //!   the setup page); it is refused with [`codes::ADMIN_EXISTS`] once an active administrator exists.
 //! - [`create_admin`] creates an administrator: the bootstrap on an instance without one, otherwise one
-//!   more administrator without a token (`rgit-cove admin user create --admin`).
+//!   more administrator without a token (`ferabido-cove admin user create --admin`).
 //! - [`admin_exists`] says whether the bootstrap is over (the start banner, the setup page).
 
 use cove_store::users as store;

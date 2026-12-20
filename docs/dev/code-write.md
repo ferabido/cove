@@ -213,7 +213,7 @@ The pages in `crates/cove-web/src/code_pages/edit.rs` are plain forms over [`com
   script budget (which counts `js/` only). Rebuild with `scripts/vendor/codemirror/build.sh` (needs node and
   network; `cargo build` does not). Without script the text area submits as it is. The Markdown preview uses
   the comment editor's `/-/preview`; the preview of changes is a line diff computed in the script
-  (`diffLines`), since rgit-lib exposes no diff of two buffers.
+  (`diffLines`), since ferabido-lib exposes no diff of two buffers.
 - **Initialization options** (E07.30): the new repository form has README, `.gitignore` templates and license;
   `code_write::create_initialized_repository` creates the repository and its first commit (options are
   validated first; a failing commit deletes the new repository). The REST `auto_init` uses the same service.

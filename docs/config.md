@@ -1,6 +1,6 @@
 # Configuration
 
-<!-- Generated from crates/rgit-cove/src/config.rs. Do not edit; run `just docs`. -->
+<!-- Generated from crates/ferabido-cove/src/config.rs. Do not edit; run `just docs`. -->
 
 Nothing is required: the defaults start a server on port 3000 with the data directory `./data`.
 
@@ -13,7 +13,7 @@ that does not exist is an error.
 4. Command line flags.
 
 Unknown keys in the file and unknown `COVE_*` variables are errors, with a suggestion. Variables with the
-prefixes `COVE_TEST_`, `COVE_BUILD_` and `COVE_DEV_` are ignored. `rgit-cove config show` prints every
+prefixes `COVE_TEST_`, `COVE_BUILD_` and `COVE_DEV_` are ignored. `ferabido-cove config show` prints every
 effective value and its source.
 
 | TOML key | Environment variable | Flag | Type | Default | Description |
@@ -30,7 +30,7 @@ effective value and its source.
 | `http.tls_key_file` | `COVE_HTTP_TLS_KEY_FILE` | - | path | unset | Built-in HTTPS: the private key in PEM form (PKCS#8, PKCS#1 or SEC1). Needs `http.tls_cert_file`. |
 | `http.tls_reload_secs` | `COVE_HTTP_TLS_RELOAD_SECS` | - | integer (seconds) | `300` | How often the certificate files are looked at; a changed pair (a renewed certificate) is used for new connections without a restart. A pair that does not load is logged and the old one stays in use. |
 | `http.redirect_listen` | `COVE_HTTP_REDIRECT_LISTEN` | - | socket address | unset | With built-in HTTPS: a second address (for example `0.0.0.0:80`) that answers every plain-HTTP request with a redirect to HTTPS. |
-| `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. The local administrator session (`rgit-cove mcp --local`) stays available. |
+| `interfaces.mcp` | `COVE_INTERFACES_MCP` | - | boolean | `true` | Serve the MCP server at `/mcp`. The local administrator session (`ferabido-cove mcp --local`) stays available. |
 | `interfaces.web` | `COVE_INTERFACES_WEB` | - | boolean | `true` | Serve the web UI. |
 | `interfaces.api` | `COVE_INTERFACES_API` | - | boolean | `true` | Serve the REST API at `/api/v1`. |
 | `interfaces.git` | `COVE_INTERFACES_GIT` | - | boolean | `true` | Serve git over HTTP: clone and fetch at `/{owner}/{repo}.git`. |
@@ -46,7 +46,7 @@ effective value and its source.
 | `lfs.repository_quota_mb` | `COVE_LFS_REPOSITORY_QUOTA_MB` | - | integer (megabytes) | `0` | The most LFS data one repository may hold (0: no limit). An object that does not fit is refused (413). |
 | `lfs.token_ttl_secs` | `COVE_LFS_TOKEN_TTL_SECS` | - | integer (seconds) | `900` | How long the bearer tokens in the actions of a batch response and from `git-lfs-authenticate` stay valid (30 to 86400). |
 | `lfs.archive_include` | `COVE_LFS_ARCHIVE_INCLUDE` | - | boolean | `false` | Put the content of Git LFS files the repository holds into `.tar` and `.tar.gz` archives instead of their pointer files (as Gitea's option does). `.zip` archives always contain the pointers. Off by default: an archive then stays small and is the same for every viewer. |
-| `storage.backend` | `COVE_STORAGE_BACKEND` | - | `local` or `s3` | `"local"` | Where attachments, package files, LFS objects and the artifacts and caches of Actions are stored: `local` (a directory of the data directory, the default) or `s3` (an S3-compatible bucket). Move the data between them with `rgit-cove storage migrate`. |
+| `storage.backend` | `COVE_STORAGE_BACKEND` | - | `local` or `s3` | `"local"` | Where attachments, package files, LFS objects and the artifacts and caches of Actions are stored: `local` (a directory of the data directory, the default) or `s3` (an S3-compatible bucket). Move the data between them with `ferabido-cove storage migrate`. |
 | `storage.s3_endpoint` | `COVE_STORAGE_S3_ENDPOINT` | - | string (URL) | `""` | The endpoint of the S3 server, for example `https://s3.eu-central-1.amazonaws.com` or `http://minio:9000`. |
 | `storage.s3_region` | `COVE_STORAGE_S3_REGION` | - | string | `"us-east-1"` | The region the requests are signed for (`us-east-1` for most S3-compatible servers). |
 | `storage.s3_bucket` | `COVE_STORAGE_S3_BUCKET` | - | string | `""` | The bucket. It must exist. |
@@ -64,7 +64,7 @@ effective value and its source.
 | `mail.user` | `COVE_MAIL_USER` | - | string | unset | The user name for `AUTH PLAIN` / `AUTH LOGIN`. Unset: no login. |
 | `mail.password` | `COVE_MAIL_PASSWORD` | - | string (secret) | unset | The password of `mail.user`. Prefer the environment variable or `mail.password_file` over the config file. It is never logged, and `config show` prints `***`. |
 | `mail.password_file` | `COVE_MAIL_PASSWORD_FILE` | - | path | unset | A file holding the password of `mail.user` (one line); wins over `mail.password`. |
-| `mail.from` | `COVE_MAIL_FROM` | - | string (address) | `"rgit-cove <noreply@localhost>"` | The sender of every message: `noreply@example.org` or `Forge <noreply@example.org>`. |
+| `mail.from` | `COVE_MAIL_FROM` | - | string (address) | `"ferabido-cove <noreply@localhost>"` | The sender of every message: `noreply@example.org` or `Forge <noreply@example.org>`. |
 | `mail.helo_name` | `COVE_MAIL_HELO_NAME` | - | string (host name) | `""` | The name sent in `EHLO`. Empty: this machine's host name. |
 | `mail.timeout_secs` | `COVE_MAIL_TIMEOUT_SECS` | - | integer (seconds) | `30` | How long to wait for connecting and for each answer of the SMTP server before the attempt fails (and is retried later). |
 | `mail.accept_invalid_certs` | `COVE_MAIL_ACCEPT_INVALID_CERTS` | - | boolean | `false` | Accept a server certificate that does not verify (self-signed, wrong name). Dangerous: it removes the protection TLS gives against a man in the middle. |
@@ -92,7 +92,7 @@ effective value and its source.
 | `mcp.session_idle_secs` | `COVE_MCP_SESSION_IDLE_SECS` | - | integer (seconds) | `1800` | An MCP session without requests for this long is closed. |
 | `mcp.call_timeout_secs` | `COVE_MCP_CALL_TIMEOUT_SECS` | - | integer (seconds) | `30` | Time limit of one MCP tool call. It becomes the deadline of the services and library calls the tool makes; a call over it is stopped and answered with `deadline_exceeded`. |
 | `maintenance.interval_secs` | `COVE_MAINTENANCE_INTERVAL_SECS` | - | integer (seconds) | `3600` | Seconds between runs of the periodic purges: ended sessions, accounts whose deletion grace period is over, tool calls and security log entries past `audit_retention_days`, unused dynamically registered OAuth clients, the repository trash. The first run is one interval after the start. 0 switches the purges off. |
-| `maintenance.repository_interval_secs` | `COVE_MAINTENANCE_REPOSITORY_INTERVAL_SECS` | - | integer (seconds) | `604800` | Seconds between runs of repository maintenance over all repositories: garbage collection, the commit-graph and the measurement of the sizes, one repository after the other, never blocking pushes. The first run is one interval after the start (default one week). 0 switches it off. `rgit-cove maintain` and the MCP tool `run_repository_maintenance` run it by hand. |
+| `maintenance.repository_interval_secs` | `COVE_MAINTENANCE_REPOSITORY_INTERVAL_SECS` | - | integer (seconds) | `604800` | Seconds between runs of repository maintenance over all repositories: garbage collection, the commit-graph and the measurement of the sizes, one repository after the other, never blocking pushes. The first run is one interval after the start (default one week). 0 switches it off. `ferabido-cove maintain` and the MCP tool `run_repository_maintenance` run it by hand. |
 | `last_commits.cache_bytes` | `COVE_LAST_COMMITS_CACHE_BYTES` | - | integer (bytes) | `268435456` | The most the cache of last commits per directory entry may hold (an estimate of the stored rows' size). Above it the least recently used maps are deleted. 0 switches the cache and its jobs off: every directory listing then walks the history within `last_commits.quick_budget_ms`. |
 | `last_commits.quick_budget_ms` | `COVE_LAST_COMMITS_QUICK_BUDGET_MS` | - | integer (milliseconds) | `150` | How long a request may walk the history to find the last commit of every entry of a directory. When that is not enough the request answers with the entries found so far and a job finishes the rest. |
 | `last_commits.job_budget_secs` | `COVE_LAST_COMMITS_JOB_BUDGET_SECS` | - | integer (seconds) | `120` | How long the job that completes a partial directory answer may walk the history. A walk that is not finished by then fails the job (visible to administrators with `list_jobs`). |

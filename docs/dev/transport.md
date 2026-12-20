@@ -4,14 +4,14 @@ Everything the forge does with a remote repository (import by URL, pull mirrors,
 `cove_git::mirror`: `RepoStorage::{import_remote, install_import, discard_import, pull_remote, push_remote}`. The
 rules (who may, which addresses, how often, what is stored) are in `cove_core::mirrors`, see [mirrors.md](mirrors.md).
 
-## The connector (E02.14): the rgit revision has it
+## The connector (E02.14): the ferabido revision has it
 
-rgit (pinned revision, `8c374387` and later) offers what issue #268 asks for: `FetchOptions`, `PushOptions`,
-`LsRemoteOptions` and `CloneOptions` take a `Connector` (`rgit::Connector`, `ConnectRequest`, `Streams`) for `ssh://`
+ferabido (pinned revision, `8c374387` and later) offers what issue #268 asks for: `FetchOptions`, `PushOptions`,
+`LsRemoteOptions` and `CloneOptions` take a `Connector` (`ferabido::Connector`, `ConnectRequest`, `Streams`) for `ssh://`
 and scp-like URLs, plus `http_proxy` and `tls_roots` as options. `cove_git::fork` has used it since M15 to move
 objects between repositories of one instance over an in-memory pipe. Mirrors use the same hook for real SSH:
 
-- `cove_git::SshDialer` is the trait the wiring implements (`rgit-cove`, on `russh`): `dial(&SshRequest)` opens a
+- `cove_git::SshDialer` is the trait the wiring implements (`ferabido-cove`, on `russh`): `dial(&SshRequest)` opens a
   connection to the command (`git-upload-pack '<path>'`) and returns the two halves of the stream; `generate_key`
   makes the Ed25519 key pair of a push mirror. `cove-git` never links an SSH library and never runs `ssh`.
 - Without a dialer an `ssh://` or scp-like URL is refused with the text "ssh remotes are not supported by this
@@ -40,4 +40,4 @@ The address check is the service's: `cove-core` resolves the host of the URL and
 the transfer. The library resolves the name again when it connects, so a name that answers differently the second
 time (DNS rebinding) is not caught for `http(s)` remotes. For `ssh` the dialer connects to the addresses it checked
 itself, so there is no such window. An option for the library to take pre-resolved addresses (or a resolver
-callback) would close the gap; it is reported as a wish for the rgit team.
+callback) would close the gap; it is reported as a wish for the ferabido team.

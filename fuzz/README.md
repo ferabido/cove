@@ -1,6 +1,6 @@
 # Fuzzing (E20.9)
 
-The fuzz targets of rgit-cove are **ordinary tests** that run on the stable toolchain, with no extra tool
+The fuzz targets of ferabido-cove are **ordinary tests** that run on the stable toolchain, with no extra tool
 and no extra dependency: a deterministic mutator ([`kit.rs`](kit.rs)) takes the corpus files of a target,
 changes them (bit flips, inserts, deletions, repeated chunks, splices, dictionary words of the format,
 truncation, random bytes) and calls the target until a time budget is spent. A target is a function that
@@ -18,7 +18,7 @@ Markdown, the HTML is harmless", "a signature never verifies a payload nobody si
 | git command lines, resource URIs, references, LFS pointers, mail, remote URLs, OAuth client documents, SSH keys | same | text and bytes; invariant: remote URLs carry no credentials |
 | Tool arguments | `crates/cove-mcp/tests/fuzz_tool_arguments.rs` | schema-shaped arguments with replaced values for every tool, through the MCP endpoint; invariant: no internal error |
 | API input | `crates/cove-api/tests/fuzz_input.rs` | every operation of the API description with hostile path parameters, queries and bodies; invariant: no 5xx |
-| Configuration | `crates/rgit-cove/tests/fuzz_config.rs` | TOML files and `COVE_*` values; invariant: loads or errors |
+| Configuration | `crates/ferabido-cove/tests/fuzz_config.rs` | TOML files and `COVE_*` values; invariant: loads or errors |
 | Redirect target | `crates/cove-auth-web/src/fuzz_tests.rs` | the `redirect` query value; invariant: a path on this site |
 
 The diff model has no parser of its own to fuzz (the diff comes from the library, the patch input is

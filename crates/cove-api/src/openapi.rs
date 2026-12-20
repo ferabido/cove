@@ -65,9 +65,9 @@ pub fn document_value(base_url: &str) -> Value {
     json!({
         "swagger": "2.0",
         "info": {
-            "title": "rgit-cove API",
+            "title": "ferabido-cove API",
             "description": format!(
-                "The operations of Gitea's API that rgit-cove implements, as described by Gitea {}. Generated from the code.",
+                "The operations of Gitea's API that ferabido-cove implements, as described by Gitea {}. Generated from the code.",
                 gitea::VERSION
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
@@ -142,14 +142,14 @@ pub(crate) async fn viewer(State(api): State<Api>) -> Response {
         }
     }
     let mut html = String::from(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>rgit-cove API</title>\
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>ferabido-cove API</title>\
          <style>body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:60rem;padding:0 1rem}\
          h2{margin-top:2rem;border-bottom:1px solid #ccc}code{background:#f2f2f2;padding:0 .25rem}\
          .m{display:inline-block;min-width:4.5rem;font-weight:700}table{border-collapse:collapse}\
          td,th{border:1px solid #ddd;padding:.1rem .5rem;text-align:left}details{margin:.4rem 0}</style></head><body>",
     );
     html.push_str(&format!(
-        "<h1>rgit-cove API</h1><p>The operations of Gitea's API ({}) this server implements, under <code>{}</code>. \
+        "<h1>ferabido-cove API</h1><p>The operations of Gitea's API ({}) this server implements, under <code>{}</code>. \
          The machine-readable description is <a href=\"{}/swagger.v1.json\">swagger.v1.json</a>.</p>",
         escape(gitea::VERSION),
         escape(API_PREFIX),
