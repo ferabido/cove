@@ -1,5 +1,5 @@
 //! Smart HTTP, fetch side (E06.2): the real `git` client clones, fetches, shallow- and partial-clones
-//! from a repository served by `rgit::serve::upload_pack`, with protocol v0, v1 and v2. Private
+//! from a repository served by `ferabido::serve::upload_pack`, with protocol v0, v1 and v2. Private
 //! repositories answer 404 to anonymous clients.
 
 use std::path::Path;

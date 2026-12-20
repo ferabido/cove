@@ -159,28 +159,30 @@ fn say(channel: &dyn ExecIo, text: &str) -> impl std::future::Future<Output = ()
 
 fn command_message(error: CommandError) -> &'static str {
     match error {
-        CommandError::BadPath => "rgit-cove: the repository must be given as owner/repository",
-        _ => "rgit-cove: only git-upload-pack, git-receive-pack and git-upload-archive can be run over SSH",
+        CommandError::BadPath => "ferabido-cove: the repository must be given as owner/repository",
+        _ => {
+            "ferabido-cove: only git-upload-pack, git-receive-pack and git-upload-archive can be run over SSH"
+        }
     }
 }
 
 fn access_message(error: &Error, service: GitService, actor: &Actor) -> &'static str {
     match error {
-        Error::NotFound => "rgit-cove: repository not found",
+        Error::NotFound => "ferabido-cove: repository not found",
         Error::Forbidden => match service {
             GitService::ReceivePack if matches!(actor, Actor::DeployKey(_)) => {
-                "rgit-cove: this deploy key is read-only, you do not have write access to this repository"
+                "ferabido-cove: this deploy key is read-only, you do not have write access to this repository"
             }
-            GitService::ReceivePack => "rgit-cove: you do not have write access to this repository",
+            GitService::ReceivePack => "ferabido-cove: you do not have write access to this repository",
             GitService::UploadPack | GitService::UploadArchive | GitService::LfsAuthenticate => {
-                "rgit-cove: access denied"
+                "ferabido-cove: access denied"
             }
         },
-        Error::Conflict { .. } => "rgit-cove: the repository is archived and read-only",
-        Error::RateLimited { .. } => "rgit-cove: too many requests, try again later",
-        Error::DeadlineExceeded => "rgit-cove: the server is busy, try again later",
-        Error::Unauthenticated => "rgit-cove: access denied",
-        _ => "rgit-cove: internal error",
+        Error::Conflict { .. } => "ferabido-cove: the repository is archived and read-only",
+        Error::RateLimited { .. } => "ferabido-cove: too many requests, try again later",
+        Error::DeadlineExceeded => "ferabido-cove: the server is busy, try again later",
+        Error::Unauthenticated => "ferabido-cove: access denied",
+        _ => "ferabido-cove: internal error",
     }
 }
 
@@ -365,7 +367,7 @@ async fn run_archive(ctx: &Ctx, request: &ExecJob, command: &GitCommand, channel
         }
     }
     if malformed {
-        say(&*channel, "rgit-cove: malformed git-upload-archive request").await;
+        say(&*channel, "ferabido-cove: malformed git-upload-archive request").await;
         return 1;
     }
     let mut stdout = channel.stdout();
@@ -461,8 +463,8 @@ async fn run_lfs_authenticate(
         }
         Err(error) => {
             let text = match error {
-                Error::Conflict { .. } => "rgit-cove: Git LFS is not enabled on this server",
-                _ => "rgit-cove: internal error",
+                Error::Conflict { .. } => "ferabido-cove: Git LFS is not enabled on this server",
+                _ => "ferabido-cove: internal error",
             };
             say(&*channel, text).await;
             tracing::debug!(remote = %request.remote, %error, "git-lfs-authenticate failed");

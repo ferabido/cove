@@ -1,6 +1,6 @@
 [package]
 name = "cove-web"
-description = "The web UI of rgit-cove: server-rendered pages over the services"
+description = "The web UI of ferabido-cove: server-rendered pages over the services"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

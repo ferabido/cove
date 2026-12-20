@@ -2,7 +2,7 @@
 //! transport, one JSON-RPC message per line in each direction.
 //!
 //! [`Mcp::serve_stream`] runs the session on any reader and writer: the standard streams of
-//! `rgit-cove mcp --local` on a stopped instance, or a connection of the control socket that a client
+//! `ferabido-cove mcp --local` on a stopped instance, or a connection of the control socket that a client
 //! turned into an MCP session on a running one. The caller is fixed for the whole session
 //! ([`Caller::Fixed`]); there are no per-request credentials on this transport.
 //!

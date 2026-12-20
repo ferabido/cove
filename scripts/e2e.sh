@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# End-to-end smoke suite (E24.7): Playwright against the built `rgit-cove`.
+# End-to-end smoke suite (E24.7): Playwright against the built `ferabido-cove`.
 #
 # Starts the server on a temporary data directory and a free port, reads the one-time setup token from the
 # start banner, installs the dependencies of `e2e/` (versions pinned in e2e/package.json and its lockfile)
 # and runs the suite in Chromium. CI only by design; it works locally when node/npx are available.
-# Usage: scripts/e2e.sh [path/to/rgit-cove]  (default: target/debug/rgit-cove, built when missing)
+# Usage: scripts/e2e.sh [path/to/ferabido-cove]  (default: target/debug/ferabido-cove, built when missing)
 # Failure artifacts (screenshots, traces) stay in e2e/test-results. PLAYWRIGHT_BROWSERS_PATH selects the
 # browser cache (default ~/.cache/ms-playwright); E2E_INSTALL_DEPS=1 adds `--with-deps` (CI).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 root="$PWD"
-bin="${1:-target/debug/rgit-cove}"
+bin="${1:-target/debug/ferabido-cove}"
 if [ ! -x "$bin" ]; then
-    cargo build -p rgit-cove
+    cargo build -p ferabido-cove
 fi
 bin="$(realpath "$bin")"
 

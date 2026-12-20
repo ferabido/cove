@@ -4,7 +4,7 @@
 //!
 //! **No passwords over MCP.** `create_user` and `update_user` take no password: a password would travel
 //! through the model's context and the client's logs. Users get tokens (`create_token`); a password is set
-//! with the `rgit-cove` command line, or by the user in the web interface once it exists (M16).
+//! with the `ferabido-cove` command line, or by the user in the web interface once it exists (M16).
 
 use cove_core::idempotency;
 use cove_core::users::{

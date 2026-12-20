@@ -1,6 +1,6 @@
 # User guide
 
-For people who use an rgit-cove instance, in the web interface, with git, or through an agent. Every
+For people who use an ferabido-cove instance, in the web interface, with git, or through an agent. Every
 function exists as an MCP tool, so what is described here can also be asked of an agent
 ([mcp-guide.md](mcp-guide.md)).
 

@@ -7,16 +7,16 @@ compiled in.
 
 Two cargo features:
 
-- `postgres` (`cove-store/postgres`, forwarded by `rgit-cove/postgres` and `cove-test/postgres`): the
+- `postgres` (`cove-store/postgres`, forwarded by `ferabido-cove/postgres` and `cove-test/postgres`): the
   dialect layer, the copy tool and the PostgreSQL tests of the schema. Additive; the services still run on
   SQLite.
-- `pg-store` (`cove-store/pg-store`, forwarded by `rgit-cove/pg-store`; implies `postgres`): **the services
+- `pg-store` (`cove-store/pg-store`, forwarded by `ferabido-cove/pg-store`; implies `postgres`): **the services
   run on PostgreSQL.** The database type is chosen at compile time (`cove_store::db::Db` is
   `sqlx::Postgres` instead of `sqlx::Sqlite`), so a binary is either a SQLite or a PostgreSQL build. The
   copy tool is not part of a `pg-store` build (it reads the SQLite file).
 
 ```
-cargo build --release -p rgit-cove --features pg-store
+cargo build --release -p ferabido-cove --features pg-store
 # database.url / COVE_DATABASE_URL (or database.url_file) is required, see docs/config.md
 ```
 
@@ -37,7 +37,7 @@ cargo build --release -p rgit-cove --features pg-store
   by the PostgreSQL test, the day it is written. New migrations need no second file.
 - **Bookkeeping** in the table `_cove_migrations` (`pg::migrate`); a database from a newer binary is refused.
   `pg::connect_in_schema` puts an instance into a schema of a shared database (the tests use one per test).
-- **The copy tool** (`cove_store::pg::copy`, `rgit-cove database ...`, feature `postgres`):
+- **The copy tool** (`cove_store::pg::copy`, `ferabido-cove database ...`, feature `postgres`):
   - `copy-to-postgres`: migrates an empty PostgreSQL database, copies every table in one transaction with
     deferred foreign keys, continues the identity sequences after the highest id the source ever used
     (`sqlite_sequence`: deleted ids are never reused), then compares.
@@ -54,8 +54,8 @@ Run the PostgreSQL tests: `scripts/test-postgres.sh` (starts a `postgres:17` con
 end). They return at once without `COVE_TEST_POSTGRES_URL`, so the normal suite needs no container.
 
 ```
-RGIT_COVE_DATABASE_URL=postgres://user:password@host/db \
-  rgit-cove --data-dir ./data database copy-to-postgres [--schema cove]
+FERABIDO_COVE_DATABASE_URL=postgres://user:password@host/db \
+  ferabido-cove --data-dir ./data database copy-to-postgres [--schema cove]
 ```
 
 ## How the query layer runs on both databases
@@ -117,12 +117,12 @@ index builds; the pool disables parallel workers for that reason).
 
 - Settings: `database.url` / `database.url_file` / `database.schema` (docs/config.md). A SQLite binary
   refuses `database.url`; a `pg-store` binary refuses to start without it.
-- Backup: `rgit-cove backup` of a PostgreSQL instance says so and stops: the database is backed up with
+- Backup: `ferabido-cove backup` of a PostgreSQL instance says so and stops: the database is backed up with
   `pg_dump` (docs/operations/backup.md); the repositories and other files in the data directory with the
   archive as before.
-- `rgit-cove doctor` skips SQLite's `quick_check`; PostgreSQL enforces its constraints itself
+- `ferabido-cove doctor` skips SQLite's `quick_check`; PostgreSQL enforces its constraints itself
   (`pg_amcheck` is the operator's tool). The database size is `pg_database_size`.
-- Moving an existing instance: stop it, `rgit-cove database copy-to-postgres` with a SQLite build, then
+- Moving an existing instance: stop it, `ferabido-cove database copy-to-postgres` with a SQLite build, then
   start a `pg-store` build with `database.url`.
 
 ## What is open
@@ -133,7 +133,7 @@ index builds; the pool disables parallel workers for that reason).
 - **Write concurrency.** One write transaction at a time per instance, see "Concurrency model".
 - **The suite** passes on PostgreSQL (17) for every crate: cove-store (39 + 5 tests in the pg-store build),
   cove-core (1042), cove-jobs, cove-mail, cove-auth-web, cove-api, cove-mcp, cove-transport, cove-web,
-  cove-test and rgit-cove; last run 2026-12-18 after the rebase onto the merge of the follow-up work. Tests
+  cove-test and ferabido-cove; last run 2026-12-18 after the rebase onto the merge of the follow-up work. Tests
   that need SQLite itself or the SQLite backup archive (`cove_store::POSTGRES` stands them aside) are the
   exceptions. CI is disabled: run `scripts/test-postgres.sh`.
 - **Metrics of the pool** (connections in use, waits) are not exported yet.

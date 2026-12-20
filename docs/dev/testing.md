@@ -1,7 +1,7 @@
 # Testing and the harness `cove-test`
 
 `cove-test` starts the real server inside the test process and gives tests what they need around it: an
-HTTP client, HTML assertions, the real `git` and `rgit` programs in an isolated environment, repository
+HTTP client, HTML assertions, the real `git` and `ferabido` programs in an isolated environment, repository
 fixtures, query budgets and the check that the server started no program. The test layers and the policy
 behind them are in [concept 09](../concept/09-testing-and-workflow.md); the database side (query counter,
 test databases) in [database.md](database.md).
@@ -33,8 +33,8 @@ async fn healthz_answers() {
 }
 ```
 
-- `TestServer::start()` runs the same wiring as the binary (`rgit_cove::Instance`): data directory, store,
-  control socket (`rgit_cove::control::socket_path(server.data_dir())`), HTTP server. Settings are built in code (`cove_test::server::test_settings`): the machine's
+- `TestServer::start()` runs the same wiring as the binary (`ferabido_cove::Instance`): data directory, store,
+  control socket (`ferabido_cove::control::socket_path(server.data_dir())`), HTTP server. Settings are built in code (`cove_test::server::test_settings`): the machine's
   `config.toml` and `COVE_*` variables are never read. `TestServer::builder().settings(|s| ...)` changes
   them; `try_start()` returns the start error instead of panicking.
 - `url(path)`, `addr()`, `base_url()`, `data_dir()`, `root()` (the temporary directory, free for test
@@ -106,10 +106,10 @@ forms (`cove_test::csrf`):
 &token, fields)` sends it in both places, and `client.submit_form(page_path, form_path, fields)` does what
 a browser does: load the page, take the token, post the form.
 
-## git and rgit clients
+## git and ferabido clients
 
 ```rust
-use cove_test::{GitClient, RgitClient};
+use cove_test::{GitClient, FerabidoClient};
 
 #[test]
 fn clone_over_http() {
@@ -118,7 +118,7 @@ fn clone_over_http() {
     git.run(&work, ["init", "-q", "repo"]);                // asserts success, returns stdout
     let out = git.output(&work, ["status"]);               // any outcome: out.success(), stdout(), stderr()
     let id = git.command(&work).args(["hash-object", "--stdin"]).stdin("hello").run();
-    let rgit = RgitClient::find_in(git.env().clone());     // same environment for both
+    let ferabido = FerabidoClient::find_in(git.env().clone());     // same environment for both
 }
 ```
 
@@ -141,23 +141,23 @@ Override one variable for one command with `git.command(dir).env("GIT_AUTHOR_DAT
 clients: `command(dir).args(...).spawn()` returns a `RunningClient` (`pid()`, `stdin()`, `wait()`; dropping
 it kills the process).
 
-### Missing clients: `COVE_TEST_GIT`, `COVE_TEST_RGIT`, `COVE_TEST_REQUIRE_CLIENTS`
+### Missing clients: `COVE_TEST_GIT`, `COVE_TEST_FERABIDO`, `COVE_TEST_REQUIRE_CLIENTS`
 
-- `GitClient::find()` uses `COVE_TEST_GIT` if set, otherwise `git` on `PATH`; `RgitClient::find()` uses
-  `COVE_TEST_RGIT`, otherwise `rgit` on `PATH`. A variable that names no executable file fails the test.
+- `GitClient::find()` uses `COVE_TEST_GIT` if set, otherwise `git` on `PATH`; `FerabidoClient::find()` uses
+  `COVE_TEST_FERABIDO`, otherwise `ferabido` on `PATH`. A variable that names no executable file fails the test.
 - When the program is missing, `find()` prints a notice on stderr and returns `None`: the test returns
   early and passes.
 - With `COVE_TEST_REQUIRE_CLIENTS=1` a missing program fails the test instead. Use it where the clients are
   installed, so a test cannot pass by skipping:
 
 ```
-COVE_TEST_RGIT=~/Work/rgit/target/release/rgit COVE_TEST_REQUIRE_CLIENTS=1 cargo test -p cove-test
+COVE_TEST_FERABIDO=~/Work/ferabido/target/release/ferabido COVE_TEST_REQUIRE_CLIENTS=1 cargo test -p cove-test
 ```
 
-CI installs the rgit CLI at the revision pinned in the workspace `Cargo.toml` (`cargo install --git ... --rev
-... --locked rgit-cli`, cached by revision), sets `COVE_TEST_RGIT` and `COVE_TEST_REQUIRE_CLIENTS=1`, so no
-rgit cell can pass by skipping there. Locally, point `COVE_TEST_RGIT` at an rgit built from the pinned revision;
-without it the rgit cells print a notice and are skipped.
+CI installs the ferabido CLI at the revision pinned in the workspace `Cargo.toml` (`cargo install --git ... --rev
+... --locked ferabido-cli`, cached by revision), sets `COVE_TEST_FERABIDO` and `COVE_TEST_REQUIRE_CLIENTS=1`, so no
+ferabido cell can pass by skipping there. Locally, point `COVE_TEST_FERABIDO` at an ferabido built from the pinned revision;
+without it the ferabido cells print a notice and are skipped.
 
 ### Isolation is tested
 
@@ -283,7 +283,7 @@ scanned by it.
 
 ## End-to-end test of the binary
 
-`crates/rgit-cove/tests/serve.rs` runs the built `rgit-cove` in an empty working directory with a cleared
+`crates/ferabido-cove/tests/serve.rs` runs the built `ferabido-cove` in an empty working directory with a cleared
 environment, reads the start banner for the address, checks `/healthz`, that a second instance on the same
 data directory is refused, that SIGTERM ends it with exit code 0 and that the data directory has the
 documented layout. It starts the binary and `kill` with `std::process::Command`, which is allowed in
@@ -291,11 +291,11 @@ documented layout. It starts the binary and `kill` with `std::process::Command`,
 
 ## Client compatibility over HTTP (E06.6)
 
-`crates/cove-test/tests/git_http_compat.rs` runs the `git` and the `rgit` client against the served
+`crates/cove-test/tests/git_http_compat.rs` runs the `git` and the `ferabido` client against the served
 repositories. Cells the older tests (`git_http_fetch.rs`, `git_http_push.rs`) already check with `git` are run
-for `rgit` only; every test asserts that the server started no child process.
+for `ferabido` only; every test asserts that the server started no child process.
 
-| Cell | git | rgit |
+| Cell | git | ferabido |
 |---|---|---|
 | push, clone, fetch with protocol v0 and v2 | yes | yes |
 | shallow clone, deepen, unshallow; partial clone (`blob:none`) | fetch test | yes |
@@ -316,9 +316,9 @@ HTTP is `git_over_http_follows_the_access_matrix` in `tests/access_matrix.rs`. T
 `crates/cove-test/tests/git_ssh_compat.rs` is the matrix of E06.6 over the built-in SSH server: the same cells
 (protocol v0 and v2, shallow and partial, the 100 MB pack with the same `COVE_TEST_SKIP_LARGE=1`, 10,000
 references, force push and deletion, SHA-256, concurrent pushes, rename, default branch, archive) with `git`
-and `rgit`. The clients run through an isolated OpenSSH: the lab sets `GIT_SSH_COMMAND` in the clients' shared
+and `ferabido`. The clients run through an isolated OpenSSH: the lab sets `GIT_SSH_COMMAND` in the clients' shared
 environment (`ClientEnv::set_var`), a command's own `.env("GIT_SSH_COMMAND", ...)` wins (another key). Nothing of
-`~/.ssh` or an agent is read. `rgit` is `COVE_TEST_RGIT` or on `PATH`, skipped with a notice when missing.
+`~/.ssh` or an agent is read. `ferabido` is `COVE_TEST_FERABIDO` or on `PATH`, skipped with a notice when missing.
 
 What SSH adds:
 

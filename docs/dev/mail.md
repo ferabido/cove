@@ -8,7 +8,7 @@ renders and delivers it, with retries.
 |---|---|
 | `cove-mail` | The mailer: `Message`, `Mailer` (SMTP over `lettre`, and the log transport), `SendError` (temporary or permanent). A leaf foundation: depends on no workspace crate. |
 | `cove-core` `mail` | `MailPolicy`, `Language`, `Outgoing` and `Content` (the job payload: structured, no words), `prepare` (the templates, from the catalogues in `locales/mail/`), `send_test_mail`. |
-| `rgit-cove` `mail.rs` | The wiring: `mail.*` settings to the policy and the mailer, and the handler of `mail.send`. |
+| `ferabido-cove` `mail.rs` | The wiring: `mail.*` settings to the policy and the mailer, and the handler of `mail.send`. |
 | `cove-test` `smtp.rs` | `SmtpSink`: an in-process SMTP server that records messages (no container). |
 
 ## The mailer (E13.3)
@@ -40,7 +40,7 @@ renders and delivers it, with retries.
 - **Idempotence.** A job can run twice after a crash between the delivery and the deletion of the job; the
   worst case is one duplicate message. Jobs that must not be queued twice carry a `unique` key.
 - **Test mail.** `mail::send_test_mail` (administrators): tool `send_test_mail` (toolset `admin`) and
-  `rgit-cove admin mail test <address>`. Both queue the job; the result is in `list_jobs`.
+  `ferabido-cove admin mail test <address>`. Both queue the job; the result is in `list_jobs`.
 
 ## Notification e-mails (E13.4)
 

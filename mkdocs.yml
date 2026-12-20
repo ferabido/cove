@@ -1,6 +1,6 @@
 # Documentation site (E24.10). Optional: `pip install mkdocs-material && mkdocs build` writes site/.
 # The pages are plain Markdown; nothing in the Rust build or the tests depends on this file.
-site_name: rgit-cove
+site_name: ferabido-cove
 docs_dir: docs
 site_dir: site
 theme:

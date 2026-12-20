@@ -86,7 +86,7 @@ pub enum EntryKind {
 }
 
 impl EntryKind {
-    pub(crate) fn of(mode: rgit::EntryMode) -> EntryKind {
+    pub(crate) fn of(mode: ferabido::EntryMode) -> EntryKind {
         if mode.is_tree() {
             EntryKind::Directory
         } else if mode.is_file() {
@@ -95,7 +95,7 @@ impl EntryKind {
             } else {
                 EntryKind::File
             }
-        } else if mode == rgit::EntryMode::LINK {
+        } else if mode == ferabido::EntryMode::LINK {
             EntryKind::Symlink
         } else {
             EntryKind::Submodule
@@ -132,11 +132,11 @@ pub fn split_path(path: &str) -> Result<Vec<&str>, GitError> {
 /// What a path leads to inside a tree.
 pub(crate) enum Located {
     /// The root tree itself.
-    Root(rgit::ObjectId),
+    Root(ferabido::ObjectId),
     /// An entry of a tree.
     Entry {
-        mode: rgit::EntryMode,
-        id: rgit::ObjectId,
+        mode: ferabido::EntryMode,
+        id: ferabido::ObjectId,
     },
 }
 
@@ -148,7 +148,7 @@ impl Located {
         }
     }
 
-    pub(crate) fn id(&self) -> rgit::ObjectId {
+    pub(crate) fn id(&self) -> ferabido::ObjectId {
         match self {
             Located::Root(id) | Located::Entry { id, .. } => *id,
         }
@@ -158,8 +158,8 @@ impl Located {
 /// Walks `components` down from the tree `root`. A symbolic link or file in the middle of the path ends
 /// the walk with [`GitError::PathNotFound`] (links are never followed).
 pub(crate) fn locate(
-    repo: &rgit::Repository,
-    root: &rgit::ObjectId,
+    repo: &ferabido::Repository,
+    root: &ferabido::ObjectId,
     components: &[&str],
 ) -> Result<Located, GitError> {
     let mut current = *root;
@@ -190,7 +190,7 @@ pub(crate) fn lossy(name: impl AsRef<[u8]>) -> String {
     String::from_utf8_lossy(name.as_ref()).into_owned()
 }
 
-pub(crate) fn check_cancel(cancel: &rgit::Cancel) -> Result<(), GitError> {
+pub(crate) fn check_cancel(cancel: &ferabido::Cancel) -> Result<(), GitError> {
     if cancel.is_cancelled() {
         Err(GitError::Cancelled)
     } else {

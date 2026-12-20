@@ -2,7 +2,7 @@
 # Fails when server code can start a child process (CLAUDE.md, "No child processes").
 #
 # Scanned:     crates/*/src/**/*.rs and crates/*/build.rs of every crate except crates/cove-test.
-# Not scanned: crates/cove-test (the harness may start git/rgit clients for tests) and crates/*/tests/.
+# Not scanned: crates/cove-test (the harness may start git/ferabido clients for tests) and crates/*/tests/.
 # Policy:      unit tests inside src/ must not start programs either. Tests that need clients live
 #              in tests/ directories or in cove-test.
 # Exceptions:  ci/process-allowlist.txt, lines `path:fixed-string  # reason` (see docs/dev/ci.md).

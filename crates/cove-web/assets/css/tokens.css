@@ -1,5 +1,5 @@
 /*
- * rgit-cove design tokens (the 2026-12 redesign, design/cove.css is the source).
+ * ferabido-cove design tokens (the 2026-12 redesign, design/cove.css is the source).
  *
  * Dark is the main theme and sits on :root. The light tokens apply under prefers-color-scheme: light, and a
  * `data-theme="light"` or `data-theme="dark"` attribute (on <html> or any element: the gallery shows both

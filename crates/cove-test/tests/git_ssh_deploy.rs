@@ -1,5 +1,5 @@
 //! Deploy keys over SSH (E05.7): a key bound to one repository, read-only or read-write, with the `git`
-//! and the `rgit` client against the built-in SSH server. A read-only key clones and fetches but cannot
+//! and the `ferabido` client against the built-in SSH server. A read-only key clones and fetches but cannot
 //! push (and says why), a read-write key pushes, neither reaches another repository, a public one
 //! included, deleting a key stops it at once, and a key cannot be a deploy key and a user key.
 
@@ -10,12 +10,12 @@ use cove_core::repos::{self, CreateRepository, Visibility};
 use cove_core::ssh_keys::{self, AddDeployKey, AddSshKey, DeployKeyInfo};
 use cove_core::users::{self, CreateUser, UserRef};
 use cove_core::{Actor, ActorRef, Error, codes};
-use cove_test::{Client, ClientKey, EventLog, GitClient, RgitClient, SshClient, TestServer};
+use cove_test::{Client, ClientKey, EventLog, FerabidoClient, GitClient, SshClient, TestServer};
 
 struct Lab {
     server: TestServer,
     git: GitClient,
-    rgit: Option<RgitClient>,
+    ferabido: Option<FerabidoClient>,
     ssh: SshClient,
     log: EventLog,
 }
@@ -23,7 +23,7 @@ struct Lab {
 async fn lab() -> Option<Lab> {
     let git = GitClient::find()?;
     let ssh = SshClient::find()?;
-    let rgit = RgitClient::find_in(git.env().clone());
+    let ferabido = FerabidoClient::find_in(git.env().clone());
     let log = EventLog::new();
     let server = TestServer::builder().event_log(&log).start().await;
     let ctx = server.services();
@@ -61,7 +61,7 @@ async fn lab() -> Option<Lab> {
     Some(Lab {
         server,
         git,
-        rgit,
+        ferabido,
         ssh,
         log,
     })
@@ -78,7 +78,7 @@ impl Lab {
 
     fn clients(&self) -> Vec<&Client> {
         let mut clients = vec![&*self.git];
-        clients.extend(self.rgit.as_deref());
+        clients.extend(self.ferabido.as_deref());
         clients
     }
 

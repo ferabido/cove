@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test("setup creates the administrator and signs in", async ({ page }) => {
   expect(token, "E2E_SETUP_TOKEN is set by scripts/e2e.sh").not.toEqual("");
   await page.goto("/-/setup");
-  await expect(page.getByRole("heading", { name: "Set up rgit-cove" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up ferabido-cove" })).toBeVisible();
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel("User name").fill(admin.name);
   await page.getByLabel("E-mail address").fill(admin.email);

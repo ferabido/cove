@@ -44,7 +44,7 @@ use cove_test::contract::{Case, Contract};
 use serde_json::json;
 use support::{Auth, World, body};
 
-/// Operations of Gitea's description that rgit-cove does not implement on purpose: the reason, by path
+/// Operations of Gitea's description that ferabido-cove does not implement on purpose: the reason, by path
 /// prefix. Everything else that is missing is simply not done yet (M48 classifies it).
 const NOT_APPLICABLE: &[(&str, &str)] = &[
     (
@@ -362,7 +362,7 @@ async fn every_implemented_operation_answers_what_gitea_describes() {
         body(&r)["version"]
             .as_str()
             .unwrap()
-            .starts_with("1.24.5+rgit-cove-")
+            .starts_with("1.24.5+ferabido-cove-")
     );
     let r = w.call("GET", "/settings/api", &[], "", None, none, c()).await;
     assert_eq!(body(&r)["max_response_items"], 50);

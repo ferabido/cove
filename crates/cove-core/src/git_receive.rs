@@ -1,7 +1,7 @@
 //! The in-process receive hooks (E06.5): what the forge decides and records around a push.
 //!
 //! The library's `receive-pack` calls hooks at the places where git runs hook scripts; the server never
-//! runs scripts. `cove-git` turns those calls into the [`PushHooks`] trait (no rgit types), this module
+//! runs scripts. `cove-git` turns those calls into the [`PushHooks`] trait (no ferabido types), this module
 //! implements it, once per request, for the actor who pushes and the repository they push to.
 //!
 //! | Callback | What happens |

@@ -6779,7 +6779,7 @@ Schemas: [`snapshots/check_repository_integrity.json`](../../crates/cove-mcp/sna
 
 ### `create_backup`: Create a backup
 
-Write a consistent backup of the whole instance (database snapshot, repositories, attachments, keys) as one .tar.gz file into the backups directory of the data directory, under a generated name, while the instance runs. Returns the path on the server and the counts. Fails while a repository maintenance runs and the other way round: try again later. Restore it with `rgit-cove restore` on the machine. Administrators only.
+Write a consistent backup of the whole instance (database snapshot, repositories, attachments, keys) as one .tar.gz file into the backups directory of the data directory, under a generated name, while the instance runs. Returns the path on the server and the counts. Fails while a repository maintenance runs and the other way round: try again later. Restore it with `ferabido-cove restore` on the machine. Administrators only.
 
 - Effect: writes
 - Token scopes: `write:admin`

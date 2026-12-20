@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Drives an unmodified Woodpecker server against rgit-cove (E12.5). Called by woodpecker-e2e.sh.
+"""Drives an unmodified Woodpecker server against ferabido-cove (E12.5). Called by woodpecker-e2e.sh.
 
-Steps, each asserted: sign in to Woodpecker through rgit-cove's OAuth2 provider (a scripted browser on the
+Steps, each asserted: sign in to Woodpecker through ferabido-cove's OAuth2 provider (a scripted browser on the
 real pages), activate the repository (Woodpecker creates the webhook), push a commit with git, wait for the
 pipeline that the webhook started, and read the commit status Woodpecker reported back.
 
@@ -93,8 +93,8 @@ def csrf_of(html):
     return match.group(1)
 
 
-# ---- Sign in to rgit-cove, then to Woodpecker through it ---------------------------------------------------
-step("sign in to Woodpecker with rgit-cove as the OAuth2 provider")
+# ---- Sign in to ferabido-cove, then to Woodpecker through it ---------------------------------------------------
+step("sign in to Woodpecker with ferabido-cove as the OAuth2 provider")
 cove_browser, wp_browser = Browser(), Browser()
 status, _, page = cove_browser.request("GET", f"{COVE}/user/login")
 check(status == 200, "the sign-in page")
@@ -103,12 +103,12 @@ status, _, _ = cove_browser.request(
     f"{COVE}/user/login",
     {"_csrf": csrf_of(page), "redirect_to": "/", "login": LOGIN, "password": PASSWORD},
 )
-check(status == 303, "signing in to rgit-cove redirects")
+check(status == 303, "signing in to ferabido-cove redirects")
 
 status, headers, _ = wp_browser.request("GET", f"{WP}/login")
 check(status in (302, 303, 307), f"Woodpecker's /login redirects to the forge, got {status}")
 authorize = headers["location"]
-check(authorize.startswith(f"{COVE}/login/oauth/authorize?"), f"the redirect leads to rgit-cove: {authorize}")
+check(authorize.startswith(f"{COVE}/login/oauth/authorize?"), f"the redirect leads to ferabido-cove: {authorize}")
 status, headers, _ = cove_browser.request("GET", authorize)
 check(status == 303 and headers["location"].startswith("/user/consent?request="), "authorize leads to consent")
 consent_path = headers["location"]
@@ -144,7 +144,7 @@ remote_id = found[0]["forge_remote_id"]
 repo = wp_api("POST", f"/repos?forge_remote_id={remote_id}", bearer)
 check(repo["full_name"] == REPO, "the repository is activated")
 hooks = cove_api("GET", f"/repos/{REPO}/hooks")
-check(len(hooks) == 1 and hooks[0]["config"]["url"].startswith(f"{WP}/api/hook"), f"rgit-cove has the hook: {hooks}")
+check(len(hooks) == 1 and hooks[0]["config"]["url"].startswith(f"{WP}/api/hook"), f"ferabido-cove has the hook: {hooks}")
 
 # ---- Push, and wait for the pipeline -----------------------------------------------------------------------
 step("push a commit; the webhook starts a pipeline")
@@ -169,7 +169,7 @@ check(pipeline, f"a pipeline for {sha} started (the webhook arrived)")
 check(pipeline["status"] == "success", f"the pipeline succeeded: {pipeline['status']}")
 
 # ---- The status that came back -----------------------------------------------------------------------------
-step("the commit status Woodpecker reported to rgit-cove")
+step("the commit status Woodpecker reported to ferabido-cove")
 combined = cove_api("GET", f"/repos/{REPO}/commits/{sha}/status")
 contexts = [s["context"] for s in combined["statuses"]]
 check(combined["state"] == "success", f"the combined state is success: {combined}")

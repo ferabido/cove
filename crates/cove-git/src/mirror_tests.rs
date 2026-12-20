@@ -37,26 +37,26 @@ impl SshDialer for PipeServer {
             .ok_or_else(|| io::Error::other("no path"))?
             .trim_start_matches('/')
             .to_owned();
-        let repo = rgit::OpenOptions::isolated()
+        let repo = ferabido::OpenOptions::isolated()
             .open(self.root.join(path))
             .map_err(io::Error::other)?;
         let upload = command.starts_with("git-upload-pack");
-        let protocol = rgit::serve::Protocol::from_git_protocol(request.git_protocol.as_deref());
+        let protocol = ferabido::serve::Protocol::from_git_protocol(request.git_protocol.as_deref());
         let (client_in, server_out) = pipe();
         let (server_in, client_out) = pipe();
         std::thread::spawn(move || {
-            let cancel = rgit::Cancel::new();
+            let cancel = ferabido::Cancel::new();
             if upload {
-                let mut options = rgit::serve::UploadPackOptions::default();
+                let mut options = ferabido::serve::UploadPackOptions::default();
                 options.protocol = protocol;
-                let _ = rgit::serve::upload_pack(&repo, &options, server_in, server_out, &cancel);
+                let _ = ferabido::serve::upload_pack(&repo, &options, server_in, server_out, &cancel);
             } else {
-                let mut options = rgit::serve::ReceivePackOptions::default();
+                let mut options = ferabido::serve::ReceivePackOptions::default();
                 options.protocol = protocol;
-                let _ = rgit::serve::receive_pack(
+                let _ = ferabido::serve::receive_pack(
                     &repo,
                     &options,
-                    &rgit::serve::AcceptAll,
+                    &ferabido::serve::AcceptAll,
                     server_in,
                     server_out,
                     &cancel,
@@ -78,27 +78,27 @@ fn storage(dir: &Path) -> RepoStorage {
     )
 }
 
-fn me(i: i64) -> rgit::Signature {
-    rgit::Signature::new("Cove Test", "test@cove.invalid").with_time(rgit::Time {
+fn me(i: i64) -> ferabido::Signature {
+    ferabido::Signature::new("Cove Test", "test@cove.invalid").with_time(ferabido::Time {
         seconds: 1_767_225_600 + i,
         offset_minutes: 0,
     })
 }
 
 fn commit(path: &Path, branch: &str, file: &str, at: i64) -> String {
-    let repo = rgit::OpenOptions::isolated().open(path).unwrap();
+    let repo = ferabido::OpenOptions::isolated().open(path).unwrap();
     let blob = repo.write_blob(format!("content {at}").as_bytes()).unwrap();
     let full = format!("refs/heads/{branch}");
     let parent = repo.find_reference(&full).unwrap().and_then(|r| r.id);
     let base = parent.map(|p| repo.find_commit(&p).unwrap().tree);
     let mut editor = repo.tree_editor(base.as_ref()).unwrap();
-    editor.set(file, rgit::EntryMode::BLOB, blob).unwrap();
+    editor.set(file, ferabido::EntryMode::BLOB, blob).unwrap();
     let tree = editor.write().unwrap();
     let commit = repo
-        .commit_tree(rgit::NewCommit::new(tree, me(at), me(at), format!("commit {at}\n")).parents(parent))
+        .commit_tree(ferabido::NewCommit::new(tree, me(at), me(at), format!("commit {at}\n")).parents(parent))
         .unwrap();
     repo.transaction()
-        .update(&full, commit, rgit::Expected::Any)
+        .update(&full, commit, ferabido::Expected::Any)
         .commit()
         .unwrap();
     commit.to_hex()
@@ -132,7 +132,7 @@ fn remote(server: &Arc<PipeServer>, path: &str) -> Remote {
 }
 
 fn tip(path: &Path, branch: &str) -> Option<String> {
-    let repo = rgit::OpenOptions::isolated().open(path).unwrap();
+    let repo = ferabido::OpenOptions::isolated().open(path).unwrap();
     repo.find_reference(format!("refs/heads/{branch}"))
         .unwrap()
         .and_then(|r| r.id)
@@ -166,11 +166,11 @@ async fn import_pull_and_push_run_over_a_connector_backed_by_a_pipe() {
 
     // Pull: a new commit, a deleted branch and a forced (rewritten) branch.
     let main2 = commit(&upstream, "main", "a.txt", 3);
-    rgit::OpenOptions::isolated()
+    ferabido::OpenOptions::isolated()
         .open(&upstream)
         .unwrap()
         .transaction()
-        .delete("refs/heads/side", rgit::Expected::Any)
+        .delete("refs/heads/side", ferabido::Expected::Any)
         .commit()
         .unwrap();
     let pulled = s.pull_remote(2, r.clone(), None, LONG).await.unwrap();
@@ -190,7 +190,7 @@ async fn import_pull_and_push_run_over_a_connector_backed_by_a_pipe() {
     );
     // Rewritten history: main moves to a commit that is not a descendant.
     let forced = {
-        let repo = rgit::OpenOptions::isolated().open(&upstream).unwrap();
+        let repo = ferabido::OpenOptions::isolated().open(&upstream).unwrap();
         let old = repo
             .find_reference("refs/heads/main")
             .unwrap()
@@ -201,13 +201,18 @@ async fn import_pull_and_push_run_over_a_connector_backed_by_a_pipe() {
         let _ = base;
         let blob = repo.write_blob(b"rewritten").unwrap();
         let mut editor = repo.tree_editor(None).unwrap();
-        editor.set("z.txt", rgit::EntryMode::BLOB, blob).unwrap();
+        editor.set("z.txt", ferabido::EntryMode::BLOB, blob).unwrap();
         let tree = editor.write().unwrap();
         let c = repo
-            .commit_tree(rgit::NewCommit::new(tree, me(9), me(9), "rewritten\n".to_owned()))
+            .commit_tree(ferabido::NewCommit::new(
+                tree,
+                me(9),
+                me(9),
+                "rewritten\n".to_owned(),
+            ))
             .unwrap();
         repo.transaction()
-            .update("refs/heads/main", c, rgit::Expected::Any)
+            .update("refs/heads/main", c, ferabido::Expected::Any)
             .commit()
             .unwrap();
         c.to_hex()

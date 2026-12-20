@@ -1,15 +1,15 @@
 //! Architecture rules (ADR 0003, docs/dev/services.md), checked on every CI run:
 //!
-//! 1. Foundations: only `cove-git` depends on rgit, only `cove-store` on sqlx (rule table over
+//! 1. Foundations: only `cove-git` depends on ferabido, only `cove-store` on sqlx (rule table over
 //!    `cargo metadata`).
 //! 2. Interfaces (`cove-mcp`, `cove-transport`, `cove-auth-web`, `cove-web`, later `cove-api`) depend
 //!    among the workspace crates on `cove-core` only (and on `cove-auth-web`, the browser sessions the web
-//!    UI builds on; tests may also use `cove-test`), and never on sqlx, `cove-store`, `cove-git` or rgit.
-//! 3. The sources of the interfaces contain no SQL and no path into sqlx, `cove-store`, `cove-git` or rgit.
-//! 4. The sources of `cove-core` contain no path into rgit: the services call the typed operations of
+//!    UI builds on; tests may also use `cove-test`), and never on sqlx, `cove-store`, `cove-git` or ferabido.
+//! 3. The sources of the interfaces contain no SQL and no path into sqlx, `cove-store`, `cove-git` or ferabido.
+//! 4. The sources of `cove-core` contain no path into ferabido: the services call the typed operations of
 //!    `cove-git` (`RepoStorage`), never the library (and `cove-git` re-exports none of its types).
 //!
-//! 5. Leaf foundations (`cove-markup`): depend on no workspace crate, no sqlx and no rgit, and their
+//! 5. Leaf foundations (`cove-markup`): depend on no workspace crate, no sqlx and no ferabido, and their
 //!    sources hold no SQL and no path into the layers (HTML in, HTML out: text and ids only).
 //!
 //! Each check is also run on a planted violation, so a rule that silently matches nothing fails.
@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 /// Which dependencies a foundation rule is about.
 enum Target {
-    /// Any package whose source contains this text (the rgit git repository).
+    /// Any package whose source contains this text (the ferabido git repository).
     Source(&'static str),
     /// The package with this name.
     Package(&'static str),
@@ -35,13 +35,13 @@ struct Rule {
     allowed: &'static [&'static str],
 }
 
-/// The git repository of rgit, as it appears in the `source` of its packages.
-const RGIT_SOURCE: &str = "github.com/BaamStudios/rgit";
+/// The git repository of ferabido, as it appears in the `source` of its packages.
+const FERABIDO_SOURCE: &str = "github.com/ferabido/ferabido";
 
 const RULES: &[Rule] = &[
     Rule {
-        name: "only cove-git depends on rgit",
-        target: Target::Source(RGIT_SOURCE),
+        name: "only cove-git depends on ferabido",
+        target: Target::Source(FERABIDO_SOURCE),
         allowed: &["cove-git"],
     },
     Rule {
@@ -82,9 +82,9 @@ const FORBIDDEN_PATHS: &[&str] = &[
     "sqlx",
     "cove_store",
     "cove_git",
-    "rgit",
-    "rgit_lib",
-    "rgit_server",
+    "ferabido",
+    "ferabido_lib",
+    "ferabido_server",
 ];
 
 fn workspace_root() -> PathBuf {
@@ -163,8 +163,8 @@ fn interface_violations(meta: &Value) -> Vec<(String, String, String)> {
             if INTERFACE_NEVER_USES.contains(&dep_name) {
                 why.push("below cove-core".to_string());
             }
-            if dep["source"].as_str().unwrap_or("").contains(RGIT_SOURCE) {
-                why.push("rgit".to_string());
+            if dep["source"].as_str().unwrap_or("").contains(FERABIDO_SOURCE) {
+                why.push("ferabido".to_string());
             }
             let allowed = if is_dev {
                 INTERFACE_TESTS_MAY_USE
@@ -194,8 +194,8 @@ fn leaf_violations(meta: &Value) -> Vec<(String, String)> {
         let member = package["name"].as_str().unwrap();
         for dep in package["dependencies"].as_array().unwrap() {
             let dep_name = dep["name"].as_str().unwrap();
-            let rgit = dep["source"].as_str().unwrap_or("").contains(RGIT_SOURCE);
-            if names.contains(dep_name) || INTERFACE_NEVER_USES.contains(&dep_name) || rgit {
+            let ferabido = dep["source"].as_str().unwrap_or("").contains(FERABIDO_SOURCE);
+            if names.contains(dep_name) || INTERFACE_NEVER_USES.contains(&dep_name) || ferabido {
                 found.push((member.to_string(), dep_name.to_string()));
             }
         }
@@ -293,7 +293,7 @@ fn the_rules_see_the_real_dependencies() {
                     .any(|d| d["name"] == dep)
         })
     };
-    assert!(has("cove-git", "rgit-lib"));
+    assert!(has("cove-git", "ferabido-lib"));
     assert!(has("cove-store", "sqlx"));
     assert!(has("cove-mcp", "cove-core"));
     assert!(has("cove-transport", "cove-core"));
@@ -315,7 +315,7 @@ fn interface_crates_depend_on_cove_core_only() {
 fn the_dependency_rules_catch_planted_violations() {
     let dep = |name: &str, kind: Option<&str>, source: Option<&str>| json!({ "name": name, "kind": kind, "source": source });
     let package = |name: &str, deps: Vec<Value>| json!({ "id": format!("{name} 0.1.0"), "name": name, "dependencies": deps });
-    let rgit = Some("git+https://github.com/BaamStudios/rgit?rev=1#1");
+    let ferabido = Some("git+https://github.com/ferabido/ferabido?rev=1#1");
     let meta = json!({
         "workspace_members": ["cove-mcp 0.1.0", "cove-core 0.1.0", "cove-store 0.1.0", "cove-test 0.1.0",
                               "cove-web 0.1.0"],
@@ -324,7 +324,7 @@ fn the_dependency_rules_catch_planted_violations() {
                 dep("cove-core", None, None),
                 dep("cove-store", None, None),
                 dep("sqlx", None, Some("registry+https://github.com/rust-lang/crates.io-index")),
-                dep("rgit-lib", None, rgit),
+                dep("ferabido-lib", None, ferabido),
                 dep("cove-test", Some("dev"), None),
                 dep("serde", None, Some("registry+https://github.com/rust-lang/crates.io-index")),
             ]),
@@ -344,7 +344,7 @@ fn the_dependency_rules_catch_planted_violations() {
         [
             pair("cove-mcp", "cove-store"),
             pair("cove-mcp", "sqlx"),
-            pair("cove-mcp", "rgit-lib"),
+            pair("cove-mcp", "ferabido-lib"),
             // cove-test is fine for tests, not as a normal dependency.
             pair("cove-web", "cove-test"),
         ]
@@ -355,7 +355,7 @@ fn the_dependency_rules_catch_planted_violations() {
         .collect();
     assert_eq!(
         foundation,
-        [pair("cove-mcp", "sqlx"), pair("cove-mcp", "rgit-lib")]
+        [pair("cove-mcp", "sqlx"), pair("cove-mcp", "ferabido-lib")]
     );
 }
 
@@ -533,15 +533,15 @@ fn looks_like_sql(text: &str) -> bool {
         || words.contains(&"PRAGMA")
 }
 
-/// The rgit crates, as paths in Rust code.
-const RGIT_PATHS: &[&str] = &["rgit", "rgit_lib", "rgit_server"];
+/// The ferabido crates, as paths in Rust code.
+const FERABIDO_PATHS: &[&str] = &["ferabido", "ferabido_lib", "ferabido_server"];
 
-/// Paths into rgit in one source file of `cove-core`, as `line: what`.
+/// Paths into ferabido in one source file of `cove-core`, as `line: what`.
 fn scan_core_source(source: &str) -> Vec<String> {
     tokens(source)
         .into_iter()
         .filter_map(|token| match token {
-            Token::Ident(word, line) if RGIT_PATHS.contains(&word.as_str()) => {
+            Token::Ident(word, line) if FERABIDO_PATHS.contains(&word.as_str()) => {
                 Some(format!("{line}: path into `{word}`"))
             }
             _ => None,
@@ -616,13 +616,13 @@ fn interface_sources_hold_no_sql_and_no_lower_layers() {
     );
     assert!(
         found.is_empty(),
-        "interface crates translate only: no SQL, no sqlx, cove-store, cove-git or rgit:\n{}",
+        "interface crates translate only: no SQL, no sqlx, cove-store, cove-git or ferabido:\n{}",
         found.join("\n")
     );
 }
 
 #[test]
-fn cove_core_calls_no_rgit() {
+fn cove_core_calls_no_ferabido() {
     let dir = workspace_root().join("crates").join("cove-core");
     let files = source_files(&dir);
     assert!(
@@ -642,18 +642,18 @@ fn cove_core_calls_no_rgit() {
     }
     assert!(
         found.is_empty(),
-        "cove-core calls the typed operations of cove-git, never rgit:\n{}",
+        "cove-core calls the typed operations of cove-git, never ferabido:\n{}",
         found.join("\n")
     );
 
     // The scan catches planted paths and ignores comments and strings.
     let planted = r#"
-//! Never rgit::Repository (comments are fine).
+//! Never ferabido::Repository (comments are fine).
 use cove_git::RepoStorage;
 fn f(path: &str) {
-    let name = "rgit-cove and rgit::open";
-    let repo = rgit::Repository::open(path);
-    let lib = rgit_lib::Repository::open(path);
+    let name = "ferabido-cove and ferabido::open";
+    let repo = ferabido::Repository::open(path);
+    let lib = ferabido_lib::Repository::open(path);
 }
 "#;
     let lines: Vec<String> = scan_core_source(planted)
@@ -666,7 +666,7 @@ fn f(path: &str) {
 #[test]
 fn the_source_scan_catches_planted_violations() {
     let planted = r##"
-//! Calls cove-core; never cove_store, sqlx or rgit directly (comments are fine).
+//! Calls cove-core; never cove_store, sqlx or ferabido directly (comments are fine).
 use cove_core::users;
 use cove_store::users as db;
 /* a block comment naming sqlx and "SELECT a FROM b" */
@@ -676,7 +676,7 @@ fn handler<'a>(x: &'a str) -> char {
     let byte = b'\'';
     let rows = sqlx::query("SELECT id FROM users WHERE id = $1");
     let raw = r#"INSERT INTO users (name) VALUES ("x")"#;
-    let repo = rgit::Repository::open(x);
+    let repo = ferabido::Repository::open(x);
     let escaped = "a \" UPDATE users SET name = 1";
     'x'
 }
@@ -688,7 +688,7 @@ fn handler<'a>(x: &'a str) -> char {
     assert!(found[1].contains("sqlx"), "{found:#?}");
     assert!(found[2].contains("SQL"), "{found:#?}");
     assert!(found[3].contains("INSERT INTO"), "{found:#?}");
-    assert!(found[4].contains("rgit"), "{found:#?}");
+    assert!(found[4].contains("ferabido"), "{found:#?}");
     assert!(found[5].contains("UPDATE users SET"), "{found:#?}");
 
     // Ordinary text is not SQL; SQL keywords are recognised in statement order.

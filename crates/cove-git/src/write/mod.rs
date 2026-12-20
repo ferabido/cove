@@ -131,10 +131,10 @@ pub enum WriteError {
     TooManyCommits,
 }
 
-impl From<rgit::Error> for WriteError {
-    fn from(e: rgit::Error) -> WriteError {
+impl From<ferabido::Error> for WriteError {
+    fn from(e: ferabido::Error) -> WriteError {
         match e {
-            rgit::Error::InvalidRefName { .. } => WriteError::InvalidName,
+            ferabido::Error::InvalidRefName { .. } => WriteError::InvalidName,
             e => WriteError::Git(GitError::from(e)),
         }
     }

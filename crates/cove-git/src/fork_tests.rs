@@ -15,8 +15,8 @@ fn storage(dir: &Path) -> RepoStorage {
     )
 }
 
-fn me(i: i64) -> rgit::Signature {
-    rgit::Signature::new("Cove Test", "test@cove.invalid").with_time(rgit::Time {
+fn me(i: i64) -> ferabido::Signature {
+    ferabido::Signature::new("Cove Test", "test@cove.invalid").with_time(ferabido::Time {
         seconds: 1_767_225_600 + i,
         offset_minutes: 0,
     })
@@ -24,7 +24,7 @@ fn me(i: i64) -> rgit::Signature {
 
 /// Adds a commit with one blob of `size` bytes on `branch` of the bare repository at `path`.
 fn commit(path: &Path, branch: &str, name: &str, size: usize, at: i64) -> String {
-    let repo = rgit::OpenOptions::isolated().open(path).unwrap();
+    let repo = ferabido::OpenOptions::isolated().open(path).unwrap();
     let mut data = Vec::with_capacity(size);
     let mut x = u64::try_from(at).unwrap() + 12345;
     while data.len() < size {
@@ -38,13 +38,13 @@ fn commit(path: &Path, branch: &str, name: &str, size: usize, at: i64) -> String
     let parent = repo.find_reference(&full).unwrap().and_then(|r| r.id);
     let base = parent.map(|p| repo.find_commit(&p).unwrap().tree);
     let mut editor = repo.tree_editor(base.as_ref()).unwrap();
-    editor.set(name, rgit::EntryMode::BLOB, blob).unwrap();
+    editor.set(name, ferabido::EntryMode::BLOB, blob).unwrap();
     let tree = editor.write().unwrap();
     let commit = repo
-        .commit_tree(rgit::NewCommit::new(tree, me(at), me(at), format!("commit {at}\n")).parents(parent))
+        .commit_tree(ferabido::NewCommit::new(tree, me(at), me(at), format!("commit {at}\n")).parents(parent))
         .unwrap();
     repo.transaction()
-        .update(&full, commit, rgit::Expected::Any)
+        .update(&full, commit, ferabido::Expected::Any)
         .commit()
         .unwrap();
     commit.to_hex()
@@ -137,11 +137,11 @@ async fn garbage_collection_in_a_member_loses_nothing_of_another() {
     let rev = s.resolve_revision(2, "refs/heads/main", LONG).await.unwrap();
     assert_eq!(rev.commit.to_hex(), tip);
     let fork = s.path(2.into());
-    let repo = rgit::OpenOptions::isolated().open(&fork).unwrap();
+    let repo = ferabido::OpenOptions::isolated().open(&fork).unwrap();
     // A gc and prune of the fork (everything unreachable goes at once) keeps what the fork needs.
-    repo.gc(&rgit::GcOptions::new().prune_before(std::time::SystemTime::now() + Duration::from_secs(10)))
+    repo.gc(&ferabido::GcOptions::new().prune_before(std::time::SystemTime::now() + Duration::from_secs(10)))
         .unwrap();
-    let fsck = repo.fsck(&rgit::FsckOptions::new()).unwrap();
+    let fsck = repo.fsck(&ferabido::FsckOptions::new()).unwrap();
     assert!(fsck.is_ok(), "{fsck:?}");
     let blob = repo.rev_parse("refs/heads/main:a.bin").unwrap();
     assert_eq!(repo.find_blob(&blob).unwrap().data().len(), 200_000);
@@ -216,9 +216,9 @@ async fn importing_a_branch_brings_the_objects_without_a_reference() {
         work
     );
     assert!(s.import_branch(1, 2, "missing", LONG).await.unwrap().is_none());
-    let repo = rgit::OpenOptions::isolated().open(s.path(1.into())).unwrap();
+    let repo = ferabido::OpenOptions::isolated().open(s.path(1.into())).unwrap();
     assert!(repo.find_reference("refs/heads/feature").unwrap().is_none());
-    let id = rgit::ObjectId::from_hex(repo.object_format(), work.as_bytes()).unwrap();
+    let id = ferabido::ObjectId::from_hex(repo.object_format(), work.as_bytes()).unwrap();
     assert!(repo.find_commit(&id).is_ok());
     let names: Vec<String> = repo
         .references("refs/")

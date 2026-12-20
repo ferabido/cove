@@ -160,7 +160,7 @@ impl World {
             path.push('?');
             path.push_str(query);
         }
-        let boundary = "RGITCOVEBOUNDARY";
+        let boundary = "FERABIDOCOVEBOUNDARY";
         let mut body = format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"{file_name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
         )

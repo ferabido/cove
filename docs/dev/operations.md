@@ -6,7 +6,7 @@ How the pieces of running an instance are built. User documentation: [docs/opera
 
 `create_backup(ctx, actor, BackupTarget::{Default, File})`: administrators only. The database is copied with
 `VACUUM INTO` on the writer connection (`Store::snapshot_to`), then the files. Archive: `.tar.gz`; entries
-`database/rgit-cove.db`, `VERSION`, `secret.key`, `ssh/`, `attachments/`, `pools/`, `repos/` and `MANIFEST.json`
+`database/ferabido-cove.db`, `VERSION`, `secret.key`, `ssh/`, `attachments/`, `pools/`, `repos/` and `MANIFEST.json`
 (last; format version, schema version, counts). Inside a repository, `HEAD`, `config`, `packed-refs` and
 `refs/` come before `objects/`, so a saved reference never points to a missing object. Scratch files
 (`tmp_*`, `incoming-*`, `*.lock`) are skipped; a file that vanishes while read is counted as skipped.
@@ -28,7 +28,7 @@ Findings carry a stable code: `database_integrity`, `repository_missing`, `repos
 (repair: chmod), `base_url_default`, `dead_jobs`, `no_administrator`. `has_problems()` is true for any
 unrepaired warning or error; the CLI exits 1 then.
 
-## HTTPS, health, metrics (`rgit-cove`: `tls.rs`, `observe.rs`)
+## HTTPS, health, metrics (`ferabido-cove`: `tls.rs`, `observe.rs`)
 
 TLS is rustls (ring) in the accept loop of `http.rs`; the handshake has a 10 s timeout and runs in the
 connection task. Certificates are reloaded by polling their modification time. ACME is not implemented: no

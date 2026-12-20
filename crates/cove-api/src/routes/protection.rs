@@ -1,6 +1,6 @@
 //! Branch protection: `/repos/{owner}/{repo}/branch_protections`.
 //!
-//! Gitea's rule and rgit-cove's rule (`cove_core::protection`) are the same idea in different words; the
+//! Gitea's rule and ferabido-cove's rule (`cove_core::protection`) are the same idea in different words; the
 //! mapping is in [`rule_json`] and [`Mapped`]. What cove has no counterpart for (signed commits, file
 //! patterns, whitelists of approvals, official review requests, push allow-lists of deploy keys) is
 //! refused with `422` when a request switches it on, so that no client believes a protection exists that

@@ -6,7 +6,7 @@
 //! | Entry | Content |
 //! |---|---|
 //! | `MANIFEST.json` | format version, creation time, program version, schema version, counts |
-//! | `database/rgit-cove.db` | a snapshot of the database (`VACUUM INTO`, one committed state) |
+//! | `database/ferabido-cove.db` | a snapshot of the database (`VACUUM INTO`, one committed state) |
 //! | `VERSION`, `secret.key` | the layout stamp and the instance secret |
 //! | `ssh/` | the SSH host keys |
 //! | `attachments/` | content-addressed files |
@@ -27,7 +27,7 @@
 //! **Restore** ([`restore_archive`]) works on a stopped instance and only into a directory that does not
 //! exist or is empty. It refuses entries that would leave the directory, unknown top-level names, a
 //! format or schema newer than this binary knows, and writes the database last, so a restore that stops
-//! half way leaves no database and the directory is refused as foreign next time. Run `rgit-cove doctor`
+//! half way leaves no database and the directory is refused as foreign next time. Run `ferabido-cove doctor`
 //! afterwards.
 
 use std::fs::{self, File};
@@ -50,8 +50,8 @@ use crate::{Access, Timestamp};
 pub const FORMAT_VERSION: u32 = 1;
 
 const MANIFEST: &str = "MANIFEST.json";
-const DATABASE: &str = "database/rgit-cove.db";
-const DATABASE_FILE: &str = "rgit-cove.db";
+const DATABASE: &str = "database/ferabido-cove.db";
+const DATABASE_FILE: &str = "ferabido-cove.db";
 /// The top-level names of the data directory that are saved.
 const SAVED_FILES: [&str; 2] = ["VERSION", "secret.key"];
 const SAVED_DIRS: [&str; 4] = ["ssh", "attachments", "repos", "pools"];
@@ -93,7 +93,7 @@ pub struct BackupOutcome {
 /// Where a backup is written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BackupTarget {
-    /// `<data directory>/backups/rgit-cove-backup-<time>.tar.gz`.
+    /// `<data directory>/backups/ferabido-cove-backup-<time>.tar.gz`.
     Default,
     /// This file, which must not exist yet.
     File(PathBuf),
@@ -111,7 +111,7 @@ pub async fn create_backup(ctx: &Ctx, actor: &Actor, target: BackupTarget) -> Re
     let out = match target {
         BackupTarget::File(path) => path,
         BackupTarget::Default => data_dir.join("backups").join(format!(
-            "rgit-cove-backup-{}.tar.gz",
+            "ferabido-cove-backup-{}.tar.gz",
             Timestamp::now().to_compact_string()
         )),
     };
@@ -410,11 +410,11 @@ pub enum RestoreError {
     /// The target directory exists and holds something.
     #[error("{} is not empty; restore only into a new or empty directory", .0.display())]
     NotEmpty(PathBuf),
-    /// The archive is not a backup of rgit-cove, or is damaged.
+    /// The archive is not a backup of ferabido-cove, or is damaged.
     #[error("not a valid backup: {0}")]
     Invalid(String),
     /// The archive was written by a newer format.
-    #[error("the backup has format {found}, this rgit-cove reads up to {supported}")]
+    #[error("the backup has format {found}, this ferabido-cove reads up to {supported}")]
     TooNew {
         /// The format of the archive.
         found: u32,

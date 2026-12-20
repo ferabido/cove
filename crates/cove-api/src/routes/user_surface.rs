@@ -587,9 +587,9 @@ async fn nodeinfo(State(api): State<Api>) -> ApiResult {
     Ok(json(&json!({
         "version": "2.1",
         "software": {
-            "name": "rgit-cove",
+            "name": "ferabido-cove",
             "version": info.version,
-            "repository": "https://github.com/FloMaetschke/rgit-cove",
+            "repository": "https://github.com/ferabido/cove",
             "homepage": "",
         },
         "protocols": [],

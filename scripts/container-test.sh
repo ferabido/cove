@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Container test (E14.3): starts an image of rgit-cove, bootstraps an administrator through the
+# Container test (E14.3): starts an image of ferabido-cove, bootstraps an administrator through the
 # environment, waits for the container health check, and connects an MCP client (the MCP inspector's
 # command line) with the bootstrap token.
 #
-# Usage: scripts/container-test.sh <image>      e.g. scripts/container-test.sh rgit-cove:test
+# Usage: scripts/container-test.sh <image>      e.g. scripts/container-test.sh ferabido-cove:test
 # Needs docker, curl, python3 and node/npx. Runs in the release workflow, never on pull requests.
 set -euo pipefail
 
 INSPECTOR_VERSION="${INSPECTOR_VERSION:-2.19.0}" # the same as scripts/mcp-conformance.sh
 image="${1:?usage: container-test.sh <image>}"
-name="rgit-cove-test-$$"
+name="ferabido-cove-test-$$"
 volume="$name-data"
 work="$(mktemp -d)"
 

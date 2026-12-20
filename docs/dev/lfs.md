@@ -68,7 +68,7 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
 - **Cleanup.** Job `lfs.cleanup` (daily, unique): per repository, `RepoStorage::lfs_pointers` walks the
   commits of all branches and tags (each tree and blob once) and collects the pointers; rows of objects no
   pointer names and older than 24 hours are removed. A cut-short walk leaves the repository alone. The
-  object store's own cleanup then frees bytes no repository holds. rgit has no call that enumerates all
+  object store's own cleanup then frees bytes no repository holds. ferabido has no call that enumerates all
   stored objects of an existing repository, so reachability from refs is the definition of "referenced".
 - **Forks** copy the parent's object rows (`cove_store::lfs::copy_all`).
 
@@ -76,7 +76,7 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
 
 - **Remote LFS server.** For an `http(s)` remote the LFS endpoint is `<url>.git/info/lfs` (the git-lfs
   rule), with the credentials of the import or mirror. The HTTP is the trait `cove_core::lfs::LfsTransfer`
-  (`CtxBuilder::lfs_transfer`); `rgit-cove` implements it on the webhook sender, so the same address guard
+  (`CtxBuilder::lfs_transfer`); `ferabido-cove` implements it on the webhook sender, so the same address guard
   applies (`webhooks.allowed_hosts`), nothing follows redirects and no proxy is used. Downloads go through a
   staging file and are hashed against the oid before the object is recorded.
 - **Import and pull mirror:** after the commits arrive, `RepoStorage::lfs_pointers` collects the pointers
@@ -90,7 +90,7 @@ migration 0160). Settings: `lfs.*` ([config.md](../config.md)).
 - **Archives:** the instance setting `lfs.archive_include` (off by default) makes `.tar` and `.tar.gz`
   archives carry the content of files whose object the repository holds. The library's archive is written
   first and rewritten entry by entry (`lfs/archive.rs`); `.zip` archives keep the pointers (no zip writer,
-  and rgit's archive call has no content filter). The cache key includes the setting.
+  and ferabido's archive call has no content filter). The cache key includes the setting.
 - **Tests:** `crates/cove-test/tests/lfs_mirrors.rs` runs a second server as the remote LFS server.
 
 ## Client test matrix (E19.6)

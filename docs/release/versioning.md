@@ -1,6 +1,6 @@
 # Versioning policy (E24.11)
 
-From 1.0 on rgit-cove uses semantic versioning: `MAJOR.MINOR.PATCH`.
+From 1.0 on ferabido-cove uses semantic versioning: `MAJOR.MINOR.PATCH`.
 
 | Change | Version |
 |---|---|
@@ -17,7 +17,7 @@ A security fix may be a patch even when it tightens behaviour; it says so in the
 | **Configuration** (file keys, `COVE_*` variables, command line flags; [config.md](../config.md)) | A key keeps its name, type and meaning. New keys are optional with a default that keeps the old behaviour. A key to be removed or renamed is deprecated for at least one minor version: it keeps working and the start log names the replacement. Unknown keys stay errors, so a typo is found. | removing or renaming a key, changing a default so that existing behaviour changes, tightening a value range |
 | **MCP tools** | [mcp/stability.md](../mcp/stability.md): names, toolsets, effects, input and output properties of the frozen baseline. | as listed there |
 | **REST API** (`/api/v1`) | Follows Gitea 1.24.5. Operations, parameters and fields are not removed or retyped; new operations and fields may appear. The deliberate differences from Gitea ([dev/api.md](../dev/api.md)) stay. Following a newer Gitea version adds operations in a minor version. | removing or changing an operation, a field or a status code |
-| **Command line** (`rgit-cove` commands, flags, exit codes) | Commands, flags and exit codes stay. The text of human-readable output may change; scripts rely on exit codes and on the documented machine-readable forms. | removing or renaming a command or flag, changing an exit code |
+| **Command line** (`ferabido-cove` commands, flags, exit codes) | Commands, flags and exit codes stay. The text of human-readable output may change; scripts rely on exit codes and on the documented machine-readable forms. | removing or renaming a command or flag, changing an exit code |
 | **Git protocols and URLs** | Clone, fetch and push over HTTP and SSH, LFS, and the page URL shapes that follow Gitea keep working. | dropping a protocol or a URL shape |
 | **Data directory and database** | Migrations are forward-only and are never edited after a release (checked by `scripts/upgrade-check.sh`). Any 1.x upgrades to any later 1.y without manual steps: the server copies the database first and refuses to start on a newer schema. Backups taken by 1.x restore into 1.y. | a layout that needs a manual conversion |
 | **Webhook payloads** | Gitea's shapes; fields are added, not removed. | removing a field |

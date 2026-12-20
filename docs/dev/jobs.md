@@ -10,7 +10,7 @@ process. There is no external broker. Mail, webhooks, mirrors and LDAP synchroni
 | `cove-jobs` | the runtime: `Registry`, `Runner` (workers, retries, leases, shutdown), `Schedule` (periodic tasks) |
 | `cove-core` (`jobs.rs`) | `uow.enqueue` for services, `enqueue`, and the administrators' functions `list_jobs`, `job_counts`, `get_job`, `retry_job`, `delete_job` |
 | `cove-mcp` (`tools/jobs.rs`) | the tools `list_jobs`, `get_job_counts`, `retry_job`, `delete_job` (toolset `admin`) |
-| `rgit-cove` (`jobs.rs`) | the wiring: handlers, schedules, settings; started and stopped with the instance |
+| `ferabido-cove` (`jobs.rs`) | the wiring: handlers, schedules, settings; started and stopped with the instance |
 
 `cove-jobs` is generic over the application context `C` (the services' `Ctx` in the server) and depends
 on `cove-store` only; `cove-core` does not depend on it.
@@ -44,7 +44,7 @@ New jobs are picked up within `jobs.poll_interval_ms` (default 1 s).
 ## Write a handler
 
 A handler is a plain async function (or closure) from the context and the job to a result. Register it by
-name in `rgit_cove::jobs::registry()`:
+name in `ferabido_cove::jobs::registry()`:
 
 ```rust
 registry.register("mail.send", |ctx: Ctx, job: Job| async move {
@@ -91,7 +91,7 @@ lease every third of `jobs.lease_secs`) -> deleted on success, or `pending` agai
 
 ## Periodic tasks
 
-`rgit_cove::jobs::schedules()` lists `Schedule::every(NewJob::new("name"), interval)` (with a jitter of up
+`ferabido_cove::jobs::schedules()` lists `Schedule::every(NewJob::new("name"), interval)` (with a jitter of up
 to a tenth of the interval, `.jitter(d)` to change it). The scheduler queues the job when it is due, as a
 unique job (a run that still waits or runs is not queued twice) and stores `last_run_at` and `next_run_at`
 in `job_schedules`, so:

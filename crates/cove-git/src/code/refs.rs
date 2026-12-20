@@ -120,7 +120,7 @@ pub struct ReferenceList {
 impl RepoStorage {
     /// Lists the branches or tags of repository `id`, a page at a time in byte order of the names, with
     /// the commit each leads to and, on request, ahead/behind against the default branch (one shared
-    /// walk for the page: [`rgit::Repository::ahead_behind_many`]). Tags that do not lead to a commit
+    /// walk for the page: [`ferabido::Repository::ahead_behind_many`]). Tags that do not lead to a commit
     /// are left out.
     ///
     /// # Errors
@@ -146,8 +146,8 @@ impl RepoStorage {
 }
 
 fn list(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &ListReferences,
 ) -> Result<ReferenceList, GitError> {
     let prefix = request.kind.prefix();
@@ -155,9 +155,9 @@ fn list(
     let mut picked: Vec<(
         String,
         String,
-        rgit::ObjectId,
-        Option<rgit::ObjectId>,
-        rgit::ObjectId,
+        ferabido::ObjectId,
+        Option<ferabido::ObjectId>,
+        ferabido::ObjectId,
     )> = Vec::new();
     let mut has_more = false;
     let mut seen = 0u32;
@@ -181,14 +181,14 @@ fn list(
         let Some(target) = reference.id else { continue };
         let (commit, tag_object) = match repo.find_object(&target) {
             Ok(object) => match object.kind {
-                rgit::ObjectKind::Commit => (target, None),
-                rgit::ObjectKind::Tag => match peel_tag(repo, target)? {
+                ferabido::ObjectKind::Commit => (target, None),
+                ferabido::ObjectKind::Tag => match peel_tag(repo, target)? {
                     Some(commit) => (commit, Some(target)),
                     None => continue,
                 },
                 _ => continue,
             },
-            Err(rgit::Error::ObjectNotFound { .. }) => continue,
+            Err(ferabido::Error::ObjectNotFound { .. }) => continue,
             Err(e) => return Err(e.into()),
         };
         if picked.len() == limit {
@@ -232,8 +232,8 @@ fn list(
         items.push(ReferenceEntry {
             name,
             full_name,
-            commit: ObjectId::from_rgit(commit),
-            tag_object: tag_object.map(ObjectId::from_rgit),
+            commit: ObjectId::from_ferabido(commit),
+            tag_object: tag_object.map(ObjectId::from_ferabido),
             annotation,
             commit_time: parsed.committer.time.map(|t| t.seconds),
             summary: lossy(parsed.summary()),
@@ -251,7 +251,7 @@ fn list(
 
 /// The message and tagger of the tag object `id`. A signature block at the end of the message (PGP or SSH)
 /// is not part of the message.
-fn annotation_of(repo: &rgit::Repository, id: rgit::ObjectId) -> Result<TagAnnotation, GitError> {
+fn annotation_of(repo: &ferabido::Repository, id: ferabido::ObjectId) -> Result<TagAnnotation, GitError> {
     let tag = repo.find_tag(&id)?;
     let mut message = lossy(&tag.message);
     for marker in ["-----BEGIN PGP SIGNATURE-----", "-----BEGIN SSH SIGNATURE-----"] {
@@ -277,14 +277,14 @@ fn annotation_of(repo: &rgit::Repository, id: rgit::ObjectId) -> Result<TagAnnot
 }
 
 pub(super) fn peel_tag(
-    repo: &rgit::Repository,
-    mut id: rgit::ObjectId,
-) -> Result<Option<rgit::ObjectId>, GitError> {
+    repo: &ferabido::Repository,
+    mut id: ferabido::ObjectId,
+) -> Result<Option<ferabido::ObjectId>, GitError> {
     for _ in 0..16 {
         let tag = repo.find_tag(&id)?;
         match tag.target_kind {
-            rgit::ObjectKind::Commit => return Ok(Some(tag.target)),
-            rgit::ObjectKind::Tag => id = tag.target,
+            ferabido::ObjectKind::Commit => return Ok(Some(tag.target)),
+            ferabido::ObjectKind::Tag => id = tag.target,
             _ => return Ok(None),
         }
     }
@@ -293,9 +293,9 @@ pub(super) fn peel_tag(
 
 /// The base branch of a divergence: the named branch, or the one `HEAD` points at.
 fn base_of(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     name: Option<&str>,
-) -> Result<(Option<String>, Option<rgit::ObjectId>), GitError> {
+) -> Result<(Option<String>, Option<ferabido::ObjectId>), GitError> {
     let short = match name {
         Some(name) => name.to_owned(),
         None => match repo.head()?.shorthand() {

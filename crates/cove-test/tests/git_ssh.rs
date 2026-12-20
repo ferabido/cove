@@ -1,4 +1,4 @@
-//! Git over SSH (E06.9): the `git` and the `rgit` client against the built-in SSH server with real keys
+//! Git over SSH (E06.9): the `git` and the `ferabido` client against the built-in SSH server with real keys
 //! registered through the key service. Clone, fetch and push, protocol v2, the first push (default branch
 //! and event), a read-only collaborator, another user's key on a private repository, refused commands and
 //! path tricks, and failed logins in the security log. The clients run through an isolated OpenSSH
@@ -14,12 +14,12 @@ use cove_core::repos::{self, CreateRepository, RepoRef, Role, Visibility};
 use cove_core::security_log::{self, Outcome, SecurityLogQuery};
 use cove_core::ssh_keys::{self, AddSshKey};
 use cove_core::users::{self, CreateUser, UserRef};
-use cove_test::{Client, ClientKey, EventLog, GitClient, RgitClient, SshClient, TestServer};
+use cove_test::{Client, ClientKey, EventLog, FerabidoClient, GitClient, SshClient, TestServer};
 
 struct Lab {
     server: TestServer,
     git: GitClient,
-    rgit: Option<RgitClient>,
+    ferabido: Option<FerabidoClient>,
     ssh: SshClient,
     log: EventLog,
     alice: ClientKey,
@@ -30,7 +30,7 @@ struct Lab {
 async fn lab() -> Option<Lab> {
     let git = GitClient::find()?;
     let ssh = SshClient::find()?;
-    let rgit = RgitClient::find_in(git.env().clone());
+    let ferabido = FerabidoClient::find_in(git.env().clone());
     let log = EventLog::new();
     let server = TestServer::builder().event_log(&log).start().await;
     let ctx = server.services();
@@ -81,7 +81,7 @@ async fn lab() -> Option<Lab> {
     Some(Lab {
         server,
         git,
-        rgit,
+        ferabido,
         ssh,
         log,
         alice,
@@ -387,24 +387,26 @@ async fn a_failed_login_lands_in_the_security_log() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rgit_client_pushes_clones_and_fetches_over_ssh() {
+async fn the_ferabido_client_pushes_clones_and_fetches_over_ssh() {
     let Some(l) = lab().await else { return };
-    let Some(rgit) = l.rgit.clone() else { return };
+    let Some(ferabido) = l.ferabido.clone() else {
+        return;
+    };
     let work = l.local("work", "main");
     let head = l.git.run(&work, ["rev-parse", "HEAD"]).trim().to_owned();
-    l.command(&rgit, &work, &l.alice)
+    l.command(&ferabido, &work, &l.alice)
         .args(["push", "-q", &l.url("pub"), "main"])
         .run();
     let clone = l.git.env().work_dir().join("rclone");
-    l.command(&rgit, l.git.env().work_dir().as_path(), &l.alice)
+    l.command(&ferabido, l.git.env().work_dir().as_path(), &l.alice)
         .args(["clone", "-q", &l.url("pub"), clone.to_str().unwrap()])
         .run();
     assert_eq!(l.git.run(&clone, ["rev-parse", "HEAD"]).trim(), head);
     let two = l.commit(&work, "two");
-    l.command(&rgit, &work, &l.alice)
+    l.command(&ferabido, &work, &l.alice)
         .args(["push", "-q", &l.url("pub"), "main"])
         .run();
-    l.command(&rgit, &clone, &l.alice)
+    l.command(&ferabido, &clone, &l.alice)
         .args(["fetch", "-q", "origin"])
         .run();
     assert_eq!(l.git.run(&clone, ["rev-parse", "origin/main"]).trim(), two);
@@ -447,7 +449,7 @@ async fn ssh_url_of(server: &TestServer) -> String {
     repo.clone_urls.ssh
 }
 
-async fn with_repo(settings: impl FnOnce(&mut rgit_cove::config::Settings)) -> TestServer {
+async fn with_repo(settings: impl FnOnce(&mut ferabido_cove::config::Settings)) -> TestServer {
     let server = TestServer::builder().settings(settings).start().await;
     users::create_user(
         server.services(),
@@ -581,9 +583,9 @@ async fn ecdsa_client_keys_work_over_ssh() {
             .args(["ls-remote", &l.url("priv"), &format!("refs/heads/{name}")])
             .run();
         assert!(remote.starts_with(&id), "{remote}");
-        if let Some(rgit) = &l.rgit {
-            let again = l.git.env().work_dir().join(format!("{name}-rgit"));
-            l.command(rgit, l.git.env().work_dir().as_path(), &key)
+        if let Some(ferabido) = &l.ferabido {
+            let again = l.git.env().work_dir().join(format!("{name}-ferabido"));
+            l.command(ferabido, l.git.env().work_dir().as_path(), &key)
                 .args(["clone", "-q", &l.url("priv"), again.to_str().unwrap()])
                 .run();
         }

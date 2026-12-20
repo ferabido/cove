@@ -106,19 +106,19 @@ pub struct Merged {
     pub head_deleted: bool,
 }
 
-fn read(repo: &rgit::Repository, full: &str) -> Result<Option<rgit::ObjectId>, WriteError> {
+fn read(repo: &ferabido::Repository, full: &str) -> Result<Option<ferabido::ObjectId>, WriteError> {
     match repo.find_reference(full) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
+        Err(ferabido::Error::InvalidRefName { .. }) => Err(WriteError::InvalidName),
         Err(e) => Err(e.into()),
     }
 }
 
-fn parse(repo: &rgit::Repository, hex: &str) -> Result<rgit::ObjectId, WriteError> {
-    rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| WriteError::InvalidInput)
+fn parse(repo: &ferabido::Repository, hex: &str) -> Result<ferabido::ObjectId, WriteError> {
+    ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| WriteError::InvalidInput)
 }
 
-pub(super) fn conflicts_of(conflicts: &[rgit::MergeConflict]) -> WriteError {
+pub(super) fn conflicts_of(conflicts: &[ferabido::MergeConflict]) -> WriteError {
     let mut paths: Vec<String> = conflicts.iter().map(|c| lossy(&c.path)).collect();
     paths.sort();
     paths.dedup();
@@ -130,16 +130,16 @@ pub(super) fn conflicts_of(conflicts: &[rgit::MergeConflict]) -> WriteError {
 /// Replays the commits of `base..head` (oldest first) on `base`; the last one is the new tip (`base`
 /// itself when there is nothing to replay or all commits turn out empty).
 fn replay_onto(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
-    base: &rgit::ObjectId,
-    head: &rgit::ObjectId,
-    committer: rgit::Signature,
-) -> Result<rgit::ObjectId, WriteError> {
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    base: &ferabido::ObjectId,
+    head: &ferabido::ObjectId,
+    committer: ferabido::Signature,
+) -> Result<ferabido::ObjectId, WriteError> {
     let range = format!("{base}..{head}");
     let mut commits = Vec::new();
     let log = repo.log(
-        rgit::LogOptions::new()
+        ferabido::LogOptions::new()
             .rev(&range)
             .reverse(true)
             .max_count(MAX_REBASE_COMMITS + 1)
@@ -159,10 +159,10 @@ fn replay_onto(
         .replay(
             &commits,
             base,
-            &rgit::ReplayOptions::new(committer).cancel(cancel.clone()),
+            &ferabido::ReplayOptions::new(committer).cancel(cancel.clone()),
         )
         .map_err(|e| match e {
-            rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+            ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
             e => e.into(),
         })?;
     if let Some(conflict) = outcome.conflict {
@@ -172,8 +172,8 @@ fn replay_onto(
 }
 
 fn merge(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &MergeBranches,
     signer: Option<&crate::signature::SignFn>,
 ) -> Result<Merged, WriteError> {
@@ -188,14 +188,14 @@ fn merge(
         && parse(repo, expected)? != base
     {
         return Err(WriteError::TipChanged {
-            actual: Some(ObjectId::from_rgit(base)),
+            actual: Some(ObjectId::from_ferabido(base)),
         });
     }
     if let Some(expected) = &request.expected_head
         && parse(repo, expected)? != head
     {
         return Err(WriteError::HeadChanged {
-            actual: Some(ObjectId::from_rgit(head)),
+            actual: Some(ObjectId::from_ferabido(head)),
         });
     }
     if request.delete_head
@@ -213,7 +213,7 @@ fn merge(
         return Err(WriteError::Unrelated);
     };
     check_cancel(cancel)?;
-    let committer = request.committer.to_rgit();
+    let committer = request.committer.to_ferabido();
 
     let (new_tip, tree) = match request.style {
         MergeStyle::FastForwardOnly => {
@@ -227,22 +227,23 @@ fn merge(
                 merge_base,
                 base,
                 head,
-                &rgit::MergeOptions::new().cancel(cancel.clone()),
+                &ferabido::MergeOptions::new().cancel(cancel.clone()),
             )?;
             if !merged.conflicts.is_empty() {
                 return Err(conflicts_of(&merged.conflicts));
             }
             let message = super::finish_message(&request.message, None);
             let new = if request.style == MergeStyle::Merge {
-                rgit::NewCommit::new(merged.tree, committer.clone(), committer, message)
+                ferabido::NewCommit::new(merged.tree, committer.clone(), committer, message)
                     .parent(base)
                     .parent(head)
             } else {
-                rgit::NewCommit::new(merged.tree, request.author.to_rgit(), committer, message).parent(base)
+                ferabido::NewCommit::new(merged.tree, request.author.to_ferabido(), committer, message)
+                    .parent(base)
             };
             let new = crate::signature::sign_new(new, signer);
             let id = repo.commit_tree(new).map_err(|e| match e {
-                rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+                ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
                 e => e.into(),
             })?;
             (id, merged.tree)
@@ -259,43 +260,43 @@ fn merge(
         request.head_branch, request.base_branch
     ));
     if moved {
-        transaction = transaction.update(&base_full, new_tip, rgit::Expected::Value(base));
+        transaction = transaction.update(&base_full, new_tip, ferabido::Expected::Value(base));
     }
     if request.delete_head {
-        transaction = transaction.delete(&head_full, rgit::Expected::Value(head));
+        transaction = transaction.delete(&head_full, ferabido::Expected::Value(head));
     }
     if moved || request.delete_head {
         match transaction.commit() {
             Ok(()) => {}
-            Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+            Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
                 // Someone moved a branch between reading and writing: say which one.
                 let base_now = read(repo, &base_full)?;
                 if base_now != Some(base) {
                     return Err(WriteError::TipChanged {
-                        actual: base_now.map(ObjectId::from_rgit),
+                        actual: base_now.map(ObjectId::from_ferabido),
                     });
                 }
                 let head_now = read(repo, &head_full)?;
                 return Err(WriteError::HeadChanged {
-                    actual: head_now.map(ObjectId::from_rgit),
+                    actual: head_now.map(ObjectId::from_ferabido),
                 });
             }
             Err(e) => return Err(e.into()),
         }
     }
     Ok(Merged {
-        commit: ObjectId::from_rgit(new_tip),
-        tree: ObjectId::from_rgit(tree),
-        old_base: ObjectId::from_rgit(base),
-        head: ObjectId::from_rgit(head),
+        commit: ObjectId::from_ferabido(new_tip),
+        tree: ObjectId::from_ferabido(tree),
+        old_base: ObjectId::from_ferabido(base),
+        head: ObjectId::from_ferabido(head),
         moved,
         head_deleted: request.delete_head,
     })
 }
 
 fn update(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &UpdateBranch,
     signer: Option<&crate::signature::SignFn>,
 ) -> Result<BranchUpdated, WriteError> {
@@ -307,7 +308,7 @@ fn update(
         && parse(repo, expected)? != head
     {
         return Err(WriteError::HeadChanged {
-            actual: Some(ObjectId::from_rgit(head)),
+            actual: Some(ObjectId::from_ferabido(head)),
         });
     }
     if repo.is_ancestor(&base, &head)? {
@@ -317,7 +318,7 @@ fn update(
         return Err(WriteError::Unrelated);
     };
     check_cancel(cancel)?;
-    let who = request.committer.to_rgit();
+    let who = request.committer.to_ferabido();
     let new_tip = if merge_base == head {
         // The head is behind: it only moves forward.
         base
@@ -329,18 +330,18 @@ fn update(
                     merge_base,
                     head,
                     base,
-                    &rgit::MergeOptions::new().cancel(cancel.clone()),
+                    &ferabido::MergeOptions::new().cancel(cancel.clone()),
                 )?;
                 if !merged.conflicts.is_empty() {
                     return Err(conflicts_of(&merged.conflicts));
                 }
                 let message = super::finish_message(&request.message, None);
-                let new = rgit::NewCommit::new(merged.tree, who.clone(), who, message)
+                let new = ferabido::NewCommit::new(merged.tree, who.clone(), who, message)
                     .parent(head)
                     .parent(base);
                 let new = crate::signature::sign_new(new, signer);
                 repo.commit_tree(new).map_err(|e| match e {
-                    rgit::Error::InvalidArgument { .. } => WriteError::InvalidInput,
+                    ferabido::Error::InvalidArgument { .. } => WriteError::InvalidInput,
                     e => e.into(),
                 })?
             }
@@ -353,20 +354,20 @@ fn update(
             "pull request: update {} from {}",
             request.head_branch, request.base_branch
         ))
-        .update(&head_full, new_tip, rgit::Expected::Value(head));
+        .update(&head_full, new_tip, ferabido::Expected::Value(head));
     match transaction.commit() {
         Ok(()) => {}
-        Err(rgit::Error::Conflict { .. } | rgit::Error::Locked { .. }) => {
+        Err(ferabido::Error::Conflict { .. } | ferabido::Error::Locked { .. }) => {
             return Err(WriteError::HeadChanged {
-                actual: read(repo, &head_full)?.map(ObjectId::from_rgit),
+                actual: read(repo, &head_full)?.map(ObjectId::from_ferabido),
             });
         }
         Err(e) => return Err(e.into()),
     }
     Ok(BranchUpdated {
-        commit: ObjectId::from_rgit(new_tip),
-        old_head: ObjectId::from_rgit(head),
-        base: ObjectId::from_rgit(base),
+        commit: ObjectId::from_ferabido(new_tip),
+        old_head: ObjectId::from_ferabido(head),
+        base: ObjectId::from_ferabido(base),
     })
 }
 

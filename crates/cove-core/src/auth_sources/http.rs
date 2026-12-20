@@ -2,7 +2,7 @@
 //! requests, avatar pictures.
 //!
 //! The services do not speak HTTP themselves (no HTTP client in `cove-core`): the wiring supplies an
-//! [`ExternalHttp`] ([`CtxBuilder::external_http`](crate::CtxBuilder::external_http)); `rgit-cove` has one on
+//! [`ExternalHttp`] ([`CtxBuilder::external_http`](crate::CtxBuilder::external_http)); `ferabido-cove` has one on
 //! reqwest with rustls (pure Rust, no child process). Identity providers are very often *inside* the
 //! network (Keycloak, Authentik, a company IdP), so the server's own implementation reaches internal
 //! addresses by default; the setting `auth.block_internal_addresses` makes it refuse loopback, private and

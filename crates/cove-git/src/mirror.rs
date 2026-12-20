@@ -97,7 +97,7 @@ pub struct SshStreams {
     pub writer: Box<dyn Write + Send>,
 }
 
-/// The SSH client of the server: supplied by the wiring (`rgit-cove`), because only it may choose an SSH
+/// The SSH client of the server: supplied by the wiring (`ferabido-cove`), because only it may choose an SSH
 /// library and the policy for the addresses it connects to.
 pub trait SshDialer: Send + Sync + 'static {
     /// Makes a key pair (Ed25519) for a mirror; `comment` ends the public key line.
@@ -209,8 +209,8 @@ struct FixedCredentials {
     auth: RemoteAuth,
 }
 
-impl rgit::Credentials for FixedCredentials {
-    fn fill(&mut self, cred: &mut rgit::Credential) -> Result<(), rgit::CredentialError> {
+impl ferabido::Credentials for FixedCredentials {
+    fn fill(&mut self, cred: &mut ferabido::Credential) -> Result<(), ferabido::CredentialError> {
         let asked = cred
             .host
             .as_ref()
@@ -223,7 +223,7 @@ impl rgit::Credentials for FixedCredentials {
             }
         });
         if asked_host != Some(self.host.as_str()) {
-            return Err(rgit::CredentialError::Other(
+            return Err(ferabido::CredentialError::Other(
                 "the remote asked for credentials for another host".to_owned(),
             ));
         }
@@ -238,8 +238,8 @@ struct SshConnector {
     access: SshAccess,
 }
 
-impl rgit::Connector for SshConnector {
-    fn connect(&self, request: &rgit::ConnectRequest) -> io::Result<rgit::Streams> {
+impl ferabido::Connector for SshConnector {
+    fn connect(&self, request: &ferabido::ConnectRequest) -> io::Result<ferabido::Streams> {
         let streams = self.access.dialer.dial(&SshRequest {
             host: request.host.clone(),
             port: request.port,
@@ -250,7 +250,7 @@ impl rgit::Connector for SshConnector {
             expected_host_key: self.access.host_key.clone(),
             seen_host_key: Arc::clone(&self.access.seen_host_key),
         })?;
-        Ok(rgit::Streams::new(streams.reader, streams.writer))
+        Ok(ferabido::Streams::new(streams.reader, streams.writer))
     }
 }
 
@@ -301,8 +301,8 @@ fn remote_error(kind: RemoteFailure, detail: impl Into<String>) -> GitError {
 
 /// The error of a failed transfer: the library's message in one short line (the URLs of this module carry no
 /// credentials) and the kind of failure. A refused login is the fixed text "the remote refused the credentials".
-fn transfer_error(what: &str, error: &rgit::Error) -> GitError {
-    use rgit::Error as E;
+fn transfer_error(what: &str, error: &ferabido::Error) -> GitError {
+    use ferabido::Error as E;
     let line = |text: String| -> String {
         text.lines()
             .next()
@@ -335,7 +335,7 @@ macro_rules! prepare {
         let mut options = $options.cancel($cancel.clone()).http_proxy("");
         if let Some(auth) = &$remote.auth {
             if let Some(host) = url_host(&$remote.url) {
-                options = options.credentials(rgit::shared_credentials(FixedCredentials {
+                options = options.credentials(ferabido::shared_credentials(FixedCredentials {
                     host,
                     auth: auth.clone(),
                 }));
@@ -363,7 +363,7 @@ struct ProgressAdapter {
     total: Option<u64>,
 }
 
-impl rgit::Progress for ProgressAdapter {
+impl ferabido::Progress for ProgressAdapter {
     fn start(&mut self, task: &str, total: Option<u64>) {
         self.task = task.to_owned();
         self.total = total;
@@ -384,20 +384,20 @@ impl rgit::Progress for ProgressAdapter {
 }
 
 /// Opens the repository at `path` for a transfer: isolated, redirects off.
-fn open_for_transfer(path: &std::path::Path) -> Result<rgit::Repository, GitError> {
-    rgit::OpenOptions::isolated()
+fn open_for_transfer(path: &std::path::Path) -> Result<ferabido::Repository, GitError> {
+    ferabido::OpenOptions::isolated()
         .config_override("http.followRedirects", Some("false"))
         .config_override("http.lowSpeedLimit", Some("1"))
         .config_override("http.lowSpeedTime", Some("15"))
         .open(path)
         .map_err(|e| match e {
-            rgit::Error::NotARepository { .. } => GitError::NotFound,
+            ferabido::Error::NotARepository { .. } => GitError::NotFound,
             e => GitError::Open(e.to_string()),
         })
 }
 
 /// The branch the remote's `HEAD` leads to, from what it advertises.
-fn remote_head_branch(refs: &[rgit::RemoteReference]) -> Option<String> {
+fn remote_head_branch(refs: &[ferabido::RemoteReference]) -> Option<String> {
     let head = refs.iter().find(|r| r.name.as_slice() == b"HEAD")?;
     if let Some(target) = &head.symref_target {
         let target = String::from_utf8_lossy(target);
@@ -421,7 +421,7 @@ fn remote_head_branch(refs: &[rgit::RemoteReference]) -> Option<String> {
     branches.into_iter().next()
 }
 
-fn first_branch(refs: &[rgit::RemoteReference]) -> Option<String> {
+fn first_branch(refs: &[ferabido::RemoteReference]) -> Option<String> {
     ["main", "master"]
         .iter()
         .find(|want| {
@@ -439,16 +439,16 @@ fn first_branch(refs: &[rgit::RemoteReference]) -> Option<String> {
 }
 
 fn fetch_into(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     remote: &Remote,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
     progress: Option<&ProgressSink>,
     prune: bool,
-) -> Result<rgit::FetchOutcome, GitError> {
-    let options = rgit::FetchOptions::new()
+) -> Result<ferabido::FetchOutcome, GitError> {
+    let options = ferabido::FetchOptions::new()
         .refspec(HEADS)
         .refspec(TAGS)
-        .tags(rgit::TagFetch::None)
+        .tags(ferabido::TagFetch::None)
         .write_fetch_head(false)
         .prune(prune)
         .force(true);
@@ -471,11 +471,11 @@ fn fetch_into(
 }
 
 fn ls_remote(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     remote: &Remote,
-    cancel: &rgit::Cancel,
-) -> Result<Vec<rgit::RemoteReference>, GitError> {
-    let options = rgit::LsRemoteOptions::new();
+    cancel: &ferabido::Cancel,
+) -> Result<Vec<ferabido::RemoteReference>, GitError> {
+    let options = ferabido::LsRemoteOptions::new();
     let options = prepare!(options, remote, cancel, None::<&ProgressSink>);
     repo.ls_remote(&remote.url, options)
         .map_err(|e| transfer_error("cannot list the remote", &e))
@@ -646,7 +646,7 @@ impl RepoStorage {
                     .updates
                     .iter()
                     .filter_map(|u| {
-                        use rgit::FetchStatus as S;
+                        use ferabido::FetchStatus as S;
                         let name = u
                             .local
                             .as_ref()
@@ -655,13 +655,13 @@ impl RepoStorage {
                             S::UpToDate | S::FetchHead => None,
                             S::Pruned => Some(crate::receive::RefUpdate {
                                 name,
-                                old: Some(crate::ObjectId::from_rgit(u.new)),
+                                old: Some(crate::ObjectId::from_ferabido(u.new)),
                                 new: None,
                             }),
                             _ => Some(crate::receive::RefUpdate {
                                 name,
-                                old: u.old.map(crate::ObjectId::from_rgit),
-                                new: Some(crate::ObjectId::from_rgit(u.new)),
+                                old: u.old.map(crate::ObjectId::from_ferabido),
+                                new: Some(crate::ObjectId::from_ferabido(u.new)),
                             }),
                         }
                     })
@@ -713,7 +713,7 @@ impl RepoStorage {
                 if repo.references("refs/")?.next().is_none() {
                     return Ok(PushResult::default());
                 }
-                let options = rgit::PushOptions::new()
+                let options = ferabido::PushOptions::new()
                     .refspec(HEADS)
                     .refspec(TAGS)
                     .prune(true)
@@ -756,7 +756,7 @@ impl RepoStorage {
                 let up_to_date = outcome
                     .updates
                     .iter()
-                    .filter(|u| u.status == rgit::PushStatus::UpToDate)
+                    .filter(|u| u.status == ferabido::PushStatus::UpToDate)
                     .count();
                 Ok(PushResult {
                     updated: (outcome.updates.len() - up_to_date) as u64,
@@ -770,25 +770,25 @@ impl RepoStorage {
 fn import_into(
     path: &std::path::Path,
     remote: &Remote,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
     progress: Option<&ProgressSink>,
 ) -> Result<ImportResult, GitError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| GitError::Init(format!("cannot create the staging directory: {e}")))?;
     }
-    let init = rgit::InitOptions::new()
+    let init = ferabido::InitOptions::new()
         .bare(true)
         .initial_branch("main")
-        .object_format(rgit::HashKind::Sha1)
-        .ref_format(rgit::RefFormat::Files)
+        .object_format(ferabido::HashKind::Sha1)
+        .ref_format(ferabido::RefFormat::Files)
         .open_options(
-            rgit::OpenOptions::isolated()
+            ferabido::OpenOptions::isolated()
                 .config_override("http.followRedirects", Some("false"))
                 .config_override("http.lowSpeedLimit", Some("1"))
                 .config_override("http.lowSpeedTime", Some("15")),
         );
-    let repo = rgit::Repository::init(path, init).map_err(|e| GitError::Init(e.to_string()))?;
+    let repo = ferabido::Repository::init(path, init).map_err(|e| GitError::Init(e.to_string()))?;
     cancel.check().map_err(|_| GitError::Cancelled)?;
     let refs = ls_remote(&repo, remote, cancel)?;
     if refs.is_empty() {
@@ -815,7 +815,7 @@ fn import_into(
             Some(crate::receive::RefUpdate {
                 name,
                 old: None,
-                new: r.id.map(crate::ObjectId::from_rgit),
+                new: r.id.map(crate::ObjectId::from_ferabido),
             })
         })
         .take(500)
@@ -847,7 +847,7 @@ fn adopt_stage_blocking(
     to: &std::path::Path,
     mode: AdoptMode,
     data: Option<&std::path::Path>,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
 ) -> Result<RepoFacts, GitError> {
     let source = source
         .canonicalize()
@@ -883,7 +883,7 @@ fn adopt_stage_blocking(
         AdoptMode::Copy => copy_tree(&source, to, false, cancel)?,
         AdoptMode::Hardlink => copy_tree(&source, to, true, cancel)?,
     }
-    let repo = rgit::Repository::open(to).map_err(|e| {
+    let repo = ferabido::Repository::open(to).map_err(|e| {
         let _ = std::fs::remove_dir_all(to);
         adopt_err(format!("the directory is not a usable repository: {e}"))
     })?;
@@ -892,13 +892,13 @@ fn adopt_stage_blocking(
     Ok(RepoFacts {
         empty: repo.references("refs/")?.next().is_none(),
         head_branch: head.shorthand().map(|n| n.to_string()),
-        head_unborn: matches!(head, rgit::Head::Branch { id: None, .. }),
+        head_unborn: matches!(head, ferabido::Head::Branch { id: None, .. }),
         size_bytes: counts.loose_size.saturating_add(counts.pack_size),
-        object_format: crate::ObjectFormat::from_rgit(repo.object_format()),
+        object_format: crate::ObjectFormat::from_ferabido(repo.object_format()),
     })
 }
 
-fn check_tree(dir: &std::path::Path, cancel: &rgit::Cancel) -> Result<(), GitError> {
+fn check_tree(dir: &std::path::Path, cancel: &ferabido::Cancel) -> Result<(), GitError> {
     for entry in
         std::fs::read_dir(dir).map_err(|e| adopt_err(format!("cannot read {}: {e}", dir.display())))?
     {
@@ -919,7 +919,7 @@ fn copy_tree(
     from: &std::path::Path,
     to: &std::path::Path,
     link: bool,
-    cancel: &rgit::Cancel,
+    cancel: &ferabido::Cancel,
 ) -> Result<(), GitError> {
     std::fs::create_dir_all(to).map_err(|e| adopt_err(format!("cannot create {}: {e}", to.display())))?;
     for entry in

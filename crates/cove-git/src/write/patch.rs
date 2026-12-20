@@ -126,8 +126,8 @@ fn lossy(bytes: impl AsRef<[u8]>) -> String {
     String::from_utf8_lossy(bytes.as_ref()).into_owned()
 }
 
-fn options(patch: &Patch, reject: bool, cancel: &rgit::Cancel) -> rgit::ApplyOptions {
-    let mut options = rgit::ApplyOptions::new()
+fn options(patch: &Patch, reject: bool, cancel: &ferabido::Cancel) -> ferabido::ApplyOptions {
+    let mut options = ferabido::ApplyOptions::new()
         .three_way(patch.three_way && !reject)
         .reject(reject)
         .cancel(cancel.clone());
@@ -137,17 +137,17 @@ fn options(patch: &Patch, reject: bool, cancel: &rgit::Cancel) -> rgit::ApplyOpt
     options
 }
 
-fn files_of(files: &[rgit::AppliedFile]) -> Vec<PatchFile> {
+fn files_of(files: &[ferabido::AppliedFile]) -> Vec<PatchFile> {
     files
         .iter()
         .map(|f| PatchFile {
             old_path: f.old_path.as_ref().map(lossy),
             path: f.path.as_ref().map(lossy),
             status: match &f.result {
-                rgit::FileResult::Applied => PatchFileStatus::Applied,
-                rgit::FileResult::Merged => PatchFileStatus::Merged,
-                rgit::FileResult::Conflicted => PatchFileStatus::Conflicted,
-                rgit::FileResult::Rejected { hunks } => PatchFileStatus::Rejected(
+                ferabido::FileResult::Applied => PatchFileStatus::Applied,
+                ferabido::FileResult::Merged => PatchFileStatus::Merged,
+                ferabido::FileResult::Conflicted => PatchFileStatus::Conflicted,
+                ferabido::FileResult::Rejected { hunks } => PatchFileStatus::Rejected(
                     hunks
                         .iter()
                         .map(|h| RejectedHunk {
@@ -163,27 +163,27 @@ fn files_of(files: &[rgit::AppliedFile]) -> Vec<PatchFile> {
         .collect()
 }
 
-fn messages(diagnostics: &[rgit::Diagnostic]) -> Vec<String> {
+fn messages(diagnostics: &[ferabido::Diagnostic]) -> Vec<String> {
     diagnostics.iter().map(|d| d.text.clone()).collect()
 }
 
 /// The result of applying to a tree: the new tree (when there is one) and the report.
 struct Applied {
-    tree: Option<rgit::ObjectId>,
+    tree: Option<ferabido::ObjectId>,
     report: PatchReport,
 }
 
 /// Applies `patch` to `base`. `reject`: hunks that do not apply are reported and the rest applied.
 /// A patch that does not apply at all (without `reject`) has no tree; its report names the files.
 fn apply(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
-    base: Option<&rgit::ObjectId>,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    base: Option<&ferabido::ObjectId>,
     patch: &Patch,
     reject: bool,
 ) -> Result<Applied, WriteError> {
     match repo.apply_to_tree(base, &patch.bytes, &options(patch, reject, cancel)) {
-        Ok(rgit::TreeApplyOutcome::Applied {
+        Ok(ferabido::TreeApplyOutcome::Applied {
             tree,
             files,
             warnings,
@@ -195,7 +195,7 @@ fn apply(
                 messages: messages(&warnings),
             },
         }),
-        Ok(rgit::TreeApplyOutcome::Rejected {
+        Ok(ferabido::TreeApplyOutcome::Rejected {
             tree,
             files,
             warnings,
@@ -207,7 +207,7 @@ fn apply(
                 messages: messages(&warnings),
             },
         }),
-        Ok(rgit::TreeApplyOutcome::Conflicted { files, warnings, .. }) => Ok(Applied {
+        Ok(ferabido::TreeApplyOutcome::Conflicted { files, warnings, .. }) => Ok(Applied {
             tree: None,
             report: PatchReport {
                 files: files_of(&files),
@@ -215,7 +215,7 @@ fn apply(
             },
         }),
         Ok(_) => Err(WriteError::Git(GitError::Library("unknown patch outcome".into()))),
-        Err(rgit::Error::Conflict {
+        Err(ferabido::Error::Conflict {
             message,
             paths,
             diagnostics,
@@ -243,7 +243,7 @@ fn apply(
                 },
             })
         }
-        Err(rgit::Error::InvalidArgument { message, .. } | rgit::Error::Refused { message, .. }) => {
+        Err(ferabido::Error::InvalidArgument { message, .. } | ferabido::Error::Refused { message, .. }) => {
             Err(WriteError::PatchInvalid(message))
         }
         Err(e) => Err(e.into()),
@@ -253,9 +253,9 @@ fn apply(
 /// The report of a patch that does not apply cleanly: the strict attempt says the patch fails, a second one
 /// with rejects says which hunks.
 fn detailed_failure(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
-    base: Option<&rgit::ObjectId>,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    base: Option<&ferabido::ObjectId>,
     patch: &Patch,
     strict: PatchReport,
 ) -> PatchReport {
@@ -317,8 +317,8 @@ impl RepoStorage {
 }
 
 fn check(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &CheckPatch,
 ) -> Result<PatchReport, WriteError> {
     let base = match &request.revision {
@@ -337,8 +337,8 @@ fn check(
 }
 
 fn patched(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &ApplyPatch,
     signer: Option<&crate::signature::SignFn>,
 ) -> Result<Patched, WriteError> {
@@ -389,7 +389,7 @@ fn patched(
             _ => ChangeKind::Modified,
         };
         let blob = match locate(repo, &made.tree, &split_path(&path)?) {
-            Ok(Located::Entry { id, .. }) if kind != ChangeKind::Deleted => Some(ObjectId::from_rgit(id)),
+            Ok(Located::Entry { id, .. }) if kind != ChangeKind::Deleted => Some(ObjectId::from_ferabido(id)),
             _ => None,
         };
         files.push(ChangedFile {
@@ -405,10 +405,10 @@ fn patched(
     }
     Ok(Patched {
         committed: Committed {
-            commit: ObjectId::from_rgit(made.commit),
-            tree: ObjectId::from_rgit(made.tree),
-            parent: made.parent.map(ObjectId::from_rgit),
-            old_tip: made.old_tip.map(ObjectId::from_rgit),
+            commit: ObjectId::from_ferabido(made.commit),
+            tree: ObjectId::from_ferabido(made.tree),
+            parent: made.parent.map(ObjectId::from_ferabido),
+            old_tip: made.old_tip.map(ObjectId::from_ferabido),
             branch: request.branch.clone(),
             created_branch: made.old_tip.is_none(),
             files,
@@ -417,7 +417,7 @@ fn patched(
     })
 }
 
-fn path_exists(repo: &rgit::Repository, tree: &rgit::ObjectId, path: &str) -> bool {
+fn path_exists(repo: &ferabido::Repository, tree: &ferabido::ObjectId, path: &str) -> bool {
     split_path(path)
         .ok()
         .is_some_and(|parts| matches!(locate(repo, tree, &parts), Ok(Located::Entry { .. })))

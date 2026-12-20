@@ -1,4 +1,4 @@
-//! The MCP server of rgit-cove (docs/concept/03-mcp.md): the endpoint `/mcp` with the streamable HTTP
+//! The MCP server of ferabido-cove (docs/concept/03-mcp.md): the endpoint `/mcp` with the streamable HTTP
 //! transport (E03.2), the stdio transport (E03.6) and the tool framework (E03.3). An interface: it translates between MCP and the
 //! services of `cove-core` and holds no rules (ADR 0003).
 //!

@@ -94,7 +94,7 @@ fn builtin(t: &Texts, title: &str, body: &str) -> String {
         "<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <meta name=\"referrer\" content=\"same-origin\">\
-         <title>{title} · rgit-cove</title><style>{STYLE}</style></head>\
+         <title>{title} · ferabido-cove</title><style>{STYLE}</style></head>\
          <body><main class=\"auth\"><h1>{title}</h1>\n{body}</main></body></html>\n",
         lang = t.lang,
         title = escape(title),

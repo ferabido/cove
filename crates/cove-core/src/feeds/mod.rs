@@ -100,7 +100,7 @@ fn activity_entries(base: &str, items: Vec<activity::Activity>) -> Vec<Entry> {
                 ),
             };
             Entry {
-                id: format!("tag:rgit-cove,2026:activity:{}", a.id),
+                id: format!("tag:ferabido-cove,2026:activity:{}", a.id),
                 title,
                 link,
                 author: Some(a.actor.name.clone()),
@@ -146,7 +146,7 @@ pub async fn account_feed(ctx: &Ctx, actor: &Actor, name: &str) -> Result<Feed, 
         subtitle: format!("What {name} did, as far as you may see it"),
         link: format!("{base}/{name}"),
         self_link: format!("{base}/-/feeds/{name}.atom"),
-        id: format!("tag:rgit-cove,2026:account:{}", name.to_lowercase()),
+        id: format!("tag:ferabido-cove,2026:account:{}", name.to_lowercase()),
         updated: updated_of(ctx, &entries),
         entries,
     })
@@ -159,7 +159,7 @@ fn repo_feed(ctx: &Ctx, full: &str, what: &str, path: &str, entries: Vec<Entry>)
         subtitle: format!("{what} of the repository {full}"),
         link: format!("{base}/{full}"),
         self_link: format!("{base}/{full}/feeds/{path}.atom"),
-        id: format!("tag:rgit-cove,2026:repository:{}:{path}", full.to_lowercase()),
+        id: format!("tag:ferabido-cove,2026:repository:{}:{path}", full.to_lowercase()),
         updated: updated_of(ctx, &entries),
         entries,
     }
@@ -199,7 +199,7 @@ pub async fn commits_feed(
     let entries = list
         .into_iter()
         .map(|c| Entry {
-            id: format!("tag:rgit-cove,2026:commit:{}", c.id),
+            id: format!("tag:ferabido-cove,2026:commit:{}", c.id),
             title: c.summary.clone(),
             link: format!("{base}/{full}/commit/{}", c.id),
             author: Some(c.author.name.clone()),
@@ -240,7 +240,7 @@ pub async fn releases_feed(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<Fe
         .items
         .into_iter()
         .map(|r| Entry {
-            id: format!("tag:rgit-cove,2026:release:{}", r.id.get()),
+            id: format!("tag:ferabido-cove,2026:release:{}", r.id.get()),
             title: if r.title.is_empty() {
                 r.tag_name.clone()
             } else {
@@ -272,7 +272,7 @@ pub async fn issues_feed(ctx: &Ctx, actor: &Actor, repo: RepoRef) -> Result<Feed
         .items
         .into_iter()
         .map(|l| Entry {
-            id: format!("tag:rgit-cove,2026:issue:{}", l.issue.id.get()),
+            id: format!("tag:ferabido-cove,2026:issue:{}", l.issue.id.get()),
             title: format!("#{} {}", l.issue.number, l.issue.title),
             link: format!("{base}/{full}/issues/{}", l.issue.number),
             author: l.issue.author.as_ref().map(|a| a.name.clone()),

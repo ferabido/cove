@@ -50,7 +50,7 @@ pub struct Person {
 }
 
 impl Person {
-    fn of(signature: &rgit::Signature) -> Person {
+    fn of(signature: &ferabido::Signature) -> Person {
         Person {
             name: lossy(&signature.name),
             email: lossy(&signature.email),
@@ -78,11 +78,16 @@ pub struct CommitInfo {
 }
 
 impl CommitInfo {
-    pub(crate) fn of(commit: &rgit::Commit) -> CommitInfo {
+    pub(crate) fn of(commit: &ferabido::Commit) -> CommitInfo {
         CommitInfo {
-            id: ObjectId::from_rgit(commit.id),
-            tree: ObjectId::from_rgit(commit.tree),
-            parents: commit.parents.iter().copied().map(ObjectId::from_rgit).collect(),
+            id: ObjectId::from_ferabido(commit.id),
+            tree: ObjectId::from_ferabido(commit.tree),
+            parents: commit
+                .parents
+                .iter()
+                .copied()
+                .map(ObjectId::from_ferabido)
+                .collect(),
             author: Person::of(&commit.author),
             committer: Person::of(&commit.committer),
             message: lossy(&commit.message),
@@ -147,8 +152,8 @@ pub struct CommitLog {
     pub path: Option<String>,
 }
 
-fn parse(repo: &rgit::Repository, hex: &str) -> Result<rgit::ObjectId, GitError> {
-    let id = rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes())
+fn parse(repo: &ferabido::Repository, hex: &str) -> Result<ferabido::ObjectId, GitError> {
+    let id = ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes())
         .map_err(|_| GitError::InvalidCursor)?;
     if repo.exists(&id) {
         Ok(id)
@@ -161,16 +166,16 @@ fn literal(path: &str) -> String {
     format!(":(literal){path}")
 }
 
-fn time_of(commit: &rgit::Commit) -> i64 {
+fn time_of(commit: &ferabido::Commit) -> i64 {
     commit.committer.time.map_or(0, |t| t.seconds)
 }
 
 /// The mode and id of `path` in a tree, `None` when absent.
 fn entry_at(
-    repo: &rgit::Repository,
-    tree: &rgit::ObjectId,
+    repo: &ferabido::Repository,
+    tree: &ferabido::ObjectId,
     comps: &[&str],
-) -> Result<Option<(u32, rgit::ObjectId)>, GitError> {
+) -> Result<Option<(u32, ferabido::ObjectId)>, GitError> {
     match locate(repo, tree, comps) {
         Ok(Located::Root(id)) => Ok(Some((0o040_000, id))),
         Ok(Located::Entry { mode, id }) => Ok(Some((mode.bits(), id))),
@@ -181,11 +186,11 @@ fn entry_at(
 
 /// The parents the walk goes on with after `commit` when it did not show it.
 fn followed(
-    repo: &rgit::Repository,
-    commit: &rgit::Commit,
+    repo: &ferabido::Repository,
+    commit: &ferabido::Commit,
     path: Option<&str>,
     first_parent: bool,
-) -> Result<Vec<rgit::ObjectId>, GitError> {
+) -> Result<Vec<ferabido::ObjectId>, GitError> {
     if first_parent {
         return Ok(commit.parents.first().copied().into_iter().collect());
     }
@@ -206,10 +211,10 @@ fn followed(
 
 /// The path a renamed file had before `last` (the oldest commit shown) added it under `path`.
 fn rename_source(
-    repo: &rgit::Repository,
-    last: &rgit::Commit,
+    repo: &ferabido::Repository,
+    last: &ferabido::Commit,
     path: &str,
-) -> Result<Option<(String, rgit::ObjectId)>, GitError> {
+) -> Result<Option<(String, ferabido::ObjectId)>, GitError> {
     let Some(parent) = last.parents.first() else {
         return Ok(None);
     };
@@ -223,16 +228,20 @@ fn rename_source(
         _ => return Ok(None),
     }
     let diff =
-        repo.diff(rgit::DiffOptions::tree_to_tree(Some(parent_tree), Some(last.tree)).renames(true))?;
+        repo.diff(ferabido::DiffOptions::tree_to_tree(Some(parent_tree), Some(last.tree)).renames(true))?;
     for entry in diff.entries() {
-        if entry.status() == rgit::DiffStatus::Renamed && lossy(entry.new_path()) == path {
+        if entry.status() == ferabido::DiffStatus::Renamed && lossy(entry.new_path()) == path {
             return Ok(Some((lossy(entry.old_path()), *parent)));
         }
     }
     Ok(None)
 }
 
-fn log_page(repo: &rgit::Repository, cancel: &rgit::Cancel, query: &LogQuery) -> Result<CommitLog, GitError> {
+fn log_page(
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    query: &LogQuery,
+) -> Result<CommitLog, GitError> {
     let limit = query.limit.max(1);
     let mut start = None;
     let (mut tips, exclude, mut seen, mut path) = match &query.resume {
@@ -256,7 +265,7 @@ fn log_page(repo: &rgit::Repository, cancel: &rgit::Cancel, query: &LogQuery) ->
         }
         None => {
             let tip = rev::resolve(repo, &query.rev)?.commit.0;
-            start = Some(ObjectId::from_rgit(tip));
+            start = Some(ObjectId::from_ferabido(tip));
             let mut exclude = Vec::new();
             for spec in &query.exclude {
                 exclude.push(rev::resolve(repo, spec)?.commit.0);
@@ -268,13 +277,13 @@ fn log_page(repo: &rgit::Repository, cancel: &rgit::Cancel, query: &LogQuery) ->
         split_path(p)?;
     }
     let filtered = path.is_some() || query.author.is_some() || query.message.is_some();
-    let mut items: Vec<rgit::Commit> = Vec::new();
+    let mut items: Vec<ferabido::Commit> = Vec::new();
     let mut has_more = false;
     // The queue the library walk started with in the last round, for the cursor.
     loop {
         check_cancel(cancel)?;
         let want = limit - items.len();
-        let mut options = rgit::LogOptions::new()
+        let mut options = ferabido::LogOptions::new()
             .cancel(cancel.clone())
             .first_parent(query.first_parent)
             .max_count(want + 1 + seen.len());
@@ -295,7 +304,7 @@ fn log_page(repo: &rgit::Repository, cancel: &rgit::Cancel, query: &LogQuery) ->
         }
         if filtered {
             options = options
-                .pattern_syntax(rgit::PatternSyntax::Fixed)
+                .pattern_syntax(ferabido::PatternSyntax::Fixed)
                 .ignore_case(true);
         }
         for commit in repo.log(options)? {
@@ -346,19 +355,19 @@ fn log_page(repo: &rgit::Repository, cancel: &rgit::Cancel, query: &LogQuery) ->
 
 /// The state of the walk after `items` were shown (see the module documentation).
 fn resume_after(
-    repo: &rgit::Repository,
-    items: &[rgit::Commit],
-    tips: &[rgit::ObjectId],
-    exclude: &[rgit::ObjectId],
-    seen: &[rgit::ObjectId],
+    repo: &ferabido::Repository,
+    items: &[ferabido::Commit],
+    tips: &[ferabido::ObjectId],
+    exclude: &[ferabido::ObjectId],
+    seen: &[ferabido::ObjectId],
     path: Option<&str>,
     first_parent: bool,
 ) -> Result<LogResume, GitError> {
     let cutoff = items.last().map_or(0, time_of);
-    let shown: HashSet<rgit::ObjectId> = items.iter().map(|c| c.id).collect();
+    let shown: HashSet<ferabido::ObjectId> = items.iter().map(|c| c.id).collect();
     // The queue in the order its members were reached: equal dates keep that order.
-    let mut queue: Vec<(rgit::ObjectId, i64)> = Vec::new();
-    let add = |id: rgit::ObjectId, queue: &mut Vec<(rgit::ObjectId, i64)>| -> Result<(), GitError> {
+    let mut queue: Vec<(ferabido::ObjectId, i64)> = Vec::new();
+    let add = |id: ferabido::ObjectId, queue: &mut Vec<(ferabido::ObjectId, i64)>| -> Result<(), GitError> {
         if !shown.contains(&id) && !queue.iter().any(|(q, _)| *q == id) {
             queue.push((id, time_of(&repo.find_commit(&id)?)));
         }
@@ -378,7 +387,7 @@ fn resume_after(
         }
     }
     // Commits newer than the last shown one were taken off the queue before it: walked past, not shown.
-    let mut expanded: HashSet<rgit::ObjectId> = HashSet::new();
+    let mut expanded: HashSet<ferabido::ObjectId> = HashSet::new();
     let mut budget = MAX_EXPAND;
     while let Some(at) = (0..queue.len()).max_by_key(|i| (queue[*i].1, std::cmp::Reverse(*i))) {
         let (id, time) = queue[at];
@@ -413,7 +422,7 @@ fn resume_after(
     }
     Ok(LogResume {
         frontier: queue.iter().map(|(id, _)| id.to_hex()).collect(),
-        exclude: exclude.iter().map(rgit::ObjectId::to_hex).collect(),
+        exclude: exclude.iter().map(ferabido::ObjectId::to_hex).collect(),
         seen: tied,
         path: path.map(str::to_owned),
     })
@@ -530,7 +539,7 @@ impl RepoStorage {
                 deadline,
                 move |repo, cancel| {
                     let tip = rev::resolve(repo, &query.rev)?.commit.0;
-                    let mut range = rgit::CommitRange::new().include(tip.to_hex());
+                    let mut range = ferabido::CommitRange::new().include(tip.to_hex());
                     for spec in &query.exclude {
                         range = range.exclude(rev::resolve(repo, spec)?.commit.0.to_hex());
                     }
@@ -543,7 +552,7 @@ impl RepoStorage {
                     };
                     let count = repo.count_commits(&range, &paths, Some(cancel))?;
                     Ok(CommitCount {
-                        commit: ObjectId::from_rgit(tip),
+                        commit: ObjectId::from_ferabido(tip),
                         count,
                     })
                 },
@@ -568,7 +577,7 @@ impl RepoStorage {
             .with_repo(key, self.path(key), "merge_base", deadline, move |repo, _| {
                 let a = rev::resolve(repo, &a)?.commit.0;
                 let b = rev::resolve(repo, &b)?.commit.0;
-                Ok(repo.merge_base(&a, &b)?.map(ObjectId::from_rgit))
+                Ok(repo.merge_base(&a, &b)?.map(ObjectId::from_ferabido))
             })
             .await
     }
@@ -617,12 +626,13 @@ impl RepoStorage {
                     let mut out = Vec::with_capacity(ids.len());
                     for hex in &ids {
                         check_cancel(cancel)?;
-                        let Ok(oid) = rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()) else {
+                        let Ok(oid) = ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes())
+                        else {
                             continue;
                         };
                         match repo.find_commit(&oid) {
                             Ok(commit) => out.push(head_of(&commit)),
-                            Err(rgit::Error::ObjectNotFound { .. }) => {}
+                            Err(ferabido::Error::ObjectNotFound { .. }) => {}
                             Err(e) => return Err(e.into()),
                         }
                     }
@@ -633,9 +643,9 @@ impl RepoStorage {
     }
 }
 
-pub(super) fn head_of(commit: &rgit::Commit) -> CommitHead {
+pub(super) fn head_of(commit: &ferabido::Commit) -> CommitHead {
     CommitHead {
-        id: ObjectId::from_rgit(commit.id),
+        id: ObjectId::from_ferabido(commit.id),
         summary: lossy(commit.summary()),
         author: lossy(&commit.author.name),
         time: commit.committer.time.map(|t| t.seconds),
@@ -643,8 +653,8 @@ pub(super) fn head_of(commit: &rgit::Commit) -> CommitHead {
 }
 
 fn details(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
     request: &GetCommit,
 ) -> Result<CommitDetails, GitError> {
     let found = rev::resolve(repo, &request.rev)?;
@@ -671,14 +681,14 @@ fn details(
                 let Some(target) = reference.id else { continue };
                 let tip = match repo.find_object(&target) {
                     Ok(object) => match object.kind {
-                        rgit::ObjectKind::Commit => target,
-                        rgit::ObjectKind::Tag => match refs::peel_tag(repo, target)? {
+                        ferabido::ObjectKind::Commit => target,
+                        ferabido::ObjectKind::Tag => match refs::peel_tag(repo, target)? {
                             Some(tip) => tip,
                             None => continue,
                         },
                         _ => continue,
                     },
-                    Err(rgit::Error::ObjectNotFound { .. }) => continue,
+                    Err(ferabido::Error::ObjectNotFound { .. }) => continue,
                     Err(e) => return Err(e.into()),
                 };
                 scanned += 1;

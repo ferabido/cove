@@ -20,8 +20,8 @@ call those functions; they never see a connection, a pool or an SQL string.
 
 ## Connections
 
-`Store::open(StoreOptions)` opens `<data>/rgit-cove.db`; `StoreOptions::in_dir(data_dir)` gives the
-layout of the data directory (`rgit-cove.db`, `backups/`).
+`Store::open(StoreOptions)` opens `<data>/ferabido-cove.db`; `StoreOptions::in_dir(data_dir)` gives the
+layout of the data directory (`ferabido-cove.db`, `backups/`).
 
 | | Writer | Readers |
 |---|---|---|
@@ -133,9 +133,9 @@ records them in its table `_sqlx_migrations` with a checksum.
 At start, before the server accepts anything:
 
 1. Read the applied versions. If the database has a version newer than the newest embedded one, refuse
-   with `StoreError::NewerSchema` (a database from a newer rgit-cove). Nothing is changed.
+   with `StoreError::NewerSchema` (a database from a newer ferabido-cove). Nothing is changed.
 2. If migrations are pending and the database is not empty, copy it with `VACUUM INTO` (a consistent
-   snapshot, also with WAL) to `<data>/backups/rgit-cove-<UTC time>-before-<version>.db` and sync the copy
+   snapshot, also with WAL) to `<data>/backups/ferabido-cove-<UTC time>-before-<version>.db` and sync the copy
    to disk. A new or empty database file is not copied.
 3. Apply the pending migrations in order, each in its own transaction. A failure stops the start; the
    copy is there to go back to.

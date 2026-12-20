@@ -4,10 +4,10 @@ Status: 2026-12-13, planning. All decisions below were set or confirmed by the o
 
 ## Goal
 
-rgit-cove is a software forge in the class of Gitea, written in Rust. It differs from Gitea in four ways:
+ferabido-cove is a software forge in the class of Gitea, written in Rust. It differs from Gitea in four ways:
 
-1. **git is a library.** Every git operation is a call into the [rgit](https://github.com/BaamStudios/rgit)
-   library inside the server process. No `git` (or `rgit`) program is installed or started.
+1. **git is a library.** Every git operation is a call into the [ferabido](https://github.com/ferabido/ferabido)
+   library inside the server process. No `git` (or `ferabido`) program is installed or started.
 2. **Functions and interfaces are decoupled, MCP first.** Every capability is a service function. The first
    and most complete interface to these functions is a Model Context Protocol server, so agents can operate
    the whole forge. The web UI is the second interface, the Gitea-compatible REST API the third. No
@@ -26,7 +26,7 @@ protocol, and an importer for whole Gitea instances.
 
 | Principle | Consequence |
 |---|---|
-| Functions first | A feature is done in this order: service in `cove-core` with permission checks and tests, MCP tools, web page, REST endpoint. A test proves the interface crates hold no SQL and no rgit call. |
+| Functions first | A feature is done in this order: service in `cove-core` with permission checks and tests, MCP tools, web page, REST endpoint. A test proves the interface crates hold no SQL and no ferabido call. |
 | MCP first | The forge is complete and operable without the web UI (versions 0.1 and 0.2 are headless). Tools are designed for agents: task-oriented, bounded results, clear confirmation rules, scoped tokens. |
 | One process, no helpers | No child processes (one documented, opt-in exception: custom hook scripts), no external services. |
 | Bounded work | Cursor pagination everywhere, no unbounded history walks in a request, time budgets with `Cancel`, result size budgets. |
@@ -48,12 +48,12 @@ protocol, and an importer for whole Gitea instances.
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](../adr/0001-scope-and-compatibility.md) | A Gitea-class forge with its own data model; compatible at the protocol and API level, not drop-in | accepted (owner) |
-| [0002](../adr/0002-git-through-the-rgit-library.md) | git only through the rgit library, in-process | accepted (owner) |
+| [0002](../adr/0002-git-through-the-ferabido-library.md) | git only through the ferabido library, in-process | accepted (owner) |
 | [0003](../adr/0003-functions-first-mcp-first.md) | Service layer; MCP first, web UI second, REST third | accepted (owner) |
 | [0004](../adr/0004-stack.md) | tokio, axum, SQLite through sqlx, one binary | accepted (owner) |
 | [0005](../adr/0005-web-ui.md) | Server-rendered pages with small scripts, no frontend build step | accepted (owner) |
 | [0006](../adr/0006-delivery-and-test-policy.md) | One milestone at a time; targeted local tests; complete suite in CI on the milestone pull request | accepted (owner) |
-| [0007](../adr/0007-naming-and-provenance.md) | Name `rgit-cove`, crates `cove-*`; Gitea may be read, Forgejo from v9 may not | accepted (owner) |
+| [0007](../adr/0007-naming-and-provenance.md) | Name `ferabido-cove`, crates `cove-*`; Gitea may be read, Forgejo from v9 may not | accepted (owner) |
 
 ## Plan
 
@@ -73,7 +73,7 @@ protocol, and an importer for whole Gitea instances.
 | [01-features.md](01-features.md) | Gitea's features ranked by importance, with the milestone of each |
 | [02-architecture.md](02-architecture.md) | Crates, service layer, request paths, storage, caches, budgets |
 | [03-mcp.md](03-mcp.md) | The MCP server: transports, authorization, toolsets, tool design |
-| [04-git-integration.md](04-git-integration.md) | git through the rgit library; what the library still needs |
+| [04-git-integration.md](04-git-integration.md) | git through the ferabido library; what the library still needs |
 | [05-web-ui.md](05-web-ui.md) | The web UI as a thin adapter; design system and techniques |
 | [06-rest-api-and-compatibility.md](06-rest-api-and-compatibility.md) | REST API, webhooks, URLs, import |
 | [07-setup-and-operations.md](07-setup-and-operations.md) | First start, configuration, data directory, backup, upgrade |
@@ -84,7 +84,7 @@ protocol, and an importer for whole Gitea instances.
 
 ## Related
 
-[rgit-cove-dropin](https://github.com/FloMaetschke/rgit-cove-dropin) (archived) is the earlier plan of
+[ferabido-cove-dropin](https://github.com/ferabido/cove-dropin) (archived) is the earlier plan of
 2026-12-03 under the same name: a drop-in replacement of Gitea with Gitea's schema and frontend. This
 project takes the opposite approach in those two points. The inventory of Gitea v1.27.3 in that repository
 (routes, API operations, tables, git call sites) remains a useful reference.

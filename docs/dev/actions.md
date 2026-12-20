@@ -27,7 +27,7 @@ fields are skipped).
   A wrong or missing identity is `401` with `{"code":"unauthenticated"}`, whatever was wrong.
 - Errors have the Connect form (`{"code": ..., "message": ...}` with an HTTP status); the messages are
   generic. Only `application/proto` is spoken (`415` otherwise); a body may be gzip-compressed.
-- The path is outside the REST quota (`/api/actions`, see `rgit-cove/src/limits.rs`): runners poll every
+- The path is outside the REST quota (`/api/actions`, see `ferabido-cove/src/limits.rs`): runners poll every
   few seconds and prove themselves with a secret.
 - Registration tokens are per scope (the instance, an owner, a repository); a new one replaces the old
   one. Runner secrets and registration tokens are stored as SHA-256 only and shown once.
@@ -103,7 +103,7 @@ Tables: `action_runs`, `action_jobs`, `action_tasks`, `action_task_steps`, `acti
 sees).
 
 - A push of a branch or tag, a new pull request and every move of its head start the matching workflows:
-  `RunTracker` is a task subscriber on the event bus, registered in `rgit-cove/src/app.rs` next to the
+  `RunTracker` is a task subscriber on the event bus, registered in `ferabido-cove/src/app.rs` next to the
   language tracker. It reads the workflow files of the commit, plans them (E22.2) and stores one run per
   workflow with its jobs. No new `Event` variant is published; the feed, webhooks and notifications are
   unchanged.
@@ -192,7 +192,7 @@ these statuses like any other; for a pull request the workflow files are read fr
 - Scopes are those of runners (`RunnerScope`): the instance, an owner (user or organization) and a repository.
   The same people manage them as manage the runners of that scope.
 - A secret is sealed with the instance key (AES-256-GCM, the sealing of `auth_sources::secrets` with the
-  purpose `rgit-cove actions secret v1` as associated data) and never returned: lists carry name,
+  purpose `ferabido-cove actions secret v1` as associated data) and never returned: lists carry name,
   description and times. A variable is plain text and readable by those who manage the scope.
 - Names are letters, digits and `_`, not starting with a digit nor with `GITHUB_` / `GITEA_` (Gitea's rule),
   case-insensitive, stored in upper case. Values 1 byte to 64 KiB, at most 1000 per kind and scope.
@@ -361,7 +361,7 @@ false at planning time is skipped), with an optional first line `# event: <event
 
 ## Real-runner check (E22.19, E22.20)
 
-`scripts/dev/act-runner-smoke.sh <gitea-runner binary>` starts a throwaway rgit-cove (debug build, port 3301,
+`scripts/dev/act-runner-smoke.sh <gitea-runner binary>` starts a throwaway ferabido-cove (debug build, port 3301,
 temporary data), registers the unmodified runner with a registration token, runs it as daemon with
 `container.network: host` and the job image `docker.gitea.com/runner-images:ubuntu-latest-slim`, pushes a
 repository with workflows and checks the results (about 80 s). It needs docker and network and is not part

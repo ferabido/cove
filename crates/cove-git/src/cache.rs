@@ -1,6 +1,6 @@
 //! The cache of open repository handles, keyed by repository id (docs/dev/git.md, "The cache").
 //!
-//! One `rgit::Repository` per repository serves every thread: the handle is `Send + Sync`, keeps its
+//! One `ferabido::Repository` per repository serves every thread: the handle is `Send + Sync`, keeps its
 //! packs mapped and its caches warm. The cache is bounded and evicts the least recently used handle.
 //! A handle in use by a running call stays alive until that call ends (it holds an `Arc`).
 
@@ -64,7 +64,7 @@ struct Entry {
 /// One repository's handle, opened by the first lookup; the others wait on `opening`.
 #[derive(Default)]
 struct Slot {
-    repo: OnceLock<Arc<rgit::Repository>>,
+    repo: OnceLock<Arc<ferabido::Repository>>,
     opening: Mutex<()>,
 }
 
@@ -98,7 +98,7 @@ impl RepoCache {
 
     /// The handle of repository `key` at `path`, opened isolated on a miss. Blocking (an open reads the
     /// repository's configuration): call it from a blocking job only.
-    pub(crate) fn get(&self, key: RepoKey, path: &Path) -> Result<Arc<rgit::Repository>, GitError> {
+    pub(crate) fn get(&self, key: RepoKey, path: &Path) -> Result<Arc<ferabido::Repository>, GitError> {
         let slot = self.slot(key, path);
         if let Some(repo) = slot.repo.get() {
             self.hits.fetch_add(1, Ordering::Relaxed);

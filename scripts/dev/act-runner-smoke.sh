@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Real-runner check of the Actions (E22.15): Gitea's unmodified runner (`act_runner`, since v6 named
-# `gitea-runner`) against a throwaway rgit-cove. A dev script, not part of the normal checks: it needs
+# `gitea-runner`) against a throwaway ferabido-cove. A dev script, not part of the normal checks: it needs
 # docker and network (the runner fetches actions/checkout, upload-artifact, download-artifact and cache from
 # github.com and pulls the job image), and it starts processes.
 #
-# Usage: scripts/dev/act-runner-smoke.sh <gitea-runner binary> [rgit-cove binary]
+# Usage: scripts/dev/act-runner-smoke.sh <gitea-runner binary> [ferabido-cove binary]
 #   binary: https://gitea.com/gitea/runner/releases (linux-amd64, verify the published sha256)
-#   rgit-cove binary default: target/debug/rgit-cove (built when missing)
+#   ferabido-cove binary default: target/debug/ferabido-cove (built when missing)
 # Environment: SMOKE_PORT (default 3301), SMOKE_IMAGE (job image), SMOKE_KEEP=1 keeps the work directory.
 # The job containers use the host network, so the forge listens on all addresses and is reached as
 # http://127.0.0.1:$SMOKE_PORT. Everything that was started is stopped at the end.
@@ -14,9 +14,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 root="$PWD"
-runner="$(realpath "${1:?usage: act-runner-smoke.sh <gitea-runner binary> [rgit-cove binary]}")"
-bin="${2:-target/debug/rgit-cove}"
-[ -x "$bin" ] || cargo build -p rgit-cove
+runner="$(realpath "${1:?usage: act-runner-smoke.sh <gitea-runner binary> [ferabido-cove binary]}")"
+bin="${2:-target/debug/ferabido-cove}"
+[ -x "$bin" ] || cargo build -p ferabido-cove
 bin="$(realpath "$bin")"
 port="${SMOKE_PORT:-3301}"
 image="${SMOKE_IMAGE:-docker.gitea.com/runner-images:ubuntu-latest-slim}"

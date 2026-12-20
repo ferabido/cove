@@ -1,16 +1,16 @@
-//! Git operations of the forge through the rgit library. The only crate that depends on rgit (E01.5).
+//! Git operations of the forge through the ferabido library. The only crate that depends on ferabido (E01.5).
 //!
-//! rgit is synchronous; the forge is async. [`GitExecutor`] bridges the two (E06.1, docs/dev/git.md):
+//! ferabido is synchronous; the forge is async. [`GitExecutor`] bridges the two (E06.1, docs/dev/git.md):
 //! every library call runs on tokio's blocking pool behind a semaphore, with a [`Deadline`] that
-//! cancels the call through an [`rgit::Cancel`] token, and repository handles come from a [`RepoCache`]
+//! cancels the call through an [`ferabido::Cancel`] token, and repository handles come from a [`RepoCache`]
 //! keyed by repository id. [`repo_path`] is the one place that knows where a repository lives on disk.
 //!
-//! Handles are opened through [`rgit::OpenOptions::isolated`]: they read neither the process environment
+//! Handles are opened through [`ferabido::OpenOptions::isolated`]: they read neither the process environment
 //! nor the machine's git configuration.
 //!
 //! The forge reaches repositories only through typed operations: [`RepoStorage`] (create, facts, default
 //! branch, trash and purge, by repository id). They are built on the executor's `with_repo` and `run`,
-//! which take closures over `rgit` types and are therefore private to this crate: no caller outside it
+//! which take closures over `ferabido` types and are therefore private to this crate: no caller outside it
 //! can run a library call of its own. [`GitRepo`] is a synchronous handle API with types of this crate,
 //! for code without a runtime (start-up, tests). A new operation is a typed function here.
 
@@ -56,7 +56,7 @@ pub use storage::{
 #[cfg(feature = "test-support")]
 pub use testing::CancelProbe;
 
-/// Errors of the git layer. The rgit error is kept as text so its type does not leak to callers.
+/// Errors of the git layer. The ferabido error is kept as text so its type does not leak to callers.
 #[derive(Debug, thiserror::Error)]
 pub enum GitError {
     /// The repository could not be created.
@@ -75,10 +75,10 @@ pub enum GitError {
     #[error("repository not found")]
     NotFound,
     /// The deadline of the call passed, while it waited for a permit or while it ran. A running library
-    /// call was cancelled through its [`rgit::Cancel`] token.
+    /// call was cancelled through its [`ferabido::Cancel`] token.
     #[error("deadline exceeded")]
     DeadlineExceeded,
-    /// The library call stopped because its [`rgit::Cancel`] token was cancelled for another reason than
+    /// The library call stopped because its [`ferabido::Cancel`] token was cancelled for another reason than
     /// the deadline.
     #[error("cancelled")]
     Cancelled,
@@ -159,12 +159,12 @@ pub enum RemoteFailure {
     Failed,
 }
 
-/// Library errors inside [`GitExecutor`] jobs: `?` on an rgit result gives a [`GitError`].
-impl From<rgit::Error> for GitError {
-    fn from(e: rgit::Error) -> GitError {
+/// Library errors inside [`GitExecutor`] jobs: `?` on an ferabido result gives a [`GitError`].
+impl From<ferabido::Error> for GitError {
+    fn from(e: ferabido::Error) -> GitError {
         match e {
-            rgit::Error::Cancelled => GitError::Cancelled,
-            rgit::Error::NotARepository { .. } => GitError::NotFound,
+            ferabido::Error::Cancelled => GitError::Cancelled,
+            ferabido::Error::NotARepository { .. } => GitError::NotFound,
             e => GitError::Library(e.to_string()),
         }
     }
@@ -252,10 +252,10 @@ pub fn repo_path(repos_dir: impl AsRef<Path>, id: impl Into<RepoKey>) -> PathBuf
 /// configuration. A missing directory or one without a repository is [`GitError::NotFound`].
 ///
 /// `max_push_bytes` is the instance's limit for one push (`receive.maxInputSize`; 0: none).
-fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<rgit::Repository, GitError> {
+fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<ferabido::Repository, GitError> {
     // Server policy for every repository (as Gitea sets it): partial clones are allowed, clients may send
     // push options (the hooks see them) and one push is limited in size (a readable message to the client).
-    let mut options = rgit::OpenOptions::isolated()
+    let mut options = ferabido::OpenOptions::isolated()
         .config_override("uploadpack.allowFilter", Some("true"))
         .config_override("receive.advertisePushOptions", Some("true"))
         // The AGit flow (E02.15): `refs/for/*` goes to `PushHooks::proc_receive`, never into the repository.
@@ -265,8 +265,8 @@ fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<rgit::Repository, G
     }
     match options.open(path) {
         Ok(repo) => Ok(repo),
-        Err(rgit::Error::NotARepository { .. }) => Err(GitError::NotFound),
-        Err(rgit::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+        Err(ferabido::Error::NotARepository { .. }) => Err(GitError::NotFound),
+        Err(ferabido::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
             Err(GitError::NotFound)
         }
         Err(e) => Err(GitError::Open(e.to_string())),
@@ -275,7 +275,7 @@ fn open_isolated(path: &Path, max_push_bytes: u64) -> Result<rgit::Repository, G
 
 /// An object name (a hash), shown as lower-case hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ObjectId(rgit::ObjectId);
+pub struct ObjectId(ferabido::ObjectId);
 
 impl ObjectId {
     /// The hexadecimal form.
@@ -286,7 +286,7 @@ impl ObjectId {
 }
 
 impl ObjectId {
-    pub(crate) fn from_rgit(id: rgit::ObjectId) -> ObjectId {
+    pub(crate) fn from_ferabido(id: ferabido::ObjectId) -> ObjectId {
         ObjectId(id)
     }
 }
@@ -309,7 +309,7 @@ pub enum RefTarget {
 /// A shared handle on one repository.
 #[derive(Debug)]
 pub struct GitRepo {
-    repo: rgit::Repository,
+    repo: ferabido::Repository,
 }
 
 impl GitRepo {
@@ -318,10 +318,10 @@ impl GitRepo {
     /// # Errors
     /// [`GitError::Init`] when the repository cannot be created.
     pub fn init_bare(path: impl AsRef<Path>) -> Result<GitRepo, GitError> {
-        let options = rgit::InitOptions::new()
+        let options = ferabido::InitOptions::new()
             .bare(true)
-            .open_options(rgit::OpenOptions::isolated());
-        rgit::Repository::init(path, options)
+            .open_options(ferabido::OpenOptions::isolated());
+        ferabido::Repository::init(path, options)
             .map(|repo| GitRepo { repo })
             .map_err(|e| GitError::Init(e.to_string()))
     }
@@ -331,7 +331,7 @@ impl GitRepo {
     /// # Errors
     /// [`GitError::Open`] when there is no repository or it cannot be read.
     pub fn open(path: impl AsRef<Path>) -> Result<GitRepo, GitError> {
-        rgit::OpenOptions::isolated()
+        ferabido::OpenOptions::isolated()
             .open(path)
             .map(|repo| GitRepo { repo })
             .map_err(|e| GitError::Open(e.to_string()))
@@ -355,7 +355,7 @@ impl GitRepo {
     pub fn set_reference(&self, name: &str, id: ObjectId) -> Result<(), GitError> {
         self.repo
             .transaction()
-            .update(name, id.0, rgit::Expected::Any)
+            .update(name, id.0, ferabido::Expected::Any)
             .commit()
             .map_err(|e| GitError::Reference(e.to_string()))
     }
@@ -372,8 +372,8 @@ impl GitRepo {
         Ok(refs
             .map(|r| {
                 let target = match r.target {
-                    rgit::Target::Object(id) => RefTarget::Object(ObjectId(id)),
-                    rgit::Target::Symbolic(name) => RefTarget::Symbolic(name.to_string()),
+                    ferabido::Target::Object(id) => RefTarget::Object(ObjectId(id)),
+                    ferabido::Target::Symbolic(name) => RefTarget::Symbolic(name.to_string()),
                     _ => RefTarget::Symbolic(String::new()),
                 };
                 (r.name.to_string(), target)

@@ -131,7 +131,7 @@ Common rules:
 
 ### Client round trips
 
-`scripts/packages-clients.sh [path to rgit-cove]` starts a server on a temporary data directory and runs real
+`scripts/packages-clients.sh [path to ferabido-cove]` starts a server on a temporary data directory and runs real
 clients against it (opt-in, never part of the normal test suite): npm, cargo, dotnet, go, conan (`CONAN=` or
 `conan` in PATH; `pip install conan`), conda (micromamba, `MICROMAMBA=` or in PATH; the conda packages are made by
 the script), gem/bundle (RubyGems), makepkg/pacman (Arch: the package is built with `makepkg`, pacman runs in a user

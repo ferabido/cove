@@ -47,21 +47,21 @@ pub struct TagObject {
     pub message: String,
 }
 
-fn kind_name(kind: rgit::ObjectKind) -> &'static str {
+fn kind_name(kind: ferabido::ObjectKind) -> &'static str {
     match kind {
-        rgit::ObjectKind::Commit => "commit",
-        rgit::ObjectKind::Tree => "tree",
-        rgit::ObjectKind::Blob => "blob",
+        ferabido::ObjectKind::Commit => "commit",
+        ferabido::ObjectKind::Tree => "tree",
+        ferabido::ObjectKind::Blob => "blob",
         _ => "tag",
     }
 }
 
-fn parse_id(repo: &rgit::Repository, hex: &str) -> Result<rgit::ObjectId, GitError> {
+fn parse_id(repo: &ferabido::Repository, hex: &str) -> Result<ferabido::ObjectId, GitError> {
     let hex = hex.trim().to_ascii_lowercase();
     if hex.len() != repo.object_format().hex_len() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(GitError::RevisionNotFound);
     }
-    rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| GitError::RevisionNotFound)
+    ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).map_err(|_| GitError::RevisionNotFound)
 }
 
 impl RepoStorage {
@@ -96,7 +96,7 @@ impl RepoStorage {
                         return Err(GitError::TooLarge);
                     }
                     Ok(BlobObject {
-                        id: ObjectId::from_rgit(oid),
+                        id: ObjectId::from_ferabido(oid),
                         size: data.len() as u64,
                         data,
                     })
@@ -128,9 +128,9 @@ impl RepoStorage {
                     let oid = parse_id(repo, &sha)?;
                     let tag = repo.find_tag(&oid).map_err(|_| GitError::RevisionNotFound)?;
                     Ok(TagObject {
-                        id: ObjectId::from_rgit(tag.id),
+                        id: ObjectId::from_ferabido(tag.id),
                         name: lossy(&tag.name),
-                        target: ObjectId::from_rgit(tag.target),
+                        target: ObjectId::from_ferabido(tag.target),
                         target_kind: kind_name(tag.target_kind),
                         tagger: tag.tagger.map(|t| TagPerson {
                             name: lossy(&t.name),

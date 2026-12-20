@@ -711,7 +711,7 @@ pub async fn update_repository(
     .await?;
     if new.name != old.name {
         // The new name is this repository's now; the old one leads to it. Ported from Gitea (MIT),
-        // models/repo/redirect.go (`NewRedirect`), see THIRD-PARTY-NOTICES.md. rgit-cove: a change of
+        // models/repo/redirect.go (`NewRedirect`), see THIRD-PARTY-NOTICES.md. ferabido-cove: a change of
         // case only leaves nothing behind.
         store::delete_redirect(uow.tx(), old.owner_id, &new.lower_name).await?;
         if new.lower_name != old.lower_name {

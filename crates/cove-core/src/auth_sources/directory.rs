@@ -1,7 +1,7 @@
 //! The outgoing connections of the password sources: an LDAP directory (E04.13) and an SMTP server
 //! (E04.16). `cove-core` speaks neither protocol itself (no LDAP or SMTP client in the services): the wiring
 //! supplies an [`LdapConnector`] and an [`SmtpAuthenticator`] (`CtxBuilder::ldap_connector`,
-//! `CtxBuilder::smtp_authenticator`); `rgit-cove` has real ones (ldap3 and lettre with rustls, pure Rust, no
+//! `CtxBuilder::smtp_authenticator`); `ferabido-cove` has real ones (ldap3 and lettre with rustls, pure Rust, no
 //! child process). Like the HTTP client, they reach internal addresses by default (directories are inside the
 //! network) and refuse everything but public addresses with `auth.block_internal_addresses`.
 

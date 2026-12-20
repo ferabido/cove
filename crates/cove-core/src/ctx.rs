@@ -20,7 +20,7 @@ use crate::users::PasswordParams;
 use crate::users::password::{self, Passwords};
 
 /// The context of the services: the store, the repository storage, the event bus, the clock and the
-/// instance parameters the services need. Built once at start by the wiring (`rgit-cove`'s `app.rs`) with
+/// instance parameters the services need. Built once at start by the wiring (`ferabido-cove`'s `app.rs`) with
 /// [`Ctx::builder`] and passed by reference to every service. Cheap to clone.
 #[derive(Clone)]
 pub struct Ctx {
@@ -408,7 +408,7 @@ impl Ctx {
 }
 
 /// The name of an instance whose setup stored none.
-pub const DEFAULT_INSTANCE_NAME: &str = "rgit-cove";
+pub const DEFAULT_INSTANCE_NAME: &str = "ferabido-cove";
 
 /// The base URL when nothing gives one.
 const DEFAULT_BASE_URL: &str = "http://localhost:3000";

@@ -1,4 +1,4 @@
-//! Services of rgit-cove: every business rule as a command or query that takes an [`Actor`], checks
+//! Services of ferabido-cove: every business rule as a command or query that takes an [`Actor`], checks
 //! permissions, validates and returns structured data. The conventions are in docs/dev/services.md.
 //!
 //! ```text

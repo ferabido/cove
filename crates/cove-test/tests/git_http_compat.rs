@@ -1,11 +1,11 @@
-//! Client compatibility over smart HTTP (E06.6). The matrix of the `git` and the `rgit` client against the
+//! Client compatibility over smart HTTP (E06.6). The matrix of the `git` and the `ferabido` client against the
 //! served repositories: protocol v0 and v2, shallow and partial clones, a 100 MB pack, 10,000 references,
 //! force push and reference deletion, a SHA-256 repository, concurrent pushes to the same reference and to
 //! different ones, and the repository settings seen from the git side (E05.6). What `git_http_fetch.rs` and
-//! `git_http_push.rs` already check with the `git` client is not repeated for it; the `rgit` client runs those
+//! `git_http_push.rs` already check with the `git` client is not repeated for it; the `ferabido` client runs those
 //! cells. The access matrix over HTTP is `tests/access_matrix.rs`.
 //!
-//! The `rgit` client is `COVE_TEST_RGIT` or `rgit` on `PATH`; without it the `rgit` cells print a notice and
+//! The `ferabido` client is `COVE_TEST_FERABIDO` or `ferabido` on `PATH`; without it the `ferabido` cells print a notice and
 //! are skipped (CI installs it, docs/dev/testing.md). Every test asserts that the server started no child
 //! process.
 //!
@@ -17,19 +17,19 @@ use cove_core::repos::{self, CreateRepository, ObjectFormat, RepoRef, UpdateRepo
 use cove_core::tokens::{self, CreateToken};
 use cove_core::users::{self, CreateUser, UserRef};
 use cove_core::{Actor, Scopes};
-use cove_test::{Client, GitClient, RgitClient, TestServer};
+use cove_test::{Client, FerabidoClient, GitClient, TestServer};
 
 struct Lab {
     server: TestServer,
     git: GitClient,
-    rgit: Option<RgitClient>,
+    ferabido: Option<FerabidoClient>,
     /// Alice's token with `write:repository`.
     token: String,
 }
 
 async fn lab() -> Option<Lab> {
     let git = GitClient::find()?;
-    let rgit = RgitClient::find_in(git.env().clone());
+    let ferabido = FerabidoClient::find_in(git.env().clone());
     let server = TestServer::start().await;
     users::create_user(
         server.services(),
@@ -60,7 +60,7 @@ async fn lab() -> Option<Lab> {
     Some(Lab {
         server,
         git,
-        rgit,
+        ferabido,
         token,
     })
 }
@@ -128,15 +128,15 @@ impl Lab {
         self.git.run(dir, ["rev-parse", "HEAD"]).trim().to_owned()
     }
 
-    /// The `rgit` client as a plain [`Client`], when it is installed.
-    fn rgit(&self) -> Option<&Client> {
-        self.rgit.as_deref()
+    /// The `ferabido` client as a plain [`Client`], when it is installed.
+    fn ferabido(&self) -> Option<&Client> {
+        self.ferabido.as_deref()
     }
 
     /// Both clients, `git` first.
     fn clients(&self) -> Vec<&Client> {
         let mut clients = vec![&*self.git];
-        clients.extend(self.rgit());
+        clients.extend(self.ferabido());
         clients
     }
 
@@ -246,9 +246,9 @@ async fn both_clients_push_clone_and_fetch_with_protocol_v0_and_v2() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rgit_client_clones_shallow_and_partial() {
+async fn the_ferabido_client_clones_shallow_and_partial() {
     let Some(lab) = lab().await else { return };
-    let Some(rgit) = lab.rgit() else { return };
+    let Some(ferabido) = lab.ferabido() else { return };
     lab.repo("demo", ObjectFormat::Sha1).await;
     let local = lab.local("local", "sha1", 4);
     lab.git.run(&local, ["push", "-q", &lab.url("demo"), "main"]);
@@ -256,7 +256,7 @@ async fn the_rgit_client_clones_shallow_and_partial() {
     for v in ["0", "2"] {
         // Shallow.
         let shallow = lab.work().join(format!("shallow-v{v}"));
-        rgit.run(
+        ferabido.run(
             lab.work(),
             [
                 "-c",
@@ -270,26 +270,26 @@ async fn the_rgit_client_clones_shallow_and_partial() {
             ],
         );
         assert_eq!(
-            rgit.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
+            ferabido.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
             "1",
             "v{v}"
         );
-        // The git client reads what the rgit client fetched.
+        // The git client reads what the ferabido client fetched.
         assert_eq!(
             lab.git
                 .run(&shallow, ["rev-parse", "--is-shallow-repository"])
                 .trim(),
             "true"
         );
-        rgit.run(&shallow, ["-c", &version(v), "fetch", "-q", "--deepen", "2"]);
+        ferabido.run(&shallow, ["-c", &version(v), "fetch", "-q", "--deepen", "2"]);
         assert_eq!(
-            rgit.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
+            ferabido.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
             "3",
             "v{v}"
         );
-        rgit.run(&shallow, ["-c", &version(v), "fetch", "-q", "--unshallow"]);
+        ferabido.run(&shallow, ["-c", &version(v), "fetch", "-q", "--unshallow"]);
         assert_eq!(
-            rgit.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
+            ferabido.run(&shallow, ["rev-list", "--count", "HEAD"]).trim(),
             "4",
             "v{v}"
         );
@@ -297,7 +297,7 @@ async fn the_rgit_client_clones_shallow_and_partial() {
 
     // Partial: protocol v2 only (the filter is a v2 capability); the blobs stay out until they are needed.
     let partial = lab.work().join("partial");
-    rgit.run(
+    ferabido.run(
         lab.work(),
         [
             "clone",
@@ -315,7 +315,7 @@ async fn the_rgit_client_clones_shallow_and_partial() {
         .filter(|l| l.starts_with('?'))
         .count();
     assert!(missing > 0, "a partial clone leaves blobs out");
-    rgit.run(&partial, ["checkout", "-q", "main"]);
+    ferabido.run(&partial, ["checkout", "-q", "main"]);
     assert!(partial.join("README.md").exists(), "the blob arrives on demand");
     lab.finish();
     lab.server.shutdown().await;
@@ -361,10 +361,10 @@ async fn a_100_mb_pack_goes_up_and_comes_down_with_both_clients() {
             );
         }
     }
-    // The rgit client pushes the same size to a second repository.
-    if let Some(rgit) = lab.rgit() {
+    // The ferabido client pushes the same size to a second repository.
+    if let Some(ferabido) = lab.ferabido() {
         lab.repo("big2", ObjectFormat::Sha1).await;
-        rgit.run(&local, ["push", "-q", &lab.url("big2"), "main"]);
+        ferabido.run(&local, ["push", "-q", &lab.url("big2"), "main"]);
         assert_eq!(
             id_of(&lab.ls_remote(&lab.git, "big2"), "refs/heads/main").unwrap(),
             head.trim()
@@ -452,15 +452,15 @@ async fn ten_thousand_references_are_advertised_cloned_and_deleted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rgit_client_pushes_forces_and_deletes() {
+async fn the_ferabido_client_pushes_forces_and_deletes() {
     let Some(lab) = lab().await else { return };
-    let Some(rgit) = lab.rgit() else { return };
+    let Some(ferabido) = lab.ferabido() else { return };
     lab.repo("demo", ObjectFormat::Sha1).await;
     let local = lab.local("local", "sha1", 1);
     let one = lab.git.run(&local, ["rev-parse", "HEAD"]).trim().to_owned();
-    rgit.run(&local, ["push", "-q", &lab.url("demo"), "main"]);
+    ferabido.run(&local, ["push", "-q", &lab.url("demo"), "main"]);
     let two = lab.commit(&local, "two");
-    rgit.run(&local, ["push", "-q", &lab.url("demo"), "main"]);
+    ferabido.run(&local, ["push", "-q", &lab.url("demo"), "main"]);
     assert_eq!(
         id_of(&lab.ls_remote(&lab.git, "demo"), "refs/heads/main"),
         Some(two)
@@ -469,14 +469,15 @@ async fn the_rgit_client_pushes_forces_and_deletes() {
     // A rewrite is refused without force and accepted with it.
     lab.git.run(&local, ["reset", "-q", "--hard", &one]);
     let three = lab.commit(&local, "three");
-    rgit.output(&local, ["push", &lab.url("demo"), "main"])
+    ferabido
+        .output(&local, ["push", &lab.url("demo"), "main"])
         .assert_failure();
-    rgit.run(&local, ["push", "-q", "--force", &lab.url("demo"), "main"]);
+    ferabido.run(&local, ["push", "-q", "--force", &lab.url("demo"), "main"]);
     assert_eq!(
         id_of(&lab.ls_remote(&lab.git, "demo"), "refs/heads/main"),
         Some(three.clone())
     );
-    rgit.run(
+    ferabido.run(
         &local,
         ["push", "-q", "--force-with-lease", &lab.url("demo"), "main"],
     );
@@ -484,11 +485,11 @@ async fn the_rgit_client_pushes_forces_and_deletes() {
     // A tag and a branch, then both deleted.
     lab.git.run(&local, ["tag", "v1"]);
     lab.git.run(&local, ["branch", "feature"]);
-    rgit.run(&local, ["push", "-q", &lab.url("demo"), "v1", "feature"]);
+    ferabido.run(&local, ["push", "-q", &lab.url("demo"), "v1", "feature"]);
     let refs = lab.ls_remote(&lab.git, "demo");
     assert_eq!(id_of(&refs, "refs/heads/feature"), Some(three));
     assert!(id_of(&refs, "refs/tags/v1").is_some());
-    rgit.run(
+    ferabido.run(
         &local,
         ["push", "-q", &lab.url("demo"), "--delete", "feature", "v1"],
     );
@@ -578,9 +579,9 @@ async fn concurrent_pushes_to_different_references_all_succeed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rgit_client_in_a_race_for_one_reference_has_one_winner() {
+async fn the_ferabido_client_in_a_race_for_one_reference_has_one_winner() {
     let Some(lab) = lab().await else { return };
-    let Some(rgit) = lab.rgit() else { return };
+    let Some(ferabido) = lab.ferabido() else { return };
     lab.repo("demo", ObjectFormat::Sha1).await;
     let base = lab.local("base", "sha1", 1);
     lab.git.run(&base, ["push", "-q", &lab.url("demo"), "main"]);
@@ -597,7 +598,7 @@ async fn the_rgit_client_in_a_race_for_one_reference_has_one_winner() {
         let idb = lab.commit(&b, &format!("from-b-{round}"));
         let target = format!("HEAD:refs/heads/race{round}");
         let url = lab.url("demo");
-        let ra = rgit.command(&a).args(["push", "-q", &url, &target]).spawn();
+        let ra = ferabido.command(&a).args(["push", "-q", &url, &target]).spawn();
         let rb = lab.git.command(&b).args(["push", "-q", &url, &target]).spawn();
         let (oa, ob) = (ra.wait(), rb.wait());
         assert!(

@@ -48,8 +48,8 @@ for phase, first, last, text in PHASES:
 total = Counter(i["size"] for i in ordered(epics))
 out += [f"| **Total** | | {sum(total.values())} | {total['S']} | {total['M']} | {total['L']} | {total['XL']} |", "",
         "## Order of work", "",
-        "- One milestone at a time, in the order of the table. The two milestones in the rgit repository (M01, M05)",
-        "  may be worked on while the neighbouring rgit-cove milestone is in progress, because they live in",
+        "- One milestone at a time, in the order of the table. The two milestones in the ferabido repository (M01, M05)",
+        "  may be worked on while the neighbouring ferabido-cove milestone is in progress, because they live in",
         "  another repository; each is still delivered and tested as a whole.",
         "- Inside a milestone the issues are worked in dependency order (column \"After\"); independent issues may",
         "  be given to parallel agents that commit locally. Nothing is pushed before the milestone is complete.",

@@ -1,6 +1,6 @@
 # Archives
 
-Archive downloads (E15.3). Code: `cove_core::archives`, `cove_git::archive` (the only user of the `rgit`
+Archive downloads (E15.3). Code: `cove_core::archives`, `cove_git::archive` (the only user of the `ferabido`
 archive operation), web route `crates/cove-web/src/code_pages/archive.rs`, SSH `git-upload-archive` in
 `crates/cove-transport/src/ssh/git.rs`.
 

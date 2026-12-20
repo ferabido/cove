@@ -1,12 +1,12 @@
 # Provenance: what may be read and what may be ported
 
 Rules for contributors and agents ([ADR 0007](docs/adr/0007-naming-and-provenance.md)). They keep the code of
-rgit-cove clean under the MIT license.
+ferabido-cove clean under the MIT license.
 
 | Source | License | Rule |
 |---|---|---|
 | git (C sources) | GPL-2.0 | **Not read.** Behaviour comes from git's documentation and from experiments with the git program. Only the lead may read them, for compatibility decisions, never to copy |
-| rgit | MIT | Used as a library. Changes are made in the rgit repository under its rules |
+| ferabido | MIT | Used as a library. Changes are made in the ferabido repository under its rules |
 | Gitea, Gogs, act_runner | MIT | **May be read and ported.** Ported code or data is marked and listed (see below) |
 | Forgejo from v9 on | GPL-3.0-or-later | **Not read** |
 | GitLab and other copyleft forges | various | **Not read** |

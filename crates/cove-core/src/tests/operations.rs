@@ -227,7 +227,7 @@ async fn restore_refuses_damaged_and_hostile_archives() {
     }
     let target = dir.path().join("b");
     assert!(backup::restore_archive(&evil, &target).is_err());
-    assert!(!target.join("rgit-cove.db").exists());
+    assert!(!target.join("ferabido-cove.db").exists());
 }
 
 #[tokio::test]

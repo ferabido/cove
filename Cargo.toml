@@ -8,7 +8,7 @@ edition = "2024"
 # sqlx 0.9 (needed for a bundled SQLite >= 3.54, RUSTSEC-2026-0459) requires Rust 1.94.
 rust-version = "1.94"
 license = "MIT"
-repository = "https://github.com/FloMaetschke/rgit-cove"
+repository = "https://github.com/ferabido/cove"
 publish = false
 
 [workspace.dependencies]
@@ -26,16 +26,18 @@ cove-api = { path = "crates/cove-api" }
 cove-auth-web = { path = "crates/cove-auth-web" }
 cove-markup = { path = "crates/cove-markup" }
 cove-test = { path = "crates/cove-test" }
-rgit-cove = { path = "crates/rgit-cove" }
+ferabido-cove = { path = "crates/ferabido-cove" }
 
-# rgit, pinned by revision (E01.5). Only `cove-git` may depend on these.
-# For work on both repositories at once see docs/dev/rgit.md; that override is never committed.
-rgit = { package = "rgit-lib", git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
+# ferabido, pinned by revision (E01.5). The pinned revision predates the
+# rename (20.12.2026), so the packages still carry their old names `rgit-*`;
+# the next pin switches to `ferabido-lib`, `ferabido-porcelain`, ... . Only `cove-git` may depend on these.
+# For work on both repositories at once see docs/dev/ferabido.md; that override is never committed.
+ferabido = { package = "rgit-lib", git = "https://github.com/ferabido/ferabido", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 # The signature headers of a raw commit (also for objects still in a push quarantine); the library reads them only from the repository.
-rgit-porcelain = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
-rgit-server = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
+ferabido-porcelain = { package = "rgit-porcelain", git = "https://github.com/ferabido/ferabido", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
+ferabido-server = { package = "rgit-server", git = "https://github.com/ferabido/ferabido", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 # The reachability walk the library's own receive-pack uses for `receive.denyNonFastForwards` (E11.16).
-rgit-ingest = { git = "https://github.com/BaamStudios/rgit", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
+ferabido-ingest = { package = "rgit-ingest", git = "https://github.com/ferabido/ferabido", rev = "d99fdd905130bca63f839e817c4c845d787e9fc6" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }
@@ -216,10 +218,10 @@ opt-level = 3
 [profile.dev.package.crc32fast]
 opt-level = 3
 
-[profile.dev.package.rgit-hash]
+[profile.dev.package.ferabido-hash]
 opt-level = 3
 
-[profile.dev.package.rgit-odb]
+[profile.dev.package.ferabido-odb]
 opt-level = 3
 
 [profile.dev.package.sha1]

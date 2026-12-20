@@ -79,5 +79,5 @@ Core: `tests/ssh_keys.rs` (fixed keys generated with `ssh-keygen`, wire-format k
 `tests/ssh_keygen.rs` (runs `ssh-keygen` and compares fingerprints); MCP: `tests/ssh_keys_tools.rs`; web:
 `ssh_keys_are_added_listed_and_deleted` in `tests/settings.rs`; store: `tests/ssh_keys.rs`. Deploy keys: core
 `tests/deploy_keys.rs` (service, permissions, the actor, the SSH login), MCP `tests/deploy_keys_tools.rs`, and over
-real SSH with `git` and `rgit` `crates/cove-test/tests/git_ssh_deploy.rs`. ECDSA client keys and an offered
+real SSH with `git` and `ferabido` `crates/cove-test/tests/git_ssh_deploy.rs`. ECDSA client keys and an offered
 security key: `git_ssh.rs`.

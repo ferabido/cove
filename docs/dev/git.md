@@ -1,11 +1,11 @@
 # git in the server: executor, deadlines, repository cache, storage
 
-`cove-git` is the only crate that calls the rgit library (ADR 0002). The library is synchronous, the
+`cove-git` is the only crate that calls the ferabido library (ADR 0002). The library is synchronous, the
 server is async. This page describes the bridge (E06.1): the executor that runs library calls on a
 bounded blocking pool with deadlines, the cache of open repository handles, where repositories live on
 disk and how they are created and deleted (E05.1), and the rules for code that needs git. The design is in
 [concept 02](../concept/02-architecture.md#sync-library-in-an-async-server) and
-[concept 04](../concept/04-git-integration.md); the rgit pin in [rgit.md](rgit.md).
+[concept 04](../concept/04-git-integration.md); the ferabido pin in [ferabido.md](ferabido.md).
 
 ## Where repositories live
 
@@ -26,7 +26,7 @@ The wiki of a repository (E17.1) lives next to it in the same directory as `<id>
 
 ## Repository storage: the typed operations
 
-`RepoStorage` (cheap to clone, one per instance, built in `crates/rgit-cove/src/app.rs` from the data
+`RepoStorage` (cheap to clone, one per instance, built in `crates/ferabido-cove/src/app.rs` from the data
 directory's `repos/` and `trash/` and the instance's executor, handed to the services through `Ctx`)
 is what services call. Every operation takes a repository id and a deadline and runs on the executor:
 
@@ -53,9 +53,9 @@ in the same millisecond gets a suffix (`-1`, `-2`). Entries whose name does not 
 logged. The grace period is the instance setting `repository_trash_days` (default 7); the repository
 service's `purge_trash` turns it into the cut-off, the job queue (M06) calls it.
 
-`GitExecutor::with_repo` and `run` take closures over `rgit` types, so they are private to `cove-git`
-(`pub(crate)`): no code outside the crate can reach the library through them. `cove-core` names no rgit
-path at all (`crates/cove-test/tests/architecture.rs`, `cove_core_calls_no_rgit`).
+`GitExecutor::with_repo` and `run` take closures over `ferabido` types, so they are private to `cove-git`
+(`pub(crate)`): no code outside the crate can reach the library through them. `cove-core` names no ferabido
+path at all (`crates/cove-test/tests/architecture.rs`, `cove_core_calls_no_ferabido`).
 
 ## The executor
 
@@ -74,8 +74,8 @@ let head_branch = self
 
 | Call | Does |
 |---|---|
-| `with_repo(id, path, op, deadline, job)` (crate-private) | runs `job(&rgit::Repository, &rgit::Cancel)` with the cached handle of repository `id` |
-| `run(op, deadline, job)` (crate-private) | runs `job(&rgit::Cancel)` without a handle: creating a repository, opening one on purpose |
+| `with_repo(id, path, op, deadline, job)` (crate-private) | runs `job(&ferabido::Repository, &ferabido::Cancel)` with the cached handle of repository `id` |
+| `run(op, deadline, job)` (crate-private) | runs `job(&ferabido::Cancel)` without a handle: creating a repository, opening one on purpose |
 | `evict(id)`, `cache()` | forget a handle; the cache itself |
 | `stats()` | the counters (below) |
 | `close()` | refuse new calls with `GitError::Closed` (shutdown); running calls finish |
@@ -90,7 +90,7 @@ How a call runs:
 3. `op` (a static name such as `"log"`, `"head"`, `"init"`) and the repository id are the fields of the
    tracing span `git` that covers the call, on the async side and inside the blocking job. A `debug`
    event at the end carries `elapsed_us` and the error, if any.
-4. `?` on an rgit result inside a job gives a `GitError` (`From<rgit::Error>`). A panic of the job is
+4. `?` on an ferabido result inside a job gives a `GitError` (`From<ferabido::Error>`). A panic of the job is
    resumed in the caller (the HTTP layer turns it into a 500).
 
 ## Deadlines and cancellation
@@ -101,8 +101,8 @@ request being answered), converted into `cove_git::Deadline`.
 - **Waiting counts.** The deadline covers the wait for a permit and the run. A call whose deadline
   passes in the queue returns `GitError::DeadlineExceeded` without running.
 - **Running calls are cancelled.** When the deadline passes while the job runs, the executor cancels the
-  call's `rgit::Cancel` token and answers `DeadlineExceeded` at once. The library call stops at its next
-  check (`log` checks before each commit it reads) and returns `rgit::Error::Cancelled`; then its permit
+  call's `ferabido::Cancel` token and answers `DeadlineExceeded` at once. The library call stops at its next
+  check (`log` checks before each commit it reads) and returns `ferabido::Error::Cancelled`; then its permit
   is free again. Nothing is left half done: writing operations release their locks on the way out.
 - **The client went away.** When the caller drops the future of a call (a closed HTTP connection, an MCP
   cancellation), the token is cancelled the same way.
@@ -116,11 +116,11 @@ caller has its answer at the deadline.
 
 ## The repository cache
 
-`RepoCache` (inside the executor, `executor.cache()`) keeps open `rgit::Repository` handles by
+`RepoCache` (inside the executor, `executor.cache()`) keeps open `ferabido::Repository` handles by
 repository id. One handle serves every thread: it is `Send + Sync`, keeps its packs mapped and its
 caches warm.
 
-- **Isolated.** Handles are opened with `rgit::OpenOptions::isolated()`: no environment variables, no
+- **Isolated.** Handles are opened with `ferabido::OpenOptions::isolated()`: no environment variables, no
   system or user git configuration. Only the repository's own configuration applies.
 - **Open once.** Concurrent first calls for the same id wait for one open and share the handle. The open
   happens inside the blocking job, under the call's permit and deadline.
@@ -150,7 +150,7 @@ caches warm.
 | `Cancelled` | a job's library call was cancelled for another reason than the deadline |
 | `Closed` | the executor was closed, or the runtime is shutting down |
 | `NoSuchBranch` | `set_default_branch` names a branch that does not exist in a repository with references |
-| `Library(text)` | any other library failure (`From<rgit::Error>`) |
+| `Library(text)` | any other library failure (`From<ferabido::Error>`) |
 | `Init`, `Open`, `Write`, `Reference` | failures of the synchronous `GitRepo` API (`Reference` also: an invalid branch name for `HEAD`) |
 
 Errors are codes for the services; the text is for logs. It may contain paths of the data directory and
@@ -172,9 +172,9 @@ endpoint of M09:
 
 ## How services call git
 
-- **Only `cove-git` calls rgit.** Code outside `cove-git` cannot write jobs over `rgit` types (`with_repo`
+- **Only `cove-git` calls ferabido.** Code outside `cove-git` cannot write jobs over `ferabido` types (`with_repo`
   and `run` are crate-private). A new git operation is a typed function in `cove-git` (on `RepoStorage`
-  or next to it) on top of `with_repo` or `run`: cove-git types in and out, rgit errors mapped to
+  or next to it) on top of `with_repo` or `run`: cove-git types in and out, ferabido errors mapped to
   `GitError`. Services call those functions.
 - **Every call has a deadline.** Pass the deadline of the request, or a timeout that fits the operation
   (seconds for a page, longer for maintenance jobs). There is no call without one.
@@ -214,10 +214,10 @@ opens, deadlines in the past, closing and panics.
 ## The serving lane (fetch over HTTP, E06.2)
 
 `GET /{owner}/{repo}[.git]/info/refs?service=git-upload-pack` and `POST .../git-upload-pack` run
-`rgit::serve::upload_pack` on the **serving lane** of the executor (`crates/cove-git/src/serve.rs`). The
+`ferabido::serve::upload_pack` on the **serving lane** of the executor (`crates/cove-git/src/serve.rs`). The
 layers: `cove-transport::smart_http` (HTTP only; access through `cove-transport::auth`, E06.4) calls
 `cove_core::git_http::upload_pack(ctx, &access, request)`, which calls `RepoStorage::upload_pack(id,
-UploadRequest, deadline)`. The API has no rgit types.
+UploadRequest, deadline)`. The API has no ferabido types.
 
 - **Own bound.** The lane has a semaphore of its own, `git.max_concurrent_packs` (0 = number of processors),
   separate from `max_in_flight`, so big clones cannot starve short calls. A request waits for a permit up
@@ -244,7 +244,7 @@ shallow, partial, token over Basic auth, headers).
 ## Push over HTTP and the receive hooks (E06.3, E06.5)
 
 `GET .../info/refs?service=git-receive-pack` and `POST .../git-receive-pack` run
-`rgit::serve::receive_pack` on the same serving lane as fetches (`RepoStorage::receive_pack`,
+`ferabido::serve::receive_pack` on the same serving lane as fetches (`RepoStorage::receive_pack`,
 `cove_core::git_http::receive_pack`): same semaphore, `catch_unwind`, `Cancel` on deadline, client
 disconnect and write failure, bounded channels, no-cache headers. The service header is always written
 (clients never ask for protocol v2 when pushing). Access (`GitNeed::Push`) is decided by E06.4 first.
@@ -270,11 +270,11 @@ disconnect and write failure, bounded channels, no-cache headers. The service he
 
 ### AGit and `refs/for/*` (E02.15, issue #365)
 
-`git push origin HEAD:refs/for/main` opens or updates a pull request without creating a branch. The pinned rgit
-revision (`8c374387`, rgit PR #995) serves `proc-receive` in the in-process receive-pack:
+`git push origin HEAD:refs/for/main` opens or updates a pull request without creating a branch. The pinned ferabido
+revision (`8c374387`, ferabido PR #995) serves `proc-receive` in the in-process receive-pack:
 `ReceiveHooks::has_proc_receive` / `proc_receive`, answered per command with `ProcReceiveOutcome::{Ok, Ng,
 FallThrough}`. `cove-git` sets `receive.procReceiveRefs=refs/for` on every handle it opens and adapts the callback
-to `PushHooks::{has_proc_receive, proc_receive}` (`ProcOutcome::{Handled, Refused, FallThrough}`, no rgit types);
+to `PushHooks::{has_proc_receive, proc_receive}` (`ProcOutcome::{Handled, Refused, FallThrough}`, no ferabido types);
 `cove-core` implements it in `git_receive::ReceiveHooks` and the service lives in `pulls/agit.rs`. HTTP and SSH use
 the same receive-pack, so both work. `proc_receive` runs after `pre_receive` accepted (write access, limits, locks,
 push rules) and after the objects were stored; the library never stores a reference named `refs/for/...`.
@@ -316,13 +316,13 @@ topic in the name, refused cases, permissions, merge, no `refs/for/*` stored).
 
 ### Hooks (`cove_git::receive::PushHooks`, `cove_core::git_receive`)
 
-`PushHooks` has no rgit types (`RefUpdate { name, old, new }` with `None` for absent ids, `PushContext`
+`PushHooks` has no ferabido types (`RefUpdate { name, old, new }` with `None` for absent ids, `PushContext`
 with the push options and `message`). `cove-core` implements it per request. The callbacks are
 synchronous on the blocking thread of the lane; async work uses `Handle::block_on` there with a time limit.
 
 - `pre_receive`: write access is decided again (repository gone, archived, access lost) and refused with
   a message. Applies the protection rules of [protection.md](protection.md) per update (a force push is detected with
-  `PushContext::is_ancestor`, which uses the quarantined objects via `rgit-ingest`).
+  `PushContext::is_ancestor`, which uses the quarantined objects via `ferabido-ingest`).
 - `post_receive`: records size, emptiness and push time (`repositories.pushed_at`, migration 0034); on a
   first push whose branches do not contain an unborn `HEAD` branch, sets `HEAD` to the configured default
   branch if pushed, else the first pushed branch; publishes `repository.pushed` (`refs` with old/new ids,
@@ -354,10 +354,10 @@ Git over SSH is E06.9 (below), the key service E06.8, URLs and the advertised ho
   login name, algorithm, `SHA256:` fingerprint, the OpenSSH public key line, the client address) when the key is
   offered and again after the signature is verified. `Some(SshIdentity { actor, name })` accepts. Password,
   keyboard-interactive and `none` answer the list `publickey`. The login name (`git@host`) is not an account.
-  `rgit-cove` wires `cove_transport::ssh::KeyService` (see "Git over SSH" below). `KeyOffer::verified` tells the
+  `ferabido-cove` wires `cove_transport::ssh::KeyService` (see "Git over SSH" below). `KeyOffer::verified` tells the
   two calls apart.
 - **Sessions**: no shell, no pty allocation. A shell request gets `Hi <name>! You've successfully
-  authenticated, but rgit-cove does not provide shell access.` and exit status 0 (a pty request is accepted so
+  authenticated, but ferabido-cove does not provide shell access.` and exit status 0 (a pty request is accepted so
   that `ssh -tt` works; the greeting then ends in `\r\n`). `env` requests: only `GIT_PROTOCOL` (printable ASCII,
   at most 256 bytes), kept per channel; all else is refused. Subsystems, X11, agent, port forwarding: refused.
 - **Commands**: `exec` requests go to `SshExecHandler::exec(ExecRequest, &mut ExecChannel) -> u32` (the exit
@@ -378,7 +378,7 @@ Git over SSH is E06.9 (below), the key service E06.8, URLs and the advertised ho
 Tests: `crates/cove-transport/tests/ssh.rs` with the OpenSSH client; the harness has `SshClient` (isolated
 `ssh`/`ssh-keygen`: `-F /dev/null`, known hosts and `HOME` in a temporary directory), `StaticKeys` (the
 key lookup of a test), `EchoExec`, `TestServerBuilder::ssh_authenticator/ssh_exec` and `TestServer::ssh_addr`.
-The harness starts SSH on `127.0.0.1:0`; unit tests of `rgit-cove` that build `Settings` themselves switch it
+The harness starts SSH on `127.0.0.1:0`; unit tests of `ferabido-cove` that build `Settings` themselves switch it
 off.
 
 ## Git over SSH (E06.9)
@@ -424,7 +424,7 @@ off.
   job ends. The lane's blocking reader reports a cancelled request as `ConnectionAborted`, not `Interrupted`
   (a standard `read_exact` retries that kind forever, which kept a blocking thread spinning).
 
-Tests: `crates/cove-test/tests/git_ssh.rs` (git and rgit clients through `SshClient::git_ssh_command`, protocol v2,
+Tests: `crates/cove-test/tests/git_ssh.rs` (git and ferabido clients through `SshClient::git_ssh_command`, protocol v2,
 first push, collaborator and other-user cases, path tricks, failed login in the security log, shutdown, ECDSA keys,
 an offered security key); unit tests of the parser in `git_ssh.rs`; the compatibility matrix over SSH is
 `git_ssh_compat.rs` (see `docs/dev/testing.md`), deploy keys `git_ssh_deploy.rs` (`docs/dev/ssh-keys.md`).
@@ -475,7 +475,7 @@ Reading the raw signature and signed payload of commits and tags, and signing ne
 
 `RepoStorage` also manages the object pools of fork networks (`pools/<network>.git`): `pool_take_in`,
 `create_fork` (a clone borrowing from the pool), `remove_pool`, `import_branch` (objects of a branch of another
-repository, no reference) and `fast_forward_from`. Transfers between repositories run through an `rgit::Connector`
+repository, no reference) and `fast_forward_from`. Transfers between repositories run through an `ferabido::Connector`
 that serves the source in-process, so no `git-upload-pack` child process is started. See `forks.md`.
 
 ## Maintenance
@@ -503,21 +503,21 @@ socket (`<data>/control.sock`), so they must run as the operating system user of
 
 ```
 # /etc/ssh/sshd_config
-AuthorizedKeysCommand /usr/local/bin/rgit-cove --data-dir /var/lib/cove authorized-keys %u %t %k
+AuthorizedKeysCommand /usr/local/bin/ferabido-cove --data-dir /var/lib/cove authorized-keys %u %t %k
 AuthorizedKeysCommandUser cove        # the user the server runs as; clients log in as git@host or cove@host
 AcceptEnv GIT_PROTOCOL                # optional, for protocol v2
 ```
 
-* `rgit-cove authorized-keys <user> <type> <key>` asks the server (`ssh_key`) whether the key is a user's or
+* `ferabido-cove authorized-keys <user> <type> <key>` asks the server (`ssh_key`) whether the key is a user's or
   a deploy key's; for a known key it prints
   `command="<exe> --data-dir <dir> serv --fingerprint SHA256:...",restrict <type> <key>`, otherwise nothing.
   The program path and data directory must not contain spaces or quotes.
-* `rgit-cove serv --fingerprint <fp>` is that forced command: it takes `SSH_ORIGINAL_COMMAND`
+* `ferabido-cove serv --fingerprint <fp>` is that forced command: it takes `SSH_ORIGINAL_COMMAND`
   (`git-receive-pack 'owner/repo'`), sends it to the server (`ssh_exec`) and relays the pack protocol. The
   server runs the same code as for its built-in SSH server (`cove_transport::ssh::serve_exec`): access,
   limits, protection and push rules all apply. Frames server to client: kind (1 stdout, 2 stderr, 3 exit
   status), length (u32 big endian), data; the client's standard input goes to the server as raw bytes.
-* The tests (`crates/rgit-cove/tests/external_ssh.rs`) replace `sshd` by a script that sets
+* The tests (`crates/ferabido-cove/tests/external_ssh.rs`) replace `sshd` by a script that sets
   `SSH_ORIGINAL_COMMAND`; clone, push, an unknown key and a refused command are covered. A container test
   with a real OpenSSH in front needs a container runtime and is run by hand: start the server, set the two
   `sshd_config` lines above in an Alpine/Debian container with the same user id, `git clone

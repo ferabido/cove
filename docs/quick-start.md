@@ -11,10 +11,10 @@ Download the static binary for your system from the release page (or use the con
 export COVE_BOOTSTRAP_ADMIN_NAME=admin
 export COVE_BOOTSTRAP_ADMIN_EMAIL=admin@example.org
 export COVE_BOOTSTRAP_TOKEN_FILE=$PWD/admin.token
-./rgit-cove serve
+./ferabido-cove serve
 ```
 
-With no configuration the server keeps everything in `./rgit-cove-data` (the `data_dir`), listens on
+With no configuration the server keeps everything in `./ferabido-cove-data` (the `data_dir`), listens on
 `127.0.0.1:3000` (web, MCP at `/mcp`, git over HTTP) and `127.0.0.1:2222` (git over SSH), and creates the
 administrator and an access token with scope `all`. The token goes to the file (mode 0600), never to the log.
 `serve` prints the exact `claude mcp add` line for its address.
@@ -24,7 +24,7 @@ administrator and an access token with scope `all`. The token goes to the file (
 Claude Code:
 
 ```sh
-claude mcp add --transport http rgit http://127.0.0.1:3000/mcp \
+claude mcp add --transport http ferabido http://127.0.0.1:3000/mcp \
   --header "Authorization: Bearer $(cat admin.token)"
 ```
 
@@ -51,7 +51,7 @@ git clone http://127.0.0.1:3000/admin/hello.git
 ## 4. Make it a service
 
 ```sh
-sudo ./rgit-cove service install --with-backup-timer --print    # shows the unit and a daily backup timer
+sudo ./ferabido-cove service install --with-backup-timer --print    # shows the unit and a daily backup timer
 ```
 
 See [operations/install.md](operations/install.md).

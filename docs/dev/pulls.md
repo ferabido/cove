@@ -99,7 +99,7 @@ when the unit is off. It is for both HTTP and SSH pushes.
 ## Mergeability (E11.3)
 
 The job `pulls.mergeability` (`cove_core::pulls::mergeability::JOB`, handler `run_job`, registered in
-`rgit_cove::jobs::registry`) computes whether the head merges into the base. Payload: repository and the two tips.
+`ferabido_cove::jobs::registry`) computes whether the head merges into the base. Payload: repository and the two tips.
 It is queued (unique per pair while pending or running, 3 attempts) when a pull request is opened, when tracking
 sees its head or base move (or its head branch come back), and when its base is changed.
 
@@ -155,7 +155,7 @@ set of styles and names a default (`repositories.pull_merge_styles`, `pull_defau
 - `merge`: a merge commit with parents `[base, head]`, author and committer the merger.
 - `squash`: one commit on the base; author is the pull request's author (the merger when the account is
   gone), committer the merger; co-authors of the squashed commits become `Co-authored-by:` trailers.
-- `rebase`: the commits of `base..head` replayed on the base (rgit `replay`, same ids as `git rebase` with the
+- `rebase`: the commits of `base..head` replayed on the base (ferabido `replay`, same ids as `git rebase` with the
   same identities and dates); committer the merger. Merge commits among them, or more than 1000 commits,
   refuse the style.
 - `fast_forward_only`: moves the base to the head; refused unless the base is an ancestor of the head.
@@ -229,7 +229,7 @@ date with the base (code in `pulls/update_branch.rs`, git side `RepoStorage::upd
 
 - `merge`: a merge commit on the head with parents `[head, base]` (author and committer the actor, message
   `Merge branch '<base>' into <head>`). When the head is an ancestor of the base the head fast-forwards.
-- `rebase`: the commits `base..head` replayed on the base tip (rgit `replay`; author kept, committer the
+- `rebase`: the commits `base..head` replayed on the base tip (ferabido `replay`; author kept, committer the
   actor); the head branch is rewritten (a force update that the protection hook sees as `Update`). Merge
   commits among them or more than 1000 commits refuse it (`rebase_not_possible`, `too_many_commits`).
 

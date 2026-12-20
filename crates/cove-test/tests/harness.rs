@@ -3,7 +3,7 @@
 
 use std::io::Write;
 
-use cove_test::{GitClient, RepoFixture, RgitClient, TestServer, assert_query_budget, processes};
+use cove_test::{FerabidoClient, GitClient, RepoFixture, TestServer, assert_query_budget, processes};
 
 #[tokio::test]
 async fn servers_run_side_by_side_with_their_own_directories() {
@@ -16,7 +16,7 @@ async fn servers_run_side_by_side_with_their_own_directories() {
         let client = server.client();
         client.get("/healthz").await.assert_status(200);
         client.get("/-/no-such-page").await.assert_status(404);
-        assert!(cove_store::POSTGRES || server.data_dir().join("rgit-cove.db").is_file());
+        assert!(cove_store::POSTGRES || server.data_dir().join("ferabido-cove.db").is_file());
     }
     let root = a.root().to_owned();
     a.shutdown().await;
@@ -127,7 +127,7 @@ fn repo_fixture_builds_history_with_reproducible_ids() {
     );
     assert_eq!(git.run(one.path(), ["config", "core.bare"]).trim(), "true");
 
-    // The bare repository opens through the rgit library as well.
+    // The bare repository opens through the ferabido library as well.
     let repo = cove_git::GitRepo::open(one.path()).expect("open with cove-git");
     let library_refs: Vec<String> = repo
         .references("refs/")
@@ -158,16 +158,18 @@ fn repo_fixture_with_a_work_tree() {
 }
 
 #[test]
-fn rgit_client_runs_isolated() {
-    let Some(rgit) = RgitClient::find() else { return };
-    let work = rgit.env().work_dir();
-    assert!(rgit.run(&work, ["--version"]).contains("rgit"));
-    rgit.run(&work, ["config", "--global", "user.name", "rgit-user"]);
-    let global = std::fs::read_to_string(rgit.env().global_config()).unwrap();
-    assert!(global.contains("rgit-user"), "{global}");
+fn ferabido_client_runs_isolated() {
+    let Some(ferabido) = FerabidoClient::find() else {
+        return;
+    };
+    let work = ferabido.env().work_dir();
+    assert!(ferabido.run(&work, ["--version"]).contains("ferabido"));
+    ferabido.run(&work, ["config", "--global", "user.name", "ferabido-user"]);
+    let global = std::fs::read_to_string(ferabido.env().global_config()).unwrap();
+    assert!(global.contains("ferabido-user"), "{global}");
     assert_eq!(
-        rgit.run(&work, ["config", "--global", "user.name"]).trim(),
-        "rgit-user"
+        ferabido.run(&work, ["config", "--global", "user.name"]).trim(),
+        "ferabido-user"
     );
 }
 

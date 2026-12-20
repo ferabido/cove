@@ -38,7 +38,7 @@ Tests: `crates/cove-core/src/tests/search.rs`, `crates/cove-mcp/tests/search_too
 Opt-in per instance: the instance setting `code_search_enabled` (MCP `update_instance_settings`, the
 administration page). Switching it on queues the job `code_index.sync`, which queues `code_index.update` for
 every repository; switching it off removes the index. The same sync runs once a day (a schedule in
-`rgit_cove::jobs`) so a missed push is made up for.
+`ferabido_cove::jobs`) so a missed push is made up for.
 
 | Part | Where |
 |---|---|

@@ -109,7 +109,7 @@ async fn administrators_operate_the_instance() {
         let backup = root.call("create_backup", json!({})).await.unwrap();
         let path = backup["path"]["text"].as_str().unwrap();
         assert!(
-            path.contains("/backups/rgit-cove-backup-") && path.ends_with(".tar.gz"),
+            path.contains("/backups/ferabido-cove-backup-") && path.ends_with(".tar.gz"),
             "{path}"
         );
         assert!(std::path::Path::new(path).is_file());
@@ -118,7 +118,7 @@ async fn administrators_operate_the_instance() {
         let target = tempfile::tempdir().unwrap();
         let restored = target.path().join("restored");
         cove_core::backup::restore_archive(std::path::Path::new(path), &restored).unwrap();
-        assert!(restored.join("rgit-cove.db").is_file());
+        assert!(restored.join("ferabido-cove.db").is_file());
     }
 
     // Not for others; a token with read:admin only reads.

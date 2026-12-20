@@ -1,7 +1,7 @@
-# rgit-cove from source: a static musl binary in an image from scratch (E14.3).
+# ferabido-cove from source: a static musl binary in an image from scratch (E14.3).
 #
-#   docker build -t rgit-cove .
-#   docker run -d -p 3000:3000 -p 2222:2222 -v rgit-cove-data:/data rgit-cove
+#   docker build -t ferabido-cove .
+#   docker run -d -p 3000:3000 -p 2222:2222 -v ferabido-cove-data:/data ferabido-cove
 #
 # The release workflow builds its image from the binaries it has already built instead
 # (docker/Dockerfile.release): the same image, without compiling twice.
@@ -13,8 +13,8 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p rgit-cove \
-    && cp target/release/rgit-cove /rgit-cove
+    cargo build --release --locked -p ferabido-cove \
+    && cp target/release/ferabido-cove /ferabido-cove
 
 # --- prepare: the data directory with its owner, a tmp directory and the CA certificates for outbound TLS
 # (OpenID Connect, SMTP, LDAP). The final image has no shell to do it.
@@ -28,7 +28,7 @@ FROM scratch
 COPY --from=prepare /out/etc /etc
 COPY --from=prepare --chown=65532:65532 /out/data /data
 COPY --from=prepare /out/tmp /tmp
-COPY --from=build /rgit-cove /rgit-cove
+COPY --from=build /ferabido-cove /ferabido-cove
 
 # Everything the instance owns is in /data. The listen addresses are the container's: publish the ports.
 ENV COVE_DATA_DIR=/data \
@@ -37,6 +37,6 @@ ENV COVE_DATA_DIR=/data \
 VOLUME ["/data"]
 EXPOSE 3000 2222
 USER 65532:65532
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/rgit-cove", "healthcheck"]
-ENTRYPOINT ["/rgit-cove"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/ferabido-cove", "healthcheck"]
+ENTRYPOINT ["/ferabido-cove"]
 CMD ["serve"]

@@ -6,5 +6,5 @@ headers is not). Names start with `cove_`: build info, uptime, requests by class
 by state, database and repository bytes, MCP tool calls.
 
 `/readyz` is the readiness probe (database reachable, not draining); `/healthz` is liveness.
-`rgit-cove doctor` is the on-demand deep check; the MCP tools `get_system_overview` and `run_doctor` give the
+`ferabido-cove doctor` is the on-demand deep check; the MCP tools `get_system_overview` and `run_doctor` give the
 same to an agent.

@@ -64,11 +64,11 @@ jobs:
       - name: Build
         env:
           COVE_BUILD_COMMIT: ${{ github.sha }}
-        run: cargo build --release --locked -p rgit-cove --target ${{ matrix.target }}
+        run: cargo build --release --locked -p ferabido-cove --target ${{ matrix.target }}
       - name: Check that the binary is static
         if: contains(matrix.target, 'musl')
         run: |
-          bin=target/${{ matrix.target }}/release/rgit-cove
+          bin=target/${{ matrix.target }}/release/ferabido-cove
           file "$bin"
           if ldd "$bin" 2>&1 | grep -qv "not a dynamic executable\|statically linked"; then
             echo "the binary is linked dynamically:" >&2
@@ -79,29 +79,29 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-musl'
         # An image without a single library: the binary runs, bootstraps an administrator and answers.
         run: |
-          bin=target/${{ matrix.target }}/release/rgit-cove
+          bin=target/${{ matrix.target }}/release/ferabido-cove
           "$bin" --version
-          docker run --rm -v "$PWD/$bin:/rgit-cove:ro" --entrypoint /rgit-cove scratch --version 2>/dev/null \
+          docker run --rm -v "$PWD/$bin:/ferabido-cove:ro" --entrypoint /ferabido-cove scratch --version 2>/dev/null \
             || printf 'scratch cannot run a bind-mounted binary on this host; the container test below does it\n'
       - name: Package
         id: package
         shell: bash
         run: |
-          version="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="rgit-cove"))')"
-          name="rgit-cove-${version}-${{ matrix.target }}"
+          version="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="ferabido-cove"))')"
+          name="ferabido-cove-${version}-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          cp target/${{ matrix.target }}/release/rgit-cove LICENSE README.md "dist/$name/"
+          cp target/${{ matrix.target }}/release/ferabido-cove LICENSE README.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           # The bare binary too: the container image build takes it from here.
           mkdir -p "bin/${{ matrix.platform }}"
-          cp target/${{ matrix.target }}/release/rgit-cove "bin/${{ matrix.platform }}/rgit-cove"
-          size="$(wc -c < target/${{ matrix.target }}/release/rgit-cove)"
+          cp target/${{ matrix.target }}/release/ferabido-cove "bin/${{ matrix.platform }}/ferabido-cove"
+          size="$(wc -c < target/${{ matrix.target }}/release/ferabido-cove)"
           {
             echo "### ${{ matrix.target }}"
             echo ""
             echo "| File | Bytes |"
             echo "|---|---|"
-            echo "| rgit-cove (binary) | $size |"
+            echo "| ferabido-cove (binary) | $size |"
             echo "| $name.tar.gz | $(wc -c < "dist/$name.tar.gz") |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "$size" > "dist/size-${{ matrix.target }}.txt"
@@ -116,7 +116,7 @@ jobs:
         if: contains(matrix.target, 'linux')
         with:
           name: bin-${{ matrix.platform }}
-          path: bin/${{ matrix.platform }}/rgit-cove
+          path: bin/${{ matrix.platform }}/ferabido-cove
 
   sbom:
     name: SBOM
@@ -132,13 +132,13 @@ jobs:
       - run: cargo install cargo-cyclonedx --locked
       - name: Generate
         run: |
-          cargo cyclonedx --format json --spec-version 1.5 --override-filename rgit-cove.cdx
+          cargo cyclonedx --format json --spec-version 1.5 --override-filename ferabido-cove.cdx
           mkdir -p dist
-          cp crates/rgit-cove/rgit-cove.cdx.json dist/rgit-cove.cdx.json
+          cp crates/ferabido-cove/ferabido-cove.cdx.json dist/ferabido-cove.cdx.json
       - uses: actions/upload-artifact@v4
         with:
           name: sbom
-          path: dist/rgit-cove.cdx.json
+          path: dist/ferabido-cove.cdx.json
 
   container:
     name: container image
@@ -155,8 +155,8 @@ jobs:
           mkdir -p dist
           for platform in linux-amd64 linux-arm64; do
             mkdir -p "dist/$platform"
-            cp "dist-bin/bin-$platform/rgit-cove" "dist/$platform/rgit-cove"
-            chmod +x "dist/$platform/rgit-cove"
+            cp "dist-bin/bin-$platform/ferabido-cove" "dist/$platform/ferabido-cove"
+            chmod +x "dist/$platform/ferabido-cove"
           done
       - uses: docker/setup-buildx-action@v3
       - name: Build the image for this machine and test it
@@ -166,11 +166,11 @@ jobs:
           file: docker/Dockerfile.release
           platforms: linux/amd64
           load: true
-          tags: rgit-cove:test
+          tags: ferabido-cove:test
           build-contexts: |
             dist=./dist
       - name: Container test
-        run: scripts/container-test.sh rgit-cove:test
+        run: scripts/container-test.sh ferabido-cove:test
       - name: Log in to the registry
         if: startsWith(github.ref, 'refs/tags/')
         uses: docker/login-action@v3
@@ -216,7 +216,7 @@ jobs:
       - name: Checksums and size report
         working-directory: dist
         run: |
-          sha256sum *.tar.gz rgit-cove.cdx.json > SHA256SUMS
+          sha256sum *.tar.gz ferabido-cove.cdx.json > SHA256SUMS
           {
             echo "Binary sizes (bytes):"
             for f in size-*.txt; do echo "  ${f#size-} ${f%.txt}: $(cat "$f")"; done
@@ -228,5 +228,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
-            --title "rgit-cove $GITHUB_REF_NAME" --generate-notes \
-            dist/*.tar.gz dist/rgit-cove.cdx.json dist/SHA256SUMS dist/SIZES.txt
+            --title "ferabido-cove $GITHUB_REF_NAME" --generate-notes \
+            dist/*.tar.gz dist/ferabido-cove.cdx.json dist/SHA256SUMS dist/SIZES.txt

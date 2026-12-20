@@ -1,5 +1,5 @@
 #![recursion_limit = "256"]
-//! The REST API of rgit-cove: Gitea's `/api/v1`, the third interface next to MCP and the web UI
+//! The REST API of ferabido-cove: Gitea's `/api/v1`, the third interface next to MCP and the web UI
 //! (ADR 0001, `docs/concept/06-rest-api-and-compatibility.md`, `docs/dev/api.md`).
 //!
 //! `cove-api` is a thin adapter over the services of `cove-core`: it parses the request, calls a service

@@ -71,7 +71,7 @@ async fn a_page_renders_through_the_template_chain_with_its_assets() {
     let source = response.text();
     let page = response.page();
     // The child template filled the blocks of the base layout.
-    page.assert_text("title", "Sample · rgit-cove")
+    page.assert_text("title", "Sample · ferabido-cove")
         .assert_text("main h1", "Template chain")
         .assert_exists("a.skip-link[href='#main']")
         .assert_exists("html[lang=en]")

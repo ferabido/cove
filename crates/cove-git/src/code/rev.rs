@@ -44,36 +44,39 @@ fn is_hex(text: &str) -> bool {
 }
 
 /// Follows annotated tags to a commit; `None` when the object is not a commit and does not lead to one.
-fn peel(repo: &rgit::Repository, mut id: rgit::ObjectId) -> Result<Option<rgit::ObjectId>, GitError> {
+fn peel(
+    repo: &ferabido::Repository,
+    mut id: ferabido::ObjectId,
+) -> Result<Option<ferabido::ObjectId>, GitError> {
     for _ in 0..16 {
         let object = match repo.find_object(&id) {
             Ok(object) => object,
-            Err(rgit::Error::ObjectNotFound { .. }) => return Ok(None),
+            Err(ferabido::Error::ObjectNotFound { .. }) => return Ok(None),
             Err(e) => return Err(e.into()),
         };
         match object.kind {
-            rgit::ObjectKind::Commit => return Ok(Some(id)),
-            rgit::ObjectKind::Tag => id = repo.find_tag(&id)?.target,
+            ferabido::ObjectKind::Commit => return Ok(Some(id)),
+            ferabido::ObjectKind::Tag => id = repo.find_tag(&id)?.target,
             _ => return Ok(None),
         }
     }
     Ok(None)
 }
 
-fn reference_id(repo: &rgit::Repository, full: &str) -> Result<Option<rgit::ObjectId>, GitError> {
+fn reference_id(repo: &ferabido::Repository, full: &str) -> Result<Option<ferabido::ObjectId>, GitError> {
     match repo.find_reference(full) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Ok(None),
+        Err(ferabido::Error::InvalidRefName { .. }) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
 
 fn done(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     spec: &str,
     kind: RevisionKind,
     ref_name: Option<String>,
-    object: rgit::ObjectId,
+    object: ferabido::ObjectId,
 ) -> Result<Revision, GitError> {
     let commit = peel(repo, object)?.ok_or(GitError::RevisionNotFound)?;
     let tree = repo.find_commit(&commit)?.tree;
@@ -81,14 +84,14 @@ fn done(
         spec: spec.to_owned(),
         kind,
         ref_name,
-        commit: ObjectId::from_rgit(commit),
-        tree: ObjectId::from_rgit(tree),
+        commit: ObjectId::from_ferabido(commit),
+        tree: ObjectId::from_ferabido(tree),
     })
 }
 
 /// Resolves `spec` inside an open repository. Order: `HEAD`; a full reference name (`refs/...`); a full
 /// object id; a branch; a tag; an abbreviated object id (4 digits or more).
-pub(crate) fn resolve(repo: &rgit::Repository, spec: &str) -> Result<Revision, GitError> {
+pub(crate) fn resolve(repo: &ferabido::Repository, spec: &str) -> Result<Revision, GitError> {
     let spec = spec.trim();
     if spec.is_empty() || spec.len() > MAX_SPEC || spec.contains('\0') {
         return Err(GitError::RevisionNotFound);
@@ -117,7 +120,8 @@ pub(crate) fn resolve(repo: &rgit::Repository, spec: &str) -> Result<Revision, G
     let full_len = repo.object_format().hex_len();
     if is_hex(spec)
         && spec.len() == full_len
-        && let Ok(id) = rgit::ObjectId::from_hex(repo.object_format(), spec.to_ascii_lowercase().as_bytes())
+        && let Ok(id) =
+            ferabido::ObjectId::from_hex(repo.object_format(), spec.to_ascii_lowercase().as_bytes())
         && repo.exists(&id)
     {
         return done(repo, spec, RevisionKind::Commit, None, id);
@@ -134,11 +138,11 @@ pub(crate) fn resolve(repo: &rgit::Repository, spec: &str) -> Result<Revision, G
     if is_hex(spec) && spec.len() >= 4 && spec.len() < full_len {
         return match repo.rev_parse(spec.to_ascii_lowercase()) {
             Ok(id) => done(repo, spec, RevisionKind::Commit, None, id),
-            Err(rgit::Error::RevisionNotFound { .. }) => Err(GitError::RevisionNotFound),
-            Err(rgit::Error::Revision { message, .. }) if message.contains("ambiguous") => {
+            Err(ferabido::Error::RevisionNotFound { .. }) => Err(GitError::RevisionNotFound),
+            Err(ferabido::Error::Revision { message, .. }) if message.contains("ambiguous") => {
                 Err(GitError::AmbiguousRevision)
             }
-            Err(rgit::Error::Revision { .. }) => Err(GitError::RevisionNotFound),
+            Err(ferabido::Error::Revision { .. }) => Err(GitError::RevisionNotFound),
             Err(e) => Err(e.into()),
         };
     }

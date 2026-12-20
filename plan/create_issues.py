@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO = "FloMaetschke/rgit-cove"
+REPO = "ferabido/cove"
 HERE = Path(__file__).parent
 STATE = HERE / "created.json"
 SIZES = {"S": "under a day", "M": "1-2 days", "L": "3-5 days", "XL": "more than a week; split when started"}
@@ -133,10 +133,10 @@ def items(milestones, epics, nums):
              f"Size {i['size']} ({SIZES[i['size']]}).", "", "## Scope", "", i["scope"], "", "## Done when", "", i["done"], ""]
         if i["deps"]:
             b += ["## Depends on", ""] + [f"- #{nums[d]}" for d in i["deps"]] + [""]
-        if i["area"] == "rgit-lib":
-            b += ["## Where", "", "This work is carried out in the rgit repository (BaamStudios/rgit) under rgit's rules "
-                  "(clean room, conformance gate). This issue tracks it because a milestone of rgit-cove waits for it; "
-                  "it is closed when rgit-cove pins an rgit revision that contains the change.", ""]
+        if i["area"] == "ferabido-lib":
+            b += ["## Where", "", "This work is carried out in the ferabido repository (ferabido/ferabido) under ferabido's rules "
+                  "(clean room, conformance gate). This issue tracks it because a milestone of ferabido-cove waits for it; "
+                  "it is closed when ferabido-cove pins an ferabido revision that contains the change.", ""]
         b += ["Rules: `CLAUDE.md`. Functions first: the service in `cove-core`, then the MCP tool, then pages and REST. "
               "Test what this issue adds locally and in a targeted way; the complete suite runs in CI on the milestone pull request."]
         out.append((i["key"], i["title"], "\n".join(b), i["ms"], labels_of(i), i["epic"]))

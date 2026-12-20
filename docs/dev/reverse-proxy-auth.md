@@ -1,6 +1,6 @@
 # Reverse-proxy authentication (E04.14)
 
-A reverse proxy in front of rgit-cove (oauth2-proxy, Authelia, Apache with SSO, ...) authenticates the
+A reverse proxy in front of ferabido-cove (oauth2-proxy, Authelia, Apache with SSO, ...) authenticates the
 person and names them in a request header. With the method switched on, the web interface signs that
 person in. Off by default.
 
@@ -26,14 +26,14 @@ The header counts only when the **socket address of the connection** is in
 `X-Forwarded-For` cannot make a client a proxy. The list is separate from `http.trusted_proxies`: believing
 a client address and believing a sign-in are different amounts of trust. A request with the header from any
 other address is handled as if the header were absent (logged at debug level), never trusted. IPv4-mapped
-IPv6 peers (`::ffff:10.0.0.1`) match IPv4 entries. The matching is that of [proxy.rs](../../crates/rgit-cove/src/proxy.rs) (`Cidr`).
+IPv6 peers (`::ffff:10.0.0.1`) match IPv4 entries. The matching is that of [proxy.rs](../../crates/ferabido-cove/src/proxy.rs) (`Cidr`).
 
 The proxy must remove the user header from requests it receives from clients and set it itself; otherwise a
-client that reaches the proxy can name anybody. Bind rgit-cove so that only the proxy can reach it.
+client that reaches the proxy can name anybody. Bind ferabido-cove so that only the proxy can reach it.
 
 ## What happens: a session, not a per-request user
 
-Gitea authenticates by header on every request. rgit-cove follows its behaviour but turns the first
+Gitea authenticates by header on every request. ferabido-cove follows its behaviour but turns the first
 request into a normal session (`cove_core::users::reverse_proxy::sign_in`):
 
 - no session, or the session belongs to another user: a session is created like after a password sign-in
@@ -85,5 +85,5 @@ that can be revoked or limited in scope. A browser-less client behind the proxy 
   `crates/cove-core/src/tests/reverse_proxy.rs`.
 - `cove-auth-web::ReverseProxyAuth` and the session layer: ask the implementation for an identity, start
   the session, set the cookie.
-- `rgit-cove::reverse_proxy::HeaderAuth`: the trusted-address check and the header names from the settings.
-  End-to-end tests in `crates/rgit-cove/tests/reverse_proxy.rs`.
+- `ferabido-cove::reverse_proxy::HeaderAuth`: the trusted-address check and the header names from the settings.
+  End-to-end tests in `crates/ferabido-cove/tests/reverse_proxy.rs`.

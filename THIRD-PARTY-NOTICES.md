@@ -1,6 +1,6 @@
 # Third-party notices
 
-rgit-cove is licensed under the MIT license (see [LICENSE](LICENSE)). Dependencies are managed by Cargo and
+ferabido-cove is licensed under the MIT license (see [LICENSE](LICENSE)). Dependencies are managed by Cargo and
 checked by cargo-deny (`deny.toml`); their licenses are those of their crates.
 
 This file lists **code, data and texts ported into this repository** from other projects, for example
@@ -37,7 +37,7 @@ Entry format:
 - Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
 - Used in: `crates/cove-core/src/users/rules.rs`, `crates/cove-core/src/users/password.rs`
 - Changes: rewritten in Rust without regular expressions; the e-mail check leaves out the `,` that the range
-  `+-/` of Gitea's pattern admits and adds the dot rules of Go's address parser; rgit-cove reserves
+  `+-/` of Gitea's pattern admits and adds the dot rules of Go's address parser; ferabido-cove reserves
   `healthz` and `mcp` in addition (marked separately in the code).
 
 ```
@@ -75,9 +75,9 @@ THE SOFTWARE.
 - License: MIT
 - Copyright: Copyright (c) 2016 The Gitea Authors; Copyright (c) 2015 The Gogs Authors
 - Used in: `crates/cove-core/src/repos/rules.rs`
-- Changes: rewritten in Rust without regular expressions; for default branches rgit-cove also refuses a
+- Changes: rewritten in Rust without regular expressions; for default branches ferabido-cove also refuses a
   leading `-` and the name `HEAD`; a website is parsed with the `url` crate instead of Go's
-  `url.ParseRequestURI`, and rgit-cove also refuses white space, a missing host and a user name or
+  `url.ParseRequestURI`, and ferabido-cove also refuses white space, a missing host and a user name or
   password in it (marked separately in the code).
 
 The license text is the one of the entry "User name rules, reserved names and e-mail address form
@@ -393,7 +393,7 @@ The license text is the MIT text of the entry "User name rules, reserved names a
   It is the reference of the contract check and the source of the OpenAPI document the server publishes.
 - Changes: the template placeholders are filled (version `1.24.5`, empty sub-URL) and the file is
   re-indented; the content is otherwise unchanged. The served document keeps only the operations
-  rgit-cove implements, with their definitions and responses copied as they are.
+  ferabido-cove implements, with their definitions and responses copied as they are.
 
 ### CodeMirror 6 (web editor bundle)
 

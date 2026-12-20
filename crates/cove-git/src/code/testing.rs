@@ -28,7 +28,7 @@ impl TestEdit {
     }
 }
 
-fn lib(e: rgit::Error) -> GitError {
+fn lib(e: ferabido::Error) -> GitError {
     GitError::from(e)
 }
 
@@ -74,23 +74,23 @@ impl GitRepo {
                 TestEdit::File(path, data) | TestEdit::Executable(path, data) => {
                     let blob = repo.write_blob(data).map_err(lib)?;
                     let mode = if matches!(edit, TestEdit::File(..)) {
-                        rgit::EntryMode::BLOB
+                        ferabido::EntryMode::BLOB
                     } else {
-                        rgit::EntryMode::BLOB_EXECUTABLE
+                        ferabido::EntryMode::BLOB_EXECUTABLE
                     };
                     editor.set(path, mode, blob).map_err(lib)?;
                 }
                 TestEdit::Symlink(path, target) => {
                     let blob = repo.write_blob(target.as_bytes()).map_err(lib)?;
-                    editor.set(path, rgit::EntryMode::LINK, blob).map_err(lib)?;
+                    editor.set(path, ferabido::EntryMode::LINK, blob).map_err(lib)?;
                 }
                 TestEdit::Submodule(path, commit) => {
-                    let id = rgit::ObjectId::from_hex(repo.object_format(), commit.as_bytes())
+                    let id = ferabido::ObjectId::from_hex(repo.object_format(), commit.as_bytes())
                         .map_err(|e| GitError::Library(e.to_string()))?;
-                    editor.set(path, rgit::EntryMode::COMMIT, id).map_err(lib)?;
+                    editor.set(path, ferabido::EntryMode::COMMIT, id).map_err(lib)?;
                 }
                 TestEdit::Blob(path, id) => {
-                    editor.set(path, rgit::EntryMode::BLOB, id.0).map_err(lib)?;
+                    editor.set(path, ferabido::EntryMode::BLOB, id.0).map_err(lib)?;
                 }
                 TestEdit::Remove(path) => {
                     editor.remove(path).map_err(lib)?;
@@ -98,11 +98,11 @@ impl GitRepo {
             }
         }
         let tree = editor.write().map_err(lib)?;
-        let who = rgit::Signature::new("Cove Test", "test@cove.invalid").with_time(rgit::Time {
+        let who = ferabido::Signature::new("Cove Test", "test@cove.invalid").with_time(ferabido::Time {
             seconds,
             offset_minutes: 0,
         });
-        let mut commit = rgit::NewCommit::new(tree, who.clone(), who, message);
+        let mut commit = ferabido::NewCommit::new(tree, who.clone(), who, message);
         if let Some(parent) = parent {
             commit = commit.parent(parent);
         }
@@ -111,10 +111,10 @@ impl GitRepo {
         }
         let id = repo.commit_tree(commit).map_err(lib)?;
         repo.transaction()
-            .update(&full, id, rgit::Expected::Any)
+            .update(&full, id, ferabido::Expected::Any)
             .commit()
             .map_err(|e| GitError::Reference(e.to_string()))?;
-        Ok(ObjectId::from_rgit(id))
+        Ok(ObjectId::from_ferabido(id))
     }
 
     /// Stores `size` bytes from `reader` as a blob without holding them in memory.
@@ -128,7 +128,7 @@ impl GitRepo {
     ) -> Result<ObjectId, GitError> {
         self.repo
             .write_blob_from(size, reader)
-            .map(ObjectId::from_rgit)
+            .map(ObjectId::from_ferabido)
             .map_err(|e| GitError::Write(e.to_string()))
     }
 
@@ -158,9 +158,9 @@ impl GitRepo {
             text.push_str("[user]\n\tname = Cove Test\n\temail = test@cove.invalid\n");
             std::fs::write(&config, text).map_err(|e| GitError::Library(e.to_string()))?;
         }
-        let fresh = rgit::OpenOptions::isolated().open(&git_dir).map_err(lib)?;
+        let fresh = ferabido::OpenOptions::isolated().open(&git_dir).map_err(lib)?;
         fresh
-            .create_tag(name, target, rgit::TagOptions::new().message(message))
+            .create_tag(name, target, ferabido::TagOptions::new().message(message))
             .map(|_| ())
             .map_err(lib)
     }

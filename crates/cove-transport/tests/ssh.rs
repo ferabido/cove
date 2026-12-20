@@ -11,7 +11,7 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 
 const GREETING: &str =
-    "Hi alice! You've successfully authenticated, but rgit-cove does not provide shell access.";
+    "Hi alice! You've successfully authenticated, but ferabido-cove does not provide shell access.";
 
 struct Fixture {
     server: TestServer,

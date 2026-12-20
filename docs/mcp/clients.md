@@ -1,14 +1,14 @@
 # Connecting MCP clients
 
-rgit-cove speaks MCP three ways ([03-mcp.md](../concept/03-mcp.md), "Transports"):
+ferabido-cove speaks MCP three ways ([03-mcp.md](../concept/03-mcp.md), "Transports"):
 
 | Way | Use it when | Who acts |
 |---|---|---|
 | Streamable HTTP at `<server>/mcp` | the client connects to remote servers (Claude Code, the MCP inspector) | the owner of the access token |
-| stdio bridge: `rgit-cove mcp --url <server>/mcp --token-file <file>` | the client only starts local processes (Claude Desktop's configuration file) | the owner of the access token |
-| local administrator: `rgit-cove mcp --local` | you administer the instance on its own machine | the instance itself (`System`), for the operating system user who owns the data directory |
+| stdio bridge: `ferabido-cove mcp --url <server>/mcp --token-file <file>` | the client only starts local processes (Claude Desktop's configuration file) | the owner of the access token |
+| local administrator: `ferabido-cove mcp --local` | you administer the instance on its own machine | the instance itself (`System`), for the operating system user who owns the data directory |
 
-The snippets below use `https://git.example.org` for the instance and `/var/lib/rgit-cove` for its data
+The snippets below use `https://git.example.org` for the instance and `/var/lib/ferabido-cove` for its data
 directory; put in yours. `serve` prints the `claude mcp add` line for its own address once an
 administrator exists.
 
@@ -18,7 +18,7 @@ The HTTP endpoint and the bridge act as the user who owns the access token, with
 the scopes decide which tools exist for the connection, and a read-only token only reads.
 
 ```sh
-rgit-cove admin token create florian --name claude --scopes all
+ferabido-cove admin token create florian --name claude --scopes all
 ```
 
 The value is printed once. For the bridge, keep it in a file that only you can read (one token on one
@@ -26,7 +26,7 @@ line; the bridge warns when others may read the file):
 
 ```sh
 umask 077
-rgit-cove admin token create florian --name claude-desktop --scopes all --json | jq -r .secret > ~/.config/rgit-cove/token
+ferabido-cove admin token create florian --name claude-desktop --scopes all --json | jq -r .secret > ~/.config/ferabido-cove/token
 ```
 
 A token never goes on a command line of the bridge (it would show in `ps` and in the shell history), and
@@ -66,7 +66,7 @@ Which clients were tried, and how, is in [Tested clients](#tested-clients).
 ### Claude Code with OAuth
 
 ```sh
-claude mcp add --transport http rgit https://git.example.org/mcp
+claude mcp add --transport http ferabido https://git.example.org/mcp
 ```
 
 Without `--header`. Start Claude Code, run `/mcp`, choose the server and **Authenticate**: the browser opens
@@ -111,7 +111,7 @@ toolsets with `enable_toolset` ([03-mcp.md](../concept/03-mcp.md#toolsets)).
 Over HTTP, the direct way:
 
 ```sh
-claude mcp add --transport http rgit https://git.example.org/mcp --header "Authorization: Bearer cove_..."
+claude mcp add --transport http ferabido https://git.example.org/mcp --header "Authorization: Bearer cove_..."
 ```
 
 The header, token included, is stored in Claude Code's configuration of the chosen scope (`--scope local`
@@ -121,10 +121,10 @@ environment variable; Claude Code expands `${VAR}` in that file:
 ```json
 {
   "mcpServers": {
-    "rgit": {
+    "ferabido": {
       "type": "http",
       "url": "https://git.example.org/mcp",
-      "headers": { "Authorization": "Bearer ${RGIT_COVE_TOKEN}" }
+      "headers": { "Authorization": "Bearer ${FERABIDO_COVE_TOKEN}" }
     }
   }
 }
@@ -133,19 +133,19 @@ environment variable; Claude Code expands `${VAR}` in that file:
 Through the stdio bridge, with a token file:
 
 ```sh
-claude mcp add rgit -- rgit-cove mcp --url https://git.example.org/mcp --token-file /home/florian/.config/rgit-cove/token
+claude mcp add ferabido -- ferabido-cove mcp --url https://git.example.org/mcp --token-file /home/florian/.config/ferabido-cove/token
 ```
 
 As the local administrator, on the machine of the instance:
 
 ```sh
-claude mcp add rgit-admin -- rgit-cove --data-dir /var/lib/rgit-cove mcp --local
+claude mcp add ferabido-admin -- ferabido-cove --data-dir /var/lib/ferabido-cove mcp --local
 ```
 
 The same as JSON:
 
 ```sh
-claude mcp add-json rgit-admin '{"type":"stdio","command":"rgit-cove","args":["--data-dir","/var/lib/rgit-cove","mcp","--local"]}'
+claude mcp add-json ferabido-admin '{"type":"stdio","command":"ferabido-cove","args":["--data-dir","/var/lib/ferabido-cove","mcp","--local"]}'
 ```
 
 ## Claude Desktop
@@ -157,19 +157,19 @@ on macOS. Claude Desktop starts the command with a small environment, so give th
 ```json
 {
   "mcpServers": {
-    "rgit": {
-      "command": "/usr/local/bin/rgit-cove",
+    "ferabido": {
+      "command": "/usr/local/bin/ferabido-cove",
       "args": [
         "mcp",
         "--url",
         "https://git.example.org/mcp",
         "--token-file",
-        "/Users/florian/.config/rgit-cove/token"
+        "/Users/florian/.config/ferabido-cove/token"
       ]
     },
-    "rgit-admin": {
-      "command": "/usr/local/bin/rgit-cove",
-      "args": ["--data-dir", "/Users/florian/rgit-cove/data", "mcp", "--local"]
+    "ferabido-admin": {
+      "command": "/usr/local/bin/ferabido-cove",
+      "args": ["--data-dir", "/Users/florian/ferabido-cove/data", "mcp", "--local"]
     }
   }
 }
@@ -185,20 +185,20 @@ stdio.
 ```json
 {
   "mcpServers": {
-    "rgit": {
+    "ferabido": {
       "type": "http",
       "url": "https://git.example.org/mcp",
       "headers": { "Authorization": "Bearer <access token>" }
     },
-    "rgit-bridge": {
+    "ferabido-bridge": {
       "type": "stdio",
-      "command": "rgit-cove",
+      "command": "ferabido-cove",
       "args": ["mcp", "--url", "https://git.example.org/mcp", "--token-file", "/path/to/token"]
     },
-    "rgit-admin": {
+    "ferabido-admin": {
       "type": "stdio",
-      "command": "rgit-cove",
-      "args": ["--data-dir", "/var/lib/rgit-cove", "mcp", "--local"]
+      "command": "ferabido-cove",
+      "args": ["--data-dir", "/var/lib/ferabido-cove", "mcp", "--local"]
     }
   }
 }
@@ -234,7 +234,7 @@ endpoint:
   session.
 
 **The local administrator** (`--local`) needs no token: the session acts as the instance itself, like
-`rgit-cove admin`. It uses the data directory of the settings (`--data-dir`, `COVE_DATA_DIR`,
+`ferabido-cove admin`. It uses the data directory of the settings (`--data-dir`, `COVE_DATA_DIR`,
 `config.toml`):
 
 - On a running instance it asks the server for an MCP session on the control socket
@@ -248,6 +248,6 @@ endpoint:
   ([08-security.md](../concept/08-security.md), "Local administration").
 - `interfaces.mcp = false` switches off the HTTP endpoint only; the local administrator session stays.
 
-The JSON snippets and the `claude mcp add` and `rgit-cove` lines in this file are checked by
-`crates/rgit-cove/tests/mcp_clients_doc.rs`: the commands and arguments they name must be accepted by
-`rgit-cove`'s command line, and the URLs must name the MCP endpoint.
+The JSON snippets and the `claude mcp add` and `ferabido-cove` lines in this file are checked by
+`crates/ferabido-cove/tests/mcp_clients_doc.rs`: the commands and arguments they name must be accepted by
+`ferabido-cove`'s command line, and the URLs must name the MCP endpoint.

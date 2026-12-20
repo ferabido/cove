@@ -2,7 +2,7 @@
 
 Code: `cove_core::mirrors` (pull and push mirrors, shared helpers), `cove_core::repos::import` and
 `cove_core::repos::adopt`, `cove-git` (`mirror.rs`: the transfers; see [transport.md](transport.md)),
-`rgit-cove` (`ssh_client.rs`, the job handlers, `[mirrors]` settings), tools in `cove-mcp`
+`ferabido-cove` (`ssh_client.rs`, the job handlers, `[mirrors]` settings), tools in `cove-mcp`
 (`tools/mirrors.rs`, `adopt_repositories` in `tools/admin.rs`), the web pages `repo_import.rs` and
 `repo_mirrors.rs`, the REST routes in `cove-api/src/routes/mirrors.rs`.
 
@@ -25,7 +25,7 @@ repository query). `repos::access::decide` refuses every content write for a mir
   forced updates included, deleted references are pruned; `HEAD` follows the remote's default branch. It then
   records the push like any push (`record_push`, `RepositoryPushed`, pull request tracking) and queues the
   push mirrors of the mirror.
-- The job `mirror.tick` (every 30 s, scheduled by `rgit-cove`) queues the due pull and push jobs; a unique key
+- The job `mirror.tick` (every 30 s, scheduled by `ferabido-cove`) queues the due pull and push jobs; a unique key
   per mirror keeps one job per mirror.
 - A failed synchronisation does not fail the job: it is recorded (`last_error`, `failures`), the next try is
   after `interval` or a back-off (at most a day), and the owner gets the event `repository.mirror_sync_failed`
@@ -42,7 +42,7 @@ fails the job, and the job system retries with its back-off.
 
 For `ssh://` and scp-like URLs a key pair is made per mirror (Ed25519). The public key is shown to be added to
 the remote as a deploy key; the host key seen at the first successful connection is stored and must match from
-then on. The SSH client is `rgit-cove::ssh_client` (russh, no `ssh` binary), plugged into the library through
+then on. The SSH client is `ferabido-cove::ssh_client` (russh, no `ssh` binary), plugged into the library through
 the connector.
 
 ## Secrets and the guard
@@ -58,7 +58,7 @@ the connector.
 
 ## Adoption (E18.4)
 
-`repos::adopt_repositories` (CLI `rgit-cove admin repo adopt`, MCP `adopt_repositories`; administrators only)
+`repos::adopt_repositories` (CLI `ferabido-cove admin repo adopt`, MCP `adopt_repositories`; administrators only)
 takes one bare repository or a tree `<owner>/<name>.git`. The check of the name comes before the first byte
 moves. Modes: `move` (rename, copy and delete across file systems), `copy`, `hardlink` (same file system).
 Sources with symbolic links, or inside the data directory, are refused. The files go to the staging directory

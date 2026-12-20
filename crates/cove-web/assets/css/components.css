@@ -1,5 +1,5 @@
 /*
- * rgit-cove components (2026-12 redesign, design/cove.css is the source). Requires tokens.css and base.css.
+ * ferabido-cove components (2026-12 redesign, design/cove.css is the source). Requires tokens.css and base.css.
  * Each component works without JavaScript: menus are <details>, dialogs are <dialog>, tabs are links.
  * The first half restyles the components every page already uses; "Design components" at the end adds the
  * classes the design introduces. docs/dev/web.md ("Design system") has the class list and the old-to-new map.

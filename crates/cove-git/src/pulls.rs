@@ -85,33 +85,33 @@ pub struct MergeCheck {
     pub conflict_total: usize,
 }
 
-fn read_branch(repo: &rgit::Repository, name: &str) -> Result<Option<rgit::ObjectId>, GitError> {
+fn read_branch(repo: &ferabido::Repository, name: &str) -> Result<Option<ferabido::ObjectId>, GitError> {
     match repo.find_reference(format!("refs/heads/{name}")) {
         Ok(found) => Ok(found.and_then(|r| r.id)),
-        Err(rgit::Error::InvalidRefName { .. }) => Ok(None),
+        Err(ferabido::Error::InvalidRefName { .. }) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
 
-fn parse(repo: &rgit::Repository, hex: &str) -> Option<rgit::ObjectId> {
-    rgit::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).ok()
+fn parse(repo: &ferabido::Repository, hex: &str) -> Option<ferabido::ObjectId> {
+    ferabido::ObjectId::from_hex(repo.object_format(), hex.as_bytes()).ok()
 }
 
-fn has_commit(repo: &rgit::Repository, id: &rgit::ObjectId) -> bool {
+fn has_commit(repo: &ferabido::Repository, id: &ferabido::ObjectId) -> bool {
     repo.find_commit(id).is_ok()
 }
 
 /// The oldest commit on the first-parent history of `base` that contains `head`. Containing is monotone
 /// along that chain (a commit that contains the head is contained in every later one), so a bisection finds it.
 fn containing_commit(
-    repo: &rgit::Repository,
-    cancel: &rgit::Cancel,
-    head: &rgit::ObjectId,
-    base: &rgit::ObjectId,
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    head: &ferabido::ObjectId,
+    base: &ferabido::ObjectId,
 ) -> Result<Option<ObjectId>, GitError> {
     let mut chain = Vec::new();
     let log = repo.log(
-        rgit::LogOptions::new()
+        ferabido::LogOptions::new()
             .rev(base.to_hex())
             .first_parent(true)
             .max_count(MAX_CONTAINING_WALK)
@@ -136,7 +136,7 @@ fn containing_commit(
     if chain.len() == MAX_CONTAINING_WALK && lo == chain.len() - 1 {
         return Ok(None);
     }
-    Ok(Some(ObjectId::from_rgit(chain[lo])))
+    Ok(Some(ObjectId::from_ferabido(chain[lo])))
 }
 
 impl RepoStorage {
@@ -169,7 +169,7 @@ impl RepoStorage {
                     && current != Some(target)
                 {
                     repo.transaction()
-                        .update(&full, target, rgit::Expected::Any)
+                        .update(&full, target, ferabido::Expected::Any)
                         .message("pull request: head updated")
                         .commit()?;
                 }
@@ -185,7 +185,7 @@ impl RepoStorage {
                         Some(old) => !repo.is_ancestor(&old, &head)?,
                         None => true,
                     };
-                    let mut range = rgit::CommitRange::new().include(head.to_hex());
+                    let mut range = ferabido::CommitRange::new().include(head.to_hex());
                     let exclude = if force_pushed {
                         base.map(|b| b.to_hex())
                     } else {
@@ -198,7 +198,7 @@ impl RepoStorage {
                 }
                 let (merge_base, head_in_base) = match (head, base) {
                     (Some(head), Some(base)) => (
-                        repo.merge_base(&base, &head)?.map(ObjectId::from_rgit),
+                        repo.merge_base(&base, &head)?.map(ObjectId::from_ferabido),
                         repo.is_ancestor(&head, &base)?,
                     ),
                     _ => (None, false),
@@ -210,8 +210,8 @@ impl RepoStorage {
                     _ => None,
                 };
                 Ok(PullSync {
-                    head: head.map(ObjectId::from_rgit),
-                    base: base.map(ObjectId::from_rgit),
+                    head: head.map(ObjectId::from_ferabido),
+                    base: base.map(ObjectId::from_ferabido),
                     merge_base,
                     head_in_base,
                     merged_in,
@@ -252,7 +252,7 @@ impl RepoStorage {
                     }
                     if repo.is_ancestor(&head, &base)? {
                         return Ok(MergeCheck {
-                            merge_base: repo.merge_base(&base, &head)?.map(ObjectId::from_rgit),
+                            merge_base: repo.merge_base(&base, &head)?.map(ObjectId::from_ferabido),
                             already_merged: true,
                             conflicts: Vec::new(),
                             conflict_total: 0,
@@ -271,7 +271,7 @@ impl RepoStorage {
                         merge_base,
                         base,
                         head,
-                        &rgit::MergeOptions::new().cancel(cancel.clone()),
+                        &ferabido::MergeOptions::new().cancel(cancel.clone()),
                     )?;
                     let mut paths: Vec<String> = merged.conflicts.iter().map(|c| lossy(&c.path)).collect();
                     paths.sort();
@@ -279,7 +279,7 @@ impl RepoStorage {
                     let conflict_total = paths.len();
                     paths.truncate(MAX_CONFLICT_PATHS);
                     Ok(MergeCheck {
-                        merge_base: Some(ObjectId::from_rgit(merge_base)),
+                        merge_base: Some(ObjectId::from_ferabido(merge_base)),
                         already_merged: false,
                         conflicts: paths,
                         conflict_total,
@@ -309,7 +309,7 @@ impl RepoStorage {
                     return Err(GitError::RevisionNotFound);
                 };
                 repo.transaction()
-                    .update(pull_head_ref(number), id, rgit::Expected::Any)
+                    .update(pull_head_ref(number), id, ferabido::Expected::Any)
                     .message("pull request: opened")
                     .commit()?;
                 Ok(())

@@ -2,7 +2,7 @@
 
 Code: `cove_core::migrate` (the service, the runner `run.rs`, the sources in `sources/`, `gitea_import.rs`),
 `cove-store` (`forge_migrate.rs`, migration `0155_forge_migrations.sql`), the job `migrate.run` in
-`rgit-cove/src/jobs.rs`, tools in `cove-mcp/src/tools/migrate.rs` (toolset `mirrors`), the REST route
+`ferabido-cove/src/jobs.rs`, tools in `cove-mcp/src/tools/migrate.rs` (toolset `mirrors`), the REST route
 `POST /repos/migrate` in `cove-api/src/routes/mirrors.rs`. Test helper: `cove_test::FakeApi` with the
 hand-written fixtures in `crates/cove-test/fixtures/migrate/`.
 
@@ -53,13 +53,13 @@ GraphQL is not used: everything copied is in the REST APIs.
 
 ## Tests
 
-`crates/cove-test/tests/migrate.rs`: the three fixtures against a fake API server and a second rgit-cove server
+`crates/cove-test/tests/migrate.rs`: the three fixtures against a fake API server and a second ferabido-cove server
 for the git data, a second run that changes nothing, resume after a failure with paging, rate limits, the job,
 the guard and the input checks, switched-off parts, mapping users by name.
 
 ## Gitea instance import (E18.9)
 
-`rgit-cove admin gitea-import <data-dir> [--database <file>] [--dry-run]` (administrator or CLI only). Offline:
+`ferabido-cove admin gitea-import <data-dir> [--database <file>] [--dry-run]` (administrator or CLI only). Offline:
 the Gitea SQLite database (`gitea.db`) is opened read-only by `cove_store::gitea_db`, repositories are
 **copied** from `gitea-repositories/` (the source stays), release files come from `attachments/`.
 PostgreSQL and MySQL Gitea databases are not read directly: convert them to SQLite first. A dump archive is
@@ -84,7 +84,7 @@ Test: `crates/cove-test/tests/gitea_import.rs` (fixture database, sign-in with t
 
 ## URL compatibility (E18.10)
 
-The page URLs of rgit-cove follow Gitea's shapes from the start (`src/branch|tag|commit/...`, `raw/...`,
+The page URLs of ferabido-cove follow Gitea's shapes from the start (`src/branch|tag|commit/...`, `raw/...`,
 `commits/branch|tag|commit/...`, `commit/<sha>[.diff|.patch]`, `issues/<n>`, `pulls/<n>`, `releases`,
 `releases/tag/<tag>`, `releases/download/<tag>/<file>`, `archive/<ref>.zip|.tar.gz`, `compare/a...b`, clone URLs
 `<owner>/<repo>.git`). E18.10 adds the shapes that were missing: `/<user>.keys` (public SSH keys, plain text),

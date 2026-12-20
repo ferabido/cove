@@ -1,4 +1,4 @@
-/* rgit-cove · design tokens + components
+/* ferabido-cove · design tokens + components
    Plain CSS, no build step. Dark is the main theme.
    In the app, put the dark tokens on :root and the light ones in
    @media (prefers-color-scheme: light){:root{…}}. On this canvas the

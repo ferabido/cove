@@ -9,7 +9,7 @@ build:
 
 # Run the server (arguments are passed to the binary, e.g. `just run serve`).
 run *args:
-    cargo run -p rgit-cove -- {{args}}
+    cargo run -p ferabido-cove -- {{args}}
 
 # Run the targeted tests of one crate: `just test-one cove-core repository::create`.
 test-one crate filter="":
@@ -45,7 +45,7 @@ msrv:
 
 # Regenerate generated documentation: docs/config.md (E01.6) and docs/mcp/tools.md (E03.10).
 docs:
-    COVE_DEV_UPDATE_DOCS=1 cargo test -p rgit-cove --test config_docs
+    COVE_DEV_UPDATE_DOCS=1 cargo test -p ferabido-cove --test config_docs
     COVE_DEV_UPDATE_DOCS=1 cargo test -p cove-mcp --test reference
 
 # Rewrite the schema snapshots of the MCP tools after an intended change (review the diff).

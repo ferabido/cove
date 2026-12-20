@@ -81,16 +81,16 @@ pub struct BlameResult {
 }
 
 fn parse_ignore_file(
-    repo: &rgit::Repository,
+    repo: &ferabido::Repository,
     data: &[u8],
-    into: &mut Vec<rgit::ObjectId>,
+    into: &mut Vec<ferabido::ObjectId>,
 ) -> Result<(), GitError> {
     for line in String::from_utf8_lossy(data).lines() {
         let token = line.split('#').next().unwrap_or("").trim();
         if token.is_empty() {
             continue;
         }
-        let id = rgit::ObjectId::from_hex(repo.object_format(), token.as_bytes())
+        let id = ferabido::ObjectId::from_hex(repo.object_format(), token.as_bytes())
             .map_err(|_| GitError::InvalidIgnoreRevs)?;
         into.push(id);
         if into.len() > MAX_IGNORE_REVS {
@@ -100,7 +100,11 @@ fn parse_ignore_file(
     Ok(())
 }
 
-fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Result<BlameResult, GitError> {
+fn blame(
+    repo: &ferabido::Repository,
+    cancel: &ferabido::Cancel,
+    request: &Blame,
+) -> Result<BlameResult, GitError> {
     let revision = rev::resolve(repo, &request.rev)?;
     let comps = split_path(&request.path)?;
     let (mode, id) = match locate(repo, &revision.tree.0, &comps)? {
@@ -113,7 +117,7 @@ fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Res
     if repo.blob_reader(&id)?.size() > request.max_bytes {
         return Err(GitError::TooLarge);
     }
-    let mut ignore: Vec<rgit::ObjectId> = Vec::new();
+    let mut ignore: Vec<ferabido::ObjectId> = Vec::new();
     for spec in &request.ignore_revs {
         let id = rev::resolve(repo, spec).map_err(|e| match e {
             GitError::RevisionNotFound | GitError::AmbiguousRevision => GitError::InvalidIgnoreRevs,
@@ -157,7 +161,7 @@ fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Res
     if start > end {
         return Err(GitError::LineRange);
     }
-    let mut options = rgit::BlameOptions::new()
+    let mut options = ferabido::BlameOptions::new()
         .rev(revision.commit.to_hex())
         .lines(start, end)
         .first_parent(request.first_parent)
@@ -171,7 +175,7 @@ fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Res
 
     let mut hunks = Vec::new();
     let mut text = Vec::new();
-    let mut commit_ids: Vec<rgit::ObjectId> = Vec::new();
+    let mut commit_ids: Vec<ferabido::ObjectId> = Vec::new();
     for line in all.lines() {
         if line.line < start {
             continue;
@@ -193,7 +197,7 @@ fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Res
                     commit_ids.push(hunk.commit);
                 }
                 hunks.push(BlameHunk {
-                    commit: ObjectId::from_rgit(hunk.commit),
+                    commit: ObjectId::from_ferabido(hunk.commit),
                     start: line.line,
                     lines: 1,
                     orig_start: line.orig_line,
@@ -205,7 +209,7 @@ fn blame(repo: &rgit::Repository, cancel: &rgit::Cancel, request: &Blame) -> Res
             }
         }
     }
-    let mut cache: HashMap<rgit::ObjectId, CommitHead> = HashMap::new();
+    let mut cache: HashMap<ferabido::ObjectId, CommitHead> = HashMap::new();
     let mut commits = Vec::new();
     for id in commit_ids {
         if id.is_null() {

@@ -1,4 +1,4 @@
-//! Real `git` and `rgit` client programs, run in an isolated environment.
+//! Real `git` and `ferabido` client programs, run in an isolated environment.
 //!
 //! These helpers are the only sanctioned way for tests to start client programs (docs/dev/testing.md):
 //!
@@ -13,9 +13,9 @@
 //! - Every process is recorded in the registry of [`crate::processes`], so the check for processes started
 //!   by the server never reports it.
 //!
-//! A client that is not installed is skipped: [`GitClient::find`] and [`RgitClient::find`] print a notice
+//! A client that is not installed is skipped: [`GitClient::find`] and [`FerabidoClient::find`] print a notice
 //! and return `None`, unless `COVE_TEST_REQUIRE_CLIENTS=1` is set; then they panic. `COVE_TEST_GIT` and
-//! `COVE_TEST_RGIT` name the programs explicitly; otherwise `git` and `rgit` are looked up on `PATH`.
+//! `COVE_TEST_FERABIDO` name the programs explicitly; otherwise `git` and `ferabido` are looked up on `PATH`.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -34,8 +34,8 @@ use crate::processes;
 pub const REQUIRE_CLIENTS_VAR: &str = "COVE_TEST_REQUIRE_CLIENTS";
 /// Path of the `git` program to use instead of the one on `PATH`.
 pub const GIT_VAR: &str = "COVE_TEST_GIT";
-/// Path of the `rgit` program to use instead of the one on `PATH`.
-pub const RGIT_VAR: &str = "COVE_TEST_RGIT";
+/// Path of the `ferabido` program to use instead of the one on `PATH`.
+pub const FERABIDO_VAR: &str = "COVE_TEST_FERABIDO";
 
 /// Path of the `git-lfs` program to use instead of the one on `PATH`.
 pub const GIT_LFS_VAR: &str = "COVE_TEST_GIT_LFS";
@@ -185,7 +185,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// `git` or `rgit`.
+    /// `git` or `ferabido`.
     pub fn name(&self) -> &'static str {
         self.name
     }
@@ -479,9 +479,9 @@ impl ClientOutput {
 #[derive(Clone, Debug)]
 pub struct GitClient(Client);
 
-/// The real `rgit` program (the command line of the rgit project) in an isolated environment.
+/// The real `ferabido` program (the command line of the ferabido project) in an isolated environment.
 #[derive(Clone, Debug)]
-pub struct RgitClient(Client);
+pub struct FerabidoClient(Client);
 
 impl GitClient {
     /// `git` from `COVE_TEST_GIT` or `PATH`, with a new [`ClientEnv`]. `None` (after a notice on stderr)
@@ -491,7 +491,7 @@ impl GitClient {
         find_program("git", GIT_VAR).map(|program| GitClient(client("git", program, None)))
     }
 
-    /// Like [`find`](Self::find), sharing an existing environment (for example the one of an rgit client).
+    /// Like [`find`](Self::find), sharing an existing environment (for example the one of an ferabido client).
     #[track_caller]
     pub fn find_in(env: Arc<ClientEnv>) -> Option<GitClient> {
         find_program("git", GIT_VAR).map(|program| GitClient(client("git", program, Some(env))))
@@ -515,18 +515,20 @@ pub fn path_with(dir: &Path) -> std::ffi::OsString {
     std::env::join_paths(paths).unwrap_or_default()
 }
 
-impl RgitClient {
-    /// `rgit` from `COVE_TEST_RGIT` or `PATH`, with a new [`ClientEnv`]. `None` (after a notice on stderr)
+impl FerabidoClient {
+    /// `ferabido` from `COVE_TEST_FERABIDO` or `PATH`, with a new [`ClientEnv`]. `None` (after a notice on stderr)
     /// when it is not installed; a panic instead when `COVE_TEST_REQUIRE_CLIENTS=1`.
     #[track_caller]
-    pub fn find() -> Option<RgitClient> {
-        find_program("rgit", RGIT_VAR).map(|program| RgitClient(client("rgit", program, None)))
+    pub fn find() -> Option<FerabidoClient> {
+        find_program("ferabido", FERABIDO_VAR)
+            .map(|program| FerabidoClient(client("ferabido", program, None)))
     }
 
     /// Like [`find`](Self::find), sharing an existing environment (for example the one of a git client).
     #[track_caller]
-    pub fn find_in(env: Arc<ClientEnv>) -> Option<RgitClient> {
-        find_program("rgit", RGIT_VAR).map(|program| RgitClient(client("rgit", program, Some(env))))
+    pub fn find_in(env: Arc<ClientEnv>) -> Option<FerabidoClient> {
+        find_program("ferabido", FERABIDO_VAR)
+            .map(|program| FerabidoClient(client("ferabido", program, Some(env))))
     }
 }
 
@@ -537,7 +539,7 @@ impl Deref for GitClient {
     }
 }
 
-impl Deref for RgitClient {
+impl Deref for FerabidoClient {
     type Target = Client;
     fn deref(&self) -> &Client {
         &self.0

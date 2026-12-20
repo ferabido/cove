@@ -76,9 +76,9 @@ are different milestones; from M26 on they are one.
 
 ## Deliberately different from Gitea
 
-| Gitea | rgit-cove | Why |
+| Gitea | ferabido-cove | Why |
 |---|---|---|
-| Starts `git` for every operation | rgit library in-process | Speed, no installation, cancellation, one address space for caches |
+| Starts `git` for every operation | ferabido library in-process | Speed, no installation, cancellation, one address space for caches |
 | Web UI first, API second | Services first; MCP, web and REST are adapters | Agents are first-class users; no logic is written twice |
 | Repositories stored by owner and name | Stored by id | Renames and transfers never move directories |
 | Forks are full copies | Forks share a per-network object pool | Instant forks, little disk |

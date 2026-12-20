@@ -51,7 +51,7 @@ request_id = "Request ID"
 not_found = { title = "Page not found", text = "This page does not exist, or you may not see it." }
 forbidden = { title = "Access denied", text = "You are not allowed to do this." }
 internal = { title = "Something went wrong", text = "The server could not handle the request. Please try again later; if it keeps happening, tell an administrator and quote the request ID." }
-maintenance = { title = "Down for maintenance", text = "rgit-cove is not available right now. Please try again in a few minutes." }
+maintenance = { title = "Down for maintenance", text = "ferabido-cove is not available right now. Please try again in a few minutes." }
 
 [error]
 not_found = "This does not exist, or you may not see it."
@@ -221,7 +221,7 @@ nav_pulls = "Pull requests"
 to_dashboard = "Go to the dashboard"
 
 [setup]
-title = "Set up rgit-cove"
+title = "Set up ferabido-cove"
 intro = "This instance has no administrator yet. Enter the setup token printed when the server started, then create the first administrator account."
 token = "Setup token"
 token_hint = "Shown in the server's start banner. It is valid until the server stops."

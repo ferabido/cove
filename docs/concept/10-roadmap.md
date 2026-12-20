@@ -13,11 +13,11 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 |---|---|---:|---:|---:|---:|---:|
 | **Phase 1: headless forge, MCP first** | The services and their first interface. At the end the forge is complete for teams and operable by agents and from the command line, without any web page besides sign-in and consent. | | | | | |
 | [M00 Foundation](#m00) | The workspace builds, the CI workflow runs the complete suite on the milestone pull request, and a server started with no configuration on an empty data directory answers /healthz. | 11 | 3 | 6 | 2 |  |
-| [M01 rgit library I: in-process serving](#m01) | In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green. | 6 |  | 2 | 4 |  |
+| [M01 ferabido library I: in-process serving](#m01) | In the ferabido repository: fetch and push are served by library calls on one shared Repository handle without any child process; ferabido's own suite and its conformance gate stay green. | 6 |  | 2 | 4 |  |
 | [M02 Service layer, accounts, tokens and repositories](#m02) | The service conventions exist and are enforced by a test; an administrator is created from the command line and holds a scoped access token; repositories are created, listed and deleted through the service with access checks; no interface crate contains business rules. | 10 | 1 | 8 | 1 |  |
-| [M03 Git over HTTP](#m03) | A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process. | 5 |  | 3 | 2 |  |
+| [M03 Git over HTTP](#m03) | A repository created through the service is pushed to and cloned over HTTP with git and ferabido clients, authenticated by token; the host has no git installed and the server starts no child process. | 5 |  | 3 | 2 |  |
 | [M04 MCP server foundation](#m04) | An MCP client (Claude Code, the MCP inspector) connects over streamable HTTP or stdio with a token, chooses toolsets and manages users and repositories; every tool has a schema, a test and a generated reference entry. | 9 | 2 | 5 | 2 |  |
-| [M05 rgit library II: forge primitives](#m05) | In the rgit repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls. | 7 | 1 | 4 | 2 |  |
+| [M05 ferabido library II: forge primitives](#m05) | In the ferabido repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls. | 7 | 1 | 4 | 2 |  |
 | [M06 MCP: reading code](#m06) | An agent explores a large repository through MCP alone (directories, files, history, diffs, blame, comparison, search) within the service budgets and with results sized for a model's context. | 9 | 1 | 4 | 4 |  |
 | [M07 MCP: writing code](#m07) | An agent creates branches and tags and commits multi-file changes or patches through MCP without cloning; the resulting objects equal what git produces. | 5 |  | 4 | 1 |  |
 | [M08 SSH](#m08) | Users register SSH keys and clone, fetch and push through the built-in SSH server with OpenSSH clients. | 6 | 2 | 3 | 1 |  |
@@ -68,8 +68,8 @@ is pushed as one pull request and the complete suite runs in CI ([09](09-testing
 
 ## Order of work
 
-- One milestone at a time, in the order of the table. The two milestones in the rgit repository (M01, M05)
-  may be worked on while the neighbouring rgit-cove milestone is in progress, because they live in
+- One milestone at a time, in the order of the table. The two milestones in the ferabido repository (M01, M05)
+  may be worked on while the neighbouring ferabido-cove milestone is in progress, because they live in
   another repository; each is still delivered and tested as a whole.
 - Inside a milestone the issues are worked in dependency order (column "After"); independent issues may
   be given to parallel agents that commit locally. Nothing is pushed before the milestone is complete.
@@ -89,7 +89,7 @@ The workspace builds, the CI workflow runs the complete suite on the milestone p
 | #26 | E01.2 | CI workflow for milestone pull requests | M | E01 | #25 |
 | #27 | E01.3 | License, provenance and third-party notices | S | E01 |  |
 | #28 | E01.4 | Owner decisions | S | E01 |  |
-| #29 | E01.5 | rgit as a dependency | M | E01 | #25 |
+| #29 | E01.5 | ferabido as a dependency | M | E01 | #25 |
 | #30 | E01.6 | Configuration | M | E01 | #25 |
 | #31 | E01.7 | Data directory, instance lock and secrets | M | E01 | #30 |
 | #32 | E01.8 | Database layer and migrations | L | E01 | #31 |
@@ -98,9 +98,9 @@ The workspace builds, the CI workflow runs the complete suite on the milestone p
 | #35 | E24.2 | Developer documentation and working rules | S | E24 | #25 |
 
 <a id="m01"></a>
-### M01 rgit library I: in-process serving
+### M01 ferabido library I: in-process serving
 
-In the rgit repository: fetch and push are served by library calls on one shared Repository handle without any child process; rgit's own suite and its conformance gate stay green.
+In the ferabido repository: fetch and push are served by library calls on one shared Repository handle without any child process; ferabido's own suite and its conformance gate stay green.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
@@ -132,7 +132,7 @@ The service conventions exist and are enforced by a test; an administrator is cr
 <a id="m03"></a>
 ### M03 Git over HTTP
 
-A repository created through the service is pushed to and cloned over HTTP with git and rgit clients, authenticated by token; the host has no git installed and the server starts no child process.
+A repository created through the service is pushed to and cloned over HTTP with git and ferabido clients, authenticated by token; the host has no git installed and the server starts no child process.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
@@ -160,9 +160,9 @@ An MCP client (Claude Code, the MCP inspector) connects over streamable HTTP or 
 | #65 | E03.10 | Tool design guide | S | E03 | #58 |
 
 <a id="m05"></a>
-### M05 rgit library II: forge primitives
+### M05 ferabido library II: forge primitives
 
-In the rgit repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls.
+In the ferabido repository: commits are created in bare repositories from an edited tree; last commit per path, archives, commit counts, signed payloads, in-memory picks and patch application are library calls.
 
 | # | Key | Issue | Size | Epic | After |
 |---:|---|---|---|---|---|
@@ -816,11 +816,11 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | # | Epic | Area | Issues | Milestones | Goal |
 |---:|---|---|---:|---|---|
 | #1 | E01: Project foundation | infra | 11 | M00–M26 | A workspace, a delivery pipeline and the runtime core (configuration, data directory, database, HTTP server, events, jobs) that every later issue builds on. |
-| #2 | E02: rgit library prerequisites | rgit-lib | 15 | M01–M42 | Everything the forge needs from git is a call into the rgit library on a shared `Repository` handle. Today rgit's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the rgit repository under rgit's rules (clean room, its own conformance gate); each one is tracked here because a milestone of rgit-cove waits for it. |
+| #2 | E02: ferabido library prerequisites | ferabido-lib | 15 | M01–M42 | Everything the forge needs from git is a call into the ferabido library on a shared `Repository` handle. Today ferabido's server side follows git's process model: upload-pack starts `pack-objects`, receive-pack starts `index-pack`, `unpack-objects` and `rev-list`, and the only receive-pack backend lives in the command line crate. These issues are carried out in the ferabido repository under ferabido's rules (clean room, its own conformance gate); each one is tracked here because a milestone of ferabido-cove waits for it. |
 | #3 | E03: Service layer and MCP server | mcp | 21 | M02–M49 | Functions and interfaces are decoupled. Every capability of the forge is a service function with permission checks and tests, and the Model Context Protocol server is the first and most complete interface to those functions: an extensive, well-designed tool set that lets an agent operate the whole forge. |
 | #4 | E04: Accounts and authentication | auth | 17 | M02–M39 | People and agents identify themselves to MCP, to git, to the web UI and to the API in every way a self-hosted forge needs, with safe defaults. |
 | #5 | E05: Repositories, permissions, organizations, forks | repo | 22 | M02–M25 | Repositories belong to users and organizations, are stored so that renames and transfers are cheap, and every access goes through one permission model. |
-| #6 | E06: Git transport | git | 13 | M02–M48 | git and rgit clients talk to the server over smart HTTP and SSH, served in-process by the rgit library, with the forge's rules applied as in-process hooks. |
+| #6 | E06: Git transport | git | 13 | M02–M48 | git and ferabido clients talk to the server over smart HTTP and SSH, served in-process by the ferabido library, with the forge's rules applied as in-process hooks. |
 | #7 | E07: Code: reading, writing, browsing | code | 30 | M06–M30 | Reading and changing code is the fastest part of the product. The services return structured, bounded data (trees, files, history, diffs, blame, search) and create commits without a work tree; MCP exposes them first, the web pages render them second. |
 | #8 | E08: Web UI and design system | ui | 11 | M19–M49 | A modern, calm and fast interface as the second interface over the services: rendered on the server, enhanced with small scripts, themeable, translated, usable by keyboard and on small screens, with no frontend build step and no business logic of its own. |
 | #9 | E09: REST API | api | 17 | M27–M48 | A REST API under `/api/v1` as the third interface over the services, compatible with Gitea's for every operation it implements, so existing clients, CI servers and tools work unchanged. |
@@ -832,7 +832,7 @@ Security review, fuzzing, performance gate against Gitea, accessibility, transla
 | #15 | E15: Releases, attachments, archives | content | 6 | M29 | Files that are not source code have a place: release assets, attachments and source archives. |
 | #16 | E16: Search | search | 3 | M32 | Finding repositories, people, issues and code is instant for people and for agents. |
 | #17 | E17: Wiki, activity and social | community | 11 | M34–M48 | The parts around the code that make a forge a place to work: documentation, activity and discovery. |
-| #18 | E18: Mirrors, import and migration | migrate | 10 | M36–M37 | Moving to rgit-cove is easy: single repositories, whole projects with their history of issues and reviews, and complete Gitea instances. |
+| #18 | E18: Mirrors, import and migration | migrate | 10 | M36–M37 | Moving to ferabido-cove is easy: single repositories, whole projects with their history of issues and reviews, and complete Gitea instances. |
 | #19 | E19: Git LFS | lfs | 6 | M38 | Large files work as they do on Gitea. |
 | #20 | E20: Security and signing | security | 9 | M31–M49 | The server is safe by default, including against the risks that come with an agent interface, and proves the origin of commits. |
 | #21 | E21: Projects | projects | 4 | M41 | Lightweight planning boards on top of issues. |

@@ -68,7 +68,7 @@ and reactions do not.
    are stored. The mail agent reads the event data from the `Fanout`, loads what it needs (issue, comment,
    recipients' addresses and preferences) through the services and sends. Entries are created before sinks
    run, so a sink never mails about something the inbox does not have.
-6. Wiring: `rgit-cove/src/app.rs` makes a `Notifier`, registers it on the bus (`event_bus`) and binds it to
+6. Wiring: `ferabido-cove/src/app.rs` makes a `Notifier`, registers it on the bus (`event_bus`) and binds it to
    the context after `Ctx` is built (the context owns the bus, so the notifier holds it weakly,
    `Ctx::downgrade`). Tests: `Fixture::with_notifications()` and `settle()` (`wait_idle`).
 

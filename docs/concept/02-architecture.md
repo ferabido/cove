@@ -3,10 +3,10 @@
 ## Layers
 
 ```
-            MCP clients        browsers          REST clients, CI        git and rgit clients
+            MCP clients        browsers          REST clients, CI        git and ferabido clients
                  │                 │                    │                        │
            ┌─────▼─────┐     ┌─────▼─────┐        ┌─────▼─────┐          ┌───────▼────────┐
-interfaces │ cove-mcp  │     │ cove-web  │        │ cove-api  │          │ cove-transport │  + CLI (rgit-cove)
+interfaces │ cove-mcp  │     │ cove-web  │        │ cove-api  │          │ cove-transport │  + CLI (ferabido-cove)
            │ tools,    │     │ pages,    │        │ /api/v1   │          │ smart HTTP,    │
            │ resources │     │ templates │        │ (Gitea)   │          │ SSH, LFS       │
            └─────┬─────┘     └─────┬─────┘        └─────┬─────┘          └───────┬────────┘
@@ -18,22 +18,22 @@ functions            ┌─────────────────┐  
               ┌───────────────┼───────────────┐
 foundations ┌─▼──────────┐ ┌──▼───────┐ ┌─────▼─────┐
             │ cove-store │ │ cove-git │ │ cove-jobs │
-            │ SQLite     │ │ rgit lib │ │ queue     │
+            │ SQLite     │ │ ferabido lib │ │ queue     │
             └────────────┘ └──────────┘ └───────────┘
 ```
 
 Dependencies point downwards only. The rule that keeps functions and interfaces apart
 ([ADR 0003](../adr/0003-functions-first-mcp-first.md)) is enforced by a test: an interface crate depends on
-`cove-core` and on nothing below it, and contains no SQL and no rgit call.
+`cove-core` and on nothing below it, and contains no SQL and no ferabido call.
 
 ## Crates
 
 | Crate | Content | Added in |
 |---|---|---|
-| `rgit-cove` | The binary: command line (clap), wiring, `admin`, `backup`, `doctor`, `mcp` subcommands | M00 |
+| `ferabido-cove` | The binary: command line (clap), wiring, `admin`, `backup`, `doctor`, `mcp` subcommands | M00 |
 | `cove-core` | Services: commands and queries per domain, `Actor`, permission model, typed errors, events | M00, M02 |
 | `cove-store` | Database access (sqlx, SQLite), migrations, typed ids | M00 |
-| `cove-git` | The only crate that depends on rgit: executor, repository cache, forge-level git operations | M00, M03 |
+| `cove-git` | The only crate that depends on ferabido: executor, repository cache, forge-level git operations | M00, M03 |
 | `cove-jobs` | Persistent job queue, workers, scheduler | M00, M06 |
 | `cove-transport` | Smart HTTP, built-in SSH server, later LFS | M03, M08 |
 | `cove-mcp` | MCP server: transports, authorization, tool framework, toolsets, resources, prompts | M04 |
@@ -68,9 +68,9 @@ and scopes, permission helpers, errors, pagination, events) are in [docs/dev/ser
 
 ## Sync library in an async server
 
-rgit is synchronous and its `Repository` handle is `Send + Sync`. `cove-git` bridges:
+ferabido is synchronous and its `Repository` handle is `Send + Sync`. `cove-git` bridges:
 
-- Short reads run on a bounded blocking pool behind a semaphore, with a deadline that triggers `rgit::Cancel`.
+- Short reads run on a bounded blocking pool behind a semaphore, with a deadline that triggers `ferabido::Cancel`.
 - Streaming operations (upload-pack, receive-pack, archives, large blobs) run on a dedicated blocking thread
   with a synchronous bridge around the request body and a bounded channel for the response, so a slow
   client applies back-pressure and a disconnected client cancels the work.
@@ -119,7 +119,7 @@ M49.
 | Directory listing, file content, commit, log page | under 10 ms |
 | Diff of a typical commit, blame of a 1,000-line file | under 30 ms |
 | Web page on top of a service | service time plus 3 ms |
-| Clone and fetch throughput | not slower than rgit's command line |
+| Clone and fetch throughput | not slower than ferabido's command line |
 | Start to ready | under 100 ms |
 | Idle memory | under 50 MB |
 | Default MCP tool list | under 40,000 tokens (instance, repositories, code, pulls; E03.21) |

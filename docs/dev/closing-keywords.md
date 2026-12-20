@@ -9,7 +9,7 @@ A push can close issues and add entries to their timelines. Code: `crates/cove-c
    calls `issues::on_commit_push`, which queues the job `issues.commit_refs` (`issues::COMMIT_REFS_JOB`)
    when the push changed a branch (tags and deletions queue nothing). The job is unique per push (repository
    plus the reference changes), so delivering the event twice queues it once. Nothing runs in the push request.
-2. The handler (`issues::run_commit_refs_job`, registered in `rgit_cove::jobs::registry`) lists the **new
+2. The handler (`issues::run_commit_refs_job`, registered in `ferabido_cove::jobs::registry`) lists the **new
    commits** of every pushed branch: for an updated branch `old..new`; for a new branch what the default
    branch does not have (on the default branch itself: everything). Default branch first, oldest commit
    first, each commit once even when several branches carry it.

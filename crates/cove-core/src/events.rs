@@ -4,7 +4,7 @@
 //! only after the transaction has committed. A rolled-back or dropped unit of work discards them. There is
 //! no external broker.
 //!
-//! Subscribers register once, at start, on an [`EventBusBuilder`] (the wiring in `rgit-cove`'s `app.rs`),
+//! Subscribers register once, at start, on an [`EventBusBuilder`] (the wiring in `ferabido-cove`'s `app.rs`),
 //! and each chooses how it runs:
 //!
 //! | Delivery | Registered with | Runs | For |

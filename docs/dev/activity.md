@@ -69,7 +69,7 @@ as the feeds apply, so private repositories and private activity are not counted
   code unit.
 - MCP tool `get_repository_insights` (toolset `social`); web page `/{owner}/{repo}/insights` with SVG charts
   and the lane graph.
-- No rgit gap: the log and diff totals of the library are enough.
+- No ferabido gap: the log and diff totals of the library are enough.
 
 ## Feeds (E17.9)
 

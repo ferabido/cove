@@ -1,4 +1,4 @@
-// A smoke test of the Gitea Go SDK against rgit-cove (E09.5): the calls the SDK makes for the operations
+// A smoke test of the Gitea Go SDK against ferabido-cove (E09.5): the calls the SDK makes for the operations
 // the API implements. Usage: api-sdk URL TOKEN. Exits non-zero on the first failure.
 package main
 

@@ -11,11 +11,11 @@ publish.workspace = true
 workspace = true
 
 # The test harness: starts the server inside the test process (docs/dev/testing.md).
-# It must not depend on rgit directly (tests/architecture.rs); `cove-git` is the way to the library.
+# It must not depend on ferabido directly (tests/architecture.rs); `cove-git` is the way to the library.
 [dependencies]
 base64ct.workspace = true
 ring = { workspace = true, features = ["alloc"] }
-rgit-cove.workspace = true
+ferabido-cove.workspace = true
 cove-core.workspace = true
 cove-store.workspace = true
 cove-git.workspace = true

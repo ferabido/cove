@@ -1,5 +1,5 @@
 //! A server inside the test process: a temporary data directory, a random port, the real wiring of the
-//! binary ([`rgit_cove::Instance`]).
+//! binary ([`ferabido_cove::Instance`]).
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -12,8 +12,8 @@ use cove_core::events::Envelope;
 use cove_core::oauth::ClientMetadataFetcher;
 use cove_store::Store;
 use cove_transport::ssh::{SshAuthenticator, SshExecHandler};
-use rgit_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings, SshSettings};
-use rgit_cove::{EventObserver, Instance, StartError, StartOptions};
+use ferabido_cove::config::{HttpSettings, LogFormat, LogSettings, RateLimitSettings, Settings, SshSettings};
+use ferabido_cove::{EventObserver, Instance, StartError, StartOptions};
 use tempfile::TempDir;
 
 use crate::http::TestClient;
@@ -311,7 +311,7 @@ fn init_logging() {
             format: LogFormat::Text,
             level,
         };
-        if let Err(e) = rgit_cove::logging::init(&settings) {
+        if let Err(e) = ferabido_cove::logging::init(&settings) {
             panic!("{LOG_VAR}: {e}");
         }
     }

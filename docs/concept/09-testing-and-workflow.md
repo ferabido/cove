@@ -30,8 +30,8 @@ Set by the owner ([ADR 0006](../adr/0006-delivery-and-test-policy.md)):
 - A red run is fixed completely before the next push. No push "to see if it helps".
 - Parallel agents work inside the current milestone in local worktrees and commit locally; the lead
   integrates their commits into the milestone branch. Agents do not push and do not start CI.
-- The two milestones in the rgit repository (M01, M05) follow rgit's own rules there. Here they are
-  accepted when rgit's main contains the work and this repository pins that revision.
+- The two milestones in the ferabido repository (M01, M05) follow ferabido's own rules there. Here they are
+  accepted when ferabido's main contains the work and this repository pins that revision.
 
 ## What "targeted" means
 
@@ -54,7 +54,7 @@ They exist for CI. Benchmarks are the opposite: they run on the workstation and 
 | Service | Commands and queries against a temporary database and temporary repositories, including permission tables | targeted locally, all in CI |
 | Interface | Through the harness: MCP client, HTTP client, HTML assertions; the server runs inside the test process | targeted locally, all in CI |
 | Differential | Objects created by the server compared with what git creates (ids of trees, commits, merges, archives) | CI |
-| Client matrices | git and rgit clients over HTTP and SSH; git-lfs; package clients | CI |
+| Client matrices | git and ferabido clients over HTTP and SSH; git-lfs; package clients | CI |
 | Contracts | MCP schema snapshots and inspector checks; Gitea's OpenAPI document; recorded webhook payloads | CI |
 | Budgets | Time, query count, result size of services, tools and pages | CI on the medium reference repository, locally on the large one when asked |
 | Scenarios | Whole workflows through MCP alone (M17) | CI |
@@ -64,7 +64,7 @@ They exist for CI. Benchmarks are the opposite: they run on the workstation and 
 
 ## Isolation
 
-Tests never touch the machine: a temporary data directory, random ports, and for every git or rgit client
+Tests never touch the machine: a temporary data directory, random ports, and for every git or ferabido client
 process an isolated `HOME` and `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL` pointing
 into the temporary directory. No test writes the user's git configuration. The harness provides this; tests
 do not start clients any other way.

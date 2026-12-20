@@ -48,7 +48,7 @@ const GITEA_RESERVED_NAMES: &[&str] = &[
     "gitea-actions",
 ];
 
-/// Names rgit-cove reserves in addition, for its own top-level routes (not from Gitea). Like Gitea, `admin`
+/// Names ferabido-cove reserves in addition, for its own top-level routes (not from Gitea). Like Gitea, `admin`
 /// is not reserved: administration lives under `/-/admin`.
 const COVE_RESERVED_NAMES: &[&str] = &["healthz", "mcp"];
 

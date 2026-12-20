@@ -1,6 +1,6 @@
 [package]
 name = "cove-api"
-description = "The REST API of rgit-cove (Gitea's /api/v1): a thin adapter over the services"
+description = "The REST API of ferabido-cove (Gitea's /api/v1): a thin adapter over the services"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
