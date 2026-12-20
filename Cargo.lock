@@ -797,12 +797,12 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "cove-test",
+ "ferabido-ingest",
+ "ferabido-lib",
+ "ferabido-porcelain",
+ "ferabido-server",
  "flate2",
  "futures-core",
- "rgit-ingest",
- "rgit-lib",
- "rgit-porcelain",
- "rgit-server",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1560,6 +1560,108 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferabido-apply"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-diff",
+]
+
+[[package]]
+name = "ferabido-archive"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "crc32fast",
+ "ferabido-attr",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pathspec",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "flate2",
+]
+
+[[package]]
+name = "ferabido-attr"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pathspec",
+ "libc",
+]
+
+[[package]]
+name = "ferabido-bstr"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+
+[[package]]
+name = "ferabido-bundle"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-config",
+ "ferabido-hash",
+]
+
+[[package]]
+name = "ferabido-commit"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-object",
+ "ferabido-odb",
+]
+
+[[package]]
+name = "ferabido-commitgraph"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-progress",
+ "ferabido-trace",
+ "memmap2",
+]
+
+[[package]]
+name = "ferabido-config"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-bstr",
+ "ferabido-fs",
+ "regex",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-convert"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "encoding_rs",
+ "ferabido-attr",
+ "ferabido-protocol",
+ "ferabido-trace",
+ "ferabido-transport",
+ "libc",
+]
+
+[[package]]
 name = "ferabido-cove"
 version = "0.1.0"
 dependencies = [
@@ -1605,6 +1707,564 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+]
+
+[[package]]
+name = "ferabido-date"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "jiff 0.2.46",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-diff"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-hash",
+ "flate2",
+ "memchr",
+ "regex",
+ "regex-automata",
+]
+
+[[package]]
+name = "ferabido-fetch"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-bstr",
+ "ferabido-bundle",
+ "ferabido-commitgraph",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-http",
+ "ferabido-ident",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pack",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-refs",
+ "ferabido-remote",
+ "ferabido-repo",
+ "ferabido-submodule",
+ "ferabido-trace",
+ "ferabido-transport",
+ "flate2",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-fs"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "libc",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-hash"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "sha1 0.10.7",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-hook"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-bstr",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-ident",
+ "ferabido-messages",
+ "ferabido-trace",
+ "libc",
+]
+
+[[package]]
+name = "ferabido-http"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-config",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-remote",
+ "ferabido-trace",
+ "ferabido-transport",
+ "flate2",
+ "libc",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-ident"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-config",
+ "ferabido-date",
+ "ferabido-fs",
+ "ferabido-messages",
+ "jiff 0.2.46",
+ "rustix",
+]
+
+[[package]]
+name = "ferabido-index"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-trace",
+ "memmap2",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-ingest"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pack",
+ "ferabido-progress",
+ "ferabido-revwalk",
+ "ferabido-submodule",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-lib"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-apply",
+ "ferabido-archive",
+ "ferabido-attr",
+ "ferabido-bstr",
+ "ferabido-commit",
+ "ferabido-commitgraph",
+ "ferabido-config",
+ "ferabido-convert",
+ "ferabido-date",
+ "ferabido-diff",
+ "ferabido-fetch",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-hook",
+ "ferabido-ident",
+ "ferabido-index",
+ "ferabido-ingest",
+ "ferabido-merge",
+ "ferabido-messages",
+ "ferabido-notes",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pack",
+ "ferabido-pathspec",
+ "ferabido-porcelain",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-refs",
+ "ferabido-remote",
+ "ferabido-repo",
+ "ferabido-rerere",
+ "ferabido-revwalk",
+ "ferabido-server",
+ "ferabido-submodule",
+ "ferabido-trailer",
+ "ferabido-transport",
+ "ferabido-unpack",
+ "ferabido-worktree",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-mail"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "unicode-width",
+]
+
+[[package]]
+name = "ferabido-mailinfo"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "encoding_rs",
+]
+
+[[package]]
+name = "ferabido-merge"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-diff",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-trace",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-messages"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-config",
+ "ferabido-fs",
+ "libc",
+ "unicode-width",
+]
+
+[[package]]
+name = "ferabido-notes"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-odb",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-object"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-hash",
+ "memchr",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-odb"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "crc32fast",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-pack",
+ "ferabido-repo",
+ "flate2",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-pack"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "crc32fast",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-progress",
+ "flate2",
+ "memmap2",
+]
+
+[[package]]
+name = "ferabido-pathspec"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-bstr",
+ "ferabido-fs",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-pcre2"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "pcre2-sys",
+]
+
+[[package]]
+name = "ferabido-porcelain"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "fancy-regex",
+ "ferabido-apply",
+ "ferabido-attr",
+ "ferabido-bstr",
+ "ferabido-bundle",
+ "ferabido-commit",
+ "ferabido-commitgraph",
+ "ferabido-config",
+ "ferabido-convert",
+ "ferabido-date",
+ "ferabido-diff",
+ "ferabido-fetch",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-http",
+ "ferabido-ident",
+ "ferabido-index",
+ "ferabido-mail",
+ "ferabido-mailinfo",
+ "ferabido-merge",
+ "ferabido-messages",
+ "ferabido-notes",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pack",
+ "ferabido-pathspec",
+ "ferabido-pcre2",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-refs",
+ "ferabido-remote",
+ "ferabido-repo",
+ "ferabido-rerere",
+ "ferabido-revwalk",
+ "ferabido-server",
+ "ferabido-submodule",
+ "ferabido-trace",
+ "ferabido-trailer",
+ "ferabido-transport",
+ "ferabido-unpack",
+ "ferabido-worktree",
+ "memchr",
+ "regex",
+ "regex-automata",
+ "unicode-width",
+]
+
+[[package]]
+name = "ferabido-progress"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-trace",
+]
+
+[[package]]
+name = "ferabido-protocol"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-bstr",
+ "ferabido-hash",
+ "ferabido-progress",
+ "ferabido-trace",
+ "ferabido-version",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-refs"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "crc32fast",
+ "ferabido-bstr",
+ "ferabido-date",
+ "ferabido-fs",
+ "ferabido-hash",
+ "flate2",
+ "memchr",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-remote"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-config",
+ "ferabido-hash",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-repo"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-bstr",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-refs",
+ "ferabido-trace",
+ "rustix",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-rerere"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-diff",
+ "ferabido-fs",
+ "ferabido-hash",
+]
+
+[[package]]
+name = "ferabido-revwalk"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-bstr",
+ "ferabido-date",
+ "ferabido-hash",
+ "ferabido-object",
+ "ferabido-pack",
+ "ferabido-refs",
+ "memchr",
+ "regex",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-server"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-attr",
+ "ferabido-bstr",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-ingest",
+ "ferabido-messages",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-pack",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-refs",
+ "ferabido-trace",
+ "flate2",
+ "regex",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-submodule"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-object",
+ "ferabido-pathspec",
+]
+
+[[package]]
+name = "ferabido-trace"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "jiff 0.2.46",
+ "libc",
+]
+
+[[package]]
+name = "ferabido-trailer"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-config",
+ "ferabido-fs",
+]
+
+[[package]]
+name = "ferabido-transport"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "bstr",
+ "ferabido-bstr",
+ "ferabido-config",
+ "ferabido-fs",
+ "ferabido-progress",
+ "ferabido-protocol",
+ "ferabido-trace",
+ "libc",
+ "rustix",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-unpack"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-object",
+ "ferabido-odb",
+ "ferabido-progress",
+ "ferabido-trace",
+ "ferabido-worktree",
+ "thiserror",
+]
+
+[[package]]
+name = "ferabido-version"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "rustix",
+]
+
+[[package]]
+name = "ferabido-worktree"
+version = "0.1.0"
+source = "git+https://github.com/ferabido/ferabido?rev=8258cf5770ed19953a555bd04a377ba9f8cb0b63#8258cf5770ed19953a555bd04a377ba9f8cb0b63"
+dependencies = [
+ "ferabido-fs",
+ "ferabido-hash",
+ "ferabido-index",
+ "ferabido-pathspec",
+ "libc",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -3660,666 +4320,6 @@ checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
 dependencies = [
  "crypto-bigint",
  "hmac",
-]
-
-[[package]]
-name = "rgit-apply"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-diff",
-]
-
-[[package]]
-name = "rgit-archive"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "crc32fast",
- "flate2",
- "rgit-attr",
- "rgit-hash",
- "rgit-index",
- "rgit-object",
- "rgit-odb",
- "rgit-pathspec",
- "rgit-progress",
- "rgit-protocol",
-]
-
-[[package]]
-name = "rgit-attr"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "libc",
- "rgit-fs",
- "rgit-hash",
- "rgit-index",
- "rgit-object",
- "rgit-odb",
- "rgit-pathspec",
-]
-
-[[package]]
-name = "rgit-bstr"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-
-[[package]]
-name = "rgit-bundle"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-config",
- "rgit-hash",
-]
-
-[[package]]
-name = "rgit-commit"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-hash",
- "rgit-index",
- "rgit-object",
- "rgit-odb",
-]
-
-[[package]]
-name = "rgit-commitgraph"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "memmap2",
- "rgit-fs",
- "rgit-hash",
- "rgit-object",
- "rgit-progress",
- "rgit-trace",
-]
-
-[[package]]
-name = "rgit-config"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "regex",
- "rgit-bstr",
- "rgit-fs",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-convert"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "encoding_rs",
- "libc",
- "rgit-attr",
- "rgit-protocol",
- "rgit-trace",
- "rgit-transport",
-]
-
-[[package]]
-name = "rgit-date"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "jiff 0.2.46",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-diff"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "flate2",
- "memchr",
- "regex",
- "regex-automata",
- "rgit-hash",
-]
-
-[[package]]
-name = "rgit-fetch"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "flate2",
- "rgit-bstr",
- "rgit-bundle",
- "rgit-commitgraph",
- "rgit-config",
- "rgit-fs",
- "rgit-hash",
- "rgit-http",
- "rgit-ident",
- "rgit-object",
- "rgit-odb",
- "rgit-pack",
- "rgit-progress",
- "rgit-protocol",
- "rgit-refs",
- "rgit-remote",
- "rgit-repo",
- "rgit-submodule",
- "rgit-trace",
- "rgit-transport",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-fs"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "libc",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-hash"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "sha1 0.10.7",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-hook"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "libc",
- "rgit-bstr",
- "rgit-config",
- "rgit-fs",
- "rgit-ident",
- "rgit-messages",
- "rgit-trace",
-]
-
-[[package]]
-name = "rgit-http"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "flate2",
- "libc",
- "rgit-config",
- "rgit-progress",
- "rgit-protocol",
- "rgit-remote",
- "rgit-trace",
- "rgit-transport",
- "rustls",
- "rustls-native-certs",
- "rustls-pki-types",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-ident"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "jiff 0.2.46",
- "rgit-config",
- "rgit-date",
- "rgit-fs",
- "rgit-messages",
- "rustix",
-]
-
-[[package]]
-name = "rgit-index"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "memmap2",
- "rgit-fs",
- "rgit-hash",
- "rgit-trace",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-ingest"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-config",
- "rgit-fs",
- "rgit-hash",
- "rgit-object",
- "rgit-odb",
- "rgit-pack",
- "rgit-progress",
- "rgit-revwalk",
- "rgit-submodule",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-lib"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "rgit-apply",
- "rgit-archive",
- "rgit-attr",
- "rgit-bstr",
- "rgit-commit",
- "rgit-commitgraph",
- "rgit-config",
- "rgit-convert",
- "rgit-date",
- "rgit-diff",
- "rgit-fetch",
- "rgit-fs",
- "rgit-hash",
- "rgit-hook",
- "rgit-ident",
- "rgit-index",
- "rgit-ingest",
- "rgit-merge",
- "rgit-messages",
- "rgit-notes",
- "rgit-object",
- "rgit-odb",
- "rgit-pack",
- "rgit-pathspec",
- "rgit-porcelain",
- "rgit-progress",
- "rgit-protocol",
- "rgit-refs",
- "rgit-remote",
- "rgit-repo",
- "rgit-rerere",
- "rgit-revwalk",
- "rgit-server",
- "rgit-submodule",
- "rgit-trailer",
- "rgit-transport",
- "rgit-unpack",
- "rgit-worktree",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-mail"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "unicode-width",
-]
-
-[[package]]
-name = "rgit-mailinfo"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "encoding_rs",
-]
-
-[[package]]
-name = "rgit-merge"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-diff",
- "rgit-hash",
- "rgit-index",
- "rgit-object",
- "rgit-odb",
- "rgit-trace",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-messages"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "libc",
- "rgit-config",
- "rgit-fs",
- "unicode-width",
-]
-
-[[package]]
-name = "rgit-notes"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-hash",
- "rgit-object",
- "rgit-odb",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-object"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "memchr",
- "rgit-hash",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-odb"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "crc32fast",
- "flate2",
- "rgit-config",
- "rgit-fs",
- "rgit-hash",
- "rgit-object",
- "rgit-pack",
- "rgit-repo",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-pack"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "crc32fast",
- "flate2",
- "memmap2",
- "rgit-fs",
- "rgit-hash",
- "rgit-object",
- "rgit-progress",
-]
-
-[[package]]
-name = "rgit-pathspec"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-bstr",
- "rgit-fs",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-pcre2"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "pcre2-sys",
-]
-
-[[package]]
-name = "rgit-porcelain"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "fancy-regex",
- "memchr",
- "regex",
- "regex-automata",
- "rgit-apply",
- "rgit-attr",
- "rgit-bstr",
- "rgit-bundle",
- "rgit-commit",
- "rgit-commitgraph",
- "rgit-config",
- "rgit-convert",
- "rgit-date",
- "rgit-diff",
- "rgit-fetch",
- "rgit-fs",
- "rgit-hash",
- "rgit-http",
- "rgit-ident",
- "rgit-index",
- "rgit-mail",
- "rgit-mailinfo",
- "rgit-merge",
- "rgit-messages",
- "rgit-notes",
- "rgit-object",
- "rgit-odb",
- "rgit-pack",
- "rgit-pathspec",
- "rgit-pcre2",
- "rgit-progress",
- "rgit-protocol",
- "rgit-refs",
- "rgit-remote",
- "rgit-repo",
- "rgit-rerere",
- "rgit-revwalk",
- "rgit-server",
- "rgit-submodule",
- "rgit-trace",
- "rgit-trailer",
- "rgit-transport",
- "rgit-unpack",
- "rgit-worktree",
- "unicode-width",
-]
-
-[[package]]
-name = "rgit-progress"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-trace",
-]
-
-[[package]]
-name = "rgit-protocol"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-bstr",
- "rgit-hash",
- "rgit-progress",
- "rgit-trace",
- "rgit-version",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-refs"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "crc32fast",
- "flate2",
- "memchr",
- "rgit-bstr",
- "rgit-date",
- "rgit-fs",
- "rgit-hash",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-remote"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "rgit-config",
- "rgit-hash",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-repo"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "rgit-bstr",
- "rgit-config",
- "rgit-fs",
- "rgit-hash",
- "rgit-refs",
- "rgit-trace",
- "rustix",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-rerere"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-diff",
- "rgit-fs",
- "rgit-hash",
-]
-
-[[package]]
-name = "rgit-revwalk"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "memchr",
- "regex",
- "rgit-bstr",
- "rgit-date",
- "rgit-hash",
- "rgit-object",
- "rgit-pack",
- "rgit-refs",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-server"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "flate2",
- "regex",
- "rgit-attr",
- "rgit-bstr",
- "rgit-config",
- "rgit-fs",
- "rgit-hash",
- "rgit-index",
- "rgit-ingest",
- "rgit-messages",
- "rgit-object",
- "rgit-odb",
- "rgit-pack",
- "rgit-progress",
- "rgit-protocol",
- "rgit-refs",
- "rgit-trace",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-submodule"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "rgit-config",
- "rgit-fs",
- "rgit-object",
- "rgit-pathspec",
-]
-
-[[package]]
-name = "rgit-trace"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "jiff 0.2.46",
- "libc",
- "rgit-fs",
-]
-
-[[package]]
-name = "rgit-trailer"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "rgit-config",
- "rgit-fs",
-]
-
-[[package]]
-name = "rgit-transport"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "bstr",
- "libc",
- "rgit-bstr",
- "rgit-config",
- "rgit-fs",
- "rgit-progress",
- "rgit-protocol",
- "rgit-trace",
- "rustix",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-unpack"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rgit-fs",
- "rgit-hash",
- "rgit-index",
- "rgit-object",
- "rgit-odb",
- "rgit-progress",
- "rgit-trace",
- "rgit-worktree",
- "thiserror",
-]
-
-[[package]]
-name = "rgit-version"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "rustix",
-]
-
-[[package]]
-name = "rgit-worktree"
-version = "0.1.0"
-source = "git+https://github.com/ferabido/ferabido?rev=d99fdd905130bca63f839e817c4c845d787e9fc6#d99fdd905130bca63f839e817c4c845d787e9fc6"
-dependencies = [
- "libc",
- "rgit-fs",
- "rgit-hash",
- "rgit-index",
- "rgit-pathspec",
- "unicode-normalization",
 ]
 
 [[package]]

@@ -7,13 +7,13 @@ What the tool surface costs a model's context. Tokens are estimated as a quarter
 ## Tool lists
 
 The default tool list (toolsets `code`, `instance`, `pulls`, `repositories`) is 179886 bytes, about 44972 tokens (budget 45000).
-All 364 tools together are 1189675 bytes, about 297419 tokens.
+All 364 tools together are 1189679 bytes, about 297420 tokens.
 
 | Toolset | Default | Tools | Bytes | Tokens (est.) |
 |---|---|---|---|---|
 | `access` | no | 15 | 49830 | 12458 |
 | `actions` | no | 13 | 39639 | 9910 |
-| `admin` | no | 35 | 84188 | 21047 |
+| `admin` | no | 35 | 84192 | 21048 |
 | `applications` | no | 7 | 18998 | 4750 |
 | `attachments` | no | 2 | 6504 | 1626 |
 | `code` | yes | 11 | 58506 | 14627 |
