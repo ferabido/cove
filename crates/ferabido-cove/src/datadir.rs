@@ -97,8 +97,17 @@ pub struct DataDir {
     root: PathBuf,
     created: bool,
     secret: SecretKey,
-    // Closing the file releases the lock.
-    _lock: File,
+    // Released explicitly on drop (see the Drop impl).
+    lock: File,
+}
+
+impl Drop for DataDir {
+    /// Unlocks before the file closes. A lock taken with `flock` belongs to the open file description, so
+    /// closing our descriptor does not release it while a process forked at that moment (a test spawning a
+    /// git client, before its exec) still holds a copy; unlocking releases it for every copy at once.
+    fn drop(&mut self) {
+        let _ = FileExt::unlock(&self.lock);
+    }
 }
 
 impl DataDir {
@@ -159,7 +168,7 @@ impl DataDir {
             root,
             created,
             secret,
-            _lock: lock,
+            lock,
         })
     }
 
