@@ -31,7 +31,7 @@ docker volume create "$volume" >/dev/null
 docker run -d --name "$name" \
     -p 127.0.0.1::3000 \
     -v "$volume:/data" \
-    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+    --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
     --health-interval 2s --health-timeout 3s --health-retries 5 --health-start-period 2s \
     -e COVE_BASE_URL=http://localhost:3000 \
     -e COVE_BOOTSTRAP_ADMIN_NAME=admin \
@@ -77,6 +77,16 @@ items = result["structuredContent"]["items"]
 assert any(u["name"] == "admin" for u in items), items
 print("list_users ok: the administrator exists and the token works")
 PY
+
+echo "== /tmp in the image is writable for everyone (SQLite's temporary files without a tmpfs)"
+mode="$(docker export "$name" | tar -tvf - | awk '$NF == "tmp/" {print $1}')"
+[ "$mode" = drwxrwxrwt ] || { echo "/tmp in the image is $mode" >&2; exit 1; }
+
+echo "== a repository can be created and deleted (SQLite needs its temporary directory)"
+auth="Authorization: token $(cat "$work/token")"
+curl -fsS -o /dev/null -X POST -H "$auth" -H "Content-Type: application/json" \
+    -d '{"name":"container-check"}' "http://127.0.0.1:$port/api/v1/user/repos"
+curl -fsS -o /dev/null -X DELETE -H "$auth" "http://127.0.0.1:$port/api/v1/repos/admin/container-check"
 
 echo "== restart keeps the data"
 docker restart "$name" >/dev/null
