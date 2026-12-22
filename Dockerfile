@@ -21,13 +21,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM alpine:3.22 AS prepare
 RUN apk add --no-cache ca-certificates \
     && install -d -o 65532 -g 65532 -m 0700 /out/data \
-    && install -d -m 1777 /out/tmp
+    && install -d -m 1777 /out/root/tmp
 RUN install -D /etc/ssl/certs/ca-certificates.crt /out/etc/ssl/certs/ca-certificates.crt
 
 FROM scratch
 COPY --from=prepare /out/etc /etc
 COPY --from=prepare --chown=65532:65532 /out/data /data
-COPY --from=prepare /out/tmp /tmp
+# Copying the parent keeps the mode of tmp (1777); `COPY /out/tmp /tmp` would copy only its contents and
+# leave /tmp root-owned 0755, where SQLite finds no temporary directory (deleting a repository fails).
+COPY --from=prepare /out/root/ /
 COPY --from=build /ferabido-cove /ferabido-cove
 
 # Everything the instance owns is in /data. The listen addresses are the container's: publish the ports.

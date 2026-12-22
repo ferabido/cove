@@ -32,7 +32,7 @@ services:
       # COVE_HTTP_TRUSTED_PROXIES: 172.16.0.0/12
     read_only: true # the image writes to /data and /tmp only
     tmpfs:
-      - /tmp
+      - /tmp:mode=1777 # without the mode the tmpfs is root-owned 0755 and SQLite has no temporary directory
     cap_drop:
       - ALL
     security_opt:
