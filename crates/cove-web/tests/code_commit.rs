@@ -309,18 +309,27 @@ async fn private_repositories_stay_private_and_unchanged_pages_answer_304() {
     );
     let first = anonymous.get(&format!("/alice/site/commit/{}", w.second)).await;
     first.assert_status(200);
-    let tag = first.header("etag").expect("an ETag").to_owned();
+    let mut tag = first.header("etag").expect("an ETag").to_owned();
     let path = format!("/alice/site/commit/{}", w.second);
-    let again = anonymous
-        .send(
-            anonymous
-                .reqwest()
-                .get(anonymous.url(&path))
-                .header("if-none-match", &tag),
-        )
-        .await;
-    again.assert_status(304);
-    assert!(again.body().is_empty());
+    // The language statistics (a job after the push) and the ten-minute bucket are part of the tag, so it may
+    // turn between two requests; once each at most.
+    for _ in 0..3 {
+        let again = anonymous
+            .send(
+                anonymous
+                    .reqwest()
+                    .get(anonymous.url(&path))
+                    .header("if-none-match", &tag),
+            )
+            .await;
+        if again.status() == 304 {
+            assert!(again.body().is_empty());
+            return;
+        }
+        again.assert_status(200);
+        tag = again.header("etag").expect("an ETag").to_owned();
+    }
+    panic!("no 304 for the current ETag");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

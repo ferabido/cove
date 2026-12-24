@@ -181,16 +181,25 @@ async fn unknown_names_private_repositories_and_the_conditional_request() {
     }
     let path = "/alice/site/compare/main...feature/x/y";
     let first = client.get(path).await;
-    let tag = first.header("etag").expect("an ETag").to_owned();
-    let again = client
-        .send(
-            client
-                .reqwest()
-                .get(client.url(path))
-                .header("if-none-match", &tag),
-        )
-        .await;
-    again.assert_status(304);
+    let mut tag = first.header("etag").expect("an ETag").to_owned();
+    // The language statistics (a job after the push) and the ten-minute bucket are part of the tag, so it may
+    // turn between two requests; once each at most.
+    for _ in 0..3 {
+        let again = client
+            .send(
+                client
+                    .reqwest()
+                    .get(client.url(path))
+                    .header("if-none-match", &tag),
+            )
+            .await;
+        if again.status() == 304 {
+            return;
+        }
+        again.assert_status(200);
+        tag = again.header("etag").expect("an ETag").to_owned();
+    }
+    panic!("no 304 for the current ETag");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
