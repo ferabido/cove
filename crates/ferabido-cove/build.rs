@@ -1,4 +1,4 @@
-//! Puts the commit of this repository and the pinned ferabido revision into the binary for `--version`.
+//! Puts the commit of this repository and the ferabido version into the binary for `--version`.
 //! The variable names start with `COVE_BUILD_`, a prefix the settings loader ignores: `cargo run` passes
 //! them on to the program.
 //!
@@ -26,12 +26,10 @@ fn main() {
 
     let lock = root.join("Cargo.lock");
     println!("cargo:rerun-if-changed={}", lock.display());
-    let ferabido = ferabido_revision(&lock)
-        .map(|id| short(&id))
-        .unwrap_or_else(|| "unknown".to_owned());
+    let ferabido = ferabido_version(&lock).unwrap_or_else(|| "unknown".to_owned());
 
     println!("cargo:rustc-env=COVE_BUILD_GIT_COMMIT={commit}");
-    println!("cargo:rustc-env=COVE_BUILD_FERABIDO_REVISION={ferabido}");
+    println!("cargo:rustc-env=COVE_BUILD_FERABIDO_VERSION={ferabido}");
 }
 
 fn short(id: &str) -> String {
@@ -78,12 +76,11 @@ fn head_commit(dot_git: &Path) -> Option<String> {
         .map(|(id, _)| id.to_owned())
 }
 
-/// The revision of the first ferabido package in `Cargo.lock` (`source = "git+...?rev=...#<id>"`).
-fn ferabido_revision(lock: &Path) -> Option<String> {
+/// The version of the `ferabido-lib` package in `Cargo.lock`.
+fn ferabido_version(lock: &Path) -> Option<String> {
     let text = fs::read_to_string(lock).ok()?;
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix("source = \"git+"))
-        .find(|source| source.contains("/ferabido"))
-        .and_then(|source| source.rsplit_once('#'))
-        .map(|(_, id)| id.trim_end_matches('"').to_owned())
+    let mut lines = text.lines().map(str::trim);
+    lines.find(|line| *line == "name = \"ferabido-lib\"")?;
+    let version = lines.next()?.strip_prefix("version = \"")?;
+    Some(version.trim_end_matches('"').to_owned())
 }

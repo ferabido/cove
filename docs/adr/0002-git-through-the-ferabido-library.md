@@ -15,7 +15,8 @@ Every git operation is a call into the ferabido library inside the server proces
 `Repository` handle. The server starts no `git`, no `ferabido` and no other program. A CI check enforces this;
 the only exception is the opt-in feature "custom hook scripts" (M48).
 
-`cove-git` is the only crate that depends on ferabido. ferabido is pinned by revision.
+`cove-git` is the only crate that depends on ferabido. ferabido is pinned by exact version from crates.io
+(until 2026-12-24: by revision of its repository).
 
 What the library lacks (in-process serving, tree editor and `commit_tree`, last commit per path, archives,
 in-memory picks, patch application, a pluggable connector) is added to ferabido, in the ferabido repository and

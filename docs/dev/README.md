@@ -25,7 +25,7 @@ Working rules for contributors and agents. The short version of the rules is in
 | [auth-sources.md](auth-sources.md) | Authentication sources: OpenID Connect and OAuth2 sign-in, the sources framework, the instance key, the extension points of LDAP and SMTP |
 | [mail.md](mail.md) | Outgoing e-mail: the mailer, the `mail.send` job, notification and account mails, templates, the SMTP sink of the tests |
 | [closing-keywords.md](closing-keywords.md) | Commits that close or mention issues: keywords, the push job, permissions, idempotency, the scan cap |
-| [ferabido.md](ferabido.md) | The ferabido library: pinned revision, local override for work on both repositories |
+| [ferabido.md](ferabido.md) | The ferabido library: pinned version from crates.io, local override for work on both repositories |
 | [web.md](web.md) | The web UI: templates, assets, the enhancement runtime, security headers, adding a page |
 | [markup.md](markup.md) | `cove-markup`: syntax highlighting, Markdown rendering, the sanitizer, the reference hook |
 | [wiki.md](wiki.md) | The wiki of a repository: a second git repository, page names, wiki links, services, git access |

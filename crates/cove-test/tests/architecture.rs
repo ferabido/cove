@@ -22,8 +22,8 @@ use serde_json::{Value, json};
 
 /// Which dependencies a foundation rule is about.
 enum Target {
-    /// Any package whose source contains this text (the ferabido git repository).
-    Source(&'static str),
+    /// Any package of the ferabido library (see [`is_ferabido`]).
+    Ferabido,
     /// The package with this name.
     Package(&'static str),
 }
@@ -35,13 +35,16 @@ struct Rule {
     allowed: &'static [&'static str],
 }
 
-/// The git repository of ferabido, as it appears in the `source` of its packages.
-const FERABIDO_SOURCE: &str = "github.com/ferabido/ferabido";
+/// Whether a package belongs to the ferabido library: `ferabido` and `ferabido-*`, whatever the source
+/// (crates.io, or a local checkout through `[patch]`). `ferabido-cove` is this project's own binary crate.
+fn is_ferabido(package: &str) -> bool {
+    package == "ferabido" || (package.starts_with("ferabido-") && package != "ferabido-cove")
+}
 
 const RULES: &[Rule] = &[
     Rule {
         name: "only cove-git depends on ferabido",
-        target: Target::Source(FERABIDO_SOURCE),
+        target: Target::Ferabido,
         allowed: &["cove-git"],
     },
     Rule {
@@ -85,6 +88,8 @@ const FORBIDDEN_PATHS: &[&str] = &[
     "ferabido",
     "ferabido_lib",
     "ferabido_server",
+    "ferabido_porcelain",
+    "ferabido_ingest",
 ];
 
 fn workspace_root() -> PathBuf {
@@ -131,10 +136,9 @@ fn violations(meta: &Value) -> Vec<(String, String, String)> {
         let member = package["name"].as_str().unwrap();
         for dep in package["dependencies"].as_array().unwrap() {
             let dep_name = dep["name"].as_str().unwrap();
-            let source = dep["source"].as_str().unwrap_or("");
             for rule in RULES {
                 let hit = match rule.target {
-                    Target::Source(text) => source.contains(text),
+                    Target::Ferabido => is_ferabido(dep_name),
                     Target::Package(name) => dep_name == name,
                 };
                 if hit && !rule.allowed.contains(&member) {
@@ -163,7 +167,7 @@ fn interface_violations(meta: &Value) -> Vec<(String, String, String)> {
             if INTERFACE_NEVER_USES.contains(&dep_name) {
                 why.push("below cove-core".to_string());
             }
-            if dep["source"].as_str().unwrap_or("").contains(FERABIDO_SOURCE) {
+            if is_ferabido(dep_name) {
                 why.push("ferabido".to_string());
             }
             let allowed = if is_dev {
@@ -194,7 +198,7 @@ fn leaf_violations(meta: &Value) -> Vec<(String, String)> {
         let member = package["name"].as_str().unwrap();
         for dep in package["dependencies"].as_array().unwrap() {
             let dep_name = dep["name"].as_str().unwrap();
-            let ferabido = dep["source"].as_str().unwrap_or("").contains(FERABIDO_SOURCE);
+            let ferabido = is_ferabido(dep_name);
             if names.contains(dep_name) || INTERFACE_NEVER_USES.contains(&dep_name) || ferabido {
                 found.push((member.to_string(), dep_name.to_string()));
             }
@@ -315,7 +319,7 @@ fn interface_crates_depend_on_cove_core_only() {
 fn the_dependency_rules_catch_planted_violations() {
     let dep = |name: &str, kind: Option<&str>, source: Option<&str>| json!({ "name": name, "kind": kind, "source": source });
     let package = |name: &str, deps: Vec<Value>| json!({ "id": format!("{name} 0.1.0"), "name": name, "dependencies": deps });
-    let ferabido = Some("git+https://github.com/ferabido/ferabido?rev=1#1");
+    let ferabido = Some("registry+https://github.com/rust-lang/crates.io-index");
     let meta = json!({
         "workspace_members": ["cove-mcp 0.1.0", "cove-core 0.1.0", "cove-store 0.1.0", "cove-test 0.1.0",
                               "cove-web 0.1.0"],

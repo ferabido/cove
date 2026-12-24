@@ -55,7 +55,7 @@ commit messages: English.
 
 ## ferabido
 
-- Pinned by revision in the workspace `Cargo.toml`. A local `[patch]` override for work on both
+- From crates.io, pinned by exact version in the workspace `Cargo.toml`. A local `[patch]` override for work on both
   repositories is never committed.
 - Library work (epic E02, milestones M01 and M05) happens in `~/Work/ferabido` under that repository's rules.
 - Issues in the public ferabido repository are allowed when worded neutrally: the library function only, no

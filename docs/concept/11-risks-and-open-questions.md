@@ -46,7 +46,7 @@ Collected by issue E01.4 and answered on 2026-12-13.
 | Risk | Effect | Measure |
 |---|---|---|
 | The library work (M01, M05) is larger than estimated or collides with ferabido's own roadmap | M03 and M06 wait | M01 is the second milestone, so the risk shows early; M02 and M04 do not depend on it and are done meanwhile |
-| ferabido has no stable API yet | Breakage when the pin moves | Pin by revision, bump deliberately, one crate (`cove-git`) absorbs changes |
+| ferabido has no stable API yet | Breakage when the pin moves | Pin by exact version, bump deliberately, one crate (`cove-git`) absorbs changes |
 | Bugs in ferabido corrupt repositories or serve wrong data | Data loss | ferabido's conformance gate, client matrices and differential tests here, `doctor`, backups; integrity check on a schedule |
 | Performance claims fail | The main selling point is gone | Budgets from M06, first benchmark against Gitea in M09, gate in M49 |
 | The MCP specification changes | Rework of transport and authorization | One crate, the official SDK, the revision pinned by ADR, conformance checks in CI |

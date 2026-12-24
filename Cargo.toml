@@ -28,14 +28,15 @@ cove-markup = { path = "crates/cove-markup" }
 cove-test = { path = "crates/cove-test" }
 ferabido-cove = { path = "crates/ferabido-cove" }
 
-# ferabido, pinned by revision (E01.5): v0.1.2. Only `cove-git` may depend on these.
+# ferabido from crates.io (E01.5). Only `cove-git` may depend on these. Exact versions, all four the same: the
+# library is 0.x, and porcelain, server and ingest are internal crates without an API promise.
 # For work on both repositories at once see docs/dev/ferabido.md; that override is never committed.
-ferabido = { package = "ferabido-lib", git = "https://github.com/ferabido/ferabido", rev = "e24f8b43d8ec01d46b504e9e3fe01c01b2034243" }
+ferabido = { package = "ferabido-lib", version = "=0.1.4" }
 # The signature headers of a raw commit (also for objects still in a push quarantine); the library reads them only from the repository.
-ferabido-porcelain = { git = "https://github.com/ferabido/ferabido", rev = "e24f8b43d8ec01d46b504e9e3fe01c01b2034243" }
-ferabido-server = { git = "https://github.com/ferabido/ferabido", rev = "e24f8b43d8ec01d46b504e9e3fe01c01b2034243" }
+ferabido-porcelain = { version = "=0.1.4" }
+ferabido-server = { version = "=0.1.4" }
 # The reachability walk the library's own receive-pack uses for `receive.denyNonFastForwards` (E11.16).
-ferabido-ingest = { git = "https://github.com/ferabido/ferabido", rev = "e24f8b43d8ec01d46b504e9e3fe01c01b2034243" }
+ferabido-ingest = { version = "=0.1.4" }
 
 # Runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time", "sync", "io-util"] }

@@ -32,12 +32,12 @@ pub mod webhook_sender;
 
 pub use app::{EventObserver, Instance, StartError, StartOptions};
 
-/// The version line of `ferabido-cove --version`: package version, commit of this repository, ferabido revision.
+/// The version line of `ferabido-cove --version`: package version, commit of this repository, ferabido version.
 pub const VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (commit ",
     env!("COVE_BUILD_GIT_COMMIT"),
     ", ferabido ",
-    env!("COVE_BUILD_FERABIDO_REVISION"),
+    env!("COVE_BUILD_FERABIDO_VERSION"),
     ")"
 );

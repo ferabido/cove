@@ -1493,7 +1493,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1561,16 +1561,18 @@ dependencies = [
 
 [[package]]
 name = "ferabido-apply"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31b18f1a6401063dbd4239b6c2fc4df369be8dd6a5ee7d11dc481fecc91ee1bd"
 dependencies = [
  "ferabido-diff",
 ]
 
 [[package]]
 name = "ferabido-archive"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7476ae0d7ae161e6eef19ad2abaeb335306e00893c0a9c86643c9d17ce3ed1fa"
 dependencies = [
  "crc32fast",
  "ferabido-attr",
@@ -1586,8 +1588,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-attr"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "822df8b43408e93980e1cad1e3105b256ae5f083e1ebc69319a1cae8cb36e8f0"
 dependencies = [
  "ferabido-fs",
  "ferabido-hash",
@@ -1600,13 +1603,15 @@ dependencies = [
 
 [[package]]
 name = "ferabido-bstr"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf2f34031628b74a294362c6adf4ee5a97e444dd182cb89d9883c777853151a1"
 
 [[package]]
 name = "ferabido-bundle"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "081b0dc40143d661eb7954c39f1075efd8704156039194466f1f32cd4744800a"
 dependencies = [
  "ferabido-config",
  "ferabido-hash",
@@ -1614,8 +1619,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-commit"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a15de8ea8a1b71384650b0ff794fabcb38dec0bbce1649931e600d3c049d2f70"
 dependencies = [
  "ferabido-hash",
  "ferabido-index",
@@ -1625,8 +1631,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-commitgraph"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bac2b30cf7a5e8286705ef3f59048d9a4ccdf3e8667212768f8cb23b6993d76"
 dependencies = [
  "ferabido-fs",
  "ferabido-hash",
@@ -1638,8 +1645,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-config"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35293cf89d851d808ada817f66693fbe4a17b2d84830949ec69ff9037a5fcbe4"
 dependencies = [
  "bstr",
  "ferabido-bstr",
@@ -1650,8 +1658,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-convert"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a11522d2fdcc3b98cdf78176f826b2baa4da48b347148c05125faca650dd2b8"
 dependencies = [
  "encoding_rs",
  "ferabido-attr",
@@ -1711,8 +1720,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-date"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7776f07024311900563073d080c8334f548c87ab03e60a8d6cd63e2169c3dd"
 dependencies = [
  "jiff 0.2.46",
  "thiserror",
@@ -1720,8 +1730,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-diff"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ed509e336600225c44a320ae89d41dad274365c9c6154c01a65cb068c65e030"
 dependencies = [
  "ferabido-hash",
  "flate2",
@@ -1732,8 +1743,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-fetch"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afeb04cfda3c3ebd734cfc3f3de4005394d7e4c1acee3cdb49f2de43b08192ba"
 dependencies = [
  "bstr",
  "ferabido-bstr",
@@ -1761,8 +1773,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-fs"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1598253acd08300ba16b3561976de189e9ce654003ca67c4ef741dc1d8daca60"
 dependencies = [
  "libc",
  "thiserror",
@@ -1770,8 +1783,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-hash"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d10c53055897c7caf910ce0913d155d6e936b6d8d92ebef78162af26b982e73"
 dependencies = [
  "sha1 0.10.7",
  "sha2",
@@ -1780,8 +1794,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-hook"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "014cb7f3e3e8644ee7763ce746cb89891d8d9b9a6f4e4610e84a6243716884de"
 dependencies = [
  "bstr",
  "ferabido-bstr",
@@ -1795,8 +1810,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-http"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fcfc8fca267a58b1ef6f6e116d0b8205d3fa87b3dbc13b4c81d9e4d82e21964"
 dependencies = [
  "bstr",
  "ferabido-config",
@@ -1816,8 +1832,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-ident"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "922df21c514e72bca46f43123c18adafefeefd06a57ab2e9fcbc2393f3071aaf"
 dependencies = [
  "bstr",
  "ferabido-config",
@@ -1830,8 +1847,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-index"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25ca20d1f7d6aad8510e2b8082bbf8813c04bc15c34ca6de3ea8e2b25fc455c1"
 dependencies = [
  "ferabido-fs",
  "ferabido-hash",
@@ -1842,8 +1860,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-ingest"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd98c29c35599ebcdbe0e7695fdd241521f8d51463a7181c547be75cd51c0719"
 dependencies = [
  "ferabido-config",
  "ferabido-fs",
@@ -1859,8 +1878,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-lib"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f562a9ce6c15dbd10a0b893be21a944d72912fa95f5f35965c7dc707454a2bb0"
 dependencies = [
  "bstr",
  "ferabido-apply",
@@ -1906,24 +1926,27 @@ dependencies = [
 
 [[package]]
 name = "ferabido-mail"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626c64e2672158861fe32c13bae7e21df8d073ecd3290586ec1786315ecb671f"
 dependencies = [
  "unicode-width",
 ]
 
 [[package]]
 name = "ferabido-mailinfo"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2839dabd69e74596650665b9cfd4942bd3653be9c2196c26969c8d1bad4e4ef"
 dependencies = [
  "encoding_rs",
 ]
 
 [[package]]
 name = "ferabido-merge"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50bd5fe3ba515efc029eeeed276650fb4e9e2da5b3a0f4236baba08a13a90626"
 dependencies = [
  "ferabido-diff",
  "ferabido-hash",
@@ -1936,8 +1959,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-messages"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "107d02e828d4c3bc50263d53d40005bbe522d3a3befa7c87b9c6b1e2f0cb7820"
 dependencies = [
  "ferabido-config",
  "ferabido-fs",
@@ -1947,8 +1971,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-notes"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8e85da1d90bb618c2448c80bcff053998ce881077402565a9dbeec747f536ce"
 dependencies = [
  "ferabido-hash",
  "ferabido-object",
@@ -1958,8 +1983,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-object"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8966d639e403a0e1c877a44276bbe550f37322cbb4c3bd55c541e61ebb1a0299"
 dependencies = [
  "ferabido-hash",
  "memchr",
@@ -1968,8 +1994,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-odb"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0531ac3069969834b54b41aa913f72e6dd9a16ce6a2bdb663d974d67efe7251c"
 dependencies = [
  "crc32fast",
  "ferabido-config",
@@ -1984,8 +2011,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-pack"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e916f88a9fd764dcbc21cda361e3ee32b1517477b250b22357203b387b748b5c"
 dependencies = [
  "crc32fast",
  "ferabido-fs",
@@ -1998,8 +2026,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-pathspec"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44969683f2e6744270c08ef9deb99e6211b6f1290e6040899d5856b8b802002c"
 dependencies = [
  "ferabido-bstr",
  "ferabido-fs",
@@ -2008,16 +2037,18 @@ dependencies = [
 
 [[package]]
 name = "ferabido-pcre2"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2d11c6cb84ebce30c33bb1b24b29a60566882fddaf44160841d3024c949242e"
 dependencies = [
  "pcre2-sys",
 ]
 
 [[package]]
 name = "ferabido-porcelain"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50adc2413750c08b833a4cd00f5ead5af46d723dc0c803a3b9bf34a036ce19a8"
 dependencies = [
  "bstr",
  "fancy-regex",
@@ -2069,16 +2100,18 @@ dependencies = [
 
 [[package]]
 name = "ferabido-progress"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f37fdaabaeb43b6926698105006a4f03305e20f13d7e2bf9b0e7b9286764dd10"
 dependencies = [
  "ferabido-trace",
 ]
 
 [[package]]
 name = "ferabido-protocol"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ed24a9d3fe7770c97a9cf71d153e0958811fd1b19cfda368cda28e445f8b907"
 dependencies = [
  "ferabido-bstr",
  "ferabido-hash",
@@ -2090,8 +2123,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-refs"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3760301b61476733dcabcbe062f5a70181e3bce566a4b4f56e7b1f8622c0b7b2"
 dependencies = [
  "crc32fast",
  "ferabido-bstr",
@@ -2105,8 +2139,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-remote"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fee6d59fc4964b7e60aa2316d34b4b65bdb8b3fd87e32d00ec40d6d1c7da1c1b"
 dependencies = [
  "bstr",
  "ferabido-config",
@@ -2116,8 +2151,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-repo"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "751a7ea841e65bf45b105145323b495a3d52ebec1a16506d2e2a57baa39ef92f"
 dependencies = [
  "bstr",
  "ferabido-bstr",
@@ -2132,8 +2168,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-rerere"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce7f1a6bb7581b02cee106ae7e76ea4b484ffe68258ad22aa4eb3d8a5026801f"
 dependencies = [
  "ferabido-diff",
  "ferabido-fs",
@@ -2142,8 +2179,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-revwalk"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5e52401a21a5a64307419125947447ed523d7d2172f924003ea775f791e82f7"
 dependencies = [
  "ferabido-bstr",
  "ferabido-date",
@@ -2158,8 +2196,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-server"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02d6d877a528c2154f8d4afabc4b105973c83faa8ada3ce0bf6beff95a277bb1"
 dependencies = [
  "ferabido-attr",
  "ferabido-bstr",
@@ -2183,8 +2222,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-submodule"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d05a0faa19d89e0d0a7810de03faba8d39bf608725d7235a70ebae8c286859d"
 dependencies = [
  "bstr",
  "ferabido-config",
@@ -2195,8 +2235,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-trace"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40d8737a6d7858ef47538f03cbe14abe2f8bffaffc3a0dc37055aaec63c0f266"
 dependencies = [
  "ferabido-fs",
  "jiff 0.2.46",
@@ -2205,8 +2246,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-trailer"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfd8710eee991875a546fe84d6667d28aca2468c384fcd6f58e2c806d76049e1"
 dependencies = [
  "bstr",
  "ferabido-config",
@@ -2215,8 +2257,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-transport"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "400824989e94d0583e23cb833c118cdff16bb1d29098871f12bdb60c79a91ad1"
 dependencies = [
  "bstr",
  "ferabido-bstr",
@@ -2232,8 +2275,9 @@ dependencies = [
 
 [[package]]
 name = "ferabido-unpack"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3e7606635e8b22425a92d931dda658d897ae393e4dc518e44fff11dfa2108cb"
 dependencies = [
  "ferabido-fs",
  "ferabido-hash",
@@ -2248,16 +2292,18 @@ dependencies = [
 
 [[package]]
 name = "ferabido-version"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39507a68a57cf67fc81cdf2c13543f739dd92bc6ed30ddca70ae04ce440934e6"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
 name = "ferabido-worktree"
-version = "0.1.2"
-source = "git+https://github.com/ferabido/ferabido?rev=e24f8b43d8ec01d46b504e9e3fe01c01b2034243#e24f8b43d8ec01d46b504e9e3fe01c01b2034243"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e2c845d3d893856e7936bd90ca87b72e354071fdd5e52eff94c10cc703a16d8"
 dependencies = [
  "ferabido-fs",
  "ferabido-hash",
@@ -3519,7 +3565,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4105,7 +4151,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4500,7 +4546,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5326,10 +5372,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -80,12 +80,12 @@ memory. No temporary clone is created, nothing is checked out, no index file is 
 - The work is done in the ferabido repository with ferabido's rules: clean room (git's sources are not read;
   behaviour comes from documentation and from experiments with the git program), its conformance gate, its
   own branches and CI.
-- ferabido-cove pins ferabido by revision. For work on both repositories at once a local `[patch]` override is
+- ferabido-cove pins ferabido by exact version from crates.io. For work on both repositories at once a local `[patch]` override is
   documented in `docs/dev/` (M00) and never committed.
 - The tracking issues live here (area `ferabido-lib`). Matching issues may be filed in the public ferabido
   repository when worded neutrally: they describe the library function and do not mention this private
   project (owner, 2026-12-13).
-- A library issue is closed here when ferabido-cove pins a revision that contains the change.
+- A library issue is closed here when ferabido-cove pins a version that contains the change.
 
 ## Tests
 

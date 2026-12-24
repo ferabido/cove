@@ -72,26 +72,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: test
-      # The ferabido client of the HTTP compatibility matrix (E06.6, docs/dev/testing.md): the CLI at the exact
-      # revision the workspace pins (MIT licensed, the same project as the library). The cache key holds the
-      # revision, so a new pin builds it again.
-      - name: Pinned ferabido revision
+      # The ferabido client of the HTTP compatibility matrix (E06.6, docs/dev/testing.md): the CLI in the exact
+      # version of the library the workspace pins (crates.io, MIT licensed, the same project). The cache key holds
+      # the version, so a new pin builds it again.
+      - name: Pinned ferabido version
         id: ferabido
         run: |
-          rev=$(sed -n 's/^ferabido = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
-          test -n "$rev"
-          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          version=$(sed -n 's/^ferabido = .*version = "=\([0-9.]*\)".*/\1/p' Cargo.toml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the ferabido client
         id: ferabido-cache
         uses: actions/cache@v4
         with:
           path: ~/ferabido-client
-          key: ferabido-client-${{ steps.ferabido.outputs.rev }}
+          key: ferabido-client-${{ steps.ferabido.outputs.version }}
       - name: Install the ferabido client
         if: steps.ferabido-cache.outputs.cache-hit != 'true'
         run: >
-          cargo install --git https://github.com/ferabido/ferabido
-          --rev ${{ steps.ferabido.outputs.rev }} --locked --root ~/ferabido-client ferabido-cli
+          cargo install ferabido --version ${{ steps.ferabido.outputs.version }}
+          --locked --root ~/ferabido-client
       # Reference repositories of the budget tests (E24.3, docs/dev/budgets.md): the medium one is built by
       # scripts/reference-repos.sh and cached by the hash of its generator, so a change of the generator
       # builds it again. The budget tests (crates/cove-test/tests/budgets.rs) then run with the `ci` profile
