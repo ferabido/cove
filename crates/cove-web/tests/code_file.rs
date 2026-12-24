@@ -334,7 +334,6 @@ async fn the_home_page_shows_the_language_bar() {
     let ctx = w.server.services();
     let anonymous = w.server.client();
     let before = anonymous.get_page("/alice/site").await;
-    assert_eq!(before.count("#language-bar"), 0);
     let repo = cove_core::repos::get_repository(
         ctx,
         &cove_core::Actor::System,
@@ -342,6 +341,11 @@ async fn the_home_page_shows_the_language_bar() {
     )
     .await
     .unwrap();
+    // The push queued the job, which may already have run. Without statistics after the page was loaded,
+    // there were none while it was rendered either.
+    if repo.languages.is_none() {
+        assert_eq!(before.count("#language-bar"), 0);
+    }
     cove_core::languages::compute(ctx, repo.id).await.unwrap();
     let after = anonymous.get_page("/alice/site").await;
     assert_eq!(after.count("#language-bar"), 1);
