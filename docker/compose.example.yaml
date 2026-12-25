@@ -9,7 +9,7 @@
 #   claude mcp add --transport http ferabido http://localhost:3000/mcp --header "Authorization: Bearer <token>"
 services:
   ferabido-cove:
-    image: ghcr.io/flomaetschke/ferabido-cove:0.1
+    image: ghcr.io/ferabido/cove:0.1
     restart: unless-stopped
     ports:
       - "3000:3000" # HTTP: web, MCP at /mcp, git over HTTP

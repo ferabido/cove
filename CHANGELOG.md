@@ -3,10 +3,13 @@
 Format: [Keep a Changelog](https://keepachangelog.com); versions follow
 [docs/release/versioning.md](docs/release/versioning.md).
 
-## Unreleased (towards 1.0)
+## Unreleased
+
+## 0.1.0 - 2026-12-25
+
+The first public release. Configuration, MCP tools and the API may still change before 1.0.
 
 The milestones M00 to M49 built the forge in the order of [docs/concept/10-roadmap.md](docs/concept/10-roadmap.md).
-The 1.0 notes are written from this list at the release.
 
 ### Added
 
@@ -20,12 +23,12 @@ The 1.0 notes are written from this list at the release.
   activity and insights.
 - M36 to M42: import, mirrors, migration from Gitea, GitHub and GitLab, LFS, external sign-in, signed
   commits, projects, pull request extras.
-- M43 to M46: Actions with the unmodified act_runner, packages (M46 and M47 are listed here as planned for the release and are confirmed when the lead merges them).
+- M43 to M46: Actions with the unmodified act_runner, packages.
 - M47: PostgreSQL and S3-compatible storage.
 - M49: security review, fuzz targets, performance gate, accessibility audit, responsive checks, translation
   workflow, complete documentation, release checklist.
 
-### Changed in M49 (against the last 0.x state)
+### Changed in M49 (against the development state before it)
 
 - MCP: `edit_comment` is now `update_comment`; `delete_release`, `delete_release_asset`, `delete_package`,
   `delete_lfs_object` and `unlink_linked_account` need `confirm`; the failure text of a webhook delivery is

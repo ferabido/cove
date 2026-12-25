@@ -2,14 +2,14 @@
 
 The image is built from scratch around the static binary: no shell, no package manager, runs as user
 65532, everything it owns is in the volume `/data`. Images exist for linux/amd64 and linux/arm64
-(`ghcr.io/flomaetschke/ferabido-cove`).
+(`ghcr.io/ferabido/cove`).
 
 ```sh
 docker run -d --name ferabido-cove -p 3000:3000 -p 2222:2222 -v ferabido-cove-data:/data \
   -e COVE_BASE_URL=http://localhost:3000 \
   -e COVE_BOOTSTRAP_ADMIN_NAME=admin -e COVE_BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
   -e COVE_BOOTSTRAP_TOKEN_FILE=/data/bootstrap-token \
-  ghcr.io/flomaetschke/ferabido-cove:0.1
+  ghcr.io/ferabido/cove:0.1
 docker cp ferabido-cove:/data/bootstrap-token - | tar -xO     # the token for your MCP client
 ```
 
