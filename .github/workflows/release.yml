@@ -42,7 +42,7 @@ jobs:
             os: ubuntu-24.04-arm
             platform: linux-arm64
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             platform: macos-arm64
     steps:
       - uses: actions/checkout@v4
@@ -61,10 +61,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
           echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
+      - name: Swap space
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo fallocate -l 12G /cove-swap
+          sudo chmod 600 /cove-swap
+          sudo mkswap /cove-swap
+          sudo swapon /cove-swap
+          free -m
       - name: Build
         env:
           COVE_BUILD_COMMIT: ${{ github.sha }}
-        run: cargo build --release --locked -p ferabido-cove --target ${{ matrix.target }}
+        shell: bash
+        # Fat LTO in one unit takes about 8 GiB in a single process and many minutes. A build was killed
+        # there once (exit 143) without a reason in the log, so Linux logs its memory every minute.
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            while sleep 60; do free -m | awk 'NR>1 {printf "%s used %s of %s MiB  ", $1, $3, $2} END {print ""}'; done &
+            trap 'kill $! 2>/dev/null || true' EXIT
+          fi
+          cargo build --release --locked -p ferabido-cove --target ${{ matrix.target }}
       - name: Check that the binary is static
         if: contains(matrix.target, 'musl')
         run: |
